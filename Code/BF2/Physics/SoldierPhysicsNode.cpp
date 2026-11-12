@@ -10,6 +10,7 @@
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/ObjectLayoutAccess.h"
 #include "../Game/Objects/Game/Soldier.h"   // updateLatencyState samples getPose() (+0x278)
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -246,12 +247,12 @@ void SoldierPhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, 
             + projectedY.z * (dragScale * areaY)
             + projectedZ.z * (dragScale * areaZ)
     };
-    drag.x *= 0.033333335f;
-    drag.y *= 0.033333335f;
-    drag.z *= 0.033333335f;
-    drag.x = clipSoldierDragComponent(m_positionalSpeed.x, drag.x) * 30.0f;
-    drag.y = clipSoldierDragComponent(m_positionalSpeed.y, drag.y) * 30.0f;
-    drag.z = clipSoldierDragComponent(m_positionalSpeed.z, drag.z) * 30.0f;
+    drag.x *= tickrate::kTickSeconds;
+    drag.y *= tickrate::kTickSeconds;
+    drag.z *= tickrate::kTickSeconds;
+    drag.x = clipSoldierDragComponent(m_positionalSpeed.x, drag.x) * tickrate::kTicksPerSecondF;
+    drag.y = clipSoldierDragComponent(m_positionalSpeed.y, drag.y) * tickrate::kTicksPerSecondF;
+    drag.z = clipSoldierDragComponent(m_positionalSpeed.z, drag.z) * tickrate::kTicksPerSecondF;
 
     m_positionalAcceleration.x += drag.x;
     m_positionalAcceleration.y += drag.y;
@@ -451,7 +452,7 @@ void SoldierPhysicsNode::updateLatencyState()
 // noncompensated calls return the live transform and pose -1. Not reentrant.
 const Mat4& SoldierPhysicsNode::getLatencyCompensatedTransformation(float latency, int* pose)
 {
-    const float samplePeriod = 0.033333335f;
+    const float samplePeriod = tickrate::kTickSeconds;
     if (!m_enabled || !m_latency || latency <= samplePeriod)
     {
         if (pose)

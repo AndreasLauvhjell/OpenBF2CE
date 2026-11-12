@@ -34,6 +34,7 @@
 #include "../../../../Scene/Object/ObjectManager.h"
 #include "../../../../Scene/Object/ObjectPredicator.h"
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -650,13 +651,13 @@ void* ReplenishingAmmoCompTemplate::queryImplementation(unsigned int classId)
 void ReplenishingAmmoCompTemplate::setAbilityDrain(float value)
 {
     m_abilityDrain = value;
-    m_abilityDrainPerTick = value / 30.0f;
+    m_abilityDrainPerTick = value / tickrate::kTicksPerSecondF;
 }
 
 void ReplenishingAmmoCompTemplate::setAbilityStrength(float value)
 {
     m_abilityStrength = value;
-    m_abilityStrengthPerTick = value / 30.0f;
+    m_abilityStrengthPerTick = value / tickrate::kTicksPerSecondF;
 }
 
 // . replenishingType is emitted unconditionally; the other fields use

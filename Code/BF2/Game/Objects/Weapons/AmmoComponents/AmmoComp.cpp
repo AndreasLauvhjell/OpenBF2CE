@@ -18,6 +18,7 @@
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Scene/Object/ObjectUtil.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -815,7 +816,7 @@ AmmoCompTemplate::AmmoCompTemplate()
     , m_reloadWithoutPlayer(true)         // the one bool that starts true
 {
     m_reloadTime = 2.0f;
-    m_reloadTimeTimes30 = static_cast<int>(m_reloadTime * 30.0f);
+    m_reloadTimeTimes30 = static_cast<int>(m_reloadTime * tickrate::kTicksPerSecondF);
     setMinimumTimeToReload(0.0f);
     setExtraReloadTimeFirst(0.0f);
     setExtraReloadTimeLast(0.0f);
@@ -864,25 +865,25 @@ void AmmoCompTemplate::setChangeMagAt(float value)
 void AmmoCompTemplate::setReloadTime(float seconds)
 {
     m_reloadTime = seconds;
-    m_reloadTimeTimes30 = static_cast<int>(seconds * 30.0f);
+    m_reloadTimeTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 void AmmoCompTemplate::setExtraReloadTimeFirst(float seconds)
 {
     m_firstShotExtraTime = seconds;
-    m_extraReloadTimeFirstTimes30 = static_cast<int>(seconds * 30.0f);
+    m_extraReloadTimeFirstTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 void AmmoCompTemplate::setExtraReloadTimeLast(float seconds)
 {
     m_lastShotExtraTime = seconds;
-    m_lastShotExtraTimeTimes30 = static_cast<int>(seconds * 30.0f);
+    m_lastShotExtraTimeTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 void AmmoCompTemplate::setMinimumTimeToReload(float seconds)
 {
     m_minimumTimeUntilReload = seconds;
-    m_minimumTimeToReloadTimes30 = static_cast<int>(seconds * 30.0f);
+    m_minimumTimeToReloadTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 // (1,996 B) / PE 0x5C1CF0 (855 B).  Both ports emit the same fourteen properties in

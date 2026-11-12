@@ -15,6 +15,7 @@
 #include "../../../../Core/StringUtil.h"
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -224,7 +225,7 @@ void* FixedTargetCompTemplate::queryImplementation(unsigned int classId)
 void FixedTargetCompTemplate::setTrackingDelay(float seconds)
 {
     m_trackingDelay = seconds;
-    m_trackingDelayTick = static_cast<int>(seconds * 30.0f);
+    m_trackingDelayTick = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 bool FixedTargetCompTemplate::makeScript(io::IStream* stream)

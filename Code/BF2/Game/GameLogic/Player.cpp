@@ -91,6 +91,7 @@
 #include "../../RendMisc/NativePostProductionSlots.h"
 #endif
 #endif
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -1724,9 +1725,9 @@ float Player::getTimeToSpawn() const
     const int ticks = static_cast<int>(static_cast<unsigned int>(m_spawnAtTick) -
                                        WorldPref::getTickCount());
 #if defined(_WIN32)
-    const float seconds = static_cast<float>(static_cast<double>(ticks) * (1.0f / 30.0f));
+    const float seconds = static_cast<float>(static_cast<double>(ticks) * tickrate::kTickSeconds);
 #else
-    const float seconds = static_cast<float>(ticks) / 30.0f;
+    const float seconds = static_cast<float>(ticks) / tickrate::kTicksPerSecondF;
 #endif
     return seconds < 0.0f ? 0.0f : seconds;
 }

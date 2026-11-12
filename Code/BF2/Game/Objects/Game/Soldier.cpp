@@ -83,6 +83,7 @@
 #include "../../Main/Game.h"                         // isDedicated() - the same arm (inline true on the server)
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -2467,7 +2468,7 @@ bool Soldier::hasRagdollLanded() const
         return false;
     const SoldierTemplate* const objectTemplate =
         static_cast<const SoldierTemplate*>(getTemplate());
-    const float landedTick = 30.0f * objectTemplate->m_ragdollLandedDelay   // template +632
+    const float landedTick = tickrate::kTicksPerSecondF * objectTemplate->m_ragdollLandedDelay   // template +632
                            + static_cast<float>(m_dword224);
     return static_cast<float>(WorldPref::getTickCount()) > landedTick;
 }
@@ -2641,7 +2642,7 @@ anim::Skeleton* Soldier::getCollisionSkeleton(int pose)
     if (savedCharacterMode != 1)
     {
         m_characterMode = 1;
-        updateAnimationSystems(0.033333335f);
+        updateAnimationSystems(tickrate::kTickSeconds);
     }
 
     anim::Skeleton* const skeleton = m_collisionSkeleton;
@@ -2649,7 +2650,7 @@ anim::Skeleton* Soldier::getCollisionSkeleton(int pose)
         && (m_dword26C != static_cast<int>(WorldPref::getTickCount())
             || m_dword270 != m_pose))
     {
-        applyAnimationsOnSkeleton(0.033333335f, false);
+        applyAnimationsOnSkeleton(tickrate::kTickSeconds, false);
     }
 
     m_characterMode = savedCharacterMode;
@@ -3407,7 +3408,7 @@ void Soldier::handleMessage(TemplateMessage message, IPlayer* player, bool remot
                 occupant->setIsManDown(true);
                 // seconds TO ticks: the setting is multiplied by 30 and added to the current tick.
                 occupant->setSpawnAtTick(
-                    static_cast<int>(serverSettings->getManDownTime() * 30.0f
+                    static_cast<int>(serverSettings->getManDownTime() * tickrate::kTicksPerSecondF
                                      + WorldPref::getTickCount()));
                 if (aiConnectionIsUp())
                 {

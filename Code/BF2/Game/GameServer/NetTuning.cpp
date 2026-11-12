@@ -20,6 +20,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 #if DEDICATED && defined(_WIN32)
 // The multimedia timer API, declared here so <windows.h> is not pulled into this TU.
@@ -204,8 +205,8 @@ const char* profileName()         { return state().profile == PROFILE_OPENBF2 ? 
 
 int updateRate()
 {
-    const int value = pick(state().updateRate, 0, 30);
-    return value <= 0 ? 0 : clampInt(value, 1, 30);               // the server ticks at 30 Hz
+    const int value = pick(state().updateRate, 0, tickrate::kTicksPerSecond);
+    return value <= 0 ? 0 : clampInt(value, 1, tickrate::kTicksPerSecond);               // the server ticks at 30 Hz
 }
 
 int packetSize()

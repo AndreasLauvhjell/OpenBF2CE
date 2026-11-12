@@ -38,6 +38,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -540,7 +541,7 @@ TargetObjectTemplate::TargetObjectTemplate()
 void TargetObjectTemplate::setTimeToLive(float seconds)
 {
     timeToLive = seconds;
-    timeToLiveTicks = static_cast<int>(seconds * 30.0f) + 1;   // truncating conversion, then +1
+    timeToLiveTicks = static_cast<int>(seconds * tickrate::kTicksPerSecondF) + 1;   // truncating conversion, then +1
 }
 
 TargetObjectTemplate::~TargetObjectTemplate() {}

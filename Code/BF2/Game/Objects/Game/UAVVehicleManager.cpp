@@ -20,6 +20,7 @@
 
 #include <cmath>
 #include <string>
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -189,7 +190,7 @@ void UAVVehicleManager::initUAVVehicle(int team)
 
     Vec3 position = vehicle->getAbsolutePosition();
     float bankArgument = -1.0f;
-    const float ratio = speed / (radius * 30.0f);
+    const float ratio = speed / (radius * tickrate::kTicksPerSecondF);
     if (ratio >= -1.0f)
     {
         bankArgument = ratio;

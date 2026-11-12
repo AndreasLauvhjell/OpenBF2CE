@@ -30,6 +30,7 @@
 #include "../../../../Scene/Object/ObjectPredicator.h"
 #include "../../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -567,7 +568,7 @@ IObjectTemplate* LPTargetCompTemplate::getTargetObjectTemplate() const
 void LPTargetCompTemplate::setUpdateInterval(float seconds)
 {
     m_updateInterval = seconds;
-    m_updateIntervalTicks = static_cast<int>(seconds * 30.0f);
+    m_updateIntervalTicks = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 bool LPTargetCompTemplate::makeScript(io::IStream* stream)

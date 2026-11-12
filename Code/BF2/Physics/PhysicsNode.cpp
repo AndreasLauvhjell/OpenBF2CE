@@ -16,6 +16,7 @@
 #include "../Game/Objects/Fx/ParticleTemplate.h"       // m_floaterMod (+0xA0)
 #include "../Math/Mat4.h"                              // setRotateAboutLine / rotMult
 #include "ResponsePhysics.h"                           // the +0xF4 resting-on block (the sleeping arm)
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -622,7 +623,7 @@ void PhysicsNode::updateLatencyState()
 // int pointer is unused on this class; only SoldierPhysicsNode reports a historical pose through it.
 const Mat4& PhysicsNode::getLatencyCompensatedTransformation(float latency, int*)
 {
-    const float samplePeriod = 0.033333335f;
+    const float samplePeriod = tickrate::kTickSeconds;
     if (!m_latencyPositions || latency <= samplePeriod)
         return getAbsoluteTransformation();
 
@@ -1034,12 +1035,12 @@ void PhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, float a
             + projectedY.z * (dragScale * areaY)
             + projectedZ.z * (dragScale * areaZ)
     };
-    drag.x *= 0.033333335f;
-    drag.y *= 0.033333335f;
-    drag.z *= 0.033333335f;
-    drag.x = clipDragComponent(m_positionalSpeed.x, drag.x) * 30.0f;
-    drag.y = clipDragComponent(m_positionalSpeed.y, drag.y) * 30.0f;
-    drag.z = clipDragComponent(m_positionalSpeed.z, drag.z) * 30.0f;
+    drag.x *= tickrate::kTickSeconds;
+    drag.y *= tickrate::kTickSeconds;
+    drag.z *= tickrate::kTickSeconds;
+    drag.x = clipDragComponent(m_positionalSpeed.x, drag.x) * tickrate::kTicksPerSecondF;
+    drag.y = clipDragComponent(m_positionalSpeed.y, drag.y) * tickrate::kTicksPerSecondF;
+    drag.z = clipDragComponent(m_positionalSpeed.z, drag.z) * tickrate::kTicksPerSecondF;
 
     Vec3 applicationPosition = Vec3::getZero();
     if (m_object->hasCollisionLod(1))
@@ -1089,12 +1090,12 @@ void PhysicsNode::updateRotationalDragAdvanced(float areaZ, float areaY, float a
         projectedX.y * xScale + projectedY.y * yzScale + projectedZ.y * yzScale,
         projectedX.z * xScale + projectedY.z * yzScale + projectedZ.z * yzScale
     };
-    drag.x *= 0.033333335f;
-    drag.y *= 0.033333335f;
-    drag.z *= 0.033333335f;
-    drag.x = clipDragComponent(m_rotationalSpeed.x, drag.x) * 30.0f;
-    drag.y = clipDragComponent(m_rotationalSpeed.y, drag.y) * 30.0f;
-    drag.z = clipDragComponent(m_rotationalSpeed.z, drag.z) * 30.0f;
+    drag.x *= tickrate::kTickSeconds;
+    drag.y *= tickrate::kTickSeconds;
+    drag.z *= tickrate::kTickSeconds;
+    drag.x = clipDragComponent(m_rotationalSpeed.x, drag.x) * tickrate::kTicksPerSecondF;
+    drag.y = clipDragComponent(m_rotationalSpeed.y, drag.y) * tickrate::kTicksPerSecondF;
+    drag.z = clipDragComponent(m_rotationalSpeed.z, drag.z) * tickrate::kTicksPerSecondF;
 
     m_rotationalAcceleration.x -= drag.x;
     m_rotationalAcceleration.y -= drag.y;

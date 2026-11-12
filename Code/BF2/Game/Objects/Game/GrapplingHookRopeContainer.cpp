@@ -26,6 +26,7 @@
 #include "../../GameEvents/GrapplingHookContainerUpdateEvent.h"
 
 #include <cmath>
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -530,7 +531,7 @@ void GrapplingHookRopeContainer::handleClimber()
         const int direction = m_segment->m_climbDirection;
         if (m_animationState == AnimationState_1)
         {
-            m_segmentProgress += _float3C0 * 2.5f * 30.0f
+            m_segmentProgress += _float3C0 * 2.5f * tickrate::kTicksPerSecondF
                 * (_float40C * _float3DC) * static_cast<float>(direction);
         }
         if (m_animationState == AnimationState_2)

@@ -16,6 +16,7 @@
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -345,13 +346,13 @@ void* SeekClosestTargetCompTemplate::queryImplementation(unsigned int classId)
 void SeekClosestTargetCompTemplate::setTrackingDelay(float seconds)
 {
     m_trackingDelay = seconds;
-    m_trackingDelayTick = static_cast<int>(seconds * 30.0f);
+    m_trackingDelayTick = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 void SeekClosestTargetCompTemplate::setReLockDelay(float seconds)
 {
     m_reLockDelay = seconds;
-    m_reLockDelayTick = static_cast<int>(seconds * 30.0f);
+    m_reLockDelayTick = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 void SeekClosestTargetCompTemplate::setMaxAngleLock(float degrees)

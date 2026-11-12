@@ -22,6 +22,7 @@
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -571,7 +572,7 @@ void SingleFireCompTemplate::addWeaponTimeEvent(WeaponTrigger trigger,
         action,
         trigger,
         value,
-        static_cast<int>(value * 30.0f)
+        static_cast<int>(value * tickrate::kTicksPerSecondF)
     };
 
     // Preserve the shipped iterator restart exactly.  erase's returned iterator is discarded;

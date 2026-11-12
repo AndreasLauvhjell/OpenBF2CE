@@ -59,6 +59,7 @@
 #include <map>
 #include <set>
 #include <vector>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -1352,7 +1353,7 @@ PyObject* pmgr_p_set(PyObject*, PyObject* args)
     {
         double seconds = 0.0;
         if (py_arg<double>(args, 2, seconds)) return 0;
-        const int ticks = static_cast<int>(30.0 * seconds);
+        const int ticks = static_cast<int>(tickrate::kTicksPerSecondD * seconds);
         player->setSpawnAtTick(static_cast<unsigned int>(WorldPref::getTickCount() + ticks));
     }
     else if (key == "name")

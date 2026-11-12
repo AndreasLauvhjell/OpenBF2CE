@@ -50,6 +50,7 @@
 #include "../IPlayer.h"                                  // getWeakPtr / setHealRepairedAtTick / getId
 #include "../../Main/Game.h"                             // isDedicated() - playEffectAllowed (BF2.exe 0x440510)
 #include "../Fx/EffectBundle.h"                          // overRideTimeToLive - playEffect (BF2.exe 0x642660)
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -247,7 +248,7 @@ void ArmorGLComp::init(IObject* object)
     m_object = object;
 
     const unsigned int tickCount = WorldPref::getTickCount();
-    const float protectTicks = 30.0f * *g_armorInvunerableTime;
+    const float protectTicks = tickrate::kTicksPerSecondF * *g_armorInvunerableTime;
     m_invulnerableUntilTick = tickCount + static_cast<int>(protectTicks);       // cvttss2si
 
     setUseDestroyedLod(false, true);
@@ -938,7 +939,7 @@ void ArmorGLComp::reset()
     m_byte25C = true;
     m_lastWaterCheckTime = 0.0f;
     m_invulnerableUntilTick = WorldPref::getTickCount()
-                            + static_cast<int>(30.0f * *g_armorInvunerableTime);
+                            + static_cast<int>(tickrate::kTicksPerSecondF * *g_armorInvunerableTime);
 }
 
 
@@ -1248,7 +1249,7 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
         if (t->m_canBeDestroyed)
         {
             const unsigned int tick = WorldPref::getTickCount();
-            const float window = 30.0f * *g_armorInvunerableTimeAfterWreck;
+            const float window = tickrate::kTicksPerSecondF * *g_armorInvunerableTimeAfterWreck;
             m_invulnerableUntilTick = static_cast<int>(window) + tick;
         }
         m_lastHitTimeout = 10.0f;
@@ -1440,7 +1441,7 @@ void ArmorGLComp::updateDestroy()
     }
     if (m_object->getTemplate()->getClassID() == CID_SoldierTemplate)
         return;
-    float bleed = m_template->m_wreckHitPoints / (30.0f * m_template->m_timeToStayAsWreck);
+    float bleed = m_template->m_wreckHitPoints / (tickrate::kTicksPerSecondF * m_template->m_timeToStayAsWreck);
     IObject* obj = m_object;
     if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())                     // slot +0x1C
     {

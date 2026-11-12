@@ -18,6 +18,7 @@
 #include "../../../../Math/Mat4.h"
 #include "../../../../Physics/IPhysicsNode.h"
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -25,7 +26,7 @@ namespace world {
 
 namespace {
 
-const float kTicksPerSecond = 30.0f;
+const float kTicksPerSecond = tickrate::kTicksPerSecondF;
 const std::vector<float> g_emptyRecoilVector;
 
 } // namespace

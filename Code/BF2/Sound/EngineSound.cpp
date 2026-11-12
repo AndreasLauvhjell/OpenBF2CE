@@ -14,6 +14,7 @@
 #include "../Core/Random.h"
 #include "../Core/System.h"
 #include "../Math/Math.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -208,7 +209,7 @@ float EngineSound::updateAudioRpm(bool engineOn, float input, int material)
         const float noiseDraw = static_cast<float>(((Rand.getRaw() >> 7) | 1u) + 1u);
         m_noiseRpm = (amount - low) * noiseDraw * 0.000000059604645f + low;
         const float delayDraw = static_cast<float>(((Rand.getRaw() >> 7) | 1u) + 1u);
-        m_noiseCountdown = static_cast<int>((std::sqrt(speedSquared) * 0.033333335f
+        m_noiseCountdown = static_cast<int>((std::sqrt(speedSquared) * tickrate::kTickSeconds
                                            * 23.0f + 2.0f)
                                           * delayDraw * 0.000000059604645f);
         if (material < 0 && material != -2)
@@ -224,7 +225,7 @@ float EngineSound::updateAudioRpm(bool engineOn, float input, int material)
     }
     else
         m_audioRpm = smooth_in_out(m_audioRpm, target, &m_audioVelocity,
-                                  *g_engineSoundSmoothTime, 0.033333335f);
+                                  *g_engineSoundSmoothTime, tickrate::kTickSeconds);
     return m_audioRpm;
 }
 
@@ -243,7 +244,7 @@ float EngineSound::updateSwayEffect(bool engineOn)
         playGearShift();
     }
     else
-        m_swayTime -= 0.033333335f;
+        m_swayTime -= tickrate::kTickSeconds;
 
     if (m_swayTime >= 0.0f)
     {

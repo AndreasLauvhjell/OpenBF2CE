@@ -9,6 +9,7 @@
 #include "../../../Core/ContentError.h"
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../Sound/ISoundObjectTemplate.h"
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -120,7 +121,7 @@ void KitTemplate::setAbilityRestoreRate(float rate)
         std::abort();
 
     m_abilityRestoreRate = rate;
-    m_abilityUpdate = rate / 30.0f;
+    m_abilityUpdate = rate / tickrate::kTicksPerSecondF;
 }
 
 // addKitVehicleMod - ELF 0x8185BF0. The console's two-argument method; retail takes the name BY

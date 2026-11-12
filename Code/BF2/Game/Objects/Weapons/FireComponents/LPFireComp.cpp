@@ -16,6 +16,7 @@
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Scene/Object/PlayerManager.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -195,7 +196,7 @@ void* LPFireCompTemplate::queryImplementation(unsigned int classId)
 void LPFireCompTemplate::setRadioMessageDelay(float seconds)
 {
     m_radioMessageDelay = seconds;
-    m_radioMessageDelayTimes30 = static_cast<int>(seconds * 30.0f);
+    m_radioMessageDelayTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 // . Unlike most optional leaf properties, radioMessageDelay is emitted

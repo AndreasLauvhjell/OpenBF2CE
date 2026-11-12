@@ -5,6 +5,7 @@
 // Globals.cpp owns g_system; do not define another instance here.
 
 #include "System.h"
+#include "SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "SystemInfo.h"
 #include "StringUtil.h"
 #include "Ids.h"        // IID_IBase - the binary reads a dword global (0x88E8DC8); the tree's
@@ -407,7 +408,7 @@ int getTickCount()
 }
 
 // Fixed simulation interval in seconds, initialized to 1/30.
-double mTickTime = 1.0 / 30.0;         // ds:0x898BFD8
+double mTickTime = tickrate::kTickSecondsD;         // ds:0x898BFD8
 
 // `fld qword ptr [mTickTime]; ret` - returns the double in st(0). Every caller
 // read so far stores it straight into a float (Trigger::updateOnTime/updateOnEvent/handleTrigger).

@@ -16,6 +16,7 @@
 #include "../../../Physics/IPhysicsNode.h"              // +0x60 getPositionalSpeed / +0x90 add...
 #include "../../../IO/Input/PlayerInput.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // +0x18 isOccupied
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -93,7 +94,7 @@ void ForceObject::handleUpdate(float, unsigned int)
                        + bf2x87::toIntTruncate(30.0f * m_template->startDelay);
 #else
             m_dword144 = WorldPref::getTickCount()
-                       + static_cast<int>(30.0f * m_template->startDelay);
+                       + static_cast<int>(tickrate::kTicksPerSecondF * m_template->startDelay);
 #endif
             return;
         }

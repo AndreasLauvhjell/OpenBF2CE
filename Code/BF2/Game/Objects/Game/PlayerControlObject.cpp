@@ -65,6 +65,7 @@
 #include "../../../AI/AIInterface/AIInstance.h"     // g_aiInstance - the ECAI notify gate
 #include "../../../AI/AIInterface/BFKnowledge/IAIObject.h"   // init()'s lock bracket, the revive's init()
 #include "RotationalBundle.h"                       // restore the exiting soldier camera's rotation
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -1077,7 +1078,7 @@ namespace {
     // shipped image (the bool therefore remains false unless changed under a debugger).
     // ..0x81A1081 / PE 0x76C4C0..0x76C515, including defaults.
     // ELF 81A0FE7 / dedicated PE 76C480: live state-transition delay, default twenty ticks.
-    int* const pcoMinimumPlayingTicks = Vars::getInt("pco-min-playing-ticks", 20);
+    int* const pcoMinimumPlayingTicks = Vars::getInt("pco-min-playing-ticks", tickrate::kScaledRetailTicks<20>);
     float* const pcoUnmannedInputTime = Vars::getFloat("pco-unmanned-random-input-time", 10.0f);
     float* const pcoUnmannedMaxMinorAxis = Vars::getFloat("pco-unmanned-max-minor-axis", 0.4f);
     float* const pcoUnmannedMinMajorAxis = Vars::getFloat("pco-unmanned-min-major-axis", 0.6f);
@@ -1391,9 +1392,9 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
                 float obstruction = std::fabs(speed) - 0.1f;
                 if (obstruction < 0.0f) obstruction = 0.0f;
 #if defined(_WIN32)
-                obstruction *= 0.033333335f;
+                obstruction *= tickrate::kTickSeconds;
 #else
-                obstruction /= 30.0f;
+                obstruction /= tickrate::kTicksPerSecondF;
 #endif
                 if (obstruction > 1.0f) obstruction = 1.0f;
                 m_listener3DObstruction = obstruction;
@@ -2802,10 +2803,10 @@ void PlayerControlObject::getUnmannedInput(io::PlayerInput& input)
 #if defined(_WIN32)
     // [PLATFORM] PE subtracts trunc(-30 * seconds); ELF adds trunc(30 * seconds).
     m_unmannedInputTick = static_cast<unsigned int>(WorldPref::getTickCount())
-        - static_cast<int>(-30.0f * *pcoUnmannedInputTime);
+        - static_cast<int>(-tickrate::kTicksPerSecondF * *pcoUnmannedInputTime);
 #else
     m_unmannedInputTick = static_cast<unsigned int>(WorldPref::getTickCount())
-        + static_cast<int>(30.0f * *pcoUnmannedInputTime);
+        + static_cast<int>(tickrate::kTicksPerSecondF * *pcoUnmannedInputTime);
 #endif
     const auto randomInteger = []() -> float {
         return static_cast<float>((static_cast<int>(Rand.getRaw()) >> 7 | 1) + 1);

@@ -17,6 +17,7 @@
 #include "../Game/Objects/TemplateLeaves.h"                  // SpringTemplate::getStrength / getDamping
 #include "../Game/Utility/Vars.h"
 #include "../Math/Mat4.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -321,7 +322,7 @@ void PhysicsSpring::updatePhysics(float dt)
         float spin = m_wheelSpin;
         if (engine->m_byte1DC)                                                       // engine +0x1DC
         {
-            const float scaled = m_wheelSpin * (dt * 30.0f * 0.89999998f);
+            const float scaled = m_wheelSpin * (dt * tickrate::kTicksPerSecondF * 0.89999998f);
             spin = fabsf(m_wheelSpin) >= 0.1f ? scaled : 0.0f;
         }
 
@@ -333,7 +334,7 @@ void PhysicsSpring::updatePhysics(float dt)
         if (fabsf(driven) < 0.001f)
             driven = 0.0f;
 
-        m_wheelSpin = (driven - spin) * (dt * 30.0f * *g_wheelInertia) + spin;
+        m_wheelSpin = (driven - spin) * (dt * tickrate::kTicksPerSecondF * *g_wheelInertia) + spin;
     }
     rotateWheel(m_wheelSpin / getWheelRadius(), dt);
 }

@@ -1,6 +1,7 @@
 // Client-only game loop and network session.
 #include "GameClient.h"
 #include "../PunkBuster/PbGlue.h"
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #if !DEDICATED
 
 #include <cstddef>
@@ -177,7 +178,7 @@ GameClient::GameClient()
     , m_demoRecorder(0)                   // +0x140
     , m_paused(false)                     // +0x144
     , m_shutdownComplete(false)           // +0x145
-    , m_catchUpSteps(3)                   // +0x148
+    , m_catchUpSteps(tickrate::kScaledRetailTicks<3>)                   // +0x148
     , m_statsMonitor(0)                   // +0x14C
     , m_checksumContext(0)                // +0x150
     , m_commanderEnabled(true)            // +0x154 (a dword 1 - bytes +0x155..+0x157 are 0)

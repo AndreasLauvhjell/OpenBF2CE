@@ -29,6 +29,7 @@
 #include "../../Core/IBase.h"
 #include "../../Core/SmartItf.h"                 // classManager - the DebugRenderer singleton
 #include "../../Core/ClassManager.h"
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 
@@ -1449,7 +1450,7 @@ const Vec3& RagDoll::update(float dt)
     else
     {
         m_stepAccumulator += scaled;
-        if (m_stepAccumulator >= 0.033333335f)
+        if (m_stepAccumulator >= hfe::tickrate::kTickSeconds)
         {
             m_stepAccumulator = 0.0f;
             getCollidingObjects();

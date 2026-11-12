@@ -11,6 +11,7 @@
 #include "../../IO/Stream/IStream.h"
 #include "../../IO/Console/IConsoleSaveable.h"
 #include <sstream>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -55,7 +56,7 @@ GenericFireArmTemplate::GenericFireArmTemplate()
 void GenericFireArmTemplate::setDelayToUse(float seconds)
 {
     m_delayToUse = seconds;                          // +412
-    m_delayToUseTimes30 = static_cast<int>(seconds * 30.0f);   // +416
+    m_delayToUseTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);   // +416
 }
 
 // clamped AT 10.0f, in the shipped order: the ceiling is loaded first and the argument only

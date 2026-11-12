@@ -21,6 +21,7 @@
 #include <ostream>                          // save(std::ostream&) - the settings script writer
 #include <sstream>                          // save() builds the whole script in memory first
 #include <string>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -567,7 +568,7 @@ void ServerSettings::setTimeLimit(int value)
         return;
 
     gameLogic->setNextStateChangeAtTick(                            // +0x168
-        gameLogic->getNextStateChangeAtTick() + 30 * (m_timeLimit - previous));   // +0x164
+        gameLogic->getNextStateChangeAtTick() + tickrate::kTicksPerSecond * (m_timeLimit - previous));   // +0x164
 
     BeginRoundEvent* event = new BeginRoundEvent(
         gameLogic->getBeginRoundState(),                            // +0x15C

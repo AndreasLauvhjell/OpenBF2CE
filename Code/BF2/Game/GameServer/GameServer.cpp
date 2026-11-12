@@ -134,6 +134,7 @@
 #include <sstream>
 #include "../../Scene/Object/WorldObjTemplPortal/PortalManager.h"  // IPortalManager::update, +0x40
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -2485,7 +2486,7 @@ bool GameServer::update(int steps, float dt)
 
     if (world::playerManager)
         world::playerManager->getNumberOfPlayers();             // the result is dropped; the vcall is kept
-    if (steps > 10)
+    if (steps > tickrate::kScaledRetailTicks<10>)
     {
         steps = 1;                                              // the second clamp: past ten steps behind, one step
         ++m_numberOfDroppedFrames;
@@ -3548,7 +3549,7 @@ bool GameServer::simulatePlayerUpdate(world::IPlayer* player, float dt)
             const int current = buffer->m_currentInputIndex;
             m_currentInputIndex = (current == -1) ? 0 : current + 1;
 
-            if (replays <= 29)
+            if (replays <= tickrate::kScaledRetailTicks<30> - 1)
                 buffer->m_replayCount = replays + 1;
             else
                 for (int i = 0; i <= 63; ++i)           // give up: neutral input

@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -529,7 +530,7 @@ void BfSoundEngine::startTinnitus(float attack, float hold, float release, float
     static_cast<Sound*>(m_tinnitusSound)->getTemplateImpl()->setVolumeEnvelope(
         0.0f, 1.0f, 0.0f, 1.0f, false, 4, reinterpret_cast<const SoundEnvelopePoint*>(points));
     m_tinnitusSound->setVolumeEvaluator(0, &m_tinnitusT);
-    int frames = (int) (total * 30.0f);
+    int frames = (int) (total * tickrate::kTicksPerSecondF);
     if (frames < 20)
         frames = 20;
     if (m_tinnitusSound->playSample(index))
@@ -1139,7 +1140,7 @@ void BfSoundEngine::schedule(Sample* s)
             const float threshold = g_soundProperties->get(SoundProperties::DistanceDelayThreshold);
             if (distance > threshold)
                 delay = (int) std::floor((distance - threshold) * g_soundProperties->get(SoundProperties::DistanceDelayFactor)
-                                         * 0.002915452 * 30.0);
+                                         * 0.002915452 * tickrate::kTicksPerSecondD);
         }
     }
     s->m_startFrame = m_frame + delay;
@@ -1340,7 +1341,7 @@ bool BfSoundEngine::startWaiting()
     {
         const double remaining = (double) s->m_sound->computePitch(0.0f, 0)
                                * (double) (file->m_numSamples - file->m_loopStart);
-        length = (unsigned int) (int) (remaining * (30.0 / (double) (unsigned int) file->m_format.samplesPerSecond));
+        length = (unsigned int) (int) (remaining * (tickrate::kTicksPerSecondD / (double) (unsigned int) file->m_format.samplesPerSecond));
     }
     int start;
     if (elapsed < length)

@@ -20,6 +20,7 @@
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Scene/Object/PlayerManager.h"
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -310,13 +311,13 @@ void* MultiFireArmTargetCompTemplate::queryImplementation(unsigned int classId)
 void MultiFireArmTargetCompTemplate::setLockDelay(float seconds)
 {
     m_lockDelay = seconds;
-    m_lockDelayTicks = static_cast<int>(seconds * 30.0f);
+    m_lockDelayTicks = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 void MultiFireArmTargetCompTemplate::setLoseLockDelay(float seconds)
 {
     m_loseLockDelay = seconds;
-    m_loseLockDelayTicks = static_cast<int>(seconds * 30.0f);
+    m_loseLockDelayTicks = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 bool MultiFireArmTargetCompTemplate::makeScript(io::IStream* stream)

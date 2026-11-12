@@ -19,6 +19,7 @@
 #include "../../../Sound/SoundObjectTemplate.h"      // initSoundTemplates' addSoundTemplate product
 #include "../RotationalBundleTemplate.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // the PCO walk
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -527,7 +528,7 @@ void RotationalBundle::updateRotationalSound(bool fromSpeed, float level)
     if (m_byte194)
     {
         float v = smooth_in_out(m_soundValue, target, reinterpret_cast<float*>(&m_dword190),
-                                *g_rotationalSoundSmoothTime, 0.033333335f);
+                                *g_rotationalSoundSmoothTime, tickrate::kTickSeconds);
         if (v < 0.0f) v = 0.0f; else if (v > 1.0f) v = 1.0f;
         m_soundValue = v;
         if (v <= 0.000049999999f)

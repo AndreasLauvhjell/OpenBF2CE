@@ -1,6 +1,7 @@
 // DirectInput mouse initialization, sampling and state accumulation.
 
 #include "MouseDevice.h"
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #if !DEDICATED
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
@@ -228,7 +229,7 @@ void MouseDevice::updateSamples(float deltaTime)
         if (event.dwTimeStamp >= m_sampleTime)
             break;                                     // equality waits for next sample
         const float age = static_cast<float>(m_pollTime - event.dwTimeStamp) * 0.001f;
-        const float latency = age <= 0.033333335f ? age : 0.033333335f;
+        const float latency = age <= tickrate::kTickSeconds ? age : tickrate::kTickSeconds;
         // DIMOFS_X/Y/Z are FIELD_OFFSET(DIMOUSESTATE, lX/lY/lZ); offsetof gives the same
         // constants without the x64 C4644 macro-offsetof warning.
         switch (event.dwOfs) {

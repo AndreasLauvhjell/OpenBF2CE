@@ -15,6 +15,7 @@
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
 #include "../GenericFireArm.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -262,7 +263,7 @@ bool DefaultAnimationCompTemplate::getLoopingFire()
 void DefaultAnimationCompTemplate::setShiftDelay(float seconds)
 {
     m_shiftDelay = seconds;
-    m_shiftDelayInTicks = static_cast<int>(seconds * 30.0f);
+    m_shiftDelayInTicks = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
 }
 
 float DefaultAnimationCompTemplate::getShiftDelay() const

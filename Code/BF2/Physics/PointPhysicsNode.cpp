@@ -10,6 +10,7 @@
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IObjectTemplate.h"
 #include "../Game/Objects/Projectiles/GrenadeTrace.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -49,7 +50,7 @@ PointPhysicsNode::PointPhysicsNode()
     m_drag = 0.0f;
     m_underWater = 0.0f;
     m_hasSeparatePhysicsUpdate = false;
-    m_sleepTimeout = 30;
+    m_sleepTimeout = tickrate::kScaledRetailTicks<30>;
     m_sleepiness = 0;
     m_lastPosition.x = m_lastPosition.y = m_lastPosition.z = 0.0f;
     m_absolutePositionalSpeed.x = m_absolutePositionalSpeed.y = m_absolutePositionalSpeed.z = 0.0f;
@@ -289,9 +290,9 @@ void PointPhysicsNode::postFrameUpdate()
 {
     const Vec3& pos = getAbsolutePosition();         // the virtual +0x48 call (-> the object's)
     const float px = pos.x, py = pos.y, pz = pos.z;
-    float vx = (px - m_lastPosition.x) * 30.0f;
-    float vy = 30.0f * (py - m_lastPosition.y);
-    float vz = 30.0f * (pz - m_lastPosition.z);
+    float vx = (px - m_lastPosition.x) * tickrate::kTicksPerSecondF;
+    float vy = tickrate::kTicksPerSecondF * (py - m_lastPosition.y);
+    float vz = tickrate::kTicksPerSecondF * (pz - m_lastPosition.z);
     if (fabsf(vx) < EPS) vx = 0.0f;
     if (fabsf(vy) < EPS) vy = 0.0f;
     if (fabsf(vz) < EPS) vz = 0.0f;

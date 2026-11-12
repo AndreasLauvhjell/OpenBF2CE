@@ -29,6 +29,7 @@
 #include "../Math/Mat4.h"
 #include "../Scene/Object/ObjectManager.h"             // the grid queries, postMessage, getCameraInfo
 #include "../Scene/Object/ObjectPredicator.h"          // ObjectFlagPredicator(0x1000100)
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -398,7 +399,7 @@ void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, flo
         centre.y = pos.y - sweep.y * 0.5f;
         centre.z = pos.z - 0.5f * sweep.z;
         float r = sqrtf(sweep.z * sweep.z + sweep.y * sweep.y + sweep.x * sweep.x);
-        const float cap = s_maxSweepSpeed / 30.0f;
+        const float cap = s_maxSweepSpeed / tickrate::kTicksPerSecondF;
         if (r > cap)
             r = cap;
         objectManager->getObjectsFromGrid(centre, r + radius, s_collisionObjects, &predicator);   // +0x40

@@ -36,6 +36,7 @@
 #include "LatencyCompensation.h"
 #include "MaterialManager.h"
 #include "SoldierPhysicsNode.h"
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -89,7 +90,7 @@ static int g_solveImpulseDepth = 0;
 // The tick the whole soldier collision stack is hard-coded to. 0x3D088889 appears as a literal at
 // every call site (internal_checkVsTerrain, checkSoldierVsMesh, checkSoldierVsSoldier) - it is not
 // the frame's deltaTime.
-static const float k30HzTick = 0.033333335f;
+static const float k30HzTick = tickrate::kTickSeconds;
 
 static inline void zero(Vec3& v) { v.x = v.y = v.z = 0.0f; }
 
@@ -1578,14 +1579,14 @@ void SoldierResponsePhysics::addFriction(IPhysicsNode* node)
     const float friction = m_averageFriction;
     const float n = m_feetContactNormal.y;
     const float n5 = n * (n * n * (n * n));
-    const float staticCap  = friction * 7.1999998f * 9.8199997f * n5 / 30.0f;
-    const float kineticCap = friction * 4.8000002f * 9.8199997f * n5 / 30.0f;
+    const float staticCap  = friction * 7.1999998f * 9.8199997f * n5 / tickrate::kTicksPerSecondF;
+    const float kineticCap = friction * 4.8000002f * 9.8199997f * n5 / tickrate::kTicksPerSecondF;
 
     Vec3 relative;
     relative.x = m_positionalAdjusts3.x - m_surfacePositionalSpeed.x;
     relative.y = m_positionalAdjusts3.y - m_surfacePositionalSpeed.y;
     relative.z = m_positionalAdjusts3.z - m_surfacePositionalSpeed.z;
-    relative.y += static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / 30.0f;   // +0x20
+    relative.y += static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / tickrate::kTicksPerSecondF;   // +0x20
 
     // remove the component along the feet normal
     Vec3 alongNormal;
@@ -1668,9 +1669,9 @@ void SoldierResponsePhysics::addFriction(IPhysicsNode* node)
         }
     }
 
-    demand.x = demand.x * 30.0f;
-    demand.y = demand.y * 30.0f;
-    demand.z = 30.0f * demand.z;
+    demand.x = demand.x * tickrate::kTicksPerSecondF;
+    demand.y = demand.y * tickrate::kTicksPerSecondF;
+    demand.z = tickrate::kTicksPerSecondF * demand.z;
 
     Vec3 at = node->getAbsolutePosition();                                // +0x48
     node->addFrictionAtAbsolutePosition(at, demand);                      // +0x98

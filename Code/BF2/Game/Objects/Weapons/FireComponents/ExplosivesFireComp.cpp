@@ -17,6 +17,7 @@
 #include "../../../../Core/StringUtil.h"
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -587,19 +588,19 @@ IObjectComponent* ExplosivesFireCompTemplate::createComponent()
 void ExplosivesFireCompTemplate::setToggleWeaponTime(float value)
 {
     m_toggleWeaponTime = value;
-    m_toggleWeaponTimeTimes30 = static_cast<int>(value * 30.0f);
+    m_toggleWeaponTimeTimes30 = static_cast<int>(value * tickrate::kTicksPerSecondF);
 }
 
 void ExplosivesFireCompTemplate::setTriggerChargesTime(float value)
 {
     m_triggerChargesTime = value;
-    m_triggerChargesTimeTimes30 = static_cast<int>(value * 30.0f);
+    m_triggerChargesTimeTimes30 = static_cast<int>(value * tickrate::kTicksPerSecondF);
 }
 
 void ExplosivesFireCompTemplate::setShowWeaponAfterReloadDelay(float value)
 {
     m_showWeaponAfterReloadDelay = value;
-    m_showWeaponAfterReloadDelayTimes30 = static_cast<int>(value * 30.0f);
+    m_showWeaponAfterReloadDelayTimes30 = static_cast<int>(value * tickrate::kTicksPerSecondF);
 }
 
 // (1,287 B), PE 0x5AFF10 (360 B).  showWeaponAfterReloadDelay is intentionally not

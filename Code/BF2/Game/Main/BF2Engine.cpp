@@ -6,6 +6,7 @@
 #include "../PunkBuster/PbGlue.h"
 #include "../PunkBuster/PbAvailability.h"   // [CHOSEN, not recovered] the join's PunkBuster flag per build
 #include "PerformanceLogging.h"             // +0x74, deleted in shutdownGame and shutdownEngine (every image)
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "BF2EngineSetup.h"
 #include "BF2Log.h"                         // [INFERRED] path; Game/Main/BF2Log.cpp is attested
 #include "BF2Console.h"                     // [INFERRED] path
@@ -740,7 +741,7 @@ BF2Engine::BF2Engine(BF2* bf2Ptr)
 {
     // Scalar fields named by offset retain [UNRESOLVED] meanings. Construct classManager
     // before registering settings or other singletons.
-    tickCalculator = new TickCalculator(10, 30.0f);       // +0x68, operator new(0x20)
+    tickCalculator = new TickCalculator(tickrate::kScaledRetailTicks<10>, tickrate::kTicksPerSecondF);       // +0x68, operator new(0x20)
     demo           = new Demo();                          // +0xAC, operator new(0x14)
     classManager   = new ClassManager();                  // > ds:0x8AC85A0
 
@@ -2192,8 +2193,8 @@ bool BF2Engine::mainLoop()
         float d = (float)(wallNow - s_prevWallClockTime);           //  fsub qword [0x8AACBF0]
         if (d < 0.0000099999997f)                                   // flt_8892F08; min path 0x8137A00
             d = 0.0000099999997f;
-        else if (d > 0.06666667f)                                   // flt_8892F0C (1/15); 0x813741C
-            d = 0.06666667f;
+        else if (d > tickrate::kTwoTickSeconds)                                   // flt_8892F0C (1/15); 0x813741C
+            d = tickrate::kTwoTickSeconds;
         mainLoopDeltaTime = d;                                      //  fstp dword [this+0x34]
         s_prevWallClockTime = wallNow;                              //  fstp qword ds:0x8AACBF0
     }
@@ -2215,8 +2216,8 @@ bool BF2Engine::mainLoop()
         frames[framesIndex] = dt;                                   //  unclamped sample
         if (frameTime < 0.0000099999997f)
             frameTime = 0.0000099999997f;
-        else if (frameTime > 0.06666667f)                           //  fcmovnbe
-            frameTime = 0.06666667f;                                // clamped store 0x81374AD
+        else if (frameTime > tickrate::kTwoTickSeconds)                           //  fcmovnbe
+            frameTime = tickrate::kTwoTickSeconds;                                // clamped store 0x81374AD
     }
 
     //  sampled once, used twice. getSimulationRate is called exactly once per frame (0x81374BA),
@@ -2368,7 +2369,7 @@ bool BF2Engine::mainLoop()
         if (!simRateZero)
         {
             g_system->restoreFPUExceptions();                       //  (vtbl+0x30) - a 1-byte ret in every image
-            if (!game->update(ticks, 1.0f / 30.0f))                 // dt = 0x3D088889
+            if (!game->update(ticks, tickrate::kTickSeconds))                 // dt = 0x3D088889
                 shutdownGame(true);                                //  on a failed update
         }
     }
@@ -2507,7 +2508,7 @@ bool BF2Engine::mainLoop()
     // iteration subtracts overhead again; a backward clock ends the wait.
     if (isDedicated())                                              // BF2.exe 0x40CA80: the frame limiter is server-only
     {
-    double remaining = (1.0 / 30.0)                                 // dbl_8892F10
+    double remaining = tickrate::kTickSecondsD                                 // dbl_8892F10
                      - (g_system->getWallClockTime() - frameStartWallClock)
                      - *s_sleepOverheadTime;                        //  fsub m32
     if (remaining > 0.0)

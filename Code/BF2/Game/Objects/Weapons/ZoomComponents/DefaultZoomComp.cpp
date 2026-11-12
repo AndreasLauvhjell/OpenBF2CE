@@ -26,6 +26,7 @@
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Scene/Object/PlayerManager.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -493,13 +494,13 @@ void DefaultZoomCompTemplate::addZoomFactor(float value)
 void DefaultZoomCompTemplate::setZoomDelay(float value)
 {
     m_zoomDelay = value;
-    m_zoomDelayInTicks = static_cast<int>(value * 30.0f);
+    m_zoomDelayInTicks = static_cast<int>(value * tickrate::kTicksPerSecondF);
 }
 
 void DefaultZoomCompTemplate::setChangeFovDelay(float value)
 {
     m_changeFovDelay = value;
-    m_changeFovDelayInTicks = static_cast<int>(value * 30.0f);
+    m_changeFovDelayInTicks = static_cast<int>(value * tickrate::kTicksPerSecondF);
 }
 
 bool DefaultZoomCompTemplate::makeScript(io::IStream* stream)

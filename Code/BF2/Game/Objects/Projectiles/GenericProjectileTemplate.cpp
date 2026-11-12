@@ -4,6 +4,7 @@
 // construction/cache surface is recovered and the factory product is real.
 
 #include "GenericProjectileTemplate.h"
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "../../../IO/Stream/IStream.h"
 #include <sstream>
 
@@ -268,7 +269,7 @@ IObjectTemplate* GenericProjectileTemplate::getWaterTracerTemplate() const
 void GenericProjectileTemplate::setArmingDelay(float seconds)
 {
     m_armingDelay = seconds;
-    m_armingDelayTicks = int(seconds * 30.0f);
+    m_armingDelayTicks = int(seconds * tickrate::kTicksPerSecondF);
 }
 
 // the one console getter (minDamage): -1.0f means "unset, use the +0x1DC value".

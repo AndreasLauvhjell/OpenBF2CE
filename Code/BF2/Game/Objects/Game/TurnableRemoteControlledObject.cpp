@@ -9,6 +9,7 @@
 
 #include <cfloat>
 #include <cmath>
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -241,9 +242,9 @@ void TurnableRemoteControlledObject::setHostObjectRelativeTransformation(Mat4& t
         std::fabs(m_lastRotation.z) > FLT_EPSILON)
     {
         Vec3 speed;
-        speed.x = (rotation.x - m_lastRotation.x) * 0.033333335f;
-        speed.y = (rotation.y - m_lastRotation.y) * 0.033333335f;
-        speed.z = (rotation.z - m_lastRotation.z) * 0.033333335f;
+        speed.x = (rotation.x - m_lastRotation.x) * tickrate::kTickSeconds;
+        speed.y = (rotation.y - m_lastRotation.y) * tickrate::kTickSeconds;
+        speed.z = (rotation.z - m_lastRotation.z) * tickrate::kTickSeconds;
         host->setCurrentRotationalSpeed(speed);
         m_lastRotation = rotation;
     }

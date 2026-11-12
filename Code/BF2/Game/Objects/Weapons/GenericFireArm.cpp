@@ -54,6 +54,7 @@
 #include <cstdlib>
 #include <climits>
 #include <vector>
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 #include "../../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../../AI/AIDLL/AI/Main/CommonSingletonServer.h"
@@ -68,14 +69,14 @@ extern IBase* heightmapCluster;
 
 namespace {
 
-const float kTicksPerSecond   = 30.0f;   // flt_888B174 - the fixed timestep
+const float kTicksPerSecond   = tickrate::kTicksPerSecondF;   // flt_888B174 - the fixed timestep
 const float kRedeployInterval =  2.0f;   // flt_888FFE4 - enableItem's deploy retry gap, in seconds
 // ds:0x8AAC680.  Like the two other recovered readers, no writer exists in the dedicated server.
 const bool g_damageDebugLocalPlayer = false;
 
 // The three GenericFireArm.cpp TU statics recovered from both shipped ports. The reload factor is
 // consumed by the specialized Ammo reload branch; the other two drive updateAcceptStateSyncAtTick.
-int* const g_weaponDelayTicks        = Vars::getInt("wp-delay-ticks", 15);
+int* const g_weaponDelayTicks        = Vars::getInt("wp-delay-ticks", tickrate::kScaledRetailTicks<15>);
 int* const g_weaponDelayReloadFactor = Vars::getInt("wp-delay-reloadfactor", 1);
 int* const g_weaponDelayPingFactor   = Vars::getInt("wp-delay-pingfactor", 2);
 const std::vector<float> g_emptyRecoilVector;

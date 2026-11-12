@@ -11,6 +11,7 @@
 #include "../../../Scene/Object/ObjectUtil.h"                // findEngine
 #include "../ObjectLayoutAccess.h"                          // +0x38 geometry
 #include "../TemplateLeaves.h"                               // RotorTemplate
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
 namespace hfe {
@@ -155,7 +156,7 @@ void Rotor::handleVisualUpdate(float deltaTime, float distance)
 
         if (deltaTime > 0.0f)
         {
-            const float frameScale = deltaTime * 30.0f;                              // ELF flt_888B174
+            const float frameScale = deltaTime * tickrate::kTicksPerSecondF;                              // ELF flt_888B174
 
             Vec3 rate = engine->getCurrentRotation();                                // ELF +0x184 / PE +0x17C
             if (engine->m_engineRunning)                                             // +0x1B4 PE +0x1CC
