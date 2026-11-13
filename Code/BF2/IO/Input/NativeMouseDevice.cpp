@@ -6,6 +6,7 @@
 #include "NativeInputDeviceManager.h"
 #if !DEDICATED && (defined(__APPLE__) || defined(BF2_LINUX_CLIENT))
 #include "../../Core/Ids.h"
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] one tick of sample latency
 #include <cmath>
 
 namespace dice { namespace hfe { namespace io {
@@ -220,7 +221,7 @@ void NativeMouseDevice::updateSamples(float deltaTime)
         if (event.timeStamp >= m_sampleTime)
             break;
         const float age = static_cast<float>(m_pollTime - event.timeStamp) * 0.001f;
-        const float latency = age <= 0.033333335f ? age : 0.033333335f;
+        const float latency = age <= tickrate::tickSeconds() ? age : tickrate::tickSeconds();   // [CHOSEN] one tick
         if (event.offset == kOffsetX) {
             m_axes[0] += static_cast<int>(event.data);
         } else if (event.offset == kOffsetY) {

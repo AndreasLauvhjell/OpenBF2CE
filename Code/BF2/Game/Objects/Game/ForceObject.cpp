@@ -91,7 +91,7 @@ void ForceObject::handleUpdate(float, unsigned int)
             // cast is the ordinary truncating float->int (fistp under a round-to-zero control word).
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
             m_dword144 = WorldPref::getTickCount()
-                       + bf2x87::toIntTruncate(30.0f * m_template->startDelay);
+                       + bf2x87::toIntTruncate(tickrate::ticksPerSecondF() * m_template->startDelay);
 #else
             m_dword144 = WorldPref::getTickCount()
                        + static_cast<int>(tickrate::ticksPerSecondF() * m_template->startDelay);
