@@ -56,7 +56,7 @@ GenericFireArmTemplate::GenericFireArmTemplate()
 void GenericFireArmTemplate::setDelayToUse(float seconds)
 {
     m_delayToUse = seconds;                          // +412
-    m_delayToUseTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);   // +416
+    m_delayToUseTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());   // +416
 }
 
 // clamped AT 10.0f, in the shipped order: the ceiling is loaded first and the argument only

@@ -137,7 +137,7 @@ void AmbientPlayer::crossfadeTo(ISound* sound, float fadeSeconds)
     {
         m_fadeStart = g_soundEngineInstance->m_frame;
         m_t = 0.0f;
-        m_fadeEnd = m_fadeStart - (int) (fadeSeconds * -tickrate::kTicksPerSecondF);
+        m_fadeEnd = m_fadeStart - (int) (fadeSeconds * -tickrate::kRetailTicksPerSecondF);
     }
 }
 

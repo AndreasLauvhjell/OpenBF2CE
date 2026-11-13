@@ -263,7 +263,7 @@ bool DefaultAnimationCompTemplate::getLoopingFire()
 void DefaultAnimationCompTemplate::setShiftDelay(float seconds)
 {
     m_shiftDelay = seconds;
-    m_shiftDelayInTicks = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_shiftDelayInTicks = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 float DefaultAnimationCompTemplate::getShiftDelay() const

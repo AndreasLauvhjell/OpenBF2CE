@@ -581,7 +581,7 @@ void GhostManager::update(unsigned int tickCount)
     m_ghostPrioHeap.resize(0);                           // the erase-or-_M_fill_insert pair, n = 0
 
     m_tickCount   = tickCount;                           // +0x108C - the 42-bit header's field
-    m_timeSeconds = static_cast<double>(tickCount) / tickrate::kTicksPerSecondD;   // +0x1084 - the same instant in seconds
+    m_timeSeconds = static_cast<double>(tickCount) / tickrate::ticksPerSecondD();   // +0x1084 - the same instant in seconds
 
     updateActiveGhostVec();
 
@@ -1219,7 +1219,7 @@ bool GhostManager::readControlObjectState(io::BitStream* stream)
         // bracket the replay in the ELF; profile residue, kept because they are real calls.
         (void)WorldPref::getTickCount();
         if (!gameClient->handleControlObjectState(stream, controlNetId,
-                                                  actionBufferEntries, m_tickCount, tickrate::kTickSeconds))
+                                                  actionBufferEntries, m_tickCount, tickrate::tickSeconds()))
             return false;
         (void)WorldPref::getTickCount();
     }
@@ -1805,7 +1805,7 @@ bool GhostManager::processReceivedPacket(io::BitStream* stream)
     if (!failed)
     {
         m_tickCount   = tick;                            // only reached on a clean header
-        m_timeSeconds = tick / tickrate::kTicksPerSecondD;
+        m_timeSeconds = tick / tickrate::ticksPerSecondD();
         stream->resetCompressionVector();
         if (hasControlState)
         {

@@ -568,7 +568,7 @@ void ServerSettings::setTimeLimit(int value)
         return;
 
     gameLogic->setNextStateChangeAtTick(                            // +0x168
-        gameLogic->getNextStateChangeAtTick() + tickrate::kTicksPerSecond * (m_timeLimit - previous));   // +0x164
+        gameLogic->getNextStateChangeAtTick() + tickrate::ticksPerSecond() * (m_timeLimit - previous));   // +0x164
 
     BeginRoundEvent* event = new BeginRoundEvent(
         gameLogic->getBeginRoundState(),                            // +0x15C

@@ -651,13 +651,13 @@ void* ReplenishingAmmoCompTemplate::queryImplementation(unsigned int classId)
 void ReplenishingAmmoCompTemplate::setAbilityDrain(float value)
 {
     m_abilityDrain = value;
-    m_abilityDrainPerTick = value / tickrate::kTicksPerSecondF;
+    m_abilityDrainPerTick = value / tickrate::ticksPerSecondF();
 }
 
 void ReplenishingAmmoCompTemplate::setAbilityStrength(float value)
 {
     m_abilityStrength = value;
-    m_abilityStrengthPerTick = value / tickrate::kTicksPerSecondF;
+    m_abilityStrengthPerTick = value / tickrate::ticksPerSecondF();
 }
 
 // . replenishingType is emitted unconditionally; the other fields use

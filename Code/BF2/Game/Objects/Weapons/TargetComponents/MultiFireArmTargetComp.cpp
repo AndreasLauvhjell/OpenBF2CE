@@ -107,7 +107,7 @@ void MultiFireArmTargetComp::updateComponent(float, unsigned int)
             if (target->getTargetActive())
             {
                 if (m_acquiredFeedbackPending
-                    && m_targetChangeTick + 35 < WorldPref::getTickCount())
+                    && m_targetChangeTick + tickrate::scaledRetailTicks(35) < WorldPref::getTickCount())
                 {
                     if (player == playerManager->getLocalHumanPlayer()
                         && !player->getIsAIPlayer())
@@ -311,13 +311,13 @@ void* MultiFireArmTargetCompTemplate::queryImplementation(unsigned int classId)
 void MultiFireArmTargetCompTemplate::setLockDelay(float seconds)
 {
     m_lockDelay = seconds;
-    m_lockDelayTicks = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_lockDelayTicks = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 void MultiFireArmTargetCompTemplate::setLoseLockDelay(float seconds)
 {
     m_loseLockDelay = seconds;
-    m_loseLockDelayTicks = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_loseLockDelayTicks = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 bool MultiFireArmTargetCompTemplate::makeScript(io::IStream* stream)

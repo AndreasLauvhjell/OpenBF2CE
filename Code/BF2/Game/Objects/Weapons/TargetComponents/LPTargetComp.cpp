@@ -568,7 +568,7 @@ IObjectTemplate* LPTargetCompTemplate::getTargetObjectTemplate() const
 void LPTargetCompTemplate::setUpdateInterval(float seconds)
 {
     m_updateInterval = seconds;
-    m_updateIntervalTicks = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_updateIntervalTicks = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 bool LPTargetCompTemplate::makeScript(io::IStream* stream)

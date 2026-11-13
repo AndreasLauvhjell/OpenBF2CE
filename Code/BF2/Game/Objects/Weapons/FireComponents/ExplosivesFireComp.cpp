@@ -588,19 +588,19 @@ IObjectComponent* ExplosivesFireCompTemplate::createComponent()
 void ExplosivesFireCompTemplate::setToggleWeaponTime(float value)
 {
     m_toggleWeaponTime = value;
-    m_toggleWeaponTimeTimes30 = static_cast<int>(value * tickrate::kTicksPerSecondF);
+    m_toggleWeaponTimeTimes30 = static_cast<int>(value * tickrate::ticksPerSecondF());
 }
 
 void ExplosivesFireCompTemplate::setTriggerChargesTime(float value)
 {
     m_triggerChargesTime = value;
-    m_triggerChargesTimeTimes30 = static_cast<int>(value * tickrate::kTicksPerSecondF);
+    m_triggerChargesTimeTimes30 = static_cast<int>(value * tickrate::ticksPerSecondF());
 }
 
 void ExplosivesFireCompTemplate::setShowWeaponAfterReloadDelay(float value)
 {
     m_showWeaponAfterReloadDelay = value;
-    m_showWeaponAfterReloadDelayTimes30 = static_cast<int>(value * tickrate::kTicksPerSecondF);
+    m_showWeaponAfterReloadDelayTimes30 = static_cast<int>(value * tickrate::ticksPerSecondF());
 }
 
 // (1,287 B), PE 0x5AFF10 (360 B).  showWeaponAfterReloadDelay is intentionally not

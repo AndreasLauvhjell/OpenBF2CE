@@ -7,6 +7,9 @@
 #include "../PunkBuster/PbAvailability.h"   // [CHOSEN, not recovered] the join's PunkBuster flag per build
 #include "PerformanceLogging.h"             // +0x74, deleted in shutdownGame and shutdownEngine (every image)
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+// [CHOSEN, not recovered] The BF2Audio engine counts its frames in 30 Hz ticks; this carries
+// the fraction when the simulation runs faster (tickrate::toRetailTicks).
+namespace { int s_soundRetailTickRemainder = 0; }
 #include "BF2EngineSetup.h"
 #include "BF2Log.h"                         // [INFERRED] path; Game/Main/BF2Log.cpp is attested
 #include "BF2Console.h"                     // [INFERRED] path
@@ -741,7 +744,7 @@ BF2Engine::BF2Engine(BF2* bf2Ptr)
 {
     // Scalar fields named by offset retain [UNRESOLVED] meanings. Construct classManager
     // before registering settings or other singletons.
-    tickCalculator = new TickCalculator(tickrate::kScaledRetailTicks<10>, tickrate::kTicksPerSecondF);       // +0x68, operator new(0x20)
+    tickCalculator = new TickCalculator(tickrate::scaledRetailTicks(10), tickrate::ticksPerSecondF());       // +0x68, operator new(0x20)
     demo           = new Demo();                          // +0xAC, operator new(0x14)
     classManager   = new ClassManager();                  // > ds:0x8AC85A0
 
@@ -2193,8 +2196,8 @@ bool BF2Engine::mainLoop()
         float d = (float)(wallNow - s_prevWallClockTime);           //  fsub qword [0x8AACBF0]
         if (d < 0.0000099999997f)                                   // flt_8892F08; min path 0x8137A00
             d = 0.0000099999997f;
-        else if (d > tickrate::kTwoTickSeconds)                                   // flt_8892F0C (1/15); 0x813741C
-            d = tickrate::kTwoTickSeconds;
+        else if (d > tickrate::twoTickSeconds())                                   // flt_8892F0C (1/15); 0x813741C
+            d = tickrate::twoTickSeconds();
         mainLoopDeltaTime = d;                                      //  fstp dword [this+0x34]
         s_prevWallClockTime = wallNow;                              //  fstp qword ds:0x8AACBF0
     }
@@ -2216,8 +2219,8 @@ bool BF2Engine::mainLoop()
         frames[framesIndex] = dt;                                   //  unclamped sample
         if (frameTime < 0.0000099999997f)
             frameTime = 0.0000099999997f;
-        else if (frameTime > tickrate::kTwoTickSeconds)                           //  fcmovnbe
-            frameTime = tickrate::kTwoTickSeconds;                                // clamped store 0x81374AD
+        else if (frameTime > tickrate::twoTickSeconds())                           //  fcmovnbe
+            frameTime = tickrate::twoTickSeconds();                                // clamped store 0x81374AD
     }
 
     //  sampled once, used twice. getSimulationRate is called exactly once per frame (0x81374BA),
@@ -2226,6 +2229,18 @@ bool BF2Engine::mainLoop()
     // Calling the getter again at either site would be a behavioural change if it is not pure.
     const bool simRateZero = (g_system->getSimulationRate() == 0);  //  vcall +0x24
 
+    // [CHOSEN, not recovered] The calculator follows the runtime tick rate (Core/SimulationTickRate.h),
+    // which is set before the first map loads. At 30 Hz it keeps its constructed values.
+    if (tickCalculator->tickLength != tickrate::tickSeconds())
+    {
+        tickCalculator->tickLength       = tickrate::tickSeconds();
+        tickCalculator->maxTicksPerFrame = tickrate::scaledRetailTicks(10);
+    }
+    // [CHOSEN, not recovered] The client sends at most one packet per rendered frame, so away from 30 Hz
+    // the frame cap (game.lockFps, default 100) is raised to at least twice the tick rate; otherwise a
+    // 120 Hz client could send only 100 packets per second. Never lowered.
+    if (!isDedicated() && !tickrate::isRetailRate() && lockFPS < 2 * tickrate::ticksPerSecond())
+        lockFPS = 2 * tickrate::ticksPerSecond();
     // THE fixed-timestep decision (0x81374DD). The argument is the engine's simulation clock.
     int   ticks       = tickCalculator->compute(g_system->getExactTime());
     int   renderTicks = ticks;                                      // var_170 - input/render count
@@ -2345,7 +2360,7 @@ bool BF2Engine::mainLoop()
         // : the same global's +0xC8 = ELF +0xCC, IBfSound::getForceUpdate() const; facade
         // body 0x7DE970 returns the byte at this+324 that setForceUpdate (0x7DE960) raises.
         if ((!isDedicated() && ticks > 0 && !game) || g_bfSound->getForceUpdate())
-            g_bfSound->update(ticks);                               // IBfSound: the one-int update (PE slot +0x18)
+            g_bfSound->update(tickrate::toRetailTicks(ticks, s_soundRetailTickRemainder));                               // IBfSound: the one-int update (PE slot +0x18)
     }
 #if defined(__APPLE__) || defined(BF2_LINUX_CLIENT)
     if (game && !isDedicated())
@@ -2369,7 +2384,7 @@ bool BF2Engine::mainLoop()
         if (!simRateZero)
         {
             g_system->restoreFPUExceptions();                       //  (vtbl+0x30) - a 1-byte ret in every image
-            if (!game->update(ticks, tickrate::kTickSeconds))                 // dt = 0x3D088889
+            if (!game->update(ticks, tickrate::tickSeconds()))                 // dt = 0x3D088889
                 shutdownGame(true);                                //  on a failed update
         }
     }
@@ -2508,9 +2523,12 @@ bool BF2Engine::mainLoop()
     // iteration subtracts overhead again; a backward clock ends the wait.
     if (isDedicated())                                              // BF2.exe 0x40CA80: the frame limiter is server-only
     {
-    double remaining = tickrate::kTickSecondsD                                 // dbl_8892F10
+    // [CHOSEN, not recovered] server-sleep-overhead-time (5 ms) is tuned for a 33 ms frame; away from
+    // 30 Hz it is scaled by 30 / rate so the limiter still sleeps most of the shorter frame (1.0 at 30 Hz).
+    const double sleepOverhead = *s_sleepOverheadTime * tickrate::retailTickScale();
+    double remaining = tickrate::tickSecondsD()                                 // dbl_8892F10
                      - (g_system->getWallClockTime() - frameStartWallClock)
-                     - *s_sleepOverheadTime;                        //  fsub m32
+                     - sleepOverhead;                        //  fsub m32
     if (remaining > 0.0)
     {
         double sleepStart = g_system->getWallClockTime();           //  (var_1B0, fixed)
@@ -2523,7 +2541,7 @@ bool BF2Engine::mainLoop()
                 g_system->sleep((int)(remaining * 1000.0f));        //  vcall +0x20
                 double elapsed = g_system->getWallClockTime() - sleepStart;
                 if (elapsed >= 0.0)
-                    remaining = remaining - elapsed - *s_sleepOverheadTime;
+                    remaining = remaining - elapsed - sleepOverhead;
                 else
                     remaining = -1.0f;                              //  flt_888B590
             }

@@ -13,6 +13,8 @@
 #include "../../../Core/Ids.h"                        // IID_IBase / IID_INetClient
 #include "../../../Core/IBase.h"
 #include "../../../Core/Profiler.h"                   // registerThread - the "NetClientThread" bookkeeping
+#include "OpenBF2Connect.h"                            // [CHOSEN, not recovered] connect marker + tick rate
+#include "../../../Core/SimulationTickRate.h"          // [CHOSEN, not recovered] the negotiated tick rate
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -505,6 +507,9 @@ int NetClient::sendConnectRequest(bool punkBuster, const std::string& password,
     m_bitStreamOut->writeBits(reconnect, 32);
     m_bitStreamOut->writeBits(pw, 256);
     m_bitStreamOut->writeBits(mod, 256);
+    // [CHOSEN, not recovered] The OpenBF2 marker and the supported tick rates; a retail server
+    // never reads past the mod field (IO/Network/ProtocolLayer/OpenBF2Connect.h).
+    openbf2_connect::writeRequest(m_bitStreamOut);
     return m_socket->send(m_packetOutBuffer, static_cast<int>(bytesOf(m_bitStreamOut))) ? 0 : 6;
 }
 
@@ -534,6 +539,21 @@ int NetClient::handleConnectAccept()
     {
         m_bitStreamIn->clearError();
         return 6;
+    }
+    // [CHOSEN, not recovered] The server's tick rate from the OpenBF2 accept extension; a retail or
+    // older server sends none and runs at 30 Hz. Set before any game packet, so before the map loads.
+    {
+        int serverRate = tickrate::kRetailTicksPerSecond;
+        const bool extended = openbf2_connect::readAccept(m_bitStreamIn, serverRate);
+        m_bitStreamIn->clearError();
+        if (!tickrate::setTicksPerSecond(serverRate))
+        {
+            std::fprintf(stderr, "[openbf2] connect: server tick rate %d is not supported, using 30 Hz\n", serverRate);
+            tickrate::setTicksPerSecond(tickrate::kRetailTicksPerSecond);
+        }
+        std::fprintf(stderr, "[openbf2] connect: server tick rate %d Hz (%s)\n", tickrate::ticksPerSecond(),
+                     extended ? "OpenBF2 server" : "no extension, retail rate");
+        std::fflush(stderr);
     }
     m_timeBase += static_cast<int>(serverTime) - getTime();
     m_connection->setPeerAddress(m_socket->getPeerAddress());

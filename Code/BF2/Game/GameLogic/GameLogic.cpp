@@ -422,7 +422,7 @@ void GameLogic::beginLoadStats(const std::string& levelPath)
 
     // BF2.exe 0x4EC120..0x4EC13C; both dedicated images select this unconditionally.
     if (isDedicated())
-        stat->setSecondsBetweenCallbacks(static_cast<double>(tickrate::kTickSeconds));
+        stat->setSecondsBetweenCallbacks(static_cast<double>(tickrate::tickSeconds()));
     stat->registerLoadCallback(&loadCallback);
 }
 
@@ -1036,9 +1036,9 @@ float GameLogic::getTimeToNextStateChange()
     {
         const unsigned int ticks = m_nextStateChangeAtTick - WorldPref::getTickCount();
 #if defined(_WIN32)
-        return static_cast<float>(ticks) * tickrate::kTickSeconds;
+        return static_cast<float>(ticks) * tickrate::tickSeconds();
 #else
-        return static_cast<float>(ticks) / tickrate::kTicksPerSecondF;
+        return static_cast<float>(ticks) / tickrate::ticksPerSecondF();
 #endif
     }
     return 0.0f;

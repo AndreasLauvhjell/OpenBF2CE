@@ -4,6 +4,7 @@
 // setup order, reload sample state machine and burst suppression are all retail data.
 
 #include "DefaultSoundComp.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick windows counted at 30 Hz
 
 #include <sstream>
 #include <string>
@@ -350,7 +351,7 @@ void DefaultSoundComp::enable()
     m_enabled = true;
     if (!isBackstepping())
     {
-        if (WorldPref::getTickCount() - m_lastEnableTick > 9)
+        if (WorldPref::getTickCount() - m_lastEnableTick > tickrate::scaledRetailTicks(9))
         {
             ISound* const deploy = m_sounds[is1P() ? Deploy1P : Deploy3P];
             if (deploy)

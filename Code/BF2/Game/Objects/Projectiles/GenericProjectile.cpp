@@ -14,6 +14,7 @@
 // [CHOSEN, not recovered] Native static geometry tables retain PE slot order.
 #include "../../../Geom/NativeGeometrySlots.h"
 #endif
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] stopped-projectile threshold
 
 #include <cfloat>                                   // FLT_EPSILON
 #include <cmath>
@@ -574,7 +575,13 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
         const float dy = position.y - m_vec210.y;
         const float dz = position.z - m_vec210.z;
         const float distanceSquared = dx * dx + dy * dy + dz * dz;
-        if (getDetonateAfterProjectileStoppedMinSpeed() * dt > distanceSquared
+        // [CHOSEN, not recovered] Retail compares one tick of travel squared with minSpeed * dt, which is
+        // only a speed threshold (speed^2 < minSpeed * 30) at 30 Hz. Away from 30 Hz the same speed
+        // threshold is kept: distance^2 < minSpeed * 30 * dt^2. Unchanged at 30 Hz.
+        const float stopThreshold = tickrate::isRetailRate()
+            ? getDetonateAfterProjectileStoppedMinSpeed() * dt
+            : getDetonateAfterProjectileStoppedMinSpeed() * tickrate::kRetailTicksPerSecondF * dt * dt;
+        if (stopThreshold > distanceSquared
             && !getDetonate())
         {
             updateFlags(0, 0x800u);

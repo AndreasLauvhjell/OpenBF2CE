@@ -217,7 +217,7 @@ void PhysicsSpring::updatePhysics(float dt)
         else
         {
             response->setPermanentGrip(18);
-            m_wheelSpin = 0.89999998f * m_wheelSpin;
+            m_wheelSpin = tickrate::perTickFactor(0.89999998f) * m_wheelSpin;   // [CHOSEN] per 30 Hz tick
         }
     }
 
@@ -311,18 +311,22 @@ void PhysicsSpring::updatePhysics(float dt)
     // whose low byte is signed-negative; it must leave before the old geared-wheel coupling.
     if (engine && (static_cast<unsigned int>(engine->getEngineType()) & 0x80u) != 0) // engine +0x1AC
     {
-        m_wheelSpin = *g_phyFriWheel2 * m_wheelSpin;
+        m_wheelSpin = tickrate::perTickFactor(*g_phyFriWheel2) * m_wheelSpin;   // [CHOSEN] per 30 Hz tick
         rotateWheel(m_wheelSpin, dt);
         return;
     }
 
-    m_wheelSpin = *g_phyFriWheel * m_wheelSpin;
+    m_wheelSpin = tickrate::perTickFactor(*g_phyFriWheel) * m_wheelSpin;   // [CHOSEN] per 30 Hz tick
     if (grip && (grip->getPermanentGrip() & 0x88) != 0 && engine && (engine->getEngineType() & 0x40) != 0)
     {
         float spin = m_wheelSpin;
         if (engine->m_byte1DC)                                                       // engine +0x1DC
         {
-            const float scaled = m_wheelSpin * (dt * tickrate::kTicksPerSecondF * 0.89999998f);
+            // [CHOSEN, not recovered] dt * 30 is 1 at 30 Hz: a per-tick braking factor of 0.9, kept per
+            // second away from 30 Hz.
+            const float scaled = tickrate::isRetailRate()
+                ? m_wheelSpin * (dt * tickrate::ticksPerSecondF() * 0.89999998f)
+                : m_wheelSpin * tickrate::perTickFactor(0.89999998f);
             spin = fabsf(m_wheelSpin) >= 0.1f ? scaled : 0.0f;
         }
 
@@ -334,7 +338,12 @@ void PhysicsSpring::updatePhysics(float dt)
         if (fabsf(driven) < 0.001f)
             driven = 0.0f;
 
-        m_wheelSpin = (driven - spin) * (dt * tickrate::kTicksPerSecondF * *g_wheelInertia) + spin;
+        // [CHOSEN, not recovered] dt * 30 is 1 at 30 Hz: a per-tick blend of wheel-inertia toward the
+        // driven speed. Away from 30 Hz the blend is converted so the approach per second is unchanged.
+        const float blend = tickrate::isRetailRate()
+            ? dt * tickrate::ticksPerSecondF() * *g_wheelInertia
+            : 1.0f - tickrate::perTickFactor(1.0f - *g_wheelInertia);
+        m_wheelSpin = (driven - spin) * blend + spin;
     }
     rotateWheel(m_wheelSpin / getWheelRadius(), dt);
 }

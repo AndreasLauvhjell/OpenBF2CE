@@ -572,7 +572,7 @@ void SingleFireCompTemplate::addWeaponTimeEvent(WeaponTrigger trigger,
         action,
         trigger,
         value,
-        static_cast<int>(value * tickrate::kTicksPerSecondF)
+        static_cast<int>(value * tickrate::ticksPerSecondF())
     };
 
     // Preserve the shipped iterator restart exactly.  erase's returned iterator is discarded;

@@ -129,7 +129,7 @@ bool ReplenishCollisionComp::handleCollision(IObject* target, const Vec3& veloci
         {
             // Both ports convert the unsigned tick values to float before adding/comparing.
             const float rejectUntil =
-                static_cast<float>(static_cast<unsigned int>(projectile->m_dword1BC)) + tickrate::kTicksPerSecondF;
+                static_cast<float>(static_cast<unsigned int>(projectile->m_dword1BC)) + tickrate::ticksPerSecondF();
             const float now =
                 static_cast<float>(static_cast<unsigned int>(WorldPref::getTickCount()));
             if (now < rejectUntil)

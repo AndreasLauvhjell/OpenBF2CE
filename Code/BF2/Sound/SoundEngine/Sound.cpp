@@ -318,7 +318,7 @@ int SoundTemplate::getLengthFrames(int index) const
     if (!file)
         return 0;
     if (m_loopCount)
-        return (int) (tickrate::kTicksPerSecondD / (double) (unsigned int) file->m_format.samplesPerSecond
+        return (int) (tickrate::kRetailTicksPerSecondD / (double) (unsigned int) file->m_format.samplesPerSecond
                       * (double) (unsigned int) (m_loopCount * file->m_numSamples) * m_pitch);
     return INT_MAX;
 }

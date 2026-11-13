@@ -1,6 +1,7 @@
 // Default projectile target-following behavior.
 
 #include "DefaultFollowComp.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] per-tick turn limits
 
 #include <cfloat>
 #include <cmath>
@@ -365,13 +366,15 @@ bool DefaultFollowComp::followTarget(IObject* target)
     }
     else
     {
-        float yaw = m_template->getMaxYaw();
+        // [CHOSEN, not recovered] follow.maxYaw / maxPitch are degrees per tick tuned at 30 Hz; scaled by
+        // 30 / rate so a missile turns as fast per second at any tick rate (1.0 at 30 Hz).
+        float yaw = m_template->getMaxYaw() * tickrate::retailTickScale();
         const float absoluteYaw = std::fabs(yawAngle);
         if (yaw > absoluteYaw)
             yaw = absoluteYaw;
         m_yawTurn = localDirection.x < 0.0f ? -yaw : yaw;
 
-        float pitch = m_template->getMaxPitch();
+        float pitch = m_template->getMaxPitch() * tickrate::retailTickScale();
         if (pitch > pitchAngle)
             pitch = pitchAngle;
         m_pitchTurn = localDirection.y > 0.0f ? -pitch : pitch;

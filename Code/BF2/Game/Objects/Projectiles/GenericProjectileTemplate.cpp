@@ -269,7 +269,7 @@ IObjectTemplate* GenericProjectileTemplate::getWaterTracerTemplate() const
 void GenericProjectileTemplate::setArmingDelay(float seconds)
 {
     m_armingDelay = seconds;
-    m_armingDelayTicks = int(seconds * tickrate::kTicksPerSecondF);
+    m_armingDelayTicks = int(seconds * tickrate::ticksPerSecondF());
 }
 
 // the one console getter (minDamage): -1.0f means "unset, use the +0x1DC value".

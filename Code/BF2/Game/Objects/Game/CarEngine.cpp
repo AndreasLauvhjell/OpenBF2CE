@@ -4,6 +4,7 @@
 // been read in both shipped ports.
 
 #include "CarEngine.h"
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] per-tick engine factors
 
 #include <cmath>
 #include <cstring>
@@ -118,7 +119,7 @@ void CarEngine::revDownEngine(float targetInput, float dt)
 
     float inertia = *g_engineInertia2;
     if (m_byte1DC == true)
-        m_input *= 0.9f;
+        m_input *= tickrate::perTickFactor(0.9f);   // [CHOSEN] per 30 Hz tick
 
     if (!signedLowByteIsNegative(m_template->getEngineType())
         && !(std::fabs(m_gearChangeRatio - 1.0f)
@@ -129,7 +130,7 @@ void CarEngine::revDownEngine(float targetInput, float dt)
 
     if (std::fabs(m_rotationInput.z) < 0.05f)
         inertia = *g_engineInertia3;
-    m_input *= inertia;
+    m_input *= tickrate::perTickFactor(inertia);   // [CHOSEN] engine-inertia2/3 are per 30 Hz tick
 }
 
 // , 117 B. Both values are classified into reverse, neutral or
@@ -277,7 +278,8 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
                                    * getGearRatio(m_gear) * getGearRatio(m_gear)
                                    / (getGearRatio(1) * getGearRatio(1)) / 600.0f;
                 nextInput = clampFloat(
-                    m_input + (nextRotationalInput - averageRpm) * factor, -1.0f, 1.0f);
+                    m_input + (nextRotationalInput - averageRpm) * factor * tickrate::retailTickScale(),
+                    -1.0f, 1.0f);   // [CHOSEN] engine-inertia is a per-tick blend step tuned at 30 Hz
             }
         }
     }
@@ -297,8 +299,9 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
     nextInput = clampFloat(nextInput, -1.0f, 1.2f);
     if (m_template->m_heatIncrement > 0.0f)
     {
-        m_heat += m_template->m_heatIncrement * std::fabs(nextInput);
-        m_heat -= m_template->m_coolingFactor;
+        // [CHOSEN, not recovered] heatIncrement / coolingFactor are per-tick amounts tuned at 30 Hz.
+        m_heat += m_template->m_heatIncrement * std::fabs(nextInput) * tickrate::retailTickScale();
+        m_heat -= m_template->m_coolingFactor * tickrate::retailTickScale();
         if (m_heat >= 1.0f)
         {
             m_engineRunning = false;

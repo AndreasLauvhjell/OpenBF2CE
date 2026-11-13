@@ -2468,7 +2468,7 @@ bool Soldier::hasRagdollLanded() const
         return false;
     const SoldierTemplate* const objectTemplate =
         static_cast<const SoldierTemplate*>(getTemplate());
-    const float landedTick = tickrate::kTicksPerSecondF * objectTemplate->m_ragdollLandedDelay   // template +632
+    const float landedTick = tickrate::ticksPerSecondF() * objectTemplate->m_ragdollLandedDelay   // template +632
                            + static_cast<float>(m_dword224);
     return static_cast<float>(WorldPref::getTickCount()) > landedTick;
 }
@@ -2642,7 +2642,7 @@ anim::Skeleton* Soldier::getCollisionSkeleton(int pose)
     if (savedCharacterMode != 1)
     {
         m_characterMode = 1;
-        updateAnimationSystems(tickrate::kTickSeconds);
+        updateAnimationSystems(tickrate::tickSeconds());
     }
 
     anim::Skeleton* const skeleton = m_collisionSkeleton;
@@ -2650,7 +2650,7 @@ anim::Skeleton* Soldier::getCollisionSkeleton(int pose)
         && (m_dword26C != static_cast<int>(WorldPref::getTickCount())
             || m_dword270 != m_pose))
     {
-        applyAnimationsOnSkeleton(tickrate::kTickSeconds, false);
+        applyAnimationsOnSkeleton(tickrate::tickSeconds(), false);
     }
 
     m_characterMode = savedCharacterMode;
@@ -3408,7 +3408,7 @@ void Soldier::handleMessage(TemplateMessage message, IPlayer* player, bool remot
                 occupant->setIsManDown(true);
                 // seconds TO ticks: the setting is multiplied by 30 and added to the current tick.
                 occupant->setSpawnAtTick(
-                    static_cast<int>(serverSettings->getManDownTime() * tickrate::kTicksPerSecondF
+                    static_cast<int>(serverSettings->getManDownTime() * tickrate::ticksPerSecondF()
                                      + WorldPref::getTickCount()));
                 if (aiConnectionIsUp())
                 {
@@ -3995,9 +3995,14 @@ void Soldier::updateCameraTransformation()
     Mat4 out    = Mat4::getIdentity();
     out.rotMult(pitchM, yawM);                               // rotation only - see the note above
 
-    const float follow = (pose == 1) ? g_cameraFollowCrouch
-                       : (pose == 2) ? g_cameraFollowProne
-                                     : g_cameraFollowDefault;
+    const float retailFollow = (pose == 1) ? g_cameraFollowCrouch
+                             : (pose == 2) ? g_cameraFollowProne
+                                           : g_cameraFollowDefault;
+    // [CHOSEN, not recovered] camera-movement-speed-on-* is a per-tick blend factor tuned at 30 Hz;
+    // away from 30 Hz it becomes 1 - (1 - f) ^ (30 / rate), so the eye moves as fast per second.
+    const float follow = tickrate::isRetailRate()
+        ? retailFollow
+        : 1.0f - tickrate::perTickFactor(1.0f - retailFollow);
 
     // THE tree already HAD this accessor, and it carries dice's own guard: getPoseCameraPosition
     // aborts on pose > 3. Using it rather than indexing the template directly keeps that guard.

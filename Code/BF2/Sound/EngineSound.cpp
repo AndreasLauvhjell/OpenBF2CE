@@ -209,7 +209,7 @@ float EngineSound::updateAudioRpm(bool engineOn, float input, int material)
         const float noiseDraw = static_cast<float>(((Rand.getRaw() >> 7) | 1u) + 1u);
         m_noiseRpm = (amount - low) * noiseDraw * 0.000000059604645f + low;
         const float delayDraw = static_cast<float>(((Rand.getRaw() >> 7) | 1u) + 1u);
-        m_noiseCountdown = static_cast<int>((std::sqrt(speedSquared) * tickrate::kTickSeconds
+        m_noiseCountdown = static_cast<int>((std::sqrt(speedSquared) * tickrate::tickSeconds()
                                            * 23.0f + 2.0f)
                                           * delayDraw * 0.000000059604645f);
         if (material < 0 && material != -2)
@@ -225,7 +225,7 @@ float EngineSound::updateAudioRpm(bool engineOn, float input, int material)
     }
     else
         m_audioRpm = smooth_in_out(m_audioRpm, target, &m_audioVelocity,
-                                  *g_engineSoundSmoothTime, tickrate::kTickSeconds);
+                                  *g_engineSoundSmoothTime, tickrate::tickSeconds());
     return m_audioRpm;
 }
 
@@ -244,7 +244,7 @@ float EngineSound::updateSwayEffect(bool engineOn)
         playGearShift();
     }
     else
-        m_swayTime -= tickrate::kTickSeconds;
+        m_swayTime -= tickrate::tickSeconds();
 
     if (m_swayTime >= 0.0f)
     {

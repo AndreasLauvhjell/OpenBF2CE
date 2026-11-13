@@ -196,7 +196,7 @@ void* LPFireCompTemplate::queryImplementation(unsigned int classId)
 void LPFireCompTemplate::setRadioMessageDelay(float seconds)
 {
     m_radioMessageDelay = seconds;
-    m_radioMessageDelayTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_radioMessageDelayTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 // . Unlike most optional leaf properties, radioMessageDelay is emitted

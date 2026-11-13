@@ -87,6 +87,13 @@ void setBotInputIndex(bool on);
 void setLatencyCompMax(float seconds);
 void setLatencyCompPingFactor(float factor);
 void setLatencyCompExtra(float seconds);
+
+// openbf2.sv.tickRate (30, 60 or 120; default 30): [CHOSEN, not recovered] the simulation tick rate
+// (Core/SimulationTickRate.h). Only the settings file run by init can set it; later sets are logged
+// and ignored. Clients without the OpenBF2 connect marker are refused when it is not 30.
+int  tickRate();
+void setTickRate(int ticksPerSecond);
+
 int   scopeBudgetSetting();
 float viewDistanceMarginSetting();
 bool  highResTimerSetting();

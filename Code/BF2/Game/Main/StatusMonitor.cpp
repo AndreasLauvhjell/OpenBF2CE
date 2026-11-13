@@ -257,7 +257,7 @@ void StatusMonitor::update(bool duringLoad)
             // The 30 is a literal in the instruction stream. Another independent witness for
             // BF2's 30 Hz fixed timestep, from a completely different subsystem.
             const int ticks = svGameLogic->getNextStateChangeAtTick() - WorldPref::getTickCount();
-            m_impl->outputString(61, 3, "TimeLeft: " + getTimeString((unsigned int)(ticks / tickrate::kTicksPerSecond)));
+            m_impl->outputString(61, 3, "TimeLeft: " + getTimeString((unsigned int)(ticks / tickrate::ticksPerSecond())));
         }
 
         nextRow = 4;

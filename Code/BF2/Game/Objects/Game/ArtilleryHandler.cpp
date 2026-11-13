@@ -258,7 +258,7 @@ void ArtilleryHandler::findArtilleryPieces()
         }
     }
 
-    m_minIntervalTicks = static_cast<int>(longestInterval * tickrate::kTicksPerSecondF);
+    m_minIntervalTicks = static_cast<int>(longestInterval * tickrate::ticksPerSecondF());
 }
 
 void ArtilleryHandler::findHelperObjects(ArtilleryObjectStruct& artillery)

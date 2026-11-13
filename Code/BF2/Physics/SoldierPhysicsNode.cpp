@@ -15,6 +15,12 @@
 namespace dice {
 namespace hfe {
 namespace world {
+// [CHOSEN, not recovered] The retail rings hold 16 one-tick samples (0.5 s at 30 Hz). They keep the
+// same time span at any tick rate: 16 x rate / 30 samples, allocated for the highest rate.
+namespace {
+const int kLatencyRingCapacity = 16 * tickrate::kMaxTicksPerSecond / tickrate::kRetailTicksPerSecond;
+inline int latencyRingSize() { return tickrate::scaledRetailTicks(16); }
+}
 
 // .bss pointers filled by this TU's static initialiser, names and defaults read off the
 // registration sites (0x83768D7..0x8376929). `phy-print` defaults to -1, which is what keeps
@@ -247,12 +253,12 @@ void SoldierPhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, 
             + projectedY.z * (dragScale * areaY)
             + projectedZ.z * (dragScale * areaZ)
     };
-    drag.x *= tickrate::kTickSeconds;
-    drag.y *= tickrate::kTickSeconds;
-    drag.z *= tickrate::kTickSeconds;
-    drag.x = clipSoldierDragComponent(m_positionalSpeed.x, drag.x) * tickrate::kTicksPerSecondF;
-    drag.y = clipSoldierDragComponent(m_positionalSpeed.y, drag.y) * tickrate::kTicksPerSecondF;
-    drag.z = clipSoldierDragComponent(m_positionalSpeed.z, drag.z) * tickrate::kTicksPerSecondF;
+    drag.x *= tickrate::tickSeconds();
+    drag.y *= tickrate::tickSeconds();
+    drag.z *= tickrate::tickSeconds();
+    drag.x = clipSoldierDragComponent(m_positionalSpeed.x, drag.x) * tickrate::ticksPerSecondF();
+    drag.y = clipSoldierDragComponent(m_positionalSpeed.y, drag.y) * tickrate::ticksPerSecondF();
+    drag.z = clipSoldierDragComponent(m_positionalSpeed.z, drag.z) * tickrate::ticksPerSecondF();
 
     m_positionalAcceleration.x += drag.x;
     m_positionalAcceleration.y += drag.y;
@@ -313,7 +319,8 @@ void SoldierPhysicsNode::updatePositionalPhysics(float dt)
         underWater = 1.0f;
     if (underWater > 0.050000001f && underWater < 0.5f)
         underWater = 0.5f;                                        // the snap - see above
-    const float damping = (1.0f - underWater) * *g_posDampVar + underWater * *g_posDampWaterVar;
+    // [CHOSEN, not recovered] the blend is tuned per 30 Hz tick; tickrate::perTickFactor keeps it per second.
+    const float damping = tickrate::perTickFactor((1.0f - underWater) * *g_posDampVar + underWater * *g_posDampWaterVar);
     m_positionalSpeed.x *= damping;
     m_positionalSpeed.y *= damping;
     m_positionalSpeed.z *= damping;
@@ -379,7 +386,7 @@ void SoldierPhysicsNode::reset(bool full)
         m_latencyIndex = 0;
         if (m_latency)
         {
-            for (int i = 0; i < 16; ++i)
+            for (int i = 0; i < kLatencyRingCapacity; ++i)
             {
                 m_latency[i].position = Vec3::getZero();
                 m_latency[i].rotation.w = 1.0f;
@@ -404,8 +411,8 @@ bool SoldierPhysicsNode::getIsPoint() const    { return false; }
 // one ring of sixteen {0, (0,0,0,1), 0}.
 void SoldierPhysicsNode::initLatencyCompensation()
 {
-    LatencyEntry* ring = new LatencyEntry[16];
-    for (int i = 0; i < 16; ++i)
+    LatencyEntry* ring = new LatencyEntry[kLatencyRingCapacity];
+    for (int i = 0; i < kLatencyRingCapacity; ++i)
     {
         ring[i].position.x = ring[i].position.y = ring[i].position.z = 0.0f;
         ring[i].rotation.x = ring[i].rotation.y = ring[i].rotation.z = 0.0f;
@@ -443,7 +450,7 @@ void SoldierPhysicsNode::updateLatencyState()
         static_cast<Soldier*>(m_object)->getPose());                       // Soldier +0x278
 
     ++m_latencyIndex;
-    if (m_latencyIndex == 16)
+    if (m_latencyIndex == latencyRingSize())
         m_latencyIndex = 0;
 }
 
@@ -452,7 +459,7 @@ void SoldierPhysicsNode::updateLatencyState()
 // noncompensated calls return the live transform and pose -1. Not reentrant.
 const Mat4& SoldierPhysicsNode::getLatencyCompensatedTransformation(float latency, int* pose)
 {
-    const float samplePeriod = tickrate::kTickSeconds;
+    const float samplePeriod = tickrate::tickSeconds();
     if (!m_enabled || !m_latency || latency <= samplePeriod)
     {
         if (pose)
@@ -465,18 +472,18 @@ const Mat4& SoldierPhysicsNode::getLatencyCompensatedTransformation(float latenc
     const float blend = 1.0f - fractionalSamples;
 
     int sampleCount = static_cast<int>(integralSamples);
-    if (sampleCount >= 15)
-        sampleCount = 14;
+    if (sampleCount >= latencyRingSize() - 1)
+        sampleCount = latencyRingSize() - 2;
 
     int newerIndex = m_latencyIndex - sampleCount;
     if (newerIndex < 0)
-        newerIndex += 16;
-    if (newerIndex >= 16)
-        newerIndex = 15;
+        newerIndex += latencyRingSize();
+    if (newerIndex >= latencyRingSize())
+        newerIndex = latencyRingSize() - 1;
 
     int olderIndex = newerIndex - 1;
     if (olderIndex < 0)
-        olderIndex = 15;
+        olderIndex = latencyRingSize() - 1;
 
     Quat rotation;
     rotation.x = 0.0f;

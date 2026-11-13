@@ -31,7 +31,7 @@ int*   const g_useClientWindow = Vars::getInt("phy-latencyComp-useClientWindow",
 int*   const g_useInput = Vars::getInt("phy-latencyComp-useInput", 1);               // +0x454
 int*   const g_useRenderAhead = Vars::getInt("phy-latencyComp-useRenderAhead", 0);   // +0x458
 float* const g_maxRenderAheadTime =
-    Vars::getFloat("phy-latencyComp-maxRenderAheadTime", tickrate::kTickSeconds);               // +0x45C
+    Vars::getFloat("phy-latencyComp-maxRenderAheadTime", tickrate::kRetailTickSeconds);               // +0x45C
 float* const g_pingFactor = Vars::getFloat("phy-latencyComp-pingFactor", 0.5f);       // +0x460, used
 float* const g_defaultLatency = Vars::getFloat("phy-latencyComp-default", 0.05f);    // +0x464, used
 float* const g_maxLatency = Vars::getFloat("phy-latencyComp-max", 0.3f);             // +0x468, used

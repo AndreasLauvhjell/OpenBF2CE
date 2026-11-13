@@ -399,7 +399,7 @@ void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, flo
         centre.y = pos.y - sweep.y * 0.5f;
         centre.z = pos.z - 0.5f * sweep.z;
         float r = sqrtf(sweep.z * sweep.z + sweep.y * sweep.y + sweep.x * sweep.x);
-        const float cap = s_maxSweepSpeed / tickrate::kTicksPerSecondF;
+        const float cap = s_maxSweepSpeed / tickrate::ticksPerSecondF();
         if (r > cap)
             r = cap;
         objectManager->getObjectsFromGrid(centre, r + radius, s_collisionObjects, &predicator);   // +0x40

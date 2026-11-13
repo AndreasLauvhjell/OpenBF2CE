@@ -816,7 +816,7 @@ AmmoCompTemplate::AmmoCompTemplate()
     , m_reloadWithoutPlayer(true)         // the one bool that starts true
 {
     m_reloadTime = 2.0f;
-    m_reloadTimeTimes30 = static_cast<int>(m_reloadTime * tickrate::kTicksPerSecondF);
+    m_reloadTimeTimes30 = static_cast<int>(m_reloadTime * tickrate::ticksPerSecondF());
     setMinimumTimeToReload(0.0f);
     setExtraReloadTimeFirst(0.0f);
     setExtraReloadTimeLast(0.0f);
@@ -865,25 +865,25 @@ void AmmoCompTemplate::setChangeMagAt(float value)
 void AmmoCompTemplate::setReloadTime(float seconds)
 {
     m_reloadTime = seconds;
-    m_reloadTimeTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_reloadTimeTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 void AmmoCompTemplate::setExtraReloadTimeFirst(float seconds)
 {
     m_firstShotExtraTime = seconds;
-    m_extraReloadTimeFirstTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_extraReloadTimeFirstTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 void AmmoCompTemplate::setExtraReloadTimeLast(float seconds)
 {
     m_lastShotExtraTime = seconds;
-    m_lastShotExtraTimeTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_lastShotExtraTimeTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 void AmmoCompTemplate::setMinimumTimeToReload(float seconds)
 {
     m_minimumTimeUntilReload = seconds;
-    m_minimumTimeToReloadTimes30 = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_minimumTimeToReloadTimes30 = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 // (1,996 B) / PE 0x5C1CF0 (855 B).  Both ports emit the same fourteen properties in

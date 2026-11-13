@@ -99,7 +99,7 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
     // slightly outside [0,1] so a frame that runs a little early or late still extrapolates.
     float fraction = 0.0f;
     if (m_ticks > 0)
-        fraction = (exactTime - prevTickTime) / (m_ticks * tickrate::kTickSeconds);   // ds:0x89D7C8, the 30 Hz tick
+        fraction = (exactTime - prevTickTime) / (m_ticks * tickrate::tickSeconds());   // ds:0x89D7C8, the 30 Hz tick
     fraction = clampFloat(fraction, -0.1f, 1.1f);
     m_fraction = fraction;                              // `fst`/`fstp` pair: local and member both get it
 

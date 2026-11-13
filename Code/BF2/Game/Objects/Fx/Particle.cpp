@@ -250,7 +250,7 @@ Particle::Particle(const ParticleTemplate* objectTemplate)
     // The self-destruct: message 29 after the lifetime plus one 30 Hz tick (0.033333335f, ELF
     // ds:0x88A2CCC / PE ds:0x89D7C8). handleMessage turns it into destroy(true).
     objectManager->postMessage(this, static_cast<TemplateMessage>(29),
-                               m_timeToLive + tickrate::kTickSeconds);           // +0xD0 in both images
+                               m_timeToLive + tickrate::tickSeconds());           // +0xD0 in both images
 }
 
 // ~Particle - ELF D2 0x8208C90 (D1 0x8208D20 / D0 0x8208DB0 are clones + delete); BF2.exe deleting

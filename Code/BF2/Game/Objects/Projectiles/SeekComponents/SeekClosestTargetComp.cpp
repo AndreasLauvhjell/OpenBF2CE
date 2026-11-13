@@ -346,13 +346,13 @@ void* SeekClosestTargetCompTemplate::queryImplementation(unsigned int classId)
 void SeekClosestTargetCompTemplate::setTrackingDelay(float seconds)
 {
     m_trackingDelay = seconds;
-    m_trackingDelayTick = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_trackingDelayTick = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 void SeekClosestTargetCompTemplate::setReLockDelay(float seconds)
 {
     m_reLockDelay = seconds;
-    m_reLockDelayTick = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_reLockDelayTick = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 void SeekClosestTargetCompTemplate::setMaxAngleLock(float degrees)

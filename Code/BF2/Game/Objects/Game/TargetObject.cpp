@@ -205,7 +205,7 @@ void TargetObject::updateActiveStatus(TemplateMessage message, IPlayer* player)
             if (IPlayer* local = playerManager->getLocalHumanPlayer())              // +0x30
                 if (local->getTeam() == m_occupantTeam)
                     delay = -1.0f;
-            const float deadline = delay * tickrate::kTicksPerSecondF + static_cast<float>(m_emptySinceTick);
+            const float deadline = delay * tickrate::ticksPerSecondF() + static_cast<float>(m_emptySinceTick);
             if (static_cast<float>(WorldPref::getTickCount()) <= deadline)
             {
                 active = m_targetActive;

@@ -404,7 +404,7 @@ void LadderContainer::handleUpdate(float deltaTime, unsigned int flags)
     if (m_throttle != 0.0f)
     {
         const float distance = m_throttle * motionDirection
-            * *ladder_detail::ladderClimbSpeedMod * deltaTime * tickrate::kTicksPerSecondF * speedModifier;
+            * *ladder_detail::ladderClimbSpeedMod * deltaTime * tickrate::ticksPerSecondF() * speedModifier;
         next.m[12] += next.m[4] * distance;
         next.m[13] += next.m[5] * distance;
         next.m[14] += next.m[6] * distance;

@@ -121,7 +121,7 @@ void KitTemplate::setAbilityRestoreRate(float rate)
         std::abort();
 
     m_abilityRestoreRate = rate;
-    m_abilityUpdate = rate / tickrate::kTicksPerSecondF;
+    m_abilityUpdate = rate / tickrate::ticksPerSecondF();
 }
 
 // addKitVehicleMod - ELF 0x8185BF0. The console's two-argument method; retail takes the name BY

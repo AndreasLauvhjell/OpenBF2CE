@@ -64,6 +64,7 @@ struct State
     bool            latencyMaxExplicit;
     bool            pingFactorExplicit;
     bool            timerActive;
+    bool            tickRateLocked;   // set once init has run the settings file
     GameServer*     server;
 
     State()
@@ -71,6 +72,7 @@ struct State
         , latencyMaxExplicit(false)
         , pingFactorExplicit(false)
         , timerActive(false)
+        , tickRateLocked(false)
         , server(0)
     {
         updateRate.value = 0;            updateRate.explicitSet = false;
@@ -205,8 +207,32 @@ const char* profileName()         { return state().profile == PROFILE_OPENBF2 ? 
 
 int updateRate()
 {
-    const int value = pick(state().updateRate, 0, tickrate::kTicksPerSecond);
-    return value <= 0 ? 0 : clampInt(value, 1, tickrate::kTicksPerSecond);               // the server ticks at 30 Hz
+    // At most one packet per tick (30, 60 or 120 per second); the openbf2 profile default is the cap.
+    // openbf2.sv.updateRate can set it lower, e.g. for a full server.
+    const int cap   = tickrate::ticksPerSecond();
+    const int value = pick(state().updateRate, 0, cap);
+    return value <= 0 ? 0 : clampInt(value, 1, cap);
+}
+
+int tickRate()
+{
+    return tickrate::ticksPerSecond();
+}
+
+void setTickRate(int ticksPerSecond)
+{
+    if (state().tickRateLocked)
+    {
+        report("tickRate is fixed at server start (" + std::to_string(tickrate::ticksPerSecond())
+               + " Hz); restart the server to change it - ignored " + std::to_string(ticksPerSecond));
+        return;
+    }
+    if (!tickrate::setTicksPerSecond(ticksPerSecond))
+    {
+        report("tickRate " + std::to_string(ticksPerSecond) + " is not supported (30, 60 or 120) - ignored");
+        return;
+    }
+    report("tickRate " + std::to_string(ticksPerSecond) + " Hz");
 }
 
 int packetSize()
@@ -318,6 +344,10 @@ void init(GameServer* server)
         report("loaded " + file);
     }
     report(std::string("netProfile ") + profileName());
+    // [CHOSEN, not recovered] The tick rate is fixed from here on: the settings file above was its
+    // only chance to change it, before the first map loads.
+    state().tickRateLocked = true;
+    report("tickRate " + std::to_string(tickrate::ticksPerSecond()) + " Hz (fixed until restart)");
     applyAll();
 }
 
@@ -447,6 +477,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompPingFactor", float, true,
                               net_tuning::setLatencyCompPingFactor, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompExtra", float, true, net_tuning::latencyCompExtra(),
                               net_tuning::setLatencyCompExtra, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickRate", int, true, net_tuning::tickRate(),
+                              net_tuning::setTickRate, kNetTuningConsoleTag)
 
 #endif // DEDICATED
 

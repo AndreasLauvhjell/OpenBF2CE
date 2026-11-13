@@ -190,7 +190,7 @@ void UAVVehicleManager::initUAVVehicle(int team)
 
     Vec3 position = vehicle->getAbsolutePosition();
     float bankArgument = -1.0f;
-    const float ratio = speed / (radius * tickrate::kTicksPerSecondF);
+    const float ratio = speed / (radius * tickrate::ticksPerSecondF());
     if (ratio >= -1.0f)
     {
         bankArgument = ratio;

@@ -541,7 +541,7 @@ TargetObjectTemplate::TargetObjectTemplate()
 void TargetObjectTemplate::setTimeToLive(float seconds)
 {
     timeToLive = seconds;
-    timeToLiveTicks = static_cast<int>(seconds * tickrate::kTicksPerSecondF) + 1;   // truncating conversion, then +1
+    timeToLiveTicks = static_cast<int>(seconds * tickrate::ticksPerSecondF()) + 1;   // truncating conversion, then +1
 }
 
 TargetObjectTemplate::~TargetObjectTemplate() {}

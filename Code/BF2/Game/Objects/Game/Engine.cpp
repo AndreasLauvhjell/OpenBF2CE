@@ -4,6 +4,7 @@
 // have been read in both shipped ports.
 
 #include "Engine.h"
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] per-tick engine factors
 
 #include <algorithm>
 #include <cmath>
@@ -208,7 +209,9 @@ void Engine::handleUpdate(float dt, unsigned int flags)
         {
             inertia = *g_phyEngineInertia;
         }
-        nextInput = m_input + inertia * (turnRatio - feedback - m_input * 0.5f);
+        // [CHOSEN, not recovered] phy-engine-inertia / phy-tank-engine-inertia are per-tick blend steps
+        // tuned at 30 Hz; scaled by 30 / rate so RPM rises as fast per second (1.0 at 30 Hz).
+        nextInput = m_input + inertia * tickrate::retailTickScale() * (turnRatio - feedback - m_input * 0.5f);
     }
 
     if (tracked && std::fabs(nextInput) > 0.01f && (m_trackContact & 3u) == 3u)
@@ -247,8 +250,9 @@ void Engine::handleUpdate(float dt, unsigned int flags)
         nextInput = -1.0f;
     if (m_template->m_heatIncrement > 0.0f)
     {
-        m_heat += m_template->m_heatIncrement * std::fabs(nextInput);
-        m_heat -= m_template->m_coolingFactor;
+        // [CHOSEN, not recovered] heatIncrement / coolingFactor are per-tick amounts tuned at 30 Hz.
+        m_heat += m_template->m_heatIncrement * std::fabs(nextInput) * tickrate::retailTickScale();
+        m_heat -= m_template->m_coolingFactor * tickrate::retailTickScale();
         if (m_heat >= 1.0f)
         {
             m_engineRunning = false;

@@ -248,7 +248,7 @@ void ArmorGLComp::init(IObject* object)
     m_object = object;
 
     const unsigned int tickCount = WorldPref::getTickCount();
-    const float protectTicks = tickrate::kTicksPerSecondF * *g_armorInvunerableTime;
+    const float protectTicks = tickrate::ticksPerSecondF() * *g_armorInvunerableTime;
     m_invulnerableUntilTick = tickCount + static_cast<int>(protectTicks);       // cvttss2si
 
     setUseDestroyedLod(false, true);
@@ -589,7 +589,7 @@ void ArmorGLComp::UpdateInWaterStatus()
             m_collisionWithWater = true;
             if (water > pos.y + m_template->m_deepWaterLevel)                // template +0x10C
                 m_inDeepWater = true;
-            node->setSleepiness(40);                                         // slot +0x124 - see the note
+            node->setSleepiness(tickrate::scaledRetailTicks(40));                                         // slot +0x124 - see the note
             m_wasInWater = true;
         }
     }
@@ -670,7 +670,7 @@ void ArmorGLComp::UpdateUpSideDownDamage(float deltaTime)
             IPhysicsNode* node =
                 static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(getRootParent(m_object)));
             if (node)
-                node->setSleepiness(40);
+                node->setSleepiness(tickrate::scaledRetailTicks(40));
             Vec3 direction = m_lastHitDirection;
             Vec3 position; position.x = position.y = position.z = 0.0f;
             gameLogic->giveDamage(m_object, t->m_hpLostWhileUpSideDown, 0, 0, 0, -1, 0, 0,
@@ -939,7 +939,7 @@ void ArmorGLComp::reset()
     m_byte25C = true;
     m_lastWaterCheckTime = 0.0f;
     m_invulnerableUntilTick = WorldPref::getTickCount()
-                            + static_cast<int>(tickrate::kTicksPerSecondF * *g_armorInvunerableTime);
+                            + static_cast<int>(tickrate::ticksPerSecondF() * *g_armorInvunerableTime);
 }
 
 
@@ -1249,7 +1249,7 @@ void ArmorGLComp::updateStatus(float hitPoints, bool notify)
         if (t->m_canBeDestroyed)
         {
             const unsigned int tick = WorldPref::getTickCount();
-            const float window = tickrate::kTicksPerSecondF * *g_armorInvunerableTimeAfterWreck;
+            const float window = tickrate::ticksPerSecondF() * *g_armorInvunerableTimeAfterWreck;
             m_invulnerableUntilTick = static_cast<int>(window) + tick;
         }
         m_lastHitTimeout = 10.0f;
@@ -1441,7 +1441,7 @@ void ArmorGLComp::updateDestroy()
     }
     if (m_object->getTemplate()->getClassID() == CID_SoldierTemplate)
         return;
-    float bleed = m_template->m_wreckHitPoints / (tickrate::kTicksPerSecondF * m_template->m_timeToStayAsWreck);
+    float bleed = m_template->m_wreckHitPoints / (tickrate::ticksPerSecondF() * m_template->m_timeToStayAsWreck);
     IObject* obj = m_object;
     if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())                     // slot +0x1C
     {

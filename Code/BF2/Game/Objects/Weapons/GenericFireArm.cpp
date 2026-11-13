@@ -69,14 +69,14 @@ extern IBase* heightmapCluster;
 
 namespace {
 
-const float kTicksPerSecond   = tickrate::kTicksPerSecondF;   // flt_888B174 - the fixed timestep
+// flt_888B174, the 30 Hz timestep: [CHOSEN, not recovered] read at use as tickrate::ticksPerSecondF().
 const float kRedeployInterval =  2.0f;   // flt_888FFE4 - enableItem's deploy retry gap, in seconds
 // ds:0x8AAC680.  Like the two other recovered readers, no writer exists in the dedicated server.
 const bool g_damageDebugLocalPlayer = false;
 
 // The three GenericFireArm.cpp TU statics recovered from both shipped ports. The reload factor is
 // consumed by the specialized Ammo reload branch; the other two drive updateAcceptStateSyncAtTick.
-int* const g_weaponDelayTicks        = Vars::getInt("wp-delay-ticks", tickrate::kScaledRetailTicks<15>);
+int* const g_weaponDelayTicks        = Vars::getInt("wp-delay-ticks", 15);
 int* const g_weaponDelayReloadFactor = Vars::getInt("wp-delay-reloadfactor", 1);
 int* const g_weaponDelayPingFactor   = Vars::getInt("wp-delay-pingfactor", 2);
 const std::vector<float> g_emptyRecoilVector;
@@ -749,7 +749,7 @@ bool GenericFireArm::enableItem()
 
     const int elapsedTicks = WorldPref::getTickCount() - m_enableTick;
     if (m_soundComp
-        && static_cast<float>(elapsedTicks) / kTicksPerSecond > kRedeployInterval)
+        && static_cast<float>(elapsedTicks) / tickrate::ticksPerSecondF() > kRedeployInterval)
     {
         m_soundComp->disable();
         m_soundComp->enable();
@@ -1695,7 +1695,7 @@ void GenericFireArm::enableWeapon()
 
     const int stowedTicks = WorldPref::getTickCount() - m_lastCoolTick;
     if (stowedTicks > 0)
-        coolWeapon(static_cast<float>(stowedTicks) / kTicksPerSecond);
+        coolWeapon(static_cast<float>(stowedTicks) / tickrate::ticksPerSecondF());
 
     if (m_ammoComp)      m_ammoComp->enable();
     if (m_targetComp)    m_targetComp->enable();
@@ -1910,7 +1910,7 @@ void GenericFireArm::coolWeapon(float)
         static_cast<unsigned int>(WorldPref::getTickCount())
         - static_cast<unsigned int>(m_heatSetTick);
     m_heat = m_float1A4
-           - (static_cast<float>(elapsedTicks) / kTicksPerSecond) * m_template->m_coolDownPerSec;
+           - (static_cast<float>(elapsedTicks) / tickrate::ticksPerSecondF()) * m_template->m_coolDownPerSec;
     if (m_heat < 0.0f)
         m_heat = 0.0f;
 
@@ -1983,9 +1983,9 @@ unsigned int GenericFireArm::updateAcceptStateSyncAtTick(bool includeDelays)
             componentDelay += m_fireComp->getAcceptDelay(true);
     }
 
-    int delayTicks = static_cast<int>((pingDelay + componentDelay) * kTicksPerSecond);
-    if (*g_weaponDelayTicks >= delayTicks)
-        delayTicks = *g_weaponDelayTicks;
+    int delayTicks = static_cast<int>((pingDelay + componentDelay) * tickrate::ticksPerSecondF());
+    if (tickrate::scaledRetailTicks(*g_weaponDelayTicks) >= delayTicks)
+        delayTicks = tickrate::scaledRetailTicks(*g_weaponDelayTicks);
 
     unsigned int next = static_cast<unsigned int>(WorldPref::getTickCount())
                       + static_cast<unsigned int>(delayTicks);
@@ -1993,9 +1993,9 @@ unsigned int GenericFireArm::updateAcceptStateSyncAtTick(bool includeDelays)
         next = m_acceptStateSyncAtTick;
     m_acceptStateSyncAtTick = next;
 
-    if (m_acceptStateSyncAtTick - static_cast<unsigned int>(WorldPref::getTickCount()) > 300u)
+    if (m_acceptStateSyncAtTick - static_cast<unsigned int>(WorldPref::getTickCount()) > static_cast<unsigned int>(tickrate::scaledRetailTicks(300)))
     {
-        m_acceptStateSyncAtTick = static_cast<unsigned int>(*g_weaponDelayTicks)
+        m_acceptStateSyncAtTick = static_cast<unsigned int>(tickrate::scaledRetailTicks(*g_weaponDelayTicks))
                                 + static_cast<unsigned int>(WorldPref::getTickCount());
     }
     return m_acceptStateSyncAtTick;

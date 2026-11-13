@@ -242,9 +242,9 @@ void TurnableRemoteControlledObject::setHostObjectRelativeTransformation(Mat4& t
         std::fabs(m_lastRotation.z) > FLT_EPSILON)
     {
         Vec3 speed;
-        speed.x = (rotation.x - m_lastRotation.x) * tickrate::kTickSeconds;
-        speed.y = (rotation.y - m_lastRotation.y) * tickrate::kTickSeconds;
-        speed.z = (rotation.z - m_lastRotation.z) * tickrate::kTickSeconds;
+        speed.x = (rotation.x - m_lastRotation.x) * tickrate::tickSeconds();
+        speed.y = (rotation.y - m_lastRotation.y) * tickrate::tickSeconds();
+        speed.z = (rotation.z - m_lastRotation.z) * tickrate::tickSeconds();
         host->setCurrentRotationalSpeed(speed);
         m_lastRotation = rotation;
     }

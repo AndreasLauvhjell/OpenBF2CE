@@ -12,6 +12,7 @@
 #include "../../IObject.h"
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/System.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] recoil graph by time
 #include "../../../IGame.h"
 #include "../../../../IO/Stream/IStream.h"
 
@@ -176,6 +177,28 @@ float SoldierBasedRecoilComp::getRecoil(float recoil)
         }
         if (index != sentinel)
             startTick = tickAtRetailIndex(index);
+    }
+
+    // [CHOSEN, not recovered] The recoil graph (recoil.recoilGraph*) is content tuned in 30 Hz ticks:
+    // one sample per tick, each an increment to the view angle, restarted by every shot (only the newest
+    // shot drives it). Away from 30 Hz each retail sample is held for the same time it lasts at 30 Hz
+    // (index from the elapsed time in 30 Hz ticks, rounded down) and every per-tick increment is scaled
+    // by 30 / rate, so a shot - or the part of it before the next shot restarts the graph - kicks by
+    // the same total. The retail cutoff (no sample once (size - 1) retail ticks have passed, so index 0
+    // never plays) is kept in time units. At 30 Hz the retail path below runs unchanged.
+    if (!tickrate::isRetailRate())
+    {
+        const std::vector<float>& graph = getRecoilVector();
+        const float elapsedRetail =
+            static_cast<float>(WorldPref::getTickCount() - static_cast<int>(startTick))
+            * tickrate::retailTickScale();
+        const float last = static_cast<float>(graph.size()) - 1.0f;
+        if (elapsedRetail < 0.0f || elapsedRetail >= last)
+            return 0.0f;
+        const std::size_t index = graph.size() - 1u - static_cast<std::size_t>(elapsedRetail);
+        const float sample = graph[index];
+        return static_cast<GenericFireArm*>(m_initObject)->getDevMod()
+             * (recoil * sample * tickrate::retailTickScale());
     }
 
     if (static_cast<unsigned int>(WorldPref::getTickCount())

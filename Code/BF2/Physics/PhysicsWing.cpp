@@ -188,7 +188,7 @@ void PhysicsWing::updatePhysics(float)                                          
     {
         if (m_startTick == -1)                                                       // +0x230
         {
-            m_startTick = static_cast<int>(tickrate::kTicksPerSecondF * m_template->m_startDelay
+            m_startTick = static_cast<int>(tickrate::ticksPerSecondF() * m_template->m_startDelay
                                            + static_cast<float>(WorldPref::getTickCount()));
             return;
         }

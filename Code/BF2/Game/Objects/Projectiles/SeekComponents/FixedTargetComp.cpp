@@ -225,7 +225,7 @@ void* FixedTargetCompTemplate::queryImplementation(unsigned int classId)
 void FixedTargetCompTemplate::setTrackingDelay(float seconds)
 {
     m_trackingDelay = seconds;
-    m_trackingDelayTick = static_cast<int>(seconds * tickrate::kTicksPerSecondF);
+    m_trackingDelayTick = static_cast<int>(seconds * tickrate::ticksPerSecondF());
 }
 
 bool FixedTargetCompTemplate::makeScript(io::IStream* stream)

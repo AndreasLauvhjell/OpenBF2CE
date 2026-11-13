@@ -1450,7 +1450,7 @@ const Vec3& RagDoll::update(float dt)
     else
     {
         m_stepAccumulator += scaled;
-        if (m_stepAccumulator >= hfe::tickrate::kTickSeconds)
+        if (m_stepAccumulator >= hfe::tickrate::kRetailTickSeconds)   // [CHOSEN] collision gather stays at 30 Hz
         {
             m_stepAccumulator = 0.0f;
             getCollidingObjects();

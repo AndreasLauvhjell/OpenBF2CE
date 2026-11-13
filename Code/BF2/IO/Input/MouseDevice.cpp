@@ -229,7 +229,7 @@ void MouseDevice::updateSamples(float deltaTime)
         if (event.dwTimeStamp >= m_sampleTime)
             break;                                     // equality waits for next sample
         const float age = static_cast<float>(m_pollTime - event.dwTimeStamp) * 0.001f;
-        const float latency = age <= tickrate::kTickSeconds ? age : tickrate::kTickSeconds;
+        const float latency = age <= tickrate::tickSeconds() ? age : tickrate::tickSeconds();
         // DIMOFS_X/Y/Z are FIELD_OFFSET(DIMOUSESTATE, lX/lY/lZ); offsetof gives the same
         // constants without the x64 C4644 macro-offsetof warning.
         switch (event.dwOfs) {

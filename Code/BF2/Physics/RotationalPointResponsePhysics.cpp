@@ -165,7 +165,7 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
             {
                 const float gravityAlongNormal =
                     static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()
-                    / tickrate::kTicksPerSecondF * hitNormal.y;
+                    / tickrate::ticksPerSecondF() * hitNormal.y;
                 float amountToRemove = speedForGate.y;
                 if (amountToRemove <= gravityAlongNormal)
                     amountToRemove = gravityAlongNormal;
@@ -192,7 +192,7 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
               + speed.z * m_contactNormal.z;
             const float restingThreshold =
                 static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()
-                / tickrate::kTicksPerSecondF * 0.5f * 1.5f;
+                / tickrate::ticksPerSecondF() * 0.5f * 1.5f;
             if (speedIntoOldNormal > restingThreshold && speedIntoOldNormal < 0.0099999998f)
             {
                 Vec3 gravityDirection;

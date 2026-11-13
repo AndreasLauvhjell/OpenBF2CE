@@ -606,8 +606,8 @@ void Player::updateStateMask(unsigned int* mask)
 
     // heal / gave-ammo "recent" flags: set for the 10 ticks after the event (unsigned compare)
     const unsigned int tick = static_cast<unsigned int>(WorldPref::getTickCount());
-    if (static_cast<unsigned int>(m_healRepairedAtTick + 10) > tick) *mask |= 0x80000u;
-    if (static_cast<unsigned int>(m_gaveAmmoAtTick + 10) > tick) *mask |= 0x100000u;
+    if (static_cast<unsigned int>(m_healRepairedAtTick + tickrate::scaledRetailTicks(10)) > tick) *mask |= 0x80000u;
+    if (static_cast<unsigned int>(m_gaveAmmoAtTick + tickrate::scaledRetailTicks(10)) > tick) *mask |= 0x100000u;
 
     // team -> buff[16] - bit 0x200, with a 20-frame re-send after a team change (mask[1]&2)
     slotDword(c, 16) = m_team;
@@ -1725,9 +1725,9 @@ float Player::getTimeToSpawn() const
     const int ticks = static_cast<int>(static_cast<unsigned int>(m_spawnAtTick) -
                                        WorldPref::getTickCount());
 #if defined(_WIN32)
-    const float seconds = static_cast<float>(static_cast<double>(ticks) * tickrate::kTickSeconds);
+    const float seconds = static_cast<float>(static_cast<double>(ticks) * tickrate::tickSeconds());
 #else
-    const float seconds = static_cast<float>(ticks) / tickrate::kTicksPerSecondF;
+    const float seconds = static_cast<float>(ticks) / tickrate::ticksPerSecondF();
 #endif
     return seconds < 0.0f ? 0.0f : seconds;
 }

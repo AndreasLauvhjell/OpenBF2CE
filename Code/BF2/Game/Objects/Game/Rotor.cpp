@@ -156,7 +156,7 @@ void Rotor::handleVisualUpdate(float deltaTime, float distance)
 
         if (deltaTime > 0.0f)
         {
-            const float frameScale = deltaTime * tickrate::kTicksPerSecondF;                              // ELF flt_888B174
+            const float frameScale = deltaTime * tickrate::ticksPerSecondF();                              // ELF flt_888B174
 
             Vec3 rate = engine->getCurrentRotation();                                // ELF +0x184 / PE +0x17C
             if (engine->m_engineRunning)                                             // +0x1B4 PE +0x1CC

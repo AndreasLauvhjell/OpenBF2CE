@@ -1078,7 +1078,7 @@ namespace {
     // shipped image (the bool therefore remains false unless changed under a debugger).
     // ..0x81A1081 / PE 0x76C4C0..0x76C515, including defaults.
     // ELF 81A0FE7 / dedicated PE 76C480: live state-transition delay, default twenty ticks.
-    int* const pcoMinimumPlayingTicks = Vars::getInt("pco-min-playing-ticks", tickrate::kScaledRetailTicks<20>);
+    int* const pcoMinimumPlayingTicks = Vars::getInt("pco-min-playing-ticks", 20);
     float* const pcoUnmannedInputTime = Vars::getFloat("pco-unmanned-random-input-time", 10.0f);
     float* const pcoUnmannedMaxMinorAxis = Vars::getFloat("pco-unmanned-max-minor-axis", 0.4f);
     float* const pcoUnmannedMinMajorAxis = Vars::getFloat("pco-unmanned-min-major-axis", 0.6f);
@@ -1173,7 +1173,7 @@ void GroundContactSound::updateState()
     if (m_state == 0)
     {
         m_ticks = static_cast<int>(static_cast<unsigned int>(m_ticks) + 1u);
-        if (m_ticks >= *pcoMinimumPlayingTicks)
+        if (m_ticks >= tickrate::scaledRetailTicks(*pcoMinimumPlayingTicks))
             m_state = 1;
         return;
     }
@@ -1392,9 +1392,9 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
                 float obstruction = std::fabs(speed) - 0.1f;
                 if (obstruction < 0.0f) obstruction = 0.0f;
 #if defined(_WIN32)
-                obstruction *= tickrate::kTickSeconds;
+                obstruction *= tickrate::tickSeconds();
 #else
-                obstruction /= tickrate::kTicksPerSecondF;
+                obstruction /= tickrate::ticksPerSecondF();
 #endif
                 if (obstruction > 1.0f) obstruction = 1.0f;
                 m_listener3DObstruction = obstruction;
@@ -2803,10 +2803,10 @@ void PlayerControlObject::getUnmannedInput(io::PlayerInput& input)
 #if defined(_WIN32)
     // [PLATFORM] PE subtracts trunc(-30 * seconds); ELF adds trunc(30 * seconds).
     m_unmannedInputTick = static_cast<unsigned int>(WorldPref::getTickCount())
-        - static_cast<int>(-tickrate::kTicksPerSecondF * *pcoUnmannedInputTime);
+        - static_cast<int>(-tickrate::ticksPerSecondF() * *pcoUnmannedInputTime);
 #else
     m_unmannedInputTick = static_cast<unsigned int>(WorldPref::getTickCount())
-        + static_cast<int>(tickrate::kTicksPerSecondF * *pcoUnmannedInputTime);
+        + static_cast<int>(tickrate::ticksPerSecondF() * *pcoUnmannedInputTime);
 #endif
     const auto randomInteger = []() -> float {
         return static_cast<float>((static_cast<int>(Rand.getRaw()) >> 7 | 1) + 1);

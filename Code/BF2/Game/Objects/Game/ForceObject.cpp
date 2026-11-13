@@ -94,7 +94,7 @@ void ForceObject::handleUpdate(float, unsigned int)
                        + bf2x87::toIntTruncate(30.0f * m_template->startDelay);
 #else
             m_dword144 = WorldPref::getTickCount()
-                       + static_cast<int>(tickrate::kTicksPerSecondF * m_template->startDelay);
+                       + static_cast<int>(tickrate::ticksPerSecondF() * m_template->startDelay);
 #endif
             return;
         }

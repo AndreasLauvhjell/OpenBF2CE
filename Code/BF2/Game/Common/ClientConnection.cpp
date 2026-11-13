@@ -530,7 +530,7 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
                     // [PLATFORM] The PE multiplies by the folded float 33.333332f; the ELF
                     // multiplies by 1000.0 and divides by 30.0. The PE form is kept.
                     const int bufferDelay = static_cast<int>(
-                        m_actionBufferSizeSum / m_actionBufferSamples * tickrate::kTickMilliseconds);
+                        m_actionBufferSizeSum / m_actionBufferSamples * tickrate::tickMilliseconds());
                     m_actionBufferSamples = 0;
                     m_actionBufferSizeSum = 0.0f;
                     if (m_pingValue < 0.0)

@@ -4,6 +4,7 @@
 
 #include "ClientGameLogic.h"
 #include "../Main/Game.h"                                  // isLightmapRenderingNode
+#include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick windows counted at 30 Hz
 
 #include <cfloat>
 #include <cmath>
@@ -574,7 +575,7 @@ void ClientGameLogic::checkPlayerTriggers(world::IPlayer* player, world::IObject
                 static_cast<world::IPlayerControlObject*>(current->queryInterface(world::IID_IPlayerControlObject));
             if (!pco || pco->isAllowedToExit())                          // +0xA4
             {
-                if (static_cast<double>(m_exitKeyDownTick) > m_lastExitClearedTick + 15.0)   // held 15 ticks past the last clear
+                if (static_cast<double>(m_exitKeyDownTick) > m_lastExitClearedTick + static_cast<double>(tickrate::scaledRetailTicks(15)))   // held 15 ticks past the last clear
                     m_pendingExitTick = WorldPref::getTickCount();
             }
             else
@@ -592,7 +593,7 @@ void ClientGameLogic::checkPlayerTriggers(world::IPlayer* player, world::IObject
 //  / 0x80C5C10, 38 B: the pending exit lives 60 ticks; clearing it stamps the tick.
 bool ClientGameLogic::getHasPendingExit()
 {
-    return m_pendingExitTick + 60 > WorldPref::getTickCount();
+    return m_pendingExitTick + tickrate::scaledRetailTicks(60) > WorldPref::getTickCount();
 }
 
 void ClientGameLogic::clearPendingExit()

@@ -494,13 +494,13 @@ void DefaultZoomCompTemplate::addZoomFactor(float value)
 void DefaultZoomCompTemplate::setZoomDelay(float value)
 {
     m_zoomDelay = value;
-    m_zoomDelayInTicks = static_cast<int>(value * tickrate::kTicksPerSecondF);
+    m_zoomDelayInTicks = static_cast<int>(value * tickrate::ticksPerSecondF());
 }
 
 void DefaultZoomCompTemplate::setChangeFovDelay(float value)
 {
     m_changeFovDelay = value;
-    m_changeFovDelayInTicks = static_cast<int>(value * tickrate::kTicksPerSecondF);
+    m_changeFovDelayInTicks = static_cast<int>(value * tickrate::ticksPerSecondF());
 }
 
 bool DefaultZoomCompTemplate::makeScript(io::IStream* stream)

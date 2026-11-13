@@ -26,7 +26,7 @@ namespace world {
 
 namespace {
 
-const float kTicksPerSecond = tickrate::kTicksPerSecondF;
+// [CHOSEN, not recovered] the retail 30.0f tick rate is read at use as tickrate::ticksPerSecondF().
 const std::vector<float> g_emptyRecoilVector;
 
 } // namespace
@@ -182,7 +182,7 @@ void WeaponBasedRecoilComp::updateComponent(float, unsigned int)
 
         const float seconds = static_cast<float>(
             m_returnEndTick - static_cast<unsigned int>(WorldPref::getTickCount()))
-            / kTicksPerSecond;
+            / tickrate::ticksPerSecondF();
         Mat4 transform = m_initObject->getRelativeTransformation();
         const float phase = seconds / m_weaponTemplate->getRecoilSpeedGBPeriod();
 
@@ -205,7 +205,7 @@ void WeaponBasedRecoilComp::updateComponent(float, unsigned int)
 
     const float seconds = static_cast<float>(
         m_recoilEndTick - static_cast<unsigned int>(WorldPref::getTickCount()))
-        / kTicksPerSecond;
+        / tickrate::ticksPerSecondF();
     Mat4 transform = m_initObject->getRelativeTransformation();
 
     float x = transform.m[8] * m_weaponTemplate->getRecoilSize();
@@ -270,10 +270,10 @@ void WeaponBasedRecoilComp::postFire(WeaponFireEvent& event)
 
     const unsigned int tick = static_cast<unsigned int>(WorldPref::getTickCount());
     const int recoilTicks = static_cast<int>(
-        (m_weaponTemplate->getRecoilSpeedPeriod() * kTicksPerSecond) * 0.5f);
+        (m_weaponTemplate->getRecoilSpeedPeriod() * tickrate::ticksPerSecondF()) * 0.5f);
     m_recoilEndTick = tick + recoilTicks;
     const int returnTicks = static_cast<int>(
-        m_weaponTemplate->getRecoilSpeedGBPeriod() * kTicksPerSecond);
+        m_weaponTemplate->getRecoilSpeedGBPeriod() * tickrate::ticksPerSecondF());
     m_returnEndTick = m_recoilEndTick + returnTicks;
 
     IPlayerControlObject* pco = 0;

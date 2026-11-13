@@ -46,6 +46,7 @@
 #include "RotationalBundle.h"                                  // getCurrentRotation
 #include "Kit.h"                                               // reviveAnimations' geometry gate
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] visual recoil scale
 
 namespace dice {
 namespace hfe {
@@ -1188,7 +1189,9 @@ void Soldier::updateFirstPersonAnimations(float dt)
     displacement.y += (speed.z * movement.m[6] + speed.y * movement.m[5]
                        + speed.x * movement.m[4]) * spring.move.y * dt;
 
-    const float recoil = getPitchRecoil() * dt;
+    // [CHOSEN, not recovered] getPitchRecoil is a per-tick increment, scaled by 30 / rate away from 30 Hz;
+    // dividing by that scale keeps this visual spring kick as at 30 Hz. 1.0 at 30 Hz.
+    const float recoil = getPitchRecoil() * dt / tickrate::retailTickScale();
     displacement.x += spring.fire.x * recoil;
     displacement.y += spring.fire.y * recoil;
     displacement.z += spring.fire.z * recoil;

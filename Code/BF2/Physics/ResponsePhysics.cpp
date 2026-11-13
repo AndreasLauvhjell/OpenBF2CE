@@ -1998,7 +1998,9 @@ void ResponsePhysics::computeFriction(Vec3* out, float* outLong, float* outLat,
         latForce = latForce * engineTemplate->m_newCar2WheelLatDriveFrictionMod;
         longForce = longForce * engineTemplate->m_newCar2WheelLongDriveFrictionMod;
     }
-    const float scale = power * m_averageFriction * s_frictionForceScale;
+    // [CHOSEN, not recovered] The curve's result is a per-step velocity change tuned at 30 Hz; scaled
+    // by 30 / rate (1.0 at 30 Hz) so the force per second is unchanged.
+    const float scale = power * m_averageFriction * s_frictionForceScale * tickrate::retailTickScale();
     out->x = (forward.x * longForce + right.x * latForce) * scale;
     out->y = (forward.y * longForce + right.y * latForce) * scale;
     out->z = scale * (forward.z * longForce + right.z * latForce);
@@ -2047,7 +2049,7 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     getRootResponse();                                                    // +0x94 - result unused, as shipped
 
     Vec3 speed = m_averageSpeed;
-    speed.y = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / tickrate::kTicksPerSecondF + speed.y;
+    speed.y = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / tickrate::ticksPerSecondF() + speed.y;
     Vec3 normalPart;
     alongNormal(speed, m_averageNormal, normalPart);
     Vec3 tangent;
@@ -2277,8 +2279,13 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
         float power = ny;
         for (int i = s_normalPowerExtra; i > 0; --i)
             power = power * ny;
-        const float gripping = s_grippingFrictionFactor * m_averageFriction * s_carFrictionScale * power;
-        const float sliding = power * (s_slidingFrictionFactor * m_averageFriction * s_carFrictionScale);
+        // [CHOSEN, not recovered] These caps are per-step velocity changes tuned at 30 Hz (the impulse
+        // below is multiplied by the rate and integrated over one tick). Scaled by 30 / rate so the
+        // grip per second stays as at 30 Hz; 1.0 at 30 Hz.
+        const float gripping = s_grippingFrictionFactor * m_averageFriction * s_carFrictionScale * power
+                             * tickrate::retailTickScale();
+        const float sliding = power * (s_slidingFrictionFactor * m_averageFriction * s_carFrictionScale)
+                            * tickrate::retailTickScale();
         if ((m_grip & 0x40) != 0)
         {
             if (clampLength(out, gripping))
@@ -2296,8 +2303,8 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     else
     {
         const float ny = m_averageNormal.y;
-        const float gripping = m_averageFriction * 2.25f * 9.8199997f / tickrate::kTicksPerSecondF * ny;
-        const float sliding = ny * (9.8199997f * (m_averageFriction * 1.5f) / tickrate::kTicksPerSecondF);
+        const float gripping = m_averageFriction * 2.25f * 9.8199997f / tickrate::ticksPerSecondF() * ny;
+        const float sliding = ny * (9.8199997f * (m_averageFriction * 1.5f) / tickrate::ticksPerSecondF());
         out = relative;
         if ((m_grip & 0x40) == 0)
         {
@@ -2346,9 +2353,9 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     }
 
     Vec3 impulse;
-    impulse.x = out.x * tickrate::kTicksPerSecondF;
-    impulse.y = out.y * tickrate::kTicksPerSecondF;
-    impulse.z = tickrate::kTicksPerSecondF * out.z;
+    impulse.x = out.x * tickrate::ticksPerSecondF();
+    impulse.y = out.y * tickrate::ticksPerSecondF();
+    impulse.z = tickrate::ticksPerSecondF() * out.z;
     const Vec3& at = node->getAbsolutePosition();                         // +0x48
     Vec3 where;
     where.x = m_averagePosition.x + at.x;
@@ -2383,7 +2390,7 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
     PhysicsSpring* const wheel = static_cast<PhysicsSpring*>(L::physicsNode(m_object));   // +0x44
 
     Vec3 speed = m_averageSpeed;
-    speed.y = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / tickrate::kTicksPerSecondF + speed.y;
+    speed.y = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / tickrate::ticksPerSecondF() + speed.y;
     Vec3 normalPart;
     alongNormal(speed, m_averageNormal, normalPart);
     Vec3 tangent;
@@ -2442,7 +2449,7 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
             resist = resist + engineTemplate->m_newCar2BrakeTorque;       // +0x634
         const float inertia = engineTemplate->m_newCar2WheelInertia + engineTemplate->m_newCar2WheelInertia;   // +0x62C
 
-        const float spin1 = computeWheelSpeed(spin, torque, resist, inertia, tickrate::kTickSeconds);
+        const float spin1 = computeWheelSpeed(spin, torque, resist, inertia, tickrate::tickSeconds());
         Vec3 w;
         w.x = dir.x * spin1;
         w.y = dir.y * spin1;
@@ -2462,10 +2469,10 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
         friction.z = frictionMod * friction.z;
         const float feedback = -engineTemplate->m_newCar2EngineFeedbackMod                // +0x630
                              * (friction.z * forward.z + friction.y * forward.y + friction.x * forward.x)
-                             * tickrate::kTicksPerSecondF * massTerm;
+                             * tickrate::ticksPerSecondF() * massTerm;
         const float feedbackTorque = wheel->getWheelRadius() * feedback + slopeTorque;
         const float torque2 = addTorque(driveTorque, feedbackTorque);
-        const float spin2 = computeWheelSpeed(spin, torque2, resist, inertia, tickrate::kTickSeconds);
+        const float spin2 = computeWheelSpeed(spin, torque2, resist, inertia, tickrate::tickSeconds());
 
         const float gearRatio2 = engine->getGearRatio(engine->m_gear);
         const float rpmFactor = 3.5f * engineTemplate->m_differential * gearRatio2 * 9.5492964f;
@@ -2554,9 +2561,9 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
     if ((m_grip & 0x80) == 0)
     {
         Vec3 impulse;
-        impulse.x = friction.x * tickrate::kTicksPerSecondF;
-        impulse.y = friction.y * tickrate::kTicksPerSecondF;
-        impulse.z = tickrate::kTicksPerSecondF * friction.z;
+        impulse.x = friction.x * tickrate::ticksPerSecondF();
+        impulse.y = friction.y * tickrate::ticksPerSecondF();
+        impulse.z = tickrate::ticksPerSecondF() * friction.z;
         const Vec3& at = node->getAbsolutePosition();                     // +0x48
         Vec3 where;
         where.x = m_averagePosition.x + at.x;

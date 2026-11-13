@@ -104,7 +104,7 @@ void DropVehicle::handleUpdate(float deltaTime, unsigned int)
                 ++m_unusedVehicleCount;
 
             m_unusedVehicleExpired =
-                m_unusedVehicleCount > tickrate::kTicksPerSecond * m_dropVehicleTemplate->m_destroyVehicleTime;
+                m_unusedVehicleCount > tickrate::ticksPerSecond() * m_dropVehicleTemplate->m_destroyVehicleTime;
             if (m_unusedVehicleExpired)
                 objectManager->destroyObject(m_vehicle);
         }

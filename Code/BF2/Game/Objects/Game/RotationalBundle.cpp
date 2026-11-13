@@ -528,7 +528,7 @@ void RotationalBundle::updateRotationalSound(bool fromSpeed, float level)
     if (m_byte194)
     {
         float v = smooth_in_out(m_soundValue, target, reinterpret_cast<float*>(&m_dword190),
-                                *g_rotationalSoundSmoothTime, tickrate::kTickSeconds);
+                                *g_rotationalSoundSmoothTime, tickrate::tickSeconds());
         if (v < 0.0f) v = 0.0f; else if (v > 1.0f) v = 1.0f;
         m_soundValue = v;
         if (v <= 0.000049999999f)

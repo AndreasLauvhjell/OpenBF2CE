@@ -531,7 +531,7 @@ void GrapplingHookRopeContainer::handleClimber()
         const int direction = m_segment->m_climbDirection;
         if (m_animationState == AnimationState_1)
         {
-            m_segmentProgress += _float3C0 * 2.5f * tickrate::kTicksPerSecondF
+            m_segmentProgress += _float3C0 * 2.5f * tickrate::ticksPerSecondF()
                 * (_float40C * _float3DC) * static_cast<float>(direction);
         }
         if (m_animationState == AnimationState_2)

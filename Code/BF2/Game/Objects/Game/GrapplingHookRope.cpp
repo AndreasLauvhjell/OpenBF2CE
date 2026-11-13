@@ -38,7 +38,7 @@ namespace world {
 // GrapplingHookRope::initialize compiles at 0x8177CBF; see the header.
 std::map<int, GrapplingHookRope*> grapplingHookRopeMap;
 int GrapplingHookRope::globalGrapplingHookRopeId = 0; // ds:0x8AAD020
-float GrapplingHookRope::m_frameRate = tickrate::kTickSeconds; // ds:0x8987A14, raw 0x3D088889
+float GrapplingHookRope::m_frameRate = tickrate::kRetailTickSeconds; // ds:0x8987A14, raw 0x3D088889
 float GrapplingHookRope::m_kineticFriction = 0.1f; // ds:0x8987A04; PE 0x8301EC
 float GrapplingHookRope::m_staticFriction = 0.0001f; // ds:0x8987A08; PE 0x8301F0
 

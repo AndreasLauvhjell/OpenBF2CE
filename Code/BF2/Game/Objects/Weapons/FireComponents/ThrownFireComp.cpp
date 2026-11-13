@@ -462,7 +462,7 @@ ThrownFireCompTemplate::ThrownFireCompTemplate()
     : FireCompTemplate()
     , m_refCount(1)
     , m_timeToReachMaxStrengthSlow(1.0f)
-    , m_inverseStrengthPerTick(tickrate::kTickSeconds)
+    , m_inverseStrengthPerTick(tickrate::tickSeconds())
     , m_pullbackTime(0.2f)
     , m_pullbackTimeTimes30(6)
     , m_fireLaunchDelaySoft(0.0f)
@@ -537,19 +537,19 @@ IObjectComponent* ThrownFireCompTemplate::createComponent()
 void ThrownFireCompTemplate::setFireLaunchDelaySoft(float value)
 {
     m_fireLaunchDelaySoft = value;
-    m_fireLaunchDelaySoftTimes30 = static_cast<int>(value * tickrate::kTicksPerSecondF);
+    m_fireLaunchDelaySoftTimes30 = static_cast<int>(value * tickrate::ticksPerSecondF());
 }
 
 void ThrownFireCompTemplate::setShowWeaponAfterReloadDelay(float value)
 {
     m_showWeaponAfterReloadDelay = value;
-    m_showWeaponAfterReloadDelayTimes30 = static_cast<int>(value * tickrate::kTicksPerSecondF);
+    m_showWeaponAfterReloadDelayTimes30 = static_cast<int>(value * tickrate::ticksPerSecondF());
 }
 
 void ThrownFireCompTemplate::setPullbackTime(float value)
 {
     m_pullbackTime = value;
-    m_pullbackTimeTimes30 = static_cast<int>(value * tickrate::kTicksPerSecondF);
+    m_pullbackTimeTimes30 = static_cast<int>(value * tickrate::ticksPerSecondF());
 }
 
 void ThrownFireCompTemplate::setTimeToReachMaxStrengthSlow(float value)
@@ -557,7 +557,7 @@ void ThrownFireCompTemplate::setTimeToReachMaxStrengthSlow(float value)
     m_timeToReachMaxStrengthSlow = value;
     // No zero guard exists in retail; authored zero deliberately produces the platform's ieee
     // divide-by-zero result.
-    m_inverseStrengthPerTick = 1.0f / (value * tickrate::kTicksPerSecondF);
+    m_inverseStrengthPerTick = 1.0f / (value * tickrate::ticksPerSecondF());
 }
 
 // (1,769 B), PE 0x5AEFC0 (577 B).  PE confirms the same six gates/order and the

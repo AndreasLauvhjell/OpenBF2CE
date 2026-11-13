@@ -17,6 +17,7 @@
 #include "../../ObjectLayoutAccess.h"
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] per-tick deviation scale
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Physics/IResponsePhysics.h"
@@ -124,6 +125,10 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
                                             bool movementState,
                                             bool firing)
 {
+    // [CHOSEN, not recovered] The per-tick additions and decays are content tuned in 30 Hz ticks; away
+    // from 30 Hz they are scaled by 30 / rate so deviation grows and recovers at the same speed per
+    // second. The mouse-driven turn addition already scales with the per-tick mouse delta. 1.0 at 30 Hz.
+    const float tickScale = tickrate::retailTickScale();
     IObject* const soldierObject = findClosestParentHavingNetworkable(m_initObject);
     if (soldierObject && soldierObject->getTemplate()
         && soldierObject->getTemplate()->getClassID() == CID_SoldierTemplate)
@@ -135,18 +140,18 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
 
         float speedAddition = 0.0f;
         if (std::fabs(throttle) > 0.0099999998f)
-            speedAddition += m_soldierTemplate->getSpeedDevAddForward();
+            speedAddition += m_soldierTemplate->getSpeedDevAddForward() * tickScale;
         if (std::fabs(yaw) > 0.0099999998f)
-            speedAddition += m_soldierTemplate->getSpeedDevAddStrafe();
+            speedAddition += m_soldierTemplate->getSpeedDevAddStrafe() * tickScale;
 
         // Unlike turn/misc, speed does NOT subtract speedDevSub while rising below the ceiling.
         if (speedAddition == 0.0f)
         {
-            decayToZero(m_speedDeviation, m_soldierTemplate->getSpeedDevSub());
+            decayToZero(m_speedDeviation, m_soldierTemplate->getSpeedDevSub() * tickScale);
         }
         else if (m_speedDeviation >= m_soldierTemplate->getSpeedDevMax())
         {
-            m_speedDeviation -= m_soldierTemplate->getSpeedDevSub();
+            m_speedDeviation -= m_soldierTemplate->getSpeedDevSub() * tickScale;
             if (m_speedDeviation < m_soldierTemplate->getSpeedDevMax())
                 m_speedDeviation = m_soldierTemplate->getSpeedDevMax();
         }
@@ -163,14 +168,14 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
         if (std::fabs(mouseX) > 0.0099999998f)
             turnAddition += std::fabs(mouseX) * m_soldierTemplate->getTurnDevAddYaw();
         updateDecayingAccumulator(m_turnDeviation, turnAddition,
-                                  m_soldierTemplate->getTurnDevSub(),
+                                  m_soldierTemplate->getTurnDevSub() * tickScale,
                                   m_soldierTemplate->getTurnDevMax());
 
         const float miscAddition = movementState
-            ? m_soldierTemplate->getMiscDevAddJump()
+            ? m_soldierTemplate->getMiscDevAddJump() * tickScale
             : 0.0f;
         updateDecayingAccumulator(m_miscDeviation, miscAddition,
-                                  m_soldierTemplate->getMiscDevSub(),
+                                  m_soldierTemplate->getMiscDevSub() * tickScale,
                                   m_soldierTemplate->getMiscDevMax());
 
         SoldierPose pose = static_cast<Soldier*>(soldierObject)->getPose();
@@ -212,7 +217,7 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
     }
 
     if (!firing)
-        decayToZero(m_fireDeviation, m_soldierTemplate->getFireDevSub());
+        decayToZero(m_fireDeviation, m_soldierTemplate->getFireDevSub() * tickScale);
 
     const float fireAndMinimum = m_fireDeviation + m_soldierTemplate->getMinDev();
     m_deviation = (fireAndMinimum + m_speedDeviation + m_turnDeviation + m_miscDeviation)

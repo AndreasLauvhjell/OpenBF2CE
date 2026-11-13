@@ -407,8 +407,9 @@ int getTickCount()
     return static_cast<int>(mTickCount);
 }
 
-// Fixed simulation interval in seconds, initialized to 1/30.
-double mTickTime = tickrate::kTickSecondsD;         // ds:0x898BFD8
+// Fixed simulation interval in seconds, initialized to 1/30. [CHOSEN, not recovered] rewritten by
+// tickrate::setTicksPerSecond when the server or the connect handshake selects another rate.
+double mTickTime = tickrate::kRetailTickSecondsD;   // ds:0x898BFD8
 
 // `fld qword ptr [mTickTime]; ret` - returns the double in st(0). Every caller
 // read so far stores it straight into a float (Trigger::updateOnTime/updateOnEvent/handleTrigger).

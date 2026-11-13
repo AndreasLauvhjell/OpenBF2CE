@@ -1353,7 +1353,7 @@ PyObject* pmgr_p_set(PyObject*, PyObject* args)
     {
         double seconds = 0.0;
         if (py_arg<double>(args, 2, seconds)) return 0;
-        const int ticks = static_cast<int>(tickrate::kTicksPerSecondD * seconds);
+        const int ticks = static_cast<int>(tickrate::ticksPerSecondD() * seconds);
         player->setSpawnAtTick(static_cast<unsigned int>(WorldPref::getTickCount() + ticks));
     }
     else if (key == "name")
