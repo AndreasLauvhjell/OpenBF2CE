@@ -32,6 +32,7 @@
 //     (Game/MatchMaking/OnlineProvider.h), never by a console command.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "../../Core/TempLog.h"   // [TEMP] openbf2.sv.debug.log
 
 #if DEDICATED
 
@@ -277,6 +278,10 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+// [TEMP] openbf2.sv.debug.log 0/1: one switch for every [TEMP] test log of the dedicated server
+// (Core/TempLog.h). This branch has no client switch. [RETIRE-WHEN: vehicle-tickrate-verified]
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.debug.log", bool, true, ::dice::hfe::templog::enabled(),
+                              ::dice::hfe::templog::setEnabled, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
