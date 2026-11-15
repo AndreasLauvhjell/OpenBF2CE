@@ -2328,6 +2328,22 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
         }
         else
         {
+            // [CHOSEN, not recovered] Engine::feedbackLoop reads out as the track load, tuned at 30 Hz.
+            // out is the slip (track drive speed minus contact speed, a level) clamped by the grip
+            // caps, and only the caps are per-tick amounts (scaled by 30 / rate above). The load the
+            // engine sees is the slip clamped by the 30 Hz cap instead: out is lengthened by at most
+            // rate / 30 and never past the slip. 1.0f at 30 Hz and whenever the cap did not bite.
+            float trackLoadScale = 1.0f;
+            if (!tickrate::isRetailRate())
+            {
+                const float slipLength = sqrtf(relative.x * relative.x + relative.y * relative.y + relative.z * relative.z);
+                const float outLength  = sqrtf(out.x * out.x + out.y * out.y + out.z * out.z);
+                if (outLength > 0.0f && slipLength > outLength)
+                {
+                    const float cap30 = outLength * tickrate::retailTickAmountScale();
+                    trackLoadScale = (slipLength < cap30 ? slipLength : cap30) / outLength;
+                }
+            }
             if (s_projectTrackForce)
             {
                 const float ff = forward.y * forward.y + forward.x * forward.x + forward.z * forward.z;
@@ -2344,7 +2360,15 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
                 }
             }
             Engine* const tracked = static_cast<Engine*>(engine);
+            // [CHOSEN, not recovered] The projection is linear, so scaling after it equals projecting
+            // the 30 Hz-capped slip. ResponsePhysics::addFriction (ELF amd64 0x6E7770), tracked arm.
             Vec3 trackForce = out;
+            if (!tickrate::isRetailRate())
+            {
+                trackForce.x *= trackLoadScale;
+                trackForce.y *= trackLoadScale;
+                trackForce.z *= trackLoadScale;
+            }
             tracked->feedbackLoop(trackForce, forward);
             tracked->m_dword210 = m_averageFriction + tracked->m_dword210;            // +0x210 (a float)
             ++tracked->m_dword214;                                                     // +0x214

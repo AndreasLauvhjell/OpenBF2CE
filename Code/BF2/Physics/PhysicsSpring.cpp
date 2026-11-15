@@ -353,6 +353,13 @@ void PhysicsSpring::updatePhysics(float dt)
 // and the absolute transform otherwise.
 void PhysicsSpring::rotateWheel(float angularStep, float dt)
 {
+    // [CHOSEN, not recovered] The wheel angle is visual state the prediction replay does not roll back:
+    // every re-simulation of a tick turned the wheel again, and a 120 Hz client re-simulates about
+    // twice as many ticks per real tick as a 30 Hz one, so tank wheels spun 1.66x the 30 Hz speed.
+    // Retail has the same defect at 30 Hz (about 1.5x on localhost, more with ping); Andreas
+    // (2026-11-14) wants it fixed at every rate: the wheel turns only on the real tick.
+    if (tickrate::predictionReplayActive())
+        return;
     const float advanced = dt * angularStep + m_wheelAngle;
     m_wheelAngle = advanced;
     if (advanced <= -3.1415927f)

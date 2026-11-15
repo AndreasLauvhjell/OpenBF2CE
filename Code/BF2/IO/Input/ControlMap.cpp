@@ -1061,6 +1061,28 @@ bool ControlMap::isAxisValueAnalogue(int axisId) const
     return it->second->isAnalogue != 0; // +0xA0
 }
 
+// [CHOSEN, not recovered] update() does not record which binding won, so this re-derives it: the
+// value is analogue only when the chosen binding is a type-1 axis; when both bindings are type-1
+// axes of different devices, the mouse binding is the one whose last value matches (the
+// resolver's invert only flips the sign).
+bool ControlMap::isAxisValueFromMouse(int axisId) const
+{
+    std::map<int, AxisRemap*>::const_iterator it = m_axisMappings.find(axisId);
+    if (it == m_axisMappings.end() || !it->second->isAnalogue)
+        return false;
+
+    const AxisRemap& remap = *it->second;
+    const bool primaryMouse   = remap.primary.device == IDFMouse && remap.primary.type == 1;
+    const bool alternateMouse = remap.alternate.device == IDFMouse && remap.alternate.type == 1;
+    if (primaryMouse == alternateMouse)
+        return primaryMouse;
+    const AxisMapping& mouse = primaryMouse ? remap.primary : remap.alternate;
+    const AxisMapping& other = primaryMouse ? remap.alternate : remap.primary;
+    if (!other.device || other.type != 1)
+        return true;
+    return fabsf(remap.value) == fabsf(mouse.value);
+}
+
 
 // The hit path is `return *(remap + 80)` - TriggerRemap's +0x50.
 int ControlMap::getTriggerState(int triggerId) const

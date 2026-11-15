@@ -13,6 +13,9 @@
 #include "../../../Math/Math.h"                      // smooth_in_out
 #include "../IObjectComponent.h"                     // the armor component word (updateRotationalSound)
 #include "../ObjectLayoutAccess.h"                   // +0x3C armorComponent, +0x44 physicsNode
+#include "../../../Core/SimulationTickRate.h"         // [CHOSEN, not recovered] mouse amounts per tick
+#include "../IPlayer.h"                             // [CHOSEN, not recovered] getIsAIPlayer - mouse amounts are human input only
+#include "../../../IO/Input/MouseTickScale.h"           // [CHOSEN, not recovered] mouse scaling rules
 #include "../../../Physics/IPhysicsNode.h"           // getRotationalSpeed - updateRegulate
 #include "../../../Scene/Object/ObjectUtil.h"        // setNetworkableComp
 #include "../../../Sound/NullSound.h"                // ISound - the RotationRpm sound's surface
@@ -262,6 +265,12 @@ namespace {
 
     // The ELF addresses every Vec3 as base + 4 * axis; x, y, z are contiguous floats.
     inline float&       axisOf(Vec3& v, int axis)             { return (&v.x)[axis]; }
+
+    // The mapped input of axis 0 (yaw, x), 1 (pitch, y) or 2 (roll, z).
+    inline io::PlayerInputMap axisInputMap(const RotationalBundleTemplate* t, int axis)
+    {
+        return axis == 0 ? t->getInputToYaw() : (axis == 1 ? t->getInputToPitch() : t->getInputToRoll());
+    }
     inline const float& axisOf(const Vec3& v, int axis)       { return (&v.x)[axis]; }
 }
 
@@ -282,9 +291,13 @@ void RotationalBundle::calculateAndClipAngle(const RotationalBundleTemplate* t, 
     float input;
     if (t->m_rememberExcessInput && excess * axisOf(m_rotationInput, axis) >= 0.0f)   // same sign
     {
+        // [CHOSEN, not recovered] The bank holds input amounts; a mouse axis's amounts are scaled
+        // (io::mousetick), so its cap is too. The per-tick draw of at most 1 stays: it is the
+        // speed cap (1 x maxSpeed), which means the same at every tick rate.
+        const float bankCap = 40.0f * io::mousetick::mouseLookBankScale(axisInputMap(t, axis));
         excess += axisOf(m_rotationInput, axis);
-        if (excess > 40.0f)  excess = 40.0f;
-        if (excess < -40.0f) excess = -40.0f;
+        if (excess > bankCap)  excess = bankCap;
+        if (excess < -bankCap) excess = -bankCap;
         input = excess;
         if (input > 1.0f)       input = 1.0f;
         else if (input < -1.0f) input = -1.0f;
@@ -763,7 +776,13 @@ void RotationalBundle::updateRegulate(Vec3& out, float deltaTime) const
     const float ly = relative.m[1] * sx + relative.m[5] * sy + relative.m[9]  * sz;
     const float lz = relative.m[2] * sx + relative.m[6] * sy + relative.m[10] * sz;
 
-    const float inverseDt = 1.0f / deltaTime;
+    // [CHOSEN, not recovered] Retail multiplies the root's rotational speed by 1 / deltaTime (ELF
+    // 0x81EB8C0) and weights it with regulate*.y, tuned at 30 Hz: the term is speed x 30 there. At a
+    // higher rate it grew by rate / 30, the stabiliser saturated and a tank camera climbed in turns.
+    // Off retail the factor is held at its 30 Hz value (1 / deltaTime x 30 / rate).
+    float inverseDt = 1.0f / deltaTime;
+    if (!tickrate::isRetailRate())
+        inverseDt *= tickrate::retailTickScale();
     const float ax = lx * inverseDt, ay = ly * inverseDt, az = lz * inverseDt;
 
     const Mat4& rootTransform = getRootParent(this)->getAbsoluteTransformation();
@@ -828,9 +847,12 @@ void RotationalBundle::handlePlayerInput(IPlayer* player, const io::PlayerInput&
     }
 
     // the content-mapped axes
-    m_rotationInput.x = readMappedInput(input, t->getInputToYaw());
-    m_rotationInput.y = readMappedInput(input, t->getInputToPitch());
-    m_rotationInput.z = readMappedInput(input, t->getInputToRoll());
+    // [CHOSEN, not recovered] Mouse-look axes are per-tick mouse counts read here as a rotation speed;
+    // the scaling rules live in IO/Input/MouseTickScale.h (1.0f at 30 Hz).
+    const bool aiPlayer = !tickrate::isRetailRate() && player && player->getIsAIPlayer();
+    m_rotationInput.x = readMappedInput(input, t->getInputToYaw())   * io::mousetick::mouseLookScale(t->getInputToYaw(), aiPlayer);
+    m_rotationInput.y = readMappedInput(input, t->getInputToPitch()) * io::mousetick::mouseLookScale(t->getInputToPitch(), aiPlayer);
+    m_rotationInput.z = readMappedInput(input, t->getInputToRoll())  * io::mousetick::mouseLookScale(t->getInputToRoll(), aiPlayer);
 
     if (pcoIsRoot || !(flags & 4u))
     {

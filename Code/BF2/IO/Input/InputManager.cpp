@@ -4,6 +4,9 @@
 #include "../../IO/IInputFilter.h"
 #include "../../Core/Ids.h"                // [INFERRED] header name; the constants are attested
 #include "../../Core/Debug.h"              // the three constructor failure paths
+#include "../../Core/SimulationTickRate.h" // [CHOSEN, not recovered] isRetailRate
+#include "MouseTickScale.h"                // [CHOSEN, not recovered] mouse scaling rules
+#include "ControlMap.h"                    // [CHOSEN, not recovered] isAxisValueFromMouse
 
 #include <cstring>                         // memset - the constructor's explicit zero-fill
 
@@ -227,7 +230,16 @@ bool getPlayerInput(PlayerInput& input, IControlMap* controlMap)
         if (controlMap->axisExists(i))
         {
             input.setInputIsMapped(id, true);
-            input.setInput(id, controlMap->getAxisValue(i));
+            float axisValue = controlMap->getAxisValue(i);
+            if (!tickrate::isRetailRate())
+            {
+                // [CHOSEN, not recovered] Mouse axes are per-tick counts; the scaling rules (which ids,
+                // what factor) live in IO/Input/MouseTickScale.h. The dynamic_cast finds the concrete
+                // map, so a test fixture map is left unscaled.
+                const ControlMap* const map = dynamic_cast<const ControlMap*>(controlMap);
+                axisValue *= mousetick::playerAxisScale(id, map && map->isAxisValueFromMouse(i));
+            }
+            input.setInput(id, axisValue);
 
             const bool analogue = controlMap->isAxisValueAnalogue(i);
             setAnalogueBit(input, static_cast<unsigned int>(i), analogue);

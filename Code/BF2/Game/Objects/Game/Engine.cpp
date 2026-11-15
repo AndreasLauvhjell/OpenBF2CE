@@ -264,7 +264,15 @@ void Engine::handleUpdate(float dt, unsigned int flags)
             m_heat = 0.0f;
         }
     }
-    if (std::fabs(nextInput) < 0.01f)
+    // [CHOSEN, not recovered] Retail snaps |input| < 0.01 to zero every tick (ELF 0x82A0A70, the
+    // last test before the store). From rest the first step is inertia x turnRatio per 30 Hz tick;
+    // at a higher rate the step is scaled by 30 / rate, so it stayed under 0.01 and a jet or heli
+    // engine never spooled up. While the input rises the threshold is scaled the same way, which
+    // keeps the 30 Hz start condition; a falling input keeps the retail 0.01 spin-down snap.
+    float inputDeadzone = 0.01f;
+    if (!tickrate::isRetailRate() && std::fabs(nextInput) > std::fabs(m_input))
+        inputDeadzone = 0.01f * tickrate::retailTickScale();
+    if (std::fabs(nextInput) < inputDeadzone)
         nextInput = 0.0f;
     m_input = nextInput;
     m_float1D4 = xRotationRatio;

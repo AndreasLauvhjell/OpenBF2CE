@@ -1622,6 +1622,13 @@ bool GameClient::handleControlObjectState(io::BitStream*, unsigned short network
     {
         WorldPref::resetTickCount(tick);
         buffer->popFront();
+        // [CHOSEN, not recovered] Marks the re-simulation below (tickrate::predictionReplayActive) so
+        // visual-only state such as the wheel angle is not advanced again for the same tick.
+        struct ReplayScope
+        {
+            ReplayScope()  { tickrate::predictionReplayActive() = true; }
+            ~ReplayScope() { tickrate::predictionReplayActive() = false; }
+        } replayScope;
         io::networkManager->getDescriptor(networkableId);           // result discarded
 
         for (std::list<ActionBufferEntry>::const_iterator it = buffer->m_entries.begin();
