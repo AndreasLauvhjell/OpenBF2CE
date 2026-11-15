@@ -5,6 +5,7 @@
 #define GAME_OBJECTS_WEAPONS_TARGETCOMPONENTS_MULTIFIREARMTARGETCOMP_H
 
 #include "TargetComp.h"
+#include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] delay ticks at the live rate
 
 namespace dice {
 namespace hfe {
@@ -26,10 +27,13 @@ public:
 
     void setLockDelay(float seconds);
     float getLockDelay() const { return m_lockDelay; }
-    int getLockDelayTicks() const { return m_lockDelayTicks; }
+    // [CHOSEN, not recovered] Off the retail rate the tick counts are taken from the seconds at the live
+    // rate on every read, so a template loaded before the server's rate was known cannot keep 30 Hz
+    // ticks (lock-on 4x too fast at 120 Hz). At 30 Hz the stored retail values are returned.
+    int getLockDelayTicks() const { return tickrate::isRetailRate() ? m_lockDelayTicks : static_cast<int>(m_lockDelay * tickrate::ticksPerSecondF()); }
     void setLoseLockDelay(float seconds);
     float getLoseLockDelay() const { return m_loseLockDelay; }
-    int getLoseLockDelayTicks() const { return m_loseLockDelayTicks; }
+    int getLoseLockDelayTicks() const { return tickrate::isRetailRate() ? m_loseLockDelayTicks : static_cast<int>(m_loseLockDelay * tickrate::ticksPerSecondF()); }
     void setLockAngle(float degrees) { m_lockAngle = degrees; }
     float getLockAngle() const { return m_lockAngle; }
 

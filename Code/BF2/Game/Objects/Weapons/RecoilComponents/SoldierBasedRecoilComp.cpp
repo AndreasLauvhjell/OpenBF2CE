@@ -189,9 +189,15 @@ float SoldierBasedRecoilComp::getRecoil(float recoil)
     if (!tickrate::isRetailRate())
     {
         const std::vector<float>& graph = getRecoilVector();
+        // [CHOSEN, not recovered] The soldier reads the recoil before the weapon fires in a tick, so retail
+        // first reads a shot one tick later (elapsed 1: graph sample size-2, never size-1 in full auto). That
+        // first read lies one retail tick after the shot, not one short tick: the elapsed time is shifted
+        // by (1 - 30 / rate) retail ticks, so the k-th short tick after the shot maps to retail
+        // elapsed (k - 1) x 30 / rate + 1. Without it a 120 Hz shot also played the biggest sample
+        // (full-auto recoil measured 1.6-1.9x the 30 Hz amount, 2026-11-14).
         const float elapsedRetail =
             static_cast<float>(WorldPref::getTickCount() - static_cast<int>(startTick))
-            * tickrate::retailTickScale();
+            * tickrate::retailTickScale() + (1.0f - tickrate::retailTickScale());
         const float last = static_cast<float>(graph.size()) - 1.0f;
         if (elapsedRetail < 0.0f || elapsedRetail >= last)
             return 0.0f;

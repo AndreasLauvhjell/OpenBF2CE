@@ -3860,12 +3860,16 @@ void Soldier::updateSoldierSpeed(bool inAir, float forwardInput, const Vec3& for
     }
 
     // two rates: one to press, one to release
-    const float fRate = (forwardInput == 0.0f) ? g_inputReleaseRate : g_inputPressRate;
+    // [CHOSEN, not recovered] Retail (Soldier::updateSoldierSpeed, PE 0x5A7C50; the press/release
+    // rate read at 0x5A7D4B) applies phy-soldier-acceleration / phy-soldier-deceleration once per
+    // tick with no dt, so the cvars mean "per 30 Hz tick". tickrate::perTickBlend keeps the same
+    // ramp per second at other tick rates (identity at 30 Hz); the cvars stay the tuning knobs.
+    const float fRate = tickrate::perTickBlend((forwardInput == 0.0f) ? g_inputReleaseRate : g_inputPressRate);
     m_smoothedForward += fRate * (forwardInput - m_smoothedForward);
     if (fabsf(m_smoothedForward) < 0.001f)
         m_smoothedForward = 0.0f;
 
-    const float sRate = (strafeInput == 0.0f) ? g_inputReleaseRate : g_inputPressRate;
+    const float sRate = tickrate::perTickBlend((strafeInput == 0.0f) ? g_inputReleaseRate : g_inputPressRate);
     m_smoothedStrafe += sRate * (strafeInput - m_smoothedStrafe);
     if (fabsf(m_smoothedStrafe) < 0.001f)
         m_smoothedStrafe = 0.0f;
@@ -3897,10 +3901,13 @@ void Soldier::updateSoldierSpeed(bool inAir, float forwardInput, const Vec3& for
             const Vec3 before = node->getPositionalSpeed();
             const float beforeHoriz = sqrtf(before.x * before.x + before.z * before.z);
 
+            // [CHOSEN, not recovered] retail (PE 0x5A7C50) adds this steering velocity once per tick
+            // with no dt; tickrate::retailTickScale (1.0f at 30 Hz) keeps the steering per second.
+            const float steerScale = tickrate::retailTickScale();
             Vec3 add;
-            add.x = dir.x * speed * g_speedToVelocity;
+            add.x = dir.x * speed * g_speedToVelocity * steerScale;
             add.y = 0.0f;                                    // the vertical is left to gravity
-            add.z = dir.z * speed * g_speedToVelocity;
+            add.z = dir.z * speed * g_speedToVelocity * steerScale;
             node->addPositionalSpeed(add);
 
             const Vec3 after = node->getPositionalSpeed();
