@@ -106,6 +106,15 @@ inline float retailTickScale()
     return isRetailRate() ? 1.0f : kRetailTicksPerSecondF / state().ticksPerSecondF;
 }
 
+/// [CHOSEN, not recovered] A per-tick AMOUNT that accumulates over the tick - a mouse delta (the
+/// motion since the previous tick) - read by code that treats it as the amount of one 30 Hz tick
+/// (for example as a rotation speed). rate / 30, so the amount means the same per second; exactly
+/// 1.0f at 30 Hz. The inverse of retailTickScale.
+inline float retailTickAmountScale()
+{
+    return isRetailRate() ? 1.0f : state().ticksPerSecondF / kRetailTicksPerSecondF;
+}
+
 /// A tick count that retail code or data counts at 30 Hz, converted to the same time at the
 /// current rate (truncating). Identity at 30 Hz. Only for counts that mean a span of time.
 inline int scaledRetailTicks(int retailTicks)
@@ -124,6 +133,16 @@ inline float perTickFactor(float retailFactor)
                                        kRetailTicksPerSecondD / state().ticksPerSecondD));
 }
 
+/// A per-tick blend toward a target (value += blend * (target - value)) that retail tunes per
+/// 30 Hz tick, converted so the approach takes the same time at the current rate:
+/// 1 - (1 - blend)^(30 / rate). Returns retailBlend unchanged at 30 Hz.
+inline float perTickBlend(float retailBlend)
+{
+    if (isRetailRate())
+        return retailBlend;
+    return 1.0f - perTickFactor(1.0f - retailBlend);
+}
+
 /// Converts simulation ticks into 30 Hz ticks for a consumer that counts in retail ticks (the
 /// BF2Audio sound-engine frames). `remainder` carries the fraction between calls; one per caller.
 inline int toRetailTicks(int ticks, int& remainder)
@@ -133,6 +152,16 @@ inline int toRetailTicks(int ticks, int& remainder)
     const int scaled = ticks * kRetailTicksPerSecond + remainder;
     remainder = scaled % state().ticksPerSecond;
     return scaled / state().ticksPerSecond;
+}
+
+// [CHOSEN, not recovered] True while the client re-simulates acknowledged ticks for its local vehicle
+// (GameClient::handleControlObjectState). Visual-only per-tick state that is not rolled back (the
+// wheel spin angle) uses it so a re-simulated tick does not advance it again. Function-local static,
+// like state(): one instance per image.
+inline bool& predictionReplayActive()
+{
+    static bool active = false;
+    return active;
 }
 
 } // namespace tickrate
