@@ -292,7 +292,11 @@ void RotationalBundle::calculateAndClipAngle(const RotationalBundleTemplate* t, 
         // tick: it adds input x r and draws at most r, and the draw / r is the speed input. The bank
         // then fills and drains per second as at 30 Hz (it filled 4x faster at 120 Hz: the turret
         // kept turning, "syrup", and reversed late). Cap 40 as retail. Exactly retail at 30 Hz.
-        const float r = tickrate::isRetailRate() ? 1.0f : tickrate::retailTickScale();
+        // A prediction replay counts as a further 30 / rate of a step (see handleUpdate), so the
+        // bank also fills and drains per second through replays as at 30 Hz.
+        float r = tickrate::isRetailRate() ? 1.0f : tickrate::retailTickScale();
+        if (tickrate::predictionReplayActive() && !tickrate::isRetailRate())
+            r *= tickrate::retailTickScale();
         excess += tickrate::isRetailRate() ? axisOf(m_rotationInput, axis) : axisOf(m_rotationInput, axis) * r;
         if (excess > 40.0f)  excess = 40.0f;
         if (excess < -40.0f) excess = -40.0f;
@@ -716,9 +720,20 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
     m_byte189 = true;
     const Vec3 before = m_currentRotation;
 
-    if (t->m_maxSpeed.x != 0.0f) calculateAndClipAngle(t, 0, deltaTime);
-    if (t->m_maxSpeed.y != 0.0f) calculateAndClipAngle(t, 1, deltaTime);
-    if (t->m_maxSpeed.z != 0.0f) calculateAndClipAngle(t, 2, deltaTime);
+    // [CHOSEN, not recovered] A bundle's rotation is not rolled back before the client re-simulates
+    // its unacknowledged ticks (GameClient::handleControlObjectState), so every replay turns it again
+    // for the same tick. The number of replays per tick is the input delay in ticks, so per second
+    // the extra turning grows with the rate: about 2 extra steps per tick at 30 Hz, 4-5 at 120 Hz
+    // for the same delay. The camera regulation (jeep regulatePitch/regulateRoll) and turret input
+    // then over-react and nod. Off 30 Hz a replayed step is scaled by 30 / rate, so the extra
+    // turning per second is what it is at 30 Hz with the same delay. Exactly retail at 30 Hz.
+    float angleDeltaTime = deltaTime;
+    if (tickrate::predictionReplayActive() && !tickrate::isRetailRate())
+        angleDeltaTime *= tickrate::retailTickScale();
+
+    if (t->m_maxSpeed.x != 0.0f) calculateAndClipAngle(t, 0, angleDeltaTime);
+    if (t->m_maxSpeed.y != 0.0f) calculateAndClipAngle(t, 1, angleDeltaTime);
+    if (t->m_maxSpeed.z != 0.0f) calculateAndClipAngle(t, 2, angleDeltaTime);
 
     if (t->m_automaticYawStabilization)                             // template +0x1EC
     {
