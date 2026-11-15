@@ -29,6 +29,14 @@ extern "C" __declspec(dllimport) unsigned int __stdcall timeEndPeriod(unsigned i
 #  if defined(_MSC_VER)
 #    pragma comment(lib, "winmm.lib")
 #  endif
+// Process power throttling (Windows 10 1709+ / 11), declared here for the same reason and resolved
+// at run time so the server still starts on older Windows. Values from the Windows SDK
+// (processthreadsapi.h): ProcessPowerThrottling = 4, PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1,
+// PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1, PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION = 0x4.
+extern "C" __declspec(dllimport) void* __stdcall GetModuleHandleA(const char* moduleName);
+extern "C" __declspec(dllimport) void* __stdcall GetProcAddress(void* module, const char* procName);
+extern "C" __declspec(dllimport) void* __stdcall GetCurrentProcess();
+extern "C" __declspec(dllimport) unsigned long __stdcall GetLastError();
 #endif
 
 namespace dice {
@@ -61,6 +69,9 @@ struct State
     Setting<bool>   explosionSoldiers;
     Setting<bool>   botInputIndex;
     Setting<float>  latencyCompExtra;
+    float           latencyCompExtraBase;      // auto latencyCompExtra: fixed part (s)
+    float           latencyCompExtraPerTick;   // auto latencyCompExtra: part at 30 Hz (s), x 30/rate
+    float           limiterSpinMs;             // the limiter's spin margin before a tick deadline (ms)
     bool            latencyMaxExplicit;
     bool            pingFactorExplicit;
     bool            timerActive;
@@ -85,6 +96,9 @@ struct State
         explosionSoldiers.value = false; explosionSoldiers.explicitSet = false;
         botInputIndex.value = false;     botInputIndex.explicitSet = false;
         latencyCompExtra.value = 0.0f;   latencyCompExtra.explicitSet = false;
+        latencyCompExtraBase = 0.006f;
+        latencyCompExtraPerTick = 0.016f;
+        limiterSpinMs = 1.0f;
     }
 };
 
@@ -134,6 +148,53 @@ void report(const std::string& text)
     std::fflush(stderr);
 }
 
+#if DEDICATED && defined(_WIN32)
+// [CHOSEN, not recovered] Windows 11 ignores a process's timeBeginPeriod request while none of its
+// windows is visible (power throttling), so a server whose console is hidden or minimised falls
+// back to the 15.6 ms default timer: measured 2026-11-13, a 120 Hz server dropped to 64 ticks/s
+// while the console was covered. Opting the process out of execution-speed and timer-resolution
+// throttling keeps the 1 ms timer. Called once, together with timeBeginPeriod (highResTimer).
+void optOutOfPowerThrottling()
+{
+    struct ProcessPowerThrottlingState
+    {
+        unsigned long version;
+        unsigned long controlMask;
+        unsigned long stateMask;
+    };
+    typedef int (__stdcall *SetProcessInformationFn)(void* process, int informationClass,
+                                                     void* information, unsigned long size);
+    const int kProcessPowerThrottling = 4;
+    const unsigned long kExecutionSpeed = 0x1;
+    const unsigned long kIgnoreTimerResolution = 0x4;
+
+    void* const kernel = GetModuleHandleA("kernel32.dll");
+    SetProcessInformationFn const setInformation = kernel
+        ? reinterpret_cast<SetProcessInformationFn>(GetProcAddress(kernel, "SetProcessInformation"))
+        : 0;
+    if (!setInformation)
+    {
+        report("highResTimer: power-throttling opt-out not available on this Windows version");
+        return;
+    }
+    // stateMask 0 = the controlled kinds of throttling are turned OFF for this process.
+    ProcessPowerThrottlingState throttling = { 1, kExecutionSpeed | kIgnoreTimerResolution, 0 };
+    if (setInformation(GetCurrentProcess(), kProcessPowerThrottling, &throttling, sizeof(throttling)))
+    {
+        report("highResTimer: power throttling disabled (timer stays at 1 ms when the console is hidden)");
+        return;
+    }
+    // Older Windows 10 builds reject the timer-resolution bit; keep at least the execution-speed part.
+    const unsigned long firstError = GetLastError();
+    throttling.controlMask = kExecutionSpeed;
+    if (setInformation(GetCurrentProcess(), kProcessPowerThrottling, &throttling, sizeof(throttling)))
+        report("highResTimer: execution-speed throttling disabled; timer-resolution opt-out not supported (error "
+               + std::to_string(firstError) + ")");
+    else
+        report("highResTimer: power-throttling opt-out failed (error " + std::to_string(GetLastError()) + ")");
+}
+#endif
+
 // The Windows timer resolution follows highResTimer. Elsewhere it is a no-op.
 void applyTimer()
 {
@@ -141,6 +202,12 @@ void applyTimer()
 #if DEDICATED && defined(_WIN32)
     if (wanted && !state().timerActive)
     {
+        static bool throttlingDone = false;
+        if (!throttlingDone)
+        {
+            throttlingDone = true;
+            optOutOfPowerThrottling();
+        }
         timeBeginPeriod(1);
         state().timerActive = true;
         report("highResTimer: timer resolution set to 1 ms");
@@ -271,10 +338,88 @@ float viewDistanceScale()
 bool explosionLatencyCompSoldiers() { return pick(state().explosionSoldiers, false, true); }
 bool botInputIndex()                { return pick(state().botInputIndex, false, true); }
 
+// [CHOSEN, not recovered] Tick-rate watchdog (log only). Counts the simulation ticks the dedicated
+// server ran per wall-clock second; when the count stays below 90 % of openbf2.sv.tickRate for
+// kTickDropSeconds seconds in a row it logs one warning, and one line when the rate is back
+// (>= 95 % for kTickDropSeconds seconds). A hidden console on Windows 11 without the power-throttling
+// opt-out, an overloaded CPU or a stalled disk all show up here.
+void noteSimulationTicks(int ticks)
+{
+    const int kTickDropSeconds = 5;
+    static double windowStart = -1.0;
+    static int    windowTicks = 0;
+    static int    lowSeconds  = 0;
+    static int    okSeconds   = 0;
+    static bool   warned      = false;
+
+    if (!g_system)
+        return;
+    const double now = g_system->getWallClockTime();
+    if (windowStart < 0.0)
+    {
+        windowStart = now;
+        windowTicks = 0;
+        return;
+    }
+    windowTicks += ticks;
+    if (now - windowStart < 1.0)
+        return;
+
+    const int    target   = tickrate::ticksPerSecond();
+    const double measured = windowTicks / (now - windowStart);
+    windowStart = now;
+    windowTicks = 0;
+
+    if (measured < target * 0.90)
+    {
+        okSeconds = 0;
+        if (++lowSeconds == kTickDropSeconds && !warned)
+        {
+            warned = true;
+            report("WARNING: simulation runs at " + std::to_string(static_cast<int>(measured + 0.5))
+                   + " of " + std::to_string(target) + " ticks/s for " + std::to_string(kTickDropSeconds)
+                   + " s (hidden console / power throttling, CPU load or a stall)");
+        }
+    }
+    else if (measured >= target * 0.95)
+    {
+        lowSeconds = 0;
+        if (warned && ++okSeconds == kTickDropSeconds)
+        {
+            warned = false;
+            report("simulation back at " + std::to_string(static_cast<int>(measured + 0.5)) + " of "
+                   + std::to_string(target) + " ticks/s");
+        }
+    }
+}
+
+float latencyCompExtraBase()    { return state().latencyCompExtraBase; }
+float latencyCompExtraPerTick() { return state().latencyCompExtraPerTick; }
+
+// [CHOSEN, not recovered] The automatic latencyCompExtra: base + perTick x 30 / tickRate. The rewind
+// error against the DRAWN (frame-interpolated) model has a part that does not depend on the tick
+// rate and a part that shrinks with the tick length (the frame interpolator draws soldiers up to one
+// tick behind). Measured zero points, moving targets at 0 ping (META\notes\server):
+//   30 Hz:  about 0.0216 s (vanilla-profile bias 21.6 ms; 0.021 over 979 shots, median -0.6 ms);
+//   120 Hz: 0.006 / 0.009 / 0.010 / 0.011 / 0.014 gave medians -3.7 / -0.6 / +0.3 / +1.2 / +4.3 ms
+//           (2026-11-13, 366-881 shots each, at 3.9 and 7.8 m/s), zero point 0.0095-0.010.
+// Two points give base 0.006 and perTick 0.016: 0.022 at 30 Hz, 0.014 at 60 Hz (not measured yet),
+// 0.010 at 120 Hz. Both parts are console settings, so the fit can be changed without a build.
+static float automaticLatencyCompExtra()
+{
+    return state().latencyCompExtraBase + state().latencyCompExtraPerTick * tickrate::retailTickScale();
+}
+
 float latencyCompExtra()
 {
-    // openbf2: 21 ms, the measured zero point of the error against the DRAWN (frame-interpolated) model.
-    const float value = pick(state().latencyCompExtra, 0.0f, 0.021f);
+    // openbf2 profile: the automatic value; retail profile: 0. An explicit value of 0 or more
+    // overrides both; an explicit negative value (-1) selects the automatic value in either profile.
+    const Setting<float>& setting = state().latencyCompExtra;
+    float value;
+    if (setting.explicitSet)
+        value = setting.value < 0.0f ? automaticLatencyCompExtra() : setting.value;
+    else
+        value = state().profile == PROFILE_OPENBF2 ? automaticLatencyCompExtra() : 0.0f;
     return value < 0.0f ? 0.0f : (value > kMaxLatencyCompExtra ? kMaxLatencyCompExtra : value);
 }
 
@@ -307,6 +452,8 @@ void setHighResTimer(bool on)            { state().highResTimer.value = on;     
 void setExplosionLatencyCompSoldiers(bool on) { state().explosionSoldiers.value = on; state().explosionSoldiers.explicitSet = true; applyAll(); }
 void setBotInputIndex(bool on)           { state().botInputIndex.value = on;         state().botInputIndex.explicitSet = true;      applyAll(); }
 void setLatencyCompExtra(float seconds)  { state().latencyCompExtra.value = seconds; state().latencyCompExtra.explicitSet = true;   applyAll(); }
+void setLatencyCompExtraBase(float seconds)    { state().latencyCompExtraBase = seconds;    applyAll(); }
+void setLatencyCompExtraPerTick(float seconds) { state().latencyCompExtraPerTick = seconds; applyAll(); }
 
 void setLatencyCompMax(float seconds)
 {
@@ -323,6 +470,13 @@ void setLatencyCompPingFactor(float factor)
 int   scopeBudgetSetting()        { return pick(state().scopeBudget, 20, 0); }
 float viewDistanceMarginSetting() { return pick(state().viewDistanceMargin, 0.0f, 0.0f); }
 bool  highResTimerSetting()       { return pick(state().highResTimer, false, true); }
+bool  highResTimerActive()        { return state().timerActive; }
+float limiterSpinMs()             { return state().limiterSpinMs; }
+float limiterSpinSeconds()        { return state().limiterSpinMs * 0.001f; }
+void  setLimiterSpinMs(float milliseconds)
+{
+    state().limiterSpinMs = milliseconds < 0.0f ? 0.0f : (milliseconds > 10.0f ? 10.0f : milliseconds);
+}
 float latencyCompMax()            { return Vars::queryFloat("phy-latencyComp-max"); }
 float latencyCompPingFactor()     { return Vars::queryFloat("phy-latencyComp-pingFactor"); }
 
@@ -349,6 +503,15 @@ void init(GameServer* server)
     state().tickRateLocked = true;
     report("tickRate " + std::to_string(tickrate::ticksPerSecond()) + " Hz (fixed until restart)");
     applyAll();
+    {
+        const Setting<float>& extra = state().latencyCompExtra;
+        const bool automatic = extra.explicitSet ? extra.value < 0.0f : state().profile == PROFILE_OPENBF2;
+        report("latencyCompExtra " + floatText(latencyCompExtra()) + " s"
+               + (automatic ? " (auto: " + floatText(state().latencyCompExtraBase) + " + "
+                                  + floatText(state().latencyCompExtraPerTick) + " x 30/"
+                                  + std::to_string(tickrate::ticksPerSecond()) + ")"
+                            : std::string(" (set)")));
+    }
 }
 
 void shutdown()
@@ -477,6 +640,13 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompPingFactor", float, true,
                               net_tuning::setLatencyCompPingFactor, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompExtra", float, true, net_tuning::latencyCompExtra(),
                               net_tuning::setLatencyCompExtra, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.limiterSpinMs", float, true, net_tuning::limiterSpinMs(),
+                              net_tuning::setLimiterSpinMs, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompExtraBase", float, true, net_tuning::latencyCompExtraBase(),
+                              net_tuning::setLatencyCompExtraBase, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompExtraPerTick", float, true,
+                              net_tuning::latencyCompExtraPerTick(),
+                              net_tuning::setLatencyCompExtraPerTick, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickRate", int, true, net_tuning::tickRate(),
                               net_tuning::setTickRate, kNetTuningConsoleTag)
 

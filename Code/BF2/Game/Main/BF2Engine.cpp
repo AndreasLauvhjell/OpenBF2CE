@@ -143,6 +143,10 @@ void pcreCreditNotice();
 void pmeCreditNotice();
 void zlibCreditNotice();
 
+#if DEDICATED
+#include "../GameServer/NetTuning.h"         // [CHOSEN, not recovered] net_tuning::noteSimulationTicks
+#endif
+
 namespace dice {
 namespace hfe {
 
@@ -2418,6 +2422,9 @@ bool BF2Engine::mainLoop()
             g_system->restoreFPUExceptions();                       //  (vtbl+0x30) - a 1-byte ret in every image
             if (!game->update(ticks, tickrate::tickSeconds()))                 // dt = 0x3D088889
                 shutdownGame(true);                                //  on a failed update
+#if DEDICATED
+            net_tuning::noteSimulationTicks(ticks);                 // [CHOSEN, not recovered] tick-rate watchdog (log only)
+#endif
         }
     }
 
@@ -2505,8 +2512,8 @@ bool BF2Engine::mainLoop()
             // : both arguments are narrowed to float before the push - getExactTime()'s
             // double through `fstp dword ptr`, and the calculator's `qword ptr [ecx+10h]` the same
             // way. 0x45C190 itself is `retn 8` and reads both with `fld`/`fsub dword ptr`.
-            frameInterpolator->interpolate(static_cast<float>(g_system->getExactTime()),
-                                           static_cast<float>(tickCalculator->prevTickTime));
+            frameInterpolator->interpolate(g_system->getExactTime(),       // [CHOSEN, not recovered]
+                                           tickCalculator->prevTickTime);  // narrowed inside at 30 Hz
             demo->visualUpdate(frameTime, static_cast<float>(lockFPS),
                                frameInterpolator->getInterpolationFraction(),
                                game->getSimulationRate());          // Demo::visualUpdate. The third
@@ -2555,6 +2562,30 @@ bool BF2Engine::mainLoop()
     // iteration subtracts overhead again; a backward clock ends the wait.
     if (isDedicated())                                              // BF2.exe 0x40CA80: the frame limiter is server-only
     {
+#if DEDICATED
+    // [CHOSEN, not recovered] With the 1 ms timer (openbf2.sv.highResTimer) the retail limiter below
+    // wakes on time, so its 5 ms overhead budget is never used and the loop ran early: 35 frames/s at
+    // 30 Hz (retail 32), 140 at 120 Hz. With the timer active the frame instead sleeps until
+    // openbf2.sv.limiterSpinMs before the tick deadline and spins the rest on the wall clock, so the
+    // loop runs once per tick. Without the timer (and on Linux) the retail path runs unchanged
+    // (ELF 0x8137704..0x813778C).
+    if (net_tuning::highResTimerActive())
+    {
+        const double deadline = frameStartWallClock + tickrate::tickSecondsD();
+        const double spinMargin = net_tuning::limiterSpinSeconds();
+        for (;;)
+        {
+            const double now = g_system->getWallClockTime();
+            const double left = deadline - now;
+            if (left <= 0.0 || left > tickrate::tickSecondsD())   // done, or the clock went backwards
+                break;
+            if (left > spinMargin)
+                g_system->sleep(static_cast<int>((left - spinMargin) * 1000.0));
+        }
+    }
+    else
+#endif
+    {
     // [CHOSEN, not recovered] server-sleep-overhead-time (5 ms) is tuned for a 33 ms frame; away from
     // 30 Hz it is scaled by 30 / rate so the limiter still sleeps most of the shorter frame (1.0 at 30 Hz).
     const double sleepOverhead = *s_sleepOverheadTime * tickrate::retailTickScale();
@@ -2580,6 +2611,7 @@ bool BF2Engine::mainLoop()
             while (remaining > 0.0);
         }
     }
+    }   // the retail limiter
 
     // Every exit from the limiter lands here (0x8137704 jbe and 0x813778C jmp both target it), so
     // the arena boundary is crossed exactly once per frame whether or not the frame slept.

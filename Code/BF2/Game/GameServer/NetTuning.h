@@ -21,8 +21,12 @@
 //   botInputIndex                  0        1         bots use the server tick as input index
 //   latencyCompMax (s)             0.3      0.3
 //   latencyCompPingFactor          0.5      0         x ping in the rewind; see applyLatencyPreset
-//   latencyCompExtra (s)           0        0.021     added to a remote player's rewind before the
-//                                                     latencyCompMax cap; 0..0.1, live changeable
+//   latencyCompExtra (s)           0        auto      added to a remote player's rewind before the
+//                                                     latencyCompMax cap; 0..0.1, live changeable;
+//                                                     -1 = auto: base + perTick x 30 / tickRate
+//   latencyCompExtraBase (s)       0.006    0.006     the auto value's fixed part
+//   latencyCompExtraPerTick (s)    0.016    0.016     the auto value's part at 30 Hz, scaled 30/rate
+//                                                     (auto = 0.022 at 30, 0.014 at 60, 0.010 at 120)
 // latencyCompMax and latencyCompPingFactor are aliases of the retail cvars phy-latencyComp-max and
 // phy-latencyComp-pingFactor: same storage, last write wins. A preset writes them only when its
 // profile is applied and the alias was not set explicitly.
@@ -69,6 +73,8 @@ float viewDistanceScale();
 bool  explosionLatencyCompSoldiers();
 bool  botInputIndex();
 float latencyCompExtra();
+float latencyCompExtraBase();
+float latencyCompExtraPerTick();
 
 // The staging-stream size a server connection should have under the current settings.
 int   streamBytes();
@@ -87,6 +93,8 @@ void setBotInputIndex(bool on);
 void setLatencyCompMax(float seconds);
 void setLatencyCompPingFactor(float factor);
 void setLatencyCompExtra(float seconds);
+void setLatencyCompExtraBase(float seconds);
+void setLatencyCompExtraPerTick(float seconds);
 
 // openbf2.sv.tickRate (30, 60 or 120; default 30): [CHOSEN, not recovered] the simulation tick rate
 // (Core/SimulationTickRate.h). Only the settings file run by init can set it; later sets are logged
@@ -97,8 +105,20 @@ void setTickRate(int ticksPerSecond);
 int   scopeBudgetSetting();
 float viewDistanceMarginSetting();
 bool  highResTimerSetting();
+
+// [CHOSEN, not recovered] The dedicated frame limiter with the 1 ms timer (see BF2Engine::mainLoop):
+// true once highResTimer has set the timer resolution; the spin margin before each tick deadline in
+// seconds (openbf2.sv.limiterSpinMs, default 1 ms, 0..10).
+bool  highResTimerActive();
+float limiterSpinSeconds();
+float limiterSpinMs();
+void  setLimiterSpinMs(float milliseconds);
 float latencyCompMax();
 float latencyCompPingFactor();
+
+// [CHOSEN, not recovered] Called by the dedicated main loop with the ticks it just simulated; logs a
+// warning when the measured tick rate stays below openbf2.sv.tickRate (see NetTuning.cpp).
+void noteSimulationTicks(int ticks);
 
 // Server lifecycle. init runs the settings file and applies the result; shutdown releases the timer.
 void init(GameServer* server);

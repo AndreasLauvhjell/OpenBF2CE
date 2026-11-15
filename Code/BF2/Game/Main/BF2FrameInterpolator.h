@@ -27,8 +27,11 @@ public:
                                                      // Allocates snapshot state as needed for later render interpolation.
     void update(int ticks);                          // BF2.exe 0x45BBB0                recovered
 
-    // Both timing arguments are narrowed to float before interpolation.
-    void interpolate(float exactTime, float prevTickTime);    // BF2.exe 0x45C190     recovered, [INFERRED] name
+    // Retail narrows both timing arguments to float before interpolation (BF2.exe 0x45C190 is
+    // `retn 8` and reads them with fld/fsub dword). [CHOSEN, not recovered] They arrive as double;
+    // at 30 Hz they are narrowed exactly as retail does, at other rates the fraction is computed in
+    // double (see the definition).
+    void interpolate(double exactTime, double prevTickTime);  // BF2.exe 0x45C190     recovered, [INFERRED] name
 
     // mainLoop, after BF2Render's frame: walks the 68-byte entries (an object pointer followed by a
     // Mat4) calling setRelativeTransformation or setAbsoluteTransformation on each object depending
