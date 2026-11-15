@@ -266,11 +266,6 @@ namespace {
     // The ELF addresses every Vec3 as base + 4 * axis; x, y, z are contiguous floats.
     inline float&       axisOf(Vec3& v, int axis)             { return (&v.x)[axis]; }
 
-    // The mapped input of axis 0 (yaw, x), 1 (pitch, y) or 2 (roll, z).
-    inline io::PlayerInputMap axisInputMap(const RotationalBundleTemplate* t, int axis)
-    {
-        return axis == 0 ? t->getInputToYaw() : (axis == 1 ? t->getInputToPitch() : t->getInputToRoll());
-    }
     inline const float& axisOf(const Vec3& v, int axis)       { return (&v.x)[axis]; }
 }
 
@@ -291,17 +286,21 @@ void RotationalBundle::calculateAndClipAngle(const RotationalBundleTemplate* t, 
     float input;
     if (t->m_rememberExcessInput && excess * axisOf(m_rotationInput, axis) >= 0.0f)   // same sign
     {
-        // [CHOSEN, not recovered] The bank holds input amounts; a mouse axis's amounts are scaled
-        // (io::mousetick), so its cap is too. The per-tick draw of at most 1 stays: it is the
-        // speed cap (1 x maxSpeed), which means the same at every tick rate.
-        const float bankCap = 40.0f * io::mousetick::mouseLookBankScale(axisInputMap(t, axis));
-        excess += axisOf(m_rotationInput, axis);
-        if (excess > bankCap)  excess = bankCap;
-        if (excess < -bankCap) excess = -bankCap;
-        input = excess;
-        if (input > 1.0f)       input = 1.0f;
-        else if (input < -1.0f) input = -1.0f;
-        excess -= input;
+        // [CHOSEN, not recovered] The bank (remember excess input, e.g. the Linebacker turret) is
+        // tuned per 30 Hz tick: each tick adds the input and draws at most 1 (the 1 x maxSpeed cap),
+        // so it fills and drains at 30 x per second. Off 30 Hz a tick is r = 30 / rate of a retail
+        // tick: it adds input x r and draws at most r, and the draw / r is the speed input. The bank
+        // then fills and drains per second as at 30 Hz (it filled 4x faster at 120 Hz: the turret
+        // kept turning, "syrup", and reversed late). Cap 40 as retail. Exactly retail at 30 Hz.
+        const float r = tickrate::isRetailRate() ? 1.0f : tickrate::retailTickScale();
+        excess += tickrate::isRetailRate() ? axisOf(m_rotationInput, axis) : axisOf(m_rotationInput, axis) * r;
+        if (excess > 40.0f)  excess = 40.0f;
+        if (excess < -40.0f) excess = -40.0f;
+        float draw = excess;
+        if (draw > r)       draw = r;
+        else if (draw < -r) draw = -r;
+        excess -= draw;
+        input = tickrate::isRetailRate() ? draw : draw / r;
     }
     else
     {

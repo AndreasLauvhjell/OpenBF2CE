@@ -14,7 +14,6 @@
 // - mouseLookScale: PIMouseLookX/Y keep raw counts in PlayerInput (the soldier sums them); the
 //   readers that take them as a level (RotationalBundle, EngineBase) scale them, for human players
 //   only (an AI player writes a held level, not mouse counts).
-// - mouseLookBankScale: the RotationalBundle excess-input bank cap for a mouse-look axis.
 
 #ifndef IO_INPUT_MOUSETICKSCALE_H
 #define IO_INPUT_MOUSETICKSCALE_H
@@ -52,11 +51,6 @@ inline float mouseLookScale(PlayerInputMap map, bool aiPlayer)
     return tickrate::retailTickAmountScale();
 }
 
-// Scale for the RotationalBundle excess-input bank cap (retail 40) of an axis mapped to map.
-inline float mouseLookBankScale(PlayerInputMap map)
-{
-    return isMouseLookAxis(map) ? tickrate::retailTickAmountScale() : 1.0f;
-}
 
 } // namespace mousetick
 } // namespace io

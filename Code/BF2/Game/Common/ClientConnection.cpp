@@ -535,7 +535,20 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
                     m_actionBufferSizeSum = 0.0f;
                     if (m_pingValue < 0.0)
                         return false;                        // the status stays queued, as shipped
-                    io::networkManager->setInterpolationTime(packetInterval + bufferDelay);
+                    int interpolationTime = packetInterval + bufferDelay;
+                    // [CHOSEN, not recovered] Remote objects keep only their last 4 records
+                    // (SimpleObjectNetworkable / SoldierNetworkable / RotationalBundleNetworkable), so
+                    // they interpolate at most 3 packet intervals back; further back predict finds no
+                    // bracket and snaps to the newest record. At 30 Hz the retail sum fits (3 x 33 ms);
+                    // at 120 Hz it came to ~38-41 ms against a 25 ms ring and a third of the frames of
+                    // moving objects snapped. Off 30 Hz the time is held inside the ring, one ms short.
+                    if (!tickrate::isRetailRate() && packetInterval > 0)
+                    {
+                        const int ringSpan = 3 * packetInterval - 1;
+                        if (interpolationTime > ringSpan)
+                            interpolationTime = ringSpan;
+                    }
+                    io::networkManager->setInterpolationTime(interpolationTime);
                     io::networkManager->setExtrapolationTime(
                         io::networkManager->getInterpolationTime());
                 }
