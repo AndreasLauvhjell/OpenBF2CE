@@ -222,7 +222,7 @@ void TargetObjectNetworkable::setNetUpdate(io::BitStream& stream, float /*update
                                            int /*precision*/)
 {
     m_updateStartBitPos = stream.getBitPosition();
-    makeRoomForNextUpdate(ghostActive);
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     if (m_prev != m_next)
         m_baselines[m_next] = m_baselines[m_prev];
 

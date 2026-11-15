@@ -1,7 +1,6 @@
 // Shared replication state and four-slot delta-baseline ring. [INFERRED] Source placement.
 
 #include "NetworkableBase.h"
-#include "../../Core/SimulationTickRate.h"   // netRecordRing*
 
 namespace dice {
 namespace hfe {
@@ -79,14 +78,52 @@ bool NetworkableBase::makeRoomForNextUpdate(bool ghostActive)
     // ring full: the count is clamped to 3 and the tail advances, evicting the oldest baseline.
     // The clamp to 3 rather than 4 is deliberate — the increment at the end of this function then
     // brings it back to 4, so a full ring stays full while the window slides.
-    if (m_count == tickrate::netRecordRingDepth())
+    if (m_count == 4)
     {
         m_count = 3;
-        m_tail  = (m_tail + 1) & tickrate::netRecordRingMask();      // `and eax, 3` — mod 4, the depth baked into the code
+        m_tail  = (m_tail + 1) & 3;      // `and eax, 3` — mod 4, the depth baked into the code
     }
 
     m_prev  = m_head;                    // the slot the next delta encodes against
-    m_next  = (m_head + 1) & tickrate::netRecordRingMask();
+    m_next  = (m_head + 1) & 3;
+    m_head  = m_next;
+    m_count = m_count + 1;
+
+    return full;
+}
+
+// [CHOSEN, not recovered] The shipped body above with the ring depth as a parameter: full at
+// `depth` records, clamped to depth - 1 before the increment, indices masked by depth - 1.
+bool NetworkableBase::makeRoomForNextUpdateInRing(bool ghostActive, int depth)
+{
+    bool full = ghostActive;
+    if (m_forceFullUpdate)
+    {
+        m_forceFullUpdate = false;
+        full = true;
+    }
+    if (full)
+        m_count = 0;
+
+    if (m_count == 0)
+    {
+        m_next = 0;
+        m_prev = 0;
+        m_head = 0;
+        m_tail = 0;
+        m_count = 1;
+        return full;
+    }
+
+    const int mask = depth - 1;
+    if (m_count >= depth)
+    {
+        m_count = depth - 1;
+        m_tail  = (m_tail + 1) & mask;
+    }
+
+    m_prev  = m_head;
+    m_next  = (m_head + 1) & mask;
     m_head  = m_next;
     m_count = m_count + 1;
 

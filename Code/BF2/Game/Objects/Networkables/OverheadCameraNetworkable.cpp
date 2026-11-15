@@ -293,7 +293,7 @@ void OverheadCameraNetworkable::setNetUpdate(io::BitStream& stream, float update
                                              int /*precision*/)
 {
     m_updateStartBitPos = stream.getBitPosition();
-    const bool roomForNextUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool roomForNextUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
 
     if (m_prev != m_next)
         std::memcpy(&m_records[m_next], &m_records[m_prev], sizeof(Record));

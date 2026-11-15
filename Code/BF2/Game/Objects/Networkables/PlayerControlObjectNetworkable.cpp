@@ -327,7 +327,7 @@ void PlayerControlObjectNetworkable::setNetUpdate(io::BitStream& stream, float u
     if (!pco->getOwnCameras()->empty())
     {
         unsigned int mask = 0;
-        makeRoomForNextUpdate(ghostActive);                                      // result unused
+        makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());                                      // result unused
         if (m_prev != m_next)
             m_records[m_next] = m_records[m_prev];                               // the nine-dword copy
         m_records[m_next].time = updateTime;

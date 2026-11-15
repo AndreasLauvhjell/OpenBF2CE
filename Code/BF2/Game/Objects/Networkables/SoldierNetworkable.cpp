@@ -227,7 +227,7 @@ void SoldierNetworkable::reset()
 {
     if (!m_updates)
         return;
-    for (unsigned int slot = 0; slot <= 3; ++slot)
+    for (unsigned int slot = 0; slot < static_cast<unsigned int>(tickrate::kMaxNetRecordRing); ++slot)
         m_updates[slot].used = 0;
     io::NetworkableBase::reset();
 }
@@ -259,18 +259,18 @@ float SoldierNetworkable::getAverageUpdateDeltaTime() const
 }
 
 // / 0x8246140, 47 B: the ring accessors the wire pair goes through
-// (NetworkableBase.h's "helper shape"). Null ring or slot > 3 answer 0; MarkUsed also raises the
+// (NetworkableBase.h's "helper shape"). Null ring or a slot past the ring depth (tickrate::netRecordRingMask, 3 at 30 Hz) answers 0; MarkUsed also raises the
 // slot's valid flag.
 SoldierNetworkable::UPDATE* SoldierNetworkable::getUpdate(unsigned int slot)
 {
-    if (!m_updates || slot > 3)
+    if (!m_updates || slot > tickrate::netRecordRingMask())
         return 0;
     return &m_updates[slot];
 }
 
 SoldierNetworkable::UPDATE* SoldierNetworkable::getUpdateAndMarkUsed(unsigned int slot)
 {
-    if (!m_updates || slot > 3)
+    if (!m_updates || slot > tickrate::netRecordRingMask())
         return 0;
     UPDATE* const u = &m_updates[slot];
     u->used = 1;
@@ -1020,7 +1020,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
     world::ArmorGLComp* const armor =
         static_cast<world::ArmorGLComp*>(L::armorComponent(soldier));
 
-    const bool isFullUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool isFullUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     UPDATE* const rec = getUpdateAndMarkUsed(static_cast<unsigned int>(m_next));
     if (m_prev != m_next)
         *rec = *getUpdate(static_cast<unsigned int>(m_prev));          // the 160-byte carry-forward

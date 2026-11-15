@@ -319,7 +319,7 @@ void RotationalBundleNetworkable::setNetUpdate(io::BitStream& stream, float upda
     m_updateStartBitPos = stream.getBitPosition();                               // +0x30
     const world::RotationalBundleTemplate* templ = bundleTemplateOf(m_object);
 
-    const bool roomForNextUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool roomForNextUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     if (m_prev != m_next)
         m_records[m_next] = m_records[m_prev];                                   // twelve dwords
     m_records[m_next].time = updateTime;

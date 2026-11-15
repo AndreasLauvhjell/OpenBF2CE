@@ -196,7 +196,7 @@ void ItemNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bool
                                     io::BaseLineData* /*baseline*/, int /*precision*/)
 {
     m_updateStartBitPos = stream.getBitPosition();
-    makeRoomForNextUpdate(ghostActive);
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     if (m_prev != m_next)
         std::memcpy(&m_records[m_next], &m_records[m_prev], sizeof(Record));
     m_records[m_next].time = updateTime;

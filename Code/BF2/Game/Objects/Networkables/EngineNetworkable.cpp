@@ -509,7 +509,7 @@ void EngineNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bo
     m_updateStartBitPos = stream.getBitPosition();                               // +0x30
     const world::EngineTemplate* const templ = engineTemplateOf(m_object);
 
-    makeRoomForNextUpdate(ghostActive);                                          // result unused
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());                                          // result unused
     if (m_prev != m_next)
         m_records[m_next] = m_records[m_prev];                                   // fifteen dwords
     m_records[m_next].time = updateTime;

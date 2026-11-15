@@ -97,7 +97,7 @@ void TriggerableTargetNetworkable::predict(float) {} // Both shipped bodies are 
 // Returns null for absent rings or indices above 3; the marking variant also sets used.
 TriggerableTargetNetworkable::Record* TriggerableTargetNetworkable::getUpdate(unsigned int slot)
 {
-    if (m_records && slot <= 3)
+    if (m_records && slot <= tickrate::netRecordRingMask())
         return m_records + slot;
     return 0;
 }
@@ -105,7 +105,7 @@ TriggerableTargetNetworkable::Record* TriggerableTargetNetworkable::getUpdate(un
 TriggerableTargetNetworkable::Record*
 TriggerableTargetNetworkable::getUpdateAndMarkUsed(unsigned int slot)
 {
-    if (!m_records || slot > 3)
+    if (!m_records || slot > tickrate::netRecordRingMask())
         return 0;
 
     Record* const record = m_records + slot;
@@ -214,7 +214,7 @@ void TriggerableTargetNetworkable::setNetUpdate(io::BitStream& stream,float upda
 {
     world::TriggerableTarget* target=static_cast<world::TriggerableTarget*>(m_object);
     unsigned int stateMask=0;
-    makeRoomForNextUpdate(ghostActive);
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     Record* record=getUpdateAndMarkUsed(static_cast<unsigned int>(m_next));
     // This copy follows marking, so it can overwrite used with the previous slot's flag.
     if (m_prev!=m_next) *record=*getUpdate(static_cast<unsigned int>(m_prev));

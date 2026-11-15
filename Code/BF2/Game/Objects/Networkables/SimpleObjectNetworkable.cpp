@@ -651,7 +651,7 @@ void SimpleObjectNetworkable::setNetUpdate(io::BitStream& stream, float updateTi
     world::IPhysicsNode* const comp = physicsNodeOf(m_object);
     m_updateStartBitPos = stream.getBitPosition();                               // +0x30
 
-    const bool roomForNextUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool roomForNextUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     if (m_prev != m_next)
         m_records[m_next] = m_records[m_prev];                                   // all 188 bytes
     m_records[m_next].time = updateTime;

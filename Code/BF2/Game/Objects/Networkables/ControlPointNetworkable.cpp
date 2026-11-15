@@ -228,7 +228,7 @@ void ControlPointNetworkable::setNetUpdate(io::BitStream& stream, float /*update
 {
     m_updateStartBitPos = stream.getBitPosition();                               // +0x30
     unsigned int mask = 0;
-    makeRoomForNextUpdate(ghostActive);
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     if (m_prev != m_next)
         m_baselines[m_next] = m_baselines[m_prev];                               // the nine-field copy
     stream.readBits(&mask, 7);

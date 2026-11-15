@@ -265,7 +265,7 @@ void SpringNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bo
         static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(m_object)));
 
     unsigned int present = 0;
-    const bool roomForNextUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool roomForNextUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     if (m_prev != m_next)
         m_baselines[m_next] = m_baselines[m_prev];                               // the ten-dword copy
     m_baselines[m_next].time = updateTime;

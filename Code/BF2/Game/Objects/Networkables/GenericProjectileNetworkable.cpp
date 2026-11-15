@@ -549,7 +549,7 @@ void GenericProjectileNetworkable::setNetUpdate(io::BitStream& stream, float upd
 
     m_updateStartBitPos = stream.getBitPosition();                    // +0x30
 
-    const bool isFullUpdate = makeRoomForNextUpdate(ghostActive);
+    const bool isFullUpdate = makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     Record* const rec = &m_records[m_next];
     if (m_prev != m_next)
         *rec = m_records[m_prev];                                     // the 80-byte carry-forward

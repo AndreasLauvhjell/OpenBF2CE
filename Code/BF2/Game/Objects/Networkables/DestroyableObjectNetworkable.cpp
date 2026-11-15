@@ -237,7 +237,7 @@ void DestroyableObjectNetworkable::setNetUpdate(io::BitStream& stream, float upd
                                                 int /*precision*/)
 {
     m_updateStartBitPos = stream.getBitPosition();                               // +0x30
-    makeRoomForNextUpdate(ghostActive);                                          // return discarded
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());                                          // return discarded
     if (m_prev != m_next)
         m_baselines[m_next] = m_baselines[m_prev];                               // the six-dword copy
     m_baselines[m_next].time = updateTime;

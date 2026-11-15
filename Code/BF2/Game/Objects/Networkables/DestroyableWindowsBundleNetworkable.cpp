@@ -81,7 +81,7 @@ void DestroyableWindowsBundleNetworkable::setNetUpdate(
     io::BitStream& stream, float updateTime, bool ghostActive, io::BaseLineData*, int)
 {
     m_updateStartBitPos = stream.getBitPosition();
-    makeRoomForNextUpdate(ghostActive);
+    makeRoomForNextUpdateInRing(ghostActive, tickrate::netRecordRingDepth());
     if (m_prev != m_next) m_baselines[m_next] = m_baselines[m_prev];
     m_baselines[m_next].time = updateTime;
     unsigned int states = 0;
