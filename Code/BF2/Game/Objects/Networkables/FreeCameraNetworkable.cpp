@@ -18,6 +18,7 @@
 #include "../../../IO/Network/NetworkManager.h"   // io::BaseLineData - getBaseLine
 #include "../../../IO/Network/NetworkableInfo.h"
 #include "../../../Math/Mat4.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
 namespace dice {
 namespace hfe {
@@ -110,8 +111,8 @@ bool FreeCameraNetworkable::init(void* object)
     m_networkableObject = static_cast<io::INetworkableObject*>(
         queryInterface(io::IID_INetworkableObject));                             // +0x18
 
-    Record* ring = new Record[4];                                                // new[](0xE0)
-    for (int i = 0; i < 4; ++i)
+    Record* ring = new Record[tickrate::kMaxNetRecordRing];                                                // new[](0xE0)
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time     = 0.0f;
         ring[i].byte04   = false;
@@ -158,7 +159,7 @@ void FreeCameraNetworkable::updateStateMask(unsigned int* stateMask)
         return;                                      // before the ring moves - see above
 
     m_prev = m_head;
-    m_head = (m_head + 1) & 3;
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();
     m_next = m_head;
 
     Record& next = m_records[m_next];

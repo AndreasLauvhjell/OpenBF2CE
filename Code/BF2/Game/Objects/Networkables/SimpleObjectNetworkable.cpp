@@ -2,6 +2,7 @@
 // Optional acknowledged baselines delta-compress position and primary physics vectors.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
 #include <cmath>
 #include <cstdio>                                    // the BF2_TRACE_GHOST lines
@@ -167,7 +168,7 @@ bool SimpleObjectNetworkable::init(void* object)
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
 
-    UPDATE* ring = new UPDATE[4];                                                // 0x2F0 bytes
+    UPDATE* ring = new UPDATE[tickrate::kMaxNetRecordRing];                                                // 0x2F0 bytes
     m_records = ring;                                                            // +0x58
     if (!ring)
         return false;
@@ -226,7 +227,7 @@ void SimpleObjectNetworkable::updateStateMask(unsigned int* stateMask)
         return;                                      // before the ring moves
 
     m_prev = m_head;                                 // +0x34
-    m_head = (m_head + 1) & 3;                       // +0x28
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();                       // +0x28
     m_next = m_head;                                 // +0x38
 
     UPDATE& next = m_records[m_next];
@@ -972,7 +973,7 @@ void SimpleObjectNetworkable::predict(float now)
     UPDATE& rec = m_records[m_next];
     if (m_count > 1)
     {
-        const UPDATE& prevRec = m_records[(static_cast<unsigned int>(m_next) + 3) & 3];
+        const UPDATE& prevRec = m_records[(static_cast<unsigned int>(m_next) + tickrate::netRecordRingMask()) & tickrate::netRecordRingMask()];
         const float span = rec.time - prevRec.time;
         if (span > 0.0f)
         {
@@ -1082,7 +1083,7 @@ bool SimpleObjectNetworkable::findEmbracingIndices(float t, unsigned int* lo,
     *hi = idx;
     for (unsigned int i = 1; i < static_cast<unsigned int>(m_count); ++i)
     {
-        idx = (static_cast<unsigned int>(m_tail) + i) & 3;
+        idx = (static_cast<unsigned int>(m_tail) + i) & tickrate::netRecordRingMask();
         *hi = idx;
         if (m_records[idx].time >= t)
             return true;

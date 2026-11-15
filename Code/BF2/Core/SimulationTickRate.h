@@ -154,6 +154,26 @@ inline int toRetailTicks(int ticks, int& remainder)
     return scaled / state().ticksPerSecond;
 }
 
+/// [CHOSEN, not recovered] Every networkable keeps a ring of its last update records; remote objects
+/// interpolate inside it. Retail has 4 slots, so 3 update intervals of history. With one update per
+/// tick that is 100 ms at 30 Hz but only 25 ms at 120 Hz, shorter than the client interpolation
+/// time. The ring therefore holds 4 x rate / 30 records (4, 8, 16) so it covers the same time at
+/// every rate. Every ring is allocated at the largest depth so that indices stay inside it; the
+/// depth in use follows the current rate and is exactly 4 at 30 Hz.
+const int kMaxNetRecordRing = 16;
+
+/// Records in use in a networkable record ring at the current tick rate (4 at 30 Hz).
+inline int netRecordRingDepth()
+{
+    return 4 * state().ticksPerSecond / kRetailTicksPerSecond;
+}
+
+/// Index mask for the networkable record ring (3 at 30 Hz, as shipped).
+inline unsigned int netRecordRingMask()
+{
+    return static_cast<unsigned int>(netRecordRingDepth() - 1);
+}
+
 // [CHOSEN, not recovered] True while the client re-simulates acknowledged ticks for its local vehicle
 // (GameClient::handleControlObjectState). Visual-only per-tick state that is not rolled back (the
 // wheel spin angle) uses it so a re-simulated tick does not advance it again. Function-local static,

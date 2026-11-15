@@ -8,6 +8,7 @@
 #include "../../../Core/Ids.h"
 #include "../../../IO/BitStream.h"
 #include "../../../Math/Mat4.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
 namespace dice {
 namespace hfe {
@@ -94,7 +95,7 @@ bool ItemNetworkable::init(void* object)
     m_object = static_cast<world::IObject*>(object);
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));
-    m_records = new Record[4];
+    m_records = new Record[tickrate::kMaxNetRecordRing];
     for (int i = 0; i != 4; ++i)
     {
         m_records[i].time = 0.0f;
@@ -120,7 +121,7 @@ bool ItemNetworkable::init(void* object)
 void ItemNetworkable::updateStateMask(unsigned int* stateMask)
 {
     m_prev = m_head;
-    m_head = (m_head + 1) & 3;
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();
     m_next = m_head;
     const Mat4& transform = m_object->getParent() ? m_object->getRelativeTransformation()
                                                   : m_object->getAbsoluteTransformation();

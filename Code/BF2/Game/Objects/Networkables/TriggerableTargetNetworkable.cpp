@@ -2,6 +2,7 @@
 // Baseline validity forces the first update; unchanged fields retain their previous stored bits.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
 #include <cmath>
 
@@ -85,7 +86,7 @@ bool TriggerableTargetNetworkable::init(void* object)
 {
     m_object=static_cast<world::IObject*>(object);
     m_networkableObject=static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));
-    m_records=new Record[4];
+    m_records=new Record[tickrate::kMaxNetRecordRing];
     return true; // Both retail ports return1 unconditionally after allocation.
 }
 bool TriggerableTargetNetworkable::getIsUpdateValid(unsigned int slot) { return m_records[slot].used!=0; }
@@ -119,7 +120,7 @@ void TriggerableTargetNetworkable::updateStateMask(unsigned int* stateMask)
     const world::TriggerableTarget* const target = static_cast<const world::TriggerableTarget*>(m_object);
 
     m_prev = m_head;
-    m_head = (m_head + 1) & 3;
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();
     m_next = m_head;
 
     Record* const next = getUpdateAndMarkUsed(static_cast<unsigned int>(m_next));

@@ -1,6 +1,7 @@
 // Replicates vehicle-seat control state through a four-entry baseline ring.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
 #include <cstdlib>                                   // std::abort - the 11-bit length overflow
 #include <string>
@@ -64,7 +65,7 @@ void PlayerControlObjectNetworkable::updateStateMask(unsigned int* stateMask)
     if (!pco->getOwnCameras()->empty())
     {
         m_prev = m_head;
-        m_head = (m_head + 1) & 3;
+        m_head = (m_head + 1) & tickrate::netRecordRingMask();
         m_next = m_head;
 
         Record& next = m_records[m_next];
@@ -165,8 +166,8 @@ bool PlayerControlObjectNetworkable::init(void* object)
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
 
-    Record* ring = new Record[4];                                                // 0x90 bytes
-    for (int i = 0; i < 4; ++i)
+    Record* ring = new Record[tickrate::kMaxNetRecordRing];                                                // 0x90 bytes
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time   = 0.0f;
         ring[i].byte04 = false;

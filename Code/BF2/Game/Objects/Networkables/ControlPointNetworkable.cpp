@@ -1,6 +1,7 @@
 // Control-point replication and baseline state.
 
 #include "ControlPointNetworkable.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
 #include <cmath>
 
@@ -91,8 +92,8 @@ bool ControlPointNetworkable::init(void* object)
     m_controlPoint = static_cast<world::ControlPoint*>(iobject);                 // +0x58
     m_networkableObject = self;                                                  // +0x18
 
-    BaseLine* ring = new BaseLine[4];                                            // 0x90 bytes
-    for (int i = 0; i < 4; ++i)
+    BaseLine* ring = new BaseLine[tickrate::kMaxNetRecordRing];                                            // 0x90 bytes
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time   = 0.0f;
         ring[i].byte04 = false;
@@ -121,7 +122,7 @@ void ControlPointNetworkable::updateStateMask(unsigned int* stateMask)
     BaseLine* ring = m_baselines;
 
     m_prev = m_head;                                                             // +0x34
-    m_head = (m_head + 1) & 3;                                                   // +0x28
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();                                                   // +0x28
     m_next = m_head;                                                             // +0x38
     BaseLine& next = ring[m_next];
     BaseLine& prev = ring[m_prev];

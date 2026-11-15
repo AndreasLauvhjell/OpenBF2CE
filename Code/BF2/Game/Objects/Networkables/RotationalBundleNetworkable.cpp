@@ -1,6 +1,7 @@
 // Replicates bundle rotation, angular speed and excess input with client interpolation.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
 #include <cmath>
 
@@ -52,7 +53,7 @@ void RotationalBundleNetworkable::updateStateMask(unsigned int* stateMask)
         return;                                      // before the ring moves
 
     m_prev = m_head;
-    m_head = (m_head + 1) & 3;
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();
     m_next = m_head;
 
     Record& next = m_records[m_next];
@@ -198,8 +199,8 @@ bool RotationalBundleNetworkable::init(void* object)
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
 
-    Record* ring = new Record[4];                                                // 0xC0 bytes
-    for (int i = 0; i < 4; ++i)
+    Record* ring = new Record[tickrate::kMaxNetRecordRing];                                                // 0xC0 bytes
+    for (int i = 0; i < tickrate::kMaxNetRecordRing; ++i)
     {
         ring[i].time   = 0.0f;
         ring[i].byte04 = false;
@@ -417,7 +418,7 @@ bool RotationalBundleNetworkable::findEmbracingIndices(float t, unsigned int* lo
     *hi = idx;
     for (unsigned int i = 1; i < static_cast<unsigned int>(m_count); ++i)
     {
-        idx = (static_cast<unsigned int>(m_tail) + i) & 3;
+        idx = (static_cast<unsigned int>(m_tail) + i) & tickrate::netRecordRingMask();
         *hi = idx;                                       // stored before the test
         if (m_records[idx].time >= t)
             return true;
@@ -463,7 +464,7 @@ void RotationalBundleNetworkable::predict(float now)
     float lastUpdateSpan = 0.0f;
     if (count > 1)
         lastUpdateSpan = ring[m_next].time
-                       - ring[(static_cast<unsigned int>(m_tail) + count - 1) & 3].time;
+                       - ring[(static_cast<unsigned int>(m_tail) + count - 1) & tickrate::netRecordRingMask()].time;
 
     const float newestTime = ring[m_next].time;
     if (predictTime <= newestTime)
@@ -538,7 +539,7 @@ void RotationalBundleNetworkable::predict(float now)
                 return;
             }
 
-            const Record& prev = ring[(static_cast<unsigned int>(m_tail) + count - 1) & 3];
+            const Record& prev = ring[(static_cast<unsigned int>(m_tail) + count - 1) & tickrate::netRecordRingMask()];
             speedDst[0] = (rec.speed[0] - prev.speed[0]) * frac + rec.speed[0];
             speedDst[1] = (rec.speed[1] - prev.speed[1]) * frac + rec.speed[1];
             speedDst[2] = (rec.speed[2] - prev.speed[2]) * frac + rec.speed[2];

@@ -5,6 +5,7 @@
 // only receive updates maintain the count used by prediction.
 
 #include "Networkables.h"
+#include "../../../Core/SimulationTickRate.h"   // netRecordRing*
 
 #include <cmath>
 #include <cstdio>
@@ -217,7 +218,7 @@ bool SoldierNetworkable::init(void* object)
     m_object = static_cast<world::IObject*>(object);                              // +0x44
     m_networkableObject =
         static_cast<io::INetworkableObject*>(queryInterface(io::IID_INetworkableObject));   // +0x18
-    m_updates = new UPDATE[4];                                                    // +0x54 0x280 B
+    m_updates = new UPDATE[tickrate::kMaxNetRecordRing];                                                    // +0x54 0x280 B
     return true;
 }
 
@@ -300,7 +301,7 @@ bool SoldierNetworkable::findEmbracingIndices(float t, unsigned int* lo, unsigne
         return false;
     for (unsigned int step = 1;;)
     {
-        const unsigned int idx = (step + static_cast<unsigned int>(m_tail)) & 3;
+        const unsigned int idx = (step + static_cast<unsigned int>(m_tail)) & tickrate::netRecordRingMask();
         *hi = idx;
         if (m_updates[idx].time >= t)
             return true;
@@ -349,7 +350,7 @@ void SoldierNetworkable::updateStateMask(unsigned int* stateMask)
     const float eps = 1.1920929e-7f;                       // FLT_EPSILON, the ELF's constant
 
     m_prev = m_head;                                       // +0x34
-    m_head = (m_head + 1) & 3;                             // +0x28
+    m_head = (m_head + 1) & tickrate::netRecordRingMask();                             // +0x28
     m_next = m_head;                                       // +0x38
 
     UPDATE* const rec  = getUpdateAndMarkUsed(static_cast<unsigned int>(m_head));
@@ -1466,7 +1467,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
                 if (static_cast<unsigned int>(m_count) > 1u)
                 {
                     UPDATE* const before =
-                        getUpdate((static_cast<unsigned int>(m_next) + 3) & 3);
+                        getUpdate((static_cast<unsigned int>(m_next) + tickrate::netRecordRingMask()) & tickrate::netRecordRingMask());
                     if (before)
                     {
                         const float dt = rec->time - before->time;
@@ -1647,7 +1648,7 @@ void SoldierNetworkable::predict(float now)
     UPDATE* const newest = getUpdate(static_cast<unsigned int>(m_head));
     if (!newest)
         return;
-    UPDATE* const previous = getUpdate((static_cast<unsigned int>(m_head) + 3) & 3);
+    UPDATE* const previous = getUpdate((static_cast<unsigned int>(m_head) + tickrate::netRecordRingMask()) & tickrate::netRecordRingMask());
     if (!previous)
         return;
 

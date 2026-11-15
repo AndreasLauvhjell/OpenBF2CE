@@ -1,6 +1,7 @@
 // Shared replication state and four-slot delta-baseline ring. [INFERRED] Source placement.
 
 #include "NetworkableBase.h"
+#include "../../Core/SimulationTickRate.h"   // netRecordRing*
 
 namespace dice {
 namespace hfe {
@@ -78,14 +79,14 @@ bool NetworkableBase::makeRoomForNextUpdate(bool ghostActive)
     // ring full: the count is clamped to 3 and the tail advances, evicting the oldest baseline.
     // The clamp to 3 rather than 4 is deliberate — the increment at the end of this function then
     // brings it back to 4, so a full ring stays full while the window slides.
-    if (m_count == 4)
+    if (m_count == tickrate::netRecordRingDepth())
     {
         m_count = 3;
-        m_tail  = (m_tail + 1) & 3;      // `and eax, 3` — mod 4, the depth baked into the code
+        m_tail  = (m_tail + 1) & tickrate::netRecordRingMask();      // `and eax, 3` — mod 4, the depth baked into the code
     }
 
     m_prev  = m_head;                    // the slot the next delta encodes against
-    m_next  = (m_head + 1) & 3;
+    m_next  = (m_head + 1) & tickrate::netRecordRingMask();
     m_head  = m_next;
     m_count = m_count + 1;
 
