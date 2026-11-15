@@ -1,6 +1,7 @@
 // Zipline rider control, collision and animation. [INFERRED] Source placement.
 
 #include "ZiplineContainer.h"
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] zipline step per tick
 
 #include "Zipline.h"
 #include "RotationalBundle.h"
@@ -590,6 +591,19 @@ void ZiplineContainer::updateZiplineAnimation(float deltaTime)
         m_motion.y += direction.y * slope * deltaTime;
         m_motion.z += direction.z * slope * deltaTime;
 
+        // [CHOSEN, not recovered] m_motion is the displacement of one 30 Hz tick (it grows by slope x dt and is
+        // added whole each update). Off the retail rate the step applied per tick is scaled by 30 / rate,
+        // so the soldier slides as fast per second as at 30 Hz (it was 4x fast at 120 Hz). The hit test
+        // uses the same step. At 30 Hz the step is m_motion itself.
+        Vec3 step = m_motion;
+        if (!tickrate::isRetailRate())
+        {
+            const float scale = tickrate::retailTickScale();
+            step.x *= scale;
+            step.y *= scale;
+            step.z *= scale;
+        }
+
         const Vec3 current = getAbsolutePosition();
         IObject* occupant = weakTarget<IObject>(m_occupyingObject);
         const float distanceToEnd = length(
@@ -608,7 +622,7 @@ void ZiplineContainer::updateZiplineAnimation(float deltaTime)
         int hitPart;
         objectManager->setOverrideLineTestLod(2);
         if (objectManager->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
-                                         current, m_motion, &predicator,
+                                         current, step, &predicator,
                                          true, false, false, true, 0)
             && hitPart == 666 && gameLogic->isServer())
         {
@@ -620,9 +634,9 @@ void ZiplineContainer::updateZiplineAnimation(float deltaTime)
         objectManager->setOverrideLineTestLod(-1);
 
         Mat4 next = getAbsoluteTransformation();
-        next.m[12] = current.x + m_motion.x;
-        next.m[13] = current.y + m_motion.y;
-        next.m[14] = current.z + m_motion.z;
+        next.m[12] = current.x + step.x;
+        next.m[13] = current.y + step.y;
+        next.m[14] = current.z + step.z;
         setAbsoluteTransformation(next);
     }
 

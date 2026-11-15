@@ -403,8 +403,12 @@ void LadderContainer::handleUpdate(float deltaTime, unsigned int flags)
 
     if (m_throttle != 0.0f)
     {
+        // [CHOSEN, not recovered] Retail is ladder-climb-speed-mod x deltaTime x 30.0f (ELF 0x818B6A0): the
+        // cvar is metres per 30 Hz tick turned into a per-second speed. The tick-rate refactor had routed
+        // the literal 30 through ticksPerSecondF(), so a soldier climbed 4x faster at 120 Hz. The retail
+        // constant restores 1.35 m/s at every rate (bit-identical at 30 Hz).
         const float distance = m_throttle * motionDirection
-            * *ladder_detail::ladderClimbSpeedMod * deltaTime * tickrate::ticksPerSecondF() * speedModifier;
+            * *ladder_detail::ladderClimbSpeedMod * deltaTime * tickrate::kRetailTicksPerSecondF * speedModifier;
         next.m[12] += next.m[4] * distance;
         next.m[13] += next.m[5] * distance;
         next.m[14] += next.m[6] * distance;
@@ -412,20 +416,24 @@ void LadderContainer::handleUpdate(float deltaTime, unsigned int flags)
 
     if (m_force != 0.0f)
     {
-        const float forceScale = m_force * 0.00050000002f;
+        // [CHOSEN, not recovered] The push (0.0005 x force) and its decay (5 per call) are per-tick amounts
+        // tuned at 30 Hz; off retail both are scaled by 30 / rate so the push lasts as long and moves as
+        // far as at 30 Hz.
+        const float pushScale = tickrate::isRetailRate() ? 1.0f : tickrate::retailTickScale();
+        const float forceScale = m_force * 0.00050000002f * pushScale;
         next.m[12] += next.m[4] * forceScale;
         next.m[13] += next.m[5] * forceScale;
         next.m[14] += next.m[6] * forceScale;
 
         if (m_force > 0.0f)
         {
-            m_force -= 5.0f;
+            m_force -= 5.0f * pushScale;
             if (m_force < 1.0f)
                 m_force = 0.0f;
         }
         else
         {
-            m_force += 5.0f;
+            m_force += 5.0f * pushScale;
             if (m_force > -1.0f)
                 m_force = 0.0f;
         }

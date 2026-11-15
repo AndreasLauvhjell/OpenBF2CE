@@ -1391,10 +1391,13 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
 
                 float obstruction = std::fabs(speed) - 0.1f;
                 if (obstruction < 0.0f) obstruction = 0.0f;
+                // [CHOSEN, not recovered] Retail scales the speed by the 30 Hz tick (speed / 30 -> 0..1). It
+                // is a speed-to-obstruction mapping, not a time step, so it keeps the retail constant at every
+                // tick rate (the live rate made fast vehicles 4x less obstructed at 120 Hz).
 #if defined(_WIN32)
-                obstruction *= tickrate::tickSeconds();
+                obstruction *= tickrate::kRetailTickSeconds;
 #else
-                obstruction /= tickrate::ticksPerSecondF();
+                obstruction /= tickrate::kRetailTicksPerSecondF;
 #endif
                 if (obstruction > 1.0f) obstruction = 1.0f;
                 m_listener3DObstruction = obstruction;

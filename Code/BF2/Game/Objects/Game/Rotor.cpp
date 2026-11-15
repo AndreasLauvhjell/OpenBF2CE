@@ -156,7 +156,10 @@ void Rotor::handleVisualUpdate(float deltaTime, float distance)
 
         if (deltaTime > 0.0f)
         {
-            const float frameScale = deltaTime * tickrate::ticksPerSecondF();                              // ELF flt_888B174
+            // [CHOSEN, not recovered] Retail deltaTime x 30.0f (ELF flt_888B174): the engine rate is degrees
+            // per 30 Hz tick, turned into a per-frame angle. It stays the retail 30 at every tick rate; the
+            // live rate here made the visible rotor spin 4x fast at 120 Hz.
+            const float frameScale = deltaTime * tickrate::kRetailTicksPerSecondF;                         // ELF flt_888B174
 
             Vec3 rate = engine->getCurrentRotation();                                // ELF +0x184 / PE +0x17C
             if (engine->m_engineRunning)                                             // +0x1B4 PE +0x1CC
