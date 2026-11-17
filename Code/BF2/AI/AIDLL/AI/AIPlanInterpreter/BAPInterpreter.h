@@ -36,6 +36,12 @@ public:
     bool addEntry(BotLodLevel, BAPEntry*);   // 0x2A9D50
     bool removeEntry(BotLodLevel, BAPEntry*);   // 0x2A9E10
     bool activateEntry(BAPStatementType, BotLodLevel);   // 0x2A9ED0
+    // [CHOSEN, not recovered] Not in retail: whether 	ype may be interpreted at lod (the same bit
+    // execute tests). Lets plan builders avoid a statement this interpreter would refuse.
+    bool canInterpret(BAPStatementType type, BotLodLevel lod) const
+    {
+        return type < m_numStatementTypes && lod >= 0 && lod < NumLodLevels && ((m_active[lod] >> type) & 1) != 0;
+    }
 
 private:
     enum { NumLodLevels = 3 };   // [CHOSEN] name for the literal `cmpl $0x2` loop bound

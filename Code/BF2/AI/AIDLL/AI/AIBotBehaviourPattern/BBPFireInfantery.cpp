@@ -103,6 +103,7 @@
 #include "../Main/IAIPathfinding.h"
 #include "../Main/IBotManager.h"
 #include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
+#include "../AIPlanInterpreter/BAPInterpreter.h"   // [CHOSEN, not recovered] canInterpret
 
 namespace dice {
 namespace hfe {
@@ -1146,7 +1147,23 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
         BF2_AI_GUARD("BBPFireInfantery::createPlanInternal", "weapon info missing", bot, m_weapons[bot->getBotId()]);
         return 0;
     }
-    const int guidance = weaponInfo->getWeaponGuidanceType();
+    int guidance = weaponInfo->getWeaponGuidanceType();
+    // [CHOSEN, not recovered] Crash fix. A seat that borrows the soldier's armament (UH-60 copilot and
+    // passengers, ParatrooperFixed) can pick a guided weapon (the Predator SRAW, wire-guided). Not a
+    // soldier, so the guided plan below is skipped and this plan adds a BAPWrapperLookAt, which the
+    // vanilla AIBehaviours.ai does not activate for that seat type: the interpreter refuses it, and
+    // retail stops the server there (BAPInterpreter::execute Debug Error, seen in the 2026-11-17 bot
+    // log). When this bot's interpreter cannot run LookAtWrapper the weapon is aimed like an unguided
+    // one (BAPWrapperAiming), which every seat type activates.
+    if (guidance != 0 && !selfInfo->isOfType(ITSoldier))
+    {
+        BAPInterpreter* const interpreter = static_cast<BAPInterpreter*>(static_cast<BotMain*>(bot)->getPlanInterpreter());
+        if (interpreter && !interpreter->canInterpret(BAPSTLookAtWrapper, bot->getLodLevel()))
+        {
+            BF2_AI_GUARD("BBPFireInfantery::createPlanInternal", "guided weapon on a seat without LookAtWrapper, aimed unguided", bot, guidance);
+            guidance = 0;
+        }
+    }
     if (guidance != 0 && selfInfo->isOfType(ITSoldier))
         return createGuidedPlanInternalInfantry(bot, targetIsLodBot, movePosition);   // 0x2779B1
 
