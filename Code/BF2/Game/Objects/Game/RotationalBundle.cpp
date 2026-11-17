@@ -930,10 +930,17 @@ void RotationalBundle::preHandlePlayerInput(io::PlayerInput& input, float dt) co
         if (axes[i] == io::PINone || values[i] == 0.0f)
             continue;
         const float current = readMappedInput(input, axes[i]);
+        // [CHOSEN, not recovered] The regulate is a level, but it is written into the player's input,
+        // and handlePlayerInput reads a mouse-look axis as one tick's mouse counts and scales it by
+        // rate / 30 (IO/Input/MouseTickScale.h). Only the local human player's input step calls this
+        // pass, so the axis is compared as that level and written back divided by the same scale:
+        // the regulate then turns the seat as fast as at 30 Hz. 1.0f at 30 Hz (retail unchanged).
+        const float levelScale = io::mousetick::mouseLookScale(axes[i], false);
+        const float currentLevel = current * levelScale;
         const float inputSign = current > 0.0f ? 1.0f : (current < 0.0f ? -1.0f : 0.0f);
         const float regulateSign = values[i] > 0.0f ? 1.0f : (values[i] < 0.0f ? -1.0f : 0.0f);
-        if (current == 0.0f || (inputSign == regulateSign && fabsf(values[i]) > fabsf(current)))
-            input.setInput(axes[i], values[i]);
+        if (current == 0.0f || (inputSign == regulateSign && fabsf(values[i]) > fabsf(currentLevel)))
+            input.setInput(axes[i], values[i] / levelScale);
     }
 }
 
