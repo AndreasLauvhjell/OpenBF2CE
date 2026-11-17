@@ -49,6 +49,14 @@ inline void logLegacyFallback(const char* label, ID3DXBuffer* firstErrors)
     if (firstErrors && firstErrors->GetBufferPointer())
     {
         const char* text = static_cast<const char*>(firstErrors->GetBufferPointer());
+        // Prefer the first error line; the buffer often starts with warnings.
+        const char* error = strstr(text, "error");
+        if (error)
+        {
+            while (error > text && error[-1] != '\n')
+                --error;
+            text = error;
+        }
         size_t length = 0;
         while (length + 1 < sizeof(firstLine) && text[length] && text[length] != '\r'
                && text[length] != '\n')
