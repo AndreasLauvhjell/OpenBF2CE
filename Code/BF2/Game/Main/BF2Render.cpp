@@ -68,19 +68,31 @@ namespace {
 // way the delay-load helper will (the same name and search order) and keeps it loaded, so the
 // plugins bind this module. Without it the renderer cannot start: one message box, then the process
 // ends with code 1.
+// [CHOSEN, not recovered] OpenBF2 mod: RendDX9.dll delay-loads d3dx9_43.dll instead, and compiles
+// effects the June 2010 compiler rejects through d3dx9_31.dll; d3dcompiler_43.dll is the compiler
+// d3dx9_43.dll itself loads. TextureAtlasBuilder.dll keeps d3dx9_25.dll. All four ship with the
+// DirectX End-User Runtime.
 void requireD3dxRuntime()
 {
-    if (::LoadLibraryA("d3dx9_25.dll"))
-        return;
-    ::MessageBoxA(0,
+    static const char* const kRuntimeDlls[] = {
+        "d3dx9_43.dll", "d3dcompiler_43.dll", "d3dx9_31.dll", "d3dx9_25.dll"
+    };
+    for (unsigned int i = 0; i < sizeof(kRuntimeDlls) / sizeof(kRuntimeDlls[0]); ++i)
+    {
+        if (::LoadLibraryA(kRuntimeDlls[i]))
+            continue;
+        char text[256];
+        ::wsprintfA(text,
 #if defined(_WIN64)
-                  "The DirectX 9 runtime (d3dx9_25.dll, 64-bit) is missing; run the OpenBF2 installer "
+                    "The DirectX 9 runtime (%s, 64-bit) is missing; run the OpenBF2 installer "
 #else
-                  "The DirectX 9 runtime (d3dx9_25.dll, 32-bit) is missing; run the OpenBF2 installer "
+                    "The DirectX 9 runtime (%s, 32-bit) is missing; run the OpenBF2 installer "
 #endif
-                  "or the Microsoft DirectX End-User Runtime.",
-                  "OpenBF2", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
-    ::ExitProcess(1);
+                    "or the Microsoft DirectX End-User Runtime.",
+                    kRuntimeDlls[i]);
+        ::MessageBoxA(0, text, "OpenBF2", MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
+        ::ExitProcess(1);
+    }
 }
 } // namespace
 #endif

@@ -10,6 +10,7 @@
 
 #include "../../../RendDX9Abi/BfMemory.h"
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
+#include "../D3dxCompile.h"         // OpenBF2 mod: d3dx9_43 compile with d3dx9_31 fallback
 #include "../../../RendDX9Abi/EngineFile.h"
 #include "../../../RendDX9Abi/Frontier.h"
 #include "../../../RendDX9Abi/PluginEntry.h"
@@ -304,8 +305,8 @@ const char* fxGetElementString(ID3DXEffectCompiler* fx, D3DXHANDLE handle, unsig
 }
 
 
-// Lazily uses d3dx9_24.dll to avoid compiler recursion in the April 2005 D3DX version.
-// The failure diagnostic retains its original debug-DLL spelling.
+// Creates the permutator effect compiler (retail: lazily from d3dx9_24.dll, avoiding an April 2005
+// D3DX compiler recursion).
 
 #if defined(__APPLE__) || defined(BF2_LINUX_CLIENT)
 // [CHOSEN, not recovered] Native compiler entry; no Win32 DLL recursion workaround.
@@ -318,37 +319,16 @@ long createEffectCompiler(const char* srcData, unsigned int srcDataLen,
         static_cast<DWORD>(flags), compilerOut, parseErrorsOut);
 }
 #else
-typedef HRESULT (WINAPI* D3dxCreateEffectCompilerFn)(LPCSTR, UINT, CONST D3DXMACRO*,
-                                                     LPD3DXINCLUDE, DWORD,
-                                                     LPD3DXEFFECTCOMPILER*, LPD3DXBUFFER*);
-
-HMODULE s_d3dxModule = 0;                       // dword_1023E108
-D3dxCreateEffectCompilerFn s_createEffectCompiler = 0;   // dword_1023E10C
-
-// PE 0x1003C610
+// PE 0x1003C610. [CHOSEN, not recovered] OpenBF2 mod: retail binds d3dx9_24.dll here at run time
+// (dword_1023E108 / dword_1023E10C) to avoid an April 2005 compiler recursion. The mod compiles on
+// d3dx9_43.dll with the d3dx9_31 fallback (D3dxCompile.h), neither of which has that defect.
 long createEffectCompiler(const char* srcData, unsigned int srcDataLen,
                           const D3DXMACRO* defines, LPD3DXINCLUDE include, unsigned long flags,
                           ID3DXEffectCompiler** compilerOut, ID3DXBuffer** parseErrorsOut)
 {
-    if (!s_d3dxModule)
-    {
-        s_d3dxModule = ::LoadLibraryA("d3dx9_24.dll");
-        if (s_d3dxModule)
-        {
-            s_createEffectCompiler = reinterpret_cast<D3dxCreateEffectCompilerFn>(
-                ::GetProcAddress(s_d3dxModule, "D3DXCreateEffectCompiler"));
-        }
-        if (!s_d3dxModule || !s_createEffectCompiler)
-        {
-            ::renddx9abi::logf("RaShaderPermutator.cpp:574: Failed to load D3DX9d_24.dll, we need "
-                               "this to avoid the April 2005 DxSDK bug(recursive call on parsing "
-                               "some .fx files (skinnedmesh.fx)");
-            return static_cast<long>(0x80004005);   // E_FAIL, as the shipped body returns
-        }
-    }
-
-    return s_createEffectCompiler(srcData, srcDataLen, defines, include, flags,
-                                  compilerOut, parseErrorsOut);
+    return ::dice::hfe::dx9rend::d3dxcompile::createEffectCompiler(
+        srcData, srcDataLen, defines, include, static_cast<DWORD>(flags), compilerOut,
+        parseErrorsOut, "Ra permutator");
 }
 #endif
 

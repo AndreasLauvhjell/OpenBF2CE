@@ -15,6 +15,7 @@
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "D3dxCompile.h"
 #include "RendDX9Base.h"
 #include "DiceEffect.h"
 #include "../GeomMisc/Debug.h"
@@ -190,9 +191,11 @@ bool DiceEffect::compile(unsigned int technique)
         // shipped defect: the list is read as D3DXMACRO pairs. After buildDefines' pop_back it
         // normally holds an odd number of strings, so the terminator becomes the last pair's
         // Definition and D3DX reads the next Name past the end of the list.
-        if (D3DXCreateEffectCompiler(source, sourceSize,
-                                     reinterpret_cast<const D3DXMACRO*>(&macros[0]), 0,
-                                     shaderManagerEffectFlags(g_shaderManager), &compiler, &errors))
+        // [CHOSEN, not recovered] OpenBF2 mod: .dfx effects set literals (applyLiterals below), which
+        // only the legacy compiler folds, so they always compile on d3dx9_31 (D3dxCompile.h).
+        if (d3dxcompile::createLegacyEffectCompiler(
+                source, sourceSize, reinterpret_cast<const D3DXMACRO*>(&macros[0]), 0,
+                shaderManagerEffectFlags(g_shaderManager), &compiler, &errors))
         {
             bool retry;
             {

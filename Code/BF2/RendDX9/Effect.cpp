@@ -13,6 +13,7 @@
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "D3dxCompile.h"
 #include "../../RendDX9Abi/EngineFile.h"
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "RendDX9Base.h"
@@ -1407,11 +1408,11 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
         std::string extended(reinterpret_cast<const char*>(file.data), file.size);
         extended += "\n#include \"mods/xpack/Shaders/StaticMesh_lightmapgen.fx\"\n";
         ID3DXBuffer* extendedErrors = 0;
-        const long extendedHr = D3DXCreateEffect(static_cast<IDirect3DDevice9*>(device), extended.data(),
-                                                 static_cast<unsigned int>(extended.size()),
-                                                 reinterpret_cast<const D3DXMACRO*>(macros.data()),
-                                                 static_cast<ID3DXInclude*>(include), flags, 0,
-                                                 &effect, &extendedErrors);
+        const long extendedHr = d3dxcompile::createEffectFromSource(
+            static_cast<IDirect3DDevice9*>(device), extended.data(),
+            static_cast<unsigned int>(extended.size()),
+            reinterpret_cast<const D3DXMACRO*>(macros.data()), static_cast<ID3DXInclude*>(include),
+            flags, 0, &effect, &extendedErrors, path);
         if (extendedHr >= 0 && effect)
         {
             ::renddx9abi::logf("shader source \"%s\": corrections=%u parent=%s", path,
@@ -1430,9 +1431,11 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
     }
 #endif
 
-    const long hr = D3DXCreateEffect(static_cast<IDirect3DDevice9*>(device), file.data, file.size,
-                                     reinterpret_cast<const D3DXMACRO*>(macros.data()),
-                                     static_cast<ID3DXInclude*>(include), flags, 0, &effect, errors);
+    // [CHOSEN, not recovered] OpenBF2 mod: d3dx9_43 first, d3dx9_31 for what it refuses (D3dxCompile.h).
+    const long hr = d3dxcompile::createEffectFromSource(
+        static_cast<IDirect3DDevice9*>(device), file.data, file.size,
+        reinterpret_cast<const D3DXMACRO*>(macros.data()), static_cast<ID3DXInclude*>(include),
+        flags, 0, &effect, errors, path);
 
     ::renddx9abi::logf("shader source \"%s\": corrections=%u parent=%s", path,
                        sourceScope.corrections, sourceScope.parentKind());

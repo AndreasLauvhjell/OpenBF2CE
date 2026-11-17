@@ -674,6 +674,27 @@ Some interfaces have trailing methods that the subset does not declare: `ID3DXEf
 `ID3DXEffectCompiler::CompileShader`. No rebuilt code calls them. Declare them, in DLL order,
 before using them.
 
+### OpenBF2 mod: RendDX9 on d3dx9_43
+
+`[CHOSEN, not recovered]` (branch `mod/d3dx9-43`). `RendDX9.dll` imports and delay-loads
+`d3dx9_43.dll` (June 2010) instead of `d3dx9_25.dll`. `renddx9.cmd` always uses the fallback,
+with `Code/RendDX9Abi/D3dx9_43.def`, because the April 2005 SDK's library binds `d3dx9_25.dll`.
+`TextureAtlasBuilder.dll` is unchanged and keeps `d3dx9_25.dll`.
+
+- **Interfaces.** `ID3DXEffect` and `ID3DXEffectCompiler` of `d3dx9_43.dll` keep the
+  `d3dx9_25.dll` slot order up to the last slot the subset declares. `d3dx9_43` inserts a slot
+  after `ApplyParameterBlock` (`CloneEffect` moves from +0x130 to +0x134) and appends
+  `SetRawValue`. The subset declares neither, so the subset headers are used unchanged.
+- **Compiler.** `d3dx9_43.dll`'s `D3DXCreateEffectCompiler` compiles the whole effect up front
+  through `d3dcompiler_43.dll` and rejects `ps_1_x`. With flag `0x10000`
+  (`D3DXSHADER_USE_LEGACY_D3DX9_31_DLL`) it forwards to `d3dx9_31.dll` instead.
+  `Code/BF2/RendDX9/D3dxCompile.h` tries `d3dx9_43` first and retries with that flag
+  (`Effect.cpp`, the Ra effect manager and permutator, which no longer load `d3dx9_24.dll`).
+  `DiceEffect` always uses `d3dx9_31`, because it sets literals and `d3dx9_43` compiles before
+  `SetLiteral`. Every fallback is logged as `[OpenBF2 d3dx9_43]` in `RendDX9Rebuilt.log`.
+- **Runtime.** `BF2Render::init` checks `d3dx9_43.dll`, `d3dcompiler_43.dll`, `d3dx9_31.dll` and
+  `d3dx9_25.dll`, all part of the DirectX End-User Runtime, and names the missing one.
+
 ## Editor
 
 The editor uses the client engine of its configuration (x86 or x64) and its own
