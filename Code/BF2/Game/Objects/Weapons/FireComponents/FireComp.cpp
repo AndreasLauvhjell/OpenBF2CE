@@ -1156,21 +1156,16 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
                 }
 
                 // Retail asks for the interval again rather than reusing the stored value.
+                // [CHOSEN, not recovered] Retail (BF2.exe 0x6217A1-0x6217E4) slows the
+                // tracer-carrying round to 0.75x on the client when tracerInterval > 1 (all MGs:
+                // 500 -> 375 m/s). Tracer templates resolve only on the client, so the visible
+                // tracer lagged the server bullet. This fork keeps the full launch velocity so
+                // the tracer matches the bullet; the interval query is kept for call ordering.
+                // No upstream issue yet (own use).
                 if (projectileNode)
                 {
-                    if (projectile->getTracerInterval() <= 1)
-                    {
-                        projectileNode->setPositionalSpeed(velocity);
-                    }
-                    else
-                    {
-                        const Vec3 slowedVelocity = {
-                            velocity.x * 0.75f,
-                            velocity.y * 0.75f,
-                            velocity.z * 0.75f
-                        };
-                        projectileNode->setPositionalSpeed(slowedVelocity);
-                    }
+                    (void)projectile->getTracerInterval();
+                    projectileNode->setPositionalSpeed(velocity);
                 }
                 tracer->initOnLaunch();
             }
