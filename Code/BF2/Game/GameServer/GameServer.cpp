@@ -757,7 +757,7 @@ bool GameServer::loadPath(const std::string& levelName)
 }
 
 // limitCoopPlayers - ELF 0x80B65D0, 513 bytes. Coop-only clamps: max
-// players to 32, then the bot count topped up so players+bots <= 64 (bounded 1..48), mirrored
+// players to 32, then the bot count topped up so players+bots <= the budget (retail 64, bounded 1..48), mirrored
 // into the "GeneralSettings" singleton through two setter slots.
 // BF2.exe 0x004C7480; dedicated PE 0x00444F90; ELF 0x080B65D0.
 void GameServer::limitCoopPlayers()
@@ -772,9 +772,10 @@ void GameServer::limitCoopPlayers()
         serverSettings->setMaxPlayers(32);                  // the status-string return, discarded
 
     int maxPlayers = serverSettings->getMaxPlayers();
-    if (maxPlayers + serverSettings->getCoopBotCount() > 64)
+    // [CHOSEN, not recovered] retail budget 64 and bot cap 48; OpenBF2 values in ServerSettings.h.
+    if (maxPlayers + serverSettings->getCoopBotCount() > kOpenBf2CoopPlayerBudget)
     {
-        serverSettings->setCoopBotCount(64 - serverSettings->getMaxPlayers());
+        serverSettings->setCoopBotCount(kOpenBf2CoopPlayerBudget - serverSettings->getMaxPlayers());   // retail 64; the setter clamps to 1..kOpenBf2CoopBotCountMax
     }
 }
 

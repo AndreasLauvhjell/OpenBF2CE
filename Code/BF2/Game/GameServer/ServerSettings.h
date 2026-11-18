@@ -12,6 +12,13 @@
 namespace dice {
 namespace hfe {
 
+// [CHOSEN, not recovered] OpenBF2 coop bot limits. Retail clamps sv.coopBotCount to 1..48
+// (ServerSettings::setCoopBotCount, w32ded 0x44D0D0, inlined in the ELF) and
+// GameServer::limitCoopPlayers (w32ded 0x444F90, ELF amd64 0x45BB10) caps humans + bots at 64.
+// Raised so 64 bots fit next to the coop human maximum of 32; coopBotRatio 50 then gives 32/32.
+const int kOpenBf2CoopBotCountMax   = 64;   // retail 48
+const int kOpenBf2CoopPlayerBudget  = 96;   // retail 64 (32 humans + 64 bots)
+
 // 42 members, complete.
 class ServerSettings
 {

@@ -623,15 +623,15 @@ void ServerSettings::setTimeLimit(int value)
     game->sendGameEventToAllConnected(event);                       // +0x94
 }
 
-// Clamps the bot count to 1–48 and mirrors it into both GeneralSettings count fields
+// Clamps the bot count to 1..kOpenBf2CoopBotCountMax (retail 48) and mirrors it into both GeneralSettings count fields
 // when that singleton exists. [INFERRED] Method name.
 void ServerSettings::setCoopBotCount(int value)
 {
     int clamped = value;
     if (value >= 1)
     {
-        if (value > 48)
-            clamped = 48;
+        if (value > kOpenBf2CoopBotCountMax)            // retail 48, see ServerSettings.h
+            clamped = kOpenBf2CoopBotCountMax;
     }
     else
         clamped = 1;
