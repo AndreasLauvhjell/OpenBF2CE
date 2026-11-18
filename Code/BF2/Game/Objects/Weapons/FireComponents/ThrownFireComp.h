@@ -5,6 +5,7 @@
 #ifndef GAME_OBJECTS_WEAPONS_FIRECOMPONENTS_THROWNFIRECOMP_H
 #define GAME_OBJECTS_WEAPONS_FIRECOMPONENTS_THROWNFIRECOMP_H
 
+#include "ExactFireRate.h"
 #include "FireComp.h"
 
 namespace dice {
@@ -63,6 +64,9 @@ private:
     /* +0x180 */ unsigned int m_fireCompleteAtTick;
     /* +0x184 */ bool         m_pendingFireStop;
     /* +0x188 */ ThrownFireCompTemplate* m_thrownTemplate;
+
+    // [CHOSEN, not recovered] Exact fire-rate state, appended after the retail layout.
+    ExactFireRateSchedule m_exactFireRate;
 };
 
 } // namespace world

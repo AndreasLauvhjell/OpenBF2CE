@@ -3,6 +3,7 @@
 #ifndef GAME_OBJECTS_WEAPONS_FIRECOMPONENTS_SINGLEFIRECOMP_H
 #define GAME_OBJECTS_WEAPONS_FIRECOMPONENTS_SINGLEFIRECOMP_H
 
+#include "ExactFireRate.h"
 #include "FireComp.h"
 
 namespace dice {
@@ -63,6 +64,9 @@ private:
     /* +0x13C */ Vec3         m_dropWeaponFxPosition;
     /* +0x148 */ unsigned int m_dropWeaponFxAtTick;
     /* +0x14C */ SingleFireCompTemplate* m_singleFireTemplate;
+
+    // [CHOSEN, not recovered] Exact fire-rate state, appended after the retail layout.
+    ExactFireRateSchedule m_exactFireRate;
 };
 
 } // namespace world

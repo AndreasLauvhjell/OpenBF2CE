@@ -244,8 +244,11 @@ int ThrownFireComp::fire(bool, int)
     {
         launchProjectile();
         m_fireAtTick = static_cast<unsigned int>(WorldPref::getTickCount());
-        m_fireCompleteAtTick =
-            m_fireAtTick + static_cast<unsigned int>(m_thrownTemplate->getTimePerRound());
+        // Retail: m_fireCompleteAtTick = m_fireAtTick + getTimePerRound() (whole ticks).
+        // [CHOSEN, not recovered] Exact rate with a carried sub-tick remainder (ExactFireRate.h).
+        m_fireCompleteAtTick = m_exactFireRate.schedule(
+            m_fireAtTick, m_thrownTemplate->getRoundsPerMinute(),
+            m_thrownTemplate->getTimePerRound());
     }
     return result;
 }
