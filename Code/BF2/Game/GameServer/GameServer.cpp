@@ -135,6 +135,8 @@
 #include "../../Scene/Object/WorldObjTemplPortal/PortalManager.h"  // IPortalManager::update, +0x40
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../../Core/TempLog.h"   // [TEMP] openbf2.sv.debug.log - the [TEMP tick] health line
+#include <chrono>                 // [TEMP] the [TEMP tick] health line
 
 namespace dice {
 namespace hfe {
@@ -2632,8 +2634,76 @@ int g_collisionDumpFlag = 0;                            // ds:0x8ABA820 [UNRESOL
                                                         //   collision-dump flag; defined here until its TU is recovered
 } // namespace
 
+namespace {
+
+// [TEMP] [CHOSEN, not recovered] openbf2.sv.debug.log: one "[TEMP tick]" line per wall-clock minute
+// with the server's achieved tick rate and the simulation time per tick (average, worst, ticks over
+// the tick budget), so unattended runs show the server's health directly.
+// [RETIRE-WHEN: server-tick-health-measured]
+class TickHealth
+{
+public:
+    TickHealth() : m_windowStart(), m_ticks(0), m_sumMs(0.0), m_maxMs(0.0), m_over(0), m_started(false) {}
+
+    void add(std::chrono::steady_clock::time_point begin, std::chrono::steady_clock::time_point end)
+    {
+        if (!m_started)
+        {
+            m_windowStart = begin;
+            m_started = true;
+        }
+        const double ms = std::chrono::duration<double, std::milli>(end - begin).count();
+        ++m_ticks;
+        m_sumMs += ms;
+        if (ms > m_maxMs)
+            m_maxMs = ms;
+        if (ms > 1000.0 / static_cast<double>(tickrate::ticksPerSecond()))
+            ++m_over;
+        const double window = std::chrono::duration<double>(end - m_windowStart).count();
+        if (window < 60.0)
+            return;
+        if (::dice::hfe::templog::enabled())
+        {
+            std::fprintf(stderr,
+                         "[TEMP tick] %.1f s: %.1f ticks/s (target %d), sim avg %.2f ms, max %.2f ms, "
+                         "over budget %u, players %u\n",
+                         window, static_cast<double>(m_ticks) / window, tickrate::ticksPerSecond(),
+                         m_sumMs / static_cast<double>(m_ticks), m_maxMs, m_over,
+                         static_cast<unsigned int>(world::playerManager->getPlayers().size()));
+            std::fflush(stderr);
+        }
+        m_windowStart = end;
+        m_ticks = 0;
+        m_sumMs = 0.0;
+        m_maxMs = 0.0;
+        m_over = 0;
+    }
+
+private:
+    std::chrono::steady_clock::time_point m_windowStart;
+    unsigned int m_ticks;
+    double       m_sumMs;
+    double       m_maxMs;
+    unsigned int m_over;
+    bool         m_started;
+};
+
+TickHealth& tickHealth()
+{
+    static TickHealth value;
+    return value;
+}
+
+} // namespace
+
 bool GameServer::simulateFrame(float dt)
 {
+    const std::chrono::steady_clock::time_point tickBegin = std::chrono::steady_clock::now();   // [TEMP]
+    struct TickHealthScope   // [TEMP] reports the tick on every return path
+    {
+        std::chrono::steady_clock::time_point begin;
+        ~TickHealthScope() { tickHealth().add(begin, std::chrono::steady_clock::now()); }
+    } tickHealthScope = { tickBegin };
     gameLogic->update(dt);                                      // +0x20
     if (gameLogic->getGameStatus() == 1)                        // +0x158: playing
     {
