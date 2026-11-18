@@ -2636,55 +2636,136 @@ int g_collisionDumpFlag = 0;                            // ds:0x8ABA820 [UNRESOL
 
 namespace {
 
-// [TEMP] [CHOSEN, not recovered] openbf2.sv.debug.log: one "[TEMP tick]" line per wall-clock minute
-// with the server's achieved tick rate and the simulation time per tick (average, worst, ticks over
-// the tick budget), so unattended runs show the server's health directly.
+// [TEMP] [CHOSEN, not recovered] openbf2.sv.debug.log: the server's tick health.
+// - Once per wall-clock minute a "[TEMP tick]" line: the achieved tick rate, the map, and for the
+//   ticks spent playing (game status 1) the simulation time per tick (average, worst, over the tick
+//   budget) and its average split into the simulateFrame stages. Ticks not playing (round end, map
+//   load) are counted apart, with the longest one, so a map change does not distort the averages.
+// - At once, a "[TEMP tick] slow tick" line for any single tick over 25 ms with its stage split,
+//   the map and the game status, to tell gameplay hitches from loading.
 // [RETIRE-WHEN: server-tick-health-measured]
 class TickHealth
 {
 public:
-    TickHealth() : m_windowStart(), m_ticks(0), m_sumMs(0.0), m_maxMs(0.0), m_over(0), m_started(false) {}
+    enum Stage { StGame, StAi, StEvents, StPlayers, StTriggers, StObjects, StPhysics, StCollision,
+                 StOther, StCount };
 
-    void add(std::chrono::steady_clock::time_point begin, std::chrono::steady_clock::time_point end)
+    TickHealth()
+        : m_ticks(0), m_playing(0), m_sumMs(0.0), m_maxMs(0.0), m_over(0), m_notPlaying(0),
+          m_longestNotPlayingMs(0.0), m_started(false)
     {
+        for (int i = 0; i < StCount; ++i)
+        {
+            m_stageSum[i] = 0.0;
+            m_current[i] = 0.0;
+        }
+    }
+
+    void begin()
+    {
+        m_tickBegin = std::chrono::steady_clock::now();
+        m_lapAt = m_tickBegin;
+        for (int i = 0; i < StCount; ++i)
+            m_current[i] = 0.0;
         if (!m_started)
         {
-            m_windowStart = begin;
+            m_windowStart = m_tickBegin;
             m_started = true;
         }
-        const double ms = std::chrono::duration<double, std::milli>(end - begin).count();
+    }
+
+    void lap(Stage stage)
+    {
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        m_current[stage] += std::chrono::duration<double, std::milli>(now - m_lapAt).count();
+        m_lapAt = now;
+    }
+
+    void end()
+    {
+        lap(StOther);
+        const std::chrono::steady_clock::time_point end = m_lapAt;
+        const double ms = std::chrono::duration<double, std::milli>(end - m_tickBegin).count();
+        const int status = gameLogic ? gameLogic->getGameStatus() : -1;
         ++m_ticks;
-        m_sumMs += ms;
-        if (ms > m_maxMs)
-            m_maxMs = ms;
-        if (ms > 1000.0 / static_cast<double>(tickrate::ticksPerSecond()))
-            ++m_over;
+        if (status == 1 && ms < 1000.0)
+        {
+            ++m_playing;
+            m_sumMs += ms;
+            if (ms > m_maxMs)
+                m_maxMs = ms;
+            if (ms > 1000.0 / static_cast<double>(tickrate::ticksPerSecond()))
+                ++m_over;
+            for (int i = 0; i < StCount; ++i)
+                m_stageSum[i] += m_current[i];
+        }
+        else
+        {
+            ++m_notPlaying;
+            if (ms > m_longestNotPlayingMs)
+                m_longestNotPlayingMs = ms;
+        }
+        const bool logOn = ::dice::hfe::templog::enabled();
+        if (logOn && ms > 25.0)
+        {
+            std::fprintf(stderr,
+                         "[TEMP tick] slow tick %.2f ms (map %s, status %d): game %.2f, ai %.2f, events %.2f, "
+                         "players %.2f, triggers %.2f, objects %.2f, physics %.2f, collision %.2f, other %.2f\n",
+                         ms, mapName().c_str(), status, m_current[StGame], m_current[StAi], m_current[StEvents],
+                         m_current[StPlayers], m_current[StTriggers], m_current[StObjects],
+                         m_current[StPhysics], m_current[StCollision], m_current[StOther]);
+            std::fflush(stderr);
+        }
         const double window = std::chrono::duration<double>(end - m_windowStart).count();
         if (window < 60.0)
             return;
-        if (::dice::hfe::templog::enabled())
+        if (logOn)
         {
+            const double n = m_playing ? static_cast<double>(m_playing) : 1.0;
             std::fprintf(stderr,
-                         "[TEMP tick] %.1f s: %.1f ticks/s (target %d), sim avg %.2f ms, max %.2f ms, "
-                         "over budget %u, players %u\n",
+                         "[TEMP tick] %.1f s: %.1f ticks/s (target %d), map %s, players %u | playing %u ticks: "
+                         "avg %.2f ms, max %.2f ms, over budget %u | ai %.2f, game %.2f, events %.2f, "
+                         "players %.2f, triggers %.2f, objects %.2f, physics %.2f, collision %.2f, other %.2f | "
+                         "not playing %u ticks, longest %.0f ms\n",
                          window, static_cast<double>(m_ticks) / window, tickrate::ticksPerSecond(),
-                         m_sumMs / static_cast<double>(m_ticks), m_maxMs, m_over,
-                         static_cast<unsigned int>(world::playerManager->getPlayers().size()));
+                         mapName().c_str(), static_cast<unsigned int>(world::playerManager->getPlayers().size()),
+                         m_playing, m_sumMs / n, m_maxMs, m_over,
+                         m_stageSum[StAi] / n, m_stageSum[StGame] / n, m_stageSum[StEvents] / n,
+                         m_stageSum[StPlayers] / n, m_stageSum[StTriggers] / n, m_stageSum[StObjects] / n,
+                         m_stageSum[StPhysics] / n, m_stageSum[StCollision] / n, m_stageSum[StOther] / n,
+                         m_notPlaying, m_longestNotPlayingMs);
             std::fflush(stderr);
         }
         m_windowStart = end;
         m_ticks = 0;
+        m_playing = 0;
         m_sumMs = 0.0;
         m_maxMs = 0.0;
         m_over = 0;
+        m_notPlaying = 0;
+        m_longestNotPlayingMs = 0.0;
+        for (int i = 0; i < StCount; ++i)
+            m_stageSum[i] = 0.0;
     }
 
 private:
+    static std::string mapName()
+    {
+        return game ? game->getCurrentMapName() : std::string("?");
+    }
+
     std::chrono::steady_clock::time_point m_windowStart;
+    std::chrono::steady_clock::time_point m_tickBegin;
+    std::chrono::steady_clock::time_point m_lapAt;
     unsigned int m_ticks;
+    unsigned int m_playing;
     double       m_sumMs;
     double       m_maxMs;
     unsigned int m_over;
+    unsigned int m_notPlaying;
+    double       m_longestNotPlayingMs;
+    double       m_stageSum[StCount];
+    double       m_current[StCount];
     bool         m_started;
 };
 
@@ -2698,38 +2779,48 @@ TickHealth& tickHealth()
 
 bool GameServer::simulateFrame(float dt)
 {
-    const std::chrono::steady_clock::time_point tickBegin = std::chrono::steady_clock::now();   // [TEMP]
+    tickHealth().begin();   // [TEMP]
     struct TickHealthScope   // [TEMP] reports the tick on every return path
     {
-        std::chrono::steady_clock::time_point begin;
-        ~TickHealthScope() { tickHealth().add(begin, std::chrono::steady_clock::now()); }
-    } tickHealthScope = { tickBegin };
+        ~TickHealthScope() { tickHealth().end(); }
+    } tickHealthScope;
     gameLogic->update(dt);                                      // +0x20
+    tickHealth().lap(TickHealth::StGame);                       // [TEMP]
     if (gameLogic->getGameStatus() == 1)                        // +0x158: playing
     {
         if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
             ai::aiInstance()->update(static_cast<double>(dt));
     }
+    tickHealth().lap(TickHealth::StAi);                         // [TEMP]
 #if !DEDICATED
     // BF2.exe 0x4CF4BF..0x4CF4D1: the simulation HUD step precedes event processing.
     if (!isDedicated())
         static_cast<HudInformationLayer*>(g_hudInformationLayer)->update(dt);
 #endif
     eventManager->processEvents(dt);                            // +0x20
+    tickHealth().lap(TickHealth::StEvents);                     // [TEMP]
     simulatePlayersUpdate(dt);
+    tickHealth().lap(TickHealth::StPlayers);                    // [TEMP]
     if (gameLogic->getGameStatus() != 4)
     {
         updateTriggerManager(dt);
         updateTriggerableManager(dt);
+        tickHealth().lap(TickHealth::StTriggers);               // [TEMP]
         world::objectManager->updateObjects(dt, static_cast<world::UpdateFreqencyType>(0), 3);
+        tickHealth().lap(TickHealth::StObjects);                // [TEMP]
         simulatePlayersPhysics(dt);
+        tickHealth().lap(TickHealth::StPlayers);                // [TEMP]
         world::physicsNodeManager->update(dt, 0, 0);
+        tickHealth().lap(TickHealth::StPhysics);                // [TEMP]
         world::responsePhysicsManager->resetCachedCollisionObjects();
         updateWorldCollision(dt);
         world::responsePhysicsManager->resetCachedCollisionObjects();
+        tickHealth().lap(TickHealth::StCollision);              // [TEMP]
         simulatePlayersCollisions(dt);
+        tickHealth().lap(TickHealth::StPlayers);                // [TEMP]
         world::physicsNodeManager->postFrameUpdate();
         world::responsePhysicsManager->postFrameUpdate();
+        tickHealth().lap(TickHealth::StPhysics);                // [TEMP]
         updatePortals(dt);
     }
     ++m_frameCount;                                             // +0x60
