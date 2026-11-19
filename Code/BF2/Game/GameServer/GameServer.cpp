@@ -2722,18 +2722,46 @@ public:
         if (logOn)
         {
             const double n = m_playing ? static_cast<double>(m_playing) : 1.0;
+            // What the world holds now, to see whether tick time follows something piling up.
+            unsigned int objects = 0, projectiles = 0, soldiers = 0, vehicles = 0, alive = 0;
+            if (world::objectManager)
+            {
+                const std::map<unsigned int, world::IObject*>& all =
+                    world::objectManager->getAllObjectsFromGrid();
+                objects = static_cast<unsigned int>(all.size());
+                for (std::map<unsigned int, world::IObject*>::const_iterator it = all.begin();
+                     it != all.end(); ++it)
+                {
+                    world::IObject* const object = it->second;
+                    if (!object)
+                        continue;
+                    if (object->queryInterface(world::IID_IProjectileObject))
+                        ++projectiles;
+                    else if (object->getTemplate()
+                             && object->getTemplate()->getClassID() == world::CID_SoldierTemplate)
+                        ++soldiers;
+                    else if (object->queryInterface(world::IID_IPlayerControlObject))
+                        ++vehicles;
+                }
+            }
+            const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+            for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+                if (*it && (*it)->getIsAlive())
+                    ++alive;
             std::fprintf(stderr,
                          "[TEMP tick] %.1f s: %.1f ticks/s (target %d), map %s, players %u | playing %u ticks: "
                          "avg %.2f ms, max %.2f ms, over budget %u | ai %.2f, game %.2f, events %.2f, "
                          "players %.2f, triggers %.2f, objects %.2f, physics %.2f, collision %.2f, other %.2f | "
-                         "not playing %u ticks, longest %.0f ms\n",
+                         "not playing %u ticks, longest %.0f ms | world: objects %u, projectiles %u, "
+                         "soldiers %u, vehicles %u, alive players %u\n",
                          window, static_cast<double>(m_ticks) / window, tickrate::ticksPerSecond(),
                          mapName().c_str(), static_cast<unsigned int>(world::playerManager->getPlayers().size()),
                          m_playing, m_sumMs / n, m_maxMs, m_over,
                          m_stageSum[StAi] / n, m_stageSum[StGame] / n, m_stageSum[StEvents] / n,
                          m_stageSum[StPlayers] / n, m_stageSum[StTriggers] / n, m_stageSum[StObjects] / n,
                          m_stageSum[StPhysics] / n, m_stageSum[StCollision] / n, m_stageSum[StOther] / n,
-                         m_notPlaying, m_longestNotPlayingMs);
+                         m_notPlaying, m_longestNotPlayingMs,
+                         objects, projectiles, soldiers, vehicles, alive);
             std::fflush(stderr);
         }
         m_windowStart = end;
