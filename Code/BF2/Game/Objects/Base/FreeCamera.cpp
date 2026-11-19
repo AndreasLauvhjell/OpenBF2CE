@@ -27,6 +27,7 @@
 #include "../../Main/Game.h"
 #include "../../../Platform/X87Compat.h"
 #endif
+#include "../../GameLogic/AdminFreeCamera.h"   // [CHOSEN, not recovered] admin free camera
 
 namespace dice {
 namespace hfe {
@@ -411,6 +412,13 @@ void FreeCamera::resetTraceCamera()
     _float194 = 0.0f;
 }
 
+// [CHOSEN, not recovered] See the header: keeps the trace's current view when leaving mode 6.
+void FreeCamera::pinTraceView()
+{
+    if (m_viewMode == 6)
+        setAbsoluteTransformation(*reinterpret_cast<const Mat4*>(m_transformation));
+}
+
 // Selects trace mode 6 or coerces other requests to mode 1.
 // Trace mode snapshots the supplied or held object, otherwise selects an eligible teammate and falls back to mode 1.
 bool FreeCamera::setViewMode(CameraViewMode mode, IObject* object, bool /*force*/)
@@ -531,7 +539,10 @@ void FreeCamera::handlePlayerInput(IPlayer* player, const io::PlayerInput& input
     IBase* gameServer = static_cast<IBase*>(game->queryInterface(IID_IGameServer));
 
     bool toggleRequested = false;
-    if (gameServer && serverInfo->m_block.allowFreeCam && m_viewModeToggleArmed)   // +0x19 +0x198
+    // [CHOSEN, not recovered] The admin free camera (Game/GameLogic/AdminFreeCamera.h) also gets the
+    // trace toggle when sv.allowFreeCam is off.
+    const bool freeCamAllowed = serverInfo->m_block.allowFreeCam || admin_freecam::isActive(player);
+    if (gameServer && freeCamAllowed && m_viewModeToggleArmed)   // +0x19 +0x198
     {
         if ((input.mappingFlags & (1ULL << io::PIAction)) &&
             input.inputs[io::PIAction] > 0.5f)
@@ -666,12 +677,16 @@ void FreeCamera::handlePlayerInputCVMTrace(IPlayer* /*player*/, const io::Player
 // Moves and rotates the free camera when server settings or demo playback permit it.
 // PISprint selects slow speed; PIAltSprint selects fast speed. Keeps the horizon level and clamps above terrain outside developer mode.
 // player and flags are unused.
-void FreeCamera::handlePlayerInputDefault(IPlayer* /*player*/, const io::PlayerInput& input,
+void FreeCamera::handlePlayerInputDefault(IPlayer* player, const io::PlayerInput& input,
                                           float deltaTime, unsigned int /*flags*/)
 {
     IBase* gameServer = static_cast<IBase*>(game->queryInterface(IID_IGameServer));
 
-    if ((!serverInfo->m_block.allowFreeCam && !game->isPlayingDemo()) ||
+    // [CHOSEN, not recovered] Admin free camera (Game/GameLogic/AdminFreeCamera.h): flies without
+    // sv.allowFreeCam, at a wheel-chosen speed and without the ground clamp.
+    const bool adminCamera = admin_freecam::isActive(player);
+
+    if ((!serverInfo->m_block.allowFreeCam && !game->isPlayingDemo() && !adminCamera) ||
         (gameLogic->getGameStatus() != 1 &&
          (!gameServer || gameLogic->getGameStatus() != 4)))
         return;
@@ -693,7 +708,9 @@ void FreeCamera::handlePlayerInputDefault(IPlayer* /*player*/, const io::PlayerI
     else
         m_cameraSpeed = *g_camNormal;
 
-    const float step = m_cameraSpeed * 20.0f * deltaTime;
+    float step = m_cameraSpeed * 20.0f * deltaTime;
+    if (adminCamera)
+        step *= admin_freecam::updateSpeed(player, input);   // [CHOSEN, not recovered]
 
     // 2. strafe along the right row
     {
@@ -784,7 +801,7 @@ void FreeCamera::handlePlayerInputDefault(IPlayer* /*player*/, const io::PlayerI
 
     // 7. the ground clamp, unless this is a developer build
     const bool developer = settings->boolGet(std::string("GSDeveloper"), false);
-    if (!developer && m_clampToGround && heightmapCluster)
+    if (!developer && m_clampToGround && heightmapCluster && !adminCamera)   // [CHOSEN] admin: no clamp
     {
         Vec3 pos = root->getAbsolutePosition();
         const float ground =

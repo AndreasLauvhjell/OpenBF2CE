@@ -155,6 +155,11 @@ public:
     // Cycles living human teammates, excluding the occupant; keeps the old ID if none qualify.
     void followNextPlayer(bool);                     // each
 
+    // [CHOSEN, not recovered] Admin free camera (Game/GameLogic/AdminFreeCamera.h): leaving the
+    // corpse trace keeps the trace's current view, as handlePlayerInput's own toggle out of mode 6
+    // does. No effect outside mode 6.
+    void pinTraceView();
+
 private:
     // Replication reads the followed-player ID directly.
     friend class dice::hfe::FreeCameraNetworkable;

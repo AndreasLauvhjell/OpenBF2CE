@@ -32,6 +32,7 @@
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Core/System.h"
 #include "../Core/SettingsRepostitory.h"
+#include "../Game/GameLogic/AdminFreeCamera.h"   // [CHOSEN, not recovered] admin free camera
 #if !defined(_M_IX86)
 #include <cmath>
 #endif
@@ -137,7 +138,25 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
     // Retail maps m_field15c to the Falcon's mouse mode here (ds:0x978FC4); it is archived with the
     // device (Code/Archive/NovintFalcon).
 
+    // [CHOSEN, not recovered] Admin free camera (Game/GameLogic/AdminFreeCamera.h): while it is on,
+    // the spawn menu is not opened by the countdown below. When it starts, an open spawn menu is
+    // closed and the spawn group is cleared once - the same two requests the countdown makes - so
+    // the server does not spawn the player. The spawn-menu key still opens the menu.
+    static bool adminCameraHeld = false;
+    const bool adminCamera = player && admin_freecam::isActive(player);
+    if (!adminCamera)
+        adminCameraHeld = false;
+
     if (gameLogic && gameLogic->getGameStatus() != 3 && player && player->getVehicle()) {
+        if (adminCamera) {
+            if (!adminCameraHeld) {
+                adminCameraHeld = true;
+                if (getMode() == 1) setMode(0, true);
+                gameLogic->selectSpawnGroup(player, 0);
+                setDone(false);
+            }
+            m_field2a8 = m_field2ac;              // the countdown restarts when the camera ends
+        } else
         if (!player->getIsAlive() && hudMap) {
             const int groupId = m_field11c->m_selectedSpawnGroup[m_field11c->m_selectedTeam];
             ISpawnGroup* group = static_cast<SpawnManager*>(spawnManager)->getSpawnGroup(groupId);
