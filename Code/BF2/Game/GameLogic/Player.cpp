@@ -8,6 +8,7 @@
 #include "../Objects/ActiveObjectArithmetic.h"
 #include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 #include "../../Core/Mt/MtSwitches.h"      // inParallelRegion
+#include "AdminFreeCamera.h"                       // [CHOSEN, not recovered] admin free camera
 
 #include "../../Core/Debug.h"
 #include "../../Core/VehicleAbilitySettings.h"      // [CHOSEN] openbf2.sv.vehicleAbility.tickScale
@@ -5793,7 +5794,9 @@ void Player::handleInput(io::PlayerInput& input, float dt, unsigned int flags)
         if (freeCamera)
         {
             freeCamera->handlePlayerInput(this, input, dt, flags);
-            if (inputPressed(input, io::PIWeaponSelect8))
+            // [CHOSEN, not recovered] Not for the admin free camera (Game/GameLogic/AdminFreeCamera.h):
+            // its player is already dead, and a second kill would post the death events again.
+            if (inputPressed(input, io::PIWeaponSelect8) && !admin_freecam::isActive(this))
                 gameLogic->killPlayer(this, true, false);                  // IGameLogic +0x6C
         }
         return;
