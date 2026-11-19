@@ -5,6 +5,7 @@
 #include "../IGameServer.h"                      // getConnection / toggleFreeCamera
 #include "../../Core/Ids.h"                      // IID_IGameServer
 #include "../../IO/BitStream.h"                  // writeBits
+#include "../GameLogic/AdminFreeCamera.h"     // [CHOSEN, not recovered] the server-side gate
 
 namespace dice {
 namespace hfe {
@@ -41,7 +42,11 @@ bool ToggleFreeCameraEvent::executeServer(int connectionId)
     if (!player)
         return false;
 
-    server->toggleFreeCamera(player);                                           // +0x48
+    // [CHOSEN, not recovered] Retail toggles the free camera of any player who sends this event
+    // (server->toggleFreeCamera, IGameServer +0x48). The OpenBF2 server accepts it only for the admin
+    // free camera: an openbf2.sv.adminFreecam name, while dead (Game/GameLogic/AdminFreeCamera.h).
+    // The retail client never sends it.
+    admin_freecam::handleServerRequest(player);
     return true;
 }
 

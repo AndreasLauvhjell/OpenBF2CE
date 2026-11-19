@@ -36,6 +36,7 @@
 // also carries client settings that change local audio only.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "../GameLogic/AdminFreeCamera.h"   // [CHOSEN, not recovered] openbf2.sv.adminFreecam / openbf2.freecam
 #include "../GameServer/KillfeedPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.killfeed.*
 #include "KillfeedSettings.h"           // [CHOSEN, not recovered] openbf2.hud.killfeed*
 #include "RadioVolumeSettings.h"      // [CHOSEN, not recovered] openbf2.audio.radioVolume
@@ -316,6 +317,11 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.distance.maxrange.longkill", int, tru
                               killfeed_policy::killfeedPolicy().maxRange[2],
                               killfeed_policy::setKillfeedMaxRangeLongkill, kOpenBf2ConsoleTag)
 
+// [CHOSEN, not recovered] openbf2.sv.adminFreecam "Name1;Name2": players allowed the admin free
+// camera (client openbf2.freecam while dead). Exact names, semicolon separated; empty = nobody.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminFreecam", std::string, true, admin_freecam::adminList(),
+                              admin_freecam::setAdminList, kOpenBf2ConsoleTag)
+
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
 {
@@ -412,6 +418,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.distance.maxrange.vehicle", int, tru
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.distance.maxrange.longkill", int, true,
                               killfeed_settings::killfeedMaxRangeLongkill(),
                               killfeed_settings::setKillfeedMaxRangeLongkill, kOpenBf2ConsoleTag)
+
+// openbf2.freecam - [CHOSEN, not recovered] the admin free camera on or off, while dead. An
+// OpenBF2 server allows it for the names in openbf2.sv.adminFreecam (Game/GameLogic/AdminFreeCamera.h).
+BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(freecam, admin_freecam::consoleToggle, true, kOpenBf2ConsoleTag)
 
 // The on-screen statistics share the member prefix "stats.". The console splits a command at its
 // first dot, so these are members "stats.net" etc. of the openbf2 object, the same shape as retail's
