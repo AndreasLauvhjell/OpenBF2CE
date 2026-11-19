@@ -32,6 +32,7 @@
 //     (Game/MatchMaking/OnlineProvider.h), never by a console command.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "../GameLogic/AdminFreeCamera.h"   // [CHOSEN, not recovered] openbf2.sv.adminFreecam / openbf2.freecam
 
 #if DEDICATED
 
@@ -278,6 +279,10 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
 
+// [CHOSEN, not recovered] openbf2.sv.adminFreecam "Name1;Name2": players allowed the admin free
+// camera (client openbf2.freecam while dead). Exact names, semicolon separated; empty = nobody.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminFreecam", std::string, true, admin_freecam::adminList(),
+                              admin_freecam::setAdminList, kOpenBf2ConsoleTag)
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
 {
@@ -288,3 +293,6 @@ ConsoleObjectList& openBf2ConsoleObjects()
 } // namespace dice
 
 #endif // DEDICATED
+// openbf2.freecam - [CHOSEN, not recovered] the admin free camera on or off, while dead. An
+// OpenBF2 server allows it for the names in openbf2.sv.adminFreecam (Game/GameLogic/AdminFreeCamera.h).
+BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(freecam, admin_freecam::consoleToggle, true, kOpenBf2ConsoleTag)
