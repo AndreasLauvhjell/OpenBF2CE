@@ -109,6 +109,8 @@ public:
     // [INFERRED] Accessor names for direct client reads in loading callbacks.
     BF2* getApplication() const { return bf2; }
     MusicPlayer* getMusicPlayer() const { return musicPlayer; }
+    // [CHOSEN, not recovered] The fixed-step calculator, read by the openbf2.stats.net overlay.
+    const TickCalculator* getTickCalculator() const { return tickCalculator; }
     // [CHOSEN] Accessors expose fields used directly by client console bindings.
     bool getAllowToggleFullscreen() const { return byte64; }
     void setAllowToggleFullscreen(bool allow) { byte64 = allow; }
