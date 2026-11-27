@@ -58,6 +58,14 @@ int                        g_openALFlags = 0;
 PFN_EAXSet                 eax_Set = 0;
 PFN_EAXGet                 eax_Get = 0;
 bool                       g_eaxAvailable = false;
+bool                       g_directChannelsAvailable = false;   // [CHOSEN, not recovered]
+
+// [CHOSEN, not recovered] See BfOpenAL.h.
+void setDirectChannels(ALuint source, bool enable)
+{
+    if (g_directChannelsAvailable)
+        al_Sourcei(source, AL_DIRECT_CHANNELS_SOFT, enable ? 1 : 0);
+}
 
 // BF2Audio.dll 0x10002FC0. [INFERRED] Name and source placement; the tail target is alGetError.
 ALenum getOpenALError()
