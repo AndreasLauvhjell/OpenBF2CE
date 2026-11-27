@@ -6,6 +6,10 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   audio, and `openbf2.console.*` commands to filter the chat history, save the console and define
   aliases. The console also gets Ctrl+V paste, cursor movement in the edit line and coloured errors
   and answers, and the console key no longer types its character.
+- **OpenAL Soft HRTF**: Music and 2D sounds go straight to the headphones instead of being
+  virtualised by HRTF. A [guide](docs/openal-soft-hrtf.md) covers HRTF and Ultra High sound quality
+  on x86 and x64, and [tools/bf2ce/alsoft.ini](tools/bf2ce/alsoft.ini) turns HRTF on for headphones
+  that Windows lists as speakers.
 
 # OpenBF2
 
