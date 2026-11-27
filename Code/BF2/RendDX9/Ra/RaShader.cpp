@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../Core/Mt/MtSwitches.h"
+#include "../../Core/FrameTiming.h"      // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
 
 namespace dice {
 namespace hfe {
