@@ -11,9 +11,6 @@
 //                                      icon only. A missing texture falls back to text.
 //   openbf2.hud.killfeed.headshot.soundvolume <0-100>  volume of the 2D cue (hand grenade explosion) for your
 //                                      own headshot on an enemy; 100 (default), 0 = off.
-//   openbf2.hud.killfeed.headshot.taunt.minrange <m>  a sniper headshot (WEAPON_TYPE_SNIPER) at least this far
-//                                      away plays a random retail taunt instead (default 200; needs the server's distance).
-//   openbf2.hud.killfeed.headshot.taunt.volume <0-100> its volume; 100 (default), 0 = off.
 //   openbf2.hud.killfeed.destroyedvehicle.show <0|1>  kill lines show "HELI DESTROYED" (and so on) when the server says
 //                                      the kill destroyed the victim's vehicle (MSG_KILL_VEHICLE, OpenBF2
 //                                      servers only): 1 (default) shows it, 0 = retail line.
@@ -42,11 +39,6 @@ int   killfeedIcons();
 void  setKillfeedIcons(int mode);
 int   killfeedHeadshotSoundVolume();
 void  setKillfeedHeadshotSoundVolume(int volume);
-// openbf2.hud.killfeed.headshot.taunt.minrange (metres) and .volume (0-100, 0 = off).
-int   killfeedTauntMinRange();
-void  setKillfeedTauntMinRange(int metres);
-int   killfeedTauntVolume();
-void  setKillfeedTauntVolume(int volume);
 // openbf2.hud.killfeed.destroyedvehicle.show (the same file).
 bool  killfeedVehicle();
 void  setKillfeedVehicle(bool on);
