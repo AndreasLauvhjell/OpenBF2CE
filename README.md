@@ -24,6 +24,9 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   that follows the window, with HUD groups anchored to the screen edges; at 1440p and 4K every HUD
   unit covers a whole number of pixels. Vanilla `bf2` keeps kr4uzi's
   [widescreen HUD](docs/widescreen-hud.md).
+- **Kill feed details**: Kill lines can show headshots, the shot distance and the destroyed vehicle
+  through `#HEADSHOT#`, `#DISTANCE#` and `#VEHICLE#` in the localization, with server limits in
+  `openbf2.sv.killfeed.*`. Your own headshot plays a cue, and a long sniper headshot a random taunt.
 
 # OpenBF2
 
