@@ -1196,7 +1196,7 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
 #endif
         // [CHOSEN, not recovered] Port addition, every image (OnlineProvider.h): the provider file
         // that resolves the online service names elsewhere inside the process; the names
-        // themselves stay retail. Ids 75 (the removed +gamespy <domain>), 77 and 79 to 90 (the
+        // themselves stay retail. Ids 75 (the removed +gamespy <domain>) and 79 to 90 (the
         // removed +gamespyRedirect and +gamespyRedirect<label>) stay unused.
         parser.add( 91, "onlineProviderConfig",   "Read the online service provider from this JSON file");
 #if !DEDICATED
@@ -1204,6 +1204,8 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         // override.
         parser.add( 78, "tutorialMessages",       "Show tutorial messages this session (0 or 1; default: profile)");
 #endif
+        // [CHOSEN, not recovered] OpenBF2 option: Raw Input mouse backend (IO/Input/MouseDevice.cpp).
+        parser.add( 77, "rawMouse",               "Use Raw Input (WM_INPUT) for the mouse instead of DirectInput");
 
         // Only registered parser IDs reach these sparse switch cases.
         std::list<std::pair<int, std::string> > keyList;        // var_C8
@@ -1441,6 +1443,9 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                     settings->boolSet("GSCommandLineShowTutorialMessages", value == "1");
                     break;
 #endif
+                case 77:    // +rawMouse - [CHOSEN, not recovered], value-gated on "1" like +ai
+                    settings->boolSet("GSRawMouse", value.compare("1") == 0);
+                    break;
                 // 6 (+checkForAvailablePatch), 7 (+checkForPatch) and 10 (+lowPriority) are
                 // registered but share the default target 0x8133400 - they parse and do nothing.
                 default:
