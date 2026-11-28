@@ -375,19 +375,11 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.headshot.soundvolume", int, true,
                               killfeed_settings::killfeedHeadshotSoundVolume(),
                               killfeed_settings::setKillfeedHeadshotSoundVolume, kOpenBf2ConsoleTag)
 
-// openbf2.hud.killfeed.headshot.taunt.minrange <metres> / .volume <0-100> - [CHOSEN, not recovered] a sniper
-// headshot at least minrange away (200) plays a random retail taunt instead of the headshot cue; volume 0 = off.
-BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.headshot.taunt.minrange", int, true,
-                              killfeed_settings::killfeedTauntMinRange(),
-                              killfeed_settings::setKillfeedTauntMinRange, kOpenBf2ConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.headshot.taunt.volume", int, true,
-                              killfeed_settings::killfeedTauntVolume(),
-                              killfeed_settings::setKillfeedTauntVolume, kOpenBf2ConsoleTag)
-
 // openbf2.hud.killfeed.destroyedvehicle.show <0|1> - [CHOSEN, not recovered] "HELI DESTROYED" and so on in kill lines when
 // an OpenBF2 server (openbf2.sv.killfeed.destroyedvehicle.show) says the kill destroyed the victim's vehicle; 1 (default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.destroyedvehicle.show", bool, true, killfeed_settings::killfeedVehicle(),
                               killfeed_settings::setKillfeedVehicle, kOpenBf2ConsoleTag)
+
 
 // openbf2.hud.killfeed.distance.minrange.<kind> / maxrange.<kind> <metres> - [CHOSEN, not recovered] the
 // kill distance shows only within the range of the kill's kind: headshot (min 0), else destroyed vehicle

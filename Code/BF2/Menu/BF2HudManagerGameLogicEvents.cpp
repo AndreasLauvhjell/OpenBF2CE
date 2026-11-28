@@ -27,9 +27,7 @@
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Sound/BfSound.h"
 #include <cstdio>
-#include <cctype>
 #include <cstring>
-#include <random>
 #include <string>
 #include <utility>
 
@@ -107,7 +105,6 @@ struct KillDetail
     bool  headshot;      // killing hit on Human_head and openbf2.hud.killfeed.headshot.show on
     bool  headHit;       // killing hit on Human_head, whatever the display setting
     bool  hasDistance;   // the server sent a distance and openbf2.hud.killfeed.distance.show on
-    bool  distanceSent;  // the server sent a distance, whatever the display setting
     float metres;
     bool  vehicleDestroyed;         // the kill destroyed the victim's vehicle (openbf2.hud.killfeed.destroyedvehicle.show on)
     bool  vehicleHit;               // the server said the kill destroyed the victim's vehicle, whatever the display
@@ -145,7 +142,6 @@ KillDetail readKillDetail(const void* data)
     detail.headHit = head;
     detail.headshot = head && killfeed_settings::killfeedHeadshot();
     detail.hasDistance = sent && killfeed_settings::killfeedDistance();
-    detail.distanceSent = sent;
     unsigned int vehicleTemplateId = 0;
     const bool destroyed = openbf2_channel::clientTakeKillVehicle(victimId, killerId, vehicleTemplateId);
     detail.vehicleDestroyed = destroyed && killfeed_settings::killfeedVehicle();
@@ -292,21 +288,16 @@ std::wstring applyKillTokens(std::wstring text, const KillTexts& texts)
 // [CHOSEN, not recovered] openbf2.hud.killfeed.headshot.soundvolume 1-100: a 2D cue for the local player's
 // own headshot on an enemy (the personal #HEADSHOT#); 0 = off. Built like the 2D help voice-overs in
 // VoiceMessages (volume group 2); the retail hand grenade explosion stands in until a dedicated sound exists.
-// A cached 2D cue: built once per volume, rebuilt when the volume setting changes.
-struct KillfeedCue
+void playKillfeedHeadshotSound()
 {
-    const char* path;
-    ISound*     sound;
-    int         createdVolume;
-};
-
-void playKillfeedCue(KillfeedCue& cue, int volume)
-{
+    const int volume = killfeed_settings::killfeedHeadshotSoundVolume();
     if (!g_bfSound || volume <= 0) return;
-    const char* const path = cue.path;
-    ISound*& sound = cue.sound;
-    if (volume != cue.createdVolume) {
-        cue.createdVolume = volume;
+    static const char* const path = "Common/Material/Impact/Handgranade/Handgrenade_01.wav";
+    static ISound* sound = nullptr;
+    static int createdVolume = -1;
+    if (volume != createdVolume) {
+        // Built once per volume (openbf2.hud.killfeed.headshot.soundvolume); a change rebuilds it.
+        createdVolume = volume;
         if (sound) { sound->release(); sound = nullptr; }
         ISoundEngine* engine = g_bfSound->engine();
         ISoundTemplate* t = engine ? engine->createTemplate() : nullptr;
@@ -326,44 +317,6 @@ void playKillfeedCue(KillfeedCue& cue, int volume)
         }
     }
     if (sound) sound->play();
-}
-
-void playKillfeedHeadshotSound()
-{
-    static KillfeedCue cue = {"Common/Material/Impact/Handgranade/Handgrenade_01.wav", nullptr, -1};
-    playKillfeedCue(cue, killfeed_settings::killfeedHeadshotSoundVolume());
-}
-
-// [CHOSEN, not recovered] openbf2.hud.killfeed.headshot.taunt.minrange / .volume: a retail taunt (laugh)
-// instead of the headshot cue when the local player's own headshot came from a sniper rifle at least
-// minrange metres away (the distance an OpenBF2 server sends). Played once per such headshot, picked
-// uniformly from the three retail taunts with a client-only generator.
-void playKillfeedTaunt()
-{
-    static KillfeedCue cues[] = {{"Common/Sound/taunt1.ogg", nullptr, -1},
-                                 {"Common/Sound/taunt2.ogg", nullptr, -1},
-                                 {"Common/Sound/taunt3.ogg", nullptr, -1}};
-    static std::mt19937 generator{std::random_device{}()};
-    std::uniform_int_distribution<int> pick(0, static_cast<int>(sizeof(cues) / sizeof(cues[0])) - 1);
-    playKillfeedCue(cues[pick(generator)], killfeed_settings::killfeedTauntVolume());
-}
-
-// The weapon templates retail stats count as WEAPON_TYPE_SNIPER (python/bf2/stats/constants.py
-// weaponTypeMap), compared case-insensitively.
-bool isSniperWeapon(const world::IObjectTemplate* weapon)
-{
-    if (!weapon) return false;
-    static const char* const snipers[] = {
-        "usrif_m24", "rurif_dragunov", "chsni_type88", "ussni_m82a1", "ussni_m95_barret", "gbrif_l96a1"};
-    const std::string& name = weapon->getName();
-    for (const char* sniper : snipers) {
-        const std::size_t length = std::strlen(sniper);
-        if (name.size() != length) continue;
-        std::size_t i = 0;
-        while (i < length && std::tolower(static_cast<unsigned char>(name[i])) == sniper[i]) ++i;
-        if (i == length) return true;
-    }
-    return false;
 }
 }
 
@@ -420,7 +373,7 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
         IPlayer* local = playerManager->getLocalHumanPlayer();
         if (!data) return;
         // [CHOSEN, not recovered] See readKillDetail; event 14 falls through here with two bytes.
-        KillDetail detail = {false, false, false, false, 0.0f, false, false, 0u};
+        KillDetail detail = {false, false, false, 0.0f, false, false, 0u};
         if (id == 3) detail = readKillDetail(data);
         const ServerKillfeedLimits limits = serverKillfeedLimits();
         const KillTexts killTexts = buildKillTexts(this, detail, ref2System, limits, false, false);     // kill feed
@@ -548,13 +501,8 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
                 }
                 // The local player's own headshot on an enemy (every client sees every kill line).
                 if (!personalTexts.headshot.empty() && local && local->getId() == killer->getId()
-                    && victim->getTeam() != local->getTeam()) {
-                    const bool longSniperShot = detail.distanceSent && isSniperWeapon(weaponTemplate)
-                        && detail.metres >= static_cast<float>(killfeed_settings::killfeedTauntMinRange())
-                        && killfeed_settings::killfeedTauntVolume() > 0;
-                    if (longSniperShot) playKillfeedTaunt();
-                    else playKillfeedHeadshotSound();
-                }
+                    && victim->getTeam() != local->getTeam())
+                    playKillfeedHeadshotSound();
             }
             std::string copiedKillerName(killerName);
             text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME1#", std::move(copiedKillerName));
