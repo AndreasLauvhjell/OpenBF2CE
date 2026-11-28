@@ -13,6 +13,8 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
 - **Raw mouse input**: Start the client with `+rawMouse 1` to read the mouse through Windows Raw
   Input instead of DirectInput, so movement is not lost when a high polling-rate mouse overflows the
   old buffer. Without the option the client reads the mouse as before.
+- **Combat area map fix**: Closes the outline of the combat area on the map before it is filled.
+  This removes the red notch that cut into the playable area on some maps.
 
 # OpenBF2
 
