@@ -128,6 +128,7 @@
 #include "../Utility/Vars.h"                    // coll-dump-all-tests
 #include "NetTuning.h"                          // [CHOSEN, not recovered] server network profiles
 #include "../Common/OpenBF2Channel.h"           // [CHOSEN, not recovered] extension-channel handshake
+#include "../Common/OpenBF2Channel.h"           // [CHOSEN, not recovered] extension-channel handshake
 #include "../../Scene/Object/PlayerManager.h"   // playerManager - the local human player, the player list
 #include "../../Physics/PhysicsNodeManager.h"   // physicsNodeManager->update / postFrameUpdate
 #include "../../Physics/ResponsePhysicsManager.h"   // responsePhysicsManager - the frame protocol

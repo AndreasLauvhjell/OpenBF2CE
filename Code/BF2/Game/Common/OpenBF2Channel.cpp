@@ -1,4 +1,5 @@
 // [CHOSEN, not recovered] The OpenBF2 extension channel (handshake, hit details, real shots and finer axis steps). See
+// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake and kill feed messages). See
 // OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
@@ -8,6 +9,7 @@
 #include "../GameServer/NetTuning.h"                   // openbf2.sv.hitConfirmDetails -> CAP_HIT_DETAILS
 #include "../Main/PendingHitEffects.h"                 // the client's use of MSG_HIT_DETAILS
 #include "../../Core/ConsoleObjectMacro.h"
+#include "../GameServer/KillfeedPolicy.h"              // [CHOSEN, not recovered] openbf2.sv.killfeed.*
 #include "../../Core/EventManager.h"
 #include "../../Core/SimulationTickRate.h"             // the lead of the finer axis steps
 #include "../../Core/System.h"                         // the welcome timeout clock
@@ -31,6 +33,9 @@ static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 static_assert(sizeof(HitDetails) == 0x34, "HitDetails is the 52-byte PostRemoteEvent payload");
 static_assert(sizeof(RealShot) == 32, "RealShot is a 32-byte wire payload");
 static_assert(sizeof(FineAxisFrom) == 8, "FineAxisFrom is an 8-byte wire payload");
+static_assert(sizeof(KillDistance) == 8, "KillDistance is an 8-byte wire payload");
+static_assert(sizeof(KillVehicle) == 8, "KillVehicle is an 8-byte wire payload");
+static_assert(sizeof(KillfeedPolicyMessage) == 16, "KillfeedPolicyMessage is a 16-byte wire payload");
 
 namespace {
 
@@ -111,6 +116,8 @@ std::map<int, Peer>& peers()
     return value;
 }
 
+void sendKillfeedPolicy(int connectionId);
+
 void serverHandleHello(int connectionId, const void* payload)
 {
     Handshake hello;
@@ -123,6 +130,43 @@ void serverHandleHello(int connectionId, const void* payload)
     peer.fineRule              = kRetailRule;
     peers()[connectionId] = peer;
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
+    sendKillfeedPolicy(connectionId);   // [CHOSEN, not recovered] right after the welcome
+}
+
+// Sends the server's kill feed policy to one connection that announced CAP_KILLFEED_POLICY.
+void sendKillfeedPolicy(int connectionId)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_KILLFEED_POLICY))
+        return;
+    const killfeed_policy::KillfeedPolicy& policy = killfeed_policy::killfeedPolicy();
+    KillfeedPolicyMessage message;
+    std::memset(&message, 0, sizeof(message));
+    message.version = kKillfeedPolicyVersion;
+    message.flags = static_cast<unsigned char>(
+        (policy.headshotShow ? kPolicyHeadshotShow : 0) | (policy.vehicleShow ? kPolicyVehicleShow : 0) |
+        (policy.distanceShow ? kPolicyDistanceShow : 0) | (policy.allowPersonalKillfeed ? kPolicyAllowPersonal : 0));
+    for (int kind = 0; kind < 3; ++kind)
+    {
+        message.minRange[kind] = static_cast<unsigned short>(policy.minRange[kind]);
+        message.maxRange[kind] = static_cast<unsigned short>(policy.maxRange[kind]);
+    }
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_KILLFEED_POLICY, false, &message,
+                                                       sizeof(KillfeedPolicyMessage), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+}
+
+// True when a kill detail goes to this connection: everyone while the piece is shown; while it is hidden
+// but personal lines are allowed (openbf2.sv.killfeed.*), only the killer, plus the victim when
+// toVictim. A hidden distance never goes to the victim, so it cannot point back at a sniper.
+bool killDetailRecipient(int connectionId, bool shown, unsigned int victimPlayerId, unsigned int killerPlayerId,
+                         bool toVictim)
+{
+    if (shown)
+        return true;
+    if (!killfeed_policy::killfeedPolicy().allowPersonalKillfeed)
+        return false;
+    return static_cast<unsigned int>(connectionId) == killerPlayerId
+        || (toVictim && static_cast<unsigned int>(connectionId) == victimPlayerId);
 }
 
 // The client decides what it sends, so the server follows the announcement.
@@ -187,8 +231,8 @@ double clientNow()
     return g_system ? g_system->getWallClockTime() : 0.0;
 }
 
-// The client's category 7 listener: the welcome. Unknown message types (and the server-bound hello)
-// are ignored.
+// The client's category 7 listener: the welcome and the kill feed messages. Unknown message types (and
+// the server-bound hello) are ignored.
 class ClientListener : public IEventListener
 {
 public:
@@ -202,6 +246,12 @@ public:
             pending_hit_effects::playServerHit(*static_cast<const HitDetails*>(userData));
         else if (id == MSG_REAL_SHOT)
             pending_hit_effects::playRealShot(*static_cast<const RealShot*>(userData));
+        else if (id == MSG_KILL_DISTANCE)
+            clientHandleKillDistance(userData);
+        else if (id == MSG_KILL_VEHICLE)
+            clientHandleKillVehicle(userData);
+        else if (id == MSG_KILLFEED_POLICY)
+            clientHandleKillfeedPolicy(userData);
     }
 };
 
@@ -277,6 +327,11 @@ unsigned int serverCapabilities()
         caps |= CAP_REAL_SHOTS;
     if (g_fineAxisServer)
         caps |= CAP_FINE_AXIS;
+    if (killfeed_policy::killfeedSendsDistance())
+        caps |= CAP_KILL_DISTANCE;
+    if (killfeed_policy::killfeedSendsVehicle())
+        caps |= CAP_KILL_VEHICLE;
+    caps |= CAP_KILLFEED_POLICY;
     return caps;
 }
 
@@ -393,6 +448,56 @@ void sendRealShot(const RealShot& shot)
     }
 }
 
+void serverKillfeedPolicyChanged()
+{
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        sendKillfeedPolicy(it->first);
+}
+
+void sendKillDistance(const KillDistance& message)
+{
+    if (!game)
+        return;
+    KillDistance copy = message;
+    copy.version = kKillDistanceVersion;
+    int sent = 0;
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+    {
+        if (!(it->second.capabilities & CAP_KILL_DISTANCE))
+            continue;                                 // an OpenBF2 client too old for this message
+        if (!killDetailRecipient(it->first, killfeed_policy::killfeedPolicy().distanceShow, copy.victimPlayerId,
+                                 copy.killerPlayerId, false))
+            continue;                                 // [CHOSEN, not recovered] hidden: personal lines only
+        // One event per connection: _sendGameEvent takes its own reference and drops the caller's.
+        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_KILL_DISTANCE, false, &copy,
+                                                           sizeof(KillDistance), 0.0f);
+        game->sendGameEventIfConnected(static_cast<unsigned int>(it->first), event);
+        ++sent;
+    }
+}
+
+void sendKillVehicle(const KillVehicle& message)
+{
+    if (!game)
+        return;
+    KillVehicle copy = message;
+    copy.version = kKillVehicleVersion;
+    int sent = 0;
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+    {
+        if (!(it->second.capabilities & CAP_KILL_VEHICLE))
+            continue;                                 // an OpenBF2 client too old for this message
+        if (!killDetailRecipient(it->first, killfeed_policy::killfeedPolicy().vehicleShow, copy.victimPlayerId,
+                                 copy.killerPlayerId, true))
+            continue;                                 // [CHOSEN, not recovered] hidden: personal lines only
+        // One event per connection: _sendGameEvent takes its own reference and drops the caller's.
+        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_KILL_VEHICLE, false, &copy,
+                                                           sizeof(KillVehicle), 0.0f);
+        game->sendGameEventIfConnected(static_cast<unsigned int>(it->first), event);
+        ++sent;
+    }
+}
+
 // ---- Client ----
 
 void clientRegisterListener()
@@ -418,7 +523,8 @@ void clientSendHello()
     c.fineRule       = kRetailRule;
     // The client can use every message this build knows.
     sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_OTHERS_HIT_DETAILS
-                                          | CAP_REAL_SHOTS | CAP_FINE_AXIS, true);
+                                          | CAP_REAL_SHOTS | CAP_FINE_AXIS | CAP_KILL_DISTANCE | CAP_KILL_VEHICLE
+                                          | CAP_KILLFEED_POLICY, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -432,6 +538,152 @@ void clientHandleWelcome(const void* payload)
     c.serverCaps     = welcome.capabilities;
 }
 
+namespace {
+// Kill distances waiting for their KilledByEvent, by victim player id. The server sends each one right
+// before the kill event in the same queue, so an entry normally lives for one event dispatch.
+struct StoredKillDistance
+{
+    unsigned int killerPlayerId;
+    float        metres;
+    double       time;
+};
+
+std::map<unsigned int, StoredKillDistance>& storedKillDistances()
+{
+    static std::map<unsigned int, StoredKillDistance> value;
+    return value;
+}
+} // namespace
+
+void clientHandleKillDistance(const void* payload)
+{
+    if (!payload)
+        return;
+    KillDistance message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kKillDistanceVersion || !(message.metres >= 0.0f))
+        return;                                       // unknown layout or a NaN: ignored
+    const double now = clientNow();
+    std::map<unsigned int, StoredKillDistance>& store = storedKillDistances();
+    for (std::map<unsigned int, StoredKillDistance>::iterator it = store.begin(); it != store.end();)
+    {
+        if (now - it->second.time > kKillDistanceMaxAgeSeconds)
+            store.erase(it++);
+        else
+            ++it;
+    }
+    StoredKillDistance entry;
+    entry.killerPlayerId = message.killerPlayerId;
+    entry.metres         = message.metres;
+    entry.time           = now;
+    store[message.victimPlayerId] = entry;
+}
+
+bool clientTakeKillDistance(unsigned int victimPlayerId, unsigned int killerPlayerId, float& metres)
+{
+    std::map<unsigned int, StoredKillDistance>& store = storedKillDistances();
+    std::map<unsigned int, StoredKillDistance>::iterator it = store.find(victimPlayerId);
+    if (it == store.end())
+        return false;
+    const StoredKillDistance entry = it->second;
+    store.erase(it);
+    if (entry.killerPlayerId != killerPlayerId || clientNow() - entry.time > kKillDistanceMaxAgeSeconds)
+        return false;
+    metres = entry.metres;
+    return true;
+}
+
+namespace {
+// Destroyed-vehicle kills waiting for their KilledByEvent, by victim player id (as for the distances).
+struct StoredKillVehicle
+{
+    unsigned int killerPlayerId;
+    unsigned int templateId;
+    double       time;
+};
+
+std::map<unsigned int, StoredKillVehicle>& storedKillVehicles()
+{
+    static std::map<unsigned int, StoredKillVehicle> value;
+    return value;
+}
+} // namespace
+
+void clientHandleKillVehicle(const void* payload)
+{
+    if (!payload)
+        return;
+    KillVehicle message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kKillVehicleVersion || !(message.flags & kKillVehicleDestroyed))
+        return;                                       // unknown layout or nothing destroyed: ignored
+    const double now = clientNow();
+    std::map<unsigned int, StoredKillVehicle>& store = storedKillVehicles();
+    for (std::map<unsigned int, StoredKillVehicle>::iterator it = store.begin(); it != store.end();)
+    {
+        if (now - it->second.time > kKillDistanceMaxAgeSeconds)
+            store.erase(it++);
+        else
+            ++it;
+    }
+    StoredKillVehicle entry;
+    entry.killerPlayerId = message.killerPlayerId;
+    entry.templateId     = message.templateId;
+    entry.time           = now;
+    store[message.victimPlayerId] = entry;
+}
+
+bool clientTakeKillVehicle(unsigned int victimPlayerId, unsigned int killerPlayerId, unsigned int& templateId)
+{
+    std::map<unsigned int, StoredKillVehicle>& store = storedKillVehicles();
+    std::map<unsigned int, StoredKillVehicle>::iterator it = store.find(victimPlayerId);
+    if (it == store.end())
+        return false;
+    const StoredKillVehicle entry = it->second;
+    store.erase(it);
+    if (entry.killerPlayerId != killerPlayerId || clientNow() - entry.time > kKillDistanceMaxAgeSeconds)
+        return false;
+    templateId = entry.templateId;
+    return true;
+}
+
+namespace {
+// The kill feed policy the server sent (MSG_KILLFEED_POLICY); none from a vanilla server.
+struct StoredKillfeedPolicy
+{
+    bool                  present;
+    KillfeedPolicyMessage message;
+};
+
+StoredKillfeedPolicy& storedKillfeedPolicy()
+{
+    static StoredKillfeedPolicy value = {false, KillfeedPolicyMessage()};
+    return value;
+}
+} // namespace
+
+void clientHandleKillfeedPolicy(const void* payload)
+{
+    if (!payload)
+        return;
+    KillfeedPolicyMessage message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kKillfeedPolicyVersion)
+        return;                                       // unknown layout: ignored
+    StoredKillfeedPolicy& stored = storedKillfeedPolicy();
+    stored.present = true;
+    stored.message = message;
+}
+
+bool clientKillfeedPolicy(KillfeedPolicyMessage& out)
+{
+    const StoredKillfeedPolicy& stored = storedKillfeedPolicy();
+    if (!stored.present)
+        return false;
+    out = stored.message;
+    return true;
+}
+
 void clientReset()
 {
     ClientState& c = client();
@@ -440,6 +692,9 @@ void clientReset()
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     c.fineRule       = kRetailRule;
+    storedKillDistances().clear();
+    storedKillVehicles().clear();
+    storedKillfeedPolicy().present = false;
 }
 
 ClientHandshakeState clientState()

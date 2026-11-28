@@ -618,6 +618,10 @@ cl %FLAGS% "%~dp0..\BF2\Game\Main\PendingHitEffects.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2AnimConsole.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\GameServer\KillfeedPolicy.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Common\DataBlockManager.cpp"
 cl %FLAGS% "%~dp0..\BF2\Game\Common\StringManager.cpp"
 if errorlevel 1 set /a RC+=1
@@ -1836,6 +1840,11 @@ cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Visual\LightSourceTemplate.cpp"
 if errorlevel 1 set /a RC+=1
 @rem [CHOSEN, not recovered] the OpenBF2 extension channel 7 (client image).
 cl %FLAGS0% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
+if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] the kill feed over channel 7: client settings and the channel (client image).
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\KillfeedSettings.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\GameServer\KillfeedPolicy.cpp"
 if errorlevel 1 set /a RC+=1
 
 @rem [CHOSEN, not recovered] macOS D3DX helper TUs must remain empty on MSVC.

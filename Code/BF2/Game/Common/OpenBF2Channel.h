@@ -38,13 +38,16 @@ namespace openbf2_channel {
 // The event category the channel uses (unused by retail, inside EventManager's handler array).
 const EventCategory kCategory = static_cast<EventCategory>(7);
 
-// Message types (the PostRemoteEvent event id). Only the handshake ids are defined here.
+// Message types (the PostRemoteEvent event id).
 enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
     MSG_HIT_DETAILS   = 1,   // server -> shooter (and others, CAP_OTHERS_HIT_DETAILS): a projectile
                              //   hit on a soldier, HitDetails
+    MSG_KILL_DISTANCE = 2,   // server -> every CAP_KILL_DISTANCE client: KillDistance, before each KilledByEvent
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
+    MSG_KILL_VEHICLE  = 4,   // server -> every CAP_KILL_VEHICLE client: KillVehicle, before a KilledByEvent
+    MSG_KILLFEED_POLICY = 5, // server -> CAP_KILLFEED_POLICY client: KillfeedPolicyMessage, after the welcome
     MSG_REAL_SHOT     = 6,   // server -> every CAP_REAL_SHOTS client but the shooter: RealShot
     MSG_FINE_AXIS_FROM = 21  // client -> server: FineAxisFrom
 };
@@ -68,7 +71,10 @@ enum Capability
     // no projectiles of its own for other shooters and launches these instead.
     CAP_REAL_SHOTS = 1u << 6,
     // Client: can send finer axis steps. Server: accepts them now.
-    CAP_FINE_AXIS = 1u << 21
+    CAP_FINE_AXIS = 1u << 21,
+    CAP_KILL_DISTANCE = 1u << 2, // MSG_KILL_DISTANCE
+    CAP_KILL_VEHICLE  = 1u << 3, // MSG_KILL_VEHICLE
+    CAP_KILLFEED_POLICY = 1u << 4 // MSG_KILLFEED_POLICY
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -82,6 +88,20 @@ const double kWelcomeTimeoutSeconds = 5.0;
 // hit (the lag-compensated transform the server tested), so the client can put them on the model it
 // draws now.
 const unsigned char kHitDetailsVersion = 2;
+// MSG_KILL_DISTANCE layout version.
+const unsigned char kKillDistanceVersion = 1;
+// A stored kill distance older than this is dropped unread (its KilledByEvent never came).
+const double kKillDistanceMaxAgeSeconds = 2.0;
+// MSG_KILL_VEHICLE layout version.
+const unsigned char kKillVehicleVersion = 1;
+// KillVehicle::flags: the killing damage hit the victim's vehicle and destroyed it.
+const unsigned char kKillVehicleDestroyed = 1u << 0;
+// MSG_KILLFEED_POLICY layout version and its flag bits.
+const unsigned char kKillfeedPolicyVersion = 1;
+const unsigned char kPolicyHeadshotShow    = 1u << 0;   // openbf2.sv.killfeed.headshot.show
+const unsigned char kPolicyVehicleShow     = 1u << 1;   // openbf2.sv.killfeed.destroyedvehicle.show
+const unsigned char kPolicyDistanceShow    = 1u << 2;   // openbf2.sv.killfeed.distance.show
+const unsigned char kPolicyAllowPersonal   = 1u << 3;   // openbf2.sv.killfeed.allowpersonalkillfeed
 
 // MSG_HELLO and MSG_WELCOME payload, 12 bytes.
 struct Handshake
@@ -143,6 +163,44 @@ void setServerFineAxisEnabled(bool enabled);
 // A listen server's own player: no wire, both settings apply.
 bool hostFineAxis();
 
+// MSG_KILL_DISTANCE payload, 8 bytes. Sent to every client that announced CAP_KILL_DISTANCE, in the same
+// per-connection event queue and just before the retail KilledByEvent of the same kill, so the client
+// holds the distance when its kill feed line is built. Only kills by a projectile carry a distance:
+// from the projectile's start position (muzzle, throw or launch point) to the victim's root.
+struct KillDistance
+{
+    unsigned char version;          // kKillDistanceVersion
+    unsigned char victimPlayerId;   // KilledByData::victimPlayerId of the same kill
+    unsigned char killerPlayerId;   // KilledByData::killerPlayerId of the same kill
+    unsigned char flags;            // 0; reserved
+    float         metres;           // 3D shot distance in metres
+};
+
+// MSG_KILL_VEHICLE payload, 8 bytes. Sent like KillDistance, right before the KilledByEvent of a player
+// who died because the damage destroyed the vehicle they sat in: the killing hit landed on the vehicle
+// itself (not on the soldier) and took its hit points to zero. The client derives the vehicle kind from
+// the template.
+struct KillVehicle
+{
+    unsigned char version;          // kKillVehicleVersion
+    unsigned char victimPlayerId;   // KilledByData::victimPlayerId of the same kill
+    unsigned char killerPlayerId;   // KilledByData::killerPlayerId of the same kill
+    unsigned char flags;            // kKillVehicleDestroyed
+    unsigned int  templateId;       // object template id of the destroyed vehicle (its root object)
+};
+
+// MSG_KILLFEED_POLICY payload, 16 bytes: the server's openbf2.sv.killfeed.* settings, which the client
+// applies as limits on its own openbf2.hud.killfeed.* settings (Game/GameServer/KillfeedPolicy.h). Ranges
+// are whole metres by kind: [0] headshot, [1] vehicle, [2] longkill; a maxRange of 0 means no ceiling.
+struct KillfeedPolicyMessage
+{
+    unsigned char  version;         // kKillfeedPolicyVersion
+    unsigned char  flags;           // kPolicy* bits
+    unsigned short reserved;        // 0
+    unsigned short minRange[3];
+    unsigned short maxRange[3];
+};
+
 // ---- Server ----
 
 // Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
@@ -158,6 +216,7 @@ unsigned int serverClientCapabilities(int connectionId);
 
 // The capabilities the server announces now (from the features' server settings, here
 // openbf2.sv.hitConfirmDetails, Game/GameServer/NetTuning.h).
+// The capabilities the server announces now (from the kill feed policy, Game/GameServer/KillfeedPolicy.h).
 unsigned int serverCapabilities();
 
 // Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
@@ -187,6 +246,18 @@ void sendHitDetailsToObservers(int shooterPlayerId, const HitDetails& details);
 // CAP_REAL_SHOTS (openbf2.sv.realShots). Bots and vanilla clients get nothing.
 void sendRealShot(const RealShot& shot);
 
+// Sends a kill distance to every connection that announced CAP_KILL_DISTANCE (vanilla clients and bots
+// get nothing). Called by serverGiveDamage right before it sends the KilledByEvent.
+void sendKillDistance(const KillDistance& message);
+
+// Sends a destroyed-vehicle kill to every connection that announced CAP_KILL_VEHICLE. Called by
+// serverGiveDamage right before it sends the KilledByEvent.
+void sendKillVehicle(const KillVehicle& message);
+
+// Re-sends the kill feed policy (killfeed_policy::killfeedPolicy) to every CAP_KILLFEED_POLICY connection.
+// Called by the openbf2.sv.killfeed.* setters; a new connection gets it right after its welcome.
+void serverKillfeedPolicyChanged();
+
 // ---- Client ----
 
 enum ClientHandshakeState
@@ -200,6 +271,7 @@ enum ClientHandshakeState
 // Registers / unregisters the client's category 7 listener (GameClient constructor / shutdown). The
 // listener dispatches the welcome to the function below, and the hit details and real shots to
 // pending_hit_effects (Game/Main/PendingHitEffects.h).
+// listener dispatches the welcome and the kill feed messages to the functions below.
 void clientRegisterListener();
 void clientUnregisterListener();
 
@@ -208,6 +280,26 @@ void clientSendHello();
 
 // A welcome arrived. payload is the 52-byte event buffer.
 void clientHandleWelcome(const void* payload);
+
+// A kill distance arrived. payload is the 52-byte event buffer.
+void clientHandleKillDistance(const void* payload);
+
+// The distance the server sent for this kill (matched by victim and killer id), consumed by the HUD's
+// kill handler. False when none is stored: vanilla server, no projectile, or the server setting off.
+bool clientTakeKillDistance(unsigned int victimPlayerId, unsigned int killerPlayerId, float& metres);
+
+// A destroyed-vehicle kill arrived. payload is the 52-byte buffer.
+void clientHandleKillVehicle(const void* payload);
+
+// The vehicle template the server sent for this kill (matched by victim and killer id), consumed by the
+// HUD's kill handler. False when none is stored: vanilla server, no vehicle destroyed, or setting off.
+bool clientTakeKillVehicle(unsigned int victimPlayerId, unsigned int killerPlayerId, unsigned int& templateId);
+
+// The server's kill feed policy arrived (the client's category 7 listener).
+void clientHandleKillfeedPolicy(const void* payload);
+
+// The kill feed policy of this server; false for a vanilla server (the client's own settings apply).
+bool clientKillfeedPolicy(KillfeedPolicyMessage& out);
 
 // Forgets the server's handshake (GameClient::disconnect).
 void clientReset();
