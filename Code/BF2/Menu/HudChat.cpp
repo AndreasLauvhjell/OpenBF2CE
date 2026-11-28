@@ -73,6 +73,21 @@ bool consoleChatLineHidden(unsigned char category)
     return g_consoleChatMute || !g_consoleChatShown[category];
 }
 
+// [CHOSEN, not recovered] The section-sign colour escape still open at the end of a wrapped line, or
+// an empty string. Every list row is drawn on its own and starts with the colour toggle off, so the
+// next row has to repeat the escape (Menu/ColorEscape.h).
+std::wstring openColorEscape(const std::wstring& line)
+{
+    std::wstring open;
+    for (std::wstring::size_type i = 0; i + 1 < line.size(); ++i) {
+        if (line[i] != L'\xA7' || (line[i + 1] != L'C' && line[i + 1] != L'c')) continue;
+        if (open.empty()) open = line.substr(i, 6);   // the escape and its four colour characters
+        else open.clear();                            // the closing toggle
+        i += 5;
+    }
+    return open;
+}
+
 // Installs the filter in the console before any chat line can reach it.
 struct InstallConsoleChatFilter
 {
@@ -372,6 +387,7 @@ void HudChat::wrapMessage(int kind, std::wstring text, int team, int first,
     unsigned int offset = 0;
     int nextMode = 0, previousMode = 0;
     bool firstLine = true;
+    std::wstring openColor;   // [CHOSEN, not recovered] carried to the next row, see openColorEscape
     do {
         if (offset > 0) {
             row = nextRow(first, count, capacity);
@@ -390,7 +406,10 @@ void HudChat::wrapMessage(int kind, std::wstring text, int team, int first,
                 consumed = space; skipSpace = true;
             }
         }
-        m_data->setWideCell0x7c87f0(1, row, text.substr(offset, consumed),
+        // The repeated escape has no width, so the measurement above still holds.
+        const std::wstring line = openColor + text.substr(offset, consumed);
+        openColor = openColorEscape(line);
+        m_data->setWideCell0x7c87f0(1, row, line,
             color->r,color->g,color->b,color->a, 0, firstLine ? 0 : previousMode);
         setRowCategory(this, row, g_pendingCategory); // [CHOSEN, not recovered] openbf2.console.* filter
         offset += consumed;
