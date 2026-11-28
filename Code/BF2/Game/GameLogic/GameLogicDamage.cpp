@@ -81,33 +81,44 @@ int designatedTargetGetPlayerId(IObject* target)
     return static_cast<TargetObject*>(target)->getTargetPlayerId();
 }
 
-// [CHOSEN, not recovered] openbf2.sv.killfeed.distance.show: the shot distance of a kill, sent over the OpenBF2
-// extension channel (Game/Common/OpenBF2Channel.h) to every client that announced CAP_KILL_DISTANCE,
-// just before the retail KilledByEvent of the same kill. Only a kill whose damage came from a
+// [CHOSEN, not recovered] The shot distance to a target's root object. Only damage that came from a
 // projectile has one: retail hands serverGiveDamage the projectile itself as the source object (bullets
 // from serverHandleCollisionForProjectile, which also passes getStartPos() as the position - Linux bf2
 // 0x489F20 amd64; explosions from GameLogicExplosion with the exploding projectile). The distance runs
-// from the projectile's start position (muzzle, throw or launch point) to the victim's root object.
-void sendKillDistanceFor(const KilledByData& data, IObject* sourceObject, IObject* victimRoot)
+// from the projectile's start position (muzzle, throw or launch point). False for a crash, a fall or
+// scripted damage.
+bool shotDistance(IObject* sourceObject, IObject* targetRoot, float& metres)
 {
-    if (!sourceObject || !victimRoot || data.killerPlayerId == data.victimPlayerId)
-        return;
+    if (!sourceObject || !targetRoot)
+        return false;
     IObject* const sourceRoot = getRootParent(sourceObject);
     void* const face = sourceRoot ? sourceRoot->queryInterface(IID_IProjectileObject) : 0;
     if (!face)
-        return;                                   // a crash, a fall or a scripted kill: no distance
+        return false;
     GenericProjectile* const projectile = static_cast<GenericProjectile*>(static_cast<IProjectileObject*>(face));
     const Vec3 start = projectile->getStartPos();
-    const Vec3& at = victimRoot->getAbsolutePosition();
+    const Vec3& at = targetRoot->getAbsolutePosition();
     const float dx = at.x - start.x;
     const float dy = at.y - start.y;
     const float dz = at.z - start.z;
+    metres = std::sqrt(dx * dx + dy * dy + dz * dz);
+    return true;
+}
+
+// [CHOSEN, not recovered] openbf2.sv.killfeed.distance.show: the shot distance of a kill, sent over the OpenBF2
+// extension channel (Game/Common/OpenBF2Channel.h) to every client that announced CAP_KILL_DISTANCE,
+// just before the retail KilledByEvent of the same kill.
+void sendKillDistanceFor(const KilledByData& data, IObject* sourceObject, IObject* victimRoot)
+{
+    float metres = 0.0f;
+    if (data.killerPlayerId == data.victimPlayerId || !shotDistance(sourceObject, victimRoot, metres))
+        return;
     openbf2_channel::KillDistance message;
     message.version        = openbf2_channel::kKillDistanceVersion;
     message.victimPlayerId = data.victimPlayerId;
     message.killerPlayerId = data.killerPlayerId;
     message.flags          = 0;
-    message.metres         = std::sqrt(dx * dx + dy * dy + dz * dz);
+    message.metres         = metres;
     openbf2_channel::sendKillDistance(message);
 }
 
@@ -124,6 +135,35 @@ void sendKillVehicleFor(const KilledByData& data, IObject* vehicleRoot)
     message.flags          = openbf2_channel::kKillVehicleDestroyed;
     message.templateId     = vehicleRoot->getTemplate()->getId();
     openbf2_channel::sendKillVehicle(message);
+}
+
+// [CHOSEN, not recovered] "You destroyed ..." for the attacker, when the destroyed vehicle had an enemy
+// inside (an empty or own-team vehicle gives no line). Soldiers, ladders and parachutes are player
+// control objects too and are skipped. Queued, so it follows the step's kill events.
+void queueVehicleDestroyedFor(IPlayer* attacker, const std::list<IPlayer*>& occupants, IObject* sourceObject,
+                              IObject* vehicleRoot)
+{
+    if (!attacker || !vehicleRoot)
+        return;
+    const unsigned int classId = vehicleRoot->getTemplate()->getClassID();
+    if (classId == CID_SoldierTemplate || classId == CID_LadderContainerTemplate || classId == CID_ParachuteTemplate)
+        return;
+    bool enemyInside = false;
+    for (std::list<IPlayer*>::const_iterator it = occupants.begin(); it != occupants.end(); ++it)
+        if ((*it)->getTeam() != attacker->getTeam())
+            enemyInside = true;
+    if (!enemyInside)
+        return;
+    openbf2_channel::VehicleDestroyed message;
+    message.version        = openbf2_channel::kVehicleDestroyedVersion;
+    message.killerPlayerId = static_cast<unsigned char>(attacker->getId());
+    message.flags          = 0;
+    message.reserved       = 0;
+    message.templateId     = vehicleRoot->getTemplate()->getId();
+    message.metres         = 0.0f;
+    if (shotDistance(sourceObject, vehicleRoot, message.metres))
+        message.flags |= openbf2_channel::kVehicleDestroyedHasDistance;
+    openbf2_channel::queueVehicleDestroyed(message);
 }
 } // namespace
 
@@ -538,6 +578,11 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
         if (!soldier || wreckDies)
             gameLogic->killPlayer(victim, true, attacker == 0);                   // +0x6C
     }
+
+    // [CHOSEN, not recovered] once per vehicle, under retail's own event 24 condition; `victims` holds the
+    // occupants who were still alive when it died.
+    if (dies && !wasDamaged && vehicleHit && owner->queryInterface(IID_IPlayerControlObject))
+        queueVehicleDestroyedFor(attacker, victims, sourceObject, root);
 
     // the armor takes it
     IPlayer* perpetrator = 0;

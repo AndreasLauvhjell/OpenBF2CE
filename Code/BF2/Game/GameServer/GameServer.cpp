@@ -2501,6 +2501,7 @@ bool GameServer::update(int steps, float dt)
         world::responsePhysicsManager->startFrame();            // +0x2C
         simulateFrame(dt);                                      // the parameter, not getDeltaTime()
         world::responsePhysicsManager->stopFrame();             // +0x30
+        openbf2_channel::serverSendQueuedVehicleDestroyed();    // [CHOSEN, not recovered] after this step's kills
         if (isRecordingDemo())                                  // an extra send per iteration while recording
         {
             updateStateMasks();

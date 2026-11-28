@@ -380,6 +380,11 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.headshot.soundvolume", int, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.destroyedvehicle.show", bool, true, killfeed_settings::killfeedVehicle(),
                               killfeed_settings::setKillfeedVehicle, kOpenBf2ConsoleTag)
 
+// openbf2.hud.killfeed.youdestroyedvehicle.show <0|1> - [CHOSEN, not recovered] the personal "You destroyed ..."
+// line after your kill lines, from an OpenBF2 server; 1 (default).
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.youdestroyedvehicle.show", bool, true,
+                              killfeed_settings::killfeedYouDestroyedVehicle(),
+                              killfeed_settings::setKillfeedYouDestroyedVehicle, kOpenBf2ConsoleTag)
 
 // openbf2.hud.killfeed.distance.minrange.<kind> / maxrange.<kind> <metres> - [CHOSEN, not recovered] the
 // kill distance shows only within the range of the kill's kind: headshot (min 0), else destroyed vehicle

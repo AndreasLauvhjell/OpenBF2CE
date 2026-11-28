@@ -320,6 +320,37 @@ void playKillfeedHeadshotSound()
 }
 }
 
+// [CHOSEN, not recovered] openbf2.hud.killfeed.youdestroyedvehicle.show: a personal line for each vehicle
+// the server says this player destroyed with an enemy inside (MSG_VEHICLE_DESTROYED). The server sends it
+// after the kill events, so it lands below the "You killed" lines in the three-row personal list. The
+// optional lexicon line HUD_CHAT_YOUDESTROYEDAVEHICLE may hold #VEHICLETYPE# and #DISTANCE#; the distance
+// follows the destroyed-vehicle range and show settings of client and server.
+void BF2HudManager::showDestroyedVehicleLines()
+{
+    openbf2_channel::VehicleDestroyed message;
+    while (openbf2_channel::clientTakeVehicleDestroyed(message)) {
+        world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
+        if (!local || local->getIsCommander() || local->getId() != message.killerPlayerId) continue;
+        const ServerKillfeedLimits limits = serverKillfeedLimits();
+        if (!killfeed_settings::killfeedYouDestroyedVehicle()
+            || !serverAllows(limits, openbf2_channel::kPolicyVehicleShow, true))
+            continue;
+        const bool hasDistance = (message.flags & openbf2_channel::kVehicleDestroyedHasDistance)
+            && killfeed_settings::killfeedDistance();
+        // Judged as a destroyed-vehicle kill for the distance limits; no headshot or #VEHICLE# piece.
+        const KillDetail detail = {false, false, hasDistance, message.metres, false, true, message.templateId};
+        const KillTexts pieces = buildKillTexts(this, detail, ref2System, limits, true, false);
+        const std::string nameKey = destroyedVehicleNameKey(message.templateId);
+        const std::wstring name = nameKey.empty() ? std::wstring(L"VEHICLE") : getLocalizedString(nameKey);
+        std::wstring text = localizedOr(this, "HUD_CHAT_YOUDESTROYEDAVEHICLE",
+                                        L"You destroyed #VEHICLETYPE# #DISTANCE#");
+        text = applyKillTokens(std::move(text), pieces);
+        text = replaceAll(std::move(text), L"#VEHICLETYPE#", name);
+        text = replaceWideInputKeys(std::move(text));
+        addServerChat(std::move(text), local->getTeam());
+    }
+}
+
 void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data)
 {
     using namespace world;

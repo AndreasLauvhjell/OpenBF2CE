@@ -1,8 +1,8 @@
 // [CHOSEN, not recovered] The OpenBF2 extension channel: messages between OpenBF2 clients and OpenBF2
 // servers that a vanilla peer drops unread. No retail image has it.
 //
-// This tree carries only the handshake and the kill feed messages. Message id 1 and capability bits
-// 0-1 are reserved, so the wire format stays compatible with builds that add more messages.
+// This tree carries only the handshake and the kill feed messages. Message ids 1 and 6 and capability
+// bits 0-1 and 5-6 are reserved, so the wire format stays compatible with builds that add more messages.
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
 // bf2_w32ded.exe, the Linux bf2) registers a category 7 handler, and EventManager::postEvent releases
@@ -29,23 +29,25 @@ namespace openbf2_channel {
 // The event category the channel uses (unused by retail, inside EventManager's handler array).
 const EventCategory kCategory = static_cast<EventCategory>(7);
 
-// Message types (the PostRemoteEvent event id). Id 1 is reserved.
+// Message types (the PostRemoteEvent event id). Ids 1 and 6 are reserved.
 enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
     MSG_KILL_DISTANCE = 2,   // server -> every CAP_KILL_DISTANCE client: KillDistance, before each KilledByEvent
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
     MSG_KILL_VEHICLE  = 4,   // server -> every CAP_KILL_VEHICLE client: KillVehicle, before a KilledByEvent
-    MSG_KILLFEED_POLICY = 5  // server -> CAP_KILLFEED_POLICY client: KillfeedPolicyMessage, after the welcome
+    MSG_KILLFEED_POLICY = 5, // server -> CAP_KILLFEED_POLICY client: KillfeedPolicyMessage, after the welcome
+    MSG_VEHICLE_DESTROYED = 7 // server -> the destroyer: VehicleDestroyed, after that step's kill events
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
-// sends now). Bits 0 and 1 are reserved (hit details on the net-tuning and tick-rate branches).
+// sends now). Bits 0, 1, 5 and 6 are reserved (net-tuning and tick-rate branches).
 enum Capability
 {
     CAP_KILL_DISTANCE = 1u << 2, // MSG_KILL_DISTANCE
     CAP_KILL_VEHICLE  = 1u << 3, // MSG_KILL_VEHICLE
-    CAP_KILLFEED_POLICY = 1u << 4 // MSG_KILLFEED_POLICY
+    CAP_KILLFEED_POLICY = 1u << 4, // MSG_KILLFEED_POLICY
+    CAP_VEHICLE_DESTROYED = 1u << 7 // MSG_VEHICLE_DESTROYED
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -69,6 +71,12 @@ const unsigned char kPolicyHeadshotShow    = 1u << 0;   // openbf2.sv.killfeed.h
 const unsigned char kPolicyVehicleShow     = 1u << 1;   // openbf2.sv.killfeed.destroyedvehicle.show
 const unsigned char kPolicyDistanceShow    = 1u << 2;   // openbf2.sv.killfeed.distance.show
 const unsigned char kPolicyAllowPersonal   = 1u << 3;   // openbf2.sv.killfeed.allowpersonalkillfeed
+
+// MSG_VEHICLE_DESTROYED layout version and VehicleDestroyed::flags bit.
+const unsigned char kVehicleDestroyedVersion     = 1;
+const unsigned char kVehicleDestroyedHasDistance = 1u << 0;
+// A destroyed vehicle the client's HUD has not read after this long is dropped.
+const double kVehicleDestroyedMaxAgeSeconds = 5.0;
 
 // MSG_HELLO and MSG_WELCOME payload, 12 bytes.
 struct Handshake
@@ -118,6 +126,19 @@ struct KillfeedPolicyMessage
     unsigned short maxRange[3];
 };
 
+// MSG_VEHICLE_DESTROYED payload, 12 bytes. Sent only to the player who destroyed a vehicle with an enemy
+// inside, once per vehicle, after the kill events of the same simulation step, so the client's "You
+// destroyed" line follows its "You killed" lines.
+struct VehicleDestroyed
+{
+    unsigned char version;          // kVehicleDestroyedVersion
+    unsigned char killerPlayerId;   // the player who destroyed it
+    unsigned char flags;            // kVehicleDestroyedHasDistance
+    unsigned char reserved;         // 0
+    unsigned int  templateId;       // object template id of the destroyed vehicle (its root object)
+    float         metres;           // 3D shot distance in metres, with kVehicleDestroyedHasDistance
+};
+
 // ---- Server ----
 
 // Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
@@ -144,6 +165,14 @@ void sendKillDistance(const KillDistance& message);
 // Sends a destroyed-vehicle kill to every connection that announced CAP_KILL_VEHICLE. Called by
 // serverGiveDamage right before it sends the KilledByEvent.
 void sendKillVehicle(const KillVehicle& message);
+
+// Queues a destroyed vehicle for the player who destroyed it. Called by serverGiveDamage after the
+// occupants' kill events.
+void queueVehicleDestroyed(const VehicleDestroyed& message);
+
+// Sends the queued destroyed vehicles. GameServer calls it after each simulation step, so every kill
+// event of that step reaches the destroyer first (same per-connection queue).
+void serverSendQueuedVehicleDestroyed();
 
 // Re-sends the kill feed policy (killfeed_policy::killfeedPolicy) to every CAP_KILLFEED_POLICY connection.
 // Called by the openbf2.sv.killfeed.* setters; a new connection gets it right after its welcome.
@@ -183,6 +212,12 @@ void clientHandleKillVehicle(const void* payload);
 // The vehicle template the server sent for this kill (matched by victim and killer id), consumed by the
 // HUD's kill handler. False when none is stored: vanilla server, no vehicle destroyed, or setting off.
 bool clientTakeKillVehicle(unsigned int victimPlayerId, unsigned int killerPlayerId, unsigned int& templateId);
+
+// A vehicle this player destroyed arrived. payload is the 52-byte buffer.
+void clientHandleVehicleDestroyed(const void* payload);
+
+// The oldest unread destroyed vehicle, consumed by the HUD's update. False when there is none.
+bool clientTakeVehicleDestroyed(VehicleDestroyed& out);
 
 // The server's kill feed policy arrived (the client's category 7 listener).
 void clientHandleKillfeedPolicy(const void* payload);
