@@ -265,7 +265,10 @@ void MainMenuLogic::handleInput(io::GameInput&)
     if (!releaseSweep)
     {
         const unsigned char code = static_cast<unsigned char>(character);
-        if (code >= 0x20 && code <= 0x7E && code != 96)
+        // [CHOSEN, not recovered] Latin-1 menu text: retail forwards only 0x20..0x7E (no backtick).
+        // This also forwards 0xA0..0xFF; gameswf decodes those single bytes as Latin-1
+        // (utf8::decode_next_unicode_character), so the field keeps the Windows-1252 byte the host expects.
+        if ((code >= 0x20 && code <= 0x7E && code != 96) || code >= 0xA0)
         {
             if (!handleClipboardShortcut(character))
                 m_player->notifyChar(character);                              // +0x40

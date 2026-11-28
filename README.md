@@ -37,6 +37,8 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
 - **Client frame cap**: The client runs at 120 fps by default, or at the refresh rate of the chosen
   video mode when that is higher, instead of the retail 100. A value set with `game.lockFps` is kept,
   and `game.lockFps 0` removes the cap.
+- **Latin-1 text**: Chat, menu text fields and profile names accept `æ`, `ø`, `å` and the other
+  Latin-1 characters, and the menus show them correctly. Retail only takes plain ASCII there.
 
 # OpenBF2
 

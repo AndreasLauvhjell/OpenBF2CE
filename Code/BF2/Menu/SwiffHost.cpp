@@ -2034,6 +2034,12 @@ bool SwiffHost::validateProfileName(const std::string& name, std::string& error)
     for (std::size_t i = 0; i < std::strlen(text); ++i)
     {
         const char c = text[i];
+        // [CHOSEN, not recovered] Latin-1 names. Retail compares the signed
+        // char, so every byte from 0x80 up is refused as below 34. Here 0xA0..0xFF (Latin-1
+        // letters and symbols) are accepted; 0x80..0x9F stay refused.
+        const unsigned char byte = static_cast<unsigned char>(c);
+        if (byte >= 0xA0)
+            continue;
         if (c < 34 || c == 127 || c == '\\')
         {
             error = "invalidnamecharacter";

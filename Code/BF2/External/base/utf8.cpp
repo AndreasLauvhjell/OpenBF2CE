@@ -51,6 +51,28 @@ Uint32	utf8::decode_next_unicode_character(const char** utf8_buffer)
 	(*utf8_buffer)++;
 	if ((c & 0x80) == 0) return (Uint32) c;	// Conventional 7-bit ASCII.
 
+	// [CHOSEN, not recovered] Latin-1 fallback. The engine hands the menus
+	// Windows-1252 bytes (profile, player and server names, typed text). Retail decodes such a
+	// byte as U+FFFD. Here a byte that does not start a complete UTF-8 sequence decodes as its
+	// Latin-1 code point and consumes only that byte, so the text shows and stays one byte per
+	// character. Valid UTF-8 is decoded exactly as before.
+	{
+		const unsigned char	lead = (unsigned char) c;
+		int	continuation = -1;
+		if (lead >= 0xC0 && lead <= 0xDF) continuation = 1;
+		else if (lead >= 0xE0 && lead <= 0xEF) continuation = 2;
+		else if (lead >= 0xF0 && lead <= 0xF7) continuation = 3;
+		else if (lead >= 0xF8 && lead <= 0xFB) continuation = 4;
+		else if (lead >= 0xFC && lead <= 0xFD) continuation = 5;
+		bool	complete = continuation > 0;
+		for (int i = 0; complete && i < continuation; i++)
+		{
+			const unsigned char	next = (unsigned char) (*utf8_buffer)[i];
+			if ((next & 0xC0) != 0x80) complete = false;	// also stops at the terminator
+		}
+		if (!complete) return (Uint32) lead;
+	}
+
 	// Multi-byte sequences.
 	if ((c & 0xE0) == 0xC0)
 	{
