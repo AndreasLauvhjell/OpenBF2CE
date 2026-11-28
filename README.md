@@ -14,6 +14,7 @@ The change is client-only, so retail players simply see the retail colour.
 
 - In chat or in a string: `§CF00F` starts red text, `§C0F0F` green, `§CFFFF` white; a second `§C`
   with any four characters ends the colour. Each digit is one channel: R, G, B, A.
+- A colour that is still open where a chat or kill line wraps carries on in the next row.
 - [docs/bf2-colour-palette.md](docs/bf2-colour-palette.md) lists the colours of the vanilla game
   (squad green, commander gold, team blue and red, and more) with the nearest `§C` code for each.
 - In the kill message localization, use these tokens in front of a name, each followed by a section
