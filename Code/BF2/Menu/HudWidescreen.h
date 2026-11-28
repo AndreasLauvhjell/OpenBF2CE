@@ -9,6 +9,9 @@ namespace dice { namespace meme { class System; struct Rect; } }
 namespace dice { namespace hfe { namespace hud { namespace widescreen {
 // Select the vanilla policy after all startup arguments have been parsed.
 void configureMod(const std::string& modPath);
+// [CHOSEN, not recovered] True when this vanilla layout applies (mods/bf2); valid once
+// configureMod ran. The BF2CE widescreen canvas (HudCanvasAnchor.h) is used only when false.
+bool active();
 // Attach before constructing the HUD tree; detach on close/destruction. UI thread only.
 void attach(meme::System*);
 void detach(meme::System*);

@@ -20,6 +20,10 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   names in team, squad and commander colours when the localization uses the `#PLAYERCOLOR#` tokens.
 - **Bullet impacts after penetration**: Shows the impact effect every time a bullet hits something,
   also right after it has gone through an object. Retail drops the second effect.
+- **Pixel-perfect widescreen HUD**: Mods other than vanilla `bf2` get an unstretched HUD on a canvas
+  that follows the window, with HUD groups anchored to the screen edges; at 1440p and 4K every HUD
+  unit covers a whole number of pixels. Vanilla `bf2` keeps kr4uzi's
+  [widescreen HUD](docs/widescreen-hud.md).
 
 # OpenBF2
 

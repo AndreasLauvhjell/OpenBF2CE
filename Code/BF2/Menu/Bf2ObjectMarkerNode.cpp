@@ -4,6 +4,7 @@
 #include "Bf2TransformNode.h"
 #include "BF2HudManager.h"                    // worldToScreen +0x2FC
 #include "Ref2System.h"                       // getRenderView (7AD390)
+#include "HudWidescreen.h"                   // [CHOSEN, not recovered] widescreen::active
 #include "../Core/Ids.h"                      // IID_IWeaponObject (ds:91C3DC = 38080)
 #include "../Core/StringUtil.h"
 #include "../External/BFMeme/Effect.h"        // drawContextTexture (82D790)
@@ -553,10 +554,18 @@ void Bf2ObjectMarkerNode::drawMarkers(System* system, const Rect* bounds, Render
             Bf2TransformNode* const node = *label;
             hfe::dx9rend::IRenderView* const view = static_cast<hfe::dx9rend::IRenderView*>(
                 static_cast<hfe::menu::Ref2System*>(system)->getRenderView());
-            const float labelY = static_cast<float>(
-                static_cast<double>(view->getOrthoHeight()) * 0.5 + m_lockTextOffset.y + markerY);
-            const double labelX = std::ceil(
-                static_cast<double>(view->getOrthoWidth()) * 0.5 + m_lockTextOffset.x + markerX);
+            // [CHOSEN, not recovered] Widescreen HUD: retail adds half the ortho view size to turn the
+            // centre-relative marker position into node coordinates, which matches only while the view
+            // is 800x600. On our wider canvas the node coordinates stay in the 800x600 HUD system, so
+            // use its size; the label can still sit anywhere on the canvas, outside 0..800 / 0..600.
+            // kr4uzi's widescreen HUD (mods/bf2) keeps the retail line.
+            const bool hudCanvas = !hfe::hud::widescreen::active();
+            const double halfHeight = hudCanvas ? static_cast<double>(system->getHeight()) * 0.5
+                                                : static_cast<double>(view->getOrthoHeight()) * 0.5;
+            const double halfWidth = hudCanvas ? static_cast<double>(system->getWidth()) * 0.5
+                                               : static_cast<double>(view->getOrthoWidth()) * 0.5;
+            const float labelY = static_cast<float>(halfHeight + m_lockTextOffset.y + markerY);
+            const double labelX = std::ceil(halfWidth + m_lockTextOffset.x + markerX);
             node->setPositionForHud(static_cast<float>(labelX),
                                     static_cast<float>(std::ceil(static_cast<double>(labelY))));
             ++label;
