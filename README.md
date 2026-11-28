@@ -39,6 +39,9 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   and `game.lockFps 0` removes the cap.
 - **Latin-1 text**: Chat, menu text fields and profile names accept `æ`, `ø`, `å` and the other
   Latin-1 characters, and the menus show them correctly. Retail only takes plain ASCII there.
+- **Longer player names**: The server keeps up to 31 characters of a player or bot name instead of
+  the retail 23. The network protocol is unchanged, and account names still follow the menu's limit
+  of 20 characters.
 
 # OpenBF2
 
