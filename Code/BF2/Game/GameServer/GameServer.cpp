@@ -324,11 +324,12 @@ bool GameServer::init()
 // Client admission starts with a mod-specific challenge; the connection map uses byte keys.
 extern IBase* spawnManager;
 
-// [CHOSEN, not recovered] Retail fix "Player names keep up to 27 characters" (docs/retail-fixes.md).
+// [CHOSEN, not recovered] Retail fix "Player names keep up to 31 characters" (docs/retail-fixes.md).
 // Retail keeps 23 (0x17; ELF 0x80AFCA0, 0x80B3460), which cuts "<tag> <nick>" with a six-character
-// tag and a 20-character GameSpy nick (27). 27 leaves room for a "_255" retry suffix inside the
-// 31 characters CreatePlayerEvent and ChangePlayerNameEvent carry.
-static const std::string::size_type kMaxPlayerNameLength = 27;
+// tag and a 20-character GameSpy nick (27). 31 is the most CreatePlayerEvent and
+// ChangePlayerNameEvent carry (a 32-byte field with its terminator), so the protocol is unchanged.
+// A "_<id>" retry suffix that pushes a name past 31 characters is cut by those events.
+static const std::string::size_type kMaxPlayerNameLength = 31;
 
 // Creates a player using a name truncated to kMaxPlayerNameLength characters, retrying with
 // ID/numeric suffixes.
