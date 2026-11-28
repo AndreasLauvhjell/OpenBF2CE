@@ -4,6 +4,7 @@
 #define BFMEME_QUAD_H
 #include "Style.h"
 #if !DEDICATED
+#include <cstddef>
 #include <cstdint>
 namespace dice { namespace meme {
 struct Color { float r, g, b, a; };
@@ -26,9 +27,17 @@ struct Quad
     unsigned char state18;                      // +18
     unsigned char padding19[3];                 // untouched
     TextureHandle texture2;                     // +1C, texture handle; RendDX9 reads an IMemeTexture*
-    std::uint32_t state20[8];                   // +20..+3C, all zeroed
+    // +20..+3C: eight words every constructor zeroes and the retail renderer never reads.
+    // [CHOSEN, not recovered] OpenBF2 mod: the first one carries the SDF text mode
+    // (QuadTextEffect.h); RendDX9's QuadDrawRequest names the same word.
+    std::uint32_t textEffect;                   // +20
+    std::uint32_t state24[7];                   // +24..+3C, all zeroed
     QuadCorner corners[4];                      // +40,+60,+80,+A0
 };
+#if defined(_M_IX86)
+static_assert(offsetof(Quad, textEffect) == 0x20, "x86 Quad textEffect at +0x20");
+static_assert(offsetof(Quad, corners) == 0x40, "x86 Quad corners at +0x40");
+#endif
 
 // Shared drawing helpers, names and placement [INFERRED]. Both are free
 // functions taking the Quad in ECX; every caller in this image is a menu/HUD
