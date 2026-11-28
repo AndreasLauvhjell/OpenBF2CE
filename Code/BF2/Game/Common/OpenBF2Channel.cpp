@@ -11,7 +11,9 @@
 
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <map>
+#include <vector>
 
 namespace dice {
 namespace hfe {
@@ -22,6 +24,7 @@ static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 static_assert(sizeof(KillDistance) == 8, "KillDistance is an 8-byte wire payload");
 static_assert(sizeof(KillVehicle) == 8, "KillVehicle is an 8-byte wire payload");
 static_assert(sizeof(KillfeedPolicyMessage) == 16, "KillfeedPolicyMessage is a 16-byte wire payload");
+static_assert(sizeof(VehicleDestroyed) == 12, "VehicleDestroyed is a 12-byte wire payload");
 
 namespace {
 
@@ -64,6 +67,13 @@ struct Peer
 std::map<int, Peer>& peers()
 {
     static std::map<int, Peer> value;
+    return value;
+}
+
+// Destroyed vehicles waiting for the end of the simulation step.
+std::vector<VehicleDestroyed>& queuedVehicleDestroyed()
+{
+    static std::vector<VehicleDestroyed> value;
     return value;
 }
 
@@ -176,6 +186,8 @@ public:
             clientHandleKillVehicle(userData);
         else if (id == MSG_KILLFEED_POLICY)
             clientHandleKillfeedPolicy(userData);
+        else if (id == MSG_VEHICLE_DESTROYED)
+            clientHandleVehicleDestroyed(userData);
     }
 };
 
@@ -192,6 +204,7 @@ ClientListener& clientListener()
 void serverRegisterListener()
 {
     peers().clear();
+    queuedVehicleDestroyed().clear();
     if (eventManager)
         eventManager->registerEventHandler(kCategory, &serverListener(), 0);
 }
@@ -201,11 +214,12 @@ void serverUnregisterListener()
     if (eventManager)
         eventManager->unregisterEventHandler(kCategory, &serverListener());
     peers().clear();
+    queuedVehicleDestroyed().clear();
 }
 
 void serverForgetConnection(int connectionId)
 {
-    peers().erase(connectionId);
+    peers().erase(connectionId);       // a queued message for it then finds no peer and is dropped
 }
 
 unsigned int serverClientCapabilities(int connectionId)
@@ -220,7 +234,7 @@ unsigned int serverCapabilities()
     if (killfeed_policy::killfeedSendsDistance())
         caps |= CAP_KILL_DISTANCE;
     if (killfeed_policy::killfeedSendsVehicle())
-        caps |= CAP_KILL_VEHICLE;
+        caps |= CAP_KILL_VEHICLE | CAP_VEHICLE_DESTROYED;
     caps |= CAP_KILLFEED_POLICY;
     return caps;
 }
@@ -287,6 +301,39 @@ void sendKillVehicle(const KillVehicle& message)
     }
 }
 
+void queueVehicleDestroyed(const VehicleDestroyed& message)
+{
+    queuedVehicleDestroyed().push_back(message);
+}
+
+void serverSendQueuedVehicleDestroyed()
+{
+    std::vector<VehicleDestroyed>& queue = queuedVehicleDestroyed();
+    if (queue.empty() || !game)
+        return;
+    const killfeed_policy::KillfeedPolicy& policy = killfeed_policy::killfeedPolicy();
+    for (std::vector<VehicleDestroyed>::const_iterator it = queue.begin(); it != queue.end(); ++it)
+    {
+        VehicleDestroyed copy = *it;
+        copy.version = kVehicleDestroyedVersion;
+        const int connectionId = copy.killerPlayerId;     // the connection id is the player id
+        if (!(serverClientCapabilities(connectionId) & CAP_VEHICLE_DESTROYED))
+            continue;                                     // a bot, a vanilla or an older client
+        // The line is a personal one: allowpersonalkillfeed shows it while the public piece is hidden.
+        if (!policy.vehicleShow && !policy.allowPersonalKillfeed)
+            continue;
+        if (!policy.distanceShow && !policy.allowPersonalKillfeed)
+        {
+            copy.flags &= static_cast<unsigned char>(~kVehicleDestroyedHasDistance);
+            copy.metres = 0.0f;
+        }
+        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_VEHICLE_DESTROYED, false, &copy,
+                                                           sizeof(VehicleDestroyed), 0.0f);
+        game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+    }
+    queue.clear();
+}
+
 // ---- Client ----
 
 void clientRegisterListener()
@@ -310,7 +357,8 @@ void clientSendHello()
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     // The client can use every message this build knows.
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_KILL_DISTANCE | CAP_KILL_VEHICLE | CAP_KILLFEED_POLICY, true);
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO,
+                  CAP_KILL_DISTANCE | CAP_KILL_VEHICLE | CAP_KILLFEED_POLICY | CAP_VEHICLE_DESTROYED, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -434,6 +482,48 @@ bool clientTakeKillVehicle(unsigned int victimPlayerId, unsigned int killerPlaye
 }
 
 namespace {
+// Destroyed vehicles waiting for the HUD's next update, oldest first.
+struct StoredVehicleDestroyed
+{
+    VehicleDestroyed message;
+    double           time;
+};
+
+std::deque<StoredVehicleDestroyed>& storedVehicleDestroyed()
+{
+    static std::deque<StoredVehicleDestroyed> value;
+    return value;
+}
+} // namespace
+
+void clientHandleVehicleDestroyed(const void* payload)
+{
+    if (!payload)
+        return;
+    StoredVehicleDestroyed entry;
+    std::memcpy(&entry.message, payload, sizeof(entry.message));
+    if (entry.message.version != kVehicleDestroyedVersion || !(entry.message.metres >= 0.0f))
+        return;                                       // unknown layout or a NaN: ignored
+    entry.time = clientNow();
+    storedVehicleDestroyed().push_back(entry);
+}
+
+bool clientTakeVehicleDestroyed(VehicleDestroyed& out)
+{
+    std::deque<StoredVehicleDestroyed>& store = storedVehicleDestroyed();
+    while (!store.empty())
+    {
+        const StoredVehicleDestroyed entry = store.front();
+        store.pop_front();
+        if (clientNow() - entry.time > kVehicleDestroyedMaxAgeSeconds)
+            continue;
+        out = entry.message;
+        return true;
+    }
+    return false;
+}
+
+namespace {
 // The kill feed policy the server sent (MSG_KILLFEED_POLICY); none from a vanilla server.
 struct StoredKillfeedPolicy
 {
@@ -479,6 +569,7 @@ void clientReset()
     c.serverCaps     = 0;
     storedKillDistances().clear();
     storedKillVehicles().clear();
+    storedVehicleDestroyed().clear();
     storedKillfeedPolicy().present = false;
 }
 

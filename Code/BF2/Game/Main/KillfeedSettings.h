@@ -14,6 +14,9 @@
 //   openbf2.hud.killfeed.destroyedvehicle.show <0|1>  kill lines show "HELI DESTROYED" (and so on) when the server says
 //                                      the kill destroyed the victim's vehicle (MSG_KILL_VEHICLE, OpenBF2
 //                                      servers only): 1 (default) shows it, 0 = retail line.
+//   openbf2.hud.killfeed.youdestroyedvehicle.show <0|1>  a personal "You destroyed ..." line after your
+//                                      kill lines when you destroyed a vehicle with an enemy inside
+//                                      (MSG_VEHICLE_DESTROYED, OpenBF2 servers only): 1 (default), 0 = off.
 //   openbf2.hud.killfeed.distance.minrange.<headshot|vehicle|longkill> <m>  the distance shows only when
 //   openbf2.hud.killfeed.distance.maxrange.<headshot|vehicle|longkill> <m>  the kill lies within the
 //                                      range of its kind: a headshot (min 0), else a destroyed vehicle
@@ -21,7 +24,8 @@
 //                                      upper limit. Whole metres.
 //   Placement and wording: the lexicon lines HUD_HUD_KILLEDBY_*, HUD_CHAT_YOUGOTAKILLSCORE and
 //   HUD_CHAT_YOUWEREKILLEDBY may hold the tokens #HEADSHOT#, #VEHICLE# and #DISTANCE#; nothing shows
-//   where a line has none (Menu/BF2HudManagerGameLogicEvents.cpp).
+//   where a line has none (Menu/BF2HudManagerGameLogicEvents.cpp). The optional line
+//   HUD_CHAT_YOUDESTROYEDAVEHICLE words the "You destroyed" line with #VEHICLETYPE# and #DISTANCE#.
 #ifndef GAME_MAIN_KILLFEEDSETTINGS_H
 #define GAME_MAIN_KILLFEEDSETTINGS_H
 
@@ -42,6 +46,9 @@ void  setKillfeedHeadshotSoundVolume(int volume);
 // openbf2.hud.killfeed.destroyedvehicle.show (the same file).
 bool  killfeedVehicle();
 void  setKillfeedVehicle(bool on);
+// openbf2.hud.killfeed.youdestroyedvehicle.show (the same file).
+bool  killfeedYouDestroyedVehicle();
+void  setKillfeedYouDestroyedVehicle(bool on);
 // The kind of kill whose distance limits apply: a headshot first, then a destroyed vehicle, otherwise a
 // plain (long) kill. Each kill falls in exactly one kind, so its distance is judged once.
 enum KillKind
