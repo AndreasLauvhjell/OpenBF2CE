@@ -17,7 +17,9 @@ namespace utf8
 {
 	// Return the next Unicode character in the UTF-8 encoded
 	// buffer.  Invalid UTF-8 sequences produce a U+FFFD character
-	// as output.  Advances *utf8_buffer past the character
+	// as output, except that a byte which does not start a complete
+	// sequence decodes as its Latin-1 code point ([CHOSEN, not
+	// recovered]).  Advances *utf8_buffer past the character
 	// returned, unless the returned character is '\0', in which
 	// case the buffer does not advance.
 	Uint32	decode_next_unicode_character(const char** utf8_buffer);

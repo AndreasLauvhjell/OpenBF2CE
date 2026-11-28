@@ -267,8 +267,11 @@ bool BF2HudManager::processChatInput(io::GameInput& input, int ignoredCharacter,
         // Preserve the client432010 helper and the temporary's destruction order.
         std::wstring wide = hfe::toWideString(formatString("%c", static_cast<int>(character)));
         std::string narrow = makeNarrow(wide);
+        // [CHOSEN, not recovered] Latin-1 chat: retail only takes 32..127 here. This also
+        // takes 0xA0..0xFF (Windows-1252 bytes from WM_CHAR), which the chat fonts carry and the
+        // default "C" locale converts 1:1. 0x80..0x9F stay out.
         if (character != ignoredCharacter &&
-            (m_field0bc || (((character >= 32 && character <= 127) ||
+            (m_field0bc || (((character >= 32 && character <= 127) || character >= 0xA0 ||
                             character == 8 || character == 13) &&
                            narrow != "no_conversion_exists"))) {
             if (character == 8) {
