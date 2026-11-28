@@ -18,6 +18,8 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
 - **Chat colour codes**: A section-sign `C` followed by four hexadecimal RGBA digits colours HUD,
   menu and chat text, while shipped strings keep their retail colour. Kill messages can show player
   names in team, squad and commander colours when the localization uses the `#PLAYERCOLOR#` tokens.
+- **Bullet impacts after penetration**: Shows the impact effect every time a bullet hits something,
+  also right after it has gone through an object. Retail drops the second effect.
 
 # OpenBF2
 
