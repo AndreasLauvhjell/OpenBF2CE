@@ -24,9 +24,21 @@ DifFont::~DifFont()
 }
 float DifFont::getHeight() { return m_metadata->getLineHeight(); }
 float DifFont::getKerning(int previous, int current)
-{ return m_metadata->getKerning(previous, current); }
+{
+    // [CHOSEN, not recovered] Latin-1 text: same sign-extension normalisation
+    // as getGlyphMetrics, so kerning pairs with bytes 0x80-0xFF are found.
+    if (previous < 0) previous = static_cast<unsigned char>(previous);
+    if (current < 0) current = static_cast<unsigned char>(current);
+    return m_metadata->getKerning(previous, current);
+}
 bool DifFont::getGlyphMetrics(int character, meme::GlyphMetrics* output)
 {
+    // [CHOSEN, not recovered] Latin-1 text: narrow list-box cells pass
+    // sign-extended chars, so bytes 0x80-0xFF arrive negative. The recovered
+    // body looked them up unchanged and missed, leaving the caller's metrics
+    // stale while drawCharacter (which normalises) still drew the glyph into
+    // a wrong-size quad. Normalise the same way drawCharacter does.
+    if (character < 0) character = static_cast<unsigned char>(character);
     DifGlyph* glyph = m_metadata->findGlyph(character);
     if (!glyph)
     {
