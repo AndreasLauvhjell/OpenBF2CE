@@ -15,6 +15,9 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   old buffer. Without the option the client reads the mouse as before.
 - **Combat area map fix**: Closes the outline of the combat area on the map before it is filled.
   This removes the red notch that cut into the playable area on some maps.
+- **Chat colour codes**: A section-sign `C` followed by four hexadecimal RGBA digits colours HUD,
+  menu and chat text, while shipped strings keep their retail colour. Kill messages can show player
+  names in team, squad and commander colours when the localization uses the `#PLAYERCOLOR#` tokens.
 
 # OpenBF2
 
