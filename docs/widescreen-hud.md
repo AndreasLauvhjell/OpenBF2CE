@@ -20,6 +20,11 @@ The rebuilt client applies this layout automatically when it starts vanilla
 `mods/bf2`, including on a mod restart. Special Forces and custom mods use their
 own layouts. See the [decision on issue #45](https://github.com/kr4uzi/OpenBF2/issues/45#issuecomment-6984306389).
 
+In BF2CE every other mod gets a pixel-aligned widescreen canvas instead
+(`Code/BF2/Menu/HudCanvasAnchor.h`): the canvas is at least 1280×720 and follows
+the window's aspect, and the groups of the 800×600 HUD scripts are anchored to the
+screen edges. Windows only; the size is fixed once the HUD has been built.
+
 Vanilla BF2 widens the HUD projection to match the active pixel viewport while
 keeping its height at 600 logical units. Ratios at or below 4:3 retain the 800×600
 projection. It does not alter the front-end menu or change archives.
