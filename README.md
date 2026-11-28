@@ -32,6 +32,8 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
 - **SDF outline text**: Fonts named `...Sdf_<size>.dif` are drawn as signed-distance-field text with
   a smooth outline in one pass. The mod supplies those fonts, the HUD scripts that use them and a
   `PortedMenuShader.fx` with the two SDF passes.
+- **Red blood**: Tints the puffs from bullet and knife hits on soldiers red, without changing
+  damage or any other effect. It is on by default; `openbf2.effects.redblood 0` turns it off.
 
 # OpenBF2
 

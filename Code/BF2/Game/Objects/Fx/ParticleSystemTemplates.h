@@ -140,6 +140,9 @@ public:
     float getGasCloudRadiusTime() const;
     void setGasCloudDamage(float value);
     float getGasCloudDamage() const;
+    // [CHOSEN, not recovered] True when the renderer descriptor exists (never on the dedicated
+    // server). Lets OpenBF2 extensions call getters that forward to it without a null check.
+    bool hasRenderTemplate() const { return m_impl != 0; }
 
 protected:
     // layout, +0x30..+0x43. ObjectTemplate occupies 0x00..0x2F.
