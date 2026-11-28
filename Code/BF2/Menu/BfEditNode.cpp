@@ -7,6 +7,7 @@
 #include "Font.h"
 #include "../External/BFMeme/Action.h"
 #include "../External/BFMeme/Effect.h"
+#include "../External/BFMeme/QuadTextEffect.h"
 #include "../External/BFMeme/Pointer.h"
 #include "../External/BFMeme/Stream.h"
 #include "../External/BFMeme/System.h"
@@ -180,7 +181,10 @@ void BfEditNode::paintSelf(System* system, const NodeState*, const Rect* bounds,
         }
         if (!(penX < right)) break; // 7AB0E8; NaN keeps drawing
         if (!m_editData || !m_editData->m_hideText) {
-            if (m_outline) {
+            // [CHOSEN, not recovered] OpenBF2 mod: an SDF font draws its outline in the
+            // shader, so the eight retail outline copies are skipped for it.
+            const bool sdfGlyph = font->isSdf();
+            if (m_outline && !sdfGlyph) {
                 // Retail inlines setQuadBounds (7AA7F0) for the last seven
                 // passes and keeps each x + width and y + height on the x87
                 // stack; the out-of-line helper rounds those sums to float.
@@ -204,6 +208,8 @@ void BfEditNode::paintSelf(System* system, const NodeState*, const Rect* bounds,
                 drawContextCharacter(context, system, character, m_font, elementIndex, &outline);
             }
             Quad text(&glyph, bounds, &m_color);
+            if (sdfGlyph)
+                text.textEffect = m_outline ? QuadTextEffectSdfOutline : QuadTextEffectSdfFill;
             // Only the main glyph's result is tested; a refusal also skips the cursor.
             if (!drawContextCharacter(context, system, character, m_font, elementIndex, &text))
                 return;

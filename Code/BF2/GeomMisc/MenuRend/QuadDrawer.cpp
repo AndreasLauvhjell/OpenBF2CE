@@ -17,6 +17,7 @@
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/QueueProfiler.h"
+#include "../../External/BFMeme/QuadTextEffect.h"
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
 #include "../../RendMisc/IRenderView.h"
 #if !defined(_MSC_VER)
@@ -89,13 +90,19 @@ struct QuadDrawRequest
     unsigned char stateByte18;  // +0x18  cached-state key
     unsigned char pad19[3];
     MemeTexture*  texture2;     // +0x1C  the second texture layer, or null
-    unsigned char pad20[0x40 - 0x20];
+    // +0x20: zeroed by every client Quad constructor and never read by the retail submit.
+    // [CHOSEN, not recovered] OpenBF2 mod: the client's Quad::textEffect (QuadTextEffect.h).
+    unsigned int  textEffect;   // +0x20
+    unsigned char pad24[0x40 - 0x24];
     QuadCorner    corner[4];    // +0x40 / +0x60 / +0x80 / +0xA0
 };
 
 #if defined(_M_IX86)
 static_assert(sizeof(QuadDrawRequest) == 0xC0, "the corners end at +0xC0; submit reads none beyond");
+static_assert(offsetof(QuadDrawRequest, textEffect) == 0x20, "Quad::textEffect at +0x20");
+static_assert(offsetof(QuadDrawRequest, corner) == 0x40, "x86 Quad corners at +0x40");
 #else
+static_assert(offsetof(QuadDrawRequest, textEffect) == 0x28, "x64 Quad::textEffect at +0x28");
 // [PLATFORM] x64: the client's native dice::meme::Quad (External/BFMeme/Quad.h) - a pointer clip,
 // an intptr_t texture2 and eight dwords before the corners.
 static_assert(offsetof(QuadDrawRequest, texture2) == 0x20, "x64 Quad texture2 at +0x20");
@@ -202,6 +209,17 @@ static_assert(sizeof(QuadDrawer) == 0x108098,
 #endif
 
 namespace {
+
+// [CHOSEN, not recovered] OpenBF2 mod: SDF text state. The QuadDrawer is a singleton, and its
+// retail size is locked above, so the batch's text mode lives here instead of in the object.
+// It is part of the batch key like the cached blend state.
+unsigned int g_cachedTextEffect = ::dice::meme::QuadTextEffectNone;
+
+// PortedMenuShader QuadWithTexture passes 3 ("sdf") and 4 ("sdfoutline"), after the retail
+// notex/tex/masked passes. Only the mod's shader has them.
+const unsigned int kSdfFillPass = 3;
+const unsigned int kSdfOutlinePass = 4;
+bool g_reportedMissingSdfPass = false;
 
 void RD9_THUNK qd_addRef(void* s RD9_THUNK_EDX) { static_cast<QuadDrawer*>(s)->addRef(); }
 int  RD9_THUNK qd_getRef(void* s RD9_THUNK_EDX) { return static_cast<QuadDrawer*>(s)->getRef(); }
@@ -502,6 +520,7 @@ void QuadDrawer::resetState()
     m_cachedByte18 = 0;
     m_halfTexelU1 = 0.0f;
     m_halfTexelV1 = 0.0f;
+    g_cachedTextEffect = ::dice::meme::QuadTextEffectNone;   // [CHOSEN, not recovered] SDF text
     uploadStateParams();
 }
 
@@ -555,6 +574,7 @@ void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
     m_cachedDw10     = req->stateDw10;
     m_cachedDw14     = req->stateDw14;
     m_cachedByte18   = req->stateByte18;
+    g_cachedTextEffect = req->textEffect;                    // [CHOSEN, not recovered] SDF text
     cacheHalfTexels(this, tex, m_cachedTexture2,
                     &m_halfTexelU1, &m_halfTexelV1, &m_halfTexelU2, &m_halfTexelV2);
 }
@@ -600,6 +620,7 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
             || req->stateDw10   != m_cachedDw10
             || req->stateByte18 != m_cachedByte18
             || req->stateDw14   != m_cachedDw14
+            || req->textEffect  != g_cachedTextEffect   // [CHOSEN, not recovered] SDF text
             || m_vertexCount + 6 >= 0x6000)
         {
             flush();                                       // vslot +0x10
@@ -846,6 +867,11 @@ void QuadDrawer::uploadStateParams()
         else
         {
             m_passIndex = 1;
+            // [CHOSEN, not recovered] OpenBF2 mod: a single-layer SDF glyph takes the SDF pass.
+            if (g_cachedTextEffect == ::dice::meme::QuadTextEffectSdfFill)
+                m_passIndex = kSdfFillPass;
+            else if (g_cachedTextEffect == ::dice::meme::QuadTextEffectSdfOutline)
+                m_passIndex = kSdfOutlinePass;
         }
     }
     else
@@ -955,7 +981,22 @@ void QuadDrawer::flush()
 
     ::dice::hfe::dx9rend::effectSetTechniqueByName(m_effect, std::string("QuadWithTexture"));
     uploadStateParams();
-    ::dice::hfe::dx9rend::effectBegin(m_effect);
+    const unsigned int passCount = ::dice::hfe::dx9rend::effectBegin(m_effect);
+    // [CHOSEN, not recovered] OpenBF2 mod: the retail PortedMenuShader has no SDF passes. Then
+    // the glyph is drawn with the plain textured pass (the distance field shows as soft text)
+    // and the missing shader is reported once, instead of beginning a pass that does not exist.
+    if (m_passIndex >= kSdfFillPass && m_passIndex >= passCount)
+    {
+        if (!g_reportedMissingSdfPass)
+        {
+            g_reportedMissingSdfPass = true;
+            ::renddx9abi::logf("QuadDrawer: SDF text needs PortedMenuShader pass %u, but the "
+                               "loaded shader has %u passes; drawing it as plain text. Install "
+                               "the mod's Shaders/PortedMenuShader.fx.",
+                               m_passIndex, passCount);
+        }
+        m_passIndex = 1;
+    }
     ::dice::hfe::dx9rend::effectBeginPass(m_effect, m_passIndex);
 
     ::dice::hfe::dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);

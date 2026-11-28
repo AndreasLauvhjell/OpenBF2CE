@@ -4,8 +4,11 @@
 #if !DEDICATED
 #include "DifFontMetadata.h"
 #include "../External/BFMeme/Quad.h"
+#include "../External/BFMeme/QuadTextEffect.h"
 #include "../GeomMisc/MenuRend/IMemeTexture.h"
+#include <cctype>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 namespace dice { namespace hfe { namespace menu {
 namespace { int previousCharacter = 0; }           // PE A23DBC, shared across fonts
@@ -15,6 +18,31 @@ bool Font::drawCharacter(int, meme::Quad*) { return false; }
 float Font::getHeight() { return 0.0f; }
 bool Font::getGlyphMetrics(int, meme::GlyphMetrics*) { return false; }
 float Font::getKerning(int, int) { return 0.0f; }
+
+// [CHOSEN, not recovered] OpenBF2 mod: an SDF font's file name ends in "Sdf_<digits>.dif",
+// compared without case (Fonts/ingameChatFontSdf_8.dif).
+bool Font::isSdf() const
+{
+    const std::string& name = m_name;
+    const std::size_t extension = name.size() >= 4 ? name.size() - 4 : std::string::npos;
+    if (extension == std::string::npos || !(name[extension] == '.'
+            && std::tolower(static_cast<unsigned char>(name[extension + 1])) == 'd'
+            && std::tolower(static_cast<unsigned char>(name[extension + 2])) == 'i'
+            && std::tolower(static_cast<unsigned char>(name[extension + 3])) == 'f'))
+        return false;
+    std::size_t position = extension;
+    while (position > 0 && std::isdigit(static_cast<unsigned char>(name[position - 1])))
+        --position;
+    if (position == extension || position < 4 || name[position - 1] != '_')
+        return false;
+    return std::tolower(static_cast<unsigned char>(name[position - 4])) == 's'
+        && std::tolower(static_cast<unsigned char>(name[position - 3])) == 'd'
+        && std::tolower(static_cast<unsigned char>(name[position - 2])) == 'f';
+}
+bool Font::isSdfHandle(std::intptr_t handle)
+{
+    return handle && reinterpret_cast<const Font*>(handle)->isSdf();
+}
 
 DifFont::DifFont(const char* name) : Font(name), m_texture(0), m_metadata(0) {}
 DifFont::~DifFont()
@@ -83,6 +111,11 @@ bool DifFont::drawCharacter(int character, meme::Quad* quad)
     quad->corners[2].x = static_cast<float>(static_cast<double>(quad->corners[2].x) - glyph->width);
     quad->corners[1].x = static_cast<float>(static_cast<double>(rawWidth) + quad->corners[1].x);
     quad->corners[2].x = static_cast<float>(static_cast<double>(rawWidth) + quad->corners[2].x);
+    // [CHOSEN, not recovered] OpenBF2 mod: an SDF glyph always reaches the renderer marked, so a
+    // node that never asked for an outline still gets the SDF fill pass instead of drawing the
+    // distance field as coverage. A node that asked for the outline has already set the mode.
+    if (quad->textEffect == meme::QuadTextEffectNone && isSdf())
+        quad->textEffect = meme::QuadTextEffectSdfFill;
     m_texture->drawUV(quad, u0, v0, u1, v1);
     return true;                                  // renderer result ignored
 }

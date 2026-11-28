@@ -10,6 +10,7 @@
 #include "InlineIcon.h"
 #include "../External/BFMeme/Action.h"
 #include "../External/BFMeme/Effect.h"
+#include "../External/BFMeme/QuadTextEffect.h"
 #include "../External/BFMeme/Style.h"
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/TypeDescriptor.h"
@@ -741,7 +742,10 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                     const Rect glyphBounds = {
                         glyphX, glyphY, metrics.width, metrics.height, bounds->z
                     };
-                    if (m_data->m_outline) {
+                    // [CHOSEN, not recovered] OpenBF2 mod: an SDF font draws its outline in the
+                    // shader, so the eight retail outline copies are skipped for it.
+                    const bool sdfGlyph = hfe::menu::Font::isSdfHandle(m_fonts[fontMode]);
+                    if (m_data->m_outline && !sdfGlyph) {
                         const Color outlineColor = {
                             0.15000001f, 0.15000001f, 0.15000001f, currentColor.a
                         };
@@ -788,6 +792,9 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                     glyph.state0c = m_data->m_field038;
                     glyph.state10 = m_data->m_field03c;
                     glyph.state18 = m_data->m_field040;
+                    if (sdfGlyph)
+                        glyph.textEffect = m_data->m_outline ? QuadTextEffectSdfOutline
+                                                             : QuadTextEffectSdfFill;
                     drawContextCharacter(context, system, character, m_fonts[fontMode],
                                          glyphElementIndex, &glyph);
 

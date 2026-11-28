@@ -5,6 +5,7 @@
 #define MENU_FONT_H
 #include "../Core/BuildConfig.h"
 #if !DEDICATED
+#include <cstdint>
 #include <string>
 namespace dice { namespace meme { struct Quad; struct GlyphMetrics; } }
 namespace dice { namespace hfe {
@@ -24,6 +25,13 @@ public:
     // [INFERRED] source spelling for field access in7AD150/7AEBB0/7AEF10.
     const char* getName() const { return m_name.c_str(); }
     int& referenceCount() { return m_references; }
+
+    // [CHOSEN, not recovered] OpenBF2 mod: true when this is a signed-distance-field font,
+    // named "...Sdf_<size>.dif" (see External/BFMeme/QuadTextEffect.h). Nodes that draw the
+    // retail eight-copy outline draw one SDF glyph instead.
+    bool isSdf() const;
+    // The same test for a font handle; false for a null handle.
+    static bool isSdfHandle(std::intptr_t handle);
 protected:
     std::string m_name;                           // VC7+04, native STL
     int m_references;                             // VC7+20

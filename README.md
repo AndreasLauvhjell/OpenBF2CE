@@ -29,6 +29,9 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   `openbf2.sv.killfeed.*`. Your own headshot plays a cue, and a long sniper headshot a random taunt.
 - **Scoreboard letters fix**: Letters such as `ø` and `Æ` are no longer squeezed or cut in narrow
   list cells like the scoreboard. Their glyph size and kerning are now looked up correctly.
+- **SDF outline text**: Fonts named `...Sdf_<size>.dif` are drawn as signed-distance-field text with
+  a smooth outline in one pass. The mod supplies those fonts, the HUD scripts that use them and a
+  `PortedMenuShader.fx` with the two SDF passes.
 
 # OpenBF2
 

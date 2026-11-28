@@ -11,7 +11,8 @@ Quad::Quad()
     : clip(nullptr), blend(1), state08(7), state0c(8),
       state10(-1), state14(-1), state18(0), texture2(0)
 {
-    for (unsigned int i = 0; i < 8; ++i) state20[i] = 0;
+    textEffect = 0;
+    for (unsigned int i = 0; i < 7; ++i) state24[i] = 0;
     for (unsigned int i = 0; i < 4; ++i)
         corners[i].color = Color{1.0f, 1.0f, 1.0f, 1.0f};
     // Retail leaves every position and QuadCorner::unused word untouched.
@@ -21,7 +22,8 @@ Quad::Quad(const Rect* bounds, const Rect* clipping)
     : clip(clipping), blend(1), state08(7), state0c(8),
       state10(-1), state14(-1), state18(0), texture2(0)
 {
-    for (unsigned int i = 0; i < 8; ++i) state20[i] = 0;
+    textEffect = 0;
+    for (unsigned int i = 0; i < 7; ++i) state24[i] = 0;
     for (unsigned int i = 0; i < 4; ++i)
         corners[i].color = Color{1.0f, 1.0f, 1.0f, 1.0f};
     const double x = bounds->x;
@@ -47,7 +49,8 @@ Quad::Quad(const Rect* bounds, const Rect* clipping, const Color* color)
     : clip(clipping), blend(1), state08(7), state0c(8),
       state10(-1), state14(-1), state18(0), texture2(0)
 {
-    for (unsigned int i = 0; i < 8; ++i) state20[i] = 0;
+    textEffect = 0;
+    for (unsigned int i = 0; i < 7; ++i) state24[i] = 0;
     for (unsigned int i = 0; i < 4; ++i)
         corners[i].color = Color{1.0f, 1.0f, 1.0f, 1.0f};
     const double x = bounds->x;
