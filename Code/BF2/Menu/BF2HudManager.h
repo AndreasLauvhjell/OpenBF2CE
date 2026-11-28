@@ -331,6 +331,7 @@ private:
     void deferSquadRequest(int squad, int type);     // 7B0C90, `retn 8` - m_field32c.push_back
     void handleGameEvent(unsigned int, EventNode*, void*); // 753B10, recovered
     void handleGameLogicEvent(unsigned int, EventNode*, void*);
+    void showDestroyedVehicleLines(); // [CHOSEN, not recovered] "You destroyed ...", GameLogicEvents.cpp
     void updateMapPosition(world::IPlayer*, Vec3);    // 751C10, map position/heading consumer still open
     void updateModeWidgets(float);
     void updateNotifications(float);

@@ -15,11 +15,12 @@ struct State
     int   killfeedIcons;
     int   killfeedHeadshotSoundVolume;
     bool  killfeedVehicle;
+    bool  killfeedYouDestroyedVehicle;
     int   killfeedMinRange[KILL_KIND_COUNT];   // metres, by KillKind
     int   killfeedMaxRange[KILL_KIND_COUNT];   // metres, 0 = no limit
 
     State() : killfeedDistance(true), killfeedHeadshot(true), killfeedIcons(2),
-              killfeedHeadshotSoundVolume(100), killfeedVehicle(true)
+              killfeedHeadshotSoundVolume(100), killfeedVehicle(true), killfeedYouDestroyedVehicle(true)
     {
         killfeedMinRange[KILL_HEADSHOT] = 0;
         killfeedMinRange[KILL_VEHICLE]  = 0;
@@ -49,6 +50,8 @@ int  killfeedHeadshotSoundVolume()          { return state().killfeedHeadshotSou
 void setKillfeedHeadshotSoundVolume(int v)   { state().killfeedHeadshotSoundVolume = v < 0 ? 0 : (v > 100 ? 100 : v); }
 bool killfeedVehicle()                      { return state().killfeedVehicle; }
 void setKillfeedVehicle(bool on)             { state().killfeedVehicle = on; }
+bool killfeedYouDestroyedVehicle()          { return state().killfeedYouDestroyedVehicle; }
+void setKillfeedYouDestroyedVehicle(bool on) { state().killfeedYouDestroyedVehicle = on; }
 int  killfeedMinRange(KillKind kind)        { return state().killfeedMinRange[kind]; }
 int  killfeedMaxRange(KillKind kind)        { return state().killfeedMaxRange[kind]; }
 int  killfeedMinRangeHeadshot()             { return state().killfeedMinRange[KILL_HEADSHOT]; }
