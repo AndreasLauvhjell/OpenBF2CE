@@ -10,6 +10,9 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   virtualised by HRTF. A [guide](docs/openal-soft-hrtf.md) covers HRTF and Ultra High sound quality
   on x86 and x64, and [tools/bf2ce/alsoft.ini](tools/bf2ce/alsoft.ini) turns HRTF on for headphones
   that Windows lists as speakers.
+- **Raw mouse input**: Start the client with `+rawMouse 1` to read the mouse through Windows Raw
+  Input instead of DirectInput, so movement is not lost when a high polling-rate mouse overflows the
+  old buffer. Without the option the client reads the mouse as before.
 
 # OpenBF2
 
