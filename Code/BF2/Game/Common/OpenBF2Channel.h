@@ -49,6 +49,7 @@ enum MessageType
     MSG_KILL_VEHICLE  = 4,   // server -> every CAP_KILL_VEHICLE client: KillVehicle, before a KilledByEvent
     MSG_KILLFEED_POLICY = 5, // server -> CAP_KILLFEED_POLICY client: KillfeedPolicyMessage, after the welcome
     MSG_REAL_SHOT     = 6,   // server -> every CAP_REAL_SHOTS client but the shooter: RealShot
+    MSG_VEHICLE_DESTROYED = 7, // server -> the destroyer: VehicleDestroyed, after that step's kill events
     MSG_FINE_AXIS_FROM = 21  // client -> server: FineAxisFrom
 };
 
@@ -74,7 +75,8 @@ enum Capability
     CAP_FINE_AXIS = 1u << 21,
     CAP_KILL_DISTANCE = 1u << 2, // MSG_KILL_DISTANCE
     CAP_KILL_VEHICLE  = 1u << 3, // MSG_KILL_VEHICLE
-    CAP_KILLFEED_POLICY = 1u << 4 // MSG_KILLFEED_POLICY
+    CAP_KILLFEED_POLICY = 1u << 4, // MSG_KILLFEED_POLICY
+    CAP_VEHICLE_DESTROYED = 1u << 7 // MSG_VEHICLE_DESTROYED
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -102,6 +104,12 @@ const unsigned char kPolicyHeadshotShow    = 1u << 0;   // openbf2.sv.killfeed.h
 const unsigned char kPolicyVehicleShow     = 1u << 1;   // openbf2.sv.killfeed.destroyedvehicle.show
 const unsigned char kPolicyDistanceShow    = 1u << 2;   // openbf2.sv.killfeed.distance.show
 const unsigned char kPolicyAllowPersonal   = 1u << 3;   // openbf2.sv.killfeed.allowpersonalkillfeed
+
+// MSG_VEHICLE_DESTROYED layout version and VehicleDestroyed::flags bit.
+const unsigned char kVehicleDestroyedVersion     = 1;
+const unsigned char kVehicleDestroyedHasDistance = 1u << 0;
+// A destroyed vehicle the client's HUD has not read after this long is dropped.
+const double kVehicleDestroyedMaxAgeSeconds = 5.0;
 
 // MSG_HELLO and MSG_WELCOME payload, 12 bytes.
 struct Handshake
@@ -201,6 +209,19 @@ struct KillfeedPolicyMessage
     unsigned short maxRange[3];
 };
 
+// MSG_VEHICLE_DESTROYED payload, 12 bytes. Sent only to the player who destroyed a vehicle with an enemy
+// inside, once per vehicle, after the kill events of the same simulation step, so the client's "You
+// destroyed" line follows its "You killed" lines.
+struct VehicleDestroyed
+{
+    unsigned char version;          // kVehicleDestroyedVersion
+    unsigned char killerPlayerId;   // the player who destroyed it
+    unsigned char flags;            // kVehicleDestroyedHasDistance
+    unsigned char reserved;         // 0
+    unsigned int  templateId;       // object template id of the destroyed vehicle (its root object)
+    float         metres;           // 3D shot distance in metres, with kVehicleDestroyedHasDistance
+};
+
 // ---- Server ----
 
 // Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
@@ -254,6 +275,14 @@ void sendKillDistance(const KillDistance& message);
 // serverGiveDamage right before it sends the KilledByEvent.
 void sendKillVehicle(const KillVehicle& message);
 
+// Queues a destroyed vehicle for the player who destroyed it. Called by serverGiveDamage after the
+// occupants' kill events.
+void queueVehicleDestroyed(const VehicleDestroyed& message);
+
+// Sends the queued destroyed vehicles. GameServer calls it after each simulation step, so every kill
+// event of that step reaches the destroyer first (same per-connection queue).
+void serverSendQueuedVehicleDestroyed();
+
 // Re-sends the kill feed policy (killfeed_policy::killfeedPolicy) to every CAP_KILLFEED_POLICY connection.
 // Called by the openbf2.sv.killfeed.* setters; a new connection gets it right after its welcome.
 void serverKillfeedPolicyChanged();
@@ -294,6 +323,12 @@ void clientHandleKillVehicle(const void* payload);
 // The vehicle template the server sent for this kill (matched by victim and killer id), consumed by the
 // HUD's kill handler. False when none is stored: vanilla server, no vehicle destroyed, or setting off.
 bool clientTakeKillVehicle(unsigned int victimPlayerId, unsigned int killerPlayerId, unsigned int& templateId);
+
+// A vehicle this player destroyed arrived. payload is the 52-byte buffer.
+void clientHandleVehicleDestroyed(const void* payload);
+
+// The oldest unread destroyed vehicle, consumed by the HUD's update. False when there is none.
+bool clientTakeVehicleDestroyed(VehicleDestroyed& out);
 
 // The server's kill feed policy arrived (the client's category 7 listener).
 void clientHandleKillfeedPolicy(const void* payload);
