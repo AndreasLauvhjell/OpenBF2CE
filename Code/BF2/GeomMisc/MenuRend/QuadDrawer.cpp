@@ -32,6 +32,7 @@ namespace dice {
 namespace hfe {
 namespace dx9rend {
 extern void* g_shaderManager;                       // dword_1023B97C
+extern void* g_rendererBase;                        // dword_1023B970 - the RendDX9Base (modeHeight)
 void* shaderManagerGetEffect(void*, const char*);   // sub_10022EF0
 void  effectBeginTechniqueStates(void*, const std::string&);
 void  effectEndTechniqueStates(void*, const std::string&);
@@ -220,6 +221,16 @@ unsigned int g_cachedTextEffect = ::dice::meme::QuadTextEffectNone;
 const unsigned int kSdfFillPass = 3;
 const unsigned int kSdfOutlinePass = 4;
 bool g_reportedMissingSdfPass = false;
+
+// [CHOSEN, not recovered] OpenBF2 mod: SDF text tuning, set by the openbf2.sdf* console commands
+// (RendererConsole.cpp). Outline = reach of the dark rim, fill = growth of the coloured fill past the
+// glyph edge, both in HUD units, one value for a 1440p screen and one for 4K. The HUD is laid out
+// at 720 units high, so the screen height / 720 is the pixels per unit (2 at 1440p, 3 at 4K); the
+// value used is interpolated linearly in that scale. Defaults are the values tested so far.
+float g_sdfTuning[4] = { 0.6f, 0.5f, 0.1f, 0.1f };   // outline 1440, outline 4K, fill 1440, fill 4K
+void* g_sdfParamOutline = 0;                         // shader SDFOUTLINE, looked up on first use
+void* g_sdfParamFill = 0;                            // shader SDFFILL
+float g_sdfLastScale = 0.0f;
 
 void RD9_THUNK qd_addRef(void* s RD9_THUNK_EDX) { static_cast<QuadDrawer*>(s)->addRef(); }
 int  RD9_THUNK qd_getRef(void* s RD9_THUNK_EDX) { return static_cast<QuadDrawer*>(s)->getRef(); }
@@ -844,7 +855,61 @@ void paramSetInt(void* handle, int value)
     static_cast<dx9rend::ShaderParameter*>(handle)->setInt(value);
 }
 
+// [CHOSEN, not recovered] OpenBF2 mod: sends the SDF text tuning to the shader parameters SDFOUTLINE
+// and SDFFILL (a shader without them leaves the lookup on the unbound owner, whose setFloat does
+// nothing). The scale is the screen height / 720; a missing renderer falls back to 2 (1440p).
+void uploadSdfTuning(void* effect)
+{
+    if (!effect)
+        return;
+    if (!g_sdfParamOutline)
+        g_sdfParamOutline = ::dice::hfe::dx9rend::effectGetShaderParameter(
+            static_cast< ::dice::hfe::dx9rend::Effect*>(effect), std::string("SDFOUTLINE"));
+    if (!g_sdfParamFill)
+        g_sdfParamFill = ::dice::hfe::dx9rend::effectGetShaderParameter(
+            static_cast< ::dice::hfe::dx9rend::Effect*>(effect), std::string("SDFFILL"));
+
+    float scale = 2.0f;
+    const ::dice::hfe::dx9rend::RendDX9Base* const base =
+        static_cast<const ::dice::hfe::dx9rend::RendDX9Base*>(::dice::hfe::dx9rend::g_rendererBase);
+    if (base && base->modeHeight)
+        scale = static_cast<float>(base->modeHeight) / 720.0f;
+
+    float outline = g_sdfTuning[0] + (g_sdfTuning[1] - g_sdfTuning[0]) * (scale - 2.0f);
+    float fill = g_sdfTuning[2] + (g_sdfTuning[3] - g_sdfTuning[2]) * (scale - 2.0f);
+    if (outline < 0.0f) outline = 0.0f;
+    if (outline > 1.0f) outline = 1.0f;     // the distance field holds 2 units
+    if (fill < 0.0f) fill = 0.0f;
+    if (fill > 0.5f) fill = 0.5f;
+
+    if (g_sdfParamOutline)
+        static_cast< ::dice::hfe::dx9rend::ShaderParameter*>(g_sdfParamOutline)->setFloat(outline);
+    if (g_sdfParamFill)
+        static_cast< ::dice::hfe::dx9rend::ShaderParameter*>(g_sdfParamFill)->setFloat(fill);
+
+    if (scale != g_sdfLastScale)
+    {
+        g_sdfLastScale = scale;
+        ::renddx9abi::logf("QuadDrawer: SDF text scale %.3f (screen height / 720): outline %.3f, fill %.3f "
+                           "HUD units, shader parameters %s", static_cast<double>(scale),
+                           static_cast<double>(outline), static_cast<double>(fill),
+                           (g_sdfParamOutline && g_sdfParamFill) ? "found" : "MISSING");
+    }
+}
+
 } // anonymous namespace
+
+// The openbf2.sdf* console commands' access to the tuning (RendererConsole.cpp).
+float sdfTuningGet(int which)
+{
+    return (which >= 0 && which < 4) ? g_sdfTuning[which] : 0.0f;
+}
+
+void sdfTuningSet(int which, float value)
+{
+    if (which >= 0 && which < 4)
+        g_sdfTuning[which] = value;
+}
 
 
 // Uploads texture, blend, depth and shader state. A value of -1 preserves the alpha-test setting.
@@ -872,6 +937,8 @@ void QuadDrawer::uploadStateParams()
                 m_passIndex = kSdfFillPass;
             else if (g_cachedTextEffect == ::dice::meme::QuadTextEffectSdfOutline)
                 m_passIndex = kSdfOutlinePass;
+            if (m_passIndex != 1)
+                uploadSdfTuning(m_effect);
         }
     }
     else

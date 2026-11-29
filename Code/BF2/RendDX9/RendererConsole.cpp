@@ -35,6 +35,10 @@ unsigned char& roadCompiledRendererConsoleDisableFade(void* receiver);
 float& roadCompiledRendererConsoleDepthBias(void* receiver);
 float& roadCompiledRendererConsoleSlopeScaleDepthBias(void* receiver);
 float& roadCompiledRendererConsoleLodDistanceModifier(void* receiver);
+// [CHOSEN, not recovered] OpenBF2 mod: SDF text tuning, QuadDrawer.cpp (which: 0 outline at 1440p,
+// 1 outline at 4K, 2 fill growth at 1440p, 3 fill growth at 4K; all in HUD units).
+float sdfTuningGet(int which);
+void  sdfTuningSet(int which, float value);
 void readRendererConsoleVector(std::istream& in, Vec3& value);
 void readRendererConsoleVector(std::istream& in, Vec4& value);
 }
@@ -1278,6 +1282,30 @@ BF2_CONSOLE_OBJECT("texturemanager", 2, 0)
 BF2_CONSOLE_PROPERTY_FN(customTextureSuffix, std::string, g_textureManager != 0,
                         textureManagerGetCustomTextureSuffix(), textureManagerSetCustomTextureSuffix,
                         kRendererConsoleTag)
+
+// [CHOSEN, not recovered] OpenBF2 mod: live tuning of the SDF text outline (openbf2.hud.font.*), values in
+// HUD units. The shader interpolates between the 1440p and 4K values by the screen height / 720
+// (2 at 1440p, 3 at 4K, extrapolated for other heights). Outline is how far the dark rim reaches
+// from the glyph edge; fill is how far the coloured fill grows past the edge. No argument prints the
+// current value.
+float getSdfOutline1440() { return ::dice::hfe::geom::sdfTuningGet(0); }
+void  setSdfOutline1440(float v) { ::dice::hfe::geom::sdfTuningSet(0, v); }
+float getSdfOutline4k() { return ::dice::hfe::geom::sdfTuningGet(1); }
+void  setSdfOutline4k(float v) { ::dice::hfe::geom::sdfTuningSet(1, v); }
+float getSdfFill1440() { return ::dice::hfe::geom::sdfTuningGet(2); }
+void  setSdfFill1440(float v) { ::dice::hfe::geom::sdfTuningSet(2, v); }
+float getSdfFill4k() { return ::dice::hfe::geom::sdfTuningGet(3); }
+void  setSdfFill4k(float v) { ::dice::hfe::geom::sdfTuningSet(3, v); }
+
+BF2_CONSOLE_OBJECT("openbf2.hud.font", 1, 0)   // access 1: the player console only reaches access-1 objects
+BF2_CONSOLE_PROPERTY_FN(outline1440, float, true,
+                        getSdfOutline1440(), setSdfOutline1440, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(outline4k, float, true,
+                        getSdfOutline4k(), setSdfOutline4k, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(fill1440, float, true,
+                        getSdfFill1440(), setSdfFill1440, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(fill4k, float, true,
+                        getSdfFill4k(), setSdfFill4k, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 
