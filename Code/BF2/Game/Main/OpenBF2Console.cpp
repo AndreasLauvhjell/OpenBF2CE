@@ -32,6 +32,7 @@
 //     (Game/MatchMaking/OnlineProvider.h), never by a console command.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "ClientNetSettings.h"          // [CHOSEN, not recovered] openbf2.effects.*
 
 #if DEDICATED
 
@@ -304,6 +305,12 @@ const char* const kOpenBf2ConsoleTag = "openbf2.console";
 // client switch (openbf2.<name>) put their BF2_CONSOLE_PROPERTY lines here.
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 
+// openbf2.effects.bloodSync <0|1|2> - [CHOSEN, not recovered] where and when the local player's hits on
+// remote soldiers show blood and flinch. 0 = retail (at once, on the tick position 1-2 ticks ahead of the
+// model); 1 = at once, on the drawn model; 2 (default) = wait for the server, placed on the drawn model
+// (exact server hit point with an OpenBF2 server, else the local hit on the hit bit).
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.bloodSync", int, true, client_net_settings::bloodSync(),
+                              client_net_settings::setBloodSync, kOpenBf2ConsoleTag)
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
 {

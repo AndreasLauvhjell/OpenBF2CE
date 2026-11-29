@@ -7,6 +7,7 @@
 #include "GameServer.h"
 #include "../Common/ClientConnection.h"
 #include "../Common/GhostManager.h"
+#include "../Common/OpenBF2Channel.h"              // serverCapabilitiesChanged
 #include "../Utility/Vars.h"
 #include "../../Physics/LatencyCompensation.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -60,6 +61,8 @@ struct State
     Setting<bool>   explosionSoldiers;
     Setting<bool>   botInputIndex;
     Setting<float>  latencyCompExtra;
+    Setting<int>    interpMin;
+    Setting<bool>   hitConfirmDetails;
     bool            latencyMaxExplicit;
     bool            pingFactorExplicit;
     bool            timerActive;
@@ -82,6 +85,8 @@ struct State
         explosionSoldiers.value = false; explosionSoldiers.explicitSet = false;
         botInputIndex.value = false;     botInputIndex.explicitSet = false;
         latencyCompExtra.value = 0.0f;   latencyCompExtra.explicitSet = false;
+        interpMin.value = 0;             interpMin.explicitSet = false;
+        hitConfirmDetails.value = false; hitConfirmDetails.explicitSet = false;
     }
 };
 
@@ -175,16 +180,17 @@ void applyLatencyPreset()
         // [CHOSEN, not recovered] openbf2: 0, retail: 0.5. Measured with both clients lagged at 0, 50
         // and 100 ms ping: 0.5 x ping over-rewinds (hitbox about 25 ms behind the drawn model at 100 ms),
         // because the auto-adjusted client interpolation, which the rewind already adds, grows with the
-        // round trip. With 0 and latencyCompExtra 0.021 the hitbox stays on the drawn model at all three
-        // pings (median within 2 ms). Data: META notes, server ping rounds 2026-11-11.
+        // round trip. With 0 and latencyCompExtra 0.021-0.022 the hitbox stays on the drawn model at all
+        // three pings (median within 2 ms). Measured 2026-11-11.
         Vars::set("phy-latencyComp-pingFactor", state().profile == PROFILE_OPENBF2 ? "0" : "0.5");
     }
 }
 
-// Publishes latencyCompExtra to LatencyCompensation::getLatency (read on every rewind).
+// Publishes latencyCompExtra and interpMin to LatencyCompensation::getLatency (read on every rewind).
 void applyLatencyCompExtra()
 {
     world::LatencyCompensation::m_extraLatency = latencyCompExtra();
+    world::LatencyCompensation::m_minInterpolationMs = interpMin();
 }
 
 // Re-applies everything to the running server and its connections.
@@ -195,6 +201,8 @@ void applyAll()
     applyTimer();
     if (state().server)
         state().server->reapplyNetTuning();
+    // Handshaked OpenBF2 clients learn when a setting changes what the server sends them.
+    openbf2_channel::serverCapabilitiesChanged();
 }
 
 } // namespace
@@ -243,12 +251,23 @@ float viewDistanceScale()
 
 bool explosionLatencyCompSoldiers() { return pick(state().explosionSoldiers, false, true); }
 bool botInputIndex()                { return pick(state().botInputIndex, false, true); }
+bool hitConfirmDetails()            { return pick(state().hitConfirmDetails, false, true); }
 
 float latencyCompExtra()
 {
-    // openbf2: 21 ms, the measured zero point of the error against the DRAWN (frame-interpolated) model.
-    const float value = pick(state().latencyCompExtra, 0.0f, 0.021f);
+    // openbf2: 22 ms, the measured zero point of the error against the DRAWN (frame-interpolated)
+    // model: the vanilla rounds give 21.6 ms at 0 ping, and 0.021 left the median about 1 ms ahead
+    // at every ping from 0 to 150 ms (2026-11-11 and 2026-11-12 rounds).
+    const float value = pick(state().latencyCompExtra, 0.0f, 0.022f);
     return value < 0.0f ? 0.0f : (value > kMaxLatencyCompExtra ? kMaxLatencyCompExtra : value);
+}
+
+int interpMin()
+{
+    // 0 in both profiles: the retail rewind. An admin of a mixed server can raise it so a client
+    // that reports a short interpolation time is not rewound less than a retail client.
+    const int value = pick(state().interpMin, 0, 0);
+    return value < 0 ? 0 : (value > kMaxInterpMin ? kMaxInterpMin : value);
 }
 
 int streamBytes()
@@ -279,7 +298,9 @@ void setViewDistanceMargin(float value)  { state().viewDistanceMargin.value = va
 void setHighResTimer(bool on)            { state().highResTimer.value = on;          state().highResTimer.explicitSet = true;       applyAll(); }
 void setExplosionLatencyCompSoldiers(bool on) { state().explosionSoldiers.value = on; state().explosionSoldiers.explicitSet = true; applyAll(); }
 void setBotInputIndex(bool on)           { state().botInputIndex.value = on;         state().botInputIndex.explicitSet = true;      applyAll(); }
+void setHitConfirmDetails(bool on)       { state().hitConfirmDetails.value = on;     state().hitConfirmDetails.explicitSet = true;  applyAll(); }
 void setLatencyCompExtra(float seconds)  { state().latencyCompExtra.value = seconds; state().latencyCompExtra.explicitSet = true;   applyAll(); }
+void setInterpMin(int milliseconds)      { state().interpMin.value = milliseconds;   state().interpMin.explicitSet = true;          applyAll(); }
 
 void setLatencyCompMax(float seconds)
 {
@@ -439,6 +460,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.explosionLatencyCompSoldiers", bool, true,
                               net_tuning::setExplosionLatencyCompSoldiers, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botInputIndex", bool, true, net_tuning::botInputIndex(),
                               net_tuning::setBotInputIndex, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.hitConfirmDetails", bool, true, net_tuning::hitConfirmDetails(),
+                              net_tuning::setHitConfirmDetails, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompMax", float, true, net_tuning::latencyCompMax(),
                               net_tuning::setLatencyCompMax, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompPingFactor", float, true,
@@ -446,6 +469,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompPingFactor", float, true,
                               net_tuning::setLatencyCompPingFactor, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompExtra", float, true, net_tuning::latencyCompExtra(),
                               net_tuning::setLatencyCompExtra, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.interpMin", int, true, net_tuning::interpMin(),
+                              net_tuning::setInterpMin, kNetTuningConsoleTag)
 
 #endif // DEDICATED
 
