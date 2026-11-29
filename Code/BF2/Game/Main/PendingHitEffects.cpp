@@ -21,6 +21,12 @@
 #include "../../Core/WeakPtr.h"
 #include "../../IO/Network/NetworkManager.h"           // the client's interpolation time (confirm window)
 #include "../Common/OpenBF2Channel.h"                  // [CHOSEN, not recovered] server hit details
+#include "../GameLogic/Player.h"                       // playRealShot: the shooter's weapon vehicle
+#include "../Objects/Weapons/GenericFireArm.h"         // playRealShot: the shooter's firearm
+#include "../Objects/Weapons/FireComponents/FireComp.h"
+#include "../../Math/Mat4.h"
+#include "../../Scene/Object/PlayerManager.h"
+#include <cmath>
 
 #include <vector>
 
@@ -172,6 +178,69 @@ void playServerHit(const openbf2_channel::HitDetails& details)
     entry.collisionType = details.collisionType;
     playImpact(entry, soldier);
     playFlinch(entry, soldier);
+}
+
+// [CHOSEN, not recovered] openbf2.sv.realShots, client: launches one projectile another shooter fired
+// on the server, from that shooter's active weapon with the sent template id, at the server's
+// position and velocity. FireComp::launchProjectile made no copy of it (clientReceivesRealShots).
+// Dropped when the shooter is unknown, is the local player, or no longer holds that weapon.
+void playRealShot(const openbf2_channel::RealShot& shot)
+{
+    if (shot.version != openbf2_channel::kRealShotVersion || !world::playerManager)
+        return;
+    world::IPlayer* const shooter = world::playerManager->getPlayerFromId(shot.shooterId);
+    if (!shooter || !openbf2_channel::clientReceivesRealShots(shooter))
+        return;
+    world::IPlayerControlObject* const pco = static_cast<Player*>(shooter)->getWeaponVehicle();
+    if (!pco)
+        return;
+
+    world::GenericFireArm* firearm = 0;
+    for (int i = 0; i <= 2 && !firearm; ++i)
+    {
+        world::IObject* const weapon = pco->getActiveWeapon(i);
+        if (weapon && weapon->getTemplate() && weapon->getTemplate()->getId() == shot.weaponTemplateId
+            && weapon->queryInterface(world::IID_IWeaponObject))
+            firearm = static_cast<world::GenericFireArm*>(weapon);
+    }
+    world::IWeaponFireComp* const fireFace = firearm ? firearm->getFireCompForRealShot() : 0;
+    if (!fireFace)
+        return;
+
+    // The projectile's frame from its velocity: row 2 forward (as FireComp::launchProjectile reads
+    // the muzzle), row 0 right, row 1 up, row 3 the origin.
+    const Vec3 velocity = { shot.velocity[0], shot.velocity[1], shot.velocity[2] };
+    const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y
+                                  + velocity.z * velocity.z);
+    if (!(speed > 0.001f))
+        return;
+    const Vec3 forward = { velocity.x / speed, velocity.y / speed, velocity.z / speed };
+    Vec3 up = { 0.0f, 1.0f, 0.0f };
+    if (std::fabs(forward.y) > 0.99f)
+    {
+        up.y = 0.0f;
+        up.z = 1.0f;
+    }
+    Vec3 right = { up.y * forward.z - up.z * forward.y,
+                   up.z * forward.x - up.x * forward.z,
+                   up.x * forward.y - up.y * forward.x };
+    const float rightLength = std::sqrt(right.x * right.x + right.y * right.y + right.z * right.z);
+    right.x /= rightLength;
+    right.y /= rightLength;
+    right.z /= rightLength;
+    const Vec3 trueUp = { forward.y * right.z - forward.z * right.y,
+                          forward.z * right.x - forward.x * right.z,
+                          forward.x * right.y - forward.y * right.x };
+    Mat4 transform = Mat4::getIdentity();
+    transform.m[0]  = right.x;   transform.m[1]  = right.y;   transform.m[2]  = right.z;
+    transform.m[4]  = trueUp.x;  transform.m[5]  = trueUp.y;  transform.m[6]  = trueUp.z;
+    transform.m[8]  = forward.x; transform.m[9]  = forward.y; transform.m[10] = forward.z;
+    transform.m[12] = shot.origin[0];
+    transform.m[13] = shot.origin[1];
+    transform.m[14] = shot.origin[2];
+
+    // FireComp is the sole retail implementor of IWeaponFireComp.
+    static_cast<world::FireComp*>(fireFace)->launchServerShot(transform, velocity);
 }
 
 bool isLocalHitOnSoldier(world::IObject* projectile, world::IObject* target)
