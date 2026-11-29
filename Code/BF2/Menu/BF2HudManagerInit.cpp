@@ -192,6 +192,9 @@ bool BF2HudManager::init()
     if (m_field0fc) {
         ref2System->loadMenu("Menu/InGame",nullptr);
         runHudScript("Menu/HUD/HudSetup/HudSetupMain.con");
+        // [CHOSEN, not recovered] a mod's optional kill feed settings, openbf2.hud.killfeed.* (icons).
+        // A mod without the file runs nothing.
+        runHudScript("Menu/HUD/HudSetup/OpenBF2/Killfeed.con");
         // [CHOSEN, not recovered] widescreen HUD anchoring; off where kr4uzi's widescreen HUD applies (mods/bf2).
         if (!widescreen::active()) {
             hudAnchorApply(ref2System);
