@@ -23,6 +23,9 @@
 //   interpMin (ms)                 0        0         lowest client interpolation time a rewind uses; 0..300
 //   hitDetailsToOthers                0        1         hit details to every other OpenBF2 client too
 //                                                     (needs hitConfirmDetails)
+//   realShots                      0        1         other shooters' projectiles as the server
+//                                                     launched them (extension channel)
+//   realShotsRange (m)             1000     1000      0 = any distance
 //   latencyCompMax (s)             0.3      0.3
 //   latencyCompPingFactor          0.5      0         x ping in the rewind; see applyLatencyPreset
 //   latencyCompExtra (s)           0        auto      added to a remote player's rewind before the
@@ -88,6 +91,13 @@ bool  hitConfirmDetails();
 // hits follow the server instead of their own projectile simulation. While on, the welcome announces
 // CAP_OTHERS_HIT_DETAILS.
 bool  hitDetailsToOthers();
+// openbf2.sv.realShots (retail profile off, openbf2 on): every non-networked projectile a shooter
+// launches is also sent, with the server's position and velocity after its deviation, to every other
+// client that announced CAP_REAL_SHOTS and whose player is within openbf2.sv.realShotsRange metres
+// (0 = any distance). Those clients launch these instead of their own copies of other shooters' fire,
+// so tracers go where the server's bullets go. While on, the welcome announces CAP_REAL_SHOTS.
+bool  realShots();
+float realShotsRange();
 int   interpMin();
 float latencyCompExtra();
 float latencyCompExtraBase();
@@ -110,6 +120,8 @@ void setBotInputIndex(bool on);
 void setHitConfirmDetails(bool on);
 void setInterpMin(int milliseconds);
 void setHitDetailsToOthers(bool on);
+void setRealShots(bool on);
+void setRealShotsRange(float metres);
 void setLatencyCompMax(float seconds);
 void setLatencyCompPingFactor(float factor);
 void setLatencyCompExtra(float seconds);

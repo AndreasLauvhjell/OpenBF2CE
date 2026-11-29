@@ -27,6 +27,7 @@
 
 namespace dice {
 namespace hfe {
+namespace world { class IPlayer; }
 namespace openbf2_channel {
 
 // The event category the channel uses (unused by retail, inside EventManager's handler array).
@@ -38,7 +39,8 @@ enum MessageType
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
     MSG_HIT_DETAILS   = 1,   // server -> shooter (and others, CAP_OTHERS_HIT_DETAILS): a projectile
                              //   hit on a soldier, HitDetails
-    MSG_WELCOME       = 3    // server -> client, the answer to MSG_HELLO: Handshake
+    MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
+    MSG_REAL_SHOT     = 6    // server -> every CAP_REAL_SHOTS client but the shooter: RealShot
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
@@ -54,7 +56,11 @@ enum Capability
     // hits on teammates), sent to every client that announced it except the shooter. Same payload and
     // version. A client that holds this bit from the server's welcome plays no local blood or flinch
     // for other shooters' projectiles and waits for these messages instead (openbf2.effects.bloodSync 2).
-    CAP_OTHERS_HIT_DETAILS = 1u << 5
+    CAP_OTHERS_HIT_DETAILS = 1u << 5,
+    // MSG_REAL_SHOT: the server's own position and velocity of every non-networked projectile another
+    // shooter fires near the client. A client that holds this bit from the server's welcome creates
+    // no projectiles of its own for other shooters and launches these instead.
+    CAP_REAL_SHOTS = 1u << 6
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -96,6 +102,20 @@ struct HitDetails
     int            collisionType;  // MaterialCollisionType of the impact
 };
 
+// MSG_REAL_SHOT payload, 32 bytes. One projectile as the server launched it, after its deviation:
+// world position and velocity. The client finds the shooter's active weapon with this template id
+// and launches the same projectile from it.
+struct RealShot
+{
+    unsigned char  version;            // kRealShotVersion
+    unsigned char  reserved;           // 0
+    unsigned short shooterId;          // the shooter's player id
+    unsigned int   weaponTemplateId;   // the firing weapon's object template id
+    float          origin[3];          // world position of the projectile at launch
+    float          velocity[3];        // world velocity of the projectile at launch (m/s)
+};
+const unsigned char kRealShotVersion = 1;
+
 // ---- Server ----
 
 // Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
@@ -132,6 +152,11 @@ void sendHitDetails(int playerId, const HitDetails& details, bool teammate);
 // (openbf2.sv.hitDetailsToOthers). Bots and vanilla clients get nothing.
 void sendHitDetailsToObservers(int shooterPlayerId, const HitDetails& details);
 
+// Sends shot to every connection that announced CAP_REAL_SHOTS except the shooter, whose player is
+// within openbf2.sv.realShotsRange of the shot (0 = any distance), while the server announces
+// CAP_REAL_SHOTS (openbf2.sv.realShots). Bots and vanilla clients get nothing.
+void sendRealShot(const RealShot& shot);
+
 // ---- Client ----
 
 enum ClientHandshakeState
@@ -143,8 +168,8 @@ enum ClientHandshakeState
 };
 
 // Registers / unregisters the client's category 7 listener (GameClient constructor / shutdown). The
-// listener dispatches the welcome to the function below, and the hit details to
-// pending_hit_effects::playServerHit (Game/Main/PendingHitEffects.h).
+// listener dispatches the welcome to the function below, and the hit details and real shots to
+// pending_hit_effects (Game/Main/PendingHitEffects.h).
 void clientRegisterListener();
 void clientUnregisterListener();
 
@@ -163,6 +188,10 @@ ClientHandshakeState clientState();
 // The server's protocol version and capabilities from its welcome (0 when not CLIENT_OPENBF2).
 unsigned int clientServerProtocolVersion();
 unsigned int clientServerCapabilities();
+
+// True on a pure client when shooter is another player (remote, or null) and the server's welcome
+// announced CAP_REAL_SHOTS: that shooter's non-networked projectiles come from MSG_REAL_SHOT.
+bool clientReceivesRealShots(const world::IPlayer* shooter);
 
 } // namespace openbf2_channel
 } // namespace hfe
