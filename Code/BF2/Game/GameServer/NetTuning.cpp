@@ -171,7 +171,14 @@ void applyLatencyPreset()
         Vars::set("phy-latencyComp-max", floatText(0.3f));
     }
     if (!state().pingFactorExplicit)
-        Vars::set("phy-latencyComp-pingFactor", "0.5");            // retail in every profile
+    {
+        // [CHOSEN, not recovered] openbf2: 0, retail: 0.5. Measured with both clients lagged at 0, 50
+        // and 100 ms ping: 0.5 x ping over-rewinds (hitbox about 25 ms behind the drawn model at 100 ms),
+        // because the auto-adjusted client interpolation, which the rewind already adds, grows with the
+        // round trip. With 0 and latencyCompExtra 0.021 the hitbox stays on the drawn model at all three
+        // pings (median within 2 ms). Data: META notes, server ping rounds 2026-11-11.
+        Vars::set("phy-latencyComp-pingFactor", state().profile == PROFILE_OPENBF2 ? "0" : "0.5");
+    }
 }
 
 // Publishes latencyCompExtra to LatencyCompensation::getLatency (read on every rewind).
@@ -239,8 +246,8 @@ bool botInputIndex()                { return pick(state().botInputIndex, false, 
 
 float latencyCompExtra()
 {
-    // openbf2: 17 ms, the measured zero point of the drawn-vs-rewound error (17-19 ms, 2026-11-10).
-    const float value = pick(state().latencyCompExtra, 0.0f, 0.017f);
+    // openbf2: 21 ms, the measured zero point of the error against the DRAWN (frame-interpolated) model.
+    const float value = pick(state().latencyCompExtra, 0.0f, 0.021f);
     return value < 0.0f ? 0.0f : (value > kMaxLatencyCompExtra ? kMaxLatencyCompExtra : value);
 }
 
