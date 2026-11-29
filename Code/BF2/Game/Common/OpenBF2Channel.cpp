@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake and hit details). See
+// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake, hit details and real shots). See
 // OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
@@ -9,6 +9,10 @@
 #include "../Main/PendingHitEffects.h"                 // the client's use of MSG_HIT_DETAILS
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"                         // the welcome timeout clock
+#include "../Objects/IPlayer.h"                        // sendRealShot: the viewer's position
+#include "../IGameLogic.h"                             // clientReceivesRealShots: pure client only
+#include "../Objects/IObject.h"
+#include "../../Scene/Object/PlayerManager.h"
 
 #include <cstdio>
 #include <cstring>
@@ -21,6 +25,7 @@ namespace openbf2_channel {
 // The payloads must fit PostRemoteEvent's 52-byte buffer; the layouts are the wire format.
 static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 static_assert(sizeof(HitDetails) == 0x34, "HitDetails is the 52-byte PostRemoteEvent payload");
+static_assert(sizeof(RealShot) == 32, "RealShot is a 32-byte wire payload");
 
 namespace {
 
@@ -132,6 +137,8 @@ public:
             clientHandleWelcome(userData);
         else if (id == MSG_HIT_DETAILS)
             pending_hit_effects::playServerHit(*static_cast<const HitDetails*>(userData));
+        else if (id == MSG_REAL_SHOT)
+            pending_hit_effects::playRealShot(*static_cast<const RealShot*>(userData));
     }
 };
 
@@ -203,6 +210,8 @@ unsigned int serverCapabilities()
         if (net_tuning::hitDetailsToOthers())
             caps |= CAP_OTHERS_HIT_DETAILS;
     }
+    if (net_tuning::realShots())
+        caps |= CAP_REAL_SHOTS;
     return caps;
 }
 
@@ -250,6 +259,41 @@ void sendHitDetailsToObservers(int shooterPlayerId, const HitDetails& details)
     }
 }
 
+void sendRealShot(const RealShot& shot)
+{
+    if (!game || !(serverCapabilities() & CAP_REAL_SHOTS) || !world::playerManager)
+        return;
+    RealShot copy = shot;
+    copy.version = kRealShotVersion;
+    copy.reserved = 0;
+    const float range = net_tuning::realShotsRange();
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+    {
+        if (it->first == static_cast<int>(shot.shooterId) || !(it->second.capabilities & CAP_REAL_SHOTS))
+            continue;
+        if (range > 0.0f)
+        {
+            // On the server the connection id is the player id. A player with no soldier or vehicle
+            // (dead, spectating) gets every shot: the free camera can be anywhere.
+            world::IPlayer* const viewer = world::playerManager->getPlayerFromId(it->first);
+            world::IObject* const body = viewer ? viewer->getVehicle() : 0;
+            if (body)
+            {
+                const Vec3& at = body->getAbsolutePosition();
+                const float dx = at.x - shot.origin[0];
+                const float dy = at.y - shot.origin[1];
+                const float dz = at.z - shot.origin[2];
+                if (dx * dx + dy * dy + dz * dz > range * range)
+                    continue;
+            }
+        }
+        // One event per connection: _sendGameEvent takes its own reference and drops the caller's.
+        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_REAL_SHOT, false, &copy,
+                                                           sizeof(RealShot), 0.0f);
+        game->sendGameEventIfConnected(static_cast<unsigned int>(it->first), event);
+    }
+}
+
 // ---- Client ----
 
 void clientRegisterListener()
@@ -273,7 +317,8 @@ void clientSendHello()
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     // The client can use every message this build knows.
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_OTHERS_HIT_DETAILS, true);
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_OTHERS_HIT_DETAILS
+                                          | CAP_REAL_SHOTS, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -314,6 +359,15 @@ unsigned int clientServerProtocolVersion()
 unsigned int clientServerCapabilities()
 {
     return clientState() == CLIENT_OPENBF2 ? client().serverCaps : 0u;
+}
+
+bool clientReceivesRealShots(const world::IPlayer* shooter)
+{
+    if (!gameLogic || gameLogic->isServer())
+        return false;
+    if (shooter && !shooter->getIsRemote())
+        return false;
+    return (clientServerCapabilities() & CAP_REAL_SHOTS) != 0;
 }
 
 } // namespace openbf2_channel
