@@ -14,6 +14,7 @@
 #include "HudAmmo.h"
 #include "HudVehicleInformation.h"
 #include "Bf2MenuMapNode.h"
+#include "PlayerDisplayName.h"                      // [CHOSEN, not recovered] names without the tag space
 #include "../External/BFMeme/Data.h"
 #include "../External/BFMeme/Pointer.h"
 #include "../IO/Input/Input.h"
@@ -1247,6 +1248,10 @@ std::wstring BF2HudManager::replaceWideToken(std::wstring text, std::string toke
 std::wstring BF2HudManager::replaceWideTokenFromString(std::wstring text, std::string token,
                                                        std::string replacement)
 {
+    // [CHOSEN, not recovered] #PLAYERNAME#, #PLAYERNAME1# and #PLAYERNAME2# lose the tag space
+    // (Menu/PlayerDisplayName.h).
+    if (token.compare(0, 11, "#PLAYERNAME") == 0)
+        replacement = playerDisplayName(replacement);
     std::wstring result(text);
     std::wstring wideToken = toWideString(token);
     std::wstring wideReplacement = toWideString(replacement);

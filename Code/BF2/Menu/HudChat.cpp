@@ -4,6 +4,7 @@
 #include "BfListBoxData.h"
 #include "BF2HudManager.h"
 #include "HudColors.h"
+#include "PlayerDisplayName.h"                          // [CHOSEN, not recovered] names without the tag space
 #include "Ref2System.h"
 #include "../Core/StringUtil.h"
 #include "../IO/Console/Console.h"                   // openbf2.console.* line tags [CHOSEN, not recovered]
@@ -196,7 +197,9 @@ void HudChat::addPlayerMessage(std::wstring text, world::IPlayer* player, int)
     m_remaining[0] = m_duration[0];
     const int capacity = m_capacity[0];
     std::wstring stripped, formatted;
-    std::wstring prefix = hudManager->toWideString(formatString("%s: ", player->getName().c_str()));
+    // [CHOSEN, not recovered] the name without the tag space (Menu/PlayerDisplayName.h).
+    std::wstring prefix = hudManager->toWideString(
+        formatString("%s: ", playerDisplayName(player->getName()).c_str()));
     std::string squad("HUD_TEXT_CHAT_SQUAD"), team("HUD_TEXT_CHAT_TEAM"), dead("HUD_CHAT_DEADPREFIX");
     if (text.find(dice::hfe::toWideString(dead)) != std::wstring::npos)
         stripped = text.substr(dead.size(), text.size() - dead.size());
