@@ -931,23 +931,27 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
     // OpenBF2 client that announced CAP_TEAM_HIT_DETAILS then holds teammate blood for it too.
     if ((damaged || teammateHit) && hitArmor && owner && net_tuning::hitConfirmDetails())
     {
-        IObject* const victimRoot = getRootParent(hitObject);
-        if (victimRoot && victimRoot->getTemplate()
-            && victimRoot->getTemplate()->getClassID() == CID_SoldierTemplate
-            && victimRoot->getNetworkable())
+        // [CHOSEN, not recovered] The victim is the hit object or its nearest soldier ancestor, not
+        // the root parent: retail attaches a seated soldier as a child of its seat
+        // (PlayerControlObject::enter), so the root of an exposed gunner is the vehicle.
+        IObject* victim = hitObject;
+        while (victim
+               && !(victim->getTemplate() && victim->getTemplate()->getClassID() == CID_SoldierTemplate))
+            victim = victim->getParent();
+        if (victim && victim->getNetworkable())
         {
             // The impact and normal go into the victim's local frame at the hit: the lag-compensated
             // transform the collision test used (rows 0..2 = axes, row 3 = position), or the current
             // transform when none was recorded for this soldier.
-            const Mat4* const rewound = openbf2_channel::serverRewoundHitTransform(victimRoot);
-            const Mat4& frame = rewound ? *rewound : victimRoot->getAbsoluteTransformation();
+            const Mat4* const rewound = openbf2_channel::serverRewoundHitTransform(victim);
+            const Mat4& frame = rewound ? *rewound : victim->getAbsoluteTransformation();
             const float dx = contact.x - frame.m[12];
             const float dy = contact.y - frame.m[13];
             const float dz = contact.z - frame.m[14];
             openbf2_channel::HitDetails details;
             details.version       = openbf2_channel::kHitDetailsVersion;
             details.bone          = static_cast<unsigned char>(hitArmor->getLastHitBoneIndex());
-            details.victimNetId   = victimRoot->getNetworkable()->m_networkableId;
+            details.victimNetId   = victim->getNetworkable()->m_networkableId;
             for (int axis = 0; axis < 3; ++axis)
             {
                 const float* const row = &frame.m[axis * 4];
