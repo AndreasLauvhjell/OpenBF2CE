@@ -19,6 +19,8 @@
 //   highResTimer                   0        1         timeBeginPeriod(1), Windows dedicated only
 //   explosionLatencyCompSoldiers   0        1         rewound soldier positions for explosions
 //   botInputIndex                  0        1         bots use the server tick as input index
+//   hitConfirmDetails              0        1         hit details to the shooter (extension channel)
+//   interpMin (ms)                 0        0         lowest client interpolation time a rewind uses; 0..300
 //   latencyCompMax (s)             0.3      0.3
 //   latencyCompPingFactor          0.5      0         x ping in the rewind; see applyLatencyPreset
 //   latencyCompExtra (s)           0        auto      added to a remote player's rewind before the
@@ -59,6 +61,8 @@ const int kRetailGhostsPerPacket = 40;
 const int kGhostIdCount = 1023;
 // The largest latencyCompExtra, in seconds (three server ticks).
 const float kMaxLatencyCompExtra = 0.1f;
+// The largest interpMin, in milliseconds (the openbf2 latencyCompMax).
+const int kMaxInterpMin = 300;
 
 Profile     profile();
 const char* profileName();
@@ -72,6 +76,11 @@ int   scopePassesPerFrame(int connectionCount);
 float viewDistanceScale();
 bool  explosionLatencyCompSoldiers();
 bool  botInputIndex();
+// openbf2.sv.hitConfirmDetails (retail profile off, openbf2 on): send the shooter the details of
+// each counted projectile hit on a soldier over the OpenBF2 extension channel
+// (Game/Common/OpenBF2Channel.h), only to clients whose handshake announced them.
+bool  hitConfirmDetails();
+int   interpMin();
 float latencyCompExtra();
 float latencyCompExtraBase();
 float latencyCompExtraPerTick();
@@ -90,6 +99,8 @@ void setViewDistanceMargin(float percent);
 void setHighResTimer(bool on);
 void setExplosionLatencyCompSoldiers(bool on);
 void setBotInputIndex(bool on);
+void setHitConfirmDetails(bool on);
+void setInterpMin(int milliseconds);
 void setLatencyCompMax(float seconds);
 void setLatencyCompPingFactor(float factor);
 void setLatencyCompExtra(float seconds);

@@ -28,6 +28,12 @@ public:
     static bf2x87::Real getLatencyLive(IPlayer* player);
 #endif
     static LiveScalar convertLatency(float latency);
+
+    // [CHOSEN, not recovered] OpenBF2 server setting openbf2.sv.interpMin (see
+    // Game/GameServer/NetTuning.h), in milliseconds: the lowest client interpolation time a remote
+    // player's rewind uses. A client that sends less is rewound as if it had sent this much. 0 (the
+    // default) keeps the retail result. Server-side only; the wire and clients are unaffected.
+    static int m_minInterpolationMs;
 };
 
 } // namespace world

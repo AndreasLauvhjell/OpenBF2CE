@@ -32,6 +32,7 @@
 //     (Game/MatchMaking/OnlineProvider.h), never by a console command.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "ClientNetSettings.h"          // [CHOSEN, not recovered] openbf2.effects.*
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../../Core/TempLog.h"   // [TEMP] openbf2.debug.log
 #include "../../Core/PerfCache.h"   // [TEMP] 004C openbf2.perf.cache.*
