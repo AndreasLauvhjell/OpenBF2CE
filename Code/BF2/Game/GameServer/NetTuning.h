@@ -1,0 +1,110 @@
+// [CHOSEN, not recovered] OpenBF2 server network settings (openbf2.sv.*). None of this exists in
+// retail Battlefield 2. Every value stays inside what an unmodified retail client accepts, so retail
+// clients can still join and play; only the server changes how often and how much it sends, how it
+// scopes objects and how it compensates latency.
+//
+// Settings come from mods/<mod>/settings/openbf2-serversettings.con (run at server init, after
+// ServerSettings.con) and can be changed live in the server console or over rcon; a live change is
+// applied to every connected client. openbf2.sv.netProfile picks a preset; a setting written
+// explicitly overrides its preset value whatever the order of the lines.
+//
+//   setting                        retail   openbf2
+//   netProfile                     retail   openbf2
+//   netUpdateRate (packets/s)      table    30        server -> client rate
+//   netPacketSize (bytes)          table    1400      clamped to 1458 (one datagram)
+//   netGhostsPerPacket             40       255       255 is the wire field's limit
+//   netMaxGhosts                   1023     4096      ghosts per client (server-side ids only)
+//   netScopeBudget                 20       0         0 = ceil(clients / 3) + 8 per frame
+//   netViewDistanceMargin (%)      0        0         added to the GSViewDistance scope range
+//   highResTimer                   0        1         timeBeginPeriod(1), Windows dedicated only
+//   explosionLatencyCompSoldiers   0        1         rewound soldier positions for explosions
+//   botInputIndex                  0        1         bots use the server tick as input index
+//   latencyCompMax (s)             0.3      0.3
+//   latencyCompPingFactor          0.5      0.5
+//   latencyCompExtra (s)           0        0.017     added to a remote player's rewind before the
+//                                                     latencyCompMax cap; 0..0.1, live changeable
+// latencyCompMax and latencyCompPingFactor are aliases of the retail cvars phy-latencyComp-max and
+// phy-latencyComp-pingFactor: same storage, last write wins. A preset writes them only when its
+// profile is applied and the alias was not set explicitly.
+#ifndef GAME_GAMESERVER_NETTUNING_H
+#define GAME_GAMESERVER_NETTUNING_H
+
+#include <string>
+
+namespace dice {
+namespace hfe {
+
+class GameServer;
+class ClientConnection;
+class GhostManager;
+
+namespace net_tuning {
+
+enum Profile
+{
+    PROFILE_RETAIL  = 0,
+    PROFILE_OPENBF2 = 1
+};
+
+// The largest game payload SWConnection::addPacketToSendBuffer accepts (n + 14 <= 1472).
+const int kMaxPayloadBytes = 1458;
+// The shipped per-connection staging stream and ghost capacity.
+const int kRetailStreamBytes = 1024;
+const int kRetailGhostsPerPacket = 40;
+// Ghost ids per connection (GhostManager::assignGhostId hands out 0..1022).
+const int kGhostIdCount = 1023;
+// The largest latencyCompExtra, in seconds (three server ticks).
+const float kMaxLatencyCompExtra = 0.1f;
+
+Profile     profile();
+const char* profileName();
+
+// Effective values. A value of 0 for updateRate / packetSize means "keep the connection-type table".
+int   updateRate();
+int   packetSize();
+int   ghostsPerPacket();
+int   maxGhosts();
+int   scopePassesPerFrame(int connectionCount);
+float viewDistanceScale();
+bool  explosionLatencyCompSoldiers();
+bool  botInputIndex();
+float latencyCompExtra();
+
+// The staging-stream size a server connection should have under the current settings.
+int   streamBytes();
+
+// Called by the console bindings. Each marks the setting explicit and re-applies everything.
+std::string setProfile(const std::string& name);
+void setUpdateRate(int value);
+void setPacketSize(int value);
+void setGhostsPerPacket(int value);
+void setMaxGhosts(int value);
+void setScopeBudget(int value);
+void setViewDistanceMargin(float percent);
+void setHighResTimer(bool on);
+void setExplosionLatencyCompSoldiers(bool on);
+void setBotInputIndex(bool on);
+void setLatencyCompMax(float seconds);
+void setLatencyCompPingFactor(float factor);
+void setLatencyCompExtra(float seconds);
+int   scopeBudgetSetting();
+float viewDistanceMarginSetting();
+bool  highResTimerSetting();
+float latencyCompMax();
+float latencyCompPingFactor();
+
+// Server lifecycle. init runs the settings file and applies the result; shutdown releases the timer.
+void init(GameServer* server);
+void shutdown();
+
+// Applies rate, packet size and ghost capacity to one connection (called by setConnectionType).
+void applyToConnection(ClientConnection* connection, int connectionId);
+
+// Ghost-id pressure for one connection: the scope-range factor (1 = full range) after this pass.
+float ghostRangeFactor(int connectionId, const GhostManager* ghosts);
+
+} // namespace net_tuning
+} // namespace hfe
+} // namespace dice
+
+#endif // GAME_GAMESERVER_NETTUNING_H
