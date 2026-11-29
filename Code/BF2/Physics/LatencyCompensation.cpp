@@ -19,6 +19,9 @@ namespace world {
 // ds:0x898BA84 - the shipped static-init stores 1: lag compensation is on by default.
 bool LatencyCompensation::m_isEnabled = true;
 
+// [CHOSEN, not recovered] openbf2.sv.latencyCompExtra; 0 = retail.
+float LatencyCompensation::m_extraLatency = 0.0f;
+
 namespace {
 // _Z41__static_initialization_and_destruction_0ii_378 @ 0x835C6B0 registers the
 // complete latency-compensation family in this order.  Keeping the otherwise-unread handles here
@@ -95,6 +98,7 @@ float LatencyCompensation::getLatency(IPlayer* player)
                 latency += static_cast<float>(player->getInterpolationTime()) * 0.001f;
             else
                 latency += *g_defaultLatency;
+            latency += m_extraLatency;     // [CHOSEN, not recovered] openbf2.sv.latencyCompExtra
         }
         else
         {
