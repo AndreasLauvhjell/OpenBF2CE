@@ -11,6 +11,7 @@
 
 #include "GameLogicCollision.h"                            // calculateCollisionType / doProjectileImpact
 #include "GameLogicExplosion.h"                            // clientHandleExplosion [FRONTIER]
+#include "../Main/PendingHitEffects.h"                     // [CHOSEN, not recovered] openbf2.effects.bloodSync
 #include "../IGame.h"                                      // game: sendGameEvent, failedExitVehicle
 #include "../Common/GameEvent.h"                           // PostRemoteEvent
 #include "../GameEvents/ToggleFreeCameraEvent.h"
@@ -378,6 +379,19 @@ bool ClientGameLogic::handleCollisionForProjectile(world::IObject* projectile, w
     else
     {
         gp->penetrate(hitObject, collisionOffset, materialA, materialB, 1.0f - ricochetFraction);   // +0xF4
+    }
+    if (playImpact
+        && pending_hit_effects::isLocalHitOnSoldier(root, hitObject)
+        && pending_hit_effects::holdHitEffects())
+    {
+        // [CHOSEN, not recovered] openbf2.effects.bloodSync 2 (Game/Main/PendingHitEffects.h): the
+        // blood waits for the server's hit indicator. The throttle tick is set as for a played
+        // impact. doImpact's own under-water test needs the projectile, so it is made here.
+        gp->setPlayedImpactEffectAtTick(tick);                                 // +0x120
+        if (gp->getUnderWater() <= 0.1f)
+            pending_hit_effects::addImpact(hitObject, materialA, materialB, collisionType,
+                                           contact, normal, unitVelocity);
+        playImpact = false;
     }
     if (playImpact)
     {
