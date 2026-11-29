@@ -1,11 +1,13 @@
-// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake and kill feed messages). See
-// OpenBF2Channel.h.
+// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake, hit details and kill feed
+// messages). See OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
 
 #include "GameEvent.h"
 #include "../IGame.h"
 #include "../GameServer/KillfeedPolicy.h"              // [CHOSEN, not recovered] openbf2.sv.killfeed.*
+#include "../GameServer/NetTuning.h"                   // openbf2.sv.hitConfirmDetails -> CAP_HIT_DETAILS
+#include "../Main/PendingHitEffects.h"                 // the client's use of MSG_HIT_DETAILS
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"                         // the welcome timeout clock
 
@@ -19,6 +21,7 @@ namespace openbf2_channel {
 
 // The payloads must fit PostRemoteEvent's 52-byte buffer; the layouts are the wire format.
 static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
+static_assert(sizeof(HitDetails) == 0x34, "HitDetails is the 52-byte PostRemoteEvent payload");
 static_assert(sizeof(KillDistance) == 8, "KillDistance is an 8-byte wire payload");
 static_assert(sizeof(KillVehicle) == 8, "KillVehicle is an 8-byte wire payload");
 static_assert(sizeof(KillfeedPolicyMessage) == 16, "KillfeedPolicyMessage is a 16-byte wire payload");
@@ -170,6 +173,8 @@ public:
             return;
         if (id == MSG_WELCOME)
             clientHandleWelcome(userData);
+        else if (id == MSG_HIT_DETAILS)
+            pending_hit_effects::playServerHit(*static_cast<const HitDetails*>(userData));
         else if (id == MSG_KILL_DISTANCE)
             clientHandleKillDistance(userData);
         else if (id == MSG_KILL_VEHICLE)
@@ -185,9 +190,33 @@ ClientListener& clientListener()
     return value;
 }
 
+// The lag-compensated transform of the most recent soldier hit.
+struct RewoundHit
+{
+    const void* object;
+    Mat4        transform;
+};
+
+RewoundHit& rewoundHit()
+{
+    static RewoundHit value = { 0, Mat4() };
+    return value;
+}
+
 } // namespace
 
 // ---- Server ----
+
+void serverNoteRewoundHit(const void* soldierObject, const Mat4& transform)
+{
+    rewoundHit().object = soldierObject;
+    rewoundHit().transform = transform;
+}
+
+const Mat4* serverRewoundHitTransform(const void* soldierObject)
+{
+    return soldierObject && rewoundHit().object == soldierObject ? &rewoundHit().transform : 0;
+}
 
 void serverRegisterListener()
 {
@@ -217,6 +246,8 @@ unsigned int serverClientCapabilities(int connectionId)
 unsigned int serverCapabilities()
 {
     unsigned int caps = 0;
+    if (net_tuning::hitConfirmDetails())
+        caps |= CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS;
     if (killfeed_policy::killfeedSendsDistance())
         caps |= CAP_KILL_DISTANCE;
     if (killfeed_policy::killfeedSendsVehicle())
@@ -241,6 +272,21 @@ void serverKillfeedPolicyChanged()
 {
     for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
         sendKillfeedPolicy(it->first);
+}
+
+void sendHitDetails(int playerId, const HitDetails& details, bool teammate)
+{
+    if (!game || playerId < 0)
+        return;
+    const unsigned int needed = teammate ? (CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS) : CAP_HIT_DETAILS;
+    if ((serverClientCapabilities(playerId) & needed) != needed)
+        return;                                       // vanilla client, bot, no handshake or older client
+    HitDetails copy = details;
+    copy.version = kHitDetailsVersion;
+    // The payload byte count travels as one byte; the struct is exactly the 0x34-byte limit.
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_HIT_DETAILS, false, &copy,
+                                                       sizeof(HitDetails), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(playerId), event);
 }
 
 void sendKillDistance(const KillDistance& message)
@@ -310,7 +356,8 @@ void clientSendHello()
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     // The client can use every message this build knows.
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_KILL_DISTANCE | CAP_KILL_VEHICLE | CAP_KILLFEED_POLICY, true);
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_KILL_DISTANCE
+                                          | CAP_KILL_VEHICLE | CAP_KILLFEED_POLICY, true);
 }
 
 void clientHandleWelcome(const void* payload)

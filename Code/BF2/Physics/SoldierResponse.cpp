@@ -23,6 +23,9 @@
 #include "../Game/Objects/Projectiles/GenericProjectile.h" // typed man-down collision policy
 #include "../Game/Objects/GameLogicComp/IArmorGLComp.h"// projectile hit record
 #include "../Game/Objects/ObjectLayoutAccess.h"
+#include "../Game/Main/DrawnTransforms.h"             // [CHOSEN, not recovered] openbf2.effects.bloodSync
+#include "../Game/Main/ClientNetSettings.h"           // [CHOSEN, not recovered] openbf2.effects.bloodSync
+#include "../Game/Common/OpenBF2Channel.h"            // [CHOSEN, not recovered] rewound hit transform
 #include "../Game/Utility/Vars.h"
 #include "../IO/Network/INetworkable.h"               // solveImpulse's remote-ghost gate
 #include "../Math/Mat4.h"
@@ -1215,8 +1218,24 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
         latency = LatencyCompensation::getLatency(owner);
 
     int stateIndex = 0;
-    const Mat4& collisionTransformation =
-        soldierNode->getLatencyCompensatedTransformation(latency, &stateIndex);
+    const Mat4* collisionTransform =
+        &soldierNode->getLatencyCompensatedTransformation(latency, &stateIndex);
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.effects.bloodSync 1 or 2
+    // (Game/Main/ClientNetSettings.h, Game/Main/DrawnTransforms.h): on a pure client, the local
+    // player's own projectile meets a remote soldier where it was last drawn, so the client-side
+    // blood and flinch match the model. The server's damage test is unchanged.
+    if (client_net_settings::bloodSync() >= 1
+        && owner && !owner->getIsRemote() && gameLogic && !gameLogic->isServer())
+    {
+        if (const Mat4* const drawn = drawn_transforms::find(soldierObject))
+        {
+            collisionTransform = drawn;
+            stateIndex = -1;                                  // the soldier's current pose
+        }
+    }
+#endif
+    const Mat4& collisionTransformation = *collisionTransform;
     anim::Skeleton* const skeleton = static_cast<anim::Skeleton*>(
         static_cast<Soldier*>(soldierObject)->getCollisionSkeleton(stateIndex));
     if (!skeleton)
@@ -1227,6 +1246,12 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
             &hitPosition, &hitNormal, &hitPart, &hitBone, &fraction,
             start, end, collisionTransformation))
         return;
+
+    // [CHOSEN, not recovered] openbf2.sv.hitConfirmDetails: the server keeps the lag-compensated
+    // transform of this hit so the hit details can carry the impact in the victim's own frame
+    // (Game/Common/OpenBF2Channel.h).
+    if (gameLogic && gameLogic->isServer())
+        openbf2_channel::serverNoteRewoundHit(soldierObject, collisionTransformation);
 
     armor->setLastHitBoneIndex(hitBone, true);
     Vec3 hitDirection;
