@@ -63,6 +63,7 @@ struct State
     Setting<float>  latencyCompExtra;
     Setting<int>    interpMin;
     Setting<bool>   hitConfirmDetails;
+    Setting<bool>   hitDetailsToAll;
     bool            latencyMaxExplicit;
     bool            pingFactorExplicit;
     bool            timerActive;
@@ -87,6 +88,7 @@ struct State
         latencyCompExtra.value = 0.0f;   latencyCompExtra.explicitSet = false;
         interpMin.value = 0;             interpMin.explicitSet = false;
         hitConfirmDetails.value = false; hitConfirmDetails.explicitSet = false;
+        hitDetailsToAll.value = false;   hitDetailsToAll.explicitSet = false;
     }
 };
 
@@ -252,6 +254,7 @@ float viewDistanceScale()
 bool explosionLatencyCompSoldiers() { return pick(state().explosionSoldiers, false, true); }
 bool botInputIndex()                { return pick(state().botInputIndex, false, true); }
 bool hitConfirmDetails()            { return pick(state().hitConfirmDetails, false, true); }
+bool hitDetailsToAll()              { return pick(state().hitDetailsToAll, false, true); }
 
 float latencyCompExtra()
 {
@@ -299,6 +302,7 @@ void setHighResTimer(bool on)            { state().highResTimer.value = on;     
 void setExplosionLatencyCompSoldiers(bool on) { state().explosionSoldiers.value = on; state().explosionSoldiers.explicitSet = true; applyAll(); }
 void setBotInputIndex(bool on)           { state().botInputIndex.value = on;         state().botInputIndex.explicitSet = true;      applyAll(); }
 void setHitConfirmDetails(bool on)       { state().hitConfirmDetails.value = on;     state().hitConfirmDetails.explicitSet = true;  applyAll(); }
+void setHitDetailsToAll(bool on)         { state().hitDetailsToAll.value = on;       state().hitDetailsToAll.explicitSet = true;    applyAll(); }
 void setLatencyCompExtra(float seconds)  { state().latencyCompExtra.value = seconds; state().latencyCompExtra.explicitSet = true;   applyAll(); }
 void setInterpMin(int milliseconds)      { state().interpMin.value = milliseconds;   state().interpMin.explicitSet = true;          applyAll(); }
 
@@ -462,6 +466,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botInputIndex", bool, true, net_tuning::botInp
                               net_tuning::setBotInputIndex, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.hitConfirmDetails", bool, true, net_tuning::hitConfirmDetails(),
                               net_tuning::setHitConfirmDetails, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.hitDetailsToAll", bool, true, net_tuning::hitDetailsToAll(),
+                              net_tuning::setHitDetailsToAll, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompMax", float, true, net_tuning::latencyCompMax(),
                               net_tuning::setLatencyCompMax, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompPingFactor", float, true,

@@ -247,7 +247,11 @@ unsigned int serverCapabilities()
 {
     unsigned int caps = 0;
     if (net_tuning::hitConfirmDetails())
+    {
         caps |= CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS;
+        if (net_tuning::hitDetailsToAll())
+            caps |= CAP_ALL_HIT_DETAILS;
+    }
     if (killfeed_policy::killfeedSendsDistance())
         caps |= CAP_KILL_DISTANCE;
     if (killfeed_policy::killfeedSendsVehicle())
@@ -287,6 +291,23 @@ void sendHitDetails(int playerId, const HitDetails& details, bool teammate)
     PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_HIT_DETAILS, false, &copy,
                                                        sizeof(HitDetails), 0.0f);
     game->sendGameEventIfConnected(static_cast<unsigned int>(playerId), event);
+}
+
+void sendHitDetailsToObservers(int shooterPlayerId, const HitDetails& details)
+{
+    if (!game || !(serverCapabilities() & CAP_ALL_HIT_DETAILS))
+        return;
+    HitDetails copy = details;
+    copy.version = kHitDetailsVersion;
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+    {
+        if (it->first == shooterPlayerId || !(it->second.capabilities & CAP_ALL_HIT_DETAILS))
+            continue;
+        // One event per connection: _sendGameEvent takes its own reference and drops the caller's.
+        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_HIT_DETAILS, false, &copy,
+                                                           sizeof(HitDetails), 0.0f);
+        game->sendGameEventIfConnected(static_cast<unsigned int>(it->first), event);
+    }
 }
 
 void sendKillDistance(const KillDistance& message)
@@ -356,8 +377,9 @@ void clientSendHello()
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     // The client can use every message this build knows.
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_KILL_DISTANCE
-                                          | CAP_KILL_VEHICLE | CAP_KILLFEED_POLICY, true);
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_ALL_HIT_DETAILS
+                                          | CAP_KILL_DISTANCE | CAP_KILL_VEHICLE | CAP_KILLFEED_POLICY,
+                  true);
 }
 
 void clientHandleWelcome(const void* payload)

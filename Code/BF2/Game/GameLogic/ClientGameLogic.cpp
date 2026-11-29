@@ -394,6 +394,14 @@ bool ClientGameLogic::handleCollisionForProjectile(world::IObject* projectile, w
                                            contact, normal, unitVelocity);
         playImpact = false;
     }
+    if (playImpact && pending_hit_effects::skipOtherShooterHit(root, hitObject))
+    {
+        // [CHOSEN, not recovered] another shooter's hit on a soldier: the server's hit details play
+        // the blood when it counts the hit (Game/Main/PendingHitEffects.h). The throttle tick is set
+        // as for a played impact.
+        gp->setPlayedImpactEffectAtTick(tick);                                 // +0x120
+        playImpact = false;
+    }
     if (playImpact)
     {
         gp->setPlayedImpactEffectAtTick(tick);                                 // +0x120

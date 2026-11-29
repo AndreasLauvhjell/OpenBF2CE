@@ -216,8 +216,10 @@ bool DefaultCollisionComp::handleCollision(IObject* target, const Vec3& velocity
                 pending_hit_effects::addFlinch(target, armor->getLastHitBoneIndex(),
                                                armor->getLastHitDirection());
         }
-        else
+        else if (!pending_hit_effects::skipOtherShooterHit(projectile, target))
         {
+            // [CHOSEN, not recovered] another shooter's hit plays from the server's hit details
+            // instead when skipOtherShooterHit says so (Game/Main/PendingHitEffects.h).
             static_cast<Soldier*>(target)->playDamageAnimations();
         }
     }

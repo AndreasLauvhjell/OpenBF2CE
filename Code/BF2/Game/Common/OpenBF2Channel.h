@@ -34,7 +34,8 @@ const EventCategory kCategory = static_cast<EventCategory>(7);
 enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
-    MSG_HIT_DETAILS   = 1,   // server -> shooter: a projectile hit on a soldier, HitDetails
+    MSG_HIT_DETAILS   = 1,   // server -> shooter (and observers, CAP_ALL_HIT_DETAILS): a projectile
+                             //   hit on a soldier, HitDetails
     MSG_KILL_DISTANCE = 2,   // server -> every CAP_KILL_DISTANCE client: KillDistance, before each KilledByEvent
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
     MSG_KILL_VEHICLE  = 4,   // server -> every CAP_KILL_VEHICLE client: KillVehicle, before a KilledByEvent
@@ -51,7 +52,12 @@ enum Capability
     CAP_TEAM_HIT_DETAILS = 1u << 1,
     CAP_KILL_DISTANCE = 1u << 2, // MSG_KILL_DISTANCE
     CAP_KILL_VEHICLE  = 1u << 3, // MSG_KILL_VEHICLE
-    CAP_KILLFEED_POLICY = 1u << 4 // MSG_KILLFEED_POLICY
+    CAP_KILLFEED_POLICY = 1u << 4, // MSG_KILLFEED_POLICY
+    // MSG_HIT_DETAILS also for counted hits by other shooters (bots and remote players), sent to every
+    // client that announced it except the shooter. Same payload and version. A client that holds this
+    // bit from the server's welcome plays no local blood or flinch for other shooters' projectiles
+    // and waits for these messages instead (openbf2.effects.bloodSync 2).
+    CAP_ALL_HIT_DETAILS = 1u << 5
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -175,6 +181,11 @@ const Mat4* serverRewoundHitTransform(const void* soldierObject);
 // client announced CAP_HIT_DETAILS (and CAP_TEAM_HIT_DETAILS for a hit on a teammate). Bots and
 // vanilla clients get nothing.
 void sendHitDetails(int playerId, const HitDetails& details, bool teammate);
+
+// Sends hit details to every other connection that announced CAP_ALL_HIT_DETAILS (shooterPlayerId is
+// skipped: it got them from sendHitDetails), while the server announces CAP_ALL_HIT_DETAILS
+// (openbf2.sv.hitDetailsToAll). Bots and vanilla clients get nothing.
+void sendHitDetailsToObservers(int shooterPlayerId, const HitDetails& details);
 
 // Sends a kill distance to every connection that announced CAP_KILL_DISTANCE (vanilla clients and bots
 // get nothing). Called by serverGiveDamage right before it sends the KilledByEvent.
