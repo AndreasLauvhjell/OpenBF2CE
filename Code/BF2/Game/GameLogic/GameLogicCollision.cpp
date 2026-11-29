@@ -965,6 +965,9 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
             details.materialB     = materialB;
             details.collisionType = collisionType;
             openbf2_channel::sendHitDetails(owner->getId(), details, !damaged);
+            // [CHOSEN, not recovered] openbf2.sv.hitDetailsToAll: every other OpenBF2 client gets the
+            // same details, so it shows blood only for hits the server counted.
+            openbf2_channel::sendHitDetailsToObservers(owner->getId(), details);
         }
     }
 
