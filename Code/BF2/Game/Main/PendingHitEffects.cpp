@@ -204,6 +204,24 @@ bool isLocalHitOnSoldier(world::IObject* projectile, world::IObject* target)
     return true;
 }
 
+bool skipOtherShooterHit(world::IObject* projectile, world::IObject* target)
+{
+    if (client_net_settings::bloodSync() != 2
+        || !(openbf2_channel::clientServerCapabilities() & openbf2_channel::CAP_ALL_HIT_DETAILS))
+        return false;
+    if (!projectile || !target || !gameLogic || gameLogic->isServer())
+        return false;
+    if (!target->getTemplate() || target->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+        return false;
+    world::IProjectileObject* const proj = static_cast<world::IProjectileObject*>(
+        projectile->queryInterface(world::IID_IProjectileObject));
+    if (!proj)
+        return false;
+    world::IPlayer* const owner = static_cast<world::GenericProjectile*>(proj)->getPlayer();
+    // The local player's own hit is handled by isLocalHitOnSoldier / holdHitEffects instead.
+    return !owner || owner->getIsRemote();
+}
+
 bool holdHitEffects()
 {
     // Server hit details play through playServerHit whatever sv.hitIndicator says, so the local
