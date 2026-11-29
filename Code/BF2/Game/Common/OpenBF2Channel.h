@@ -36,7 +36,7 @@ const EventCategory kCategory = static_cast<EventCategory>(7);
 enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
-    MSG_HIT_DETAILS   = 1,   // server -> shooter (and observers, CAP_ALL_HIT_DETAILS): a projectile
+    MSG_HIT_DETAILS   = 1,   // server -> shooter (and others, CAP_OTHERS_HIT_DETAILS): a projectile
                              //   hit on a soldier, HitDetails
     MSG_WELCOME       = 3    // server -> client, the answer to MSG_HELLO: Handshake
 };
@@ -50,11 +50,11 @@ enum Capability
     // MSG_HIT_DETAILS also for hits on teammates, which never get a hit indicator. Same payload and
     // version; its own bit so a client that does not hold teammate effects never gets them twice.
     CAP_TEAM_HIT_DETAILS = 1u << 1,
-    // MSG_HIT_DETAILS also for counted hits by other shooters (bots and remote players), sent to every
-    // client that announced it except the shooter. Same payload and version. A client that holds this
-    // bit from the server's welcome plays no local blood or flinch for other shooters' projectiles
-    // and waits for these messages instead (openbf2.effects.bloodSync 2).
-    CAP_ALL_HIT_DETAILS = 1u << 5
+    // MSG_HIT_DETAILS also for the hits of other shooters (bots and remote players; counted hits and
+    // hits on teammates), sent to every client that announced it except the shooter. Same payload and
+    // version. A client that holds this bit from the server's welcome plays no local blood or flinch
+    // for other shooters' projectiles and waits for these messages instead (openbf2.effects.bloodSync 2).
+    CAP_OTHERS_HIT_DETAILS = 1u << 5
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -127,9 +127,9 @@ const Mat4* serverRewoundHitTransform(const void* soldierObject);
 // vanilla clients get nothing.
 void sendHitDetails(int playerId, const HitDetails& details, bool teammate);
 
-// Sends hit details to every other connection that announced CAP_ALL_HIT_DETAILS (shooterPlayerId is
-// skipped: it got them from sendHitDetails), while the server announces CAP_ALL_HIT_DETAILS
-// (openbf2.sv.hitDetailsToAll). Bots and vanilla clients get nothing.
+// Sends hit details to every other connection that announced CAP_OTHERS_HIT_DETAILS (shooterPlayerId
+// is skipped: it got them from sendHitDetails), while the server announces CAP_OTHERS_HIT_DETAILS
+// (openbf2.sv.hitDetailsToOthers). Bots and vanilla clients get nothing.
 void sendHitDetailsToObservers(int shooterPlayerId, const HitDetails& details);
 
 // ---- Client ----
