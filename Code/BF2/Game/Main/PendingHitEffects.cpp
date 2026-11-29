@@ -206,7 +206,9 @@ bool isLocalHitOnSoldier(world::IObject* projectile, world::IObject* target)
 
 bool holdHitEffects()
 {
-    return (client_net_settings::bloodSync() == 2) && serverSendsHitIndicator();
+    // Server hit details play through playServerHit whatever sv.hitIndicator says, so the local
+    // effects must wait for them too; only the hit-bit fallback needs the indicator.
+    return client_net_settings::bloodSync() == 2 && (serverSendsDetails() || serverSendsHitIndicator());
 }
 
 void addFlinch(world::IObject* soldier, int bone, const Vec3& direction)
