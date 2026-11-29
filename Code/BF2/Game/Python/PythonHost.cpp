@@ -18,6 +18,7 @@
 #include "../IGameLogic.h"              // the gameLogic singleton both per-frame gates read
 #include "../IGame.h"                   // persistence wrappers query IGameServer
 #include "../IGameServer.h"
+#include "../Common/VehicleDestroyedRecord.h" // [CHOSEN, not recovered] raiseOpenBF2VehicleDestroyed
 #include "../GameLogic/ServerGameLogic.h" // pers_plrSetUnlocks
 #include "../Persistence/PlayerUnlocks.h"
 #include "../Persistence/PlayerStats.h"
@@ -633,6 +634,47 @@ PyRef buildArgs(world::IObject* const& a0, world::IPlayer* const& a1)
     PyRef result(t);
     Py_DECREF(t);
     return result;
+}
+
+namespace {
+// [CHOSEN, not recovered] Stores value under key and drops the caller's reference.
+void setDictItem(PyObject* dict, const char* key, PyObject* value)
+{
+    if (!value)
+        return;
+    PyDict_SetItemString(dict, key, value);
+    Py_DECREF(value);
+}
+
+PyObject* noneValue()
+{
+    Py_INCREF(Py_None);
+    return Py_None;
+}
+} // namespace
+
+// [CHOSEN, not recovered] See PythonHost.h.
+void raiseOpenBF2VehicleDestroyed(world::IPlayer* attacker, world::IObject* vehicle,
+                                  const VehicleDestroyedRecord& record)
+{
+    if (!pythonHost() || !pythonHost()->isInitialized())
+        return;
+    PyObject* const dict = PyDict_New();
+    if (!dict)
+        return;
+    setDictItem(dict, "attackerId", PyInt_FromLong(record.attackerId));
+    setDictItem(dict, "templateName", PyString_FromString(record.templateName.c_str()));
+    setDictItem(dict, "enemiesInside", PyInt_FromLong(record.enemiesInside));
+    setDictItem(dict, "vehiclePosition", to_py(record.vehiclePosition));
+    setDictItem(dict, "shotPosition", record.hasShot ? to_py(record.shotPosition) : noneValue());
+    setDictItem(dict, "distance", record.hasShot ? PyFloat_FromDouble(record.metres) : noneValue());
+
+    PyObject* const args = PyTuple_New(3);
+    PyTuple_SetItem(args, 0, to_py(attacker));  // steals
+    PyTuple_SetItem(args, 1, to_py(vehicle));   // steals
+    PyTuple_SetItem(args, 2, dict);             // steals
+    pythonHost()->handleEvent(static_cast<ScriptEvent>(42), args);
+    Py_DECREF(args);
 }
 
 PyRef buildArgs(world::IPlayer* const& a0, world::IPlayer* const& a1, world::IObject* const& a2,
@@ -1941,6 +1983,8 @@ const ScriptEventMapEntry scriptEventMap[] =
     { "BeginRound",                 36 },  { "EndRound",                  37 },
     { "RemoteCommand",              38 },  { "ChatMessage",               39 },
     { "ValidatePlayerNameResponse", 40 },  { "SpottedMessageSent",        41 },
+    // [CHOSEN, not recovered] not in retail: raiseOpenBF2VehicleDestroyed.
+    { "OpenBF2VehicleDestroyed",    42 },
     { 0,                             0 },
 };
 
@@ -2189,7 +2233,8 @@ bool PythonHost::initialize(bool minimal)
         }
 
         // THE magic 42 - see the block above.
-        d->m_vector28.resize(42);                        // +0x28, indexed by ScriptEvent
+        // [CHOSEN, not recovered] one more slot than retail's 42: id 42 is OpenBF2VehicleDestroyed.
+        d->m_vector28.resize(43);                        // +0x28, indexed by ScriptEvent
 
         PyObject* const bf2Dict = PyModule_GetDict(d->m_bf2Module);
 

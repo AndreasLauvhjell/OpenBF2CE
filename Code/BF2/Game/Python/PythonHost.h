@@ -22,6 +22,7 @@ enum ScriptEvent { ScriptEvent_UNRECOVERED = 0 };
 
 class Team;
 namespace world { class IObject; class IPlayer; }
+struct VehicleDestroyedRecord;           // [CHOSEN, not recovered] ../Common/VehicleDestroyedRecord.h
 
 namespace python {
 
@@ -154,6 +155,13 @@ PyRef buildArgs(const int& a0, world::IPlayer* const& a1, const std::string& a2)
 //  / PE 0x55FED0: soldier-name validation, event 40.
 PyRef buildArgs(const std::string&, const std::string&, const int&, const int&, world::IPlayer* const&);
 PyRef buildArgs(const int& a0, world::IPlayer* const& a1, const std::vector<std::vector<int>>& a2);
+
+// [CHOSEN, not recovered] Raises the script event "OpenBF2VehicleDestroyed" (id 42, after retail's 0-41)
+// with (attacker, vehicle, record). record is a dict with the keys attackerId, templateName,
+// enemiesInside, vehiclePosition (x, y, z), shotPosition (x, y, z) or None and distance (metres) or None;
+// later fields are added as new keys. Does nothing before Python is initialised.
+void raiseOpenBF2VehicleDestroyed(world::IPlayer* attacker, world::IObject* vehicle,
+                                  const VehicleDestroyedRecord& record);
 
 } // namespace python
 } // namespace hfe
