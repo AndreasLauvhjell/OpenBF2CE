@@ -64,6 +64,8 @@ struct State
     Setting<int>    interpMin;
     Setting<bool>   hitConfirmDetails;
     Setting<bool>   hitDetailsToAll;
+    Setting<bool>   realShots;
+    float           realShotsRange;            // m, 0 = any distance
     bool            latencyMaxExplicit;
     bool            pingFactorExplicit;
     bool            timerActive;
@@ -89,6 +91,8 @@ struct State
         interpMin.value = 0;             interpMin.explicitSet = false;
         hitConfirmDetails.value = false; hitConfirmDetails.explicitSet = false;
         hitDetailsToAll.value = false;   hitDetailsToAll.explicitSet = false;
+        realShots.value = false;         realShots.explicitSet = false;
+        realShotsRange = 1000.0f;
     }
 };
 
@@ -255,6 +259,8 @@ bool explosionLatencyCompSoldiers() { return pick(state().explosionSoldiers, fal
 bool botInputIndex()                { return pick(state().botInputIndex, false, true); }
 bool hitConfirmDetails()            { return pick(state().hitConfirmDetails, false, true); }
 bool hitDetailsToAll()              { return pick(state().hitDetailsToAll, false, true); }
+bool realShots()                    { return pick(state().realShots, false, true); }
+float realShotsRange()              { return state().realShotsRange; }
 
 float latencyCompExtra()
 {
@@ -303,6 +309,8 @@ void setExplosionLatencyCompSoldiers(bool on) { state().explosionSoldiers.value 
 void setBotInputIndex(bool on)           { state().botInputIndex.value = on;         state().botInputIndex.explicitSet = true;      applyAll(); }
 void setHitConfirmDetails(bool on)       { state().hitConfirmDetails.value = on;     state().hitConfirmDetails.explicitSet = true;  applyAll(); }
 void setHitDetailsToAll(bool on)         { state().hitDetailsToAll.value = on;       state().hitDetailsToAll.explicitSet = true;    applyAll(); }
+void setRealShots(bool on)               { state().realShots.value = on;             state().realShots.explicitSet = true;          applyAll(); }
+void setRealShotsRange(float metres)     { state().realShotsRange = metres < 0.0f ? 0.0f : metres; }
 void setLatencyCompExtra(float seconds)  { state().latencyCompExtra.value = seconds; state().latencyCompExtra.explicitSet = true;   applyAll(); }
 void setInterpMin(int milliseconds)      { state().interpMin.value = milliseconds;   state().interpMin.explicitSet = true;          applyAll(); }
 
@@ -468,6 +476,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.hitConfirmDetails", bool, true, net_tuning::hi
                               net_tuning::setHitConfirmDetails, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.hitDetailsToAll", bool, true, net_tuning::hitDetailsToAll(),
                               net_tuning::setHitDetailsToAll, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.realShots", bool, true, net_tuning::realShots(),
+                              net_tuning::setRealShots, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.realShotsRange", float, true, net_tuning::realShotsRange(),
+                              net_tuning::setRealShotsRange, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompMax", float, true, net_tuning::latencyCompMax(),
                               net_tuning::setLatencyCompMax, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompPingFactor", float, true,

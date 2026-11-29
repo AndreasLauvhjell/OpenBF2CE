@@ -25,6 +25,9 @@
 #include "../Game/RotationalBundle.h"
 #include "../Projectiles/GenericProjectile.h"
 #include "../../IGameLogic.h"
+#include "../../Common/OpenBF2Channel.h"                // [CHOSEN, not recovered] openbf2.sv.realShots
+#include "../../GameServer/NetTuning.h"
+#include "../../../Physics/IPhysicsNode.h"
 #include "../../Utility/Vars.h"
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"
 #include "../../../Core/Debug.h"
@@ -1432,6 +1435,45 @@ bool GenericFireArm::checkAreaToFireZipline(Soldier* soldier,
     return true;
 }
 
+namespace {
+
+// [CHOSEN, not recovered] openbf2.sv.realShots: sends each fired non-networked projectile's world
+// position and velocity (after deviation) over the OpenBF2 extension channel. Networked projectiles
+// (missiles, grenades with networkable info) already reach clients as ghosts and are skipped.
+void sendRealShots(int shooterId, unsigned int weaponTemplateId,
+                   const std::vector<IObject*>& projectiles)
+{
+    if (!net_tuning::realShots() || shooterId < 0 || shooterId > 0xFFFF)
+        return;
+    for (std::vector<IObject*>::const_iterator it = projectiles.begin(); it != projectiles.end(); ++it)
+    {
+        IObject* const projectile = *it;
+        if (!projectile || !projectile->getTemplate()
+            || !projectile->getTemplate()->getNetworkableInfo().empty())
+            continue;
+        IPhysicsNode* const node = static_cast<IPhysicsNode*>(
+            object_detail::LayoutAccess::physicsNode(projectile));
+        if (!node)
+            continue;
+        const Vec3& position = projectile->getAbsolutePosition();
+        const Vec3& speed = node->getPositionalSpeed();
+        openbf2_channel::RealShot shot;
+        shot.version = openbf2_channel::kRealShotVersion;
+        shot.reserved = 0;
+        shot.shooterId = static_cast<unsigned short>(shooterId);
+        shot.weaponTemplateId = weaponTemplateId;
+        shot.origin[0] = position.x;
+        shot.origin[1] = position.y;
+        shot.origin[2] = position.z;
+        shot.velocity[0] = speed.x;
+        shot.velocity[1] = speed.y;
+        shot.velocity[2] = speed.z;
+        openbf2_channel::sendRealShot(shot);
+    }
+}
+
+} // namespace
+
 // .  The complete dispatcher.  WeaponFireEvent is the exact 0x3C-byte POD passed
 // to every component's common +0x38 slot.  Retail deliberately leaves its padding and the sound-
 // only maximum word untouched until those arms need them.
@@ -1525,6 +1567,12 @@ void GenericFireArm::postFire(FireState requestedState,
                             projectileObject);
                 }
             }
+
+            // [CHOSEN, not recovered] openbf2.sv.realShots (Game/Common/OpenBF2Channel.h): the server
+            // tells nearby OpenBF2 clients where each non-networked projectile really went, after the
+            // deviation above, so they draw other shooters' fire as the server simulates it.
+            if (gameLogic && gameLogic->isServer() && getPlayer())
+                sendRealShots(getPlayer()->getId(), m_template->getId(), *firedProjectiles);
 
             // The repeated owner lookup is shipped behavior.
             if (getPlayer())
