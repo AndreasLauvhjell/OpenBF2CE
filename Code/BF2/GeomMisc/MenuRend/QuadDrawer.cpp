@@ -222,14 +222,15 @@ const unsigned int kSdfFillPass = 3;
 const unsigned int kSdfOutlinePass = 4;
 bool g_reportedMissingSdfPass = false;
 
-// [CHOSEN, not recovered] OpenBF2 mod: SDF text tuning, set by the openbf2.sdf* console commands
-// (RendererConsole.cpp). Outline = reach of the dark rim, fill = growth of the coloured fill past the
+// [CHOSEN, not recovered] OpenBF2 mod: SDF text tuning, set by the openbf2.hud.font.* console
+// commands (RendererConsole.cpp). Outline = reach of the dark rim, fill = growth of the coloured fill past the
 // glyph edge, both in HUD units, one value for a 1440p screen and one for 4K. The HUD is laid out
 // at 720 units high, so the screen height / 720 is the pixels per unit (2 at 1440p, 3 at 4K); the
 // value used is interpolated linearly in that scale. Defaults are the values tested so far.
 float g_sdfTuning[4] = { 0.6f, 0.5f, 0.1f, 0.1f };   // outline 1440, outline 4K, fill 1440, fill 4K
-void* g_sdfParamOutline = 0;                         // shader SDFOUTLINE, looked up on first use
-void* g_sdfParamFill = 0;                            // shader SDFFILL
+void* g_sdfParamOutline = 0;                         // shader SDFOUTLINE of g_sdfParamEffect
+void* g_sdfParamFill = 0;                            // shader SDFFILL of g_sdfParamEffect
+void* g_sdfParamEffect = 0;                          // effect the two handles were looked up on
 float g_sdfLastScale = 0.0f;
 
 void RD9_THUNK qd_addRef(void* s RD9_THUNK_EDX) { static_cast<QuadDrawer*>(s)->addRef(); }
@@ -862,12 +863,15 @@ void uploadSdfTuning(void* effect)
 {
     if (!effect)
         return;
-    if (!g_sdfParamOutline)
+    if (effect != g_sdfParamEffect)
+    {
+        g_sdfParamEffect = effect;
         g_sdfParamOutline = ::dice::hfe::dx9rend::effectGetShaderParameter(
             static_cast< ::dice::hfe::dx9rend::Effect*>(effect), std::string("SDFOUTLINE"));
-    if (!g_sdfParamFill)
         g_sdfParamFill = ::dice::hfe::dx9rend::effectGetShaderParameter(
             static_cast< ::dice::hfe::dx9rend::Effect*>(effect), std::string("SDFFILL"));
+        g_sdfLastScale = 0.0f;
+    }
 
     float scale = 2.0f;
     const ::dice::hfe::dx9rend::RendDX9Base* const base =
@@ -893,13 +897,13 @@ void uploadSdfTuning(void* effect)
         ::renddx9abi::logf("QuadDrawer: SDF text scale %.3f (screen height / 720): outline %.3f, fill %.3f "
                            "HUD units, shader parameters %s", static_cast<double>(scale),
                            static_cast<double>(outline), static_cast<double>(fill),
-                           (g_sdfParamOutline && g_sdfParamFill) ? "found" : "MISSING");
+                           (g_sdfParamOutline && g_sdfParamFill) ? "looked up" : "MISSING");
     }
 }
 
 } // anonymous namespace
 
-// The openbf2.sdf* console commands' access to the tuning (RendererConsole.cpp).
+// The openbf2.hud.font.* console commands' access to the tuning (RendererConsole.cpp).
 float sdfTuningGet(int which)
 {
     return (which >= 0 && which < 4) ? g_sdfTuning[which] : 0.0f;
