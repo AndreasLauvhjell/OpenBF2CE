@@ -314,6 +314,12 @@ public:
     int getFireStartDelayInTicks();
     void setFireState(FireState);
 
+    // [CHOSEN, not recovered] openbf2.sv.realShots, client: launches one projectile the server fired
+    // from this weapon (Game/Common/OpenBF2Channel.h RealShot), through the ordinary setupProjectile
+    // path (tracer interval, team, owner), and leaves it out of the fired-projectile list so no
+    // later postFire applies deviation to it. Returns the projectile or null.
+    IObject* launchServerShot(const Mat4& transform, const Vec3& velocity);
+
 protected:
     bool launchProjectile(int);
     IObject* setupProjectile(const Mat4&, Vec3&);

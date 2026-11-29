@@ -22,7 +22,7 @@ namespace dice {
 namespace hfe {
 
 namespace world { class IObject; }
-namespace openbf2_channel { struct HitDetails; }
+namespace openbf2_channel { struct HitDetails; struct RealShot; }
 
 namespace pending_hit_effects {
 
@@ -59,6 +59,11 @@ void confirm(unsigned int pingMs);
 // welcome announced hit details, these drive the effects and the local store above is only the
 // fallback for vanilla servers. Does nothing unless bloodSync is 2.
 void playServerHit(const openbf2_channel::HitDetails& details);
+
+// openbf2.sv.realShots: launches one projectile another shooter fired on the server
+// (openbf2_channel::MSG_REAL_SHOT, dispatched by the client's channel listener), from that shooter's
+// active weapon. Dropped when the shooter is unknown, is the local player, or no longer holds it.
+void playRealShot(const openbf2_channel::RealShot& shot);
 
 // Forgets every stored entry (e.g. on a mode change).
 void clear();

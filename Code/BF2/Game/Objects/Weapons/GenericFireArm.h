@@ -69,6 +69,10 @@ public:
     explicit GenericFireArm(const GenericFireArmTemplate* objectTemplate);
     virtual ~GenericFireArm();
 
+    // [CHOSEN, not recovered] openbf2.sv.realShots, client: the fire component that launches a
+    // server-sent shot (FireComp::launchServerShot). Non-virtual; no retail counterpart.
+    IWeaponFireComp* getFireCompForRealShot() const { return m_fireComp; }
+
     // IBase. ONE set of overrides serves all four faces; the shipped tables reach them through
     // _ZThn316_ / _ZThn340_ / _ZThn344_ / _ZThn348_ thunk groups.
     virtual void  addRef();

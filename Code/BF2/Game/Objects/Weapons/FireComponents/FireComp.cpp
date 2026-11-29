@@ -19,6 +19,7 @@
 #include "../../../IGame.h"
 #include "../../../IGameLogic.h"
 #include "../../../Utility/Vars.h"
+#include "../../../Common/OpenBF2Channel.h"       // [CHOSEN, not recovered] openbf2.sv.realShots
 
 #include "../../../../Core/EventManager.h"
 #include "../../../../Core/System.h"
@@ -959,12 +960,21 @@ bool FireComp::launchProjectile(int index)
         velocity.z += inherited.z;
     }
 
+    // [CHOSEN, not recovered] openbf2.sv.realShots: on a client whose server sends real shots, another
+    // shooter's non-networked projectiles are not made here; the server's MSG_REAL_SHOT launches them
+    // (launchServerShot). Effects, sound and ammo below run as before.
+    const bool serverLaunches = openbf2_channel::clientReceivesRealShots(player);
+
     bool launched = false;
     m_dummyShotsFired = 0;
     for (int shot = 0; shot < m_template->getBatchSize(); ++shot)
     {
         IObjectTemplate* const objectTemplate = firearm()->getProjectileTemplate();
         if (ignoreNetworkedProjectileOnClient(objectTemplate))
+        {
+            m_firedProjectiles.push_back(0);
+        }
+        else if (serverLaunches && objectTemplate && objectTemplate->getNetworkableInfo().empty())
         {
             m_firedProjectiles.push_back(0);
         }
@@ -1002,6 +1012,16 @@ bool FireComp::launchProjectile(int index)
     if (launched && m_template->getBatchSize() > 0)
         m_dummyShotsFired = m_template->getBatchSize() - 1;
     return launched;
+}
+
+IObject* FireComp::launchServerShot(const Mat4& transform, const Vec3& velocity)
+{
+    Vec3 launchVelocity = velocity;
+    const std::size_t before = m_firedProjectiles.size();
+    IObject* const object = setupProjectile(transform, launchVelocity);
+    if (m_firedProjectiles.size() > before)
+        m_firedProjectiles.resize(before);
+    return object;
 }
 
 // (3,657 B), PE 0x5C0770 (1,666 B).  This is the common projectile
