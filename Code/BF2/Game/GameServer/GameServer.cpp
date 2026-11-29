@@ -123,6 +123,7 @@
 #include "../Objects/ObjectLayoutAccess.h"      // simulatePlayersUpdate reads the vehicle's parent link
 #include "../Utility/Vars.h"                    // coll-dump-all-tests
 #include "../Common/OpenBF2Channel.h"           // [CHOSEN, not recovered] extension-channel handshake
+#include "NetTuning.h"                          // [CHOSEN, not recovered] server network profiles
 #include "../../Scene/Object/PlayerManager.h"   // playerManager - the local human player, the player list
 #include "../../Physics/PhysicsNodeManager.h"   // physicsNodeManager->update / postFrameUpdate
 #include "../../Physics/ResponsePhysicsManager.h"   // responsePhysicsManager - the frame protocol
@@ -271,6 +272,10 @@ bool GameServer::init()
             io::mainConsole->setUseRelativePaths(useRelative);
         }
     }
+
+    // [CHOSEN, not recovered] openbf2.sv.* network settings: runs the optional
+    // settings/openbf2-serversettings.con and applies the result (NetTuning.h).
+    net_tuning::init(this);
 
     if (!python::pythonHost()->initialize(false))
         Debug(DEBUGTYPE_6, "Game/GameServer/GameServer.cpp", 669)
@@ -1916,6 +1921,8 @@ void GameServer::shutdown()
     if (m_shutdownComplete)
         return;
 
+    net_tuning::shutdown();                             // [CHOSEN, not recovered] timer resolution
+
     unload();
     Game::destroyAllPlayers();
     Game::unregisterStaticNetworkables();
@@ -3109,8 +3116,29 @@ void GameServer::setConnectionType(int connectionId, ConnectionType type)
         const int* const row = g_connectionTypes[static_cast<int>(type)];
         cc->m_packetSizeOverride = row[3];           // +0x18
         cc->m_dword14            = row[1];           // +0x14
+
+        // [CHOSEN, not recovered] openbf2.sv.* may replace the table's server rate and packet size
+        // and set the ghost capacity. chokeBandwidth below still applies conn-packetsize-override
+        // and sv.bandwidthChoke.
+        net_tuning::applyToConnection(cc, connectionId);
     }
 
+    chokeBandwidth();
+}
+
+// [CHOSEN, not recovered] Re-runs setConnectionType with each connection's current type, so a live
+// openbf2.sv.* change reaches every connected client. The demo connection keeps its own values.
+void GameServer::reapplyNetTuning()
+{
+    for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin();
+         it != m_connections.end(); ++it)
+    {
+        const int connectionId = it->first;
+        if (connectionId == 129)
+            continue;
+        ClientConnection* const cc = reinterpret_cast<ClientConnection*>(it->second);
+        setConnectionType(connectionId, cc->getConnectionType());
+    }
     chokeBandwidth();
 }
 
@@ -3172,6 +3200,7 @@ void GameServer::processGameStateAndSendPackets(float dt)
     float viewDistance = static_cast<float>(settings->intGet(std::string("GSViewDistance"), 500));
     if (!(500.0f <= viewDistance))                       // `cmovbe`, 0x80A8EED
         viewDistance = 500.0f;
+    viewDistance *= net_tuning::viewDistanceScale();          // [CHOSEN, not recovered] openbf2.sv.netViewDistanceMargin
 
     // 2. flatten the byte-keyed map into a vector so it can be ordered.
     std::vector<ServerConnection*> ordered;
@@ -3184,7 +3213,8 @@ void GameServer::processGameStateAndSendPackets(float dt)
     // the fairness sort - most overdue first. See ServerConnection.h for the comparator.
     std::sort(ordered.begin(), ordered.end(), ScopeTimeSort());
 
-    int ghostBudget = 20;                                // twenty scope passes per frame
+    // [CHOSEN, not recovered] openbf2.sv.netScopeBudget: retail 20, 0 = automatic.
+    int ghostBudget = net_tuning::scopePassesPerFrame(static_cast<int>(ordered.size()));
 
     for (std::vector<ServerConnection*>::iterator it = ordered.begin(); it != ordered.end(); ++it)
     {
@@ -3208,7 +3238,20 @@ void GameServer::processGameStateAndSendPackets(float dt)
             if (recording || (ghostBudget > 0 && conn->m_timer20 <= 0.0f))
             {
                 --ghostBudget;
-                conn->updateGhostManager(viewDistance);              // the scope pass, 10 Hz max
+                // [CHOSEN, not recovered] the viewpoint for strict distance eviction when this
+                // client runs out of ghost ids (GhostManager::evictFarthestFor).
+                {
+                    GhostManager* const ghosts = conn->m_ghostManager;
+                    world::IPlayer* const viewer = conn->getPlayer();
+                    world::IObject* const viewed = viewer ? viewer->getVehicle() : 0;
+                    world::IObject* const root = viewed ? world::getRootParent(viewed) : 0;
+                    ghosts->m_scopeOriginValid = root != 0;
+                    if (root)
+                        ghosts->m_scopeOrigin = root->getAbsolutePosition();
+                }
+                // [CHOSEN, not recovered] the range shrinks only while this client is short of ghost ids.
+                conn->updateGhostManager(viewDistance * net_tuning::ghostRangeFactor(
+                    conn->m_connectionId, conn->m_ghostManager));            // the scope pass, 10 Hz max
                 conn->m_timer20 = 0.1f;                              // 10 Hz
             }
             else
@@ -3218,6 +3261,15 @@ void GameServer::processGameStateAndSendPackets(float dt)
             }
 
             conn->m_ghostManager->update(WorldPref::getTickCount()); // the send-heap build
+        }
+
+        // [CHOSEN, not recovered] size the staging stream for openbf2.sv.netPacketSize (retail 1024
+        // bytes). Only while no unsent packet is held in it; the demo recorder keeps its own.
+        if (!recording && !conn->m_sentData
+            && conn->m_bitStream->getSizeBytes() != static_cast<unsigned int>(net_tuning::streamBytes()))
+        {
+            delete conn->m_bitStream;
+            conn->m_bitStream = new io::BitStream(static_cast<unsigned int>(net_tuning::streamBytes()));
         }
 
         if (!conn->transmitMsgs())                                   // returns bool - see the header
@@ -3478,6 +3530,14 @@ bool GameServer::simulatePlayerUpdate(world::IPlayer* player, float dt)
     {
         // The AI slot exposes its PlayerInput through an opaque interface result.
         chosen = static_cast<io::PlayerInput*>(player->getAIPlayerInput());
+
+        // [CHOSEN, not recovered] Retail leaves m_currentInputIndex at whatever the last human
+        // player set, so every bot fires with that player's stale index (the weapon deviation and
+        // soldier recoil seeds). openbf2.sv.botInputIndex gives each bot its own index from the
+        // server tick and its player id (tick * 37 + id: the odd factor walks all 1024 entries of
+        // the deviation table), which a client can reproduce from data it already has.
+        if (net_tuning::botInputIndex())
+            m_currentInputIndex = static_cast<int>(WorldPref::getTickCount()) * 37 + player->getId();
     }
     else
     {

@@ -40,6 +40,7 @@
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"   // m_iBFCollisionHandler
+#include "../GameServer/NetTuning.h"   // [CHOSEN, not recovered] openbf2.sv.explosionLatencyCompSoldiers
 
 namespace dice {
 namespace hfe {
@@ -883,7 +884,24 @@ bool GameLogicExplosion::serverHandleExplosion(
                               ? *g_explosionHotspotRayMax : requestedOffset;
         float visibility = checkExplosionOnSoldier(position, soldierObject, rayOffset,
                                                    sourceProjectile);
-        const Vec3 soldierPosition = soldierObject->getAbsolutePosition();
+        Vec3 soldierPosition = soldierObject->getAbsolutePosition();
+        // [CHOSEN, not recovered] Retail judges the soldier pass at the soldiers' current server
+        // positions even when explosion-latencyComp rewinds everything else.
+        // openbf2.sv.explosionLatencyCompSoldiers uses the rewound position for the distance as
+        // well; the visibility rays above still use the current pose.
+        if (net_tuning::explosionLatencyCompSoldiers() && *g_explosionLatencyComp == 1
+            && LatencyCompensation::m_isEnabled && projectile)
+        {
+            IPhysicsNode* const node = physicsNode(soldierObject);
+            const float latency = LatencyCompensation::getLatency(projectile->getPlayer());
+            if (node && node->hasLatencyCompensation() && latency > 0.0f)
+            {
+                const Mat4& transform = node->getLatencyCompensatedTransformation(latency, 0);
+                soldierPosition.x = transform.m[12];
+                soldierPosition.y = transform.m[13];
+                soldierPosition.z = transform.m[14];
+            }
+        }
         const Vec3 nearestPosition = soldierPosition;
         if (visibility > 0.0f && material != -1)
         {

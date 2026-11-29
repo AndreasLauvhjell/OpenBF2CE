@@ -12,6 +12,7 @@
 
 #include <deque>
 #include <list>
+#include <set>                                   // [CHOSEN] m_evictedThisPass
 #include <vector>
 
 namespace dice {
@@ -221,6 +222,41 @@ public:
     /* +0x2168 */ Vec3   m_compressionVector;
     /* +0x2174 */ int    m_capacity;                    // read only by transmit (0x809811E)
     /* +0x2178 */ int    m_updateLengthBits;            // 11, or 13 for a demo
+
+    // [CHOSEN, not recovered] openbf2.sv.netMaxGhosts. Retail hands out ghost ids 0..1022 only.
+    // Ghost ids are server-side bookkeeping (the wire carries the 16-bit networkable id), so the
+    // limit can be raised without client changes. Ids from 1023 up are handed out in order up to
+    // m_ghostIdLimit; ids above 1023 use the side tables below, so the retail layout above is
+    // unchanged. With the limit at 1023 the behaviour is exactly retail.
+    unsigned int                           m_ghostIdLimit;        // = 1023
+    unsigned int                           m_nextExtraGhostId;    // = 1023, next never-used id
+    int                                    m_ghostIdsInUse;       // = 0
+    std::vector<GhostObject*>              m_extraGhostObjects;   // ids 1024 and up
+    std::vector<io::NetworkableStateMask*> m_extraStateMasks;     // the same ids
+
+    // The table slot of a ghost id, growing the side tables as needed.
+    GhostObject*& ghostSlot(unsigned int ghostId);
+    io::NetworkableStateMask*& stateMaskSlot(unsigned int ghostId);
+    // One past the highest ghost id with a slot (1024 plus the side table).
+    unsigned int ghostSlotCount() const
+        { return 1024u + static_cast<unsigned int>(m_extraGhostObjects.size()); }
+    // The ghost in a slot, or null; never grows the tables.
+    GhostObject* ghostAt(unsigned int ghostId) const;
+    // Whether assignGhostId can hand out another id under m_ghostIdLimit.
+    bool hasFreeGhostId() const;
+
+    // [CHOSEN, not recovered] Strict distance order when the ghost ids run out. The server sets the
+    // scope origin (the client's viewpoint) before each scope pass. A new object that is nearer than
+    // the farthest dynamic ghost evicts that ghost through the normal removal path: it is marked
+    // gone (state 3) at the priority ceiling, its removal goes to the client in the next packets,
+    // and removeOldGhosts then frees its id for the nearer object. An evicted ghost is not revived
+    // by the same scope pass.
+    Vec3                     m_scopeOrigin;
+    bool                     m_scopeOriginValid;          // = false
+    std::set<unsigned short> m_evictedThisPass;           // networkable ids, cleared per pass
+    // Marks the farthest dynamic ghost gone if it is farther than the object of netId. Returns
+    // whether a ghost was marked.
+    bool evictFarthestFor(unsigned short netId);
 };
 
 // Only the scalar prefix is shared across retail and modern STL; no total GhostManager size claim.

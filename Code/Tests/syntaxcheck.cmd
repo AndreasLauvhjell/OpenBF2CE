@@ -718,6 +718,8 @@ cl %FLAGS% "%~dp0..\BF2\Game\PunkBuster\PbServer.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\PunkBuster\PbGame.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\GameServer\NetTuning.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Game\StickyProjectileManager.cpp"
 if errorlevel 1 set /a RC+=1
 @rem Commander strategic-tool ownership, artillery and the managed UAV drone, recovered 2026-09-03.
