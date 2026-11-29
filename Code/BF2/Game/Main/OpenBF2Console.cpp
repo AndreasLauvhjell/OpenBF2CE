@@ -375,6 +375,15 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.headshot.soundvolume", int, true,
                               killfeed_settings::killfeedHeadshotSoundVolume(),
                               killfeed_settings::setKillfeedHeadshotSoundVolume, kOpenBf2ConsoleTag)
 
+// openbf2.hud.killfeed.icon.headshot / .destroyedvehicle <texture> - [CHOSEN, not recovered] kill feed icon
+// textures relative to Menu/HUD/Texture/; a mod sets them in Menu/HUD/HudSetup/OpenBF2/Killfeed.con.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.icon.headshot", std::string, true,
+                              killfeed_settings::killfeedHeadshotIcon(),
+                              killfeed_settings::setKillfeedHeadshotIcon, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.icon.destroyedvehicle", std::string, true,
+                              killfeed_settings::killfeedVehicleIcon(),
+                              killfeed_settings::setKillfeedVehicleIcon, kOpenBf2ConsoleTag)
+
 // openbf2.hud.killfeed.destroyedvehicle.show <0|1> - [CHOSEN, not recovered] "HELI DESTROYED" and so on in kill lines when
 // an OpenBF2 server (openbf2.sv.killfeed.destroyedvehicle.show) says the kill destroyed the victim's vehicle; 1 (default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.destroyedvehicle.show", bool, true, killfeed_settings::killfeedVehicle(),
