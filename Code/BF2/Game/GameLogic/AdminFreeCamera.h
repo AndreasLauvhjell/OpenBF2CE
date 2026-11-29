@@ -16,7 +16,7 @@
 // client never sends the event and a vanilla server keeps its retail toggle.
 //
 // Server setting: openbf2.sv.adminFreecam "Name1;Name2" (semicolon separated player names, exact
-// match, empty = nobody).
+// match after trimming spaces and tabs, empty = nobody).
 
 #ifndef GAME_GAMELOGIC_ADMINFREECAMERA_H
 #define GAME_GAMELOGIC_ADMINFREECAMERA_H
@@ -35,7 +35,8 @@ namespace admin_freecam {
 const std::string& adminList();
 void setAdminList(const std::string& names);
 
-// True when the name matches one entry of the admin list exactly.
+// True when the name matches one entry of the admin list exactly, ignoring spaces and tabs at either
+// end of both.
 bool isAdminName(const std::string& name);
 
 // Server: a ToggleFreeCameraEvent from this player. Turns the admin camera on or off, or refuses
