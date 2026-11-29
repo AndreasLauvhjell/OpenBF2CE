@@ -150,10 +150,6 @@ KillDetail readKillDetail(const void* data)
     return detail;
 }
 
-// [CHOSEN, not recovered] openbf2.hud.killfeedIcons (Game/Main/KillfeedSettings.h): placeholder headshot
-// icon until a dedicated one exists, the scoreboard's 15x15 death icon.
-const char* const killfeedHeadshotIcon = "Ingame/Scoreboard/Icons/icon_Death.tga";
-
 // The inline icon escape for a texture, or an empty string when icons are off or the texture is missing.
 std::wstring inlineIconText(dice::meme::System* system, const std::string& path)
 {
@@ -169,6 +165,23 @@ std::wstring replaceAll(std::wstring text, const std::wstring& token, const std:
          at = text.find(token, at + value.size()))
         text.replace(at, token.size(), value);
     return text;
+}
+
+// [CHOSEN, not recovered] The #VEHICLEICON# value: openbf2.hud.killfeed.icon.destroyedvehicle as an
+// inline icon, empty while openbf2.hud.killfeedIcons is 0, no path is set or the texture is missing.
+std::wstring vehicleIconText(dice::meme::System* system)
+{
+    if (killfeed_settings::killfeedIcons() == 0) return std::wstring();
+    return inlineIconText(system, killfeed_settings::killfeedVehicleIcon());
+}
+
+// Fills #VEHICLEICON#; without an icon the token goes, with the one space in front of it.
+std::wstring applyVehicleIcon(std::wstring text, const std::wstring& icon)
+{
+    if (icon.empty())
+        return replaceAll(replaceAll(std::move(text), L" #VEHICLEICON#", std::wstring()), L"#VEHICLEICON#",
+                          std::wstring());
+    return replaceAll(std::move(text), L"#VEHICLEICON#", icon);
 }
 
 // [CHOSEN, not recovered] An optional lexicon line the player may add; when it is missing (the lexicon
@@ -241,15 +254,17 @@ KillTexts buildKillTexts(BF2HudManager* hud, const KillDetail& detail, dice::mem
     KillTexts texts;
     if (detail.headshot && serverAllows(limits, openbf2_channel::kPolicyHeadshotShow, personal)) {
         const int mode = killfeed_settings::killfeedIcons();
-        texts.headshot = mode == 1 || mode == 2 ? inlineIconText(system, killfeedHeadshotIcon) : std::wstring();
+        texts.headshot = mode == 1 || mode == 2
+            ? inlineIconText(system, killfeed_settings::killfeedHeadshotIcon()) : std::wstring();
         if (texts.headshot.empty())
             texts.headshot = L"HEADSHOT";
     }
     if (detail.vehicleDestroyed && serverAllows(limits, openbf2_channel::kPolicyVehicleShow, personal)) {
         const std::string nameKey = destroyedVehicleNameKey(detail.vehicleTemplateId);
         const std::wstring name = nameKey.empty() ? std::wstring(L"VEHICLE") : hud->getLocalizedString(nameKey);
-        texts.vehicle = replaceAll(localizedOr(hud, "HUD_TEXT_KILLFEED_VEHICLE_DESTROYED",
-                                               L"#VEHICLETYPE# DESTROYED"), L"#VEHICLETYPE#", name);
+        texts.vehicle = replaceAll(applyVehicleIcon(localizedOr(hud, "HUD_TEXT_KILLFEED_VEHICLE_DESTROYED",
+                                       L"#VEHICLETYPE# DESTROYED"), vehicleIconText(system)),
+                                   L"#VEHICLETYPE#", name);
     }
     const killfeed_settings::KillKind kind = killKind(detail);
     int minimum = killfeed_settings::killfeedMinRange(kind);
@@ -286,12 +301,17 @@ std::wstring applyKillTokens(std::wstring text, const KillTexts& texts)
 }
 
 // [CHOSEN, not recovered] openbf2.hud.killfeed.headshot.soundvolume 1-100: a 2D cue for the local player's
-// own headshot on an enemy (the personal #HEADSHOT#); 0 = off. Built like the 2D help voice-overs in
-// VoiceMessages (volume group 2); the retail hand grenade explosion stands in until a dedicated sound exists.
+// own headshot on an enemy (the personal #HEADSHOT#); 0 = off. A mod's sound "openbf2_headshot"
+// (Common/Sound/OpenBf2_GameSounds.con) is played as defined there. Without one the cue is built like the
+// 2D help voice-overs in VoiceMessages (volume group 2) from the retail hand grenade explosion.
 void playKillfeedHeadshotSound()
 {
     const int volume = killfeed_settings::killfeedHeadshotSoundVolume();
     if (!g_bfSound || volume <= 0) return;
+    if (ISound* const modSound = g_bfSound->getSound(std::string("openbf2_headshot"))) {
+        modSound->play();
+        return;
+    }
     static const char* const path = "Common/Material/Impact/Handgranade/Handgrenade_01.wav";
     static ISound* sound = nullptr;
     static int createdVolume = -1;
@@ -345,6 +365,7 @@ void BF2HudManager::showDestroyedVehicleLines()
         std::wstring text = localizedOr(this, "HUD_CHAT_YOUDESTROYEDAVEHICLE",
                                         L"You destroyed #VEHICLETYPE# #DISTANCE#");
         text = applyKillTokens(std::move(text), pieces);
+        text = applyVehicleIcon(std::move(text), vehicleIconText(ref2System));
         text = replaceAll(std::move(text), L"#VEHICLETYPE#", name);
         text = replaceWideInputKeys(std::move(text));
         addServerChat(std::move(text), local->getTeam());

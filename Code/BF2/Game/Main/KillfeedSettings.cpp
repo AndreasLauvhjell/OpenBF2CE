@@ -18,6 +18,8 @@ struct State
     bool  killfeedYouDestroyedVehicle;
     int   killfeedMinRange[KILL_KIND_COUNT];   // metres, by KillKind
     int   killfeedMaxRange[KILL_KIND_COUNT];   // metres, 0 = no limit
+    std::string killfeedHeadshotIcon;
+    std::string killfeedVehicleIcon;           // empty = none
 
     State() : killfeedDistance(true), killfeedHeadshot(true), killfeedIcons(2),
               killfeedHeadshotSoundVolume(100), killfeedVehicle(true), killfeedYouDestroyedVehicle(true)
@@ -27,6 +29,7 @@ struct State
         killfeedMinRange[KILL_LONG]     = 150;
         for (int kind = 0; kind < KILL_KIND_COUNT; ++kind)
             killfeedMaxRange[kind] = 0;
+        killfeedHeadshotIcon = "Ingame/Scoreboard/Icons/icon_Death.tga";   // the retail 15x15 death icon
     }
 };
 
@@ -48,6 +51,10 @@ int  killfeedIcons()                        { return state().killfeedIcons; }
 void setKillfeedIcons(int mode)              { state().killfeedIcons = mode < 0 ? 0 : (mode > 2 ? 2 : mode); }
 int  killfeedHeadshotSoundVolume()          { return state().killfeedHeadshotSoundVolume; }
 void setKillfeedHeadshotSoundVolume(int v)   { state().killfeedHeadshotSoundVolume = v < 0 ? 0 : (v > 100 ? 100 : v); }
+std::string killfeedHeadshotIcon()          { return state().killfeedHeadshotIcon; }
+void setKillfeedHeadshotIcon(const std::string& path) { state().killfeedHeadshotIcon = path; }
+std::string killfeedVehicleIcon()           { return state().killfeedVehicleIcon; }
+void setKillfeedVehicleIcon(const std::string& path)  { state().killfeedVehicleIcon = path; }
 bool killfeedVehicle()                      { return state().killfeedVehicle; }
 void setKillfeedVehicle(bool on)             { state().killfeedVehicle = on; }
 bool killfeedYouDestroyedVehicle()          { return state().killfeedYouDestroyedVehicle; }

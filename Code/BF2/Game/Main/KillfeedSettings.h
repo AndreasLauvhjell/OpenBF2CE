@@ -9,8 +9,16 @@
 //   openbf2.hud.killfeedIcons <0|1|2>  inline icons in the kill feed (Menu/InlineIcon.h): 0 = text only,
 //                                      1 = hand weapon icon and headshot icon, 2 (default) = headshot
 //                                      icon only. A missing texture falls back to text.
-//   openbf2.hud.killfeed.headshot.soundvolume <0-100>  volume of the 2D cue (hand grenade explosion) for your
-//                                      own headshot on an enemy; 100 (default), 0 = off.
+//   openbf2.hud.killfeed.headshot.soundvolume <0-100>  volume of the 2D cue for your own headshot on an
+//                                      enemy; 100 (default), 0 = off. The cue is the sound
+//                                      "openbf2_headshot" when a mod defines it (Sound.addSound in
+//                                      Common/Sound/OpenBf2_GameSounds.con; its own volume applies, this
+//                                      setting only turns it off at 0), else the hand grenade explosion.
+//   openbf2.hud.killfeed.icon.headshot <texture>  the headshot icon, relative to Menu/HUD/Texture/
+//                                      (default the scoreboard death icon).
+//   openbf2.hud.killfeed.icon.destroyedvehicle <texture>  the icon for the #VEHICLEICON# token (default none).
+//                                      A mod sets both in Menu/HUD/HudSetup/OpenBF2/Killfeed.con, run after
+//                                      the HUD scripts.
 //   openbf2.hud.killfeed.destroyedvehicle.show <0|1>  kill lines show "HELI DESTROYED" (and so on) when the server says
 //                                      the kill destroyed the victim's vehicle (MSG_KILL_VEHICLE, OpenBF2
 //                                      servers only): 1 (default) shows it, 0 = retail line.
@@ -25,9 +33,12 @@
 //   Placement and wording: the lexicon lines HUD_HUD_KILLEDBY_*, HUD_CHAT_YOUGOTAKILLSCORE and
 //   HUD_CHAT_YOUWEREKILLEDBY may hold the tokens #HEADSHOT#, #VEHICLE# and #DISTANCE#; nothing shows
 //   where a line has none (Menu/BF2HudManagerGameLogicEvents.cpp). The optional line
-//   HUD_CHAT_YOUDESTROYEDAVEHICLE words the "You destroyed" line with #VEHICLETYPE# and #DISTANCE#.
+//   HUD_CHAT_YOUDESTROYEDAVEHICLE words the "You destroyed" line with #VEHICLETYPE# and #DISTANCE#; it
+//   and HUD_TEXT_KILLFEED_VEHICLE_DESTROYED may also hold #VEHICLEICON#.
 #ifndef GAME_MAIN_KILLFEEDSETTINGS_H
 #define GAME_MAIN_KILLFEEDSETTINGS_H
+
+#include <string>
 
 namespace dice {
 namespace hfe {
@@ -43,6 +54,11 @@ int   killfeedIcons();
 void  setKillfeedIcons(int mode);
 int   killfeedHeadshotSoundVolume();
 void  setKillfeedHeadshotSoundVolume(int volume);
+// openbf2.hud.killfeed.icon.headshot and .destroyedvehicle: texture paths relative to Menu/HUD/Texture/.
+std::string killfeedHeadshotIcon();
+void  setKillfeedHeadshotIcon(const std::string& path);
+std::string killfeedVehicleIcon();
+void  setKillfeedVehicleIcon(const std::string& path);
 // openbf2.hud.killfeed.destroyedvehicle.show (the same file).
 bool  killfeedVehicle();
 void  setKillfeedVehicle(bool on);
