@@ -20,8 +20,8 @@
 //   explosionLatencyCompSoldiers   0        1         rewound soldier positions for explosions
 //   botInputIndex                  0        1         bots use the server tick as input index
 //   latencyCompMax (s)             0.3      0.3
-//   latencyCompPingFactor          0.5      0.5
-//   latencyCompExtra (s)           0        0.017     added to a remote player's rewind before the
+//   latencyCompPingFactor          0.5      0         x ping in the rewind; see applyLatencyPreset
+//   latencyCompExtra (s)           0        0.021     added to a remote player's rewind before the
 //                                                     latencyCompMax cap; 0..0.1, live changeable
 // latencyCompMax and latencyCompPingFactor are aliases of the retail cvars phy-latencyComp-max and
 // phy-latencyComp-pingFactor: same storage, last write wins. A preset writes them only when its
