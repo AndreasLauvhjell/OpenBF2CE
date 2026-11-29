@@ -190,6 +190,9 @@ bool BF2HudManager::init()
     if (m_field0fc) {
         ref2System->loadMenu("Menu/InGame",nullptr);
         runHudScript("Menu/HUD/HudSetup/HudSetupMain.con");
+        // [CHOSEN, not recovered] a mod's optional kill feed settings, openbf2.hud.killfeed.* (icons).
+        // A mod without the file runs nothing.
+        runHudScript("Menu/HUD/HudSetup/OpenBF2/Killfeed.con");
         runHudScript("Menu/Nametag/nametags.con");
         const meme::TextureHandle texture=ref2System->loadTexture("Ingame/GeneralIcons/full.tga",true);
         ref2System->setDefaultTexture(texture);

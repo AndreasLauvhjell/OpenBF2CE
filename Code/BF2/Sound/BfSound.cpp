@@ -882,6 +882,11 @@ void BfSound::loadGameSounds()
     io::mainConsole->run(std::string("Common/Sound/ModGameSounds.con"), std::string(), std::string(),
                          std::string(), std::string(), std::string(), std::string(), std::string(),
                          std::string(), out);
+    // [CHOSEN, not recovered] a mod's optional OpenBF2 sounds (for example openbf2_headshot), after the
+    // retail scripts so it may also replace their sounds. A mod without the file runs nothing.
+    io::mainConsole->run(std::string("Common/Sound/OpenBf2_GameSounds.con"), std::string(), std::string(),
+                         std::string(), std::string(), std::string(), std::string(), std::string(),
+                         std::string(), out);
     for (unsigned int i = 0; i < m_sounds.size(); ++i)
         if (m_sounds[i])
             m_sounds[i]->getTemplate()->setIsUsed();
