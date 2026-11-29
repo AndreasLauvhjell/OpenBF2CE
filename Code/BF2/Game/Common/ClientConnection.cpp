@@ -18,6 +18,7 @@
 #include "../../Core/System.h"                   // getExactTime
 #include "../../IO/BitStream.h"
 #include "../Objects/IPlayer.h"
+#include "../GameLogic/ActionBuffer.h"           // the auto-adjust arm's action-buffer depth
 #include "GameEvent.h"                          // the events the packet loop drains
 #include "GhostManager.h"                       // the constructor is written now
 #include "../../IO/Network/NetworkManager.h"    // io::networkManager - transmitMsgs' local-latency arm
@@ -85,9 +86,9 @@ const int g_connectionTypes[6][6] =
 const int* connectionTypeRow(int type) { return g_connectionTypes[type]; }
 
 
-// A static. handlePacketStatusNotification's auto-ping arm is gated on it; nothing recovered
-// writes it, so on this build it is false and the arm never runs. [UNRESOLVED] its writer.
-bool ClientConnection::m_useAutoPingAdjust = false;
+// Enables handlePacketStatusNotification's local interpolation auto-adjust. Retail initializes it
+// true and never writes it, so the arm always runs on a client connection.
+bool ClientConnection::m_useAutoPingAdjust = true;
 
 // Creates connection-owned streams and managers according to live, recording or playback mode.
 // Registers action, event and ghost managers in that fixed wire order. Recording mode
@@ -112,7 +113,7 @@ ClientConnection::ClientConnection(ConnectionDemoMode demoMode)
     , m_connectionId(0)                                  // +0x088  setConnectionId overwrites it
     , m_byte8C(false)                                    // +0x08C
     , m_curPingIndex(0)                                  // +0x110
-    , m_dword114(0)                                      // +0x114
+    , m_pingPassCount(0)                                 // +0x114
     , m_pingValue(0.0)                                   // +0x118
     , m_connectionType(static_cast<ConnectionType>(0))   // +0x120  setConnectionType(0) at the tail
     , m_byte146(false)                                   // +0x146
@@ -124,8 +125,8 @@ ClientConnection::ClientConnection(ConnectionDemoMode demoMode)
     , m_dword15C(-1)                                     // +0x15C
     , m_nbConnections(0)                                 // +0x160
     , m_byte164(false)                                   // +0x164
-    , m_float168(0.0f)                                   // +0x168
-    , m_dword16C(0)                                      // +0x16C
+    , m_actionBufferSizeSum(0.0f)                        // +0x168
+    , m_actionBufferSamples(0)                           // +0x16C
     , m_executeServer(false)                             // +0x170  ServerConnection: true
     , m_demoMode(static_cast<int>(demoMode))             // +0x174
     , m_contentValid(false)                              // +0x178
@@ -449,9 +450,13 @@ bool ClientConnection::processReceivedPacket(io::BitStream* stream)
 
 
 // Retire the oldest packet status after notifying its selected stream managers.
-// Return false for an empty status queue or a non-finite smoothed ping.
-// Delivered packets contribute samples in seconds; smoothing retains falling
-// samples and publishes the remote player's ping in milliseconds.
+// Delivered packets contribute ping samples in seconds. Every 32 samples, the samples below
+// 1.5 s are averaged into the smoothed ping, and a remote player's ping is published in ms.
+// For a local player, every eighth smoothing pass sets the NetworkManager interpolation and
+// extrapolation times to the mean interval between received packets plus the mean
+// action-buffer depth at 30 Hz.
+// Returns false for an empty status queue or a non-finite smoothed ping. It also returns false,
+// without retiring the status, when the adjust arm finds a negative smoothed ping.
 bool ClientConnection::handlePacketStatusNotification(bool& delivered)
 {
     if (m_packetStatuses.empty())
@@ -478,19 +483,18 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
 
         if (m_curPingIndex > 31)
         {
-            // the falling-edge filter. See the warning above.
-            float prev = 1.5f;                               // the seed, in seconds
-            float sum  = 0.0f;
-            int   n    = 0;
+            // Samples of 1.5 s or more are outliers and are left out of the average.
+            // [PLATFORM] The PE also tracks the minimum and maximum kept sample and discards
+            // both; the ELF does not compute them. Neither affects a result, so they are omitted.
+            float sum = 0.0f;
+            int   n   = 0;
             for (int i = 0; i < 32; ++i)
             {
-                const float sample = m_pingSamples[i];
-                if (prev > sample)                           // only falling samples count
+                if (m_pingSamples[i] < 1.5f)
                 {
-                    sum += sample;
+                    sum += m_pingSamples[i];
                     ++n;
                 }
-                prev = sample;
             }
             if (n > 0)
                 m_pingValue = (sum / n + m_pingValue) * 0.5;
@@ -500,11 +504,42 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
             if (!bf2IsFinite(m_pingValue))                   // a NaN disconnects the connection
                 return false;
 
-            ++m_dword114;
+            ++m_pingPassCount;
             m_curPingIndex = 0;
 
-            // [FRONTIER] Local auto-ping adjustment requires m_useAutoPingAdjust. It averages
-            // action-buffer depth every eight passes before updating latency.
+            // A local player samples its action-buffer depth once per pass.
+            if (m_player && !m_player->getIsRemote())
+            {
+                m_actionBufferSizeSum += static_cast<float>(m_player->getActionBuffer()->m_entries.size());
+                ++m_actionBufferSamples;
+            }
+
+            if (m_pingPassCount > 7)
+            {
+                if (m_player && !m_player->getIsRemote() && m_useAutoPingAdjust)
+                {
+                    const double now = g_system->getExactTime();
+                    const double previous = m_lastUpdateTime;
+                    m_lastUpdateTime = now;
+                    // Mean milliseconds per received packet since the last adjustment.
+                    const int packetInterval =
+                        static_cast<int>((now - previous) / m_nbProcessedPackets * 1000.0);
+                    m_nbProcessedPackets = 0;
+                    // Mean action-buffer depth, in 30 Hz ticks converted to milliseconds.
+                    // [PLATFORM] The PE multiplies by the folded float 33.333332f; the ELF
+                    // multiplies by 1000.0 and divides by 30.0. The PE form is kept.
+                    const int bufferDelay = static_cast<int>(
+                        m_actionBufferSizeSum / m_actionBufferSamples * (1000.0f / 30.0f));
+                    m_actionBufferSamples = 0;
+                    m_actionBufferSizeSum = 0.0f;
+                    if (m_pingValue < 0.0)
+                        return false;                        // the status stays queued, as shipped
+                    io::networkManager->setInterpolationTime(packetInterval + bufferDelay);
+                    io::networkManager->setExtrapolationTime(
+                        io::networkManager->getInterpolationTime());
+                }
+                m_pingPassCount = 0;
+            }
 
             if (m_player && m_player->getIsRemote())
                 m_player->setPing(static_cast<int>(1000.0 * m_pingValue));   // back to ms
