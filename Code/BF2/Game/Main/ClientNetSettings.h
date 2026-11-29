@@ -11,10 +11,11 @@
 //                                      server's hit point is put on the drawn model; otherwise the
 //                                      local hit plays on the hit bit. Teammate hits are held
 //                                      only when the server sends their details
-//                                      (CAP_TEAM_HIT_DETAILS), else they play at once; 2 acts like
-//                                      1 when the server has sv.hitIndicator off. With
-//                                      CAP_ALL_HIT_DETAILS (openbf2.sv.hitDetailsToAll) 2 also
-//                                      shows other shooters' hits only from the server's details.
+//                                      (CAP_TEAM_HIT_DETAILS), else they play at once. Without
+//                                      hit details, 2 acts like 1 when the server has
+//                                      sv.hitIndicator off. With CAP_ALL_HIT_DETAILS
+//                                      (openbf2.sv.hitDetailsToAll) 2 also shows other shooters'
+//                                      hits only from the server's details.
 #ifndef GAME_MAIN_CLIENTNETSETTINGS_H
 #define GAME_MAIN_CLIENTNETSETTINGS_H
 

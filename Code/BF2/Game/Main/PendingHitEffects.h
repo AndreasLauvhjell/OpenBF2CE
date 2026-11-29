@@ -10,8 +10,9 @@
 //
 // Limits: the bit is one per state update, not one per hit, and any counted hit sets it, so a stored
 // hit can be confirmed by another hit in the same window. A hit the server counted but the local
-// projectile missed has no stored entry and plays nothing. When the server has sv.hitIndicator off,
-// nothing is held back (bloodSync 2 acts like 1).
+// projectile missed has no stored entry and plays nothing. With a server that sends hit details
+// (CAP_HIT_DETAILS) the effects are held and played from the details, whatever sv.hitIndicator says.
+// Without details and with sv.hitIndicator off, nothing is held back (bloodSync 2 acts like 1).
 #ifndef GAME_MAIN_PENDINGHITEFFECTS_H
 #define GAME_MAIN_PENDINGHITEFFECTS_H
 
@@ -30,7 +31,7 @@ namespace pending_hit_effects {
 bool isLocalHitOnSoldier(world::IObject* projectile, world::IObject* target);
 
 // True when the flinch and the impact must wait for the server: bloodSync is 2 and the server
-// sends hit indicators.
+// sends hit details or hit indicators.
 bool holdHitEffects();
 
 // True when projectile is NOT the local player's (a bot's, a remote player's or one without an owner)
