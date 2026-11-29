@@ -10,6 +10,7 @@
 #include "BF2Console.h"
 #include "BF2Engine.h"
 #include "BF2ClientSeams.h"                 // hudManager (ds:0xA10890)
+#include "DrawnTransforms.h"                // [CHOSEN, not recovered] openbf2.effects.bloodSync
 
 #include "../../Core/ClassManager.h"
 #include "../../Core/Debug.h"               // the two DebugTypeError sites in update
@@ -219,8 +220,15 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
 // snapshot list with resize(0), retaining capacity.
 void BF2FrameInterpolator::postRender()
 {
+    drawn_transforms::beginFrame();                     // [CHOSEN, not recovered] see DrawnTransforms.h
     for (std::vector<Entry>::iterator it = m_entries.begin(); it != m_entries.end(); ++it)
     {
+        // [CHOSEN, not recovered] openbf2.effects.bloodSync: keep the transform a root soldier
+        // was just drawn with before the simulation transform is put back.
+        if (!it->object->getParent()
+            && it->object->getTemplate()->getClassID() == world::CID_SoldierTemplate)
+            drawn_transforms::record(it->object, it->object->getAbsoluteTransformation());
+
         // The object pointer is dereferenced unguarded, exactly as retail does.
         if (it->object->getParent())
             it->object->setRelativeTransformation(it->transform);

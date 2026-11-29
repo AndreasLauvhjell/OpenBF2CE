@@ -14,6 +14,8 @@
 #include "../../IObjectTemplate.h"
 #include "../../Game/Soldier.h"
 #include "../../../IGameLogic.h"
+#include "../../../Main/PendingHitEffects.h"         // [CHOSEN, not recovered] openbf2.effects.bloodSync
+#include "../../GameLogicComp/IArmorGLComp.h"        // the hit's bone and direction for a held flinch
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/System.h"
@@ -203,7 +205,21 @@ bool DefaultCollisionComp::handleCollision(IObject* target, const Vec3& velocity
         target &&
         target->getTemplate()->getClassID() == CID_SoldierTemplate)
     {
-        static_cast<Soldier*>(target)->playDamageAnimations();
+        // [CHOSEN, not recovered] openbf2.effects.bloodSync 2 (Game/Main/PendingHitEffects.h): on
+        // a pure client, the local player's hit waits for the server's hit indicator. The latch
+        // below is still set, so the one-shot behaviour per projectile is unchanged.
+        if (pending_hit_effects::isLocalHitOnSoldier(projectile, target)
+            && pending_hit_effects::holdHitEffects())
+        {
+            IArmorGLComp* const armor = static_cast<IArmorGLComp*>(target->getArmorComponent());
+            if (armor)
+                pending_hit_effects::addFlinch(target, armor->getLastHitBoneIndex(),
+                                               armor->getLastHitDirection());
+        }
+        else
+        {
+            static_cast<Soldier*>(target)->playDamageAnimations();
+        }
     }
 
     m_collisionHandled = true;

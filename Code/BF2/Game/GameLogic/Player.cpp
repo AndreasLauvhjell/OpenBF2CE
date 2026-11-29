@@ -51,6 +51,7 @@
 #include <cstring>   // memset - init()
 #include <vector>    // getWeapons() points at a std::vector - see getWeaponVehicle
 #include "../Objects/Fx/PersistentExplosionEffectManager.h"  // update()'s first statement
+#include "../Main/PendingHitEffects.h"        // [CHOSEN, not recovered] openbf2.effects.bloodSync confirm
 #include "../Objects/FreeCameraTemplate.h"     // allocateFreeCamera builds the camera
 #include "../Objects/ObjectLayoutAccess.h"     // parent() - _setVehicle walks to the control object
 #include "../Objects/ICameraObject.h"          // _setVehicle adopts the vehicle's active camera
@@ -3756,7 +3757,13 @@ bool Player::setStateSync(io::BitStream* stream, world::IObject* object, double 
     unsigned int value = 0;
     stream->readBits(&value, 1);
     if (value == 1)
+    {
         setHitIndicator(true);
+        // [CHOSEN, not recovered] openbf2.effects.bloodSync 2: the server's hit indicator plays
+        // the local player's held-back hit effects (Game/Main/PendingHitEffects.h).
+        if (!getIsRemote())
+            pending_hit_effects::confirm(getPing());
+    }
 
     value = 0;
     stream->readBits(&value, 1);

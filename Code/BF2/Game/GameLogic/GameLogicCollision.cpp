@@ -43,6 +43,9 @@
 #include "../../Geom/DecalSystem/DecalObjectAccess.h"     // decal_object::add - decal object PE +0x18
 #include "../../Sound/NullSound.h"                        // ISound - setSoundFlags +0x08 / playAt PE +0x18
 #endif
+#include "../GameServer/NetTuning.h"                       // openbf2.sv.hitConfirmDetails
+#include "../Common/OpenBF2Channel.h"                      // [CHOSEN, not recovered] hit details to the shooter
+#include "../../IO/Network/INetworkable.h"                 // the victim's networkable id
 
 namespace dice {
 namespace hfe {
@@ -883,6 +886,7 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
     IPlayer* const owner = getPlayer(gp->getPlayer());
 
     IArmorGLComp* const hitArmor = hitObject ? findArmor(hitObject) : 0;
+    bool teammateHit = false;                         // [CHOSEN, not recovered] see the hit details below
     if (hitArmor && owner && damaged)
     {
         IPlayerControlObject* const pco = findPco(getRootParent(hitArmor->getObject()));  // +0x20
@@ -892,6 +896,9 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
             // object suppress the hit as well as a same-team one.
             if (pco->getTeam() == owner->getTeam() || !pco->getTeam())                    // +0x98
                 damaged = false;
+            // [CHOSEN, not recovered] Not part of the retail rule: remembers a hit the rule retracted
+            // because the victim is on the shooter's own team, for the hit details only.
+            teammateHit = !damaged && pco->getTeam() && pco->getTeam() == owner->getTeam();
 
             IObject* const hitRoot = getRootParent(hitObject);
             if (hitRoot)
@@ -913,6 +920,47 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
                     }
                 }
             }
+        }
+    }
+
+    // [CHOSEN, not recovered] openbf2.sv.hitConfirmDetails: a counted projectile hit on a soldier
+    // also tells the shooter which soldier, which bone and where, over the OpenBF2 extension channel
+    // (Game/Common/OpenBF2Channel.h), so an OpenBF2 client can play exact server-confirmed hit
+    // effects. Retail clients drop the message unread. Sent exactly when the hit indicator is, and
+    // also for a hit on a teammate (which never gets a hit indicator, so no hit marker either): an
+    // OpenBF2 client that announced CAP_TEAM_HIT_DETAILS then holds teammate blood for it too.
+    if ((damaged || teammateHit) && hitArmor && owner && net_tuning::hitConfirmDetails())
+    {
+        IObject* const victimRoot = getRootParent(hitObject);
+        if (victimRoot && victimRoot->getTemplate()
+            && victimRoot->getTemplate()->getClassID() == CID_SoldierTemplate
+            && victimRoot->getNetworkable())
+        {
+            // The impact and normal go into the victim's local frame at the hit: the lag-compensated
+            // transform the collision test used (rows 0..2 = axes, row 3 = position), or the current
+            // transform when none was recorded for this soldier.
+            const Mat4* const rewound = openbf2_channel::serverRewoundHitTransform(victimRoot);
+            const Mat4& frame = rewound ? *rewound : victimRoot->getAbsoluteTransformation();
+            const float dx = contact.x - frame.m[12];
+            const float dy = contact.y - frame.m[13];
+            const float dz = contact.z - frame.m[14];
+            openbf2_channel::HitDetails details;
+            details.version       = openbf2_channel::kHitDetailsVersion;
+            details.bone          = static_cast<unsigned char>(hitArmor->getLastHitBoneIndex());
+            details.victimNetId   = victimRoot->getNetworkable()->m_networkableId;
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                const float* const row = &frame.m[axis * 4];
+                details.offset[axis] = dx * row[0] + dy * row[1] + dz * row[2];
+                details.normal[axis] = normal.x * row[0] + normal.y * row[1] + normal.z * row[2];
+            }
+            details.direction[0]  = unitVelocity.x;
+            details.direction[1]  = unitVelocity.y;
+            details.direction[2]  = unitVelocity.z;
+            details.materialA     = materialA;
+            details.materialB     = materialB;
+            details.collisionType = collisionType;
+            openbf2_channel::sendHitDetails(owner->getId(), details, !damaged);
         }
     }
 

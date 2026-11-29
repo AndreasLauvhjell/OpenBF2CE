@@ -22,6 +22,9 @@ bool LatencyCompensation::m_isEnabled = true;
 // [CHOSEN, not recovered] openbf2.sv.latencyCompExtra; 0 = retail.
 float LatencyCompensation::m_extraLatency = 0.0f;
 
+// [CHOSEN, not recovered] openbf2.sv.interpMin; 0 = retail.
+int LatencyCompensation::m_minInterpolationMs = 0;
+
 namespace {
 // _Z41__static_initialization_and_destruction_0ii_378 @ 0x835C6B0 registers the
 // complete latency-compensation family in this order.  Keeping the otherwise-unread handles here
@@ -95,7 +98,13 @@ float LatencyCompensation::getLatency(IPlayer* player)
         {
             latency = static_cast<float>(player->getPing()) * *g_pingFactor * 0.001f;
             if (*g_useClientWindow)
-                latency += static_cast<float>(player->getInterpolationTime()) * 0.001f;
+            {
+                int interpolationMs = static_cast<int>(player->getInterpolationTime());
+                // [CHOSEN, not recovered] openbf2.sv.interpMin: a floor for the client-sent time.
+                if (interpolationMs < m_minInterpolationMs)
+                    interpolationMs = m_minInterpolationMs;
+                latency += static_cast<float>(interpolationMs) * 0.001f;
+            }
             else
                 latency += *g_defaultLatency;
             latency += m_extraLatency;     // [CHOSEN, not recovered] openbf2.sv.latencyCompExtra

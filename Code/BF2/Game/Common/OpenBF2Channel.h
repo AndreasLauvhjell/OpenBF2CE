@@ -1,8 +1,8 @@
 // [CHOSEN, not recovered] The OpenBF2 extension channel: messages between OpenBF2 clients and OpenBF2
 // servers that a vanilla peer drops unread. No retail image has it.
 //
-// This tree carries only the handshake and the kill feed messages. Message id 1 and capability bits
-// 0-1 are reserved, so the wire format stays compatible with builds that add more messages.
+// This tree carries the handshake, the server hit details and the kill feed messages. Unused message
+// ids and capability bits stay free, so the wire format stays compatible with builds that add more.
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
 // bf2_w32ded.exe, the Linux bf2) registers a category 7 handler, and EventManager::postEvent releases
@@ -21,6 +21,7 @@
 #define GAME_COMMON_OPENBF2CHANNEL_H
 
 #include "../IEventListener.h"
+#include "../../Math/Mat4.h"
 
 namespace dice {
 namespace hfe {
@@ -29,10 +30,11 @@ namespace openbf2_channel {
 // The event category the channel uses (unused by retail, inside EventManager's handler array).
 const EventCategory kCategory = static_cast<EventCategory>(7);
 
-// Message types (the PostRemoteEvent event id). Id 1 is reserved.
+// Message types (the PostRemoteEvent event id).
 enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
+    MSG_HIT_DETAILS   = 1,   // server -> shooter: a projectile hit on a soldier, HitDetails
     MSG_KILL_DISTANCE = 2,   // server -> every CAP_KILL_DISTANCE client: KillDistance, before each KilledByEvent
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
     MSG_KILL_VEHICLE  = 4,   // server -> every CAP_KILL_VEHICLE client: KillVehicle, before a KilledByEvent
@@ -40,9 +42,13 @@ enum MessageType
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
-// sends now). Bits 0 and 1 are reserved (hit details on the net-tuning and tick-rate branches).
+// sends now).
 enum Capability
 {
+    CAP_HIT_DETAILS      = 1u << 0, // MSG_HIT_DETAILS for counted hits (the ones with a hit indicator)
+    // MSG_HIT_DETAILS also for hits on teammates, which never get a hit indicator. Same payload and
+    // version; its own bit so a client that does not hold teammate effects never gets them twice.
+    CAP_TEAM_HIT_DETAILS = 1u << 1,
     CAP_KILL_DISTANCE = 1u << 2, // MSG_KILL_DISTANCE
     CAP_KILL_VEHICLE  = 1u << 3, // MSG_KILL_VEHICLE
     CAP_KILLFEED_POLICY = 1u << 4 // MSG_KILLFEED_POLICY
@@ -55,6 +61,10 @@ const unsigned char kProtocolVersion = 1;
 const unsigned char kHandshakeVersion = 1;
 // A client that got no welcome this long after its hello treats the server as vanilla.
 const double kWelcomeTimeoutSeconds = 5.0;
+// MSG_HIT_DETAILS layout version. Version 2: offset and normal are in the victim's own frame at the
+// hit (the lag-compensated transform the server tested), so the client can put them on the model it
+// draws now.
+const unsigned char kHitDetailsVersion = 2;
 // MSG_KILL_DISTANCE layout version.
 const unsigned char kKillDistanceVersion = 1;
 // A stored kill distance older than this is dropped unread (its KilledByEvent never came).
@@ -78,6 +88,23 @@ struct Handshake
     unsigned short reserved;          // 0
     unsigned int   magic;             // kMagic
     unsigned int   capabilities;      // Capability bits
+};
+
+// MSG_HIT_DETAILS payload, 52 bytes (the PostRemoteEvent limit). Plain data, little-endian as both
+// x86 images write it. The impact point and normal are in the victim soldier's local frame (its
+// lag-compensated transform at the hit), so the client places the effect on the soldier as it is
+// drawn when the message arrives, not where the server rewound it to.
+struct HitDetails
+{
+    unsigned char  version;        // kHitDetailsVersion
+    unsigned char  bone;           // the victim armor's last hit bone index (drives the flinch)
+    unsigned short victimNetId;    // the victim soldier's networkable id
+    float          offset[3];      // impact point in the victim's local frame
+    float          normal[3];      // impact normal in the victim's local frame
+    float          direction[3];   // projectile direction (unit); also the flinch direction
+    int            materialA;      // projectile material
+    int            materialB;      // hit soldier material
+    int            collisionType;  // MaterialCollisionType of the impact
 };
 
 // MSG_KILL_DISTANCE payload, 8 bytes. Sent to every client that announced CAP_KILL_DISTANCE, in the same
@@ -131,11 +158,23 @@ void serverForgetConnection(int connectionId);
 // unknown connection. On the server the connection id is the player id.
 unsigned int serverClientCapabilities(int connectionId);
 
-// The capabilities the server announces now (from the kill feed policy, Game/GameServer/KillfeedPolicy.h).
+// The capabilities the server announces now (from openbf2.sv.hitConfirmDetails,
+// Game/GameServer/NetTuning.h, and the kill feed policy, Game/GameServer/KillfeedPolicy.h).
 unsigned int serverCapabilities();
 
 // Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
 void serverCapabilitiesChanged();
+
+// The soldier collision test records the lag-compensated transform it hit a soldier with
+// (Physics/SoldierResponse.cpp); the hit-details sender reads it back for the same soldier. Only the
+// most recent hit is kept; the second function answers null for any other object.
+void serverNoteRewoundHit(const void* soldierObject, const Mat4& transform);
+const Mat4* serverRewoundHitTransform(const void* soldierObject);
+
+// Sends hit details to the shooter's connection (playerId = the shooter's player id), only when that
+// client announced CAP_HIT_DETAILS (and CAP_TEAM_HIT_DETAILS for a hit on a teammate). Bots and
+// vanilla clients get nothing.
+void sendHitDetails(int playerId, const HitDetails& details, bool teammate);
 
 // Sends a kill distance to every connection that announced CAP_KILL_DISTANCE (vanilla clients and bots
 // get nothing). Called by serverGiveDamage right before it sends the KilledByEvent.
@@ -160,7 +199,8 @@ enum ClientHandshakeState
 };
 
 // Registers / unregisters the client's category 7 listener (GameClient constructor / shutdown). The
-// listener dispatches the welcome and the kill feed messages to the functions below.
+// listener dispatches the welcome and the kill feed messages to the functions below, and the hit
+// details to pending_hit_effects::playServerHit (Game/Main/PendingHitEffects.h).
 void clientRegisterListener();
 void clientUnregisterListener();
 
