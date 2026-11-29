@@ -8,6 +8,7 @@
 #ifndef GAME_COMMON_GAMEEVENT_H     // [INFERRED] guard style
 #define GAME_COMMON_GAMEEVENT_H
 
+#include <cstddef>                  // offsetof
 #include <map>                      // GameEventRegistry's two tables
 #include <string>
 
@@ -79,11 +80,21 @@ public:
     unsigned char m_payloadBitSize;                    // +0x48 - stored as a byte (mov [ebx+48h],al)
     float         m_field4C;                           // +0x4C [UNRESOLVED meaning - a float, 0.0f
                                                        //        from waitForClients]
+    // Last word of the 0x54-byte 32-bit object. No retail method, maker or constructor accesses
+    // it. serialize needs it: writeBits may read one byte past m_field4C.
+    // [CHOSEN, not recovered] name, type and zero value. Retail fix "The post-remote event's
+    // unwritten word starts at zero" (docs/retail-fixes.md).
+    unsigned int  m_unknown50;                         // +0x50
 
 private:
     void ConstructorHelper(EventCategory, unsigned int, bool isLocal,
                            void* payload, unsigned int payloadBitSize);
 };
+
+static_assert(sizeof(void*) != 4 || offsetof(PostRemoteEvent, m_unknown50) == 0x50,
+              "x86 PostRemoteEvent last word offset");
+static_assert(sizeof(void*) != 4 || sizeof(PostRemoteEvent) == 0x54,
+              "x86 PostRemoteEvent size");
 
 // Notification nodes used to execute PostRemoteEvent payloads. Delayed events own heap nodes;
 // immediate events reuse one static node whose release is inert. Payload pointers are borrowed,

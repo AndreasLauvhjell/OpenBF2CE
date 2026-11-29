@@ -653,6 +653,30 @@ Each entry is a heading that names the fix, followed by these fields:
   selection and replication are unchanged, including the group ids sent to retail clients.
 - **Source:** `Code/BF2/Game/GameLogic/SpawnSystem/SpawnManager.cpp`
 
+### The post-remote event's unwritten word starts at zero
+
+- **Retail:** A `PostRemoteEvent` is 0x54 bytes on 32-bit images. The event maker allocates that
+  size (Linux ia-32 server `0x0805F320`; `bf2_w32ded.exe` `0x4363D0`; `BF2.exe` `0x441100`), and
+  so do the constructor call sites that were checked in those three images. The Linux amd-64
+  maker allocates 0x58 (`0x415EC0`). The maker clears the float at `+0x4C` (`+0x50` on amd-64).
+  Neither it nor a constructor of the three 32-bit images writes the following word, and no read
+  of that word was identified in the class's methods. `serialize` passes the float to
+  `BitStream::writeBits` (Linux ia-32 server `0x08077B50`; `bf2_w32ded.exe` `0x53A020`;
+  `BF2.exe` `0x53CD20`; amd-64 `0x42C450`), which reads one byte past a 32-bit source when the
+  destination is not byte aligned (Linux ia-32 server `0x08431280`; `bf2_w32ded.exe` `0x661440`;
+  `BF2.exe` `0x6B6550`; amd-64 `0x79E7B0`). Retail therefore reads one indeterminate byte of that
+  word. The byte only reaches bits behind the field, which `writeBits` restores. No retail
+  failure is known.
+- **OpenBF2:** Declares the word as `m_unknown50` and initializes it to 0. Its purpose remains
+  unknown. This also corrects a reconstruction error: the rebuilt 32-bit class ended at 0x50
+  bytes, so the same read left the object, and a Windows x86 dedicated server crashed when the
+  object ended at an inaccessible page. The 64-bit size stays 0x58.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** The word is not serialized. The bits written for the event are the same as
+  before, so nothing a retail client sends, receives or relies on changes. Not run against a
+  retail client.
+- **Source:** `Code/BF2/Game/Common/GameEvent.h`, `Code/BF2/Game/Common/GameEvent.cpp`
+
 ### Option values longer than 255 characters no longer overrun the parser's buffer
 
 - **Retail:** `SimpleParser::getKey` copies an option's value with `strncpy` into a 256-byte stack
