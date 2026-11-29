@@ -20,7 +20,7 @@
 //   explosionLatencyCompSoldiers   0        1         rewound soldier positions for explosions
 //   botInputIndex                  0        1         bots use the server tick as input index
 //   hitConfirmDetails              0        1         hit details to the shooter (extension channel)
-//   hitDetailsToAll                0        1         hit details to every other OpenBF2 client too
+//   hitDetailsToOthers             0        1         hit details to every other OpenBF2 client too
 //                                                     (needs hitConfirmDetails)
 //   latencyCompMax (s)             0.3      0.3
 //   latencyCompPingFactor          0.5      0         x ping in the rewind; see applyLatencyPreset
@@ -80,11 +80,12 @@ bool  botInputIndex();
 // (Game/Common/OpenBF2Channel.h), only to clients whose handshake announced them. While on, the
 // server's welcome announces CAP_HIT_DETAILS; a live change re-announces it.
 bool  hitConfirmDetails();
-// openbf2.sv.hitDetailsToAll (retail profile off, openbf2 on; only with hitConfirmDetails): also send
-// the details of every counted projectile hit on a soldier to all other clients that announced
-// CAP_ALL_HIT_DETAILS, so their blood and flinch for other shooters' hits follow the server instead of
-// their own projectile simulation. While on, the welcome announces CAP_ALL_HIT_DETAILS.
-bool  hitDetailsToAll();
+// openbf2.sv.hitDetailsToOthers (retail profile off, openbf2 on; only with hitConfirmDetails): also send
+// the hit details the shooter gets (counted hits and hits on teammates) to every other client that
+// announced CAP_OTHERS_HIT_DETAILS, the victim included, so their blood and flinch for other shooters'
+// hits follow the server instead of their own projectile simulation. While on, the welcome announces
+// CAP_OTHERS_HIT_DETAILS.
+bool  hitDetailsToOthers();
 float latencyCompExtra();
 int   interpMin();
 
@@ -103,7 +104,7 @@ void setHighResTimer(bool on);
 void setExplosionLatencyCompSoldiers(bool on);
 void setBotInputIndex(bool on);
 void setHitConfirmDetails(bool on);
-void setHitDetailsToAll(bool on);
+void setHitDetailsToOthers(bool on);
 void setLatencyCompMax(float seconds);
 void setLatencyCompPingFactor(float factor);
 void setLatencyCompExtra(float seconds);
