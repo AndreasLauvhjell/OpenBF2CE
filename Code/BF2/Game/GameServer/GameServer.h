@@ -150,6 +150,9 @@ public:
     // handleNetworkEvent's three substantial dispatch helpers are now written: handleDataBlock,
     // handleStringReceivedEvent, and handleRadioMessageReceivedEvent.
     void handleDataBlock(EventNode*, void*);
+    // [CHOSEN, not recovered] Re-applies openbf2.sv.* network settings to every connected client
+    // (NetTuning.h): connection type values, rate, packet size, ghost capacity, then chokeBandwidth.
+    void reapplyNetTuning();
     // Common chat/radio dispatch interface. Preserve slot order; admin routing reads
     // getFlags for its receiver match. The default target ID is -1.
     class IEventWrapper

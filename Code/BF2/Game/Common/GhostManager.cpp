@@ -87,7 +87,12 @@ GhostManager::GhostManager(GhostManagerMode mode, int capacity)
     , m_byte2164(false)                                  // +0x2164
     , m_capacity(capacity)                               // +0x2174
     , m_updateLengthBits(11)                                  // +0x2178  see below
+    , m_ghostIdLimit(1023)                               // [CHOSEN] openbf2.sv.netMaxGhosts
+    , m_nextExtraGhostId(1023)
+    , m_ghostIdsInUse(0)
+    , m_scopeOriginValid(false)                          // [CHOSEN] strict distance eviction
 {
+    m_scopeOrigin.x = m_scopeOrigin.y = m_scopeOrigin.z = 0.0f;
     // NOT initialised, as shipped: m_dword0034, m_networkableStateMasks[] and
     //   m_controlObjectNetworkableId. See the header note - this is a finding, not an omission.
 
@@ -163,6 +168,95 @@ void GhostManager::setStreamManagerId(int id)
         m_streamManagerId = id;
 }
 
+// [CHOSEN, not recovered] The slot of a ghost id: the shipped 1024-entry table, then the side
+// table for ids above it (openbf2.sv.netMaxGhosts).
+GhostObject*& GhostManager::ghostSlot(unsigned int ghostId)
+{
+    if (ghostId < 1024u)
+        return m_ghostObjects[ghostId];
+    const unsigned int extra = ghostId - 1024u;
+    if (extra >= m_extraGhostObjects.size())
+        m_extraGhostObjects.resize(extra + 1, 0);
+    return m_extraGhostObjects[extra];
+}
+
+io::NetworkableStateMask*& GhostManager::stateMaskSlot(unsigned int ghostId)
+{
+    if (ghostId < 1024u)
+        return m_networkableStateMasks[ghostId];
+    const unsigned int extra = ghostId - 1024u;
+    if (extra >= m_extraStateMasks.size())
+        m_extraStateMasks.resize(extra + 1, 0);
+    return m_extraStateMasks[extra];
+}
+
+GhostObject* GhostManager::ghostAt(unsigned int ghostId) const
+{
+    if (ghostId < 1024u)
+        return m_ghostObjects[ghostId];
+    const unsigned int extra = ghostId - 1024u;
+    return extra < m_extraGhostObjects.size() ? m_extraGhostObjects[extra] : 0;
+}
+
+bool GhostManager::hasFreeGhostId() const
+{
+    return !m_ghostIdPoolSeeded || !m_ghostIdPool.empty() || m_nextExtraGhostId < m_ghostIdLimit;
+}
+
+namespace {
+// [CHOSEN, not recovered] Squared distance from the scope origin to an object's root, or a
+// negative value when the object is unknown.
+float scopeDistanceSq(const Vec3& origin, unsigned short netId)
+{
+    world::IObject* const object = io::networkManager->getObject(netId);
+    if (!object)
+        return -1.0f;
+    world::IObject* const root = world::getRootParent(object);
+    const Vec3& position = (root ? root : object)->getAbsolutePosition();
+    const float dx = position.x - origin.x;
+    const float dy = position.y - origin.y;
+    const float dz = position.z - origin.z;
+    return dx * dx + dy * dy + dz * dz;
+}
+} // namespace
+
+// [CHOSEN, not recovered] Strict distance order when the ghost ids run out. Marks the farthest
+// dynamic ghost gone, exactly as resetGhostStates marks an out-of-scope ghost, if it is farther
+// from the scope origin than the new object. Static ghosts and ghosts already marked gone are
+// never chosen. The id is freed by removeOldGhosts after the removal has been sent.
+bool GhostManager::evictFarthestFor(unsigned short netId)
+{
+    if (!m_scopeOriginValid)
+        return false;
+    const float newDistanceSq = scopeDistanceSq(m_scopeOrigin, netId);
+    if (newDistanceSq < 0.0f)
+        return false;
+
+    updateActiveGhostVec();
+    GhostObject* farthest = 0;
+    float farthestSq = newDistanceSq;
+    for (std::vector<GhostObject*>::iterator it = m_activeGhostVec.begin();
+         it != m_activeGhostVec.end(); ++it)
+    {
+        GhostObject* const ghost = *it;
+        if (!ghost || ghost->m_ghostableState != 1 || ghost->m_isStaticGhost)
+            continue;
+        const float distanceSq = scopeDistanceSq(m_scopeOrigin, ghost->m_networkableId);
+        if (distanceSq > farthestSq)
+        {
+            farthestSq = distanceSq;
+            farthest = ghost;
+        }
+    }
+    if (!farthest)
+        return false;
+
+    farthest->m_ghostableState = 3;                      // gone, as resetGhostStates marks it
+    farthest->m_priority = 10000.0f;                     // the ceiling: send the removal first
+    m_evictedThisPass.insert(farthest->m_networkableId);
+    return true;
+}
+
 // Lazily rebuilds the active list by scanning all 1024 slots when dirty.
 // resize(0) retains vector capacity between rebuilds.
 void GhostManager::updateActiveGhostVec()
@@ -177,6 +271,12 @@ void GhostManager::updateActiveGhostVec()
         GhostObject* const ghost = m_ghostObjects[i];
         if (ghost)
             m_activeGhostVec.push_back(ghost);
+    }
+    // [CHOSEN, not recovered] the side table, empty unless openbf2.sv.netMaxGhosts > 1023.
+    for (std::vector<GhostObject*>::size_type i = 0; i < m_extraGhostObjects.size(); ++i)
+    {
+        if (m_extraGhostObjects[i])
+            m_activeGhostVec.push_back(m_extraGhostObjects[i]);
     }
 
     m_updateActiveGhostVec = false;
@@ -193,6 +293,7 @@ void GhostManager::removeGhostObjectFromHash(unsigned short netId)
 void GhostManager::resetGhostStates(bool full)
 {
     updateActiveGhostVec();                              // before anything else
+    m_evictedThisPass.clear();                           // [CHOSEN] a new scope pass begins
 
     for (std::vector<GhostObject*>::iterator it = m_activeGhostVec.begin();
          it != m_activeGhostVec.end(); ++it)
@@ -233,14 +334,18 @@ void GhostManager::removeOldGhosts(bool force)
             continue;
 
         // the table's entry, not the loop variable - see the note above.
-        GhostObject* const stored = m_ghostObjects[ghost->m_ghostId];
+        GhostObject* const stored = ghostAt(ghost->m_ghostId);
         if (!stored)
             continue;
 
-        m_ghostIdPool.push_back(stored->m_ghostId);      // 1. the id can be reissued
+        // [CHOSEN, not recovered] an id above a lowered openbf2.sv.netMaxGhosts is retired
+        // instead of reissued; at the retail limit every id goes back to the pool, as shipped.
+        if (stored->m_ghostId < m_ghostIdLimit || stored->m_ghostId < 1023u)
+            m_ghostIdPool.push_back(stored->m_ghostId);  // 1. the id can be reissued
+        --m_ghostIdsInUse;
         removeGhostObjectFromHash(stored->m_networkableId);  // 2. unhook the engine-id lookup
         m_updateActiveGhostVec = true;                   // 3. the active vector is stale now
-        m_ghostObjects[stored->m_ghostId] = 0;           // 4. the slot is free
+        ghostSlot(stored->m_ghostId) = 0;                // 4. the slot is free
         delete stored;                                   // 5. and only now the memory
     }
 
@@ -258,6 +363,15 @@ unsigned short GhostManager::assignGhostId()
             m_ghostIdPool.push_back(id);
     }
 
+    // [CHOSEN, not recovered] openbf2.sv.netMaxGhosts: when the shipped pool is empty, hand out
+    // the next never-used id below the configured limit. At the retail limit (1023) this never
+    // runs.
+    if (m_ghostIdPool.empty() && m_nextExtraGhostId < m_ghostIdLimit)
+    {
+        ++m_ghostIdsInUse;
+        return static_cast<unsigned short>(m_nextExtraGhostId++);
+    }
+
     if (m_ghostIdPool.empty())
     {
         updateActiveGhostVec();
@@ -268,6 +382,7 @@ unsigned short GhostManager::assignGhostId()
 
     const unsigned short id = m_ghostIdPool.front();
     m_ghostIdPool.pop_front();
+    ++m_ghostIdsInUse;                                   // [CHOSEN] the netMaxGhosts pressure count
     return id;
 }
 
@@ -330,6 +445,11 @@ void GhostManager::ghostObject(io::NetworkableDescriptor* descriptor, float prio
     GhostObject* const existing = findGhostObjectInHash(netId);
     if (existing)
     {
+        // [CHOSEN, not recovered] a ghost evicted for a nearer object in this scope pass stays
+        // gone, so its removal reaches the client and its id is freed (evictFarthestFor).
+        if (!m_evictedThisPass.empty() && m_evictedThisPass.count(netId))
+            return;
+
         if (descriptor != existing->m_descriptor)
         {
             Debug(DEBUGTYPE_8, "Game/Common/GhostManager.cpp", 426)
@@ -361,6 +481,29 @@ void GhostManager::ghostObject(io::NetworkableDescriptor* descriptor, float prio
         return;
     }
 
+    // [CHOSEN, not recovered] Retail aborts in assignGhostId ("Out of ghost ids, max:1023") when a
+    // connection already holds 1023 ghosts (openbf2.sv.netMaxGhosts raises that limit). Here the
+    // object is left unghosted for this pass instead;
+    // the server shrinks this connection's scope range (net_tuning::ghostRangeFactor) so the
+    // farthest objects drop out first and free ids. Only reached where retail would have aborted.
+    if (!hasFreeGhostId())
+    {
+        // [CHOSEN, not recovered] strict distance order: make room by evicting the farthest
+        // dynamic ghost if it is farther than this object; this object gets an id once that
+        // ghost's removal has been sent.
+        evictFarthestFor(netId);
+
+        static unsigned int skipped = 0;
+        if ((skipped++ % 1000u) == 0u)
+        {
+            std::fprintf(stderr, "[openbf2.sv] connection %d: out of ghost ids (%u), object %u "
+                         "not ghosted (%u skipped so far)\n", m_connectionId, m_ghostIdLimit,
+                         static_cast<unsigned int>(netId), skipped);
+            std::fflush(stderr);
+        }
+        return;
+    }
+
     GhostObject* const ghost = new GhostObject;          // operator new(0x54) - NO parens: the ELF
                                                          //   leaves +0x02/+0x0A/+0x4C uninitialised
     ghost->m_byte51         = false;                     // before anything else
@@ -386,13 +529,13 @@ void GhostManager::ghostObject(io::NetworkableDescriptor* descriptor, float prio
         }
     }
 
-    if (m_ghostObjects[ghost->m_ghostId])                // a real invariant, and type 6 aborts
+    if (ghostAt(ghost->m_ghostId))                // a real invariant, and type 6 aborts
     {
         Debug(DEBUGTYPE_6, "Game/Common/GhostManager.cpp", 477)
             << "GhostId already assigned " << ghost->m_ghostId;
     }
 
-    m_ghostObjects[ghost->m_ghostId] = ghost;            // unreachable if the check above fired
+    ghostSlot(ghost->m_ghostId) = ghost;            // unreachable if the check above fired
     m_updateActiveGhostVec = true;
     addGhostObjectToHash(netId, ghost);
 }
@@ -1556,6 +1699,9 @@ void GhostManager::handlePacketStatus(PacketStatus& status, bool& delivered)
 
         // 1. the scratch table. the ELF's alignment branch is the compiler's - see above.
         std::memset(m_networkableStateMasks, 0, sizeof(m_networkableStateMasks));
+        // [CHOSEN, not recovered] the side table for ids above 1023 (openbf2.sv.netMaxGhosts).
+        for (std::vector<io::NetworkableStateMask*>::size_type i = 0; i < m_extraStateMasks.size(); ++i)
+            m_extraStateMasks[i] = 0;
 
         // 2. what this packet carried.
         {
@@ -1566,7 +1712,7 @@ void GhostManager::handlePacketStatus(PacketStatus& status, bool& delivered)
                 if (it->m_action == 1)
                 {
                     // point at the saved mask - the dirt as it was when the packet went out
-                    m_networkableStateMasks[it->m_ghostId] =
+                    stateMaskSlot(it->m_ghostId) =
                         reinterpret_cast<io::NetworkableStateMask*>(it->m_state);
                 }
                 else if (it->m_action == 3)
@@ -1590,7 +1736,7 @@ void GhostManager::handlePacketStatus(PacketStatus& status, bool& delivered)
             {
                 if (it->m_action != 1)
                     continue;
-                io::NetworkableStateMask* const scratch = m_networkableStateMasks[it->m_ghostId];
+                io::NetworkableStateMask* const scratch = stateMaskSlot(it->m_ghostId);
                 if (scratch)
                 {
                     scratch->doOperation(*reinterpret_cast<io::NetworkableStateMask*>(it->m_state),
@@ -1600,12 +1746,17 @@ void GhostManager::handlePacketStatus(PacketStatus& status, bool& delivered)
         }
 
         // 4. fold what survives back into the live ghosts and make them urgent.
-        for (int ghostId = 0; ghostId <= 1023; ++ghostId)
+        // [CHOSEN, not recovered] 1024 shipped slots plus the side table (openbf2.sv.netMaxGhosts).
+        const unsigned int slots = ghostSlotCount();
+        for (unsigned int ghostId = 0; ghostId < slots; ++ghostId)
         {
-            io::NetworkableStateMask* const scratch = m_networkableStateMasks[ghostId];
+            io::NetworkableStateMask* const scratch =
+                ghostId < 1024u ? m_networkableStateMasks[ghostId]
+                                : (ghostId - 1024u < m_extraStateMasks.size()
+                                       ? m_extraStateMasks[ghostId - 1024u] : 0);
             if (!scratch)
                 continue;
-            GhostObject* const ghost = m_ghostObjects[ghostId];
+            GhostObject* const ghost = ghostAt(ghostId);
             if (!ghost)
                 continue;
             reinterpret_cast<io::NetworkableStateMask*>(ghost->m_stateMask)
