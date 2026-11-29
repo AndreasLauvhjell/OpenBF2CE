@@ -23,6 +23,7 @@
 #define GAME_COMMON_OPENBF2CHANNEL_H
 
 #include "../IEventListener.h"
+#include "../../Math/Mat4.h"
 
 namespace dice {
 namespace hfe {
@@ -35,6 +36,7 @@ const EventCategory kCategory = static_cast<EventCategory>(7);
 enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
+    MSG_HIT_DETAILS   = 1,   // server -> shooter: a projectile hit on a soldier, HitDetails
     MSG_WELCOME       = 3    // server -> client, the answer to MSG_HELLO: Handshake
 };
 
@@ -42,7 +44,11 @@ enum MessageType
 // sends now). The features define them (see the list at the top of this file).
 enum Capability
 {
-    CAP_NONE = 0
+    CAP_NONE = 0,
+    CAP_HIT_DETAILS      = 1u << 0, // MSG_HIT_DETAILS for counted hits (the ones with a hit indicator)
+    // MSG_HIT_DETAILS also for hits on teammates, which never get a hit indicator. Same payload and
+    // version; its own bit so a client that does not hold teammate effects never gets them twice.
+    CAP_TEAM_HIT_DETAILS = 1u << 1
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -52,6 +58,10 @@ const unsigned char kProtocolVersion = 1;
 const unsigned char kHandshakeVersion = 1;
 // A client that got no welcome this long after its hello treats the server as vanilla.
 const double kWelcomeTimeoutSeconds = 5.0;
+// MSG_HIT_DETAILS layout version. Version 2: offset and normal are in the victim's own frame at the
+// hit (the lag-compensated transform the server tested), so the client can put them on the model it
+// draws now.
+const unsigned char kHitDetailsVersion = 2;
 
 // MSG_HELLO and MSG_WELCOME payload, 12 bytes.
 struct Handshake
@@ -61,6 +71,23 @@ struct Handshake
     unsigned short reserved;          // 0
     unsigned int   magic;             // kMagic
     unsigned int   capabilities;      // Capability bits
+};
+
+// MSG_HIT_DETAILS payload, 52 bytes (the PostRemoteEvent limit). Plain data, little-endian as both
+// x86 images write it. The impact point and normal are in the victim soldier's local frame (its
+// lag-compensated transform at the hit), so the client places the effect on the soldier as it is
+// drawn when the message arrives, not where the server rewound it to.
+struct HitDetails
+{
+    unsigned char  version;        // kHitDetailsVersion
+    unsigned char  bone;           // the victim armor's last hit bone index (drives the flinch)
+    unsigned short victimNetId;    // the victim soldier's networkable id
+    float          offset[3];      // impact point in the victim's local frame
+    float          normal[3];      // impact normal in the victim's local frame
+    float          direction[3];   // projectile direction (unit); also the flinch direction
+    int            materialA;      // projectile material
+    int            materialB;      // hit soldier material
+    int            collisionType;  // MaterialCollisionType of the impact
 };
 
 // ---- Server ----
@@ -76,11 +103,23 @@ void serverForgetConnection(int connectionId);
 // unknown connection. On the server the connection id is the player id.
 unsigned int serverClientCapabilities(int connectionId);
 
-// The capabilities the server announces now (from the features' server settings).
+// The capabilities the server announces now (from the features' server settings, here
+// openbf2.sv.hitConfirmDetails, Game/GameServer/NetTuning.h).
 unsigned int serverCapabilities();
 
 // Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
 void serverCapabilitiesChanged();
+
+// The soldier collision test records the lag-compensated transform it hit a soldier with
+// (Physics/SoldierResponse.cpp); the hit-details sender reads it back for the same soldier. Only the
+// most recent hit is kept; the second function answers null for any other object.
+void serverNoteRewoundHit(const void* soldierObject, const Mat4& transform);
+const Mat4* serverRewoundHitTransform(const void* soldierObject);
+
+// Sends hit details to the shooter's connection (playerId = the shooter's player id), only when that
+// client announced CAP_HIT_DETAILS (and CAP_TEAM_HIT_DETAILS for a hit on a teammate). Bots and
+// vanilla clients get nothing.
+void sendHitDetails(int playerId, const HitDetails& details, bool teammate);
 
 // ---- Client ----
 
@@ -93,7 +132,8 @@ enum ClientHandshakeState
 };
 
 // Registers / unregisters the client's category 7 listener (GameClient constructor / shutdown). The
-// listener dispatches the welcome to the function below.
+// listener dispatches the welcome to the function below, and the hit details to
+// pending_hit_effects::playServerHit (Game/Main/PendingHitEffects.h).
 void clientRegisterListener();
 void clientUnregisterListener();
 

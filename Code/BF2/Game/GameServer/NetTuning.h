@@ -19,10 +19,13 @@
 //   highResTimer                   0        1         timeBeginPeriod(1), Windows dedicated only
 //   explosionLatencyCompSoldiers   0        1         rewound soldier positions for explosions
 //   botInputIndex                  0        1         bots use the server tick as input index
+//   hitConfirmDetails              0        1         hit details to the shooter (extension channel)
 //   latencyCompMax (s)             0.3      0.3
 //   latencyCompPingFactor          0.5      0         x ping in the rewind; see applyLatencyPreset
-//   latencyCompExtra (s)           0        0.021     added to a remote player's rewind before the
+//   latencyCompExtra (s)           0        0.022     added to a remote player's rewind before the
 //                                                     latencyCompMax cap; 0..0.1, live changeable
+//   interpMin (ms)                 0        0         lowest client interpolation time a rewind
+//                                                     uses; 0..300, live changeable
 // latencyCompMax and latencyCompPingFactor are aliases of the retail cvars phy-latencyComp-max and
 // phy-latencyComp-pingFactor: same storage, last write wins. A preset writes them only when its
 // profile is applied and the alias was not set explicitly.
@@ -55,6 +58,8 @@ const int kRetailGhostsPerPacket = 40;
 const int kGhostIdCount = 1023;
 // The largest latencyCompExtra, in seconds (three server ticks).
 const float kMaxLatencyCompExtra = 0.1f;
+// The largest interpMin, in milliseconds (the openbf2 latencyCompMax).
+const int kMaxInterpMin = 300;
 
 Profile     profile();
 const char* profileName();
@@ -68,7 +73,13 @@ int   scopePassesPerFrame(int connectionCount);
 float viewDistanceScale();
 bool  explosionLatencyCompSoldiers();
 bool  botInputIndex();
+// openbf2.sv.hitConfirmDetails (retail profile off, openbf2 on): send the shooter the details of
+// each counted projectile hit on a soldier over the OpenBF2 extension channel
+// (Game/Common/OpenBF2Channel.h), only to clients whose handshake announced them. While on, the
+// server's welcome announces CAP_HIT_DETAILS; a live change re-announces it.
+bool  hitConfirmDetails();
 float latencyCompExtra();
+int   interpMin();
 
 // The staging-stream size a server connection should have under the current settings.
 int   streamBytes();
@@ -84,9 +95,12 @@ void setViewDistanceMargin(float percent);
 void setHighResTimer(bool on);
 void setExplosionLatencyCompSoldiers(bool on);
 void setBotInputIndex(bool on);
+void setHitConfirmDetails(bool on);
 void setLatencyCompMax(float seconds);
 void setLatencyCompPingFactor(float factor);
 void setLatencyCompExtra(float seconds);
+void setInterpMin(int milliseconds);
+
 int   scopeBudgetSetting();
 float viewDistanceMarginSetting();
 bool  highResTimerSetting();

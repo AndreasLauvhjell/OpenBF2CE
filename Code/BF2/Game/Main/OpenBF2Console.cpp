@@ -35,6 +35,7 @@
 // block at the end of this file). They show only local figures and change no game state.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "ClientNetSettings.h"          // [CHOSEN, not recovered] openbf2.effects.*
 
 #if DEDICATED
 
@@ -321,6 +322,13 @@ int compareIgnoreCase(const char* a, const char* b, int n);
 // Client bindings. Access 1, so the typed in-game console can use them.
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 
+// openbf2.effects.bloodSync <0|1|2> - [CHOSEN, not recovered] where and when the local player's hits on
+// remote soldiers show blood and flinch. 0 = retail (at once, on the tick position 1-2 ticks ahead of the
+// model); 1 = at once, on the drawn model; 2 (default) = wait for the server, placed on the drawn model
+// (exact server hit point with an OpenBF2 server, else the local hit on the hit bit).
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.bloodSync", int, true, client_net_settings::bloodSync(),
+                              client_net_settings::setBloodSync, kOpenBf2ConsoleTag)
+
 // The on-screen statistics share the member prefix "stats.". The console splits a command at its
 // first dot, so these are members "stats.net" etc. of the openbf2 object, the same shape as retail's
 // dotted members (renderer "soldier.debugCharacterMode", object "geometry.subGeometryCount").
@@ -567,6 +575,7 @@ namespace {
 const char* commandDescription(const std::string& name)
 {
     static const char* const table[][2] = {
+        { "effects.bloodSync", "0-2  when and where your hits show blood and flinch" },
         { "stats.net",        "1/0  ping, tick, interp, traffic and loss" },
         { "stats.perf",       "1/0  fps, frame time, CPU/GPU split, draw calls, graphics API" },
         { "stats.frame",      "1/0  time per main-loop and render stage, plus the timing log" },
@@ -613,6 +622,9 @@ void consoleList()
 const char* commandHelp(const std::string& name)
 {
     static const char* const table[][2] = {
+        { "effects.bloodSync", "Blood and flinch for your hits on other soldiers. 0 is retail: at once,\n"
+                              "tested ahead of the drawn model. 1: at once, on the drawn model. 2\n"
+                              "(default): on the drawn model, after the server confirmed the hit." },
         { "stats.net", "Shows ping, tick rate, interpolation and extrapolation time, packets and\n"
                        "kB/s in and out, and packet loss of the connection to the server, in light\n"
                        "green at the left edge. Needs a server." },
