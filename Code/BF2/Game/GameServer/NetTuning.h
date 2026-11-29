@@ -21,6 +21,8 @@
 //   botInputIndex                  0        1         bots use the server tick as input index
 //   hitConfirmDetails              0        1         hit details to the shooter (extension channel)
 //   interpMin (ms)                 0        0         lowest client interpolation time a rewind uses; 0..300
+//   hitDetailsToAll                0        1         hit details to every other OpenBF2 client too
+//                                                     (needs hitConfirmDetails)
 //   latencyCompMax (s)             0.3      0.3
 //   latencyCompPingFactor          0.5      0         x ping in the rewind; see applyLatencyPreset
 //   latencyCompExtra (s)           0        auto      added to a remote player's rewind before the
@@ -80,6 +82,11 @@ bool  botInputIndex();
 // each counted projectile hit on a soldier over the OpenBF2 extension channel
 // (Game/Common/OpenBF2Channel.h), only to clients whose handshake announced them.
 bool  hitConfirmDetails();
+// openbf2.sv.hitDetailsToAll (retail profile off, openbf2 on; only with hitConfirmDetails): also send
+// the details of every counted projectile hit on a soldier to all other clients that announced
+// CAP_ALL_HIT_DETAILS, so their blood and flinch for other shooters' hits follow the server instead of
+// their own projectile simulation. While on, the welcome announces CAP_ALL_HIT_DETAILS.
+bool  hitDetailsToAll();
 int   interpMin();
 float latencyCompExtra();
 float latencyCompExtraBase();
@@ -101,6 +108,7 @@ void setExplosionLatencyCompSoldiers(bool on);
 void setBotInputIndex(bool on);
 void setHitConfirmDetails(bool on);
 void setInterpMin(int milliseconds);
+void setHitDetailsToAll(bool on);
 void setLatencyCompMax(float seconds);
 void setLatencyCompPingFactor(float factor);
 void setLatencyCompExtra(float seconds);

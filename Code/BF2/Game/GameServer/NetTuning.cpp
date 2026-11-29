@@ -76,6 +76,7 @@ struct State
     float           latencyCompExtraBase;      // auto latencyCompExtra: fixed part (s)
     float           latencyCompExtraPerTick;   // auto latencyCompExtra: part at 30 Hz (s), x 30/rate
     float           limiterSpinMs;             // the limiter's spin margin before a tick deadline (ms)
+    Setting<bool>   hitDetailsToAll;
     bool            latencyMaxExplicit;
     bool            pingFactorExplicit;
     bool            timerActive;
@@ -105,6 +106,7 @@ struct State
         latencyCompExtraBase = 0.006f;
         latencyCompExtraPerTick = 0.016f;
         limiterSpinMs = 1.0f;
+        hitDetailsToAll.value = false;   hitDetailsToAll.explicitSet = false;
     }
 };
 
@@ -347,6 +349,7 @@ float viewDistanceScale()
 bool explosionLatencyCompSoldiers() { return pick(state().explosionSoldiers, false, true); }
 bool botInputIndex()                { return pick(state().botInputIndex, false, true); }
 bool hitConfirmDetails()            { return pick(state().hitConfirmDetails, false, true); }
+bool hitDetailsToAll()              { return pick(state().hitDetailsToAll, false, true); }
 
 // [CHOSEN, not recovered] Tick-rate watchdog (log only). Counts the simulation ticks the dedicated
 // server ran per wall-clock second; when the count stays below 90 % of openbf2.sv.tickRate for
@@ -470,6 +473,7 @@ void setHighResTimer(bool on)            { state().highResTimer.value = on;     
 void setExplosionLatencyCompSoldiers(bool on) { state().explosionSoldiers.value = on; state().explosionSoldiers.explicitSet = true; applyAll(); }
 void setBotInputIndex(bool on)           { state().botInputIndex.value = on;         state().botInputIndex.explicitSet = true;      applyAll(); }
 void setHitConfirmDetails(bool on)       { state().hitConfirmDetails.value = on;     state().hitConfirmDetails.explicitSet = true;  applyAll(); }
+void setHitDetailsToAll(bool on)         { state().hitDetailsToAll.value = on;       state().hitDetailsToAll.explicitSet = true;    applyAll(); }
 void setInterpMin(int milliseconds)      { state().interpMin.value = milliseconds;   state().interpMin.explicitSet = true;          applyAll(); }
 void setLatencyCompExtra(float seconds)  { state().latencyCompExtra.value = seconds; state().latencyCompExtra.explicitSet = true;   applyAll(); }
 void setLatencyCompExtraBase(float seconds)    { state().latencyCompExtraBase = seconds;    applyAll(); }
@@ -659,6 +663,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.hitConfirmDetails", bool, true, net_tuning::hi
                               net_tuning::setHitConfirmDetails, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.interpMin", int, true, net_tuning::interpMin(),
                               net_tuning::setInterpMin, kNetTuningConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.hitDetailsToAll", bool, true, net_tuning::hitDetailsToAll(),
+                              net_tuning::setHitDetailsToAll, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompMax", float, true, net_tuning::latencyCompMax(),
                               net_tuning::setLatencyCompMax, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompPingFactor", float, true,
