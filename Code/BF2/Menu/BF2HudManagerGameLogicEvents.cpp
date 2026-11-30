@@ -10,6 +10,7 @@
 #include "../Core/Debug.h"
 #include "../Core/Ids.h"
 #include "../Core/StringUtil.h"
+#include "../Game/Common/HeadMaterial.h"            // [CHOSEN, not recovered] isHeadMaterial
 #include "../Game/Common/OpenBF2Channel.h"          // [CHOSEN, not recovered] kill distance
 #include "../Game/HudInformationLayer.h"
 #include "../Game/IGame.h"
@@ -22,7 +23,6 @@
 #include "../Game/Objects/VehicleHudCompTemplate.h"
 #include "../Game/Objects/WeaponHudCompTemplate.h"
 #include "../IO/Network/NetworkManager.h"
-#include "../Physics/MaterialManager.h"            // [CHOSEN, not recovered] Human_head lookup
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Sound/BfSound.h"
@@ -33,7 +33,6 @@
 
 namespace dice { namespace hfe {
 extern IGameLogic* gameLogic;
-namespace world { extern IBase* materialManager; }   // Core/Globals.cpp
 namespace hud {
 namespace {
 // Scalar payload reads retain the shipped unaligned accesses. In particular,
@@ -86,17 +85,9 @@ std::string playerColorDigits(world::IPlayer* local, world::IPlayer* player, int
 // kill feed line and to the "you killed" line (openbf2.hud.killfeed.headshot.show / killfeedDistance,
 // Game/Main/KillfeedSettings.h). Not in retail.
 // - HEADSHOT: KilledByData +4 holds the surface material of the killing hit, which retail sends to
-//   every client but never reads. Soldier head capsules use the material named Human_head; it is looked
-//   up by name, so a mod that renumbers its materials still matches. Explosions carry 0xFFFF.
+//   every client but never reads. The test is isHeadMaterial (Game/Common/HeadMaterial.h).
 // - Distance: an OpenBF2 server sends it over the extension channel right before the kill event
 //   (openbf2_channel::MSG_KILL_DISTANCE); whole metres, truncated like the range finder.
-bool isHeadMaterial(unsigned int material)
-{
-    world::MaterialManager* materials = static_cast<world::MaterialManager*>(world::materialManager);
-    if (!materials || material == 0xFFFF) return false;
-    const unsigned int head = materials->getMaterialId(std::string("Human_head"));
-    return head != 0 && head == material;
-}
 
 // What a kill event adds to its lines. Only read for event 3: event 14 falls through with a two-byte
 // payload.

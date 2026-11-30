@@ -16,6 +16,8 @@
 #include "../Common/GameEvent.h"                          // PostRemoteEvent
 #include "../Common/OpenBF2Channel.h"                     // [CHOSEN, not recovered] kill distance (MSG_KILL_DISTANCE)
 #include "../Common/VehicleDestroyedRecord.h"             // [CHOSEN, not recovered] destroyed vehicle record
+#include "../Common/KillRecord.h"                         // [CHOSEN, not recovered] kill record
+#include "../Common/HeadMaterial.h"                       // [CHOSEN, not recovered] its headshot test
 #include "../GameServer/KillfeedPolicy.h"                 // [CHOSEN, not recovered] openbf2.sv.killfeed.*
 #include "../GameEvents/KilledByEvent.h"
 #include "../GameServer/ServerSettings.h"                 // the four friendly-fire percentages
@@ -141,12 +143,52 @@ void sendKillVehicleFor(const KilledByData& data, IObject* vehicleRoot)
     openbf2_channel::sendKillVehicle(message);
 }
 
+// [CHOSEN, not recovered] A template's name for the statistics records; empty without one.
+std::string recordTemplateName(const IObjectTemplate* objectTemplate)
+{
+    return objectTemplate ? std::string(objectTemplate->getName()) : std::string();
+}
+
+// [CHOSEN, not recovered] The name of what the attacker used, picked as fillKilledByData picks the kill
+// event's vehicle: the default soldier while a child soldier is active, else the root of `vehicle`.
+std::string attackerVehicleName(IPlayer* attacker, IObject* vehicle)
+{
+    if (!vehicle)
+        return std::string();
+    IPlayerControlObject* const attackerPco = attacker ? findPco(attacker->getVehicle()) : 0;
+    if (attackerPco && attackerPco->isChildSoldierActive())
+    {
+        IObject* const soldier = attacker->getDefaultVehicle();
+        return soldier ? recordTemplateName(soldier->getTemplate()) : std::string();
+    }
+    return recordTemplateName(getRootParent(vehicle)->getTemplate());
+}
+
+// [CHOSEN, not recovered] The script event OpenBF2PlayerKilled (statistics, bots included, whatever the kill
+// feed settings) for the kill just reported through retail's PlayerKilled, with the same weapon.
+void raiseKillRecord(IPlayer* attacker, IPlayer* victim, IObject* sourceObject, IObject* victimRoot,
+                     IObject* killerWeapon, IObject* vehicle, int material)
+{
+    KillRecord record;
+    record.attackerId      = attacker ? attacker->getId() : -1;
+    record.victimId        = victim->getId();
+    record.weaponTemplate  = killerWeapon ? recordTemplateName(killerWeapon->getTemplate()) : std::string();
+    record.vehicleTemplate = attackerVehicleName(attacker, vehicle);
+    record.headshot        = isHeadMaterial(static_cast<unsigned short>(material));
+    record.shotPosition    = Vec3();
+    record.metres          = 0.0f;
+    record.hasShot         = attacker && attacker != victim
+        && shotDistance(sourceObject, victimRoot, record.shotPosition, record.metres);
+    record.victimPosition  = victimRoot->getAbsolutePosition();
+    python::raiseOpenBF2PlayerKilled(victim, attacker, record);
+}
+
 // [CHOSEN, not recovered] A vehicle destroyed with an enemy of the attacker inside (an empty or own-team
 // vehicle counts for nothing). Soldiers, ladders and parachutes are player control objects too and are
 // skipped. One record goes to the scripts (OpenBF2VehicleDestroyed, bots included, whatever the kill feed
 // settings) and fills the attacker's "You destroyed" line, queued so it follows the step's kill events.
 void recordVehicleDestroyed(IPlayer* attacker, const std::list<IPlayer*>& occupants, IObject* sourceObject,
-                            IObject* vehicleRoot)
+                            IObject* vehicleRoot, IObject* killerWeapon, IObject* vehicle)
 {
     if (!attacker || !vehicleRoot)
         return;
@@ -169,6 +211,8 @@ void recordVehicleDestroyed(IPlayer* attacker, const std::list<IPlayer*>& occupa
     record.hasShot         = shotDistance(sourceObject, vehicleRoot, record.shotPosition, record.metres);
     record.vehiclePosition = vehicleRoot->getAbsolutePosition();
     record.enemiesInside   = enemiesInside;
+    record.weaponTemplate  = killerWeapon ? recordTemplateName(killerWeapon->getTemplate()) : std::string();
+    record.vehicleTemplate = attackerVehicleName(attacker, vehicle);
 
     openbf2_channel::VehicleDestroyed message;
     message.version        = openbf2_channel::kVehicleDestroyedVersion;
@@ -569,6 +613,8 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
                 python::PyRef args = python::buildArgs(victim, attacker, killerWeapon, assists, vehicle);
                 python::pythonHost()->handleEvent(static_cast<ScriptEvent>(1), args.get());
             }
+            // [CHOSEN, not recovered] the same kill with its details, for the statistics scripts.
+            raiseKillRecord(attacker, victim, sourceObject, root, killerWeapon, vehicle, material);
             KilledByData data;
             std::memset(&data, 0, sizeof(data));
             fillKilledByData(data, attacker, victim, weapon, vehicle, armor, material, vehicleKill);
@@ -599,7 +645,8 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
     // [CHOSEN, not recovered] once per vehicle, under retail's own event 24 condition; `victims` holds the
     // occupants who were still alive when it died.
     if (dies && !wasDamaged && vehicleHit && owner->queryInterface(IID_IPlayerControlObject))
-        recordVehicleDestroyed(attacker, victims, sourceObject, root);
+        recordVehicleDestroyed(attacker, victims, sourceObject, root,
+                               (vehicle && vehicleKill) ? 0 : weapon, vehicle);
 
     // the armor takes it
     IPlayer* perpetrator = 0;
