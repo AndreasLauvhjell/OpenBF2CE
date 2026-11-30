@@ -386,6 +386,8 @@ public:
     // Inline field view with DefaultCollisionComp, which reads the launch
     // stamp directly off the projectile (ELF `[projectile + 0x190]`) for its self-hit window.
     float getWorldLaunchTime() const { return m_worldLaunchTime; }
+    // [CHOSEN, not recovered] The launch position, unmoved by ricochet and penetration (getStartPos is moved).
+    const Vec3& getLaunchPos() const { return m_launchPos; }
     // Despite living in this helper group in retail source, this exactly overrides Object's live
     // visual-bounds slot. Active tracers use m_maxTracerScaler; all other arms delegate to Object.
     virtual float getVisualBoundingRadius() const;
@@ -464,6 +466,11 @@ private:
     /* +0x224 */ IBase* m_geometrySwap224;           // ctor 0 - destroy releases when != m_geometry
     /* +0x228 */ IBase* m_geometrySwap228;           // ctor 0 - destroy releases when != m_geometry
     /* +0x22C */ Vec3  m_vec22C;                     // ctor 0 [UNRESOLVED]
+
+    // [CHOSEN, not recovered] not in retail, after the retail members: where the projectile was launched.
+    // Ricochet and penetration move m_startPos (damage falloff restarts there); this position stays, for the
+    // shot distance of kill feed lines and statistics.
+    Vec3 m_launchPos;
 
     // static init - dice::hfe::world::GenericProjectile::m_random, attested name.
     // [UNRESOLVED shape] - no recovered reader yet; deliberately NOT declared until one lands.

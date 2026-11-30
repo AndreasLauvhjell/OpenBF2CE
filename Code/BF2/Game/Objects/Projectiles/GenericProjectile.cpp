@@ -185,6 +185,7 @@ GenericProjectile::GenericProjectile(const GenericProjectileTemplate* objectTemp
     m_dword198 = -1;                                 // +0x198
     m_vec19C.x = 0.0f; m_vec19C.y = 0.0f; m_vec19C.z = 0.0f;
     m_startPos.x = 0.0f; m_startPos.y = 0.0f; m_startPos.z = 0.0f;
+    m_launchPos = m_startPos;                        // [CHOSEN, not recovered] see the header
     m_dword1B4 = 0;
     m_dword1B8 = 0;
     m_dword1BC = 0;
@@ -1360,6 +1361,7 @@ void GenericProjectile::handleVisualUpdate(float deltaTime, float interpolation)
 void GenericProjectile::initOnLaunch()
 {
     m_startPos = getAbsolutePosition();
+    m_launchPos = m_startPos;                        // [CHOSEN, not recovered] kept through penetration
     if (getPlayer() && gameLogic->isServer() && getNetworkable())
     {
         sendMissileInitEvent();
@@ -1873,6 +1875,7 @@ float projectileTimeToLive(void* projectile)
 void GenericProjectile::setStartPos(Vec3 startPos)
 {
     m_startPos = startPos;
+    m_launchPos = startPos;                          // [CHOSEN, not recovered] a new origin, not a bounce
 }
 
 Vec3 GenericProjectile::getStartPos()
