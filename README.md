@@ -1,3 +1,13 @@
+## Combat area map fix (BF2CE branch)
+
+This branch fixes how the combat area is drawn on the minimap and the big map. The combat area is a
+polygon, and the map fills the area outside it with red. The reconstructed code plotted only the
+edges between consecutive points and never joined the last point back to the first. The fill then
+leaked along that missing edge and cut a red notch into the playable area on some maps. Retail
+BF2.exe repeats the first point after the loop to close the outline, and this branch restores that
+behaviour. The change is a one-place client fix in `Code/BF2/Menu/Bf2MenuMapNode.cpp`, so it works
+with retail servers and needs nothing from the user.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
