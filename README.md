@@ -1,3 +1,21 @@
+## Pixel-perfect widescreen HUD (BF2CE branch)
+
+This branch gives mods other than vanilla `bf2` a sharp, unstretched HUD on widescreen monitors. The
+retail HUD scripts are made for an 800x600 canvas, which is stretched to the window. Here the canvas
+follows the window instead: it is at least 1280x720, it matches the window's aspect, and at 1440p
+and 4K every HUD unit covers a whole number of pixels, so text and icons stay crisp. The groups of the
+800x600 HUD scripts are anchored to the nearest screen edges, and the crosshair, mouse pointer
+bounds, minimap, hit rectangles and lock-marker labels follow the new canvas. Windows with a 4:3 or
+narrower aspect keep the retail 800x600 canvas. Vanilla `mods/bf2` keeps kr4uzi's
+[widescreen HUD](docs/widescreen-hud.md). The change is client-only, Windows only, and works on
+retail servers.
+
+**How to use it**
+
+1. Run a mod other than `bf2` in a widescreen resolution, for example 2560x1440 or 3840x2160.
+2. Set the resolution before you join; the HUD size is fixed once the HUD has been built, so
+   restart the client after you change the resolution.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
