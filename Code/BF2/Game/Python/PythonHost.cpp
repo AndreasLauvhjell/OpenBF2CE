@@ -19,6 +19,7 @@
 #include "../IGame.h"                   // persistence wrappers query IGameServer
 #include "../IGameServer.h"
 #include "../Common/VehicleDestroyedRecord.h" // [CHOSEN, not recovered] raiseOpenBF2VehicleDestroyed
+#include "../Common/KillRecord.h"             // [CHOSEN, not recovered] raiseOpenBF2PlayerKilled
 #include "../GameLogic/ServerGameLogic.h" // pers_plrSetUnlocks
 #include "../Persistence/PlayerUnlocks.h"
 #include "../Persistence/PlayerStats.h"
@@ -651,6 +652,12 @@ PyObject* noneValue()
     Py_INCREF(Py_None);
     return Py_None;
 }
+
+// [CHOSEN, not recovered] A template name, None when empty.
+PyObject* stringOrNone(const std::string& value)
+{
+    return value.empty() ? noneValue() : PyString_FromString(value.c_str());
+}
 } // namespace
 
 // [CHOSEN, not recovered] See PythonHost.h.
@@ -668,12 +675,39 @@ void raiseOpenBF2VehicleDestroyed(world::IPlayer* attacker, world::IObject* vehi
     setDictItem(dict, "vehiclePosition", to_py(record.vehiclePosition));
     setDictItem(dict, "shotPosition", record.hasShot ? to_py(record.shotPosition) : noneValue());
     setDictItem(dict, "distance", record.hasShot ? PyFloat_FromDouble(record.metres) : noneValue());
+    setDictItem(dict, "weaponTemplate", stringOrNone(record.weaponTemplate));
+    setDictItem(dict, "vehicleTemplate", stringOrNone(record.vehicleTemplate));
 
     PyObject* const args = PyTuple_New(3);
     PyTuple_SetItem(args, 0, to_py(attacker));  // steals
     PyTuple_SetItem(args, 1, to_py(vehicle));   // steals
     PyTuple_SetItem(args, 2, dict);             // steals
     pythonHost()->handleEvent(static_cast<ScriptEvent>(42), args);
+    Py_DECREF(args);
+}
+
+// [CHOSEN, not recovered] See PythonHost.h.
+void raiseOpenBF2PlayerKilled(world::IPlayer* victim, world::IPlayer* attacker, const KillRecord& record)
+{
+    if (!pythonHost() || !pythonHost()->isInitialized())
+        return;
+    PyObject* const dict = PyDict_New();
+    if (!dict)
+        return;
+    setDictItem(dict, "attackerId", record.attackerId < 0 ? noneValue() : PyInt_FromLong(record.attackerId));
+    setDictItem(dict, "victimId", PyInt_FromLong(record.victimId));
+    setDictItem(dict, "weaponTemplate", stringOrNone(record.weaponTemplate));
+    setDictItem(dict, "vehicleTemplate", stringOrNone(record.vehicleTemplate));
+    setDictItem(dict, "headshot", PyInt_FromLong(record.headshot ? 1 : 0));
+    setDictItem(dict, "victimPosition", to_py(record.victimPosition));
+    setDictItem(dict, "shotPosition", record.hasShot ? to_py(record.shotPosition) : noneValue());
+    setDictItem(dict, "distance", record.hasShot ? PyFloat_FromDouble(record.metres) : noneValue());
+
+    PyObject* const args = PyTuple_New(3);
+    PyTuple_SetItem(args, 0, to_py(victim));    // steals
+    PyTuple_SetItem(args, 1, to_py(attacker));  // steals
+    PyTuple_SetItem(args, 2, dict);             // steals
+    pythonHost()->handleEvent(static_cast<ScriptEvent>(43), args);
     Py_DECREF(args);
 }
 
@@ -1983,8 +2017,8 @@ const ScriptEventMapEntry scriptEventMap[] =
     { "BeginRound",                 36 },  { "EndRound",                  37 },
     { "RemoteCommand",              38 },  { "ChatMessage",               39 },
     { "ValidatePlayerNameResponse", 40 },  { "SpottedMessageSent",        41 },
-    // [CHOSEN, not recovered] not in retail: raiseOpenBF2VehicleDestroyed.
-    { "OpenBF2VehicleDestroyed",    42 },
+    // [CHOSEN, not recovered] not in retail: raiseOpenBF2VehicleDestroyed, raiseOpenBF2PlayerKilled.
+    { "OpenBF2VehicleDestroyed",    42 },  { "OpenBF2PlayerKilled",       43 },
     { 0,                             0 },
 };
 
@@ -2233,8 +2267,9 @@ bool PythonHost::initialize(bool minimal)
         }
 
         // THE magic 42 - see the block above.
-        // [CHOSEN, not recovered] one more slot than retail's 42: id 42 is OpenBF2VehicleDestroyed.
-        d->m_vector28.resize(43);                        // +0x28, indexed by ScriptEvent
+        // [CHOSEN, not recovered] two more slots than retail's 42: id 42 is OpenBF2VehicleDestroyed, id 43
+        // OpenBF2PlayerKilled.
+        d->m_vector28.resize(44);                        // +0x28, indexed by ScriptEvent
 
         PyObject* const bf2Dict = PyModule_GetDict(d->m_bf2Module);
 

@@ -23,6 +23,7 @@ enum ScriptEvent { ScriptEvent_UNRECOVERED = 0 };
 class Team;
 namespace world { class IObject; class IPlayer; }
 struct VehicleDestroyedRecord;           // [CHOSEN, not recovered] ../Common/VehicleDestroyedRecord.h
+struct KillRecord;                       // [CHOSEN, not recovered] ../Common/KillRecord.h
 
 namespace python {
 
@@ -158,10 +159,17 @@ PyRef buildArgs(const int& a0, world::IPlayer* const& a1, const std::vector<std:
 
 // [CHOSEN, not recovered] Raises the script event "OpenBF2VehicleDestroyed" (id 42, after retail's 0-41)
 // with (attacker, vehicle, record). record is a dict with the keys attackerId, templateName,
-// enemiesInside, vehiclePosition (x, y, z), shotPosition (x, y, z) or None and distance (metres) or None;
-// later fields are added as new keys. Does nothing before Python is initialised.
+// enemiesInside, vehiclePosition (x, y, z), shotPosition (x, y, z) or None, distance (metres) or None,
+// weaponTemplate or None and vehicleTemplate (what the attacker used) or None; later fields are added as new
+// keys. Does nothing before Python is initialised.
 void raiseOpenBF2VehicleDestroyed(world::IPlayer* attacker, world::IObject* vehicle,
                                   const VehicleDestroyedRecord& record);
+
+// [CHOSEN, not recovered] Raises the script event "OpenBF2PlayerKilled" (id 43) with (victim, attacker,
+// record); attacker is None without one. record is a dict with the keys attackerId or None, victimId,
+// weaponTemplate or None, vehicleTemplate or None, headshot (0 or 1), victimPosition (x, y, z), shotPosition
+// (x, y, z) or None and distance (metres) or None. Does nothing before Python is initialised.
+void raiseOpenBF2PlayerKilled(world::IPlayer* victim, world::IPlayer* attacker, const KillRecord& record);
 
 } // namespace python
 } // namespace hfe
