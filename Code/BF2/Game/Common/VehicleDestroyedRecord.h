@@ -21,6 +21,8 @@ struct VehicleDestroyedRecord
     float        metres;           // from shotPosition to the vehicle
     Vec3         vehiclePosition;  // the vehicle's position when it was destroyed
     int          enemiesInside;    // living enemies of the attacker in it, at least 1
+    std::string  weaponTemplate;   // template name of the weapon used, as PlayerKilled's weapon; empty = none
+    std::string  vehicleTemplate;  // template name of what the attacker used (vehicle or soldier), empty = none
 };
 
 } // namespace hfe
