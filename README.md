@@ -1,3 +1,28 @@
+## Chat colour codes (BF2CE branch)
+
+This branch lets text choose its own colour in chat, on the HUD and in menus. Retail Battlefield 2
+already has a section-sign colour toggle (`§C` followed by four characters), but it ignores the four
+characters and always switches to one fixed colour. Here the four characters are read as hexadecimal
+digits for red, green, blue and alpha (each `0`-`F`), and that colour is used until the toggle is
+closed. Shipped strings use only the payload `1001`, and a payload that is not four hexadecimal
+digits cannot name a colour, so both keep the retail colour and vanilla content looks exactly as
+before. Kill messages can also show player names in team, squad and commander colours through new
+localization tokens. Retail strings contain no such tokens, so nothing changes until a mod uses them.
+The change is client-only, so retail players simply see the retail colour.
+
+**How to use it**
+
+- In chat or in a string: `§CF00F` starts red text, `§C0F0F` green, `§CFFFF` white; a second `§C`
+  with any four characters ends the colour. Each digit is one channel: R, G, B, A.
+- In the kill message localization, use these tokens in front of a name, each followed by a section
+  sign colour toggle:
+  - `#PLAYERCOLOR#`: the colour of the player the line is about.
+  - `#PLAYERCOLOR1#`: the killer's colour.
+  - `#PLAYERCOLOR2#`: the victim's colour.
+  The colour is the commander colour for a commander, squad green for your own squad (or for squad
+  leaders when you are commander), blue for your team, red for the enemy, and white without a local
+  player.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
