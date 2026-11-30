@@ -88,8 +88,9 @@ int designatedTargetGetPlayerId(IObject* target)
 // projectile has one: retail hands serverGiveDamage the projectile itself as the source object (bullets
 // from serverHandleCollisionForProjectile, which also passes getStartPos() as the position - Linux bf2
 // 0x489F20 amd64; explosions from GameLogicExplosion with the exploding projectile). The distance runs
-// from the projectile's start position (muzzle, throw or launch point), returned in shotPosition. False
-// for a crash, a fall or scripted damage.
+// from the projectile's launch position (muzzle, throw or launch point), returned in shotPosition - not
+// from getStartPos(), which ricochet and penetration move to the surface. False for a crash, a fall or
+// scripted damage.
 bool shotDistance(IObject* sourceObject, IObject* targetRoot, Vec3& shotPosition, float& metres)
 {
     if (!sourceObject || !targetRoot)
@@ -99,7 +100,7 @@ bool shotDistance(IObject* sourceObject, IObject* targetRoot, Vec3& shotPosition
     if (!face)
         return false;
     GenericProjectile* const projectile = static_cast<GenericProjectile*>(static_cast<IProjectileObject*>(face));
-    const Vec3 start = projectile->getStartPos();
+    const Vec3 start = projectile->getLaunchPos();
     const Vec3& at = targetRoot->getAbsolutePosition();
     const float dx = at.x - start.x;
     const float dy = at.y - start.y;
