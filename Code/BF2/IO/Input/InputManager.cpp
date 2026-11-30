@@ -324,6 +324,7 @@ void InputManager::update(int tick, float deltaTime)
     int writeIndex = m_writeIndex;
     for (int pass = 0; pass < tick; ++pass)
     {
+        mousetick::setPassesLeft(tick - pass);     // [CHOSEN, not recovered] see MouseTickScale.h
         deviceManager()->update(pass + 1 == tick ? 10.0f : deltaTime);
         mapManager()->update(deltaTime);
 
@@ -344,6 +345,7 @@ void InputManager::update(int tick, float deltaTime)
         ++writeIndex;
     }
 
+    mousetick::setPassesLeft(0);                   // [CHOSEN, not recovered] see MouseTickScale.h
     m_writeIndex = writeIndex;
 }
 

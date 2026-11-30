@@ -14,6 +14,7 @@
 // - mouseLookScale: PIMouseLookX/Y keep raw counts in PlayerInput (the soldier sums them); the
 //   readers that take them as a level (RotationalBundle, EngineBase) scale them, for human players
 //   only (an AI player writes a held level, not mouse counts).
+// - Spreading (below): the X/Y counts of one frame are shared over the frame's ticks.
 
 #ifndef IO_INPUT_MOUSETICKSCALE_H
 #define IO_INPUT_MOUSETICKSCALE_H
@@ -51,6 +52,50 @@ inline float mouseLookScale(PlayerInputMap map, bool aiPlayer)
     return tickrate::retailTickAmountScale();
 }
 
+
+// [CHOSEN, not recovered] Spreading one frame's mouse movement over its ticks.
+//
+// InputManager::update runs one input pass per simulation tick of the frame. The mouse device gives
+// each earlier pass the reports older than that pass's time window and the last pass all the rest.
+// Raw input reports are stamped when the frame pumps them, so a frame with two ticks gave the first
+// tick nothing and the second tick everything. A level reader such as a turret then saw 0, 2x, 0, 2x,
+// and its acceleration limit did not let the turn speed build up. Off 30 Hz the X/Y counts of the
+// frame are therefore shared evenly over its passes, in whole counts, so the frame's total is
+// unchanged. Buttons and the wheel keep their time stamps. openbf2.input.spreadMouseTicks 0 turns
+// it off. At 30 Hz nothing changes.
+
+// The openbf2.input.spreadMouseTicks switch (default on; one instance per image).
+inline bool& spreadSwitch()
+{
+    static bool on = true;
+    return on;
+}
+inline bool spreadMouseTicks()              { return spreadSwitch(); }
+inline void setSpreadMouseTicks(bool on)    { spreadSwitch() = on; }
+
+// Input passes of the current frame still to run, the coming one included; 0 outside
+// InputManager::update.
+inline int& passesLeftSlot()
+{
+    static int passes = 0;
+    return passes;
+}
+inline void setPassesLeft(int passes)       { passesLeftSlot() = passes; }
+
+// The number of passes the mouse device shares its X/Y counts over in this pass, or 0 when it must
+// not share: switch off, retail rate, or a pass outside InputManager::update.
+inline int spreadPasses()
+{
+    return (spreadSwitch() && !tickrate::isRetailRate()) ? passesLeftSlot() : 0;
+}
+
+// This pass's share of the counts still waiting; the rest stays in waiting. The last pass takes all.
+inline long takeShare(long& waiting, int passes)
+{
+    const long share = passes > 1 ? waiting / passes : waiting;
+    waiting -= share;
+    return share;
+}
 
 } // namespace mousetick
 } // namespace io

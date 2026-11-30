@@ -2,6 +2,7 @@
 
 #include "MouseDevice.h"
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "MouseTickScale.h"                // [CHOSEN, not recovered] spreading counts over a frame's ticks
 #if !DEDICATED
 #include "../../Core/Debug.h"
 #include "../../Core/Ids.h"
@@ -236,6 +237,10 @@ void MouseDevice::peakXYAxis(float& x, float& y)
         y = -y;
 }
 
+// [CHOSEN, not recovered] X and Y counts of the current frame not yet given to a tick
+// (MouseTickScale.h). The frame's first pass fills them and its last pass empties them.
+static long spreadWaiting[2] = { 0, 0 };
+
 // BF2.exe 0x006D8300
 void MouseDevice::updateSamples(float deltaTime)
 {
@@ -245,6 +250,17 @@ void MouseDevice::updateSamples(float deltaTime)
     // PE retains the x87 product until fistp truncation. A float temporary
     // would round 0.01f * 1000 up to 10; the shipped result truncates to 9.
     m_sampleTime += static_cast<int>(static_cast<double>(deltaTime) * 1000.0);
+    // [CHOSEN, not recovered] Off 30 Hz take the X/Y counts out of every queued report; this pass
+    // gets its share of them below (MouseTickScale.h). The reports stay queued for their buttons.
+    const int passes = mousetick::spreadPasses();
+    if (passes > 0) {
+        for (std::list<DIDEVICEOBJECTDATA>::iterator it = m_samples.begin(); it != m_samples.end(); ++it) {
+            if (it->dwOfs == offsetof(DIMOUSESTATE, lX) || it->dwOfs == offsetof(DIMOUSESTATE, lY)) {
+                spreadWaiting[it->dwOfs == offsetof(DIMOUSESTATE, lX) ? 0 : 1] += static_cast<LONG>(it->dwData);
+                it->dwData = 0;
+            }
+        }
+    }
     while (!m_samples.empty()) {
         const DIDEVICEOBJECTDATA& event = m_samples.front();
         if (event.dwTimeStamp >= m_sampleTime)
@@ -273,6 +289,10 @@ void MouseDevice::updateSamples(float deltaTime)
         }
         m_lastSequence = event.dwSequence;              // including ignored offsets
         m_samples.pop_front();
+    }
+    if (passes > 0) {                                   // [CHOSEN, not recovered]
+        for (int axis = 0; axis < 2; ++axis)
+            m_axes[axis] += static_cast<float>(mousetick::takeShare(spreadWaiting[axis], passes));
     }
     for (int i = 0; i < 4; ++i)
         m_axes[i] = map->getAxisScale(static_cast<InputDeviceAxes>(i)) * m_axes[i];
