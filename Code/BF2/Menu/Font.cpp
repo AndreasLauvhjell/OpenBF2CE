@@ -6,12 +6,25 @@
 #include "../External/BFMeme/Quad.h"
 #include "../External/BFMeme/QuadTextEffect.h"
 #include "../GeomMisc/MenuRend/IMemeTexture.h"
+#include "../External/base/cp1252.h"
 #include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 namespace dice { namespace hfe { namespace menu {
 namespace { int previousCharacter = 0; }           // PE A23DBC, shared across fonts
+namespace {
+// [CHOSEN, not recovered] Latin-1 text: fonts store the Windows-1252 characters of bytes
+// 0x80-0x9F (euro sign, curly quotes, S/Z caron, ...) under their Unicode code points. A font
+// that has the raw byte code keeps using it; otherwise the Unicode code point is tried.
+DifGlyph* findGlyphCp1252(DifFontMetadata* metadata, int code)
+{
+    DifGlyph* glyph = metadata->findGlyph(code);
+    if (!glyph && code >= 0x80 && code <= 0x9F)
+        glyph = metadata->findGlyph(static_cast<int>(cp1252ByteToUnicode(static_cast<unsigned int>(code))));
+    return glyph;
+}
+}
 Font::Font(const char* name) : m_name(name), m_references(0) {}
 Font::~Font() {}
 bool Font::drawCharacter(int, meme::Quad*) { return false; }
@@ -67,7 +80,7 @@ bool DifFont::getGlyphMetrics(int character, meme::GlyphMetrics* output)
     // stale while drawCharacter (which normalises) still drew the glyph into
     // a wrong-size quad. Normalise the same way drawCharacter does.
     if (character < 0) character = static_cast<unsigned char>(character);
-    DifGlyph* glyph = m_metadata->findGlyph(character);
+    DifGlyph* glyph = findGlyphCp1252(m_metadata, character);
     if (!glyph)
     {
         previousCharacter = 0;
@@ -90,7 +103,7 @@ bool DifFont::getGlyphMetrics(int character, meme::GlyphMetrics* output)
 bool DifFont::drawCharacter(int character, meme::Quad* quad)
 {
     const int lookup = character < 0 ? static_cast<unsigned char>(character) : character;
-    DifGlyph* glyph = m_metadata->findGlyph(lookup);
+    DifGlyph* glyph = findGlyphCp1252(m_metadata, lookup);
     if (!glyph)
     {
         char decimal[20], hexadecimal[20];

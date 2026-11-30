@@ -9,6 +9,7 @@
 
 
 #include "base/utf8.h"
+#include "base/cp1252.h"
 
 
 // Retail SwiffPlayer.dll 0x1006E6A0.
@@ -70,7 +71,8 @@ Uint32	utf8::decode_next_unicode_character(const char** utf8_buffer)
 			const unsigned char	next = (unsigned char) (*utf8_buffer)[i];
 			if ((next & 0xC0) != 0x80) complete = false;	// also stops at the terminator
 		}
-		if (!complete) return (Uint32) lead;
+		// A lone byte 0x80-0x9F is a Windows-1252 character (euro sign, curly quotes, ...).
+		if (!complete) return (Uint32) cp1252ByteToUnicode(lead);
 	}
 
 	// Multi-byte sequences.

@@ -1,0 +1,21 @@
+// [CHOSEN, not recovered] Windows-1252 bytes 0x80-0x9F to Unicode, for the private Latin-1 mod.
+// The client and server hand text around as single Windows-1252 bytes, but the fonts store
+// the characters of this range (euro sign, curly quotes, S/Z caron, ...) under their Unicode
+// code points. Bytes 0x00-0x7F and 0xA0-0xFF are identical in both and are returned unchanged.
+// The five bytes Windows-1252 leaves undefined (0x81, 0x8D, 0x8F, 0x90, 0x9D) are returned
+// unchanged too.
+#ifndef BF2_EXTERNAL_BASE_CP1252_H
+#define BF2_EXTERNAL_BASE_CP1252_H
+
+inline unsigned int cp1252ByteToUnicode(unsigned int byte)
+{
+	static const unsigned short kHigh[32] = {
+		0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,	// 0x80-0x87
+		0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,	// 0x88-0x8F
+		0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,	// 0x90-0x97
+		0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178	// 0x98-0x9F
+	};
+	return (byte >= 0x80 && byte <= 0x9F) ? kHigh[byte - 0x80] : byte;
+}
+
+#endif
