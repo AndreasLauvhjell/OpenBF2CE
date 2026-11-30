@@ -1,4 +1,12 @@
 ## BF2CE features
+In 1999 Codename Eagle was released by Refraction Games, before being acquired by Digital Illusions.
+Inspired by Codename Eagle, I decided to call this repo (BF2)CE. "Codename Eagle", "Codebase Expansion" or "COOP Extended", the abbreviation can mean what you want. 
+It is just a collection of stuff that I am dabbling with when it comes to the OpenBF2 project. Some fixes, some enhancements, some expansions. 
+Main branch is the original OpenBF2 project, Kr4uzi-fork is the fork that seems most advanced currently and the one I use as a base until OpenBF2 becomes more mature.
+OpenBF2CE is the branch I use to create my own version of BF2 I want and has most, if not all of the individual branches that also lies here.
+The individual branches are fixes and features that I've made that lies individually so anyone can pick and choose if they want to adopt them. They have some prefixes, like
+- retail-friendly = signifies that it's compatible with vanilla BF2 and can be used to play on retail servers or create OpenBF2 servers that accepts retail clients
+- ce = signifies that it's NOT compatible with vanilla BF2
 
 BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2.
 
