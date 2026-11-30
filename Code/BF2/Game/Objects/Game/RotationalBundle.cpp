@@ -295,8 +295,8 @@ void RotationalBundle::calculateAndClipAngle(const RotationalBundleTemplate* t, 
         // tick: it adds input x r and draws at most r, and the draw / r is the speed input. The bank
         // then fills and drains per second as at 30 Hz (it filled 4x faster at 120 Hz: the turret
         // kept turning, "syrup", and reversed late). Cap 40 as retail. Exactly retail at 30 Hz.
-        // A prediction replay counts as a further 30 / rate of a step (see handleUpdate), so the
-        // bank also fills and drains per second through replays as at 30 Hz.
+        // For the bank a prediction replay counts as a further 30 / rate of a step, so it also fills
+        // and drains per second through replays as at 30 Hz.
         float r = tickrate::isRetailRate() ? 1.0f : tickrate::retailTickScale();
         if (tickrate::predictionReplayActive() && !tickrate::isRetailRate())
             r *= tickrate::retailTickScale();
@@ -723,15 +723,20 @@ void RotationalBundle::handleUpdate(float deltaTime, unsigned int flags)
     m_byte189 = true;
     const Vec3 before = m_currentRotation;
 
-    // [CHOSEN, not recovered] A bundle's rotation is not rolled back before the client re-simulates
-    // its unacknowledged ticks (GameClient::handleControlObjectState), so every replay turns it again
-    // for the same tick. The number of replays per tick is the input delay in ticks, so per second
-    // the extra turning grows with the rate: about 2 extra steps per tick at 30 Hz, 4-5 at 120 Hz
-    // for the same delay. The camera regulation (jeep regulatePitch/regulateRoll) and turret input
-    // then over-react and nod. Off 30 Hz a replayed step is scaled by 30 / rate, so the extra
-    // turning per second is what it is at 30 Hz with the same delay. Exactly retail at 30 Hz.
+    // Before the client re-simulates its unacknowledged ticks
+    // (GameClient::handleControlObjectState), the control state sets every bundle with a network
+    // component back to the server's rotation and speed
+    // (RotationalBundleNetworkable::setNetUpdate). The replay of such a bundle repeats what the
+    // server did and takes full steps, as retail does at every replay.
+    // [CHOSEN, not recovered] A bundle without a network component (the vehicle camera mounts) is
+    // not set back, so every replay turns it again for the same tick. The number of replays per tick
+    // is the input delay in ticks, so per second the extra turning grows with the rate: about 2
+    // extra steps per tick at 30 Hz, 4-5 at 120 Hz for the same delay, and the camera regulation
+    // (jeep regulatePitch/regulateRoll) then over-reacts and nods. Off 30 Hz its replayed step is
+    // scaled by 30 / rate, so the extra turning per second is what it is at 30 Hz with the same
+    // delay. Exactly retail at 30 Hz.
     float angleDeltaTime = deltaTime;
-    if (tickrate::predictionReplayActive() && !tickrate::isRetailRate())
+    if (tickrate::predictionReplayActive() && !tickrate::isRetailRate() && !getNetworkable())
         angleDeltaTime *= tickrate::retailTickScale();
 
     if (t->m_maxSpeed.x != 0.0f) calculateAndClipAngle(t, 0, angleDeltaTime);
