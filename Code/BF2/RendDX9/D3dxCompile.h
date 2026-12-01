@@ -78,7 +78,12 @@ struct FailState
     unsigned int          deadCount;    // dead effects logged since the start
     unsigned int          lines;        // distinct failure lines written
     bool                  capped;
-    FailState() : deadCount(0), lines(0), capped(false) {}
+    bool                  warmupProbe;  // warm-up: compileEffect only builds permutations without a fresh .cfx
+    bool                  warmupDone;   // the level-load warm-up has finished; later compiles are misses
+    unsigned int          warmupMisses; // permutations compiled outside the warm-up
+    std::set<std::string> missLogged;
+    FailState() : deadCount(0), lines(0), capped(false), warmupProbe(false), warmupDone(false),
+                  warmupMisses(0) {}
 };
 
 inline FailState& failState()
@@ -96,6 +101,22 @@ inline bool failCacheEnabled()
     if (enabled < 0)
     {
         const char* const value = getenv("BF2_SHADER_FAILCACHE");
+        enabled = (value && value[0] == '0') ? 0 : 1;
+    }
+    return enabled != 0;
+#else
+    return false;
+#endif
+}
+
+// BF2_SHADER_WARMUP=0 turns off the level-load shader cache warm-up (EffectManager::warmShaderCache).
+inline bool warmupEnabled()
+{
+#if defined(_WIN32)
+    static int enabled = -1;
+    if (enabled < 0)
+    {
+        const char* const value = getenv("BF2_SHADER_WARMUP");
         enabled = (value && value[0] == '0') ? 0 : 1;
     }
     return enabled != 0;

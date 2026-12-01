@@ -706,6 +706,11 @@ with `Code/RendDX9Abi/D3dx9_43.def`, because the April 2005 SDK's library binds 
   effect from the compiled blob. If a `CompileEffect` still fails on `d3dx9_43`, the same source is
   compiled once more on `d3dx9_31` (`[SHADERFAIL] ... rescued by d3dx9_31`). `BF2_SHADER_31_FALLBACK=0`
   restores the previous order. `[CHOSEN, not recovered]`, Windows renderer only.
+- **Warm-up.** After the shader reload of a level load, `EffectManager::warmShaderCache` builds every
+  generated Ra permutation (the MetaFx name lists) whose `.cfx` is missing or older than its source
+  and releases the effect again; with a full cache it only compares timestamps. The loading screen
+  waits for it. Progress and totals are logged as `[WARMUP]`; a permutation compiled later in play is
+  logged once as `[WARMUP-MISS]`. `BF2_SHADER_WARMUP=0` turns it off. Windows renderer only.
 - **Runtime.** `BF2Render::init` checks `d3dx9_43.dll`, `d3dcompiler_43.dll`, `d3dx9_31.dll` and
   `d3dx9_25.dll`, all part of the DirectX End-User Runtime, and names the missing one.
 

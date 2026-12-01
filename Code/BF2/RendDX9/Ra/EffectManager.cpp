@@ -256,6 +256,10 @@ public:
     // Resets cached effects without changing the selected debug channel.
     void resetEffects();
 
+    // [CHOSEN, not recovered] Level-load warm-up: builds every generated permutation whose .cfx is
+    // missing or older than its source, so the cache is full before play. Windows renderer only.
+    void warmShaderCache();
+
     // The DeviceLostResetListener subobject at +0x04, and its owner back from it.
     void* deviceLostListener() { return &m_vptr2; }
     static EffectManager* fromDeviceLostListener(void* listener)
@@ -1954,6 +1958,24 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         }
     }
 
+#if defined(_WIN32)
+    if (useCache && d3dxcompile::failState().warmupProbe)
+    {
+        // [CHOSEN, not recovered] warm-up: this permutation is already cached.
+        loadStat->m_unknown08 = false;
+        *effectOut = 0;
+        return 0;
+    }
+    if (!useCache && !d3dxcompile::failState().warmupProbe && d3dxcompile::failState().warmupDone
+        && d3dxcompile::warmupEnabled())
+    {
+        d3dxcompile::FailState& missState = d3dxcompile::failState();
+        ++missState.warmupMisses;
+        if (missState.missLogged.insert(name).second)
+            ::renddx9abi::logf("[SHADERFAIL] [WARMUP-MISS] %s compiled during play, not in the "
+                               "level-load warm-up (miss %u)", name.c_str(), missState.warmupMisses);
+    }
+#endif
     unsigned char* source = 0;
     const unsigned int sourceLen =
         readEffectFile(useCache ? cachePath : name, &source);
@@ -2289,6 +2311,104 @@ void* EffectManager::getEffect(const std::string& name)
     m_lastEffect = effect;                                     // +0x28
     m_name       = key;                                        // +0x0C
     return effect;
+}
+
+
+// [CHOSEN, not recovered] Level-load warm-up of the shader cache (Windows renderer only).
+// Retail compiled a permutation when the first object needing it was created, which with an empty
+// cache is during the level load but spread over geometry creation and later during play. The
+// permutation names are all known after the MetaFx parse, so every one of them is built here, in
+// the loading screen, and the effect is released again (only the .cfx is kept). With a full cache
+// compileEffect answers from the file timestamps alone and creates no effect at all.
+// Permutations that fail on every profile are logged once as DEAD and not retried.
+// BF2_SHADER_WARMUP=0 turns it off. The macOS and Linux images and the dedicated server do not
+// build this code.
+void EffectManager::warmShaderCache()
+{
+#if defined(_WIN32)
+    if (!d3dxcompile::warmupEnabled())
+        return;
+
+    d3dxcompile::FailState& state = d3dxcompile::failState();
+    state.warmupDone = false;
+    state.warmupProbe = true;
+
+    const unsigned long startTick = ::GetTickCount();
+    unsigned long lastPump = startTick;
+    unsigned int total = 0;
+    unsigned int built = 0;
+    unsigned int cached = 0;
+    unsigned int failed = 0;
+    unsigned int skipped = 0;
+    std::set<std::string> seen;
+
+    ::renddx9abi::logf("[WARMUP] shader cache warm-up starts (%u MetaFx families)",
+                       static_cast<unsigned int>(m_metaFxCache.size()));
+
+    for (RaMetaFxCache::const_iterator node = m_metaFxCache.begin();
+         node != m_metaFxCache.end(); ++node)
+    {
+        MetaFx* const fx = node->second;
+        if (!fx)
+            continue;
+
+        const MetaFxStringArray& names = fx->getGeneratedNames();
+        for (std::size_t i = 0; i < names.size(); ++i)
+        {
+            // The generated file's name, built as MetaFx::dropGeneratedFiles builds it.
+            std::string key(fx->getName());
+            key += cleanPermutationName(names[i]);
+            key += ".fx";
+            pathToLower(key);
+            if (!seen.insert(key).second)
+                continue;
+            ++total;
+
+            if (m_effectCache.find(key) != m_effectCache.end() || state.dead.count(key) != 0)
+            {
+                ++skipped;
+                continue;
+            }
+
+            void* effect = 0;
+            const unsigned int deadBefore = state.deadCount;
+            compileEffect(key, 0, &effect);
+            if (effect)
+            {
+                static_cast<ID3DXEffect*>(effect)->Release();   // keep the .cfx, not the effect
+                ++built;
+            }
+            else if (state.deadCount != deadBefore)
+                ++failed;
+            else
+                ++cached;
+
+            // Keeps the window answering while a long compile runs (marks the thread as alive; no
+            // message is removed or dispatched).
+            const unsigned long now = ::GetTickCount();
+            if (now - lastPump >= 500u)
+            {
+                MSG message;
+                ::PeekMessageA(&message, 0, 0, 0, PM_NOREMOVE);
+                lastPump = now;
+            }
+            if (built != 0 && (built % 100u) == 0)
+                ::renddx9abi::logf("[WARMUP] %u built, %u cached, %u dead of %u so far (%lu ms)",
+                                   built, cached, failed, total, now - startTick);
+        }
+    }
+
+    state.warmupProbe = false;
+    state.warmupDone = true;
+    ::renddx9abi::logf("[WARMUP] done: %u permutation(s): %u compiled, %u already cached, %u dead, "
+                       "%u skipped, %lu ms", total, built, cached, failed, skipped,
+                       ::GetTickCount() - startTick);
+#endif
+}
+
+void effectManagerWarmShaderCache()
+{
+    static_cast<EffectManager*>(g_effectManager)->warmShaderCache();
 }
 
 

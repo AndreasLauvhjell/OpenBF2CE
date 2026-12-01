@@ -475,6 +475,7 @@ struct RaShader;     // as Geom/BundledMeshTemplate.h declares it
 int  raLoadAllShaders(RaShaderTable* table, unsigned char flags);
 RaShader* getShader(RaShaderTable* table, const std::string& name, bool skipFileCheck);
 void effectManagerResetEffects();
+void effectManagerWarmShaderCache();      // [CHOSEN, not recovered] level-load cache warm-up
 }
 extern void* g_renderEntryPool;
 extern void* g_raShaderConstants;
@@ -7837,6 +7838,9 @@ void Renderer::handleLevelPreLoad(const char* levelName)
         // metashaders required before geometry technique masks are built.
         Ra::effectManagerResetEffects();
         Ra::raLoadAllShaders(static_cast<Ra::RaShaderTable*>(g_renderQueues), 3);
+#if defined(_WIN32)
+        Ra::effectManagerWarmShaderCache();      // [CHOSEN, not recovered] BF2_SHADER_WARMUP=0 skips
+#endif
 
         g_shaderSystemReloadPending = 0;
     }
