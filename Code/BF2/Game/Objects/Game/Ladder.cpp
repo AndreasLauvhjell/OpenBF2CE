@@ -6,6 +6,9 @@
 #include "Soldier.h"
 
 #include "../../../Core/Ids.h"
+#if DEDICATED
+#include "../../GameServer/LadderTestServer.h"   // [TEMP] openbf2.ladder.log
+#endif
 #include "../../../Game/IGame.h"
 #include "../../../Game/IGameLogic.h"
 #include "../IObject.h"
@@ -121,6 +124,15 @@ int*   ladderRayDebug2        = Vars::getInt  ("ladder-ray-debug2",           0)
 } // namespace ladder_detail
 
 using namespace ladder_detail;
+
+// [TEMP] openbf2.ladder.log: why a touching soldier was or was not mounted (dedicated server only).
+#if DEDICATED
+#define LADDER_TOUCH_LOG(reason, facing, pitch, fromFront)                                  \
+    ladderTestLogMount(m_ladderId, soldier, reason, facing, pitch, fromFront,               \
+                       getAbsoluteTop() - other->getAbsolutePosition().y)
+#else
+#define LADDER_TOUCH_LOG(reason, facing, pitch, fromFront) ((void)0)
+#endif
 
 // (C2) / 0x81884F0 (C1), 170 B, read in full: SimpleObject, then (the ctor's own store
 // order) template, height 2.0f, refcount 1, the two vptrs, dirty true, top/bottom/bottomReal 0,
@@ -525,7 +537,11 @@ bool Ladder::handleCollision(IObject* other, const Vec3& a, const Vec3& b, const
 {
     ISoldier* soldier = static_cast<ISoldier*>(other->queryInterface(IID_ISoldier));
     if (!soldier || getAbsoluteBottom() > other->getAbsolutePosition().y)
+    {
+        if (soldier)
+            LADDER_TOUCH_LOG("below the bottom", 0.0f, 0.0f, false);
         return SimpleObject::handleCollision(other, a, b, c, d, e, f, g);
+    }
 
     Mat4 candidate = other->getAbsoluteTransformation();
     Vec3 snappedInput = { candidate.m[12], candidate.m[13], candidate.m[14] };
@@ -537,7 +553,10 @@ bool Ladder::handleCollision(IObject* other, const Vec3& a, const Vec3& b, const
     IPlayerControlObject* pco = static_cast<IPlayerControlObject*>(
         other->queryInterface(IID_IPlayerControlObject));
     if (!pco->getActiveCamera() || soldier->getIsSkyDiving())
+    {
+        LADDER_TOUCH_LOG("no camera or sky diving", 0.0f, 0.0f, false);
         return SimpleObject::handleCollision(other, a, b, c, d, e, f, g);
+    }
 
     IObject* cameraObject = static_cast<IObject*>(
         pco->getActiveCamera()->queryInterface(IID_IObject));
@@ -565,22 +584,35 @@ bool Ladder::handleCollision(IObject* other, const Vec3& a, const Vec3& b, const
     const bool nearTop = candidate.m[13] > getAbsoluteTop() - 1.2f;
 
     if ((facing < 0.5f && fromFront) || (facing > -0.5f && !fromFront))
+    {
+        LADDER_TOUCH_LOG("wrong facing", facing, cameraPitch, fromFront);
         return SimpleObject::handleCollision(other, a, b, c, d, e, f, g);
+    }
     if (!nearTop)
     {
         if (!(-pitchSign > 0.0f))
+        {
+            LADDER_TOUCH_LOG("bottom needs another pitch", facing, cameraPitch, fromFront);
             return SimpleObject::handleCollision(other, a, b, c, d, e, f, g);
+        }
     }
     else if (*ladderDownAngleLimit > cameraPitch)
     {
+        LADDER_TOUCH_LOG("top needs a steeper pitch", facing, cameraPitch, fromFront);
         return SimpleObject::handleCollision(other, a, b, c, d, e, f, g);
     }
 
     if (!pco->getOccupingPlayer() ||
         (!nearTop && checkLimits(candidate, false, false) != LadderExitNone))
+    {
+        LADDER_TOUCH_LOG("no player or outside the limits", facing, cameraPitch, fromFront);
         return SimpleObject::handleCollision(other, a, b, c, d, e, f, g);
+    }
     if (checkCollision(candidate, 0) > 0)
+    {
+        LADDER_TOUCH_LOG("ladder blocked", facing, cameraPitch, fromFront);
         return SimpleObject::handleCollision(other, a, b, c, d, e, f, g);
+    }
 
     const Vec3 exitPosition = LadderContainer::_getExitPosition(this,
         Vec3{ candidate.m[12], candidate.m[13], candidate.m[14] }, LadderExitSide);
@@ -589,8 +621,12 @@ bool Ladder::handleCollision(IObject* other, const Vec3& a, const Vec3& b, const
     candidate.m[14] = exitPosition.z;
     if (!soldier->testIfValidTransformation(SoldierPose_Stand, candidate, true) ||
         *ladderRayDebug2 > 0)
+    {
+        LADDER_TOUCH_LOG("no room to stand", facing, cameraPitch, fromFront);
         return SimpleObject::handleCollision(other, a, b, c, d, e, f, g);
+    }
 
+    LADDER_TOUCH_LOG("mounted", facing, cameraPitch, fromFront);
     attachSoldier(soldier);
     return false;
 }
