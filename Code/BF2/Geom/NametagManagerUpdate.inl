@@ -255,7 +255,7 @@ void NametagManager::update()
         if (item->m_dirty && fade > 0.01)
             rebuildItemText(item);
         else if (item->m_arrowMode != arrowModeBefore)
-            m_renderers[item->m_type].bufferItem(item, true);
+            rendererFor(item).bufferItem(item, true);   // [CHOSEN] max players, was m_renderers[type]
     }
 
     if (m_time - m_lastTargetCheckTime > 0.5)
@@ -780,7 +780,7 @@ void NametagManager::updateItemSelection(NametagItem* item)
         updateHudTarget(local, player);
 
     if (refreshPlayerItem(playerItem))
-        m_renderers[item->m_type].bufferItem(item, false);
+        rendererFor(item).bufferItem(item, false);   // [CHOSEN] max players, was m_renderers[type]
 
     if (local)
     {
@@ -1176,7 +1176,7 @@ void NametagManager::rebuildItemText(NametagItem* item)
         break;
     }
 
-    m_renderers[item->m_type].bufferItem(item, true);
+    rendererFor(item).bufferItem(item, true);   // [CHOSEN] max players, was m_renderers[type]
     item->m_dirty = false;
 }
 

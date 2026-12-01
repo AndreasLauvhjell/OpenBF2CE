@@ -356,10 +356,12 @@ void NameTagRenderer::drawNames()
 
     s_colorArray->setValue(ntManager()->getColors(m_type),
                            static_cast<unsigned int>(m_colorCount));             // +0x34
-    s_transformationArray->setValue(ntManager()->getTransformations(m_type),
+    // [CHOSEN, not recovered] max players: this renderer's 64-slot window of the manager's
+    // transformation and alpha arrays (m_slotBase is 0 for every retail renderer).
+    s_transformationArray->setValue(static_cast<float*>(ntManager()->getTransformations(m_type)) + m_slotBase * 4,
                                     static_cast<unsigned int>(m_slotCount));     // +0x38
     s_texLayer0->setValue(m_nameTexture, 0);
-    s_alphaArray->setValue(ntManager()->getAlphaArray(m_type),
+    s_alphaArray->setValue(static_cast<float*>(ntManager()->getAlphaArray(m_type)) + m_slotBase,
                            static_cast<unsigned int>(m_slotCount));              // +0x3C
 
     dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
@@ -402,6 +404,8 @@ void NameTagRenderer::drawArrows()
         NametagItem& item = *it->second;
         if (item.m_type != m_type || !item.m_arrowMode)
             continue;
+        if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
+            continue;
 
         const Vec4* const forY = ntTransformations(m_type);
         const Vec4* const forX = ntTransformations(m_type);
@@ -428,7 +432,7 @@ void NameTagRenderer::drawArrows()
             // The item is re-read for every vertex, as the image does.
             for (int i = 0; i < 6; ++i)
             {
-                vertices[i].slot        = static_cast<short>(item.m_slot);
+                vertices[i].slot        = static_cast<short>(localSlot(item.m_slot));
                 vertices[i].colorIndex1 = static_cast<short>(item.m_colorIndex);
                 vertices[i].colorIndex2 = static_cast<short>(item.m_flashColorIndex != -1
                                                              ? item.m_flashColorIndex
@@ -493,6 +497,8 @@ void NameTagRenderer::drawHealthBars()
         NametagItem& item = *touchItem;
         if (item.m_type != 0)
             continue;
+        if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
+            continue;
         if (item.m_team != viewer->getTeam())                        // PE +0xE4
             continue;
         if (!item.m_inView)
@@ -533,7 +539,7 @@ void NameTagRenderer::drawHealthBars()
         {
             for (int i = 0; i < 6; ++i)
             {
-                vertices[i].slot        = static_cast<short>(item.m_slot);
+                vertices[i].slot        = static_cast<short>(localSlot(item.m_slot));
                 vertices[i].colorIndex1 = static_cast<short>(item.m_colorIndex);
                 vertices[i].colorIndex2 = static_cast<short>(item.m_colorIndex);
             }
@@ -599,6 +605,8 @@ void NameTagRenderer::drawAmmoBars()
         NametagItem& item = *touchItem;
         if (item.m_type != 0)
             continue;
+        if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
+            continue;
         if (item.m_team != viewer->getTeam())
             continue;
         if (item.m_arrowMode)
@@ -644,7 +652,7 @@ void NameTagRenderer::drawAmmoBars()
         {
             for (int i = 0; i < 6; ++i)
             {
-                vertices[i].slot        = static_cast<short>(item.m_slot);
+                vertices[i].slot        = static_cast<short>(localSlot(item.m_slot));
                 vertices[i].colorIndex1 = static_cast<short>(item.m_colorIndex);
                 vertices[i].colorIndex2 = static_cast<short>(item.m_flashColorIndex != -1
                                                              ? item.m_flashColorIndex
@@ -677,6 +685,8 @@ void NameTagRenderer::drawIcons()
     {
         NametagItem& item = *it->second;
         if (item.m_type != m_type)
+            continue;
+        if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
             continue;
         if (!ntFlag(item, 4))
             continue;
@@ -829,6 +839,8 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
             NametagItem& item = *touchItem;
             if (item.m_type != 0)
                 continue;
+            if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
+                continue;
             if (item.m_team != viewer->getTeam())
                 continue;
             if (!item.m_inView)
@@ -886,6 +898,8 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
         NametagItem* const touchItem = it->second;
         NametagItem& item = *touchItem;
         if (item.m_type != 0)
+            continue;
+        if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
             continue;
         if (!item.m_inView)
             continue;

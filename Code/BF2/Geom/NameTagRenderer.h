@@ -207,6 +207,15 @@ public:
     // 0x101B0570 - `m_byte384A = 1`. NO caller in the image. [UNRESOLVED] meaning.
     void setByte384A();
 
+    // [CHOSEN, not recovered] max players: retail has one 64-slot player renderer, so the 65th
+    // player gets no nametag. NametagManager spreads player slots over several renderers; each
+    // owns manager slots [base, base + SlotCapacity) and uses slot - base for its texture row, its
+    // vertex records and the shader arrays. A base of 0 (the default) is the retail behaviour.
+    void setSlotBase(int base)       { m_slotBase = base; }
+    int  slotBase() const            { return m_slotBase; }
+    bool ownsSlot(int slot) const    { return slot >= m_slotBase && slot < m_slotBase + SlotCapacity; }
+    int  localSlot(int slot) const   { return slot - m_slotBase; }
+
 private:
     NameTagRenderer(const NameTagRenderer&);
     NameTagRenderer& operator=(const NameTagRenderer&);
@@ -236,6 +245,9 @@ private:
     int                     m_type;                 // +0x3854  not initialised by the ctor
     float                   m_fadeStart;            // +0x3858  ctor: 0
     float                   m_fadeEnd;              // +0x385C  ctor: 0
+    // [CHOSEN, not recovered] max players: the first manager slot this renderer draws (0 for every
+    // retail renderer). Appended after the shipped members; see setSlotBase.
+    int                     m_slotBase;
 
     // the shared static state (see the header comment for the image addresses)
     static IBase*                    s_font;                  // dword_10266D78  Font::Ported

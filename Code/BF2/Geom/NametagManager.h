@@ -295,6 +295,16 @@ typedef std::vector<float*> NametagTableVector;
 class NametagManager : public IBase, public IEventListener, public dx9rend::DeviceLostResetListener
 {
 public:
+    // [CHOSEN, not recovered] max players: retail gives player nametags one 64-slot renderer, so
+    // from the 65th player on no tag is created. The mod spreads player slots over
+    // PlayerNametagGroups renderers of 64 (Nametag.fx keeps its 64-entry arrays): 256 slots, enough
+    // for the 254-player server ceiling (openbf2.sv.maxPlayersLimit). Orders and objects keep 2 / 64.
+    enum
+    {
+        PlayerNametagGroups = 4,
+        PlayerNametagSlots  = PlayerNametagGroups * 64
+    };
+
     NametagManager();
     ~NametagManager();
 
@@ -411,6 +421,12 @@ public:
 
     // add/remove plumbing (nt_core)
     int          allocateSlot(int type, int key);
+    // [CHOSEN, not recovered] max players: the renderer that owns an item's slot (an extra player
+    // renderer for player slots 64 and up, m_renderers[type] otherwise), the slot count a type hands
+    // out, and whether any slot of the 64-slot player block starting at `base` is in use.
+    NameTagRenderer& rendererFor(const NametagItem* item);
+    int          slotCountFor(int type);
+    bool         playerSlotBlockInUse(int base);
     NametagItem* insertItem(NametagItem* item);
     void         removeKey(int type, int key);
     NametagItem* createPlayerItem(world::IPlayer* player);
@@ -505,6 +521,11 @@ public:
     bool                    m_isDemoPlayback;           // +0x5D0  0; update: game->isPlayingDemo()
     unsigned char           m_pad5D1[7];
 
+    // [CHOSEN, not recovered] max players: renderers for player slots 64 and up, one per further
+    // 64-slot block (PlayerNametagGroups - 1 of them, slot bases 64, 128, ...). Appended after the
+    // shipped members.
+    NameTagRenderer*        m_extraPlayerRenderers;
+
     // the TU's statics (NametagManager.cpp owns the definitions)
     // Shipped as file-scope .data/.bss in this TU; the update closure and the renderer's draw read
     // several, so they are published here. Address, default and every reader are recorded.
@@ -538,7 +559,10 @@ public:
     static float  s_transformations1[2][4];     // 0x1025C240        renderer 1's TransformationArray
     static float  s_colors0[5][4];              // 0x1025C260        renderers 0 and 2 ColorArray
     static float  s_colors1[1][4];              // 0x1025C2B0        renderer 1 ColorArray
-    static float  s_transformations0[64][4];    // 0x1025C5B8        renderer 0
+    static float  s_transformations0[PlayerNametagSlots][4];    // 0x1025C5B8        renderer 0 (retail 64; [CHOSEN, not recovered] max players)
+    // [CHOSEN, not recovered] max players: the player alpha array, PlayerNametagSlots long. Retail keeps
+    // it in m_alphaArrays[TTPlayer] (64 floats); getAlphaArray(TTPlayer) answers this one instead.
+    static float  s_playerAlpha[PlayerNametagSlots];
     static float  s_pulseRate;                  // 0x1025C9B8        dynamic init 0x101D3E20
     static float  s_transformations2[64][4];    // 0x1025C9C0        renderer 2
     static int    s_lastSeatCount;              // 0x1025CEA0 bss    0x1012FD20 [INFERRED name]

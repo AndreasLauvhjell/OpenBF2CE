@@ -176,6 +176,7 @@ NameTagRenderer::NameTagRenderer()
     m_byte384A = 0;
     m_fadeStart = 0.0f;               // stored as the integer 0 (same bits)
     m_fadeEnd   = 0.0f;
+    m_slotBase  = 0;                  // [CHOSEN, not recovered] see setSlotBase
 }
 
 
@@ -466,13 +467,16 @@ void NameTagRenderer::bufferItem(NametagItem* item, bool rebuildText)
     // m_colorIndex / m_flashColorIndex (the name quad's ColorArray pair, -1 = no cross-fade),
     // m_flags (bit 1: show the rank icon; bit 3: draw the name even in arrow mode) and m_arrowMode.
     NametagItem& fields = *item;
+    // [CHOSEN, not recovered] max players: the row inside this renderer's 64-slot block. Player tags
+    // are spread over several renderers; m_slotBase is 0 for every retail renderer.
+    const int slot = localSlot(fields.m_slot);
 
     if (rebuildText)
-        clearSlotRow(fields.m_slot, 0);
+        clearSlotRow(slot, 0);
 
     POINT pen;                                   // var_1C / var_18
     pen.x = 0;
-    pen.y = fields.m_slot << 4;
+    pen.y = slot << 4;
     int iconWidth = 0;                           // var_8
 
     if (rebuildText)
@@ -518,7 +522,7 @@ void NameTagRenderer::bufferItem(NametagItem* item, bool rebuildText)
         (halfPen - static_cast<float>(std::floor(static_cast<double>(halfPen)))) * invHalfWidth;
 
     const short iconColor = (m_type == 0 && fields.m_colorIndex == 3) ? 3 : 0;
-    NametagSlotRecord& record = m_slots[fields.m_slot];
+    NametagSlotRecord& record = m_slots[slot];
     NametagVertex* const v = record.vertices;
 
     if (rebuildText)
@@ -526,19 +530,19 @@ void NameTagRenderer::bufferItem(NametagItem* item, bool rebuildText)
         const float halfWidth  = halfPen * invHalfWidth;                      // var_4
         const float left       = -halfWidth - pixelBias;
         const float halfHeight = invHalfHeight * 8.0f;                        // flt_1020AAD4
-        const float rowTop     = static_cast<float>(fields.m_slot << 4) * kInverseTextureHeight;
+        const float rowTop     = static_cast<float>(slot << 4) * kInverseTextureHeight;
         const float iconWidthF = static_cast<float>(iconWidth);
         const float iconRight  = (iconWidthF - halfPen) * invHalfWidth - pixelBias;
         const float iconU      = iconWidthF * kInverseTextureWidth;
 
         setVertex(v[0], left, halfHeight, 0.0f, 0.0f, rowTop);
         setVertex(v[1], iconRight, halfHeight, 0.0f, iconU,
-                  static_cast<float>(fields.m_slot << 4) * kInverseTextureHeight);
+                  static_cast<float>(slot << 4) * kInverseTextureHeight);
         const float negHalfHeight = -halfHeight; // the image parks it in var_14 for v7
         setVertex(v[2], left, negHalfHeight, 0.0f, 0.0f,
-                  static_cast<float>((fields.m_slot + 1) << 4) * kInverseTextureHeight);
+                  static_cast<float>((slot + 1) << 4) * kInverseTextureHeight);
         setVertex(v[3], iconRight, negHalfHeight, 0.0f, iconU,
-                  static_cast<float>((fields.m_slot + 1) << 4) * kInverseTextureHeight);
+                  static_cast<float>((slot + 1) << 4) * kInverseTextureHeight);
 
         // The name quad's left edge IS the icon quad's right edge: whole-vertex copies (indices too;
         // the colour indices are overwritten below).
@@ -546,11 +550,11 @@ void NameTagRenderer::bufferItem(NametagItem* item, bool rebuildText)
         const float right = halfWidth - pixelBias;                            // arg_0 reused
         setVertex(v[5], right, halfHeight, 0.0f,
                   static_cast<float>(pen.x) * kInverseTextureWidth,
-                  static_cast<float>(fields.m_slot << 4) * kInverseTextureHeight);
+                  static_cast<float>(slot << 4) * kInverseTextureHeight);
         v[6] = v[3];
         setVertex(v[7], right, negHalfHeight, 0.0f,
                   static_cast<float>(pen.x) * kInverseTextureWidth,
-                  static_cast<float>((fields.m_slot + 1) << 4) * kInverseTextureHeight);
+                  static_cast<float>((slot + 1) << 4) * kInverseTextureHeight);
     }
 
     // Colour indices: the icon quad takes 3 (renderer 0's colour-3 soldiers) or 0; the name quad the
