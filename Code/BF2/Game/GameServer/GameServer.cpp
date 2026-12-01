@@ -391,6 +391,18 @@ int GameServer::createPlayer(const std::string& name, bool isAI)
              --id)
         {
         }
+
+        // [CHOSEN, not recovered] Above 127 players this id can fall inside the humans'
+        // connection-id range (a human's player id is its connection id). Skip ids held by a
+        // connection that has no player yet, and take the chosen id out of NetServer's free pool
+        // so no joining human is handed it. No effect at the retail 64 ceiling, where bot ids stay
+        // above 190. Released again in destroyPlayer.
+        while (m_netServer && id >= 0 && !m_netServer->reserveConnectionId(id))
+        {
+            for (--id; id >= 0 && world::playerManager->getPlayerFromId(id); --id)
+            {
+            }
+        }
     }
 
     world::IPlayer* player = createPlayerWithValidName(name, id);
@@ -4050,6 +4062,10 @@ void GameServer::destroyPlayer(world::IPlayer* player)
     sendGameEventToAllConnected(new DestroyPlayerEvent(player->getId()));   // this, +0x94
     io::networkManager->removeNetworkable(player->getNetworkable()->m_networkableId);   // +0x190 -> +0x04
     world::playerManager->removePlayer(player);                              // +0x14
+
+    // [CHOSEN, not recovered] Give a bot's id back to the connection-id pool (createPlayer).
+    if (m_netServer && player->getIsAIPlayer())
+        m_netServer->releaseConnectionId(player->getId());
 
     // [UNRESOLVED] the ai::CommonSingletonServer remote-player drop - omitted; see above.
 

@@ -229,6 +229,29 @@ public:
 extern ServerSettings* serverSettings;   // ds:0x8AAB7A0
 extern ReservedSlots*  reservedSlots;    // ds:0x8AAB768
 
+// [CHOSEN, not recovered] Configurable player ceiling for the personal mod. Retail hard-codes 64 in
+// ServerSettings::setMaxPlayers and MapList::appendEntry; both read this limit instead. The default
+// is the retail 64, so behaviour only changes when the dedicated server sets
+// openbf2.sv.maxPlayersLimit (Game/Main/OpenBF2Console.cpp). The protocol carries 8-bit player ids
+// and keeps 255 as its "no player" value, so the limit is capped at MaxPlayersLimitCeiling.
+namespace player_limits {
+
+const int RetailMaxPlayers       = 64;
+const int MaxPlayersLimitCeiling = 254;
+
+// Current ceiling for sv.maxPlayers and map-list sizes, RetailMaxPlayers..MaxPlayersLimitCeiling.
+int maxPlayersLimit();
+
+// Sets the ceiling (clamped to RetailMaxPlayers..MaxPlayersLimitCeiling) and re-applies the last
+// sv.maxPlayers request, so the order of the two lines in ServerSettings.con does not matter.
+// Returns a status line for the console.
+std::string setMaxPlayersLimit(int limit);
+
+// Remembers the unclamped sv.maxPlayers request; called by ServerSettings::setMaxPlayers.
+void noteMaxPlayersRequest(int requested);
+
+} // namespace player_limits
+
 } // namespace hfe
 } // namespace dice
 

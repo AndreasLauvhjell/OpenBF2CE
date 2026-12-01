@@ -37,6 +37,7 @@
 
 // All STL and engine headers are included before <windows.h> so its min/max macros cannot break them.
 #include "../../IO/Console/Console.h"
+#include "../GameServer/ServerSettings.h"   // player_limits - openbf2.sv.maxPlayersLimit
 
 #include <string>
 #include <vector>
@@ -272,11 +273,26 @@ std::string openBf2AddModDll(const std::string& name)
     return result;
 }
 
+// [CHOSEN, not recovered] openbf2.sv.maxPlayersLimit: the ceiling for sv.maxPlayers and map-list
+// sizes (Game/GameServer/ServerSettings.h, player_limits). Set it in ServerSettings.con (any line;
+// sv.maxPlayers is re-applied). Not in openbf2.con: the map list loads before that file runs, so its
+// sizes would stay clamped to the old ceiling.
+void openBf2SetMaxPlayersLimit(int limit)
+{
+    const std::string status = player_limits::setMaxPlayersLimit(limit);
+    if (io::mainConsole)
+        io::mainConsole->output(status);
+    std::fprintf(stderr, "[openbf2] %s\n", status.c_str());   // also in the start log
+    std::fflush(stderr);
+}
+
 } // anonymous namespace
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.maxPlayersLimit", int, true, player_limits::maxPlayersLimit(),
+                              openBf2SetMaxPlayersLimit, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

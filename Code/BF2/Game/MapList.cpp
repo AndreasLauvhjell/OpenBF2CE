@@ -11,6 +11,7 @@
 #include "../IO/Console/Console.h"      // load() runs maplist.con through io::mainConsole
 #include "../IO/File/FileManager.h"      // save() writes maplist.con through io::fileManager
 #include "../IO/Stream/IStream.h"
+#include "GameServer/ServerSettings.h"   // player_limits - [CHOSEN, not recovered] map-size ceiling
 #include <sstream>
 
 #include <string.h>                    // memcpy - the data block's write_raw
@@ -386,8 +387,9 @@ bool MapList::appendEntry(const std::string& name, const std::string& gameMode,
     if (mapSize >= 0)
     {
         clamped = static_cast<unsigned short>(mapSize);
-        if (mapSize >= 65)
-            clamped = 64;
+        // [CHOSEN, not recovered] retail clamps at 64; the mod ceiling defaults to 64.
+        if (mapSize > player_limits::maxPlayersLimit())
+            clamped = static_cast<unsigned short>(player_limits::maxPlayersLimit());
     }
 
     if (!checkIfValidEntry(name, gameMode))
@@ -422,8 +424,9 @@ bool MapList::insertEntry(int idx, const std::string& name, const std::string& g
     if (mapSize >= 0)
     {
         clamped = static_cast<unsigned short>(mapSize);
-        if (mapSize >= 65)
-            clamped = 64;
+        // [CHOSEN, not recovered] retail clamps at 64; the mod ceiling defaults to 64.
+        if (mapSize > player_limits::maxPlayersLimit())
+            clamped = static_cast<unsigned short>(player_limits::maxPlayersLimit());
     }
 
     if (!checkIfValidEntry(name, gameMode))

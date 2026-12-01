@@ -231,6 +231,48 @@ ServerSettings* ServerSettings::instance()
 // of game/settings tolerate their zero-initialized null pointers.
 ServerSettings* serverSettings = ServerSettings::instance();   // ds:0x8AAB7A0
 
+// [CHOSEN, not recovered] Mod player ceiling - see ServerSettings.h.
+namespace player_limits {
+namespace {
+int s_maxPlayersLimit     = RetailMaxPlayers;
+int s_requestedMaxPlayers = -1;        // -1 until sv.maxPlayers has been set once
+}
+
+int maxPlayersLimit()
+{
+    return s_maxPlayersLimit;
+}
+
+void noteMaxPlayersRequest(int requested)
+{
+    s_requestedMaxPlayers = requested;
+}
+
+std::string setMaxPlayersLimit(int limit)
+{
+    if (limit < RetailMaxPlayers)
+        limit = RetailMaxPlayers;
+    if (limit > MaxPlayersLimitCeiling)
+        limit = MaxPlayersLimitCeiling;
+    s_maxPlayersLimit = limit;
+
+    std::ostringstream status;
+    status << "openbf2.sv.maxPlayersLimit " << limit;
+
+    // Re-apply the earlier sv.maxPlayers request against the new ceiling. setMaxPlayers refuses a
+    // changed value once the server is running, and that refusal is reported here.
+    if (serverSettings != 0 && s_requestedMaxPlayers >= 0)
+    {
+        const std::string refusal = serverSettings->setMaxPlayers(s_requestedMaxPlayers);
+        if (!refusal.empty())
+            status << " (" << refusal << ")";
+        status << ", sv.maxPlayers " << serverSettings->m_maxPlayers;
+    }
+    return status.str();
+}
+
+} // namespace player_limits
+
 // Returns the configured spawn time, except ranked servers always use 15 seconds.
 float ServerSettings::getSpawnTime()
 {
@@ -269,7 +311,11 @@ std::string ServerSettings::setMaxPlayers(int value)
     if (value != m_maxPlayers && server != 0 && server->getInitComplete())   // vt +0x88
         return std::string("Cannot change sv.maxPlayers while running.");
 
-    int clamped = (value < 65) ? value : 64;              // upper clamp only
+    // [CHOSEN, not recovered] Retail clamps at 64 (`value < 65 ? value : 64`); the mod reads the
+    // configurable ceiling, which defaults to 64. Upper clamp only, as shipped.
+    player_limits::noteMaxPlayersRequest(value);
+    const int limit = player_limits::maxPlayersLimit();
+    int clamped = (value <= limit) ? value : limit;
 
     if (settings != 0)
     {
