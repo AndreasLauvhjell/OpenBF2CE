@@ -4,7 +4,8 @@ This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of Op
 than vanilla `bf2` get an unstretched HUD on a canvas that follows the window. HUD groups of the
 retail 800x600 scripts are anchored to the screen edges. At 1440p and 4K every HUD unit covers a
 whole number of pixels. The crosshair, pointer bounds, minimap, hit rectangles and lock-marker labels
-follow the canvas. Vanilla `bf2` keeps kr4uzi's [widescreen HUD](docs/widescreen-hud.md). The canvas
+follow the canvas. The flash bang white-out covers the whole screen, and black bars surround the
+vehicle TV and laser screens. Vanilla `bf2` keeps kr4uzi's [widescreen HUD](docs/widescreen-hud.md). The canvas
 is Windows only, and its size is fixed once the HUD has been built. There are no console commands.
 
 # OpenBF2
