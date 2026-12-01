@@ -57,22 +57,36 @@ namespace {
 // registers it in both images.
 const char* const kRedBloodConsoleTag = "world.objTemplFx";
 
-// The sprite emitters of e_bhit_s_sold_bodyarmor, e_bhit_s_sold_limb and e_bhit_s_sold_head.
-// Vanilla uses them only for soldier hit cells.
-const char* const kSoldierHitTemplates[] =
+// A tint as color1 (at birth) and color2 (at end of life); each template's own colorBlendGraph
+// blends between them. The shader multiplies these with the grey smoke texture and the scene
+// lighting, so the result on screen is darker than the numbers.
+struct BloodTint
 {
-    "em_bhit_s_sold_bodyarmor_dusbase",
-    "em_bhit_s_sold_limb_dustbase",
-    "em_bhit_s_sold_limb_dustpuff",
-    "em_bhit_s_sold_head_dustbase",
+    float birthR, birthG, birthB;
+    float deathR, deathG, deathB;
+};
+
+// Body, limb and vest hits: a light, slightly pink red mist that deepens as it fades.
+const BloodTint kBodyBloodTint = { 0.80f, 0.20f, 0.25f,   0.55f, 0.08f, 0.12f };
+// Head hits: a lighter, pinker mist.
+const BloodTint kHeadBloodTint = { 0.90f, 0.35f, 0.45f,   0.65f, 0.15f, 0.25f };
+
+// The sprite emitters of e_bhit_s_sold_bodyarmor, e_bhit_s_sold_limb and e_bhit_s_sold_head with
+// their tints. Vanilla uses them only for soldier hit cells.
+struct SoldierHitTemplate
+{
+    const char*      name;
+    const BloodTint* tint;
+};
+const SoldierHitTemplate kSoldierHitTemplates[] =
+{
+    { "em_bhit_s_sold_bodyarmor_dusbase", &kBodyBloodTint },
+    { "em_bhit_s_sold_limb_dustbase",     &kBodyBloodTint },
+    { "em_bhit_s_sold_limb_dustpuff",     &kBodyBloodTint },
+    { "em_bhit_s_sold_head_dustbase",     &kHeadBloodTint },
 };
 const std::size_t kSoldierHitTemplateCount =
     sizeof(kSoldierHitTemplates) / sizeof(kSoldierHitTemplates[0]);
-
-// Red at birth, blending (by each template's own colorBlendGraph) to a darker red at end of life.
-// The shader multiplies these with the grey smoke texture and the scene lighting.
-const float kRedBirthR = 0.55f, kRedBirthG = 0.02f, kRedBirthB = 0.02f;
-const float kRedDeathR = 0.35f, kRedDeathG = 0.0f,  kRedDeathB = 0.0f;
 
 // The knife-to-vest cell: attacker and target material names as materialManagerDefine.con spells
 // them (vanilla ids 48 and 23), the effect slot it plays, and the soldier effect it gets instead.
@@ -207,7 +221,8 @@ void applyRedBlood(const char* reason)
 
     for (std::size_t i = 0; i < kSoldierHitTemplateCount; ++i)
     {
-        const std::string name(kSoldierHitTemplates[i]);
+        const std::string name(kSoldierHitTemplates[i].name);
+        const BloodTint& tint = *kSoldierHitTemplates[i].tint;
         SpriteParticleSystemTemplateBase* particle = findColourTemplate(name);
         if (!particle)
         {
@@ -225,8 +240,8 @@ void applyRedBlood(const char* reason)
                 original.color2 = particle->getColor2();
                 saved[name] = original;
             }
-            particle->setColor1(makeColour(kRedBirthR, kRedBirthG, kRedBirthB));
-            particle->setColor2(makeColour(kRedDeathR, kRedDeathG, kRedDeathB));
+            particle->setColor1(makeColour(tint.birthR, tint.birthG, tint.birthB));
+            particle->setColor2(makeColour(tint.deathR, tint.deathG, tint.deathB));
         }
         else
         {
