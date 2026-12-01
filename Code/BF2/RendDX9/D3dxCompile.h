@@ -104,15 +104,34 @@ inline bool failCacheEnabled()
 #endif
 }
 
+// BF2_SHADER_31_FALLBACK=0 turns off the d3dx9_31-only compile of Ra permutations and the rescue of
+// a failed CompileEffect on d3dx9_31 (the behaviour before this change). Windows renderer only.
+inline bool legacy31Enabled()
+{
+#if defined(_WIN32)
+    static int enabled = -1;
+    if (enabled < 0)
+    {
+        const char* const value = getenv("BF2_SHADER_31_FALLBACK");
+        enabled = (value && value[0] == '0') ? 0 : 1;
+    }
+    return enabled != 0;
+#else
+    return false;
+#endif
+}
+
 // The effect and profile being built, set by EffectManager::compileEffect around each attempt.
 struct AttemptContext
 {
     std::string name;               // effect or permutation; empty outside a build
     std::string profile;            // "vs_1_1/ps_1_4"
     bool        preferLegacy;       // in: try d3dx9_31 first (profile hint)
+    bool        legacyOnly;         // in: compile on d3dx9_31 only (Ra permutations)
     int         lastCompiler;       // out: the compiler that made the last compiler object
     bool        legacyAfterCompat;  // out: d3dx9_43 refused with a compatibility error, d3dx9_31 built it
-    AttemptContext() : preferLegacy(false), lastCompiler(CompilerNone), legacyAfterCompat(false) {}
+    AttemptContext() : preferLegacy(false), legacyOnly(false), lastCompiler(CompilerNone),
+                       legacyAfterCompat(false) {}
 };
 
 inline AttemptContext& attemptContext()
@@ -175,6 +194,7 @@ inline bool isDeliberateFailure(const char* line)
 inline bool isCompatibilityError(const char* line)
 {
     return line && (strstr(line, "X3539") != 0 || strstr(line, "X3650") != 0
+                    || strstr(line, "X3025") != 0
                     || strstr(line, "unexpected token 'point'") != 0);
 }
 
@@ -256,8 +276,11 @@ inline HRESULT createEffectCompiler(LPCSTR source, UINT sourceLength, const D3DX
                                                   : context.name.c_str();
     const char* const profile = context.profile.c_str();
 
+    // [CHOSEN, not recovered] legacyOnly: Ra permutations include RaCommon.fx, whose half global
+    // d3dx9_43 refuses at CompileEffect (X3650), so they never go through d3dx9_43's compiler.
+    const bool legacyOnly = context.legacyOnly && legacy31Enabled();
     bool triedLegacy = false;
-    if (context.preferLegacy)
+    if (context.preferLegacy || legacyOnly)
     {
         triedLegacy = true;
         ID3DXBuffer* legacyErrors = 0;
@@ -274,12 +297,20 @@ inline HRESULT createEffectCompiler(LPCSTR source, UINT sourceLength, const D3DX
             return legacyHr;
         }
         logShaderFail(name, profile, "CreateEffectCompiler", Compiler31, legacyHr, legacyErrors);
-        releaseAndClear(&legacyErrors);
         if (compilerOut && *compilerOut)
         {
             (*compilerOut)->Release();
             *compilerOut = 0;
         }
+        if (legacyOnly)
+        {
+            if (errorsOut)
+                *errorsOut = legacyErrors;
+            else
+                releaseAndClear(&legacyErrors);
+            return legacyHr;
+        }
+        releaseAndClear(&legacyErrors);
     }
 
     ID3DXBuffer* firstErrors = 0;
@@ -355,6 +386,68 @@ inline HRESULT createLegacyEffectCompiler(LPCSTR source, UINT sourceLength,
     (void)label;
     return D3DXCreateEffectCompiler(source, sourceLength, defines, include, flags, compilerOut,
                                     errorsOut);
+#endif
+}
+
+// [CHOSEN, not recovered] Rescue of a CompileEffect that d3dx9_43 refused: the same source is
+// compiled again on the legacy compiler. Returns the CompileEffect result of that second attempt
+// (blobOut and errorsOut as ID3DXEffectCompiler::CompileEffect). firstLine is the first error line
+// of the refused attempt. A compatibility error there makes the caller remember the profile
+// (attemptContext().legacyAfterCompat); a deliberate FOOBAR is not retried.
+inline HRESULT rescueCompileOnLegacy(LPCSTR source, UINT sourceLength, const D3DXMACRO* defines,
+                                     LPD3DXINCLUDE include, DWORD flags, DWORD compileFlags,
+                                     LPD3DXBUFFER* blobOut, LPD3DXBUFFER* errorsOut,
+                                     const char* firstLine)
+{
+#if defined(_WIN32)
+    AttemptContext& context = attemptContext();
+    const HRESULT notAttempted = E_FAIL;
+    if (!legacy31Enabled() || isDeliberateFailure(firstLine))
+        return notAttempted;
+
+    ID3DXEffectCompiler* compiler = 0;
+    ID3DXBuffer* createErrors = 0;
+    HRESULT hr = D3DXCreateEffectCompiler(source, sourceLength, defines, include,
+                                          flags | kUseLegacyD3dx9_31, &compiler, &createErrors);
+    if (FAILED(hr))
+    {
+        logShaderFail(context.name.c_str(), context.profile.c_str(), "CreateEffectCompiler",
+                      Compiler31, hr, createErrors);
+        releaseAndClear(&createErrors);
+        if (compiler)
+            compiler->Release();
+        return hr;
+    }
+    releaseAndClear(&createErrors);
+
+    ID3DXBuffer* legacyErrors = 0;
+    hr = compiler->CompileEffect(compileFlags, blobOut, &legacyErrors);
+    compiler->Release();
+    if (FAILED(hr))
+    {
+        logShaderFail(context.name.c_str(), context.profile.c_str(), "CompileEffect", Compiler31, hr,
+                      legacyErrors);
+        if (errorsOut)
+            *errorsOut = legacyErrors;
+        else
+            releaseAndClear(&legacyErrors);
+        return hr;
+    }
+    releaseAndClear(&legacyErrors);
+
+    context.lastCompiler = Compiler31;
+    context.legacyAfterCompat = isCompatibilityError(firstLine);
+    static unsigned int s_rescued = 0;
+    ++s_rescued;
+    if (s_rescued <= 25 || (s_rescued % 100) == 0)
+        ::renddx9abi::logf("[SHADERFAIL] %s [%s] CompileEffect rescued by d3dx9_31 (rescue %u): %s",
+                           context.name.c_str(), context.profile.c_str(), s_rescued,
+                           firstLine ? firstLine : "");
+    return hr;
+#else
+    (void)source; (void)sourceLength; (void)defines; (void)include; (void)flags;
+    (void)compileFlags; (void)blobOut; (void)errorsOut; (void)firstLine;
+    return static_cast<HRESULT>(-1);
 #endif
 }
 

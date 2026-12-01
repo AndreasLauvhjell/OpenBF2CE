@@ -700,6 +700,12 @@ with `Code/RendDX9Abi/D3dx9_43.def`, because the April 2005 SDK's library binds 
   (MetaFx family, profile) as `NEEDS31`, and later permutations try `d3dx9_31` first. A source
   that rejects a profile on purpose (`FOOBAR` in `RaShaderSM.fx`) is not retried on `d3dx9_31`.
   `BF2_SHADER_FAILCACHE=0` turns the memory off (the log stays). Windows renderer only.
+- **Ra permutations on `d3dx9_31`.** Every Ra permutation includes `RaCommon.fx`, whose `half`
+  global `d3dx9_43` refuses at `CompileEffect` (`X3650`) although it creates the compiler. The Ra
+  effect manager therefore compiles on `d3dx9_31` only (`legacyOnly`); `d3dx9_43` still creates the
+  effect from the compiled blob. If a `CompileEffect` still fails on `d3dx9_43`, the same source is
+  compiled once more on `d3dx9_31` (`[SHADERFAIL] ... rescued by d3dx9_31`). `BF2_SHADER_31_FALLBACK=0`
+  restores the previous order. `[CHOSEN, not recovered]`, Windows renderer only.
 - **Runtime.** `BF2Render::init` checks `d3dx9_43.dll`, `d3dcompiler_43.dll`, `d3dx9_31.dll` and
   `d3dx9_25.dll`, all part of the DirectX End-User Runtime, and names the missing one.
 

@@ -1585,9 +1585,18 @@ long raCreateEffectCompiler(const char* srcData, unsigned int srcDataLen,
                             const D3DXMACRO* defines, LPD3DXINCLUDE include, unsigned long flags,
                             ID3DXEffectCompiler** compilerOut, ID3DXBuffer** parseErrorsOut)
 {
-    return ::dice::hfe::dx9rend::d3dxcompile::createEffectCompiler(
+    // [CHOSEN, not recovered] Ra permutations all include RaCommon.fx; d3dx9_43 creates their
+    // compiler but refuses CompileEffect (X3650, half global), so they compile on d3dx9_31 only.
+    // BF2_SHADER_31_FALLBACK=0 restores the d3dx9_43-first order.
+    namespace cx = ::dice::hfe::dx9rend::d3dxcompile;
+    cx::AttemptContext& context = cx::attemptContext();
+    const bool previousLegacyOnly = context.legacyOnly;
+    context.legacyOnly = true;
+    const long result = cx::createEffectCompiler(
         srcData, srcDataLen, defines, include, static_cast<DWORD>(flags), compilerOut,
         parseErrorsOut, "Ra EffectManager");
+    context.legacyOnly = previousLegacyOnly;
+    return result;
 }
 #endif
 
@@ -1648,17 +1657,56 @@ ID3DXBuffer* EffectManager::compileEffectSource(const char* source, unsigned int
         const long hr = compiler->CompileEffect(*flags, &blob, errors);
         raRelease(compiler);
 
-        if (hr != 0)
-        {
 #if defined(_WIN32)
+        long compileResult = hr;
+        if (compileResult != 0)
+        {
             // [CHOSEN, not recovered] failure diagnostics (D3dxCompile.h, [SHADERFAIL]).
-            d3dxcompile::logShaderFailInContext("CompileEffect",
-                                                d3dxcompile::attemptContext().lastCompiler, hr, *errors);
-#endif
+            d3dxcompile::AttemptContext& context = d3dxcompile::attemptContext();
+            d3dxcompile::logShaderFailInContext("CompileEffect", context.lastCompiler, hr, *errors);
+            if (blob)
+            {
+                blob->Release();
+                blob = 0;
+            }
+
+            // [CHOSEN, not recovered] d3dx9_43 can create a compiler for a source and still refuse
+            // CompileEffect; compile the same source once more on d3dx9_31.
+            if (context.lastCompiler == d3dxcompile::Compiler43)
+            {
+                char firstLine[200];
+                d3dxcompile::firstErrorLine(*errors, firstLine, sizeof(firstLine));
+                ID3DXBuffer* rescueErrors = 0;
+                const HRESULT rescued = d3dxcompile::rescueCompileOnLegacy(
+                    source, sourceLen, defines, reinterpret_cast<LPD3DXINCLUDE>(m_sub),
+                    static_cast<DWORD>(*flags), static_cast<DWORD>(*flags), &blob, &rescueErrors,
+                    firstLine);
+                if (SUCCEEDED(rescued))
+                {
+                    raRelease(*errors);
+                    compileResult = 0;
+                }
+                else if (rescueErrors)
+                {
+                    raRelease(*errors);
+                    *errors = rescueErrors;
+                }
+            }
+        }
+        if (compileResult != 0)
+        {
             if (blob)
                 blob->Release();
             return 0;
         }
+#else
+        if (hr != 0)
+        {
+            if (blob)
+                blob->Release();
+            return 0;
+        }
+#endif
 
         if (pass > 1)
             break;
