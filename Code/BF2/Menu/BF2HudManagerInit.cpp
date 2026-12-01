@@ -195,6 +195,9 @@ bool BF2HudManager::init()
         // [CHOSEN, not recovered] a mod's optional kill feed settings, openbf2.hud.killfeed.* (icons).
         // A mod without the file runs nothing.
         runHudScript("Menu/HUD/HudSetup/OpenBF2/Killfeed.con");
+        // [CHOSEN, not recovered] a mod's optional list of kits without a helmet, one
+        // openbf2.hud.killfeed.headshot.nohelmet <kit> per line (the headshot cue's "_nohelmet" sounds).
+        runHudScript("Common/Material/OpenBf2_Helmets.con");
         // [CHOSEN, not recovered] widescreen HUD anchoring; off where kr4uzi's widescreen HUD applies (mods/bf2).
         if (!widescreen::active()) {
             hudAnchorApply(ref2System);
