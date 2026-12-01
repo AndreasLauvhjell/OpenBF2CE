@@ -20,7 +20,9 @@
 //                                      Sound names in lower case.
 //   openbf2.hud.killfeed.headshot.nohelmet <kit>  a kit whose soldiers wear no helmet: for such a victim each
 //                                      step tries the name with "_nohelmet" first. The game has no helmet
-//                                      information of its own. "0" clears the list; no argument prints it.
+//                                      information of its own. "0" clears the list; no argument prints it. A
+//                                      mod lists its kits in Common/Material/OpenBf2_Helmets.con, run with the
+//                                      HUD scripts.
 //   openbf2.hud.killfeed.headshot.soundlog <0|1>  prints the played sound, the weapon, the projectile material
 //                                      and the victim's kit for each own headshot; 0 (default) = off.
 //   openbf2.hud.killfeed.icon.headshot <texture>  the headshot icon, relative to Menu/HUD/Texture/
