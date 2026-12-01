@@ -1,5 +1,11 @@
 # OpenBF2
 
+> **This branch (`ce/feature/bot-ladders`)** adds a bot ladder test on top of kr4uzi's fork. With
+> `openbf2.sv.ai.bot.ladderTest 1` on the dedicated server, sniper bots
+> (`openbf2.sv.ai.bot.ladderTestKit`, -1 = all) walk to the ladder nearest a human player, climb it,
+> wait `openbf2.sv.ai.bot.ladderTestHold` seconds on top and climb down. Off by default. The
+> environment variable `OPENBF2_LADDER_LOG` names its log file.
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
