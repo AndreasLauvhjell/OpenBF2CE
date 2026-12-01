@@ -254,6 +254,7 @@ const unsigned int CID_SimpleTargetCompTemplate             = 38124;
 const unsigned int CID_ReplenishingAmmoCompTemplate         = 38125;
 const unsigned int CID_TargetDeviationCompTemplate          = 38126;
 const unsigned int CID_SpawnObjectFireCompTemplate          = 38127;
+const unsigned int CID_DefaultSwayCompTemplate           = 38134;   // [CHOSEN] sway port (BF2142 gun sway used the same number)
 const unsigned int CID_NonScreenAlignedParticleSystemTemplate = 38199;
 const unsigned int IID_IGenericProjectileObject             = 38200;
 const unsigned int CID_GenericProjectileTemplate            = 38201;
@@ -467,6 +468,9 @@ const unsigned int CID_WeaponTargetComp                     = 50441;
 const unsigned int IID_IWeaponTargetComp                    = 50442;
 const unsigned int CID_WeaponTargetCompTemplate             = 50443;
 const unsigned int IID_IWeaponTargetCompTemplate            = 50444;
+// [CHOSEN, not recovered] Sway port. Not used by BF2 1.50; the BF2142 gun sway used the same numbers.
+const unsigned int IID_IWeaponSwayComp                   = 50533;
+const unsigned int IID_IWeaponSwayCompTemplate           = 50535;
 const unsigned int CID_ProjectileComp                       = 50500;   // == hfe::IID_IPythonComp
 const unsigned int IID_IProjectileComp                      = 50501;   // == hfe::CID_PythonComp
 const unsigned int CID_ProjectileCompTemplate               = 50502;

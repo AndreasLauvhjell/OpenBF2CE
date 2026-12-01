@@ -15,6 +15,7 @@
 #include <string>
 
 #include "../GenericFireArm.h"
+#include "../SwayComponents/SwayHoldZoom.h"      // swayHoldZoomFactor
 #include "../../Game/Soldier.h"
 #include "../../IObject.h"
 #include "../../IPlayer.h"
@@ -165,6 +166,16 @@ void DefaultZoomComp::updateComponent(float, unsigned int)
         }
     }
 
+    // [CHOSEN, not recovered] The zoom factor to keep: the weapon's own, or the one a held breath
+    // asks for (sway.holdZoomFactor) while the local player's zoomed weapon is held steady.
+    float fovTarget = m_defaultTemplate->getZoomFactors()[m_currentZoom];
+    if (m_currentZoom != 0 && player && player == playerManager->getLocalHumanPlayer())
+    {
+        const float hold = swayHoldZoomFactor();
+        if (hold > 0.0f)
+            fovTarget = hold;
+    }
+
     if (m_pendingFov)
     {
         const unsigned int completesAt =
@@ -172,7 +183,7 @@ void DefaultZoomComp::updateComponent(float, unsigned int)
         if (completesAt <= static_cast<unsigned int>(WorldPref::getTickCount()))
         {
             if (player)
-                player->setFov(m_defaultTemplate->getZoomFactors()[m_currentZoom], 0.0f);
+                player->setFov(fovTarget, 0.0f);
             m_pendingFov = false;
         }
     }
@@ -180,9 +191,9 @@ void DefaultZoomComp::updateComponent(float, unsigned int)
     if (player && !player->getOverheadCameraEnabled())
     {
         if (!m_pendingFov
-            && player->getEndFov() != m_defaultTemplate->getZoomFactors()[m_currentZoom])
+            && player->getEndFov() != fovTarget)
         {
-            player->setFov(m_defaultTemplate->getZoomFactors()[m_currentZoom], 0.0f);
+            player->setFov(fovTarget, 0.0f);
         }
 
         const int lod = getZoomLod();
