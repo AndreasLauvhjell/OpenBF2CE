@@ -14,8 +14,10 @@
 // - The first round of a stream always uses the whole-tick floor interval; later rounds catch up.
 // - A round continues the stream only when it fires on the tick the previous round completed
 //   (automatic or burst re-fire). Any gap resets the remainder.
-// - At most one round per tick is still possible; an interval below one tick behaves like retail.
-//   Firing several rounds in one tick (rpm above the ticks per minute) is a separate follow-up.
+// - An interval below one tick (rpm above the ticks per minute) completes the round on the tick it
+//   was fired. GenericFireArm::handleUpdate then fires the next round on the same tick, so the
+//   average rate stays exact above the ticks per minute. The rounds of one tick share the muzzle
+//   position; a sub-tick projectile offset is a separate step.
 
 #ifndef GAME_OBJECTS_WEAPONS_FIRECOMPONENTS_EXACTFIRERATE_H
 #define GAME_OBJECTS_WEAPONS_FIRECOMPONENTS_EXACTFIRERATE_H
