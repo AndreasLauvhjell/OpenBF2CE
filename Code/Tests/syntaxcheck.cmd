@@ -709,6 +709,10 @@ cl %FLAGS% "%~dp0..\BF2\Game\Persistence\HTTPRequest.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Persistence\GSServerSideNameValidation.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\GameServer\LadderTestServer.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2LadderConsole.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\GameServer\GameServer.cpp"
 if errorlevel 1 set /a RC+=1
 @rem PunkBuster: the server glue and the BF2-side PB_* functions, in the dedicated image too (2026-11-13).
@@ -2519,6 +2523,8 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\BFPathfindingCourier.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\BotBehaviourManager.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\BotLadderTest.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% /DBF2_IMAGE_AIDLL=1 "%~dp0..\BF2\AI\AIDLL\AI\Main\BotManager.cpp"
 if errorlevel 1 set /a RC+=1

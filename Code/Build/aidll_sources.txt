@@ -421,6 +421,7 @@ AI/AIDLL/AI/AIUtils/DebugRendering/DPGraph.cpp
 AI/AIDLL/AI/Main/AISettings.cpp
 AI/AIDLL/AI/Main/AIStreamOperators.cpp
 AI/AIDLL/AI/Main/BotBehaviourManager.cpp
+AI/AIDLL/AI/Main/BotLadderTest.cpp
 AI/AIDLL/AI/Main/BotManager.cpp
 AI/AIDLL/AI/Main/BotPlacementManager.cpp
 AI/AIDLL/AI/Main/CommunicationHub.cpp

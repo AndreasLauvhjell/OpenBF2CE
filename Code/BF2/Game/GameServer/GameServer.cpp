@@ -6,6 +6,7 @@
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
 #include "GameServer.h"
+#include "LadderTestServer.h"              // [CHOSEN] openbf2.sv.ai.bot.ladderTest
 #include "VoipServerConnection.h"
 #include "ClientInfo.h"                    // handleDataBlock parses a block-id-1 payload into one
 #include "../Persistence/AntiHacks.h"      // handleClientInfo's ranked name-hash record
@@ -2629,6 +2630,10 @@ bool GameServer::simulateFrame(float dt)
     gameLogic->update(dt);                                      // +0x20
     if (gameLogic->getGameStatus() == 1)                        // +0x158: playing
     {
+#if DEDICATED
+        // [CHOSEN, not recovered] Publishes the ladders to the AI module while the ladder test is on.
+        world::ladderTestServerUpdate(dt);
+#endif
         if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
             ai::aiInstance()->update(static_cast<double>(dt));
     }

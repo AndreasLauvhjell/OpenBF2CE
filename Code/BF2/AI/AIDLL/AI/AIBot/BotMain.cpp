@@ -13,6 +13,7 @@
 
 #include "../Main/AIDllFrontier.h"
 #include "../Main/AIMain.h"
+#include "../Main/BotLadderTest.h"          // [CHOSEN] openbf2.sv.ai.bot.ladderTest
 #include "../AIStrategic/SAI.h"
 #include "BotMemory.h"
 #include "BotNavigation.h"
@@ -719,6 +720,20 @@ int BotMain::decisionMaking(const double& slice)
             IAIMain::m_instance->getSAI(m_side)->setBotHasChangedEquipment(m_botId);
         }
         m_checkVehicle = false;
+    }
+
+    // [CHOSEN, not recovered] A bot held by the ladder test (BotLadderTest.cpp) makes no plan; the
+    // vehicle bookkeeping above still runs.
+    if (laddertest::isDriving(m_botId))
+    {
+        if (m_activePlan)
+        {
+            delete m_activePlan;
+            m_activePlan = 0;
+            m_planInvalid = true;
+            m_sensingAgent->setOverride(false);
+        }
+        return 0;
     }
 
     const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);

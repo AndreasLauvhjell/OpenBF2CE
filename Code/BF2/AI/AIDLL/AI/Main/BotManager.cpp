@@ -22,6 +22,7 @@
 #include "../AIBot/BotOrder.h"
 #include "../AIBot/UrgencyMerger.h"
 #include "BotBehaviourManager.h"
+#include "BotLadderTest.h"                      // [CHOSEN] openbf2.sv.ai.bot.ladderTest
 #include "../AIUtils/checkPointer.h"
 #include "CommonSingletonServer.h"
 #include "../AIStrategic/SAI.h"                 // ISAI::addBot - reactivateBot hands it over
@@ -231,6 +232,8 @@ void BotManager::actionExecutePlan(const double& slice)
         Bot* const bot = info->m_bot;
         if (!bot || bot->isDead() || bot->isDeactivated() || !bot->getSquadMember())
         {
+            if (bot)
+                laddertest::noteInactive(bot);             // [CHOSEN] ladder test
             ++processed;
             m_planCursor = (m_planCursor + 1) % size;
             continue;
@@ -269,6 +272,7 @@ void BotManager::actionExecutePlan(const double& slice)
                 || (speedSquaredAtMost(mobile->getSpeed(), 0.25f) && onFoot)
                 || (!information->getPhysical()->isInAir() && information->getPhysical()->isInWater()))
             {
+                laddertest::noteStuckRespawn(bot);         // [CHOSEN] ladder test, log only
                 static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)
                     ->respawnBot(bot->getPlayer());
                 ++processed;
@@ -286,13 +290,17 @@ void BotManager::actionExecutePlan(const double& slice)
         if (inBudget)
         {
             const double noSlice = 0.0;
-            bot->planExecution(noSlice);
+            // [CHOSEN, not recovered] openbf2.sv.ai.bot.ladderTest 1: the test writes this bot's
+            // inputs in place of its plan (BotLadderTest.cpp).
+            const bool ladderTest = laddertest::drive(bot);
+            if (!ladderTest)
+                bot->planExecution(noSlice);
             // The same local becomes the elapsed time (the ELF stores it back into one slot).
             time = timer->getUpdateTime() - time;
             info->m_double48 += time;
             ++info->m_word36;
             executed = true;
-            if (bot->getPlayer()->isClimbingLadder())
+            if (!ladderTest && bot->getPlayer()->isClimbingLadder())
             {
                 // Both are the float overload; the ELF inlines the first, the PE both.
                 bot->m_playerInput->setInput(io::PIThrottle, 1.0f);
