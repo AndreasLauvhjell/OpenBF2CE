@@ -2700,7 +2700,11 @@ void Bf2HudBuilder::coverWidescreenCanvas()
     if (!m_system || (!wider && !taller)) return;
     const int width = static_cast<int>(hudRefW()), height = static_cast<int>(hudRefH());
     const int reach = 4000;  // HUD units past each side of the block
-    const int overlap = 1;   // bars overlap the block so no seam shows between bar and frame
+    // The bars overlap the block so no seam shows between bar and frame. The frame texture is pure
+    // black for its first 11 columns and last 15 (nearly black to column 11 and 782), so the side
+    // overlap hides nothing. Its top rows hold bezel detail, so the top overlap stays at one unit.
+    const int sideOverlap = 12;
+    const int topOverlap = 1;
 
     // The positioned node of a script picture, or null when the loaded scripts do not create it.
     auto findPicture = [this](const char* name) -> meme::Bf2TransformNode* {
@@ -2732,11 +2736,11 @@ void Bf2HudBuilder::coverWidescreenCanvas()
                 setNodeColor(0.0f, 0.0f, 0.0f, 1.0f);
         };
         if (wider) {
-            addBar("BarLeft", -reach, -reach, reach + overlap, height + 2 * reach);
-            addBar("BarRight", width - overlap, -reach, reach + overlap, height + 2 * reach);
+            addBar("BarLeft", -reach, -reach, reach + sideOverlap, height + 2 * reach);
+            addBar("BarRight", width - sideOverlap, -reach, reach + sideOverlap, height + 2 * reach);
         }
         // Below the block the frame texture itself continues down to y = 1024.
-        if (taller) addBar("BarTop", 0, -reach, width, reach + overlap);
+        if (taller) addBar("BarTop", 0, -reach, width, reach + topOverlap);
     }
     hudAnchorRecords().clear(); // the bars were recorded; they are placed already
 }
