@@ -41,7 +41,7 @@
 #include "../GameLogic/ActionBuffer.h"           // connectionWatchdog: the buffer size gate
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
-#include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"  // preHandlePlayerInput
+#include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../Objects/IPlayer.h"
 #include "../Objects/Base/FreeCamera.h"   // enterVehicle sets the camera's trace object
@@ -579,14 +579,11 @@ bool GameClient::sampleLocalInput(float dt)
 
     local->getAutoInput(input, false);                                 // PE +0x40 = ELF +0x44
 
-    if (local->getVehicle())                                           // PE +0x44 = ELF +0x48
-    {
-        if (void* const pco =
-                local->getVehicle()->queryInterface(world::IID_IPlayerControlObject))
-        {
-            static_cast<world::IPlayerControlObject*>(pco)->preHandlePlayerInput(input, dt);  // +0x15C
-        }
-    }
+    // [CHOSEN, not recovered] Retail calls preHandlePlayerInput (PCO +0x15C, BF2.exe 0x5C0351) on
+    // the local vehicle here. It stabilises a passenger or gunner seat against the vehicle's
+    // rotation, on a joined client only: the player of a host never gets it
+    // (GameServer::processLocalPlayersInputs). The call is skipped, so these seats stay fixed to
+    // the vehicle on every server. See "Gunner seats stay fixed to the vehicle" in README.md.
 
     // the round trip - see the note above.
     PlayerAction action;
