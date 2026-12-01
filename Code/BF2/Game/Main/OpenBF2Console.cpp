@@ -375,6 +375,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.headshot.soundvolume", int, true,
                               killfeed_settings::killfeedHeadshotSoundVolume(),
                               killfeed_settings::setKillfeedHeadshotSoundVolume, kOpenBf2ConsoleTag)
 
+// openbf2.hud.killfeed.headshot.soundlog <0|1> - [CHOSEN, not recovered] prints which headshot cue played and
+// the weapon, projectile material and victim kit it was chosen from; 0 (default) = off.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.headshot.soundlog", bool, true,
+                              killfeed_settings::killfeedHeadshotSoundLog(),
+                              killfeed_settings::setKillfeedHeadshotSoundLog, kOpenBf2ConsoleTag)
+
 // openbf2.hud.killfeed.icon.headshot / .destroyedvehicle <texture> - [CHOSEN, not recovered] kill feed icon
 // textures relative to Menu/HUD/Texture/; a mod sets them in Menu/HUD/HudSetup/OpenBF2/Killfeed.con.
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.icon.headshot", std::string, true,
@@ -656,6 +662,21 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 
 OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("console.log", consoleLogfileToggle, consoleLogfileNamed,
                                         kOpenBf2ConsoleTag)
+
+// openbf2.hud.killfeed.headshot.nohelmet [kit] - [CHOSEN, not recovered] kits whose soldiers wear no helmet,
+// for the headshot cue's "_nohelmet" sounds (Game/Main/KillfeedSettings.h). A kit name adds it, "0" clears
+// the list, no argument prints the list.
+namespace {
+void killfeedNoHelmetList()
+{
+    if (::dice::hfe::io::mainConsole)
+        ::dice::hfe::io::mainConsole->output("openbf2.hud.killfeed.headshot.nohelmet: "
+                                             + killfeed_settings::killfeedNoHelmetKits() + "\n");
+}
+void killfeedNoHelmetAdd(const std::string& kit) { killfeed_settings::addKillfeedNoHelmetKit(kit); }
+}
+OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("hud.killfeed.headshot.nohelmet", killfeedNoHelmetList,
+                                        killfeedNoHelmetAdd, kOpenBf2ConsoleTag)
 
 // console.list: prints every registered openbf2.* client command with a one-line description.
 // The names come from the binding list itself, so a command without an entry below still shows.
