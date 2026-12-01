@@ -25,6 +25,14 @@ In BF2CE every other mod gets a pixel-aligned widescreen canvas instead
 the window's aspect, and the groups of the 800×600 HUD scripts are anchored to the
 screen edges. Windows only; the size is fixed once the HUD has been built.
 
+Two full-screen pictures are adapted to that canvas after anchoring
+(`Bf2HudBuilder::coverWidescreenCanvas`). `WhiteOutScreen` (flash bang) is
+stretched far past the 800×600 block. The vehicle TV and laser screens
+(AH-1Z, F-15, F/A-18, Havoc, Su-30, Su-34, Z-10) keep their retail positions
+inside the block and get black bars around their frame; a frame that is not the
+retail 1024×1024 picture at the origin gets no bars. The screen clips both, so
+every aspect ratio uses the same values.
+
 Vanilla BF2 widens the HUD projection to match the active pixel viewport while
 keeping its height at 600 logical units. Ratios at or below 4:3 retain the 800×600
 projection. It does not alter the front-end menu or change archives.
