@@ -9,17 +9,29 @@
 //
 // Policy:
 // - createEffectCompiler: the June 2010 compiler first; on failure the same request again with the
-//   legacy flag. The compiler object may then come from d3dx9_31.dll; its slot order is the same as
-//   d3dx9_25 and d3dx9_43 for every slot D3DX9Subset.h declares [INFERRED: both neighbours were
-//   compared in Ghidra, d3dx9_31 itself was not].
+//   legacy flag, unless the failure is the shader's own deliberate FOOBAR (see below) or the legacy
+//   compiler was already tried first. The compiler object may then come from d3dx9_31.dll; its slot
+//   order is the same as d3dx9_25 and d3dx9_43 for every slot D3DX9Subset.h declares [INFERRED: both
+//   neighbours were compared in Ghidra, d3dx9_31 itself was not].
 // - createLegacyEffectCompiler: always the legacy compiler. For callers that set literals
 //   (DiceEffect::applyLiterals): d3dx9_43 compiles before SetLiteral, so literals no longer fold.
 // - createEffectFromSource: D3DXCreateEffect first; on failure the legacy compiler produces the
 //   effect binary and d3dx9_43.dll creates the effect from it, so every live ID3DXEffect comes from
 //   d3dx9_43.dll.
 //
-// Every fallback is logged, rate-limited, with the caller's label and the first error line of the
-// rejected attempt. The macOS build has no legacy DLL and calls straight through.
+// Failure diagnostics and memory (BF2_SHADER_FAILCACHE=0 turns the memory off, not the log):
+// - Every failed attempt, on either compiler, is logged as "[SHADERFAIL] <effect> [<vs>/<ps>] <stage>
+//   on <compiler> hr=0x........: <first error line>". Only repeats of an identical line are dropped.
+// - RaShaderSM.fx contains a bare FOOBAR identifier on purpose to make a profile uncompilable
+//   (PSVERSION == 13 && ATI, and NVIDIA with shadows below ps_2_0); the effect loader then moves on
+//   to the next profile. The legacy compiler sees the same source and fails the same way, so its
+//   retry is skipped.
+// - failState().dead holds effects whose every profile failed; EffectManager::getEffect does not
+//   build them again until the next effect reset. failState().legacyFirst holds
+//   (family, profile) pairs that d3dx9_43 refused with a compatibility error while d3dx9_31 built
+//   them; later permutations of that family try d3dx9_31 first for that profile.
+//
+// Only the Windows renderer uses the memory; the macOS and Linux builds call straight through.
 
 #ifndef BF2_RENDDX9_D3DXCOMPILE_H
 #define BF2_RENDDX9_D3DXCOMPILE_H
@@ -27,7 +39,11 @@
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../RendDX9Abi/Frontier.h"
 
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <set>
+#include <string>
 
 namespace dice {
 namespace hfe {
@@ -37,37 +53,72 @@ namespace d3dxcompile {
 // D3DXSHADER_USE_LEGACY_D3DX9_31_DLL of the June 2010 SDK; not in the April 2005 subset headers.
 const DWORD kUseLegacyD3dx9_31 = 0x10000;
 
-// Logs one fallback. The first 25 are logged in full, then every 100th as a count.
-inline void logLegacyFallback(const char* label, ID3DXBuffer* firstErrors)
+// The compiler that produced (or refused) a result.
+enum Compiler
 {
-    static unsigned int s_fallbacks = 0;
-    ++s_fallbacks;
-    if (s_fallbacks > 25 && (s_fallbacks % 100) != 0)
-        return;
+    CompilerNone = 0,
+    Compiler43   = 1,
+    Compiler31   = 2
+};
 
-    char firstLine[160] = "(no error text)";
-    if (firstErrors && firstErrors->GetBufferPointer())
+inline const char* compilerName(int compiler)
+{
+    return compiler == Compiler43 ? "d3dx9_43" : compiler == Compiler31 ? "d3dx9_31" : "none";
+}
+
+// Distinct [SHADERFAIL] lines written before the log stops listing them.
+const unsigned int kMaxFailLines = 20000;
+
+// What the effect manager remembers about failed builds. Main thread only.
+struct FailState
+{
+    std::set<std::string> dead;         // lowercase effect names without a built effect
+    std::set<std::string> legacyFirst;  // "<family>|<vs>/<ps>"
+    std::set<std::string> logged;       // keys of the lines already written
+    unsigned int          deadCount;    // dead effects logged since the start
+    unsigned int          lines;        // distinct failure lines written
+    bool                  capped;
+    FailState() : deadCount(0), lines(0), capped(false) {}
+};
+
+inline FailState& failState()
+{
+    static FailState state;
+    return state;
+}
+
+// BF2_SHADER_FAILCACHE=0 restores the earlier behaviour: failed effects are rebuilt on every
+// request, the legacy retry always runs and no profile hints are used. Windows renderer only.
+inline bool failCacheEnabled()
+{
+#if defined(_WIN32)
+    static int enabled = -1;
+    if (enabled < 0)
     {
-        const char* text = static_cast<const char*>(firstErrors->GetBufferPointer());
-        // Prefer the first error line; the buffer often starts with warnings.
-        const char* error = strstr(text, "error");
-        if (error)
-        {
-            while (error > text && error[-1] != '\n')
-                --error;
-            text = error;
-        }
-        size_t length = 0;
-        while (length + 1 < sizeof(firstLine) && text[length] && text[length] != '\r'
-               && text[length] != '\n')
-        {
-            ++length;
-        }
-        memcpy(firstLine, text, length);
-        firstLine[length] = 0;
+        const char* const value = getenv("BF2_SHADER_FAILCACHE");
+        enabled = (value && value[0] == '0') ? 0 : 1;
     }
-    ::renddx9abi::logf("[OpenBF2 d3dx9_43] %s: June 2010 compiler refused, compiled with d3dx9_31 "
-                       "(fallback %u): %s", label ? label : "(effect)", s_fallbacks, firstLine);
+    return enabled != 0;
+#else
+    return false;
+#endif
+}
+
+// The effect and profile being built, set by EffectManager::compileEffect around each attempt.
+struct AttemptContext
+{
+    std::string name;               // effect or permutation; empty outside a build
+    std::string profile;            // "vs_1_1/ps_1_4"
+    bool        preferLegacy;       // in: try d3dx9_31 first (profile hint)
+    int         lastCompiler;       // out: the compiler that made the last compiler object
+    bool        legacyAfterCompat;  // out: d3dx9_43 refused with a compatibility error, d3dx9_31 built it
+    AttemptContext() : preferLegacy(false), lastCompiler(CompilerNone), legacyAfterCompat(false) {}
+};
+
+inline AttemptContext& attemptContext()
+{
+    static AttemptContext context;
+    return context;
 }
 
 inline void releaseAndClear(ID3DXBuffer** buffer)
@@ -79,20 +130,164 @@ inline void releaseAndClear(ID3DXBuffer** buffer)
     }
 }
 
-// Creates an effect compiler, retrying with the legacy d3dx9_31 compiler when d3dx9_43 refuses.
-// Arguments and result as D3DXCreateEffectCompiler; errorsOut receives the errors of the attempt
-// that is returned.
+// Copies the first error line of a compiler message into out; the buffer often starts with warnings.
+inline void firstErrorLine(ID3DXBuffer* errors, char* out, size_t size)
+{
+    const char* const none = "(no error text)";
+    size_t length = 0;
+    while (none[length] && length + 1 < size)
+    {
+        out[length] = none[length];
+        ++length;
+    }
+    out[length] = 0;
+    if (!errors || !errors->GetBufferPointer())
+        return;
+
+    const char* text = static_cast<const char*>(errors->GetBufferPointer());
+    const char* const error = strstr(text, "error");
+    if (error)
+    {
+        const char* start = error;
+        while (start > text && start[-1] != '\n')
+            --start;
+        text = start;
+    }
+    length = 0;
+    while (length + 1 < size && text[length] && text[length] != '\r' && text[length] != '\n')
+    {
+        out[length] = text[length];
+        ++length;
+    }
+    if (length)
+        out[length] = 0;
+}
+
+// A shader that fails on purpose: its source names an undefined identifier for a profile it does
+// not want built.
+inline bool isDeliberateFailure(const char* line)
+{
+    return line && strstr(line, "'FOOBAR'") != 0;
+}
+
+// Errors that only the June 2010 compiler gives and the d3dx9_31 compiler accepts: ps_1_x targets,
+// half globals in vs_1_1, and the HLSL keyword "point" used as an identifier.
+inline bool isCompatibilityError(const char* line)
+{
+    return line && (strstr(line, "X3539") != 0 || strstr(line, "X3650") != 0
+                    || strstr(line, "unexpected token 'point'") != 0);
+}
+
+// Writes one [SHADERFAIL] line. Identical lines are written once.
+inline void logShaderFail(const char* name, const char* profile, const char* stage, int compiler,
+                          HRESULT hr, ID3DXBuffer* errors)
+{
+    char line[200];
+    firstErrorLine(errors, line, sizeof(line));
+
+    char hrText[16];
+    ::snprintf(hrText, sizeof(hrText), "%08X", static_cast<unsigned int>(hr));
+    std::string key(name ? name : "");
+    key += '|';
+    key += profile ? profile : "";
+    key += '|';
+    key += stage;
+    key += '|';
+    key += compilerName(compiler);
+    key += '|';
+    key += hrText;
+    key += '|';
+    key += line;
+
+    FailState& state = failState();
+    if (!state.logged.insert(key).second)
+        return;
+    if (state.lines >= kMaxFailLines)
+    {
+        if (!state.capped)
+        {
+            state.capped = true;
+            ::renddx9abi::logf("[SHADERFAIL] more than %u distinct failure lines; the rest is not listed",
+                               kMaxFailLines);
+        }
+        return;
+    }
+    ++state.lines;
+    ::renddx9abi::logf("[SHADERFAIL] %s [%s] %s on %s hr=0x%08X%s: %s", name ? name : "(none)",
+                       profile ? profile : "", stage, compilerName(compiler),
+                       static_cast<unsigned int>(hr),
+                       isDeliberateFailure(line) ? " (deliberate: the source rejects this profile)" : "",
+                       line);
+}
+
+// Same, for the effect and profile in attemptContext().
+inline void logShaderFailInContext(const char* stage, int compiler, HRESULT hr, ID3DXBuffer* errors)
+{
+    const AttemptContext& context = attemptContext();
+    logShaderFail(context.name.c_str(), context.profile.c_str(), stage, compiler, hr, errors);
+}
+
+// Logs one successful fallback. The first 25 are logged in full, then every 100th as a count.
+inline void logLegacyFallback(const char* label, const char* firstLine)
+{
+    static unsigned int s_fallbacks = 0;
+    ++s_fallbacks;
+    if (s_fallbacks > 25 && (s_fallbacks % 100) != 0)
+        return;
+    ::renddx9abi::logf("[OpenBF2 d3dx9_43] %s: June 2010 compiler refused, compiled with d3dx9_31 "
+                       "(fallback %u): %s", label ? label : "(effect)", s_fallbacks,
+                       firstLine ? firstLine : "");
+}
+
+// Creates an effect compiler: the June 2010 compiler, or the legacy d3dx9_31 compiler when it
+// refuses (or first, when attemptContext().preferLegacy is set). Arguments and result as
+// D3DXCreateEffectCompiler; errorsOut receives the errors of the attempt that is returned, and
+// attemptContext().lastCompiler the compiler of a successful result.
 inline HRESULT createEffectCompiler(LPCSTR source, UINT sourceLength, const D3DXMACRO* defines,
                                     LPD3DXINCLUDE include, DWORD flags,
                                     LPD3DXEFFECTCOMPILER* compilerOut, LPD3DXBUFFER* errorsOut,
                                     const char* label)
 {
 #if defined(_WIN32)
+    AttemptContext& context = attemptContext();
+    context.lastCompiler = CompilerNone;
+    context.legacyAfterCompat = false;
+    const char* const name = context.name.empty() ? (label ? label : "(effect)")
+                                                  : context.name.c_str();
+    const char* const profile = context.profile.c_str();
+
+    bool triedLegacy = false;
+    if (context.preferLegacy)
+    {
+        triedLegacy = true;
+        ID3DXBuffer* legacyErrors = 0;
+        const HRESULT legacyHr = D3DXCreateEffectCompiler(source, sourceLength, defines, include,
+                                                          flags | kUseLegacyD3dx9_31, compilerOut,
+                                                          &legacyErrors);
+        if (SUCCEEDED(legacyHr))
+        {
+            context.lastCompiler = Compiler31;
+            if (errorsOut)
+                *errorsOut = legacyErrors;
+            else
+                releaseAndClear(&legacyErrors);
+            return legacyHr;
+        }
+        logShaderFail(name, profile, "CreateEffectCompiler", Compiler31, legacyHr, legacyErrors);
+        releaseAndClear(&legacyErrors);
+        if (compilerOut && *compilerOut)
+        {
+            (*compilerOut)->Release();
+            *compilerOut = 0;
+        }
+    }
+
     ID3DXBuffer* firstErrors = 0;
     HRESULT hr = D3DXCreateEffectCompiler(source, sourceLength, defines, include, flags,
                                           compilerOut, &firstErrors);
     if (SUCCEEDED(hr))
     {
+        context.lastCompiler = Compiler43;
         if (errorsOut)
             *errorsOut = firstErrors;
         else
@@ -104,10 +299,38 @@ inline HRESULT createEffectCompiler(LPCSTR source, UINT sourceLength, const D3DX
         (*compilerOut)->Release();
         *compilerOut = 0;
     }
-    logLegacyFallback(label, firstErrors);
+    logShaderFail(name, profile, "CreateEffectCompiler", Compiler43, hr, firstErrors);
+
+    char firstLine[200];
+    firstErrorLine(firstErrors, firstLine, sizeof(firstLine));
+
+    // A deliberate FOOBAR fails on the legacy compiler too, and a legacy attempt already made has
+    // nothing left to retry: hand back the errors of the June 2010 attempt.
+    if (triedLegacy || (failCacheEnabled() && isDeliberateFailure(firstLine)))
+    {
+        if (errorsOut)
+            *errorsOut = firstErrors;
+        else
+            releaseAndClear(&firstErrors);
+        return hr;
+    }
+
+    const HRESULT legacyHr = D3DXCreateEffectCompiler(source, sourceLength, defines, include,
+                                                      flags | kUseLegacyD3dx9_31, compilerOut,
+                                                      errorsOut);
+    if (SUCCEEDED(legacyHr))
+    {
+        context.lastCompiler = Compiler31;
+        context.legacyAfterCompat = isCompatibilityError(firstLine);
+        logLegacyFallback(name, firstLine);
+    }
+    else
+    {
+        logShaderFail(name, profile, "CreateEffectCompiler", Compiler31, legacyHr,
+                      errorsOut ? *errorsOut : 0);
+    }
     releaseAndClear(&firstErrors);
-    return D3DXCreateEffectCompiler(source, sourceLength, defines, include,
-                                    flags | kUseLegacyD3dx9_31, compilerOut, errorsOut);
+    return legacyHr;
 #else
     (void)label;
     return D3DXCreateEffectCompiler(source, sourceLength, defines, include, flags, compilerOut,
@@ -119,12 +342,17 @@ inline HRESULT createEffectCompiler(LPCSTR source, UINT sourceLength, const D3DX
 inline HRESULT createLegacyEffectCompiler(LPCSTR source, UINT sourceLength,
                                           const D3DXMACRO* defines, LPD3DXINCLUDE include,
                                           DWORD flags, LPD3DXEFFECTCOMPILER* compilerOut,
-                                          LPD3DXBUFFER* errorsOut)
+                                          LPD3DXBUFFER* errorsOut, const char* label = 0)
 {
 #if defined(_WIN32)
-    return D3DXCreateEffectCompiler(source, sourceLength, defines, include,
-                                    flags | kUseLegacyD3dx9_31, compilerOut, errorsOut);
+    const HRESULT hr = D3DXCreateEffectCompiler(source, sourceLength, defines, include,
+                                                flags | kUseLegacyD3dx9_31, compilerOut, errorsOut);
+    if (FAILED(hr))
+        logShaderFail(label ? label : "(dfx effect)", "", "CreateEffectCompiler", Compiler31, hr,
+                      errorsOut ? *errorsOut : 0);
+    return hr;
 #else
+    (void)label;
     return D3DXCreateEffectCompiler(source, sourceLength, defines, include, flags, compilerOut,
                                     errorsOut);
 #endif
@@ -155,7 +383,9 @@ inline HRESULT createEffectFromSource(IDirect3DDevice9* device, LPCVOID source, 
         (*effectOut)->Release();
         *effectOut = 0;
     }
-    logLegacyFallback(label, firstErrors);
+    char firstLine[200];
+    firstErrorLine(firstErrors, firstLine, sizeof(firstLine));
+    logShaderFail(label, "", "CreateEffect", Compiler43, hr, firstErrors);
     releaseAndClear(&firstErrors);
 
     ID3DXEffectCompiler* compiler = 0;
@@ -163,6 +393,7 @@ inline HRESULT createEffectFromSource(IDirect3DDevice9* device, LPCVOID source, 
                                   flags | kUseLegacyD3dx9_31, &compiler, errorsOut);
     if (FAILED(hr))
     {
+        logShaderFail(label, "", "CreateEffectCompiler", Compiler31, hr, errorsOut ? *errorsOut : 0);
         if (compiler)
             compiler->Release();
         return hr;
@@ -175,6 +406,7 @@ inline HRESULT createEffectFromSource(IDirect3DDevice9* device, LPCVOID source, 
     compiler->Release();
     if (FAILED(hr))
     {
+        logShaderFail(label, "", "CompileEffect", Compiler31, hr, errorsOut ? *errorsOut : 0);
         releaseAndClear(&binary);
         return hr;
     }
@@ -184,6 +416,11 @@ inline HRESULT createEffectFromSource(IDirect3DDevice9* device, LPCVOID source, 
     hr = D3DXCreateEffect(device, binary->GetBufferPointer(), binary->GetBufferSize(), defines,
                           include, flags, pool, effectOut, errorsOut);
     binary->Release();
+    if (FAILED(hr))
+        logShaderFail(label, "", "CreateEffect (built by d3dx9_31)", Compiler43, hr,
+                      errorsOut ? *errorsOut : 0);
+    else
+        logLegacyFallback(label, firstLine);
     return hr;
 #else
     (void)label;

@@ -692,6 +692,14 @@ with `Code/RendDX9Abi/D3dx9_43.def`, because the April 2005 SDK's library binds 
   (`Effect.cpp`, the Ra effect manager and permutator, which no longer load `d3dx9_24.dll`).
   `DiceEffect` always uses `d3dx9_31`, because it sets literals and `d3dx9_43` compiles before
   `SetLiteral`. Every fallback is logged as `[OpenBF2 d3dx9_43]` in `RendDX9Rebuilt.log`.
+- **Failures.** Every failed attempt, on either compiler, is logged as `[SHADERFAIL]` with the
+  effect or permutation, the profile, the stage, the HRESULT and the first error line. An effect
+  for which every profile fails is logged as `DEAD` and `EffectManager::getEffect` does not build
+  it again until the next effect reset; retail rebuilt it on every request. A profile that
+  `d3dx9_43` refuses with a compatibility error and `d3dx9_31` builds is remembered per
+  (MetaFx family, profile) as `NEEDS31`, and later permutations try `d3dx9_31` first. A source
+  that rejects a profile on purpose (`FOOBAR` in `RaShaderSM.fx`) is not retried on `d3dx9_31`.
+  `BF2_SHADER_FAILCACHE=0` turns the memory off (the log stays). Windows renderer only.
 - **Runtime.** `BF2Render::init` checks `d3dx9_43.dll`, `d3dcompiler_43.dll`, `d3dx9_31.dll` and
   `d3dx9_25.dll`, all part of the DirectX End-User Runtime, and names the missing one.
 

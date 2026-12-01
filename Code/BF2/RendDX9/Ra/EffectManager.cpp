@@ -766,6 +766,21 @@ void EffectManager::resetEffects()
     // sub_100369E0 over the cache's nodes, then the head relinked.
     m_effectCache.clear();
 
+#if defined(_WIN32)
+    // [CHOSEN, not recovered] A reset (device loss, level shader reload) gives failed effects one
+    // new attempt; the family/profile hints are about the compilers, not the device, and stay.
+    {
+        d3dxcompile::FailState& state = d3dxcompile::failState();
+        if (!state.dead.empty())
+        {
+            ::renddx9abi::logf("[SHADERFAIL] effect reset: %u dead effect(s) forgotten, %u profile hint(s) kept",
+                               static_cast<unsigned int>(state.dead.size()),
+                               static_cast<unsigned int>(state.legacyFirst.size()));
+            state.dead.clear();
+        }
+    }
+#endif
+
     // sub_10036A80 over the memory files: each node's mapped string, then its key string.
     m_memoryFiles.clear();
 }
@@ -1635,6 +1650,11 @@ ID3DXBuffer* EffectManager::compileEffectSource(const char* source, unsigned int
 
         if (hr != 0)
         {
+#if defined(_WIN32)
+            // [CHOSEN, not recovered] failure diagnostics (D3dxCompile.h, [SHADERFAIL]).
+            d3dxcompile::logShaderFailInContext("CompileEffect",
+                                                d3dxcompile::attemptContext().lastCompiler, hr, *errors);
+#endif
             if (blob)
                 blob->Release();
             return 0;
@@ -1900,6 +1920,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     ID3DXEffect* effect    = 0;
     ID3DXBuffer* errors    = 0;
     D3DXHANDLE   technique = 0;
+    unsigned int attempts  = 0;       // [CHOSEN, not recovered] profile attempts, for the DEAD line
 
     if (useCache)
     {
@@ -1991,6 +2012,29 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
         const int firstPs = quick ? 3 : 0;
 
+#if defined(_WIN32)
+        // [CHOSEN, not recovered] Failure diagnostics and profile hints (D3dxCompile.h). The family
+        // is the MetaFx whose name prefixes this permutation, found as generateMissingShader does.
+        d3dxcompile::AttemptContext& attempt = d3dxcompile::attemptContext();
+        attempt.name = name;
+        std::string family(name);
+        {
+            std::string stripped;
+            pathStripExtension(stripped, name);
+            for (RaMetaFxCache::const_iterator node = m_metaFxCache.begin();
+                 node != m_metaFxCache.end(); ++node)
+            {
+                std::string prefix;
+                pathStripExtension(prefix, node->first);
+                if (stripped.find(prefix.c_str(), 0, prefix.size()) != std::string::npos)
+                {
+                    family = prefix.c_str();
+                    break;
+                }
+            }
+        }
+#endif
+
         for (int vsIndex = 0; vsIndex < 2; )
         {
             int psIndex = firstPs;
@@ -2020,6 +2064,18 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
 
                 raRelease(errors);
 
+                ++attempts;
+#if defined(_WIN32)
+                // [CHOSEN, not recovered] profile for the failure log, and the "d3dx9_31 first" hint
+                // learned from an earlier permutation of the same family and profile.
+                attempt.profile = std::string(kVsModel[vsIndex][1]) + "/" + kPsModel[psIndex][1];
+                const std::string hintKey = family + "|" + attempt.profile;
+                attempt.preferLegacy = d3dxcompile::failCacheEnabled()
+                    && d3dxcompile::failState().legacyFirst.count(hintKey) != 0;
+                attempt.lastCompiler = d3dxcompile::CompilerNone;
+                attempt.legacyAfterCompat = false;
+#endif
+
                 unsigned long passFlags = flags;      // the shipped body passes a copy by pointer
                 ID3DXBuffer* const blob = compileEffectSource(
                     reinterpret_cast<const char*>(source), sourceLen, defines, &passFlags, &errors);
@@ -2040,10 +2096,19 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 // DXGetErrorStringA (sub_1005F380, 48,672 B) and DXGetErrorDescription9A
                 // (9,617 B) on `hr` and discard both results - the DXTRACE_ERR macro with its
                 // output compiled out. Both are DXErr9 library code, not dice's.
+#if defined(_WIN32)
+                if (!effect)
+                    d3dxcompile::logShaderFailInContext("CreateEffect", attempt.lastCompiler,
+                                                        static_cast<HRESULT>(hr), errors);
+#else
                 (void)hr;
+#endif
 
                 if (!effect)
+                {
+                    blob->Release();                          // [CHOSEN, not recovered] the shipped body leaks it
                     continue;
+                }
 
                 effect->FindNextValidTechnique(0, &technique);
                 effect->OnLostDevice();
@@ -2053,9 +2118,22 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                     g_anyEffectCompiled = 1;                  // byte_1023D950
                     writeEffectCache(blob, cachePath);
                     blob->Release();
+#if defined(_WIN32)
+                    if (attempt.legacyAfterCompat && d3dxcompile::failCacheEnabled()
+                        && d3dxcompile::failState().legacyFirst.insert(hintKey).second)
+                    {
+                        ::renddx9abi::logf("[SHADERFAIL] NEEDS31 %s [%s]: d3dx9_43 refuses this profile "
+                                           "with a compatibility error and d3dx9_31 builds it; later "
+                                           "permutations of this family try d3dx9_31 first",
+                                           family.c_str(), attempt.profile.c_str());
+                    }
+#endif
                     goto compiled;
                 }
 
+#if defined(_WIN32)
+                d3dxcompile::logShaderFailInContext("NoValidTechnique", attempt.lastCompiler, 0, 0);
+#endif
                 blob->Release();
                 raRelease(effect);
             }
@@ -2064,6 +2142,27 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
     }
 
 compiled:
+#if defined(_WIN32)
+    {
+        // [CHOSEN, not recovered] Failure memory (D3dxCompile.h): an effect for which every profile
+        // failed is logged once here and held back by getEffect until the next effect reset.
+        d3dxcompile::AttemptContext& finished = d3dxcompile::attemptContext();
+        finished.name.clear();
+        finished.profile.clear();
+        finished.preferLegacy = false;
+        if (!effect && attempts != 0 && d3dxcompile::failCacheEnabled())
+        {
+            d3dxcompile::FailState& state = d3dxcompile::failState();
+            if (state.dead.insert(name).second)
+            {
+                ++state.deadCount;
+                ::renddx9abi::logf("[SHADERFAIL] DEAD %s: no profile built an effect (%u attempts); "
+                                   "not built again until the next effect reset (dead since start: %u)",
+                                   name.c_str(), attempts, state.deadCount);
+            }
+        }
+    }
+#endif
     if (effect)
     {
         // Release the caller's previous effect before replacing it.
@@ -2108,6 +2207,17 @@ void* EffectManager::getEffect(const std::string& name)
     {
         effect = node->second;
     }
+#if defined(_WIN32)
+    // [CHOSEN, not recovered] A null answer is not cached in the shipped body, so an effect that
+    // cannot be built was compiled again on every request: RaShader::begin asks once per draw
+    // batch and frame. Its profile loop then cost hundreds of milliseconds per frame. The effect
+    // stays null, exactly as before, but is not rebuilt until the next effect reset.
+    // BF2_SHADER_FAILCACHE=0 restores the shipped behaviour.
+    else if (d3dxcompile::failCacheEnabled() && d3dxcompile::failState().dead.count(key) != 0)
+    {
+        effect = 0;
+    }
+#endif
     else
     {
         compileEffect(key, 0, &effect);
@@ -2120,6 +2230,12 @@ void* EffectManager::getEffect(const std::string& name)
             static_cast<ID3DXEffect*>(effect)->SetStateManager(
                 static_cast<LPD3DXEFFECTSTATEMANAGER>(g_stateManager));
         }
+#if defined(_WIN32)
+        else if (d3dxcompile::failCacheEnabled())
+        {
+            d3dxcompile::failState().dead.insert(key);   // also covers a missing source file
+        }
+#endif
     }
 
     m_lastEffect = effect;                                     // +0x28
