@@ -2,6 +2,10 @@
 
 #include "KillfeedSettings.h"
 
+#include <set>
+
+#include "../../Core/StringUtil.h"
+
 namespace dice {
 namespace hfe {
 namespace killfeed_settings {
@@ -20,9 +24,12 @@ struct State
     int   killfeedMaxRange[KILL_KIND_COUNT];   // metres, 0 = no limit
     std::string killfeedHeadshotIcon;
     std::string killfeedVehicleIcon;           // empty = none
+    std::set<std::string> noHelmetKits;        // lower-cased kit template names
+    bool  killfeedHeadshotSoundLog;
 
     State() : killfeedDistance(true), killfeedHeadshot(true), killfeedIcons(2),
-              killfeedHeadshotSoundVolume(100), killfeedVehicle(true), killfeedYouDestroyedVehicle(true)
+              killfeedHeadshotSoundVolume(100), killfeedVehicle(true), killfeedYouDestroyedVehicle(true),
+              killfeedHeadshotSoundLog(false)
     {
         killfeedMinRange[KILL_HEADSHOT] = 0;
         killfeedMinRange[KILL_VEHICLE]  = 0;
@@ -55,6 +62,27 @@ std::string killfeedHeadshotIcon()          { return state().killfeedHeadshotIco
 void setKillfeedHeadshotIcon(const std::string& path) { state().killfeedHeadshotIcon = path; }
 std::string killfeedVehicleIcon()           { return state().killfeedVehicleIcon; }
 void setKillfeedVehicleIcon(const std::string& path)  { state().killfeedVehicleIcon = path; }
+void addKillfeedNoHelmetKit(const std::string& kit)
+{
+    if (kit == "0")
+        state().noHelmetKits.clear();
+    else if (!kit.empty())
+        state().noHelmetKits.insert(getLowerCase(kit));
+}
+bool isKillfeedNoHelmetKit(const std::string& kit)
+{
+    return state().noHelmetKits.count(getLowerCase(kit)) != 0;
+}
+std::string killfeedNoHelmetKits()
+{
+    std::string list;
+    for (std::set<std::string>::const_iterator it = state().noHelmetKits.begin();
+         it != state().noHelmetKits.end(); ++it)
+        list += (list.empty() ? "" : " ") + *it;
+    return list;
+}
+bool killfeedHeadshotSoundLog()              { return state().killfeedHeadshotSoundLog; }
+void setKillfeedHeadshotSoundLog(bool on)     { state().killfeedHeadshotSoundLog = on; }
 bool killfeedVehicle()                      { return state().killfeedVehicle; }
 void setKillfeedVehicle(bool on)             { state().killfeedVehicle = on; }
 bool killfeedYouDestroyedVehicle()          { return state().killfeedYouDestroyedVehicle; }
