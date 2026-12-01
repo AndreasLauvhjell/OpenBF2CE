@@ -15,6 +15,9 @@ public:
     Bf2HudBuilder();
     ~Bf2HudBuilder();                               // 794E90, nonvirtual
     virtual void setSystem(meme::System*);
+    // [CHOSEN, not recovered] Widescreen canvas only, after hudAnchorApply: stretches the flash bang
+    // white-out over the canvas and puts black bars around the vehicle TV screen frames.
+    void coverWidescreenCanvas();
     bool createSplitNode(std::string parent, std::string name);
     bool createMapNode(std::string parent, std::string name);   // 796530, stores the map at +08
     bool createPictureNode(std::string parent, std::string name,
