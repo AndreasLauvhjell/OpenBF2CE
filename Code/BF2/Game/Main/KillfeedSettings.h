@@ -14,6 +14,15 @@
 //                                      "openbf2_headshot" when a mod defines it (Sound.addSound in
 //                                      Common/Sound/OpenBf2_GameSounds.con; its own volume applies, this
 //                                      setting only turns it off at 0), else the hand grenade explosion.
+//                                      A mod may add variants, the first that exists wins:
+//                                      openbf2_headshot_<weapon template>, openbf2_headshot_<projectile
+//                                      material> (for example openbf2_headshot_shell_tank), openbf2_headshot.
+//                                      Sound names in lower case.
+//   openbf2.hud.killfeed.headshot.nohelmet <kit>  a kit whose soldiers wear no helmet: for such a victim each
+//                                      step tries the name with "_nohelmet" first. The game has no helmet
+//                                      information of its own. "0" clears the list; no argument prints it.
+//   openbf2.hud.killfeed.headshot.soundlog <0|1>  prints the played sound, the weapon, the projectile material
+//                                      and the victim's kit for each own headshot; 0 (default) = off.
 //   openbf2.hud.killfeed.icon.headshot <texture>  the headshot icon, relative to Menu/HUD/Texture/
 //                                      (default the scoreboard death icon).
 //   openbf2.hud.killfeed.icon.destroyedvehicle <texture>  the icon for the #VEHICLEICON# token (default none).
@@ -59,6 +68,14 @@ std::string killfeedHeadshotIcon();
 void  setKillfeedHeadshotIcon(const std::string& path);
 std::string killfeedVehicleIcon();
 void  setKillfeedVehicleIcon(const std::string& path);
+// openbf2.hud.killfeed.headshot.nohelmet <kit> (the same file). Kit template names, compared without case;
+// adding "0" clears the list. The list is returned space separated.
+void  addKillfeedNoHelmetKit(const std::string& kit);
+bool  isKillfeedNoHelmetKit(const std::string& kit);
+std::string killfeedNoHelmetKits();
+// openbf2.hud.killfeed.headshot.soundlog (the same file).
+bool  killfeedHeadshotSoundLog();
+void  setKillfeedHeadshotSoundLog(bool on);
 // openbf2.hud.killfeed.destroyedvehicle.show (the same file).
 bool  killfeedVehicle();
 void  setKillfeedVehicle(bool on);

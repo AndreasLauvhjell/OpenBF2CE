@@ -22,6 +22,13 @@
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/VehicleHudCompTemplate.h"
 #include "../Game/Objects/WeaponHudCompTemplate.h"
+// [CHOSEN, not recovered] the headshot cue's choice: weapon, projectile material and victim kit
+#include "../Game/Objects/GenericFireArmTemplate.h"
+#include "../Game/Objects/Base/SimpleObjectTemplate.h"
+#include "../Game/Objects/ISoldier.h"
+#include "../Game/Objects/Game/Kit.h"
+#include "../Physics/Material.h"
+#include "../IO/Console/Console.h"
 #include "../IO/Network/NetworkManager.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -291,15 +298,83 @@ std::wstring applyKillTokens(std::wstring text, const KillTexts& texts)
     return text;
 }
 
+// [CHOSEN, not recovered] The name of a weapon's projectile material (Shell_tank, Bullet_small_arms and so
+// on); empty when the template is no fire arm or has no projectile with a known material.
+std::string projectileMaterialName(world::IObjectTemplate* weapon)
+{
+    world::GenericFireArmTemplate* const firearm = weapon ? static_cast<world::GenericFireArmTemplate*>(
+        weapon->queryImplementation(world::CID_GenericFireArmTemplate)) : nullptr;
+    world::IObjectTemplate* const projectile = firearm ? firearm->getProjectileTemplate() : nullptr;
+    world::SimpleObjectTemplate* const simple = projectile ? static_cast<world::SimpleObjectTemplate*>(
+        projectile->queryImplementation(world::CID_SimpleObjectTemplate)) : nullptr;
+    world::MaterialManager* const materials = static_cast<world::MaterialManager*>(world::materialManager);
+    if (!simple || !materials) return std::string();
+    world::Material* const material = materials->getMaterialById(static_cast<unsigned int>(simple->getMaterial()));
+    return material ? material->getName() : std::string();
+}
+
+// [CHOSEN, not recovered] The template name of the kit a player's soldier carries; empty without one.
+std::string soldierKitName(world::IPlayer* player)
+{
+    world::IObject* const body = player ? player->getDefaultVehicle() : nullptr;
+    world::ISoldier* const soldier = body
+        ? static_cast<world::ISoldier*>(body->queryInterface(world::IID_ISoldier)) : nullptr;
+    world::Kit* const kit = soldier ? soldier->getKit() : nullptr;
+    return kit && kit->getTemplate() ? std::string(kit->getTemplate()->getName()) : std::string();
+}
+
+// [CHOSEN, not recovered] The mod sound for one headshot: the first that exists of
+// openbf2_headshot_<weapon template>, openbf2_headshot_<projectile material> and openbf2_headshot, looked up
+// in lower case. For a victim whose kit openbf2.hud.killfeed.headshot.nohelmet lists, each step tries the
+// name with "_nohelmet" first. Null when the mod defines none of them.
+ISound* headshotModSound(world::IObjectTemplate* weapon, world::IPlayer* victim)
+{
+    const std::string weaponName = weapon ? std::string(weapon->getName()) : std::string();
+    const std::string material = projectileMaterialName(weapon);
+    const std::string kit = soldierKitName(victim);
+    const bool bare = !kit.empty() && killfeed_settings::isKillfeedNoHelmetKit(kit);
+    const std::string base("openbf2_headshot");
+    const std::string steps[3] = {
+        weaponName.empty() ? std::string() : base + "_" + getLowerCase(weaponName),
+        material.empty() ? std::string() : base + "_" + getLowerCase(material),
+        base};
+    ISound* sound = nullptr;
+    std::string chosen;
+    for (const std::string& step : steps) {
+        if (step.empty()) continue;
+        if (bare) {
+            chosen = step + "_nohelmet";
+            sound = g_bfSound->getSound(chosen);
+        }
+        if (!sound) {
+            chosen = step;
+            sound = g_bfSound->getSound(chosen);
+        }
+        if (sound) break;
+    }
+    // openbf2.hud.killfeed.headshot.soundlog: the names a mod can use for this kill, and the one played.
+    if (killfeed_settings::killfeedHeadshotSoundLog()) {
+        const std::string line = "headshot sound: " + (sound ? chosen : std::string("built-in"))
+            + " | weapon " + (weaponName.empty() ? std::string("-") : weaponName)
+            + " | material " + (material.empty() ? std::string("-") : material)
+            + " | victim kit " + (kit.empty() ? std::string("-") : kit)
+            + (bare ? " (no helmet)" : "") + "\n";
+        if (io::mainConsole) io::mainConsole->output(line);
+        std::fputs(line.c_str(), stderr);
+        std::fflush(stderr);
+    }
+    return sound;
+}
+
 // [CHOSEN, not recovered] openbf2.hud.killfeed.headshot.soundvolume 1-100: a 2D cue for the local player's
-// own headshot on an enemy (the personal #HEADSHOT#); 0 = off. A mod's sound "openbf2_headshot"
-// (Common/Sound/OpenBf2_GameSounds.con) is played as defined there. Without one the cue is built like the
+// own headshot on an enemy (the personal #HEADSHOT#); 0 = off. A mod sound (headshotModSound,
+// Common/Sound/OpenBf2_GameSounds.con) is played as defined there. Without one the cue is built like the
 // 2D help voice-overs in VoiceMessages (volume group 2) from the retail hand grenade explosion.
-void playKillfeedHeadshotSound()
+void playKillfeedHeadshotSound(world::IObjectTemplate* weapon, world::IPlayer* victim)
 {
     const int volume = killfeed_settings::killfeedHeadshotSoundVolume();
     if (!g_bfSound || volume <= 0) return;
-    if (ISound* const modSound = g_bfSound->getSound(std::string("openbf2_headshot"))) {
+    if (ISound* const modSound = headshotModSound(weapon, victim)) {
         modSound->play();
         return;
     }
@@ -545,7 +620,7 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
                 // The local player's own headshot on an enemy (every client sees every kill line).
                 if (!personalTexts.headshot.empty() && local && local->getId() == killer->getId()
                     && victim->getTeam() != local->getTeam())
-                    playKillfeedHeadshotSound();
+                    playKillfeedHeadshotSound(weaponTemplate, victim);
             }
             std::string copiedKillerName(killerName);
             text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME1#", std::move(copiedKillerName));
