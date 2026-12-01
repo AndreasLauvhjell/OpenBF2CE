@@ -2521,10 +2521,25 @@ const char* const hudAnchorIgnored[] = {
     "squadleadermenu", "squadmembersnew", "membersselectioninfo", "scoreboard",
 };
 
-bool hudAnchorIsIgnored(const std::string& name)
+// The vehicle TV and laser screens: the split holding the screen, and its 4:3 frame picture. What
+// they hold is drawn inside the frame, so it is neither moved nor scaled.
+struct HudTvScreen { const char* parent; const char* frame; };
+const HudTvScreen hudTvScreens[] = {
+    {"Ah1zTVHud", "Ah1zTVFrame"},
+    {"F15CoPilotHud", "F15TVFrame"},
+    {"F18CoPilotHud", "F18TVFrame"},
+    {"HavocTVLaserHud", "HavocTVFrame"},
+    {"Su30CoPilotHud", "Su30TVFrame"},
+    {"SU34CoPilotHud", "Su34TVFrame"},
+    {"Z10TVHud", "Z10TVFrame"},
+};
+
+bool hudAnchorIsIgnored(const std::string& name) // name in lower case
 {
     for (const char* ignored : hudAnchorIgnored)
         if (name == ignored) return true;
+    for (const HudTvScreen& screen : hudTvScreens)
+        if (name == hudAnchorLower(screen.parent)) return true;
     return false;
 }
 
@@ -2673,6 +2688,57 @@ void hudAnchorApply(meme::System*)
         }
     }
     records.clear();
+}
+
+// [CHOSEN, not recovered] Full-screen HUD pictures on the widescreen canvas. The retail scripts size
+// them for 800x600. Black bars and the white-out reach far past the 800x600 block and the screen
+// clips them, so no aspect ratio needs its own numbers. 4:3 keeps the retail nodes.
+void Bf2HudBuilder::coverWidescreenCanvas()
+{
+    const bool wider = hudAnchorMarginX() > 0.0f;
+    const bool taller = hudAnchorMarginY() > 0.0f;
+    if (!m_system || (!wider && !taller)) return;
+    const int width = static_cast<int>(hudRefW()), height = static_cast<int>(hudRefH());
+    const int reach = 4000;  // HUD units past each side of the block
+    const int overlap = 1;   // bars overlap the block so no seam shows between bar and frame
+
+    // The positioned node of a script picture, or null when the loaded scripts do not create it.
+    auto findPicture = [this](const char* name) -> meme::Bf2TransformNode* {
+        meme::Node* node = builderCast<meme::Node>(m_system->findNamedObject(name));
+        return node && hudAnchorIsTransform(node) ? static_cast<meme::Bf2TransformNode*>(node)
+                                                  : nullptr;
+    };
+
+    // Flash bang white-out.
+    if (meme::Bf2TransformNode* flash = findPicture("WhiteOutScreen")) {
+        flash->getPosition().x = static_cast<float>(-reach);
+        flash->getPosition().y = static_cast<float>(-reach);
+        flash->getSize().x = static_cast<float>(width + 2 * reach);
+        flash->getSize().y = static_cast<float>(height + 2 * reach);
+    }
+
+    for (const HudTvScreen& screen : hudTvScreens) {
+        // Only the retail frame: a 1024x1024 picture at the origin, opaque outside its screen hole.
+        // A HUD mod with its own frame layout stays as its scripts draw it.
+        meme::Bf2TransformNode* frame = findPicture(screen.frame);
+        if (!frame || frame->getPosition().x != 0.0f || frame->getPosition().y != 0.0f
+                || frame->getSize().x != 1024.0f || frame->getSize().y != 1024.0f)
+            continue;
+        // Appended after the screen's last node, so the bars also hide anything drawn outside the
+        // block. They show and hide with the screen.
+        m_field06c.clear(); // drop the script's insertion cursor
+        auto addBar = [this, &screen](const char* side, int x, int y, int w, int h) {
+            if (createPictureNode(screen.parent, std::string(screen.frame) + side, x, y, w, h))
+                setNodeColor(0.0f, 0.0f, 0.0f, 1.0f);
+        };
+        if (wider) {
+            addBar("BarLeft", -reach, -reach, reach + overlap, height + 2 * reach);
+            addBar("BarRight", width - overlap, -reach, reach + overlap, height + 2 * reach);
+        }
+        // Below the block the frame texture itself continues down to y = 1024.
+        if (taller) addBar("BarTop", 0, -reach, width, reach + overlap);
+    }
+    hudAnchorRecords().clear(); // the bars were recorded; they are placed already
 }
 
 #if defined(_M_IX86)

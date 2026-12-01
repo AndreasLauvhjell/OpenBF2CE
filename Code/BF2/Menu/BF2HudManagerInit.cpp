@@ -192,7 +192,10 @@ bool BF2HudManager::init()
         ref2System->loadMenu("Menu/InGame",nullptr);
         runHudScript("Menu/HUD/HudSetup/HudSetupMain.con");
         // [CHOSEN, not recovered] widescreen HUD anchoring; off where kr4uzi's widescreen HUD applies (mods/bf2).
-        if (!widescreen::active()) hudAnchorApply(ref2System);
+        if (!widescreen::active()) {
+            hudAnchorApply(ref2System);
+            m_field0fc->coverWidescreenCanvas();
+        }
         runHudScript("Menu/Nametag/nametags.con");
         const meme::TextureHandle texture=ref2System->loadTexture("Ingame/GeneralIcons/full.tga",true);
         ref2System->setDefaultTexture(texture);
