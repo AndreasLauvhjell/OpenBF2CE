@@ -25,8 +25,8 @@
 #include "../../IGameLogic.h"                        // gameLogic - isServer, for getCommander
 #if !DEDICATED
 #include "../../Main/Game.h"
-#include "../../GameServer/ServerSettings.h"          // player_limits - [CHOSEN] squad count/size
 #endif
+#include "../../GameServer/ServerSettings.h"          // player_limits - [CHOSEN] squad count/size
 #include "../../Objects/ICameraObject.h"             // commander-to-soldier camera query
 #include "../../Objects/IObject.h"                   // IID_IObject result / handleMessage
 #include "../../Objects/IPlayer.h"                   // getIsCommander (+0x114) / getId (+0x54)
