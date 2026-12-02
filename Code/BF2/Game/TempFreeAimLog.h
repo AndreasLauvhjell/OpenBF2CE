@@ -1,0 +1,140 @@
+// [TEMP] [CHOSEN, not recovered] Free aim log (client only, read-only).
+//
+// One line when free aim turns off or on, with the reason, and one line every fourth rendered frame
+// while it is on. Columns: frame time, zoom (0 = hip), the aim's yaw and pitch, the offset of the
+// aim from the view, and the horizontal and vertical projection scale of the world view and of the
+// first-person view. Angles are in degrees.
+//
+// On by default. The file is named by BF2_LOG_FREEAIM (a path; "0" turns the log off). Without it
+// the name is derived from BF2_LOG_CAMERA (".../camera-<run>-client.log" -> ".../freeaim-..."),
+// and otherwise it is openbf2-freeaim-client.log in the working directory. openbf2.debug.log 0
+// silences it where Core/TempLog.h exists. Stops at kMaxBytes.
+//
+// [RETIRE-WHEN: free-aim-verified] test tree only.
+
+#ifndef GAME_TEMPFREEAIMLOG_H
+#define GAME_TEMPFREEAIMLOG_H
+
+#if !DEDICATED
+
+#include "../Math/Mat4.h"
+#include "../RendMisc/IRenderer.h"
+#include "../RendMisc/IRenderView.h"
+#if __has_include("../Core/TempLog.h")
+#include "../Core/TempLog.h"
+#define BF2_TEMPFREEAIM_ENABLED() ::dice::hfe::templog::enabled()
+#else
+#define BF2_TEMPFREEAIM_ENABLED() true
+#endif
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+
+namespace dice {
+namespace hfe {
+namespace tempfreeaim {
+
+const long kMaxBytes = 20l * 1024l * 1024l;
+const float kRadToDeg = 57.29578f;
+
+inline std::string logPath()
+{
+    const char* const named = std::getenv("BF2_LOG_FREEAIM");
+    if (named && *named)
+        return std::string(named) == "0" ? std::string() : std::string(named);
+    const char* const camera = std::getenv("BF2_LOG_CAMERA");
+    if (camera && *camera)
+    {
+        std::string path(camera);
+        const std::string::size_type slash = path.find_last_of("\\/");
+        const std::string::size_type nameAt = slash == std::string::npos ? 0 : slash + 1;
+        if (path.compare(nameAt, 7, "camera-") == 0)
+        {
+            path.replace(nameAt, 7, "freeaim-");
+            return path;
+        }
+    }
+    return "openbf2-freeaim-client.log";
+}
+
+inline std::FILE* openFile()
+{
+    const std::string path = logPath();
+    if (path.empty())
+        return 0;
+    std::FILE* const file = std::fopen(path.c_str(), "a");
+    std::fprintf(stderr, file ? "[TEMP freeaim] logging to %s\n" : "[TEMP freeaim] cannot open %s\n",
+                 path.c_str());
+    if (file)
+        std::fprintf(file, "# [TEMP freeaim] client log\n");
+    return file;
+}
+
+// The open log, or null when it is off, silenced or full.
+inline std::FILE* file()
+{
+    static std::FILE* const handle = openFile();
+    if (!handle || !BF2_TEMPFREEAIM_ENABLED() || std::ftell(handle) >= kMaxBytes)
+        return 0;
+    return handle;
+}
+
+// The reason last logged; null while free aim is on.
+inline const char*& lastReason()
+{
+    static const char* reason = "disabled";
+    return reason;
+}
+
+// Logs that free aim does not apply, once per change of reason.
+inline void off(const char* reason)
+{
+    if (lastReason() == reason)
+        return;
+    lastReason() = reason;
+    if (std::FILE* const out = file())
+    {
+        std::fprintf(out, "off %s\n", reason);
+        std::fflush(out);
+    }
+}
+
+// Logs one rendered frame with free aim; aim is the aim camera before the view is turned.
+inline void frame(dx9rend::IRenderer& renderer, const Mat4& aim, int zoom, float dt,
+                  float offsetYaw, float offsetPitch)
+{
+    static unsigned int frames = 0;
+    const bool turnedOn = lastReason() != 0;
+    lastReason() = 0;
+    if (!turnedOn && (++frames % 4u) != 0)
+        return;
+    std::FILE* const out = file();
+    if (!out)
+        return;
+    if (turnedOn)
+        std::fprintf(out, "on\n");
+    const Mat4* const world = renderer.getRenderView()->getProjectionMatrixPtr();
+    const Mat4* const firstPerson = renderer.getRenderView2()->getProjectionMatrixPtr();
+    const float flat = std::sqrt(aim.m[8] * aim.m[8] + aim.m[10] * aim.m[10]);
+    std::fprintf(out,
+                 "frame dt=%.5f zoom=%d aim=%.3f,%.3f offset=%.3f,%.3f proj=%.4f,%.4f "
+                 "proj1p=%.4f,%.4f\n",
+                 dt, zoom, std::atan2(aim.m[8], aim.m[10]) * kRadToDeg,
+                 std::atan2(aim.m[9], flat) * kRadToDeg, offsetYaw * kRadToDeg,
+                 offsetPitch * kRadToDeg, world->m[0], world->m[5], firstPerson->m[0],
+                 firstPerson->m[5]);
+    static unsigned int lines = 0;
+    if ((++lines % 30u) == 0)
+        std::fflush(out);
+}
+
+} // namespace tempfreeaim
+} // namespace hfe
+} // namespace dice
+
+#undef BF2_TEMPFREEAIM_ENABLED
+
+#endif // !DEDICATED
+#endif // GAME_TEMPFREEAIMLOG_H

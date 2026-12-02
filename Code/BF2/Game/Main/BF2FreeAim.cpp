@@ -17,6 +17,7 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IPlayer.h"
 #include "../Objects/IWeaponObject.h"
+#include "../TempFreeAimLog.h"                       // [TEMP] free aim log
 
 namespace dice {
 namespace hfe {
@@ -132,11 +133,12 @@ void reset()
     publish(0.0f, 0.0f);
 }
 
-void apply(world::IPlayer& player, dx9rend::IRenderer& /*renderer*/, Mat4& camera, float dt)
+void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, float dt)
 {
     State& s = state();
-    if (blockedBy(player))
+    if (const char* const reason = blockedBy(player))
     {
+        tempfreeaim::off(reason);                                        // [TEMP] free aim log
         reset();
         return;
     }
@@ -186,6 +188,7 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& /*renderer*/, Mat4& camer
 
     const float tanX = std::tan(s.offsetYaw);
     const float tanY = std::tan(s.offsetPitch);
+    tempfreeaim::frame(renderer, camera, zoom, dt, s.offsetYaw, s.offsetPitch); // [TEMP] free aim log
     renddx9abi::freeaim::turnCamera(camera.m, -tanX, -tanY);
     publish(tanX, tanY);
 }
