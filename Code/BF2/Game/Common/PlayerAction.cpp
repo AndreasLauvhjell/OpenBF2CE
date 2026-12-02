@@ -22,18 +22,19 @@ const float kPressedThreshold = 0.5f;   // ds:0x888B170, compared with fucomip -
 
 } // anonymous namespace
 
-// Quantizes an axis to hundredths by truncating through a signed short. Clamps the
-// scaled value symmetrically to ±32767, excluding the most-negative short value.
+// Quantizes an axis to kPlayerActionAxisStepsPerUnit steps by truncating through a signed
+// short. Clamps the scaled value symmetrically to ±32767, excluding the most-negative short
+// value.
 float convertAxisToInternalResolution(float value)
 {
-    float scaled = value * 100.0f;                  // ds:0x88844B8 = 100.0f
+    float scaled = value * kPlayerActionAxisStepsPerUnit;    // [CHOSEN, not recovered]; retail 100
 
     if (scaled > 32767.0f)                          // ds:0x888B3A0
         scaled = 32767.0f;
     else if (!(scaled >= -32767.0f))                // ds:0x888B3A4, via fcmovbe
         scaled = -32767.0f;
 
-    return (float)(short)(int)scaled / 100.0f;
+    return (float)(short)(int)scaled / kPlayerActionAxisStepsPerUnit;
 }
 
 // Stores the mapped input as a quantized short; unmapped input stores zero. Requires
@@ -54,7 +55,8 @@ void PlayerAction::setAxis(const io::PlayerInput& input, int axis)
             value = input.inputs[axis];
     }
 
-    m_axis[axis] = (short)(int)(convertAxisToInternalResolution(value) * 100.0f);
+    m_axis[axis] = (short)(int)(convertAxisToInternalResolution(value)
+                                * kPlayerActionAxisStepsPerUnit);
 }
 
 // Copies action fields in their defined order while leaving tail padding untouched.
@@ -167,12 +169,12 @@ void setInput(io::PlayerInput& input, int idx, bool pressed)
 
 } // anonymous namespace
 
-// Decodes one stored axis in hundredths and marks the destination input mapped before
+// Decodes one stored axis from its quantized steps and marks the destination input mapped before
 // writing it. Requires axis 0–5; the source array access is unchecked.
 void PlayerAction::getAxis(io::PlayerInput& out, int axis) const
 {
     setInputIsMapped(out, axis, true);
-    setInput(out, axis, (float)m_axis[axis] / 100.0f);   // ds:0x88844B8 = 100.0f
+    setInput(out, axis, (float)m_axis[axis] / kPlayerActionAxisStepsPerUnit);
 }
 
 // Expands an action into player input, zeroing input values before decoding axes and buttons.
