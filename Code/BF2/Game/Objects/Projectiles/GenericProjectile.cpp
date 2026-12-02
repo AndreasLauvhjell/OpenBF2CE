@@ -186,6 +186,7 @@ GenericProjectile::GenericProjectile(const GenericProjectileTemplate* objectTemp
     m_interpolationProxyWeak = 0;                    // +0x1F8
     m_byte1FC = false;
     m_byte1FD = false;
+    m_followsRound = false;
     m_dword200 = 0;
     m_countHit = false;
     m_localPredict = false;
@@ -447,6 +448,7 @@ void GenericProjectile::disableCachedObject()
 void GenericProjectile::enableCachedObject()
 {
     m_localPredict = false;
+    m_followsRound = false;
     Bundle::enableCachedObject();
     initComponents();
 }
@@ -649,6 +651,7 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
                 m_vec22C = ourNode->getPositionalSpeed();
             if (tracerNode)
                 tracerNode->setPositionalSpeed(m_vec22C);
+            snapTracerToRound();                             // [CHOSEN, not recovered]
         }
         else if (travelled > m_template->m_tracerConvergeDistance)
         {
@@ -880,7 +883,15 @@ bool GenericProjectile::handleCollision(IObject* other,
         return false;
     }
 
-    IProjectileObject* const tracerFace = m_associatedTracerWeak
+    // [CHOSEN, not recovered] A following tracer takes no collisions of its own.
+    // docs/retail-fixes.md, "Tracers follow their round after a ricochet or penetration".
+    if (m_followsRound)
+        return false;
+
+    // [CHOSEN, not recovered] Retail destroys the tracer here for every round, before the collision is
+    // solved. A non-networked round keeps it: hideProjectile and resetProjectile destroy it when the
+    // round stops. Networked rounds keep the retail path, because a client does not stop them itself.
+    IProjectileObject* const tracerFace = m_associatedTracerWeak && !m_template->getNetworkableInfo().empty()
         ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target
         : 0;
     if (tracerFace)
@@ -1331,6 +1342,25 @@ void GenericProjectile::updateTracer()
         * m_template->m_tracerSizeModifier;
     // ELF 0x8281851 / PE 0x6127EB use the same shared scale face as activation.
     scaleable->setScale(scale);
+}
+
+// [CHOSEN, not recovered] See the declaration. Retail only copies the velocity, so a tracer cannot follow
+// a round that changes position in a collision.
+void GenericProjectile::snapTracerToRound()
+{
+    if (!m_template->getNetworkableInfo().empty() || !m_associatedTracerWeak)
+        return;
+    IProjectileObject* const tracerFace =
+        static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target;
+    if (!tracerFace)
+        return;
+
+    IObject* const tracerObject = static_cast<GenericProjectile*>(tracerFace);
+    tracerObject->setAbsolutePosition(getAbsolutePosition());
+    IPhysicsNode* const tracerNode = objectPhysicsNode(tracerObject);
+    IPhysicsNode* const ourNode = objectPhysicsNode(this);
+    if (tracerNode && ourNode)
+        tracerNode->setPositionalSpeed(ourNode->getPositionalSpeed());
 }
 
 // Refreshes the tracer, then calls SimpleObject's visual update with both arguments unchanged.
@@ -1917,6 +1947,8 @@ void GenericProjectile::setAssociatedTracer(IProjectileObject* tracer)
 {
     WeakPtr<IProjectileObject> weak = getProjectileWeakPtr(tracer);
     assignProjectileWeakBlock(m_associatedTracerWeak, weak);
+    if (tracer && m_template->getNetworkableInfo().empty())   // [CHOSEN, not recovered]
+        static_cast<GenericProjectile*>(tracer)->m_followsRound = true;
     updateFlags(0x800u, 0);
     updateFlagsRecursive(0x800u, 0);
 }
@@ -2129,7 +2161,10 @@ bool GenericProjectile::ricochet(const Vec3& impactOffset, const Vec3& incomingV
             m_template->m_projectileDamage, sampledLifetime,
             m_exactLaunchTime, m_startPos, m_damage);
         if (bounced)
+        {
+            snapTracerToRound();                             // [CHOSEN, not recovered]
             return true;
+        }
     }
 
     if (m_collisionComp && m_collisionComp->getIsBouncing())     // ELF +0x48
