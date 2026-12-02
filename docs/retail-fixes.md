@@ -533,6 +533,15 @@ Each entry is a heading that names the fix, followed by these fields:
   client.
 - **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
 
+### Steep fire is interpolated
+
+- **Retail:** `BF2FrameInterpolator::interpolateObject` does not interpolate an object that moved 4 m or
+  more on the vertical axis in one tick (`BF2.exe` `0x45C06F`, constant at `0x89D7C4`). Bullets and
+  tracers fired steeply up or down pass that limit and are drawn at the tick rate.
+- **OpenBF2:** Root projectile objects, tracers included, use a limit of 100 m. All other objects keep 4 m.
+- **Applies to:** Client; all platforms. Visual only.
+- **Source:** `Code/BF2/Game/Main/BF2FrameInterpolator.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance

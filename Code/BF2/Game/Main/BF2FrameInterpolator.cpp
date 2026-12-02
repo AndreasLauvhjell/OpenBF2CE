@@ -348,7 +348,13 @@ void BF2FrameInterpolator::interpolateObject(world::IObject* object, float fract
         if (eligible)
         {
             const Mat4* previous = current->m_interpolationTransformation;   // +0x08
-            if (previous && std::fabs(currentTransform->m[13] - previous->m[13]) < 4.0f)   // ds:0x89D7C4
+            // The 4 m limit (ds:0x89D7C4) is a teleport guard on the vertical axis only.
+            // [CHOSEN, not recovered] Projectiles and tracers get 100 m: at 4 m per tick, steep fire is
+            // drawn at the tick rate. docs/retail-fixes.md, "Steep fire is interpolated".
+            const float rise = previous ? std::fabs(currentTransform->m[13] - previous->m[13]) : 0.0f;
+            if (previous && (rise < 4.0f
+                             || (rise < 100.0f && !current->getParent()
+                                 && current->queryInterface(world::IID_IProjectileObject))))
             {
                 Entry entry;                                            //  twice, then 0x45BF30
                 entry.object = current;
