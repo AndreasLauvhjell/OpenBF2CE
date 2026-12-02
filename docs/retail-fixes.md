@@ -637,6 +637,21 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms. Visual only.
 - **Source:** `Code/BF2/Game/Main/BF2FrameInterpolator.cpp`
 
+### Client ricochets keep the same fraction as the server's
+
+- **Retail:** `calculateCollisionType` writes a value `v`. The server passes `1 - v` to
+  `GenericProjectile::ricochet` as the retained fraction (`bf2_w32ded.exe` `0x56A530`, Linux ia-32
+  server `0x80DCD00`). The client passes `v` itself (`BF2.exe` `0x4E2140`), although the same function
+  passes `1 - v` to `penetrate`. The retained fraction scales damage and remaining lifetime, and the
+  bounce is refused below 10 % of base damage. With stock materials `v` is at most 0.15 for rifle
+  rounds, so on the client a round ends at rock or concrete, and on metal it expires far too early,
+  while the server's round bounces on and can still hit. Found by static analysis; a retail game
+  reproduction has not been run.
+- **OpenBF2:** The client passes `1 - v`.
+- **Applies to:** Client; all platforms. No ABI, protocol or file-format changes. The client's
+  projectile is not networked; the server still decides all damage.
+- **Source:** `Code/BF2/Game/GameLogic/ClientGameLogic.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance

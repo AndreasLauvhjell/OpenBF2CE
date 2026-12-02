@@ -382,7 +382,12 @@ bool ClientGameLogic::handleCollisionForProjectile(world::IObject* projectile, w
     if (collisionType)
     {
         if (collisionType == 1)
-            gp->ricochet(collisionOffset, velocity, normal, ricochetFraction);  // +0xEC - the RAW fraction
+        {
+            // [CHOSEN, not recovered] Retail (BF2.exe 0x4E2140) passes the raw ricochetFraction here, while
+            // both servers pass 1 - ricochetFraction as the retained fraction. Pass what the server passes.
+            // docs/retail-fixes.md, "Client ricochets keep the same fraction as the server's".
+            gp->ricochet(collisionOffset, velocity, normal, 1.0f - ricochetFraction);  // +0xEC
+        }
     }
     else
     {
