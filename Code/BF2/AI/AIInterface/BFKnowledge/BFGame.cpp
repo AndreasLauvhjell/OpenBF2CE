@@ -463,16 +463,19 @@ std::string BFGame::getLevelPath() const
     return directory + level;
 }
 
-// - `mov eax, 0Ah`. A constant: ten squads.
+// - `mov eax, 0Ah`. A constant: ten squads (index 0 "Unassigned" plus squads 1..9).
+// [CHOSEN, not recovered] follows openbf2.sv.squadCount (retail 9), so the AI builds one squad
+// coordinator per server squad.
 int BFGame::getMaxNumberOfSquads() const
 {
-    return 10;
+    return player_limits::squadCount() + 1;
 }
 
 // - `mov eax, 6`. A constant: six per squad.
+// [CHOSEN, not recovered] follows openbf2.sv.squadSize (retail 6).
 int BFGame::getMaxNumberOfSquadMembers() const
 {
-    return 6;
+    return player_limits::squadSize();
 }
 
 // Computes the recommended AI view distance from the fog settings.

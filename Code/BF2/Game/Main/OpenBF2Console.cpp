@@ -286,6 +286,28 @@ void openBf2SetMaxPlayersLimit(int limit)
     std::fflush(stderr);
 }
 
+// [CHOSEN, not recovered] openbf2.sv.squadCount (9..15, retail 9) and openbf2.sv.squadSize
+// (6..15, retail 6), see player_limits in ServerSettings.h. The squad count is read when the
+// server builds its squads at the first map load, so set it in ServerSettings.con. Squads above 9
+// need the OpenBF2 client; squad sizes above 6 also work for retail clients.
+void reportPlayerLimitStatus(const std::string& status)
+{
+    if (io::mainConsole)
+        io::mainConsole->output(status);
+    std::fprintf(stderr, "[openbf2] %s\n", status.c_str());
+    std::fflush(stderr);
+}
+
+void openBf2SetSquadCount(int count)
+{
+    reportPlayerLimitStatus(player_limits::setSquadCount(count));
+}
+
+void openBf2SetSquadSize(int size)
+{
+    reportPlayerLimitStatus(player_limits::setSquadSize(size));
+}
+
 } // anonymous namespace
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
@@ -293,6 +315,10 @@ BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.maxPlayersLimit", int, true, player_limits::maxPlayersLimit(),
                               openBf2SetMaxPlayersLimit, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.squadCount", int, true, player_limits::squadCount(),
+                              openBf2SetSquadCount, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.squadSize", int, true, player_limits::squadSize(),
+                              openBf2SetSquadSize, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

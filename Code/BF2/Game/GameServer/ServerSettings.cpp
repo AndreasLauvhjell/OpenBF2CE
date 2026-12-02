@@ -234,8 +234,56 @@ ServerSettings* serverSettings = ServerSettings::instance();   // ds:0x8AAB7A0
 // [CHOSEN, not recovered] Mod player ceiling - see ServerSettings.h.
 namespace player_limits {
 namespace {
-int s_maxPlayersLimit     = RetailMaxPlayers;
-int s_requestedMaxPlayers = -1;        // -1 until sv.maxPlayers has been set once
+int s_maxPlayersLimit       = RetailMaxPlayers;
+int s_requestedMaxPlayers   = -1;      // -1 until sv.maxPlayers has been set once
+int s_requestedCoopBotCount = -1;      // -1 until sv.coopBotCount has been set once
+int s_squadCount            = RetailSquadCount;
+int s_squadSize             = RetailSquadSize;
+}
+
+int coopBotCountMax()
+{
+    const int followCeiling = s_maxPlayersLimit - 1;
+    return followCeiling > kOpenBf2CoopBotCountMax ? followCeiling : kOpenBf2CoopBotCountMax;
+}
+
+int coopPlayerBudget()
+{
+    return s_maxPlayersLimit > kOpenBf2CoopPlayerBudget ? s_maxPlayersLimit : kOpenBf2CoopPlayerBudget;
+}
+
+void noteCoopBotCountRequest(int requested)
+{
+    s_requestedCoopBotCount = requested;
+}
+
+int squadCount()
+{
+    return s_squadCount;
+}
+
+int squadSize()
+{
+    return s_squadSize;
+}
+
+std::string setSquadCount(int count)
+{
+    s_squadCount = count < RetailSquadCount ? RetailSquadCount
+                 : (count > MaxSquadCount ? MaxSquadCount : count);
+    std::ostringstream status;
+    status << "openbf2.sv.squadCount " << s_squadCount << " (retail " << RetailSquadCount
+           << "; new squads exist from the next map load)";
+    return status.str();
+}
+
+std::string setSquadSize(int size)
+{
+    s_squadSize = size < RetailSquadSize ? RetailSquadSize
+                : (size > MaxSquadSize ? MaxSquadSize : size);
+    std::ostringstream status;
+    status << "openbf2.sv.squadSize " << s_squadSize << " (retail " << RetailSquadSize << ")";
+    return status.str();
 }
 
 int maxPlayersLimit()
@@ -268,6 +316,14 @@ std::string setMaxPlayersLimit(int limit)
             status << " (" << refusal << ")";
         status << ", sv.maxPlayers " << serverSettings->m_maxPlayers;
     }
+    // ...and the sv.coopBotCount request, whose cap follows the ceiling.
+    if (serverSettings != 0 && s_requestedCoopBotCount >= 0)
+    {
+        serverSettings->setCoopBotCount(s_requestedCoopBotCount);
+        status << ", sv.coopBotCount " << serverSettings->getCoopBotCount();
+    }
+    status << " (coop bots up to " << coopBotCountMax() << ", coop humans + bots up to "
+           << coopPlayerBudget() << ")";
     return status.str();
 }
 
@@ -627,11 +683,15 @@ void ServerSettings::setTimeLimit(int value)
 // when that singleton exists. [INFERRED] Method name.
 void ServerSettings::setCoopBotCount(int value)
 {
+    // [CHOSEN, not recovered] the cap follows openbf2.sv.maxPlayersLimit (player_limits); the
+    // request is remembered so a later ceiling change re-applies it.
+    player_limits::noteCoopBotCountRequest(value);
+    const int cap = player_limits::coopBotCountMax();
     int clamped = value;
     if (value >= 1)
     {
-        if (value > kOpenBf2CoopBotCountMax)            // retail 48, see ServerSettings.h
-            clamped = kOpenBf2CoopBotCountMax;
+        if (value > cap)                                // retail 48, see ServerSettings.h
+            clamped = cap;
     }
     else
         clamped = 1;

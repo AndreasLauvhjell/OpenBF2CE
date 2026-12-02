@@ -772,10 +772,10 @@ void GameServer::limitCoopPlayers()
         serverSettings->setMaxPlayers(32);                  // the status-string return, discarded
 
     int maxPlayers = serverSettings->getMaxPlayers();
-    // [CHOSEN, not recovered] retail budget 64 and bot cap 48; OpenBF2 values in ServerSettings.h.
-    if (maxPlayers + serverSettings->getCoopBotCount() > kOpenBf2CoopPlayerBudget)
+    // [CHOSEN, not recovered] retail budget 64 and bot cap 48; OpenBF2 values follow openbf2.sv.maxPlayersLimit (player_limits, ServerSettings.h).
+    if (maxPlayers + serverSettings->getCoopBotCount() > player_limits::coopPlayerBudget())
     {
-        serverSettings->setCoopBotCount(kOpenBf2CoopPlayerBudget - serverSettings->getMaxPlayers());   // retail 64; the setter clamps to 1..kOpenBf2CoopBotCountMax
+        serverSettings->setCoopBotCount(player_limits::coopPlayerBudget() - serverSettings->getMaxPlayers());   // retail 64; the setter clamps to 1..coopBotCountMax()
     }
 }
 

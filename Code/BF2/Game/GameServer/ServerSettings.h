@@ -16,6 +16,8 @@ namespace hfe {
 // (ServerSettings::setCoopBotCount, w32ded 0x44D0D0, inlined in the ELF) and
 // GameServer::limitCoopPlayers (w32ded 0x444F90, ELF amd64 0x45BB10) caps humans + bots at 64.
 // Raised so 64 bots fit next to the coop human maximum of 32; coopBotRatio 50 then gives 32/32.
+// These are the values at the default openbf2.sv.maxPlayersLimit of 64; a higher ceiling raises
+// both (player_limits::coopBotCountMax / coopPlayerBudget below).
 const int kOpenBf2CoopBotCountMax   = 64;   // retail 48
 const int kOpenBf2CoopPlayerBudget  = 96;   // retail 64 (32 humans + 64 bots)
 
@@ -256,6 +258,32 @@ std::string setMaxPlayersLimit(int limit);
 
 // Remembers the unclamped sv.maxPlayers request; called by ServerSettings::setMaxPlayers.
 void noteMaxPlayersRequest(int requested);
+
+// Coop bot limits that follow the ceiling. At the default ceiling of 64 they are the fixed
+// kOpenBf2CoopBotCountMax (64 bots) and kOpenBf2CoopPlayerBudget (96 humans + bots). A higher
+// ceiling raises the bot count to ceiling - 1 and the budget to the ceiling, e.g. 253 / 254:
+// sv.coopBotCount 250 with sv.maxPlayers 4. Player ids are 8 bit, so humans + bots must stay
+// within the ceiling.
+int coopBotCountMax();
+int coopPlayerBudget();
+
+// Remembers the unclamped sv.coopBotCount request; called by ServerSettings::setCoopBotCount and
+// re-applied by setMaxPlayersLimit.
+void noteCoopBotCountRequest(int requested);
+
+// Squad layout. Retail: 9 squads per team (ids 1..9) of 6 players. The server can raise them to
+// at most MaxSquadCount / MaxSquadSize with openbf2.sv.squadCount / openbf2.sv.squadSize.
+// Squad ids stay 8 bit on the wire. Squad sizes up to 15 are safe for retail clients (their HUD
+// lists every member and shows "n/6"); squads above 9 need the OpenBF2 client.
+const int RetailSquadCount = 9;
+const int RetailSquadSize  = 6;
+const int MaxSquadCount    = 15;
+const int MaxSquadSize     = 15;
+
+int squadCount();
+int squadSize();
+std::string setSquadCount(int count);
+std::string setSquadSize(int size);
 
 } // namespace player_limits
 
