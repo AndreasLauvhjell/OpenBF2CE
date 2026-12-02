@@ -30,8 +30,12 @@
 //     install-time patch of the host's import table that a runtime load does not reproduce; the
 //     online services' addresses are selected on the command line with +onlineProviderConfig
 //     (Game/MatchMaking/OnlineProvider.h), never by a console command.
+//
+// Client image: the same object carries OpenBF2's client settings (see the client block at the end
+// of this file). They change local audio only.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "RadioVolumeSettings.h"      // [CHOSEN, not recovered] openbf2.audio.radioVolume
 
 #if DEDICATED
 
@@ -288,3 +292,33 @@ ConsoleObjectList& openBf2ConsoleObjects()
 } // namespace dice
 
 #endif // DEDICATED
+
+#if !DEDICATED
+
+namespace dice {
+namespace hfe {
+
+namespace {
+
+const char* const kOpenBf2ConsoleTag = "openbf2.console";
+
+} // anonymous namespace
+
+// Client bindings. Access 1, so the typed in-game console can use them.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+
+// openbf2.audio.radioVolume <0-100> - [CHOSEN, not recovered] player scale for the radio message voice and
+// filter, on top of the effects volume and the mod's messages.setVolumes value; 100 (default) = retail.
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.radioVolume", int, true, radio_volume_settings::radioVolume(),
+                              radio_volume_settings::setRadioVolume, kOpenBf2ConsoleTag)
+
+// Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
+ConsoleObjectList& openBf2ConsoleObjects()
+{
+    return consoleBindingList(kOpenBf2ConsoleTag);
+}
+
+} // namespace hfe
+} // namespace dice
+
+#endif // !DEDICATED
