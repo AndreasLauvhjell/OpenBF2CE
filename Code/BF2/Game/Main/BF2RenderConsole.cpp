@@ -46,6 +46,8 @@ BF2_CONSOLE_PROPERTY(screenMode, int, ::dice::hfe::g_bf2Render, setDisplayMode, 
                      kBF2RenderConsoleTag)
 
 // [CHOSEN, not recovered] Boxed free aim from the hip: on/off and the box sizes in degrees.
+// Access level 1: the typed console only reaches access-1 objects.
+BF2_CONSOLE_OBJECT("renderer", 1, 0)
 BF2_CONSOLE_PROPERTY_FN(freeAim, int, true, ::dice::hfe::freeaim::getEnabled(),
                         ::dice::hfe::freeaim::setEnabled, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(freeAimYaw, float, true, ::dice::hfe::freeaim::getBoxYaw(),
