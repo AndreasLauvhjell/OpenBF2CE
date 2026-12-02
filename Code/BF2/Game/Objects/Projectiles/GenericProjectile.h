@@ -366,6 +366,9 @@ public:
     bool getDetonate() const;                        // detonation comp or 0
     void setDetonate(bool);                          // detonation comp or no-op
     void updateTracer();
+    // [CHOSEN, not recovered] Puts the associated tracer on this round, with this round's velocity.
+    // docs/retail-fixes.md, "Tracers follow their round after a ricochet or penetration".
+    void snapTracerToRound();
     void stopEffects();
     void destroyTrailEffect();
     void playTrailEffect();                          // Restarts an existing trail effect.
@@ -467,6 +470,10 @@ private:
 
     // static init - dice::hfe::world::GenericProjectile::m_random, attested name.
     // [UNRESOLVED shape] - no recovered reader yet; deliberately NOT declared until one lands.
+
+    // [CHOSEN, not recovered] Set while this object is the tracer of a non-networked round. The round
+    // drives it, and it takes no collisions of its own.
+    bool m_followsRound;
 };
 
 } // namespace world
