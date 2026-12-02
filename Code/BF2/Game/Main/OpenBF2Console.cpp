@@ -32,11 +32,13 @@
 //     (Game/MatchMaking/OnlineProvider.h), never by a console command.
 //
 // Client image: the same object carries OpenBF2's client-only diagnostic overlays (see the client
-// block at the end of this file). They show only local figures and change no game state.
+// block at the end of this file). They show only local figures and change no game state. The same object
+// also carries client settings that change local audio only.
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../GameServer/KillfeedPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.killfeed.*
 #include "KillfeedSettings.h"           // [CHOSEN, not recovered] openbf2.hud.killfeed*
+#include "RadioVolumeSettings.h"      // [CHOSEN, not recovered] openbf2.audio.radioVolume
 
 #if DEDICATED
 
@@ -853,6 +855,11 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 OPENBF2_CONSOLE_METHOD_0_2_STRING_NAMED("console.alias", consoleAliasList, consoleAliasShow, consoleAliasSet,
                                         kOpenBf2ConsoleTag)
 OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("console.unalias", consoleAliasList, consoleUnalias, kOpenBf2ConsoleTag)
+
+// openbf2.audio.radioVolume <0-100> - [CHOSEN, not recovered] player scale for the radio message voice and
+// filter, on top of the effects volume and the mod's messages.setVolumes value; 100 (default) = retail.
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.radioVolume", int, true, radio_volume_settings::radioVolume(),
+                              radio_volume_settings::setRadioVolume, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
