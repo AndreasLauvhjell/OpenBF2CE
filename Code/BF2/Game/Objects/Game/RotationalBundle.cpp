@@ -9,6 +9,7 @@
 
 #include "../../../Core/Ids.h"
 #include "../../../Core/Debug.h"                    // the attested RotationalBundle.cpp:540 line
+#include "../ExcessBankAxis.h"                       // which bank axis is replicated
 #include "../../../Game/Utility/Vars.h"              // the sound-smooth-time var (updateRotationalSound)
 #include "../../../Math/Math.h"                      // smooth_in_out
 #include "../IObjectComponent.h"                     // the armor component word (updateRotationalSound)
@@ -295,10 +296,13 @@ void RotationalBundle::calculateAndClipAngle(const RotationalBundleTemplate* t, 
         // tick: it adds input x r and draws at most r, and the draw / r is the speed input. The bank
         // then fills and drains per second as at 30 Hz (it filled 4x faster at 120 Hz: the turret
         // kept turning, "syrup", and reversed late). Cap 40 as retail. Exactly retail at 30 Hz.
-        // For the bank a prediction replay counts as a further 30 / rate of a step, so it also fills
-        // and drains per second through replays as at 30 Hz.
+        // For a bank the control state does not set back, a prediction replay counts as a further
+        // 30 / rate of a step, so it also fills and drains per second through replays as at 30 Hz.
+        // The control state sets the replicated pitch bank back (ExcessBankAxis.h), so its replay
+        // takes full steps, like the bundle's rotation.
         float r = tickrate::isRetailRate() ? 1.0f : tickrate::retailTickScale();
-        if (tickrate::predictionReplayActive() && !tickrate::isRetailRate())
+        const bool restoredPitchBank = axis == 1 && getNetworkable() && replicatedBankAxis(*t) == axis;
+        if (tickrate::predictionReplayActive() && !tickrate::isRetailRate() && !restoredPitchBank)
             r *= tickrate::retailTickScale();
         excess += tickrate::isRetailRate() ? axisOf(m_rotationInput, axis) : axisOf(m_rotationInput, axis) * r;
         if (excess > 40.0f)  excess = 40.0f;

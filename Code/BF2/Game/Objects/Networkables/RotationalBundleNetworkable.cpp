@@ -5,6 +5,7 @@
 
 #include <cmath>
 
+#include "../ExcessBankAxis.h"                // which bank axis is replicated
 #include "../IObject.h"
 #include "../RotationalBundleTemplate.h"      // the input maps, automaticReset, rememberExcessInput
 #include "../Game/RotationalBundle.h"         // setState - the receiver's final act
@@ -41,6 +42,15 @@ inline float foldRotation(float v)
     if (v < -180.0f)
         return v + 180.0f * static_cast<float>(static_cast<int>(-v / 180.0f));
     return v;
+}
+
+} // namespace
+
+namespace {
+
+inline const world::RotationalBundleTemplate* bundleTemplateOf(const world::IObject* object)
+{
+    return static_cast<const world::RotationalBundleTemplate*>(object->getTemplate());
 }
 
 } // namespace
@@ -87,7 +97,8 @@ void RotationalBundleNetworkable::updateStateMask(unsigned int* stateMask)
             *stateMask |= (1u << (axis + 3));
     }
 
-    next.excessInput = bundle->m_excessInput.z;
+    const int bankAxis = world::replicatedBankAxis(*bundleTemplateOf(m_object));
+    next.excessInput = (&bundle->m_excessInput.x)[bankAxis];
     if (next.excessInput != prev.excessInput)
         *stateMask |= 0x40;
 }
@@ -97,11 +108,6 @@ void RotationalBundleNetworkable::updateStateMask(unsigned int* stateMask)
 // the widths this class ever picks (12 or 16), but compiled in at every site and kept here so the
 // helper is the codec that was shipped, not a trimmed one.
 namespace {
-
-inline const world::RotationalBundleTemplate* bundleTemplateOf(const world::IObject* object)
-{
-    return static_cast<const world::RotationalBundleTemplate*>(object->getTemplate());
-}
 
 void writeUnitChannel(io::BitStream& stream, float v, unsigned int width)
 {
@@ -260,7 +266,8 @@ void RotationalBundleNetworkable::reset()
     rec0.speed[0] = speedSrc[0];
     rec0.speed[1] = speedSrc[1];
     rec0.speed[2] = speedSrc[2];
-    rec0.excessInput = bundle->m_excessInput.z;
+    const int bankAxis = world::replicatedBankAxis(*bundleTemplateOf(m_object));
+    rec0.excessInput = (&bundle->m_excessInput.x)[bankAxis];
 }
 
 // Writes the seven-bit mask after filtering unmapped axes. Rotation/speed use 12 bits,
@@ -391,8 +398,8 @@ void RotationalBundleNetworkable::setNetUpdate(io::BitStream& stream, float upda
         speedDst[0] = rec.speed[0];  speedDst[1] = rec.speed[1];  speedDst[2] = rec.speed[2];
         rotationDst[0] = rec.rotation[0]; rotationDst[1] = rec.rotation[1]; rotationDst[2] = rec.rotation[2];
         tailDst[0] = rec.tail24[0];  tailDst[1] = rec.tail24[1];  tailDst[2] = rec.tail24[2];
-        if (mask & 0x40)
-            bundle->m_excessInput.z = rec.excessInput;
+        if (mask & 0x40)                                // the axis: ExcessBankAxis.h
+            (&bundle->m_excessInput.x)[world::replicatedBankAxis(*templ)] = rec.excessInput;
 
         // pointer identity is the ELF's own: setState is called on the object pointer itself.
         bundle->setState();
