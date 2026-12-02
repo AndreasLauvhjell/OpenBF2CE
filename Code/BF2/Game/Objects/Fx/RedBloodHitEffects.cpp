@@ -12,18 +12,25 @@
 // shared by hundreds of emitters.
 //
 // How it works:
-//   - Setting 1 looks up each template below by name and replaces color1/color2 with the red tones
-//     below, first saving the colours the loaded content gave it. Setting 0 restores those saved
+//   - Setting 1 looks up each template by name and replaces color1/color2 with its role's tint,
+//     first saving the colours the loaded content gave it. Setting 0 restores those saved
 //     colours, so a mod keeps its own values. A template that does not exist, or is not a sprite
 //     particle family template, is skipped.
 //   - The renderer reads the template colours for every draw batch, so live particles change too.
 //   - The knife cell is found by material name, so a mod with other material ids still matches;
 //     its original effect is saved on 1 and put back on 0.
-//   - GameLogic::unload deletes every object template and material cell and the next level load
-//     creates them again, so the colours and the knife cell are re-applied when the client posts ECCore 3 at the end of GameClient::load
-//     (the server's level load posts the same event). The listener is registered the first time
-//     the option is set.
-//   - Each apply writes one line to the console and to stderr naming the templates it changed.
+//   - GameLogic::unload deletes every object template and material cell and posts ECCore 13; the
+//     saved originals are dropped then. The next level load creates them again, and the tint is
+//     re-applied when the client posts ECCore 3 at the end of GameClient::load (the server's level
+//     load posts the same event).
+//   - The openbf2.effects.redblood.* settings below (colours, extra templates, knife cell) are meant
+//     for the shared blood settings file (mods/<mod>/settings/openbf2-blood.con, run by
+//     BloodSettingsFile after each level load) and the console. Each setter takes effect at once
+//     while the option is on, so its order against ECCore 3 does not matter, and it never replaces
+//     a saved original colour. The on/off switch itself belongs to the console, not to the file.
+//     Defaults are the built-in values, so a missing file or line changes nothing.
+//   - Each toggle and each level-load apply writes one line to the console naming the templates it
+//     changed. Setting changes are silent.
 
 #include "../../../Core/ConsoleObjectMacro.h"
 
@@ -57,46 +64,75 @@ namespace {
 // registers it in both images.
 const char* const kRedBloodConsoleTag = "world.objTemplFx";
 
-// A tint as color1 (at birth) and color2 (at end of life); each template's own colorBlendGraph
-// blends between them. The shader multiplies these with the grey smoke texture and the scene
-// lighting, so the result on screen is darker than the numbers.
-struct BloodTint
+// Which tint a template gets.
+enum BloodRole
 {
-    float birthR, birthG, birthB;
-    float deathR, deathG, deathB;
+    BloodRoleBody = 0,   // body, limb and vest hits
+    BloodRoleHead = 1,   // head hits
 };
 
+// A tint as color1 (at birth) and color2 (at end of life); each template's own colorBlendGraph
+// blends between them. The shader multiplies these with the grey smoke texture and the scene
+// lighting, so the result on screen is darker than the numbers. Components are kept in 0..1.
+struct BloodTint
+{
+    Vec3 start;
+    Vec3 end;
+};
+
+Vec3 makeColour(float r, float g, float b)
+{
+    Vec3 colour;
+    colour.x = r;
+    colour.y = g;
+    colour.z = b;
+    return colour;
+}
+
 // Body, limb and vest hits: a red mist, between dark red and pink, that deepens as it fades.
-const BloodTint kBodyBloodTint = { 0.70f, 0.10f, 0.12f,   0.45f, 0.04f, 0.06f };
-// Head hits: a lighter, pinker mist.
-const BloodTint kHeadBloodTint = { 0.90f, 0.35f, 0.45f,   0.65f, 0.15f, 0.25f };
+// Head hits: a lighter, pinker mist. openbf2.effects.redblood.body|headColorStart|End.
+BloodTint g_tints[2] =
+{
+    { makeColour(0.70f, 0.10f, 0.12f), makeColour(0.45f, 0.04f, 0.06f) },
+    { makeColour(0.90f, 0.35f, 0.45f), makeColour(0.65f, 0.15f, 0.25f) },
+};
 
 // The sprite emitters of e_bhit_s_sold_bodyarmor, e_bhit_s_sold_limb and e_bhit_s_sold_head with
-// their tints. Vanilla uses them only for soldier hit cells.
+// their roles. Vanilla uses them only for soldier hit cells. A mod adds its own templates with
+// openbf2.effects.redblood.extraBodyTemplates / extraHeadTemplates; those add to this list.
 struct SoldierHitTemplate
 {
-    const char*      name;
-    const BloodTint* tint;
+    const char* name;
+    BloodRole   role;
 };
 const SoldierHitTemplate kSoldierHitTemplates[] =
 {
-    { "em_bhit_s_sold_bodyarmor_dusbase", &kBodyBloodTint },
-    { "em_bhit_s_sold_limb_dustbase",     &kBodyBloodTint },
-    { "em_bhit_s_sold_limb_dustpuff",     &kBodyBloodTint },
-    { "em_bhit_s_sold_head_dustbase",     &kHeadBloodTint },
+    { "em_bhit_s_sold_bodyarmor_dusbase", BloodRoleBody },
+    { "em_bhit_s_sold_limb_dustbase",     BloodRoleBody },
+    { "em_bhit_s_sold_limb_dustpuff",     BloodRoleBody },
+    { "em_bhit_s_sold_head_dustbase",     BloodRoleHead },
 };
 const std::size_t kSoldierHitTemplateCount =
     sizeof(kSoldierHitTemplates) / sizeof(kSoldierHitTemplates[0]);
 
+// Extra template names, comma or space separated; "none" or empty for no extras.
+std::string g_extraBodyTemplates;
+std::string g_extraHeadTemplates;
+
 // The knife-to-vest cell: attacker and target material names as materialManagerDefine.con spells
 // them (vanilla ids 48 and 23), the effect slot it plays, and the soldier effect it gets instead.
-const char* const kKnifeMaterial      = "Knife";
-const char* const kBodyArmourMaterial = "Human_bodyarmour";
-const int         kKnifeCellEffectSlot = 0;
-const char* const kKnifeCellRedEffect = "e_bhit_s_sold_bodyarmor";
+// openbf2.effects.redblood.knifeVest 0 leaves the cell alone.
+bool        g_knifeVestEnabled = true;
+std::string g_knifeAttackerMaterial("Knife");
+std::string g_knifeTargetMaterial("Human_bodyarmour");
+int         g_knifeEffectSlot = 0;
+std::string g_knifeReplacementEffect("e_bhit_s_sold_bodyarmor");
 
+// The colours a template had before its first tint, and which template object they belong to
+// (templates are recreated per level).
 struct SavedColours
 {
+    const IObjectTemplate* owner;
     Vec3 color1;
     Vec3 color2;
 };
@@ -111,12 +147,54 @@ std::map<std::string, SavedColours>& savedColours()
     return saved;
 }
 
-// The knife-to-vest cell's own effect, captured before the first swap of the current level.
-bool g_knifeCellSaved = false;
+// The knife-to-vest cell this level swapped, and its own effect before the swap.
+IMMCell*         g_knifeCell = 0;
 IObjectTemplate* g_knifeCellOriginalEffect = 0;
 
+float clampUnit(float value)
+{
+    return value < 0.0f ? 0.0f : (value > 1.0f ? 1.0f : value);
+}
+
+Vec3 clampColour(const Vec3& value)
+{
+    return makeColour(clampUnit(value.x), clampUnit(value.y), clampUnit(value.z));
+}
+
+// Adds every name in a comma or space separated list to the name-to-role map. "none" adds nothing.
+void addTemplateNames(std::map<std::string, BloodRole>& out, const std::string& list, BloodRole role)
+{
+    std::string name;
+    for (std::size_t i = 0; i <= list.size(); ++i)
+    {
+        const char c = i < list.size() ? list[i] : ',';
+        if (c == ',' || c == ' ' || c == '\t' || c == ';')
+        {
+            if (!name.empty() && compareIgnoreCase(name, std::string("none")) != 0)
+                out[name] = role;
+            name.clear();
+        }
+        else
+        {
+            name += c;
+        }
+    }
+}
+
+// The templates to tint: the built-in four, then the extra lists (an extra name that is also
+// built in takes the extra list's role).
+std::map<std::string, BloodRole> activeTemplates()
+{
+    std::map<std::string, BloodRole> out;
+    for (std::size_t i = 0; i < kSoldierHitTemplateCount; ++i)
+        out[kSoldierHitTemplates[i].name] = kSoldierHitTemplates[i].role;
+    addTemplateNames(out, g_extraBodyTemplates, BloodRoleBody);
+    addTemplateNames(out, g_extraHeadTemplates, BloodRoleHead);
+    return out;
+}
+
 // Finds a material id by name, case-insensitively like MaterialManager::getMaterialByName.
-bool findMaterialId(MaterialManager* materials, const char* name, unsigned int& id)
+bool findMaterialId(MaterialManager* materials, const std::string& name, unsigned int& id)
 {
     const std::map<unsigned int, Material*>& all = materials->getMaterialMap();
     for (std::map<unsigned int, Material*>::const_iterator it = all.begin(); it != all.end(); ++it)
@@ -130,50 +208,62 @@ bool findMaterialId(MaterialManager* materials, const char* name, unsigned int& 
     return false;
 }
 
+// Looks up the knife-to-vest cell for the current settings, or null.
+IMMCell* findKnifeCell(std::string& status)
+{
+    if (!materialManager)
+    {
+        status = "knife cell: no material manager";
+        return 0;
+    }
+    MaterialManager* materials = static_cast<MaterialManager*>(materialManager);
+    unsigned int attacker = 0;
+    unsigned int target = 0;
+    if (!findMaterialId(materials, g_knifeAttackerMaterial, attacker)
+        || !findMaterialId(materials, g_knifeTargetMaterial, target))
+    {
+        status = "knife cell: material not found";
+        return 0;
+    }
+    IMMCell* cell = materials->getCell(attacker, target);
+    if (!cell)
+        status = "knife cell: not found";
+    return cell;
+}
+
+// Puts the swapped cell's own effect back, if this level swapped one.
+bool restoreKnifeCell()
+{
+    if (!g_knifeCell)
+        return false;
+    g_knifeCell->setEffectTemplate(g_knifeEffectSlot, g_knifeCellOriginalEffect);
+    g_knifeCell = 0;
+    g_knifeCellOriginalEffect = 0;
+    return true;
+}
+
 // Swaps or restores the knife-to-vest cell's effect. Returns a short status for the report.
 std::string applyKnifeCell()
 {
-    if (!materialManager)
-        return "knife cell: no material manager";
-    MaterialManager* materials = static_cast<MaterialManager*>(materialManager);
-    unsigned int knife = 0;
-    unsigned int armour = 0;
-    if (!findMaterialId(materials, kKnifeMaterial, knife)
-        || !findMaterialId(materials, kBodyArmourMaterial, armour))
-        return "knife cell: material not found";
-    IMMCell* cell = materials->getCell(knife, armour);
+    if (!g_redBloodEnabled || !g_knifeVestEnabled)
+        return restoreKnifeCell() ? "knife cell: restored" : "knife cell: unchanged";
+
+    std::string status;
+    IMMCell* cell = findKnifeCell(status);
     if (!cell)
-        return "knife cell: not found";
-
-    if (g_redBloodEnabled)
+        return status;
+    IObjectTemplate* red = objectTemplateManager
+        ? objectTemplateManager->getTemplate(g_knifeReplacementEffect) : 0;
+    if (!red)
+        return "knife cell: " + g_knifeReplacementEffect + " not found";
+    if (g_knifeCell != cell)
     {
-        IObjectTemplate* red = objectTemplateManager
-            ? objectTemplateManager->getTemplate(std::string(kKnifeCellRedEffect)) : 0;
-        if (!red)
-            return std::string("knife cell: ") + kKnifeCellRedEffect + " not found";
-        if (!g_knifeCellSaved)
-        {
-            g_knifeCellOriginalEffect = cell->getEffectTemplate(kKnifeCellEffectSlot, false);
-            g_knifeCellSaved = true;
-        }
-        cell->setEffectTemplate(kKnifeCellEffectSlot, red);
-        return std::string("knife cell: ") + kKnifeCellRedEffect;
+        restoreKnifeCell();
+        g_knifeCell = cell;
+        g_knifeCellOriginalEffect = cell->getEffectTemplate(g_knifeEffectSlot, false);
     }
-    if (!g_knifeCellSaved)
-        return "knife cell: unchanged";
-    cell->setEffectTemplate(kKnifeCellEffectSlot, g_knifeCellOriginalEffect);
-    g_knifeCellSaved = false;
-    g_knifeCellOriginalEffect = 0;
-    return "knife cell: restored";
-}
-
-Vec3 makeColour(float r, float g, float b)
-{
-    Vec3 colour;
-    colour.x = r;
-    colour.y = g;
-    colour.z = b;
-    return colour;
+    cell->setEffectTemplate(g_knifeEffectSlot, red);
+    return "knife cell: " + g_knifeReplacementEffect;
 }
 
 // Returns the named template when it belongs to a sprite particle family that has colours and a
@@ -205,62 +295,97 @@ SpriteParticleSystemTemplateBase* findColourTemplate(const std::string& name)
     return particle->hasRenderTemplate() ? particle : 0;
 }
 
+// Restores one template's saved colours, if it still exists, and forgets them.
+bool restoreTemplate(std::map<std::string, SavedColours>::iterator entry)
+{
+    std::map<std::string, SavedColours>& saved = savedColours();
+    SpriteParticleSystemTemplateBase* particle = findColourTemplate(entry->first);
+    const bool restored = particle && static_cast<const IObjectTemplate*>(
+        objectTemplateManager->getTemplate(entry->first)) == entry->second.owner;
+    if (restored)
+    {
+        particle->setColor1(entry->second.color1);
+        particle->setColor2(entry->second.color2);
+    }
+    saved.erase(entry);
+    return restored;
+}
+
 void report(const std::string& line)
 {
     if (io::mainConsole)
         io::mainConsole->output(line);
 }
 
-// Applies the current setting to every listed template that exists now and reports the result.
+// Applies the current settings to every listed template that exists now. With a reason, writes one
+// report line to the console; without one (a setting change) it is silent.
 void applyRedBlood(const char* reason)
 {
     std::map<std::string, SavedColours>& saved = savedColours();
+    const std::map<std::string, BloodRole> templates = activeTemplates();
     std::string changed;
     std::string missing;
     std::size_t changedCount = 0;
 
-    for (std::size_t i = 0; i < kSoldierHitTemplateCount; ++i)
+    // A template that left the list (or every template, when the option is off) gets its own
+    // colours back first.
+    for (std::map<std::string, SavedColours>::iterator it = saved.begin(); it != saved.end();)
     {
-        const std::string name(kSoldierHitTemplates[i].name);
-        const BloodTint& tint = *kSoldierHitTemplates[i].tint;
-        SpriteParticleSystemTemplateBase* particle = findColourTemplate(name);
-        if (!particle)
+        std::map<std::string, SavedColours>::iterator current = it++;
+        if (!g_redBloodEnabled || templates.find(current->first) == templates.end())
         {
-            missing += missing.empty() ? name : ", " + name;
-            continue;
+            const std::string name = current->first;
+            if (restoreTemplate(current))
+            {
+                changed += changed.empty() ? name : ", " + name;
+                ++changedCount;
+            }
         }
+    }
 
-        std::map<std::string, SavedColours>::iterator entry = saved.find(name);
-        if (g_redBloodEnabled)
+    if (g_redBloodEnabled)
+    {
+        for (std::map<std::string, BloodRole>::const_iterator it = templates.begin();
+             it != templates.end(); ++it)
         {
+            const std::string& name = it->first;
+            SpriteParticleSystemTemplateBase* particle = findColourTemplate(name);
+            if (!particle)
+            {
+                missing += missing.empty() ? name : ", " + name;
+                continue;
+            }
+            const IObjectTemplate* owner = objectTemplateManager->getTemplate(name);
+
+            std::map<std::string, SavedColours>::iterator entry = saved.find(name);
+            if (entry != saved.end() && entry->second.owner != owner)
+            {
+                saved.erase(entry);                         // left over from another level
+                entry = saved.end();
+            }
             if (entry == saved.end())
             {
                 SavedColours original;
+                original.owner = owner;
                 original.color1 = particle->getColor1();
                 original.color2 = particle->getColor2();
                 saved[name] = original;
             }
-            particle->setColor1(makeColour(tint.birthR, tint.birthG, tint.birthB));
-            particle->setColor2(makeColour(tint.deathR, tint.deathG, tint.deathB));
+            const BloodTint& tint = g_tints[it->second];
+            particle->setColor1(tint.start);
+            particle->setColor2(tint.end);
+            changed += changed.empty() ? name : ", " + name;
+            ++changedCount;
         }
-        else
-        {
-            if (entry == saved.end())
-                continue;                                   // never tinted: content colours stand
-            particle->setColor1(entry->second.color1);
-            particle->setColor2(entry->second.color2);
-            saved.erase(entry);
-        }
-        changed += changed.empty() ? name : ", " + name;
-        ++changedCount;
     }
 
     const std::string knifeStatus = applyKnifeCell();
+    if (!reason)
+        return;
 
     char head[160];
-    std::sprintf(head, "openbf2.effects.redblood %d (%s): %u of %u templates %s", g_redBloodEnabled ? 1 : 0,
+    std::sprintf(head, "openbf2.effects.redblood %d (%s): %u templates %s", g_redBloodEnabled ? 1 : 0,
                  reason, static_cast<unsigned int>(changedCount),
-                 static_cast<unsigned int>(kSoldierHitTemplateCount),
                  g_redBloodEnabled ? "tinted" : "restored");
     std::string line(head);
     if (!changed.empty())
@@ -271,43 +396,86 @@ void applyRedBlood(const char* reason)
     report(line);
 }
 
-// Re-applies the tint once a level has loaded. Object templates and material cells are recreated
-// by every level load, so what was saved for the previous level no longer belongs to them.
+// Drops what was saved for the level being unloaded (ECCore 13, after its templates and material
+// cells are deleted) and re-applies once the next level has loaded (ECCore 3).
 class RedBloodLevelListener : public IEventListener
 {
 public:
     virtual void handleEvent(EventCategory category, unsigned int id, EventNode*, void*)
     {
-        if (category != ECCore || id != kLevelLoadedEventId)
+        if (category != ECCore)
             return;
-        savedColours().clear();
-        g_knifeCellSaved = false;
-        g_knifeCellOriginalEffect = 0;
-        if (g_redBloodEnabled)
+        if (id == kLevelUnloadedEventId)
+        {
+            savedColours().clear();
+            g_knifeCell = 0;
+            g_knifeCellOriginalEffect = 0;
+        }
+        else if (id == kLevelLoadedEventId && g_redBloodEnabled)
+        {
             applyRedBlood("level loaded");
+        }
     }
 
 private:
     // GameClient::load and GameServer::loadPath post ECCore 3 after a successful level load.
     static const unsigned int kLevelLoadedEventId = 3;
+    // GameLogic::unload posts ECCore 13 after deleting the templates and material cells.
+    static const unsigned int kLevelUnloadedEventId = 13;
 };
 
 RedBloodLevelListener g_redBloodLevelListener;
 bool g_redBloodListenerRegistered = false;
 
-bool getRedBlood()
-{
-    return g_redBloodEnabled;
-}
-
-void setRedBlood(bool enabled)
+void ensureListener()
 {
     if (!g_redBloodListenerRegistered && eventManager)
         g_redBloodListenerRegistered =
             eventManager->registerEventHandler(ECCore, &g_redBloodLevelListener, 0);
+}
+
+// A setting changed: apply it at once while the option is on, silently.
+void settingChanged()
+{
+    ensureListener();
+    if (g_redBloodEnabled)
+        applyRedBlood(0);
+}
+
+bool getRedBlood() { return g_redBloodEnabled; }
+void setRedBlood(bool enabled)
+{
+    ensureListener();
     g_redBloodEnabled = enabled;
     applyRedBlood("console");
 }
+
+Vec3 getBodyColorStart() { return g_tints[BloodRoleBody].start; }
+Vec3 getBodyColorEnd()   { return g_tints[BloodRoleBody].end; }
+Vec3 getHeadColorStart() { return g_tints[BloodRoleHead].start; }
+Vec3 getHeadColorEnd()   { return g_tints[BloodRoleHead].end; }
+void setBodyColorStart(const Vec3& value) { g_tints[BloodRoleBody].start = clampColour(value); settingChanged(); }
+void setBodyColorEnd(const Vec3& value)   { g_tints[BloodRoleBody].end = clampColour(value); settingChanged(); }
+void setHeadColorStart(const Vec3& value) { g_tints[BloodRoleHead].start = clampColour(value); settingChanged(); }
+void setHeadColorEnd(const Vec3& value)   { g_tints[BloodRoleHead].end = clampColour(value); settingChanged(); }
+
+std::string getExtraBodyTemplates() { return g_extraBodyTemplates.empty() ? std::string("none") : g_extraBodyTemplates; }
+std::string getExtraHeadTemplates() { return g_extraHeadTemplates.empty() ? std::string("none") : g_extraHeadTemplates; }
+void setExtraBodyTemplates(const std::string& value) { g_extraBodyTemplates = value; settingChanged(); }
+void setExtraHeadTemplates(const std::string& value) { g_extraHeadTemplates = value; settingChanged(); }
+
+// Knife cell settings: the old swap is undone first, so a changed cell or slot is never left
+// swapped.
+bool getKnifeVest() { return g_knifeVestEnabled; }
+void setKnifeVest(bool enabled) { restoreKnifeCell(); g_knifeVestEnabled = enabled; settingChanged(); }
+std::string getKnifeAttacker() { return g_knifeAttackerMaterial; }
+void setKnifeAttacker(const std::string& value) { restoreKnifeCell(); g_knifeAttackerMaterial = value; settingChanged(); }
+std::string getKnifeTarget() { return g_knifeTargetMaterial; }
+void setKnifeTarget(const std::string& value) { restoreKnifeCell(); g_knifeTargetMaterial = value; settingChanged(); }
+int getKnifeSlot() { return g_knifeEffectSlot; }
+void setKnifeSlot(int value) { restoreKnifeCell(); g_knifeEffectSlot = value < 0 ? 0 : value; settingChanged(); }
+std::string getKnifeEffect() { return g_knifeReplacementEffect; }
+void setKnifeEffect(const std::string& value) { restoreKnifeCell(); g_knifeReplacementEffect = value; settingChanged(); }
 
 } // anonymous namespace
 
@@ -315,14 +483,36 @@ void setRedBlood(bool enabled)
 // setting is applied at the first level load without a console call (GameClient::load).
 void redBloodEnsureLevelListener()
 {
-    if (!g_redBloodListenerRegistered && eventManager)
-        g_redBloodListenerRegistered =
-            eventManager->registerEventHandler(ECCore, &g_redBloodLevelListener, 0);
+    ensureListener();
 }
 
+// Console lookup is an exact, case-insensitive match on the whole name, so effects.redblood and
+// effects.redblood.* never resolve to each other.
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood", bool, true, getRedBlood(), setRedBlood,
                               kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.bodyColorStart", Vec3, true, getBodyColorStart(),
+                              setBodyColorStart, kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.bodyColorEnd", Vec3, true, getBodyColorEnd(),
+                              setBodyColorEnd, kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.headColorStart", Vec3, true, getHeadColorStart(),
+                              setHeadColorStart, kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.headColorEnd", Vec3, true, getHeadColorEnd(),
+                              setHeadColorEnd, kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.extraBodyTemplates", std::string, true,
+                              getExtraBodyTemplates(), setExtraBodyTemplates, kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.extraHeadTemplates", std::string, true,
+                              getExtraHeadTemplates(), setExtraHeadTemplates, kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.knifeVest", bool, true, getKnifeVest(),
+                              setKnifeVest, kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.knifeVest.attacker", std::string, true,
+                              getKnifeAttacker(), setKnifeAttacker, kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.knifeVest.target", std::string, true,
+                              getKnifeTarget(), setKnifeTarget, kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.knifeVest.slot", int, true, getKnifeSlot(),
+                              setKnifeSlot, kRedBloodConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("effects.redblood.knifeVest.effect", std::string, true,
+                              getKnifeEffect(), setKnifeEffect, kRedBloodConsoleTag)
 
 } // namespace world
 } // namespace hfe
