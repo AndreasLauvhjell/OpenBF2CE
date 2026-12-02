@@ -19,6 +19,7 @@
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Scene/Object/PlayerManager.h"
+#include "../Game/GameServer/ServerSettings.h"    // player_limits::MaxSquadCount - [CHOSEN] squads 10..15
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -49,7 +50,7 @@ void appendEmpty(meme::BfListBoxData* list, int column)
 // each time - keeping it a function rather than a local preserves that.
 int commanderOrSquad(world::IPlayer* player)
 {
-    return player->getIsCommander() ? 10 : player->getSquadId();   // PE +0x110 / +0x108
+    return player->getIsCommander() ? HudScoreboard::kCommanderGroup : player->getSquadId();   // [CHOSEN] retail 10   // PE +0x110 / +0x108
 }
 }
 // BF2.exe 0x007A4870
@@ -94,7 +95,7 @@ bool HudScoreboard::registerFunctions() { return true; }
 // BF2.exe 0x007A28B0
 void HudScoreboard::resetCounters(int team)
 {
-    for (int squad = 0; squad < 11; ++squad) {
+    for (int squad = 0; squad <= kCommanderGroup; ++squad) {   // [CHOSEN] retail < 11
         m_counters[0][team][squad] = 0;
         m_counters[1][team][squad] = 0;
         m_counters[2][team][squad] = 0;
@@ -191,44 +192,44 @@ void HudScoreboard::handleHudEvent(unsigned int id, EventNode*, void* data)
 int HudScoreboard::getTotalScore(int team)
 {
     int total = 0;
-    for (int squad = 0; squad < 10; ++squad)
+    for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad)   // [CHOSEN] retail < 10
         if (world::playerManager->getNrOfPlayersInSquad(team, squad) > 0)
             total += m_counters[1][team][squad];
     if (static_cast<ISquadManager*>(squadManager)->getCommander(team))
-        total += m_counters[2][team][10];                    // plane 2, not plane 1
+        total += m_counters[2][team][kCommanderGroup];                    // plane 2, not plane 1
     return total;
 }
 // BF2.exe 0x007A2970
 int HudScoreboard::getTotalField04(int team)
 {
     int total = 0;
-    for (int squad = 0; squad < 10; ++squad)
+    for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad)   // [CHOSEN] retail < 10
         if (world::playerManager->getNrOfPlayersInSquad(team, squad) > 0)
             total += m_counters[4][team][squad];
     if (static_cast<ISquadManager*>(squadManager)->getCommander(team))
-        total += m_counters[2][team][10];                    // plane 2, not plane 4
+        total += m_counters[2][team][kCommanderGroup];                    // plane 2, not plane 4
     return total;
 }
 // BF2.exe 0x007A29E0
 int HudScoreboard::getTotalField14(int team)
 {
     int total = 0;
-    for (int squad = 0; squad < 10; ++squad)
+    for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad)   // [CHOSEN] retail < 10
         if (world::playerManager->getNrOfPlayersInSquad(team, squad) > 0)
             total += m_counters[2][team][squad];
     if (static_cast<ISquadManager*>(squadManager)->getCommander(team))
-        total += m_counters[2][team][10];                    // the one place this index is right
+        total += m_counters[2][team][kCommanderGroup];                    // the one place this index is right
     return total;
 }
 // BF2.exe 0x007A2A50
 int HudScoreboard::getTotalField10(int team)
 {
     int total = 0;
-    for (int squad = 0; squad < 10; ++squad)
+    for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad)   // [CHOSEN] retail < 10
         if (world::playerManager->getNrOfPlayersInSquad(team, squad) > 0)
             total += m_counters[3][team][squad];
     if (static_cast<ISquadManager*>(squadManager)->getCommander(team))
-        total += m_counters[2][team][10];                    // plane 2, not plane 3
+        total += m_counters[2][team][kCommanderGroup];                    // plane 2, not plane 3
     return total;
 }
 
@@ -240,7 +241,7 @@ void HudScoreboard::paintTotalRow(meme::BfListBoxData* list, int team, int squad
     {
         appendEmpty(list, 2);
         for (int column = 4; column <= 9; ++column) appendEmpty(list, column);
-        for (int plane = 0; plane < 5; ++plane) m_counters[plane][team][10] = 0;
+        for (int plane = 0; plane < 5; ++plane) m_counters[plane][team][kCommanderGroup] = 0;
         return;
     }
 
@@ -254,7 +255,7 @@ void HudScoreboard::paintTotalRow(meme::BfListBoxData* list, int team, int squad
     reinterpret_cast<world::ScoreManager*>(world::scoreManager)->getTeamScore(team); // dropped
 
     int scoreTotal, field04Total, field14Total, field10Total, averagePing;
-    if (squad == 11)
+    if (squad == kTeamTotalRow)                     // [CHOSEN] retail 11
     {
         c = {0.7960000038146973f, 0.7960000038146973f, 0.5920000076293945f, 1.0f};
         scoreTotal = getTotalScore(team);
@@ -408,7 +409,7 @@ void HudScoreboard::fillSideList(meme::BfListBoxData* list, int team)
     }
     if (static_cast<ISquadManager*>(squadManager)->getCommander(team) >= 0)
         fillCommanderRow(list, team);
-    for (int squad = 1; squad < 10; ++squad)
+    for (int squad = 1; squad <= player_limits::MaxSquadCount; ++squad)   // [CHOSEN] retail < 10
         fillSquadRows(list, world::playerManager->getPlayersInSquadSortedByScore(team, squad),
                       team, squad);
     fillSquadRows(list, world::playerManager->getPlayersInSquadSortedByScore(team, 0), team, 0);
@@ -444,9 +445,9 @@ void HudScoreboard::update(bool visible)
             fillSideList(m_enemyList, enemy);
             if (m_visible != visible) updateScrollPosition();
             m_friendlyTotalList->clearRows();
-            paintTotalRow(m_friendlyTotalList, m_team, 11);
+            paintTotalRow(m_friendlyTotalList, m_team, kTeamTotalRow);   // [CHOSEN] retail 11
             m_enemyTotalList->clearRows();
-            paintTotalRow(m_enemyTotalList, enemy, 11);
+            paintTotalRow(m_enemyTotalList, enemy, kTeamTotalRow);   // [CHOSEN] retail 11
         }
         if (ClientVoteManager::getInstance())
             m_teamVoteOnly = ClientVoteManager::getInstance()->getTeamVoteOnly();

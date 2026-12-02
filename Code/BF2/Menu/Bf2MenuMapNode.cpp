@@ -70,6 +70,7 @@
 #include <limits>
 #include <new>
 #include <stdexcept>   // the Minimap paint rows' out_of_range (retail bitset _Xran, 78F590)
+#include "../Game/GameServer/ServerSettings.h"   // player_limits::MaxSquadCount - [CHOSEN] squads 10..15
 namespace dice { namespace hfe { extern IGameLogic* gameLogic; extern IBase* squadManager; extern hud::BF2HudManager* hudManager; extern ClassManager* classManager; }
 // update()'s gas/blinding-light arm reads this; its header is not included here, so it is
 // declared the same way the line above declares the other engine globals. ds:0x9FDC3C.
@@ -234,6 +235,10 @@ void Bf2MenuMapNode::setSquadRequestType(int squad, int type)
         for (int i = 0; i != 10; ++i) m_squadRequestTypes[i] = 0;
         return;
     }
+    // [CHOSEN, not recovered] max players: squads 10..15 have no slot in the retail-sized array;
+    // their request type is not tracked (getSquadRequestType answers 0 for them).
+    if (squad >= 10)
+        return;
     m_squadRequestTypes[squad] = type;
 }
 // +F4, 77A8D0 (29 B). (D2). The reader: negative -> [0], above 10 -> [10].
@@ -244,6 +249,8 @@ int Bf2MenuMapNode::getSquadRequestType(int squad)
     int index = squad;
     if (squad < 0)
         return m_squadRequestTypes[0];
+    if (squad > 10 && squad <= player_limits::MaxSquadCount)   // [CHOSEN] squads 11..15, see the setter
+        return 0;
     if (squad > 10)
         index = 10;
     return m_squadRequestTypes[index];
@@ -2745,6 +2752,10 @@ bool Bf2MenuMapNode::populateNetworkIcon(int id, MapIconRecord* icon,
 // BF2.exe 0x00772ED0
 TextureHandle Bf2MenuMapNode::getSmallSquadIcon(int squadId)
 {
+    // [CHOSEN, not recovered] max players: squads 10..15 have no retail icon and no cache slot;
+    // answer no texture (the caller then uses its fallback, as the minimap does for every squad).
+    if (squadId >= 10)
+        return 0;
     TextureHandle& texture = m_field7fc[squadId];
     if (!texture) {
         const std::string path = hfe::formatString(
@@ -2759,6 +2770,9 @@ TextureHandle Bf2MenuMapNode::getSmallSquadIcon(int squadId)
 // BF2.exe 0x00772FB0
 TextureHandle Bf2MenuMapNode::getLeaderMapIcon(int squadId, int sizeIndex)
 {
+    // [CHOSEN, not recovered] max players: no retail leader icon or cache slot past squad 9.
+    if (squadId >= 10)
+        return 0;
     TextureHandle& texture = m_field84c[sizeIndex + 2 * squadId];
     if (!texture) {
         std::string size("Medium");
@@ -3647,7 +3661,7 @@ int Bf2MenuMapNode::getSquadLeaderNetworkId(int squad)
     if (!local)
         return -1;
     hfe::ISquadManager* const squads = static_cast<hfe::ISquadManager*>(hfe::squadManager);
-    if (squad > -1 && squad < 10) {
+    if (squad > -1 && squad <= player_limits::MaxSquadCount) {   // [CHOSEN] retail < 10
         hfe::world::IPlayer* const leader = hfe::world::playerManager->getPlayerFromId(
             squads->getSquadLeader(local->getTeam(), squad));                       // +3C
         if (leader && leader->getIsAlive())
@@ -3727,6 +3741,9 @@ void Bf2MenuMapNode::completeLineRecord(float scale, MapLineRecord* line)
 // BF2.exe 0x00772F40
 TextureHandle Bf2MenuMapNode::getSquadNumberIcon(int squad)
 {
+    // [CHOSEN, not recovered] max players: retail ships mini_squadNumber_1..9 only and caches ten.
+    if (squad >= 10)
+        return 0;
     if (m_squadNumberIcons[squad] == 0)
         m_squadNumberIcons[squad] = m_system->loadTexture(
             hfe::formatString("Ingame/Player/Icons/Minimap/mini_squadNumber_%d.tga", squad).c_str(),
@@ -3851,7 +3868,7 @@ void Bf2MenuMapNode::collectSquadOrderIcons(const Rect* bounds)
     if (!local)
         return;
     if (local->getIsCommander()) {                                                    // PE +110
-        for (int squad = 0; squad < 10; ++squad) {
+        for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
             if (!hfe::hudManager->getCommander())                                     // +258
                 continue;
             if (!hfe::hudManager->getCommander()->isSquadSelected(squad))             // +30
@@ -3890,7 +3907,7 @@ void Bf2MenuMapNode::collectCommanderOrderIcons(const Rect* bounds)
     if (!local)
         return;
     if (local->getIsCommander()) {
-        for (int squad = 0; squad < 10; ++squad) {
+        for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
             if (!hfe::hudManager->getCommander())
                 continue;
             if (!hfe::hudManager->getCommander()->isSquadSelected(squad))
@@ -3933,7 +3950,7 @@ void Bf2MenuMapNode::collectRequestIcons(const Rect* bounds)
         return;
     hfe::ISquadManager* const squads = static_cast<hfe::ISquadManager*>(hfe::squadManager);
     if (local->getIsCommander()) {
-        for (int squad = 0; squad < 10; ++squad) {
+        for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
             hfe::ISquadInfo* const info = squads->getSquadInfo(local->getTeam(), squad);
             if (!info)
                 continue;
@@ -5088,7 +5105,7 @@ bool Bf2MenuMapNode::pickSquadRequest(float scale, hfe::Vec2 position, float max
     hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();   // +0x30
     if (!local)
         return found;
-    for (int squad = 0; squad < 10; ++squad) {
+    for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
         hfe::ISquadInfo* const info = static_cast<hfe::ISquadManager*>(hfe::squadManager)
             ->getSquadInfo(local->getTeam(), squad);                                       // +0x28
         if (!info)

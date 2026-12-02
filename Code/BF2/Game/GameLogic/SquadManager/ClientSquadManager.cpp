@@ -19,6 +19,7 @@
 #include "../../GameEvents/LeaveSquadEvent.h"
 #include "../../GameEvents/InviteEvent.h"
 #include "../../GameEvents/CommanderEvent.h"
+#include "../../GameServer/ServerSettings.h"          // player_limits - [CHOSEN] squad count
 
 namespace dice {
 namespace hfe {
@@ -31,7 +32,8 @@ const unsigned int kBroadcastPlayerId = static_cast<unsigned int>(-1);
 
 // construction - 0x8117C30 (C2), 54 B: SquadManager(), then the refcount and the two commander slots.
 ClientSquadManager::ClientSquadManager()
-    : m_refCount(1)
+    : SquadManager(player_limits::MaxSquadCount)   // [CHOSEN, not recovered] every squad a server can use
+    , m_refCount(1)
 {
     m_commanderPlayerId[0] = -1;                                  // +0x2C
     m_commanderPlayerId[1] = -1;                                  // +0x30

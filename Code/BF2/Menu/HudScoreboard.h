@@ -20,6 +20,9 @@ public:
 };
 class HudScoreboard : public IHudScoreboard, public IEventListener {
 public:
+    // [CHOSEN, not recovered] max players: counter rows, see m_counters (retail 10 and 11).
+    enum { kCommanderGroup = 16, kTeamTotalRow = 17 };
+
     explicit HudScoreboard(meme::System*);
     ~HudScoreboard(); // 7A4750, nonvirtual; list-data and texture handles not released
     void setSystem(meme::System*) override;
@@ -76,7 +79,10 @@ private:
     bool m_visible; // +3C false
     std::uint32_t m_field040, m_field044; // zero
     std::uint32_t m_field048[9]; // +48..68 untouched scalar storage; meanings unresolved
-    int m_counters[5][3][11]; // +6C..2FF, five integer totals per team/squad
+    // [CHOSEN, not recovered] max players: retail keeps squads 0..9 plus the commander at index 10
+    // ([5][3][11]) and uses 11 as the team-total row. Squads go up to player_limits::MaxSquadCount
+    // (15), so the commander moves to 16 and the team total to 17.
+    int m_counters[5][3][kCommanderGroup + 1]; // retail +6C..2FF [5][3][11], five integer totals per team/squad
     int m_columns[9]; // +300..320, initialized after event registration
     std::intptr_t m_textures[13]; // +324..354, meme texture handles; initialized after event registration
     std::list<int> m_mutedPlayers; // retail+358, signed player ids, duplicate entries allowed

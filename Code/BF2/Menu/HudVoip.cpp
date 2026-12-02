@@ -148,7 +148,9 @@ void HudVoip::paintRow(meme::BfListBoxData* list, world::IPlayer* player)
             commanderColor.r, commanderColor.g, commanderColor.b, commanderColor.a);
         nameColor = commanderColor;
     } else {
-        if (player->getIsSquadLeader()) {
+        // [CHOSEN, not recovered] max players: squads 10..15 have no retail icon or cache slot; their
+        // leaders keep the default icon.
+        if (player->getIsSquadLeader() && player->getSquadId() < 10) {
             const int squad = player->getSquadId();
             if (!m_squadTextures[squad]) {
                 // getSquadId() is asked a second time for the format argument.

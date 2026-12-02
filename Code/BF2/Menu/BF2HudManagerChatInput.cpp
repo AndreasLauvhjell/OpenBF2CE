@@ -4,6 +4,7 @@
 
 // HUD chat-input routing. [INFERRED] Source split. Named send and descriptor frontiers remain at their call sites.
 #include "BF2HudManager.h"
+#include "../Game/GameServer/ServerSettings.h"   // player_limits::MaxSquadCount - [CHOSEN] squads 10..15
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
 #endif
@@ -173,7 +174,7 @@ bool BF2HudManager::sendSaySquad()
             else {
                 message += hfe::toWideString(m_field08c);
                 if (game->getCurrentChannel() == static_cast<TargetChannel>(5)) {
-                    for (int squad = 1; squad < 10; ++squad) {
+                    for (int squad = 1; squad <= player_limits::MaxSquadCount; ++squad) {
                         if (m_field13c && m_field13c->isSquadSelected(squad)) {
                             game->setCurrentFlags(squad);
                             const std::string narrow = makeNarrow(message);
