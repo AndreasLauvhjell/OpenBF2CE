@@ -73,6 +73,7 @@
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "../Core/SettingsRepostitory.h"
+#include "../Game/Objects/Game/SoldierShadowProxy.h"   // [CHOSEN] own-shadow service
 
 #include <algorithm>
 #include <mutex>
@@ -5459,6 +5460,27 @@ void directionalCasterViewProjection(const Frustum& casterFrustum, Mat4& output)
     output.fullMult(view, projection);
 }
 
+// [CHOSEN, not recovered] openbf2.shadows.ownSoldier. The retail path above leaves the local
+// first-person caster out of the draw list; the game may offer third-person stand-in geometry.
+// The service is absent until the console property is first set.
+void appendOwnSoldierShadowCasters(void* manager, LightShadowRecord& record, world::IObject* object)
+{
+    const openbf2::SoldierShadowService* const service =
+        static_cast<const openbf2::SoldierShadowService*>(
+            classManager->getSimpleSingleton(
+                renddx9abi::HostString(openbf2::soldierShadowServiceName)));
+    if (!service)
+        return;
+    void* casters[openbf2::kSoldierShadowMaxCasters];
+    const unsigned int count =
+        service->collect(object, casters, openbf2::kSoldierShadowMaxCasters);
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        geometryAttachShadowRecord(casters[i], &record);
+        appendDirectionalGeometry(manager, casters[i]);
+    }
+}
+
 // Appends a directional-shadow record for an object with geometry and gathers its children.
 // First-person records can remain partially initialized when their draw flag is disabled.
 // Fits the light frustum to grown bounds and excludes seated first-person geometry from drawing.
@@ -5557,6 +5579,9 @@ void buildDirectionalRecord(void* manager, world::IObject* object, Mat4& lightBa
         if (drawn)
             appendDirectionalGeometry(manager, geometry);
     }
+
+    if (record->flags448[0])
+        appendOwnSoldierShadowCasters(manager, *record, object);
 }
 
 // Queries followers using the pulled-back shadow frustum and the pass's camera classifier.
