@@ -249,7 +249,7 @@ int Bf2MenuMapNode::getSquadRequestType(int squad)
     int index = squad;
     if (squad < 0)
         return m_squadRequestTypes[0];
-    if (squad > 10 && squad <= player_limits::MaxSquadCount)   // [CHOSEN] squads 11..15, see the setter
+    if (squad > 10 && squad <= ::dice::hfe::player_limits::MaxSquadCount)   // [CHOSEN] squads 11..15, see the setter
         return 0;
     if (squad > 10)
         index = 10;
@@ -3661,7 +3661,7 @@ int Bf2MenuMapNode::getSquadLeaderNetworkId(int squad)
     if (!local)
         return -1;
     hfe::ISquadManager* const squads = static_cast<hfe::ISquadManager*>(hfe::squadManager);
-    if (squad > -1 && squad <= player_limits::MaxSquadCount) {   // [CHOSEN] retail < 10
+    if (squad > -1 && squad <= ::dice::hfe::player_limits::MaxSquadCount) {   // [CHOSEN] retail < 10
         hfe::world::IPlayer* const leader = hfe::world::playerManager->getPlayerFromId(
             squads->getSquadLeader(local->getTeam(), squad));                       // +3C
         if (leader && leader->getIsAlive())
@@ -3868,7 +3868,7 @@ void Bf2MenuMapNode::collectSquadOrderIcons(const Rect* bounds)
     if (!local)
         return;
     if (local->getIsCommander()) {                                                    // PE +110
-        for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
+        for (int squad = 0; squad <= ::dice::hfe::player_limits::MaxSquadCount; ++squad) {
             if (!hfe::hudManager->getCommander())                                     // +258
                 continue;
             if (!hfe::hudManager->getCommander()->isSquadSelected(squad))             // +30
@@ -3907,7 +3907,7 @@ void Bf2MenuMapNode::collectCommanderOrderIcons(const Rect* bounds)
     if (!local)
         return;
     if (local->getIsCommander()) {
-        for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
+        for (int squad = 0; squad <= ::dice::hfe::player_limits::MaxSquadCount; ++squad) {
             if (!hfe::hudManager->getCommander())
                 continue;
             if (!hfe::hudManager->getCommander()->isSquadSelected(squad))
@@ -3950,7 +3950,7 @@ void Bf2MenuMapNode::collectRequestIcons(const Rect* bounds)
         return;
     hfe::ISquadManager* const squads = static_cast<hfe::ISquadManager*>(hfe::squadManager);
     if (local->getIsCommander()) {
-        for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
+        for (int squad = 0; squad <= ::dice::hfe::player_limits::MaxSquadCount; ++squad) {
             hfe::ISquadInfo* const info = squads->getSquadInfo(local->getTeam(), squad);
             if (!info)
                 continue;
@@ -5105,7 +5105,7 @@ bool Bf2MenuMapNode::pickSquadRequest(float scale, hfe::Vec2 position, float max
     hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();   // +0x30
     if (!local)
         return found;
-    for (int squad = 0; squad <= player_limits::MaxSquadCount; ++squad) {
+    for (int squad = 0; squad <= ::dice::hfe::player_limits::MaxSquadCount; ++squad) {
         hfe::ISquadInfo* const info = static_cast<hfe::ISquadManager*>(hfe::squadManager)
             ->getSquadInfo(local->getTeam(), squad);                                       // +0x28
         if (!info)
