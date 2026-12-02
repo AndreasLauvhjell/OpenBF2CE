@@ -1682,6 +1682,14 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Visual\LightSourceTemplate.cpp"
 if errorlevel 1 set /a RC+=1
 
+@rem [CHOSEN, not recovered] openbf2.audio.radioVolume and the client settings file (client image).
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2Console.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\RadioVolumeSettings.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\ClientSettingsFile.cpp"
+if errorlevel 1 set /a RC+=1
+
 @rem [CHOSEN, not recovered] macOS D3DX helper TUs must remain empty on MSVC.
 @rem Keep the explicit full gate in step with recursive build discovery.
 cl %FLAGS0% "%~dp0..\BF2\Platform\Gfx\Metal\D3DXMath.cpp"

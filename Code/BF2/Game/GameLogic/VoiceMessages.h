@@ -35,6 +35,9 @@ public:
 
     // the console-driven builders (GameLogicConsole.cpp, `gamelogic.messages.*`)
     void setVolumes(float voVolume, float radioVolume);
+    // [CHOSEN, not recovered] Recomputes the radio evaluator value from the mod's last radio volume and the
+    // player's openbf2.audio.radioVolume. Adds no member: the mod value is kept in VoiceMessages.cpp.
+    void reapplyRadioVolume();
     int  addMessage(const std::string& name);
     int  addRadioVoice(const std::string& voice, const std::string& radioSample,
                        const std::string& text, const std::string& localVOSample,
