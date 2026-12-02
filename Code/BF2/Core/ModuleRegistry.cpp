@@ -981,8 +981,8 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
     // [CHOSEN, not recovered] OpenBF2's own openbf2.* console object (Game/Main/OpenBF2Console.cpp):
-    // addModDll in the dedicated image (B2BF/OpenBF2#39), the diagnostic overlays in the client.
-    // Not a recovered retail registration.
+    // addModDll in the dedicated image (B2BF/OpenBF2#39), the diagnostic overlays and client settings in the
+    // client. Not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
     return true;
 }

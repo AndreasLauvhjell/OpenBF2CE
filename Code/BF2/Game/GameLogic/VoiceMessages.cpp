@@ -4,6 +4,7 @@
 
 #include "VoiceMessages.h"
 #include "../../Core/StringUtil.h"      // getLowerCase - addHelpMessage's key
+#include "../Main/RadioVolumeSettings.h"   // [CHOSEN, not recovered] openbf2.audio.radioVolume
 #include "../../Sound/BfSound.h"        // g_bfSound - engine() (+0x28) for the quality test
 #include "../../Sound/NullSound.h"      // ISoundEngine / ISoundTemplate / ISound
 #include "../../Math/Vec3.h"            // the listener position - playSoldierVO, getFreeVOSoundIndex
@@ -84,6 +85,12 @@ void VoiceMessages::appendSlash(std::string& path)
         path.append(1, '/');
 }
 
+namespace {
+// [CHOSEN, not recovered] The radio value messages.setVolumes last set (retail default 1.0). One registry
+// exists per game, so a file-level value stands in for a member and the retail layout stays intact.
+float s_modRadioVolume = 1.0f;
+}
+
 // setVolumes - ELF 0x8121580, 72 B. Both clamped to [0, 1] with the x87 compare-and-select the
 // decompiler shows; VoiceMessages.con sets 1.0 1.0.
 void VoiceMessages::setVolumes(float voVolume, float radioVolume)
@@ -100,7 +107,14 @@ void VoiceMessages::setVolumes(float voVolume, float radioVolume)
         radio = 0.0f;
     else
         radio = (radioVolume > 1.0f) ? 1.0f : radioVolume;
-    m_radioVolume = radio;                                   // +0x10
+    s_modRadioVolume = radio;                                // [CHOSEN, not recovered] the mod's value, kept apart
+    m_radioVolume = radio * radio_volume_settings::radioScale();   // +0x10
+}
+
+// [CHOSEN, not recovered] openbf2.audio.radioVolume changed: rebuild the evaluator value.
+void VoiceMessages::reapplyRadioVolume()
+{
+    m_radioVolume = s_modRadioVolume * radio_volume_settings::radioScale();
 }
 
 // addMessage - ELF 0x81215D0, 391 B. The new id is the current count; the 257th message is refused

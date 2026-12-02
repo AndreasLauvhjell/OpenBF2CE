@@ -18,6 +18,7 @@
 #include "../../Core/LoadStat.h"
 #include "../../Core/System.h"                       // g_system->getSimulationRate
 #include "../IGameLogic.h"
+#include "../Main/ClientSettingsFile.h"          // [CHOSEN, not recovered] settings/openbf2settings.con
 #include "../Main/BF2Engine.h"                       // bf2Engine->demo (isPlayingDemo)
 #include "../Main/BF2Window.h"                       // the net-stat overlay's vertical placement
 #include "../../IO/TickCalculator.h"                 // the net-stat overlay's tick rate
@@ -376,6 +377,9 @@ bool GameClient::load()
         return false;
     }
     io::fileManager->setFileResolveMode(resolveMode);
+    // [CHOSEN, not recovered] After the level's own .con files (messages.setVolumes runs inside
+    // gameLogic->load), so the player's settings file wins over the mod and over earlier console input.
+    client_settings_file::run();
     const int resolveMode2 = io::fileManager->getFileResolveMode();
     io::fileManager->setFileResolveMode(1);
     // [TEMP] [CHOSEN, not recovered] - poster identity. [RETIRE-WHEN: bone-staging-index]
