@@ -9,6 +9,12 @@ namespace hfe {
 
 namespace io { class PlayerInput; class BitStream; }
 
+// [CHOSEN, not recovered] Stored steps per axis unit. Retail uses 100 (steps of 0.01), which
+// drops small mouse movements. A step of 1/2048 keeps them and limits an axis to about ±16
+// units per input frame. The packet layout is unchanged, so client and server must use the
+// same value; retail and other builds misread all six axes.
+const float kPlayerActionAxisStepsPerUnit = 2048.0f;
+
 // A free function IN this same translation unit (0x8087E80, immediately above setAxis), so it
 // belongs to PlayerAction.cpp rather than to a maths header. It is the engine's axis quantiser -
 // see the .cpp for what "internal resolution" turns out to mean.
