@@ -520,6 +520,19 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Menu/BF2HudManager.cpp`
 
+### Tracers follow their round after a ricochet or penetration
+
+- **Retail:** A tracer is a second projectile that gets the round's velocity each tick.
+  `GenericProjectile::handleCollision` destroys it at the round's first collision, before the collision is
+  solved (Linux ia-32 `0x08283600`, `bf2_w32ded.exe` `0x5B32AE`). A round that ricochets or penetrates
+  flies on without a visible tracer.
+- **OpenBF2:** For a non-networked round the tracer stays until the round stops. The round sets the
+  tracer's position and velocity each tick and after a ricochet. The tracer takes no collisions of its own.
+  Networked rounds keep the retail path.
+- **Applies to:** Client; all platforms. No ABI, protocol or file-format changes. Tracers exist only on the
+  client.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance
