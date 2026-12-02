@@ -245,6 +245,7 @@ set(bf2_client_only_sources
     "${BF2_ROOT}/Game/Main/BF2Window.cpp"    # the game window (2026-09-02); its body is #if !DEDICATED as well
     "${BF2_ROOT}/Game/Main/BF2FrameInterpolator.cpp"    # attested client-only TU; ctor recovered 2026-09-03
     "${BF2_ROOT}/Game/Main/BF2Render.cpp"    # attested client-only renderer host; bootstrap recovered 2026-09-04
+    "${BF2_ROOT}/Game/Main/BF2FreeAim.cpp"    # [CHOSEN] file: boxed free aim, client only
     "${BF2_ROOT}/Game/Main/BF2RenderConsole.cpp"    # [CHOSEN] file: BF2.exe's two renderer.* console bindings (2026-09-27)
     "${BF2_ROOT}/Game/SettingsConsole.cpp"    # [CHOSEN] file: the five profile-file console objects (2026-09-27)
     "${BF2_ROOT}/Menu/BetweenRoundsLogic.cpp" # attested client-only loading-screen menu logic

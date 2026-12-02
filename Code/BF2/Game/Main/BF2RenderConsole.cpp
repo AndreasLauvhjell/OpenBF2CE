@@ -9,6 +9,7 @@
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "BF2ClientSeams.h"             // dice::hfe::BF2Render and g_bf2Render (ds:0x9A5580)
+#include "BF2FreeAim.h"                 // [CHOSEN, not recovered] renderer.freeAim*
 
 #include <string>
 
@@ -43,6 +44,14 @@ BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(listScreenModes, rendererListScreenModes,
 // 1 is the initial unselected value, not a valid mode to set.
 BF2_CONSOLE_PROPERTY(screenMode, int, ::dice::hfe::g_bf2Render, setDisplayMode, getDisplayModeIndex,
                      kBF2RenderConsoleTag)
+
+// [CHOSEN, not recovered] Boxed free aim from the hip: on/off and the box sizes in degrees.
+BF2_CONSOLE_PROPERTY_FN(freeAim, int, true, ::dice::hfe::freeaim::getEnabled(),
+                        ::dice::hfe::freeaim::setEnabled, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(freeAimYaw, float, true, ::dice::hfe::freeaim::getBoxYaw(),
+                        ::dice::hfe::freeaim::setBoxYaw, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(freeAimPitch, float, true, ::dice::hfe::freeaim::getBoxPitch(),
+                        ::dice::hfe::freeaim::setBoxPitch, kBF2RenderConsoleTag)
 
 // Handed to the console registry by ModuleGame::init / close (Core/ModuleRegistry.cpp) beside the
 // other halves of the 0x8B1704C list, under `#if !DEDICATED`.

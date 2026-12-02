@@ -109,6 +109,17 @@ int readIntSetting(const char* name, int defaultValue)
     return settings->intGet(key, def);
 }
 
+// [CHOSEN, not recovered] +0x20, the float twin of readIntSetting.
+float readFloatSetting(const char* name, float defaultValue)
+{
+    if (!settings)
+        return defaultValue;
+
+    float        def = defaultValue;
+    renddx9abi::HostString key(name);
+    return settings->floatGet(key, def);
+}
+
 // +0x14, the setter. VideoOptions::apply writes GSSkipMipLevels and GSWindowSizeX/Y back through
 // it. Unlike the +0x10 getter this returns nothing the callers use - they discard it.
 // [CHOSEN, not recovered] the null test is readIntSetting's memory-safety exception.

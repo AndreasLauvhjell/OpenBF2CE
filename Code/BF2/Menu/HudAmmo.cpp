@@ -40,6 +40,7 @@
 #include "Ref2System.h"                       // getRenderView, 7AD390
 #include "../RendMisc/IRenderView.h"          // +54 getOrthoWidth, +5C getOrthoHeight
 #include "../Game/Main/BF2ClientSeams.h"
+#include "../Game/Main/BF2FreeAim.h"                  // [CHOSEN, not recovered] boxed free aim
 #include "../Game/VoipClient/BF2VoipClient.h"         // bf2VoipClient slots (vtable 0x89C1A8)
 #include "../External/BFMeme/Data.h"
 #include "../External/BFMeme/System.h"
@@ -404,6 +405,16 @@ void HudAmmo::updateCrosshairPositions(world::IWeaponObject* weapon)
         m_field114 = 399 - margin - minimum - deviation;
         m_field118 = minimum + deviation + 400;
     }
+#if !DEDICATED
+    // [CHOSEN, not recovered] Boxed free aim: the weapon does not point at the screen centre, so the
+    // hip crosshair lines are moved off the screen.
+    if (freeaim::isActive()) {
+        m_field10c = -2000;
+        m_field110 = -2000;
+        m_field114 = -2000;
+        m_field118 = -2000;
+    }
+#endif
 }
 
 // Updates primary magazine pips and count text. Zero magazines shows a digit but no pips.
