@@ -1383,6 +1383,13 @@ BF2_CONSOLE_PROPERTY_FN(roadSlopeScaleDepthBias, float, consoleRoadCompiledRende
 BF2_CONSOLE_PROPERTY_FN(roadLodDistMod, float, consoleRoadCompiledRenderer() != 0,
                         getRoadLodDistanceModifier(), setRoadLodDistanceModifier, kRendererConsoleTag)
 
+// openbf2.hud.maskAspect - [CHOSEN, not recovered] width / height of the centred area the gas mask
+// and night vision overlays are drawn in: 1.3333 (4:3) by default, 1.6667 for a 5:3 texture, 0 to
+// stretch them over the whole screen as retail does. Access 1, so the typed console can set it.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.maskAspect", float, true, geom::fsQuadDrawerMaskAspect(),
+                              geom::fsQuadDrawerSetMaskAspect, kRendererConsoleTag)
+
 
 } // anonymous namespace
 
