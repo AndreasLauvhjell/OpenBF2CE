@@ -33,6 +33,16 @@ inside the block and get black bars around their frame; a frame that is not the
 retail 1024×1024 picture at the origin gets no bars. The screen clips both, so
 every aspect ratio uses the same values.
 
+The gas mask and night vision overlays are not HUD nodes: the renderer draws
+their texture over the finished scene (`drawPostProduction`). Retail stretches it
+over the whole screen. Here it is drawn in a centred area of the shape given by
+`openbf2.hud.maskAspect` (width / height, default 4:3, `0` = retail). A narrower
+area gets a bar on each side that repeats the texture's top left texel, so a mask
+texture needs an opaque dark corner. A wider area is cropped on screens narrower
+than 16:10; from 16:10 on it is fitted to the screen's width, with the same bars
+above and below. The
+value is not saved. This applies to every mod, including vanilla `bf2` mode.
+
 Vanilla BF2 widens the HUD projection to match the active pixel viewport while
 keeping its height at 600 logical units. Ratios at or below 4:3 retain the 800×600
 projection. It does not alter the front-end menu or change archives.
