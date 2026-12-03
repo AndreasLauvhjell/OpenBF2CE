@@ -378,6 +378,12 @@ public:
     // [CHOSEN, not recovered] Puts the associated tracer on this round, with this round's velocity.
     // docs/retail-fixes.md, "Tracers follow their round after a ricochet or penetration".
     void snapTracerToRound();
+    // [CHOSEN, not recovered] openbf2.sv.ricochet.extraDrag (RicochetSettings.h): the drag a ricochet adds
+    // to this round, and the damage the round loses with the speed that drag takes.
+    void  addRicochetDrag();
+    void  removeRicochetDrag();
+    float speedAfterRicochetDrag(const Vec3& point) const;
+    float retailDamage(const Vec3& point);           // getDamage without the ricochet drag
     void stopEffects();
     void destroyTrailEffect();
     void playTrailEffect();                          // Restarts an existing trail effect.
@@ -490,6 +496,12 @@ private:
     // [CHOSEN, not recovered] Set while this object is the tracer of a non-networked round. The round
     // drives it, and it takes no collisions of its own.
     bool m_followsRound;
+
+    // [CHOSEN, not recovered] openbf2.sv.ricochet.extraDrag. m_ricochetSpeed is the speed at m_startPos
+    // after a ricochet added drag; 0 = no added drag.
+    float m_ricochetSpeed;
+    float m_ricochetSpeedLossPerMetre;   // m/s the added drag takes per metre
+    float m_dragBeforeRicochet;          // the physics node's drag to restore at the next launch
 };
 
 } // namespace world

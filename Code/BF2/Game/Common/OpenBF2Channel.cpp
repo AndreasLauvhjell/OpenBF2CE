@@ -17,6 +17,7 @@
 #include "../IGameLogic.h"                             // clientReceivesRealShots: pure client only
 #include "../Objects/IObject.h"
 #include "../../Scene/Object/PlayerManager.h"
+#include "../Objects/Projectiles/RicochetSettings.h"   // [CHOSEN, not recovered] openbf2.sv.ricochet.*
 #include "../../Physics/FlyBySettings.h"               // [CHOSEN, not recovered] openbf2.sv.flyBy.radius
 
 #include <climits>
@@ -42,6 +43,7 @@ static_assert(sizeof(KillfeedPolicyMessage) == 16, "KillfeedPolicyMessage is a 1
 static_assert(sizeof(VehicleDestroyed) == 12, "VehicleDestroyed is a 12-byte wire payload");
 static_assert(sizeof(FlyBySettingsMessage) == 4, "FlyBySettingsMessage is a 4-byte wire payload");
 static_assert(sizeof(SuppressionMessage) == 20, "SuppressionMessage is a 20-byte wire payload");
+static_assert(sizeof(RicochetSettingsMessage) == 8, "RicochetSettingsMessage is an 8-byte wire payload");
 
 namespace {
 
@@ -130,6 +132,7 @@ std::vector<VehicleDestroyed>& queuedVehicleDestroyed()
 }
 
 void sendKillfeedPolicy(int connectionId);
+void sendRicochetSettings(int connectionId);
 void sendFlyBySettings(int connectionId);
 
 void serverHandleHello(int connectionId, const void* payload)
@@ -145,6 +148,7 @@ void serverHandleHello(int connectionId, const void* payload)
     peers()[connectionId] = peer;
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
     sendKillfeedPolicy(connectionId);   // [CHOSEN, not recovered] right after the welcome
+    sendRicochetSettings(connectionId);
     sendFlyBySettings(connectionId);
 }
 
@@ -159,6 +163,23 @@ void sendFlyBySettings(int connectionId)
     message.reserved = 0;
     PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_FLYBY_SETTINGS, false, &message,
                                                        sizeof(FlyBySettingsMessage), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+}
+
+// Sends the server's ricochet settings to one connection that announced CAP_RICOCHET_SETTINGS.
+void sendRicochetSettings(int connectionId)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_RICOCHET_SETTINGS))
+        return;
+    const ricochet_settings::Rule& rule = ricochet_settings::serverRule();     // clamped by its setters
+    RicochetSettingsMessage message;
+    message.version            = kRicochetSettingsVersion;
+    message.baseSpeedLoss      = static_cast<unsigned char>(rule.baseSpeedLoss);
+    message.speedLossPerDegree = static_cast<unsigned short>(rule.speedLossPerDegree * 100.0f + 0.5f);
+    message.extraDrag          = static_cast<unsigned short>(rule.extraDrag);
+    message.reserved           = 0;
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_RICOCHET_SETTINGS, false, &message,
+                                                       sizeof(RicochetSettingsMessage), 0.0f);
     game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
 }
 
@@ -287,6 +308,8 @@ public:
             clientHandleFlyBySettings(userData);
         else if (id == MSG_SUPPRESSION)
             clientHandleSuppression(userData);
+        else if (id == MSG_RICOCHET_SETTINGS)
+            clientHandleRicochetSettings(userData);
     }
 };
 
@@ -364,6 +387,7 @@ unsigned int serverCapabilities()
         caps |= CAP_REAL_SHOTS;
     caps |= CAP_FLYBY_SETTINGS;
     caps |= CAP_SUPPRESSION;
+    caps |= CAP_RICOCHET_SETTINGS;
     if (g_fineAxisServer)
         caps |= CAP_FINE_AXIS;
     if (killfeed_policy::killfeedSendsDistance())
@@ -509,6 +533,12 @@ void sendSuppression(int connectionId, const SuppressionMessage& message)
     game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
 }
 
+void serverRicochetSettingsChanged()
+{
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        sendRicochetSettings(it->first);
+}
+
 void sendKillDistance(const KillDistance& message)
 {
     if (!game)
@@ -614,7 +644,8 @@ void clientSendHello()
                                           | CAP_REAL_SHOTS | CAP_FINE_AXIS | CAP_KILL_DISTANCE | CAP_KILL_VEHICLE
                                           | CAP_KILLFEED_POLICY | CAP_VEHICLE_DESTROYED
                                           | CAP_FLYBY_SETTINGS
-                                          | CAP_SUPPRESSION, true);
+                                          | CAP_SUPPRESSION
+                                          | CAP_RICOCHET_SETTINGS, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -876,6 +907,18 @@ bool clientTakeSuppression(SuppressionMessage& out)
     return true;
 }
 
+void clientHandleRicochetSettings(const void* payload)
+{
+    if (!payload)
+        return;
+    RicochetSettingsMessage message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kRicochetSettingsVersion)
+        return;                                       // unknown layout: ignored
+    ricochet_settings::receiveServerRule(message.baseSpeedLoss,                 // clamped there
+                                         message.speedLossPerDegree * 0.01f, message.extraDrag);
+}
+
 void clientReset()
 {
     ClientState& c = client();
@@ -890,6 +933,7 @@ void clientReset()
     storedKillfeedPolicy().present = false;
     flyby::forgetServerRadius();
     storedSuppression().fresh = false;
+    ricochet_settings::forgetServerRule();
 }
 
 ClientHandshakeState clientState()

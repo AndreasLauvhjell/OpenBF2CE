@@ -24,6 +24,7 @@
 #include "GenericProjectileTemplate.h"
 #include "ProjectileFrame.h"
 #include "GrenadeTrace.h"
+#include "RicochetSettings.h"                       // [CHOSEN, not recovered] extraDrag
 #include "../../GameEvents/MissileInitEvent.h"
 #include "../../IGame.h"
 #include "../../IGameLogic.h"                       // gameLogic - launch authority/list gate
@@ -285,6 +286,9 @@ GenericProjectile::GenericProjectile(const GenericProjectileTemplate* objectTemp
     m_byte1FC = false;
     m_byte1FD = false;
     m_followsRound = false;
+    m_ricochetSpeed = 0.0f;
+    m_ricochetSpeedLossPerMetre = 0.0f;
+    m_dragBeforeRicochet = 0.0f;
     m_dword200 = 0;
     m_countHit = false;
     m_localPredict = false;
@@ -1263,6 +1267,7 @@ void GenericProjectile::activate()
         return;
 
     m_isActive = true;
+    removeRicochetDrag();                        // [CHOSEN, not recovered] a reused object
     setObjectInDestroyList(false);
     m_playedImpactEffectAtTick = 0;              // the impact-effect throttle, cleared on launch
 
@@ -2312,6 +2317,60 @@ bool GenericProjectile::canTK()
 // Ricochet and penetration update m_startPos, restarting the distance measurement.
 float GenericProjectile::getDamage(Vec3 point)
 {
+    const float damage = retailDamage(point);
+    if (m_ricochetSpeed <= 0.0f)
+        return damage;
+    // [CHOSEN, not recovered] the damage follows the energy the ricochet drag has left.
+    const float kept = speedAfterRicochetDrag(point) / m_ricochetSpeed;
+    return damage * kept * kept;
+}
+
+// [CHOSEN, not recovered] A point node's drag takes pi * 0.1^2 * drag / mass of the speed per second
+// (PointPhysicsNode::updatePositionalDragSimple), which is that many m/s per metre flown. So the speed
+// follows from the distance alone, the same on server and client.
+float GenericProjectile::speedAfterRicochetDrag(const Vec3& point) const
+{
+    const float dx = point.x - m_startPos.x;
+    const float dy = point.y - m_startPos.y;
+    const float dz = point.z - m_startPos.z;
+    const float speed = m_ricochetSpeed - m_ricochetSpeedLossPerMetre * sqrtf(dx * dx + dy * dy + dz * dz);
+    return speed > 0.0f ? speed : 0.0f;
+}
+
+void GenericProjectile::addRicochetDrag()
+{
+    const ricochet_settings::Rule& rule =
+        gameLogic->isServer() ? ricochet_settings::serverRule() : ricochet_settings::clientRule();
+    if (rule.extraDrag <= 0 && m_ricochetSpeed <= 0.0f)
+        return;
+
+    IPhysicsNode* const node = objectPhysicsNode(this);
+    if (!node || !node->getIsPoint() || node->getMass() <= 0.0f)
+        return;
+
+    // Added once to the drag the round was launched with; a second bounce does not add it again.
+    if (m_ricochetSpeed <= 0.0f)
+        m_dragBeforeRicochet = node->getDrag();
+    const float added = static_cast<float>(rule.extraDrag);
+    node->setDrag(m_dragBeforeRicochet + added);
+
+    const Vec3& velocity = node->getPositionalSpeed();
+    m_ricochetSpeed = sqrtf(velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z);
+    m_ricochetSpeedLossPerMetre = 3.1415927f * 0.01f * added / node->getMass();
+}
+
+void GenericProjectile::removeRicochetDrag()
+{
+    if (m_ricochetSpeed <= 0.0f)
+        return;
+    if (IPhysicsNode* const node = objectPhysicsNode(this))
+        node->setDrag(m_dragBeforeRicochet);
+    m_ricochetSpeed = 0.0f;
+    m_ricochetSpeedLossPerMetre = 0.0f;
+}
+
+float GenericProjectile::retailDamage(const Vec3& point)
+{
     const float damage = m_damage;                                       // +0x1C0
 
     if (m_template->getMinDamage() >= damage)
@@ -2432,6 +2491,7 @@ bool GenericProjectile::ricochet(const Vec3& impactOffset, const Vec3& incomingV
             m_exactLaunchTime, m_startPos, m_damage);
         if (bounced)
         {
+            addRicochetDrag();                               // [CHOSEN, not recovered]
             snapTracerToRound();                             // [CHOSEN, not recovered]
             return true;
         }
@@ -2483,11 +2543,17 @@ bool GenericProjectile::penetrate(IObject* target, const Vec3& offset,
 #else
         const float sampledLifetime = static_cast<float>(sampleRandomDistribution(m_template->m_timeToLive));
 #endif
+        // [CHOSEN, not recovered] a penetration moves m_startPos; the ricochet drag goes on from there.
+        const float dragSpeedHere =
+            m_ricochetSpeed > 0.0f ? speedAfterRicochetDrag(getAbsolutePosition()) : 0.0f;
 
         penetrated = m_penetrateComp->penetrate(
             target, offset, materialA, materialB, retainedFraction,
             m_template->m_projectileDamage, sampledLifetime,
             m_exactLaunchTime, m_startPos, m_damage);
+
+        if (penetrated && dragSpeedHere > 0.0f)
+            m_ricochetSpeed = dragSpeedHere;
     }
 
     // unconditional lookup, unguarded dereference - see the header block.

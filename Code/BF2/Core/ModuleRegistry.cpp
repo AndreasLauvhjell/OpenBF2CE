@@ -23,6 +23,7 @@ std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& openBf2ChannelConsoleObjects();  // Game/Common/OpenBF2Channel.cpp [CHOSEN, not recovered]
+std::list<ConsoleObject*>& openBf2RicochetConsoleObjects(); // Game/Main/OpenBF2RicochetConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& bf2RenderConsoleObjects();       // Game/Module.cpp, renderer.*
@@ -1004,6 +1005,7 @@ bool ModuleBF2::init()
     // addModDll in the dedicated image (B2BF/OpenBF2#39), the debug.log switch in the
     // client. Not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
+    consoleObjects()->registerConsoleObjects(openBf2RicochetConsoleObjects());   // [CHOSEN, not recovered]
     return true;
 }
 // BF2.exe 0x004346B9.
@@ -1018,6 +1020,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ChannelConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2RicochetConsoleObjects());
     return true;
 }
 

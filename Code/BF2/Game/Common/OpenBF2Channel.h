@@ -52,6 +52,7 @@ enum MessageType
     MSG_VEHICLE_DESTROYED = 7, // server -> the destroyer: VehicleDestroyed, after that step's kill events
     MSG_SUPPRESSION   = 8,   // server -> the suppressed CAP_SUPPRESSION client: SuppressionMessage, on change
     MSG_FLYBY_SETTINGS = 11, // server -> CAP_FLYBY_SETTINGS client: FlyBySettingsMessage, after the welcome
+    MSG_RICOCHET_SETTINGS = 12, // server -> CAP_RICOCHET_SETTINGS client: RicochetSettingsMessage, after the welcome
     MSG_FINE_AXIS_FROM = 21  // client -> server: FineAxisFrom
 };
 
@@ -80,7 +81,8 @@ enum Capability
     CAP_KILLFEED_POLICY = 1u << 4, // MSG_KILLFEED_POLICY
     CAP_VEHICLE_DESTROYED = 1u << 7, // MSG_VEHICLE_DESTROYED
     CAP_SUPPRESSION   = 1u << 8, // MSG_SUPPRESSION
-    CAP_FLYBY_SETTINGS = 1u << 11 // MSG_FLYBY_SETTINGS
+    CAP_FLYBY_SETTINGS = 1u << 11, // MSG_FLYBY_SETTINGS
+    CAP_RICOCHET_SETTINGS = 1u << 12 // MSG_RICOCHET_SETTINGS
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -136,6 +138,9 @@ struct SuppressionMessage
     float         lockSeconds;         // seconds the level is still held
     float         reductionPerSecond;  // meter units per second after that
 };
+
+// MSG_RICOCHET_SETTINGS layout version.
+const unsigned char kRicochetSettingsVersion = 1;
 
 // MSG_HELLO and MSG_WELCOME payload, 12 bytes.
 struct Handshake
@@ -257,6 +262,17 @@ struct FlyBySettingsMessage
     unsigned short reserved;        // 0
 };
 
+// MSG_RICOCHET_SETTINGS payload, 8 bytes: the server's openbf2.sv.ricochet.* values
+// (Game/Objects/Projectiles/RicochetSettings.h).
+struct RicochetSettingsMessage
+{
+    unsigned char  version;                 // kRicochetSettingsVersion
+    unsigned char  baseSpeedLoss;           // percent, 0-100
+    unsigned short speedLossPerDegree;      // hundredths of a percent per degree, 0-1000
+    unsigned short extraDrag;               // 0-500
+    unsigned short reserved;                // 0
+};
+
 // ---- Server ----
 
 // Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
@@ -329,6 +345,10 @@ void serverFlyBySettingsChanged();
 // Sends one player's meter to that player, if its connection announced CAP_SUPPRESSION.
 void sendSuppression(int connectionId, const SuppressionMessage& message);
 
+// Re-sends the ricochet settings to every CAP_RICOCHET_SETTINGS connection. Called by the
+// openbf2.sv.ricochet.* setters; a new connection gets them right after its welcome.
+void serverRicochetSettingsChanged();
+
 // ---- Client ----
 
 enum ClientHandshakeState
@@ -389,6 +409,10 @@ void clientHandleSuppression(const void* payload);
 // Returns the latest stored meter once; false when nothing new arrived.
 bool clientTakeSuppression(SuppressionMessage& out);
 
+// The server's ricochet settings arrived. payload is the 52-byte event buffer.
+void clientHandleRicochetSettings(const void* payload);
+
+// Forgets the server's handshake and its settings (GameClient::disconnect).
 // Forgets the server's handshake and its settings (GameClient::disconnect).
 void clientReset();
 
