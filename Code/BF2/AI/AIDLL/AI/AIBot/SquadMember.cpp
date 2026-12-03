@@ -500,8 +500,16 @@ void SquadMember::moveWithFormation()
     const float dy = slotPosition.y - position.y;
     const float dz = slotPosition.z - position.z;
     const float distanceSq = dy * dy + dx * dx + dz * dz;
+    // [CHOSEN, not recovered] The same guard Project Reality put in moveWithoutFormation, here in
+    // its sibling: no current vehicle, no vehicle information or no mobile leaves the function
+    // instead of calling through null. Retail reads all three unchecked.
+    IAIObject* const currentVehicle = m_player->getCurrentVehicle();
+    if (!currentVehicle)
+        return;
     Information* const info =
-        informationManager->getInformation(m_player->getCurrentVehicle()->getInformation(m_side + 1));
+        informationManager->getInformation(currentVehicle->getInformation(m_side + 1));
+    if (!info || !info->getMobile())
+        return;
     const float maxSpeed = info->getMobile()->getMaxSpeed();
     m_maxSpeed = maxSpeed;
     m_estimatedArrival = static_cast<float>(static_cast<double>(distanceSq) / maxSpeed);
