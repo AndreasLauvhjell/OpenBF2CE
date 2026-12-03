@@ -118,6 +118,7 @@
 #include "../Common/GameEvent.h"               // PostRemoteEvent - the death broadcast (id 10)
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // getLastHitPlayer / the abandoned-soldier arm
 #include "Player.h"                            // the +0xD8 kill latch (friend) + hfe::getPlayer
+#include "../Objects/Weapons/BotTvMissile.h"     // [CHOSEN] personal mod: bot TV missiles
 #include <cmath>
 
 #include <list>
@@ -2794,7 +2795,13 @@ bool GameLogic::switchToWeaponFromIndex(world::IPlayerControlObject* pco, world:
 
             if (!itemObject || itemObjectGetItemIndex(itemObject) != itemIndex)    // +0x30
                 continue;
-            if (!weaponObject || !weaponObjectIsSelectable(weaponObject))          // +0x14C
+            // [CHOSEN, not recovered] Personal mod: an AI player in a vehicle seat may pick an
+            // isSelectable 0 weapon by item index (the AI selects by PIWeaponSelectN, while such
+            // seats cycle with specialToggleWeaponInput). openbf2.sv.ai.bot.tvMissile; retail skips it.
+            const bool aiAny = weaponObject && !weaponObjectIsSelectable(weaponObject)
+                && world::bottv::aiSelectsUnselectable(player, vehicle)
+                && pco != controlObjectAtOrAbove(player->getDefaultVehicle());
+            if (!weaponObject || (!weaponObjectIsSelectable(weaponObject) && !aiAny))  // +0x14C
                 continue;
             if (pco->getIsUnderwater() &&                                          // +0x110
                 !weaponObjectGetWorksInWater(weaponObject) &&                      // +0x154

@@ -40,6 +40,8 @@
 #include "../../../AIInterface/BFKnowledge/IWeapon.h"
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../../../../Math/Mat4.h"
+#include "../AIBotActionPlan/BAPConTvLineOfFire.h"              // [CHOSEN] personal mod: bot TV missiles
+#include "../../../AIInterface/BFKnowledge/WeaponTemplate.h"    // WGSTVGuided
 
 #include <algorithm>
 #include <cmath>
@@ -372,6 +374,13 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(weapons[i]);
             const int weaponType = weapon->getWeaponType();
             if (weaponType != 0 && weaponType != 4 && weaponType != 3)
+            {
+                weaponScores[i] = 0.0f;
+                continue;
+            }
+            // [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.tvMissile): a side with the switch
+            // 0 never sees a code-made TV weapon (vanilla target scores).
+            if (tvmissile::hiddenFromSide(weapon, bot->getSide()))
             {
                 weaponScores[i] = 0.0f;
                 continue;
@@ -796,6 +805,17 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         const int weaponType = weapon->getWeaponType();
         if (weaponType != 0 && weaponType != 4 && weaponType != 3)
             continue;
+        // [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.tvMissile): a side with the switch 0
+        // never sees a code-made TV weapon; with tvMissile.lineOfFire a TV-guided weapon without a clear
+        // line to the target is skipped, so the bot takes another weapon (the gun).
+        if (tvmissile::hiddenFromSide(weapon, bot->getSide()))
+            continue;
+        if (weapon->getWeaponGuidanceType() == WGSTVGuided && tvmissile::lineOfFireGate(bot->getSide())
+            && !tvmissile::clearLine(bot, weapon, equipment, targetInfo))
+        {
+            tvmissile::logGun(bot, targetInfo, distance);
+            continue;
+        }
 
         bool closeQuarters = false;     // -0x1B1
         bool meleeAttack = false;       // -0x1B2

@@ -31,6 +31,7 @@
 #include "../ICameraObject.h"
 #include "../IPlayer.h"                              // getPlayer / the projectileOwner seam
 #include "../IWeaponObject.h"
+#include "../Weapons/BotTvMissile.h"               // [CHOSEN] personal mod: bot TV missiles
 #include "../Networkables/Networkables.h"
 #include "../../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../../AI/AIDLL/AI/Main/CommonSingletonServer.h"   // m_iBFCollisionHandler
@@ -1179,6 +1180,15 @@ void GenericProjectile::detonate(bool forced)
             forced ? 1 : 0, m_absoluteTransformation.m[12],
             m_absoluteTransformation.m[13], m_absoluteTransformation.m[14]);
     }
+    // [CHOSEN, not recovered] Personal mod (openbf2.sv.ai.bot.tvMissile): closes a bot TV-missile shot
+    // for its [tvbot] impact line; the hit object is the last object this projectile collided with.
+    if (gameLogic->isServer() && bottv::settingsBlock())
+    {
+        IObject* const collided = m_targetObjectWeak
+            ? static_cast<WeakPtr<IObject>::Ctrl*>(m_targetObjectWeak)->target
+            : 0;
+        bottv::noteDetonate(this, collided, getAbsolutePosition());
+    }
     hideProjectile();
     const float destroyDelay = getNetworkable() && gameLogic->isServer() ? 0.5f : 0.0f;
     objectManager->postMessage(this, static_cast<TemplateMessage>(32), destroyDelay);
@@ -1586,8 +1596,14 @@ void GenericProjectile::sendMissileInitEvent()
 // . Camera and touch registration are independent conditions.
 void GenericProjectile::postInit()
 {
+    // [CHOSEN, not recovered] Personal mod: AI shooters keep the seat camera, which their look input
+    // steers and the camera-ray fallback of the bot TV-missile steering reads
+    // (openbf2.sv.ai.bot.tvMissile). Retail switches bots too.
     if (getPlayer() && m_template->m_useProjectileCamera)
-        useProjectileCamera();
+    {
+        if (!bottv::skipProjectileCamera(getPlayer()))
+            useProjectileCamera();
+    }
 
     if (m_template->m_byte1FA && SingletonServer::m_iNametagManager)
         SingletonServer::m_iNametagManager->addTouchItem(static_cast<IObject*>(this));

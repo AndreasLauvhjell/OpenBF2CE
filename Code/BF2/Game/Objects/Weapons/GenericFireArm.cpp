@@ -37,6 +37,7 @@
 #include "../../../AI/AIInterface/BFKnowledge/WeaponTemplateManager.h"  // the AI weapon lookup
 #include "../../../AI/AIInterface/BFKnowledge/WeaponTemplate.h"         // createWeapon
 #include "../../../AI/AIInterface/BFKnowledge/IWeapon.h"                // the component it builds
+#include "BotTvMissile.h"                                             // [CHOSEN] personal mod: bot TV missiles
 #include "../../../Core/StringUtil.h"
 #include "../../../Core/System.h"                                     // WorldPref::getTickCount
 #include "../../../IO/Console/IConsoleSaveable.h"
@@ -244,9 +245,13 @@ void GenericFireArm::init()
                     ->queryImplementation(CID_SimpleObjectTemplate));   // +0x50
         // The component map takes its own reference; release the creation reference after attaching.
         // [CHOSEN, not recovered] The template is held const, requiring a cast for queryImplementation.
-        if (ai::WeaponTemplate* const weaponTemplate =
-                ai::WeaponTemplateManager::m_instance->getTemplate(
-                    std::string(simpleTemplate->m_aiTemplate)))
+        ai::WeaponTemplate* weaponTemplate =
+            ai::WeaponTemplateManager::m_instance->getTemplate(std::string(simpleTemplate->m_aiTemplate));
+        // [CHOSEN, not recovered] Personal mod: a TV-guided launcher without aiTemplate gets a
+        // code-made AI template so bot gunners can use it (openbf2.sv.ai.bot.tvMissile).
+        if (!weaponTemplate)
+            weaponTemplate = bottv::fallbackWeaponTemplate(this, "init");
+        if (weaponTemplate)
         {
             ai::IWeapon* const weapon = weaponTemplate->createWeapon(this);
             setComponent(ai::IID_IWeapon, weapon);
@@ -356,9 +361,12 @@ void GenericFireArm::enableCachedObject()
                 const_cast<GenericFireArmTemplate*>(m_template)
                     ->queryImplementation(CID_SimpleObjectTemplate));   // +0x50
 
-        if (ai::WeaponTemplate* const weaponTemplate =
-                ai::WeaponTemplateManager::m_instance->getTemplate(
-                    std::string(simpleTemplate->m_aiTemplate)))
+        ai::WeaponTemplate* weaponTemplate =
+            ai::WeaponTemplateManager::m_instance->getTemplate(std::string(simpleTemplate->m_aiTemplate));
+        // [CHOSEN, not recovered] Personal mod: see init (openbf2.sv.ai.bot.tvMissile).
+        if (!weaponTemplate)
+            weaponTemplate = bottv::fallbackWeaponTemplate(this, "enableCachedObject");
+        if (weaponTemplate)
         {
             ai::IWeapon* const weapon = weaponTemplate->createWeapon(this);
             setComponent(ai::IID_IWeapon, weapon);

@@ -117,6 +117,7 @@ AI/AIDLL/AI/AIBotActionPlan/BAPConObjectInFront.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectInLandingZone.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectInsideFrustum.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectLineOfFire.cpp
+AI/AIDLL/AI/AIBotActionPlan/BAPConTvLineOfFire.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectMoved.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectOccupied.cpp
 AI/AIDLL/AI/AIBotActionPlan/BAPConObjectSpeed.cpp
