@@ -74,6 +74,27 @@ struct QuadVertex
     float u, v;
 };
 
+// [CHOSEN, not recovered] The mask overlay (see FSQuadDrawer.h): its area shape and its own
+// buffers for at most three quads, created on first use and released with the drawer.
+float g_maskAspect = 4.0f / 3.0f;
+void* g_maskVertexBuffer = 0;
+void* g_maskIndexBuffer = 0;
+const unsigned int kMaskQuads = 3;
+// Screens at least this wide (16:10 and up) always show the whole mask; narrower ones crop it.
+const float kMaskWholeFromAspect = 1.59f;
+
+// One clip-space quad: top left, top right, bottom left, bottom right.
+void writeMaskQuad(QuadVertex* vertices, float left, float right, float top, float bottom,
+                   float u0, float u1, float v0, float v1)
+{
+    const QuadVertex quad[4] = {
+        {left, top, 0.0f, 1.0f, u0, v0}, {right, top, 0.0f, 1.0f, u1, v0},
+        {left, bottom, 0.0f, 1.0f, u0, v1}, {right, bottom, 0.0f, 1.0f, u1, v1},
+    };
+    for (int i = 0; i < 4; ++i)
+        vertices[i] = quad[i];
+}
+
 struct DrawRecord
 {
     unsigned int baseVertex;
@@ -342,6 +363,8 @@ public:
     void drawSourcePass(unsigned short width, unsigned short height, unsigned int pass,
                         dx9rend::EngineTexture* source, bool selectBackBuffer, bool pushState,
                         unsigned int grid, const void* customMatrix);         // sub_10085B50
+    void drawMaskQuads(dx9rend::EngineTexture* source, dx9rend::EngineTexture* destination,
+                       float areaWidth, float areaHeight);      // [CHOSEN, not recovered]
     void drawQuad(unsigned short width, unsigned short height, unsigned int grid); // sub_10085990
     void drawViewportQuad(unsigned int grid);                                  // sub_10085CB0
     void resetStencilCuller(int stencilRef, int stencilPass, bool pushState);        // sub_10085D30
@@ -490,6 +513,14 @@ FSQuadDrawer::~FSQuadDrawer()
     m_parameters[1]->release();
     m_parameters[0]->release();
     dx9rend::effectRelease(m_effect);
+
+    // [CHOSEN, not recovered] the mask overlay's buffers
+    if (g_maskIndexBuffer)
+        dx9rend::indexBufferRelease(g_maskIndexBuffer);
+    if (g_maskVertexBuffer)
+        dx9rend::vertexBufferRelease(g_maskVertexBuffer);
+    g_maskIndexBuffer = 0;
+    g_maskVertexBuffer = 0;
 
     dx9rend::indexBufferRelease(m_indexBuffer);
     dx9rend::vertexBufferRelease(m_vertexBuffer);
@@ -1129,6 +1160,103 @@ void FSQuadDrawer::drawSourcePass(unsigned short width, unsigned short height, u
         dx9rend::stateManagerPop();
 }
 
+// [CHOSEN, not recovered] The retail overlay draw (drawTexturePass / drawSourcePass with pass 1,
+// state pushed) with this class's own geometry: the texture over a centred area `areaWidth` x
+// `areaHeight` times the target's size. Where the area is narrower or lower than the target, a quad
+// on both sides of it samples the top left texel (only one of the two is ever below 1). A wider
+// area is cropped by clipping. The buffers are rewritten on every draw,
+// so nothing has to follow a device reset or a resolution change.
+void FSQuadDrawer::drawMaskQuads(dx9rend::EngineTexture* source,
+                                 dx9rend::EngineTexture* destination, float areaWidth,
+                                 float areaHeight)
+{
+    if (dx9rend::effectCurrentPassCount(m_effect) <= 1)
+        return;
+    if (!g_maskVertexBuffer)
+        g_maskVertexBuffer = dx9rend::bufferManagerCreateVertexBuffer(
+            kMaskQuads * 4, static_cast<unsigned int>(sizeof(QuadVertex)), 8, "FSQuadDrawerMask");
+    if (!g_maskIndexBuffer)
+        g_maskIndexBuffer = dx9rend::bufferManagerCreateIndexBuffer(kMaskQuads * 6, 8,
+                                                                    D3DFMT_INDEX16);
+    if (!g_maskVertexBuffer || !g_maskIndexBuffer)
+        return;
+
+    const bool sideBars = areaWidth < 1.0f;
+    const unsigned int quads = sideBars || areaHeight < 1.0f ? kMaskQuads : 1;
+    const float halfTexelU = 0.5f / static_cast<float>(source->width);
+    const float halfTexelV = 0.5f / static_cast<float>(source->height);
+
+    QuadVertex* const vertices = static_cast<QuadVertex*>(
+        dx9rend::vertexBufferLock(g_maskVertexBuffer, 0, quads * 4, 0));
+    if (vertices)
+    {
+        writeMaskQuad(vertices, -areaWidth, areaWidth, areaHeight, -areaHeight,
+                      halfTexelU, 1.0f + halfTexelU, halfTexelV, 1.0f + halfTexelV);
+        if (sideBars)
+        {
+            writeMaskQuad(vertices + 4, -1.0f, -areaWidth, 1.0f, -1.0f,
+                          halfTexelU, halfTexelU, halfTexelV, halfTexelV);
+            writeMaskQuad(vertices + 8, areaWidth, 1.0f, 1.0f, -1.0f,
+                          halfTexelU, halfTexelU, halfTexelV, halfTexelV);
+        }
+        else if (quads == kMaskQuads)                     // bars above and below
+        {
+            writeMaskQuad(vertices + 4, -1.0f, 1.0f, 1.0f, areaHeight,
+                          halfTexelU, halfTexelU, halfTexelV, halfTexelV);
+            writeMaskQuad(vertices + 8, -1.0f, 1.0f, -areaHeight, -1.0f,
+                          halfTexelU, halfTexelU, halfTexelV, halfTexelV);
+        }
+    }
+    dx9rend::vertexBufferUnlock(g_maskVertexBuffer);
+    unsigned short* const indices = static_cast<unsigned short*>(
+        dx9rend::indexBufferLock(g_maskIndexBuffer, 0, quads * 6, 0));
+    if (indices)
+    {
+        static const unsigned short kCorners[6] = {0, 1, 2, 2, 1, 3};
+        for (unsigned int i = 0; i < quads * 6; ++i)
+            indices[i] = static_cast<unsigned short>(i / 6 * 4 + kCorners[i % 6]);
+    }
+    dx9rend::indexBufferUnlock(g_maskIndexBuffer);
+    if (!vertices || !indices)
+        return;
+
+    dx9rend::vertexDeclarationBind(m_vertexDeclaration);
+    dx9rend::vertexBufferBindStream(g_maskVertexBuffer, 0);
+    dx9rend::indexBufferBind(g_maskIndexBuffer);
+    dx9rend::stateManagerPush();
+
+    IDirect3DSurface9* savedRenderTarget = dx9rend::stateManagerGetRenderTarget(0);
+    if (savedRenderTarget)
+        savedRenderTarget->AddRef();
+
+    m_parameters[0]->setValue(source, 0);                         // TEXLAYER0
+    if (destination)
+    {
+        IDirect3DSurface9* const surface =
+            dx9rend::textureGetLevelSurface(destination, 0, 0x7FFFFFFFu);
+        dx9rend::stateManagerSetRenderTarget(0, surface);
+        if (surface)
+            surface->Release();
+        if (multisampleActive())
+            dx9rend::stateManagerSetDepthStencilSurface(0);
+    }
+    else
+        lightManagerSetRenderTargetTexture(0, 0);                  // the back buffer
+
+    dx9rend::effectBegin(m_effect);
+    dx9rend::effectBeginPass(m_effect, 1);
+    dx9rend::rendererDrawIndexedPrimitive(quads * 2, D3DPT_TRIANGLELIST, 0, 0, quads * 4, 0);
+    dx9rend::effectEnd(m_effect);
+
+    if (destination && multisampleActive())
+        dx9rend::stateManagerSetDepthStencilSurface(dx9rend::rendererDepthStencilSurface());
+
+    dx9rend::rendererSetRenderTarget(0, savedRenderTarget);
+    if (savedRenderTarget)
+        savedRenderTarget->Release();
+    dx9rend::stateManagerPop();
+}
+
 // sub_10085990: the grid draw alone, with whatever effect pass the caller has begun.
 void FSQuadDrawer::drawQuad(unsigned short width, unsigned short height, unsigned int grid)
 {
@@ -1304,6 +1432,39 @@ void fsQuadDrawerSourcePass(unsigned int pass, dx9rend::EngineTexture* source,
     g_FSQuadDrawer->drawSourcePass(static_cast<unsigned short>(source->width),
                                    static_cast<unsigned short>(source->height), pass, source,
                                    selectBackBuffer, pushState, grid, customMatrix);
+}
+
+// [CHOSEN, not recovered] openbf2.hud.maskAspect and the overlay draw (FSQuadDrawer.h).
+float fsQuadDrawerMaskAspect()
+{
+    return g_maskAspect;
+}
+
+void fsQuadDrawerSetMaskAspect(float aspect)
+{
+    g_maskAspect = aspect > 0.0f ? aspect : 0.0f;
+}
+
+bool fsQuadDrawerDrawMaskOverlay(dx9rend::EngineTexture* source,
+                                 dx9rend::EngineTexture* destination)
+{
+    if (!(g_maskAspect > 0.0f))
+        return false;
+    const float* const viewport = dx9rend::rendererGetRenderView()->getViewport();
+    if (!(viewport[2] > 0.0f && viewport[3] > 0.0f))
+        return false;
+    const float screenAspect = viewport[2] / viewport[3];
+    float areaWidth = g_maskAspect / screenAspect;      // the mask fills the screen's height
+    float areaHeight = 1.0f;
+    if (areaWidth > 1.0f && screenAspect >= kMaskWholeFromAspect)
+    {
+        areaHeight = 1.0f / areaWidth;                  // fit the width instead, nothing cropped
+        areaWidth = 1.0f;
+    }
+    if (std::fabs(areaWidth - 1.0f) < 0.005f && std::fabs(areaHeight - 1.0f) < 0.005f)
+        return false;                                   // the screen has the mask's shape: retail draw
+    g_FSQuadDrawer->drawMaskQuads(source, destination, areaWidth, areaHeight);
+    return true;
 }
 
 // settings() / setSettings on the published drawer.
