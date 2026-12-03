@@ -59,6 +59,9 @@ public:
     void setInput(const io::GameInput& input, int user); // nonvirtual7AD360, complete320-byte copy
     // [CHOSEN, not recovered] Issue #33: refresh optional HUD projection before input and animation.
     void refreshHudLayout();
+    // [CHOSEN, not recovered] HUD projection units covered by one pixel of the active viewport,
+    // measured vertically. Returns 0 while either size is unknown. Call outside HUD painting.
+    float hudUnitsPerScreenPixel();
 
 private:
     // [INFERRED] nonvirtual helper names, read complete at 0x7AD450/0x7AD6D0.
