@@ -88,7 +88,13 @@ float AerialHeightMap::getGroundHeight(float x, float z)
     const int column = static_cast<int>((x - m_origin.x) / m_cellSize);
     const int row    = static_cast<int>((z - m_origin.y) / m_cellSize);
 
-    return static_cast<float>(m_heights[column + m_width * row]);
+    // [CHOSEN, not recovered] Project Reality's guard (AIDLL_w32ded.dll call at PE 0x10086605 into
+    // the code cave at 0x1026A940): a cell index outside the width x height grid reads as height 0
+    // instead of past the array, e.g. for an aircraft beyond the map edge. Retail reads unchecked.
+    const int index = column + m_width * row;
+    if (index < 0 || index >= m_width * m_height)
+        return 0.0f;
+    return static_cast<float>(m_heights[index]);
 }
 
 // ELF 0x313650. Loads the level's cached height grid. Missing cache data leaves the map empty.
