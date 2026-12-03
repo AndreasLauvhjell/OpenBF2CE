@@ -6,7 +6,17 @@ retail 800x600 scripts are anchored to the screen edges. At 1440p and 4K every H
 whole number of pixels. The crosshair, pointer bounds, minimap, hit rectangles and lock-marker labels
 follow the canvas. The flash bang white-out covers the whole screen, and black bars surround the
 vehicle TV and laser screens. Vanilla `bf2` keeps kr4uzi's [widescreen HUD](docs/widescreen-hud.md). The canvas
-is Windows only, and its size is fixed once the HUD has been built. There are no console commands.
+is Windows only, and its size is fixed once the HUD has been built. The gas mask and night vision
+overlays are no longer stretched across wide screens; they are drawn in a centred 4:3 area.
+
+**Console command** (type it in the in-game console; it is not saved):
+
+| Command | Effect |
+|---|---|
+| `openbf2.hud.maskAspect` | Shows the width / height of the gas mask and night vision area |
+| `openbf2.hud.maskAspect 1.3333` | 4:3, the default |
+| `openbf2.hud.maskAspect 1.6667` | 5:3, for a mask texture drawn in that shape: 16:10 and wider show all of it (16:10 with bars above and below), narrower screens crop its sides |
+| `openbf2.hud.maskAspect 0` | Stretched over the whole screen, as retail does |
 
 # OpenBF2
 
