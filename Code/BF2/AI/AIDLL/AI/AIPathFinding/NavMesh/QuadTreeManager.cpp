@@ -22,6 +22,7 @@
 #include "../../../../AIInterface/BFKnowledge/BFGame.h"  // IAIGame::getLevelPath
 #include "../../../../AIInterface/BFKnowledge/BFObjectEnvironment.h"
 #include "../../../../../IO/File/File.h"
+#include "../../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -81,6 +82,7 @@ const std::pair<QuadTree*, ClusterGraph*>& QuadTreeManager::islandEntry(unsigned
                                                               static_cast<ClusterGraph*>(0));
     if (island < m_quadTrees.size())
         return m_quadTrees[island];
+    BF2_AI_GUARD("QuadTreeManager::islandEntry", "island index out of range", 0, island);
     if (!m_quadTrees.empty())
         return m_quadTrees[0];
     return noIsland;
@@ -789,6 +791,8 @@ unsigned int QuadTreeManager::findPolygon(const Vec3& point, unsigned int& polyg
         // [CHOSEN, not recovered] Project Reality's null-tree guard (QuadTree::findPolygon, PE
         // 0x10167AE0): a missing tree finds nothing.
         QuadTree* const tree = islandEntry(island).first;
+        if (!tree)
+            BF2_AI_GUARD("QuadTreeManager::findPolygon", "island has no quad tree", 0, island);
         if (tree && tree->findPolygon(point, polygon, materials, allowedHeightDiff))
             return island;
     }
