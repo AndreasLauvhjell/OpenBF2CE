@@ -1,3 +1,7 @@
+## Helicopter alt-fire (BF2CE branch)
+
+This branch fixes alt-fire in the gunner seat of attack helicopters, where it switches between the cannon and the TV missile. In retail, a server correction can make the client miss a press or switch twice, so the view flickers between the two weapons. The cause is that the client's prediction replay shares the key state with live input. The replay now uses its own starting state, and the live state is restored afterwards. One press now gives one switch. Only the client changes, so it works with retail servers. There is nothing to configure.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
