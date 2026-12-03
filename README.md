@@ -48,10 +48,19 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   video mode when that is higher, instead of the retail 100. A value set with `game.lockFps` is kept,
   and `game.lockFps 0` removes the cap.
 - **Latin-1 text**: Chat, menu text fields and profile names accept `æ`, `ø`, `å` and the other
-  Latin-1 characters, and the menus show them correctly. Retail only takes plain ASCII there.
+  Latin-1 characters, and the menus show them correctly. Retail only takes plain ASCII there. Names that already contain
+  characters such as the euro sign or curly quotes now show them instead of a blank.
 - **Longer player names**: The server keeps up to 31 characters of a player or bot name instead of
   the retail 23. The network protocol is unchanged, and account names still follow the menu's limit
   of 20 characters.
+- **Radio volume**: `openbf2.audio.radioVolume 0-100` sets the loudness of radio messages; 100, the
+  default, is retail loudness and 0 is silent. To keep a value, put the line in
+  `mods/<mod>/settings/openbf2settings.con`, which the client runs after every level load.
+- **Tracer speed**: Machine gun tracers keep the full speed of their bullet, where retail slows them on
+  the client. A tracer also follows its round after a ricochet or penetration, and steep fire is drawn
+  smoothly.
+- **Helicopter alt-fire**: In the gunner seat, one press of alt-fire switches once between cannon and TV
+  missile. This fixes the retail flicker and missed switches after a server correction.
 
 # OpenBF2
 
