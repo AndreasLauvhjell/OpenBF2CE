@@ -25,6 +25,9 @@ std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/MapListConso
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/CombatAreaConsole.cpp
 #if !DEDICATED
+std::list<ConsoleObject*>& openBf2PointerConsoleObjects();  // Game/Main/OpenBF2PointerConsole.cpp [CHOSEN, not recovered]
+#endif
+#if !DEDICATED
 std::list<ConsoleObject*>& menuTeamConsoleObjects();        // client PE ModuleGame list 0x98913C
 std::list<ConsoleObject*>& swiffHostConsoleObjects();       // client gameModes.con binding
 std::list<ConsoleObject*>& localProfileConsoleObjects();    // Game/LocalProfileConsole.cpp, the Profile.con object
@@ -980,6 +983,9 @@ inline ConsoleObjectList& listAt(unsigned int addr)
 // Registers engine console commands, including the native bindings associated with the original list.
 bool ModuleBF2::init()
 {
+#if !DEDICATED
+    consoleObjects()->registerConsoleObjects(openBf2PointerConsoleObjects());   // [CHOSEN, not recovered]
+#endif
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
 #if DEDICATED
@@ -991,6 +997,9 @@ bool ModuleBF2::init()
 }
 bool ModuleBF2::close()
 {
+#if !DEDICATED
+    consoleObjects()->unregisterConsoleObjects(openBf2PointerConsoleObjects());
+#endif
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
 #if DEDICATED
