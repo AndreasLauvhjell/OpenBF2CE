@@ -523,6 +523,8 @@ void SquadMember::moveWithFormation()
 #if DEDICATED && !defined(_MSC_VER)
     const float distanceSq=bf2x87::store(squad_tick_arithmetic::square(slotPosition,position)); // ELF 001B3BC3.
     IAIObject* const vehicle=m_player->getCurrentVehicle(); // 001B3BD1 before manager capture.
+    if (!vehicle) // [CHOSEN, not recovered] same guard as the other arm.
+        return;
     InformationManager* const manager=informationManager; // 001B3BDA before handle callback 001B3BE9.
     Information* const info=manager->getInformation(vehicle->getInformation(m_side+1));
 #else
@@ -530,9 +532,17 @@ void SquadMember::moveWithFormation()
     const float dy = slotPosition.y - position.y;
     const float dz = slotPosition.z - position.z;
     const float distanceSq = dy * dy + dx * dx + dz * dz;
+    // [CHOSEN, not recovered] The same guard Project Reality put in moveWithoutFormation, here in
+    // its sibling: no current vehicle, no vehicle information or no mobile leaves the function
+    // instead of calling through null. Retail reads all three unchecked.
+    IAIObject* const currentVehicle = m_player->getCurrentVehicle();
+    if (!currentVehicle)
+        return;
     Information* const info =
-        informationManager->getInformation(m_player->getCurrentVehicle()->getInformation(m_side + 1));
+        informationManager->getInformation(currentVehicle->getInformation(m_side + 1));
 #endif
+    if (!info || !info->getMobile())
+        return;
     const float maxSpeed = info->getMobile()->getMaxSpeed();
     m_maxSpeed = maxSpeed;
 #if DEDICATED && !defined(_MSC_VER)
