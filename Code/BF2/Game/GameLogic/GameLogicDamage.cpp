@@ -29,6 +29,7 @@
 #include "../../Scene/Object/PlayerManager.h"             // playerManager
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "Player.h"                                       // dice::hfe::getPlayer; the +0x264 stamp
+#include "../GameServer/AiBotCommander.h"                  // [TEMP] botcmd log [RETIRE-WHEN: bot-commander-verified]
 #include "../../AI/AIInterface/AIInstance.h"               // ai::g_aiInstance - the team-kill AI event gate
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"
@@ -458,6 +459,7 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
             if (attacker && attacker->getScoreData())                             // +0x174 - twice, unused
                 attacker->getScoreData();
             IObject* killerWeapon = (vehicle && vehicleKill) ? 0 : weapon;
+            botcommander::noteKill(attacker, victim, weapon);                     // [TEMP] botcmd log [RETIRE-WHEN: bot-commander-verified]
             {
                 python::PyRef args = python::buildArgs(victim, attacker, killerWeapon, assists, vehicle);
                 python::pythonHost()->handleEvent(static_cast<ScriptEvent>(1), args.get());

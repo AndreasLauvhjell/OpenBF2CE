@@ -30,6 +30,7 @@
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotSquad.h"
 #include "../AIBot/SquadManager.h"
+#include "../AIBot/OpenBF2BotCommanderSquad.h"   // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"                  // setHavePath
 #include "../AIBot/WaypointList.h"                 // updateBotPositions: +5 / getId
@@ -649,7 +650,10 @@ void SAI::addBot(Bot* bot)
     if (bot->isDead())
         bot->setSpawnTarget(-1, -1, 13);
 
-    SquadManager::m_instance->addSquadMember(bot->getPlayerId(), m_side);
+    {
+        openbf2botcmd::PathScope path("SAI::addBot");   // [TEMP] [RETIRE-WHEN: bot-commander-verified]
+        SquadManager::m_instance->addSquadMember(bot->getPlayerId(), m_side);
+    }
 
     // Recovered tail, reached only after squad registration returns.
     // The vector is ELF +0x94 / PE +0xAC; port-specific STL layouts must not be copied as offsets.
@@ -850,6 +854,7 @@ const std::map<int, std::pair<int, int> >& SAI::getDeadBots() const
 // squads and restarts the commander timers: +0x68/+0x70/+0x78 = now + 60, +0x80 = now + 10.
 void SAI::setPlayerIsCommander(bool isCommander)
 {
+    openbf2botcmd::logPlayerCommanderFlag(m_side, m_flag1D1, isCommander);   // [TEMP] botcmd log [RETIRE-WHEN: bot-commander-verified]
     if (!isCommander && m_flag1D1)
     {
         SquadManager::m_instance->unAssignSquads(m_side);
@@ -1093,6 +1098,7 @@ void SAI::checkCommanderUseArtillery()
             if (!squads->friendliesCloseTo(target, safe, m_side))
             {
                 m_time68 = now + 60.0f;
+                openbf2botcmd::logAiArtillery(m_side, "takeover", position.x, position.y);   // [TEMP] [RETIRE-WHEN: bot-commander-verified]
                 commander->fireArtillery(m_side, -1, position);
                 squads->incomingArtillery(target, m_side);
                 return;
@@ -1107,6 +1113,7 @@ void SAI::checkCommanderUseArtillery()
     target.y = terrain->getTerrainAltitude(position.x, position.y);
     target.z = position.y;
     m_time68 = now + 60.0f;
+    openbf2botcmd::logAiArtillery(m_side, "camping-humans", position.x, position.y);   // [TEMP] [RETIRE-WHEN: bot-commander-verified]
     commander->fireArtillery(m_side, -1, position);
     squads->incomingArtillery(target, m_side);
 }

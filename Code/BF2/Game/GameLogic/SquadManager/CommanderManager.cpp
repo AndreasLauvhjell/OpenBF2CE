@@ -22,6 +22,7 @@
 #include "../../Objects/IPlayer.h"                   // setIsCommander (+0x110)
 #include "../../Python/PythonHost.h"                 // commander-change script event 12
 #include "../../Python/PyRef.h"
+#include "../../GameServer/AiBotCommander.h"        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "../../../Core/Ids.h"                       // world::CID_OverheadCameraTemplate
 #include "../../../Core/System.h"                    // g_system->getExactTime
 #include "../../../Math/Vec3.h"
@@ -106,6 +107,11 @@ void CommanderManager::applyForCommander(int playerId, Team* team)
     if (ai::g_aiInstance && ai::aiInstance()->isInitialized())
         ai::BFSingletonServer::m_iaiEventCourier->event_appliedForCommander(playerId);
 
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a human takes a bot commander's seat at
+    // once, without an election.
+    if (botcommander::takeOverFromBot(teamId, playerId))
+        return;
+
     if (m_proposedCommander < 0)
     {
         int* const data = new int[1];                                 // may leak; see above
@@ -152,7 +158,10 @@ bool CommanderManager::setCommander(int, Team* team, int playerId)
                                team->getTeamId(), -1));                               // IGame +0x94
 
         // BF2.exe 0x4E8743..0x4E8777 / ELF setCommander export 0x0811B570.
-        if (ai::g_aiInstance && ai::aiInstance()->isInitialized())
+        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a bot leaving the seat is not
+        // reported, so the strategic AI keeps its own state.
+        if (!botcommander::hidesSeatChangeFromAi(team->getTeamId(), old, "resign")
+            && ai::g_aiInstance && ai::aiInstance()->isInitialized())
             ai::BFSingletonServer::m_iaiEventCourier->event_resignAsCommander(
                 playerId, team->getTeamId());
 
@@ -204,7 +213,10 @@ bool CommanderManager::setCommander(int, Team* team, int playerId)
 
     // BF2.exe 0x4E8927..0x4E895B / ELF setCommander export 0x0811B570:
     // stop the AI commander's policy while a player commands this team.
-    if (ai::g_aiInstance && ai::aiInstance()->isInitialized())
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a bot taking the seat is not reported,
+    // so the strategic AI keeps commanding.
+    if (!botcommander::hidesSeatChangeFromAi(team->getTeamId(), next, "accept")
+        && ai::g_aiInstance && ai::aiInstance()->isInitialized())
         ai::BFSingletonServer::m_iaiEventCourier->event_acceptedCommander(
             playerId, team->getTeamId());
 

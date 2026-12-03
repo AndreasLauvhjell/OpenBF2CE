@@ -6,6 +6,7 @@
 #include "../../Core/Debug.h"                    // both abort sites
 #include "../../Core/IBase.h"
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed +0x70 dispatch
+#include "../GameServer/AiBotCommander.h"        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "../../Core/Ids.h"                      // IID_IPlayerControlObject
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../../IO/Network/NetworkManager.h"     // getObject
@@ -116,8 +117,11 @@ bool ArtilleryEvent::executeServer(int connectionId)
         return true;
 
     // THE truncation IS ON THE connection ID, NOT ON getCommander's result - see above.
-    if (squadManagerIface()->getCommander(m_team) !=
-        static_cast<int>(static_cast<unsigned char>(connectionId)))
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: the server's own post passes for a free
+    // or bot-held seat. Network connections keep the retail check.
+    if (!botcommander::allowsAiCommanderPost(m_team, connectionId, "artillery")
+        && squadManagerIface()->getCommander(m_team) !=
+            static_cast<int>(static_cast<unsigned char>(connectionId)))
         return true;
 
     if (!world::artilleryManager)
