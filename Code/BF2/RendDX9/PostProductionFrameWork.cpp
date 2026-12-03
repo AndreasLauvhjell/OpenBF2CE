@@ -1761,7 +1761,9 @@ bool drawPostProduction(PostProductionOwner* o)
     // The noise texture (+0x200) over the scene target while the scene is still to be copied
     // (sub_100859F0), else straight over the back buffer (sub_10085CF0).
     EngineTexture* const noise = o->noiseTexture;
-    if (noise)
+    // [CHOSEN, not recovered] This texture is the gas mask or night vision overlay. On screens of
+    // another shape than openbf2.hud.maskAspect it is drawn in its own centred area instead.
+    if (noise && !geom::fsQuadDrawerDrawMaskOverlay(noise, copyScene ? target<0x788>() : 0))
     {
         if (copyScene)
             geom::fsQuadDrawerTexturePass(1, noise, target<0x788>(), true, 0);
