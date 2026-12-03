@@ -9,6 +9,8 @@
 
 #include "../ProjectileCompTemplates.h"
 #include "../GenericProjectile.h"
+#include "../RicochetSettings.h"          // [CHOSEN, not recovered] openbf2.sv.ricochet.*
+#include "../../../IGameLogic.h"          // gameLogic - which side's rule applies
 #include "../../IObject.h"
 #include "../../ObjectLayoutAccess.h"
 #include "../../../../Core/Ids.h"
@@ -154,6 +156,21 @@ bool DefaultRicochetComp::ricochet(const Vec3& impactOffset,
     currentDamage =
         static_cast<GenericProjectile*>(projectile)->getDamage(here) * retainedFraction;
 
+    // [CHOSEN, not recovered] Retail keeps the full speed. The server's rule takes some of it, and the
+    // damage follows the kinetic energy (RicochetSettings.h). 1.0 with the retail rule.
+    const float speeds = (incomingVelocity.x * incomingVelocity.x + incomingVelocity.y * incomingVelocity.y
+                          + incomingVelocity.z * incomingVelocity.z)
+                         * (surfaceNormal.x * surfaceNormal.x + surfaceNormal.y * surfaceNormal.y
+                            + surfaceNormal.z * surfaceNormal.z);
+    const float sine = speeds > 0.0f
+        ? (incomingVelocity.x * surfaceNormal.x + incomingVelocity.y * surfaceNormal.y
+           + incomingVelocity.z * surfaceNormal.z) / sqrtf(speeds)
+        : 0.0f;
+    const float kept = ricochet_settings::keptSpeed(
+        gameLogic->isServer() ? ricochet_settings::serverRule() : ricochet_settings::clientRule(),
+        sine);
+    currentDamage *= kept * kept;
+
     if (baseProjectileDamage * 0.1f > currentDamage)
         return false;
 
@@ -191,7 +208,7 @@ bool DefaultRicochetComp::ricochet(const Vec3& impactOffset,
     // The speed the bounce keeps - taken from the unperturbed reflected vector, before the cone.
     const float speed = sqrtf(direction.x * direction.x +
                               direction.y * direction.y +
-                              direction.z * direction.z);
+                              direction.z * direction.z) * kept;     // [CHOSEN, not recovered]
 
     const unsigned int tick = static_cast<unsigned int>(WorldPref::getTickCount());
     const int first = ricochetRandomStep(static_cast<int>(tick % 0x3FF));
