@@ -53,6 +53,19 @@ void fsQuadDrawerTexturePass(unsigned int pass, dx9rend::EngineTexture* source,
 void fsQuadDrawerSourcePass(unsigned int pass, dx9rend::EngineTexture* source,
                             bool selectBackBuffer, bool pushState, unsigned int grid,
                             const void* customMatrix);
+// [CHOSEN, not recovered] openbf2.hud.maskAspect: the shape (width / height) of the centred screen
+// area the gas mask and night vision overlay textures are drawn in. 4:3 by default; 0 stretches them
+// over the whole screen as retail does.
+float fsQuadDrawerMaskAspect();
+void fsQuadDrawerSetMaskAspect(float aspect);
+// [CHOSEN, not recovered] Draws a mask overlay (pass 1, alpha blended) into that area of the
+// destination texture, or of the back buffer when it is null. An area narrower than the screen gets
+// a bar on each side in the colour of the texture's top left texel. An area wider than the screen is
+// cropped on screens narrower than 16:10; from 16:10 on it is fitted to the width instead, with such
+// bars above and below. Returns false, drawing nothing, when the retail full-screen draw gives the
+// same picture or is asked for.
+bool fsQuadDrawerDrawMaskOverlay(dx9rend::EngineTexture* source,
+                                 dx9rend::EngineTexture* destination);
 // The drawer's 0x50-byte settings block (FSQuadDrawer +0x14): the nine horizontal and nine
 // vertical glow weights, the high-pass gate and the blur strength.
 struct FSQuadDrawerSettings
