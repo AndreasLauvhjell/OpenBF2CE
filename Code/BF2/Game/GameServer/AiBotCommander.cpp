@@ -21,7 +21,9 @@
 #include "../../Core/System.h"                     // g_system->getExactTime, WorldPref
 #include "../../Core/TempLog.h"                    // [TEMP] openbf2.sv.debug.log
 #include "../../Scene/Object/PlayerManager.h"
+#include "../IGame.h"                              // radioMessageFromPlayer
 #include "../GameLogic/SquadManager/ISquadManager.h"
+#include "../GameLogic/SquadManager/SquadOrder.h"
 #include "../GameLogic/SquadManager/SquadManager.h"      // getTeam
 #include "../GameLogic/SquadManager/Team.h"
 #include "../Objects/IObject.h"                    // [TEMP] the weapon name of a kill
@@ -400,7 +402,148 @@ void notePost(OpenBf2AiBotCommanderState& state, int team, Tool tool, PostResult
                             isBotPlayer(commander) ? 1 : 0, round.posts[tool][result], limit.take());
 }
 
+// ---------------------------------------------------------------------------------------------
+// [CHOSEN, not recovered] The bot commander's radio. In retail the commander's own client sends the
+// radio message after an order (HUD 27, BF2.exe 0x7AF960) or after an answer to a request
+// (BF2HudManager::respondToRequest): channel TCPlayer, receiver = the squad leader. A bot has no
+// client, so the server sends the same message through its radio relay in the bot's name. The retail
+// delivery rules stay: a dead commander is not heard by a living leader, and the commander's spam
+// allowance applies.
+
+// A squad id is 1..9; index 0 is unused.
+const int kRadioSquads = 10;
+// Seconds between two order messages to the same squad.
+const double kOrderGapSeconds = 5.0;
+// The same order (same message, target within kSameTargetMetres) is not repeated within this time.
+const double kSameOrderSeconds = 60.0;
+const float kSameTargetMetres = 25.0f;
+// Seconds before the same answer is sent to the same squad again.
+const double kSameReplySeconds = 3.0;
+
+struct RadioMemory
+{
+    RadioMemory() : message(), time(-1.0), x(0.0f), z(0.0f) {}
+
+    std::string message;
+    double      time;       // exact time of the last sent message, -1 never
+    float       x;
+    float       z;
+};
+
+RadioMemory g_orderRadio[OpenBf2AiBotCommanderState::kTeamCount][kRadioSquads];
+RadioMemory g_replyRadio[OpenBf2AiBotCommanderState::kTeamCount][kRadioSquads];
+
+/// The state block when our bot holds the commander seat of the team now, else null.
+OpenBf2AiBotCommanderState* seatedState(int team)
+{
+    OpenBf2AiBotCommanderState* const state = openBf2AiBotCommanderState();
+    if (!state || !squadManager || !world::playerManager || !game || !isEnabled(team)
+        || !isSeatedBotCommanding(*state, team))
+        return 0;
+    return state;
+}
+
+/// The human leader of the squad, or null.
+world::IPlayer* humanLeader(int team, int squadId)
+{
+    if (squadId <= 0 || squadId >= kRadioSquads)
+        return 0;
+    world::IPlayer* const leader = findPlayer(squads()->getSquadLeader(team, squadId));
+    return (leader && !leader->getIsAIPlayer() && leader->getTeam() == team) ? leader : 0;
+}
+
+bool isDown(world::IPlayer* player)
+{
+    return !player->getIsAlive() || player->getIsManDown();
+}
+
+/// Sends the message from the seated bot to the squad leader.
+/// @return True when it was handed to the radio relay.
+bool sendRadio(OpenBf2AiBotCommanderState& state, int team, int squadId, world::IPlayer* leader,
+               const char* kind, const std::string& message)
+{
+    world::IPlayer* const bot = findPlayer(state.seatedBotOf(team));
+    if (!bot)
+        return false;
+    refreshClock(state);
+    // The relay would drop it (playerMessageEvent / filterMessage) after charging the allowance.
+    const bool dropped = isDown(bot) && !isDown(leader);
+    if (!dropped)
+        game->radioMessageFromPlayer(TCPlayer, message, static_cast<unsigned int>(bot->getId()),
+                                     static_cast<unsigned int>(leader->getId()), false, true);
+    openbf2botcmdlog::write(&state, "eng", "radio team=%d squad=%d kind=%s message=%s from=%d "
+                            "to=%d result=%s spamFlags=%d", team, squadId, kind, message.c_str(),
+                            bot->getId(), leader->getId(),
+                            dropped ? "not-sent-commander-down" : "sent",
+                            bot->getRadioSpamFlagCount());
+    return !dropped;
+}
+
 } // anonymous namespace
+
+void radioSquadOrder(int team, int squadId, const SquadOrder& order)
+{
+    OpenBf2AiBotCommanderState* const state = seatedState(team);
+    if (!state)
+        return;
+    world::IPlayer* const leader = humanLeader(team, squadId);
+    if (!leader)
+        return;
+
+    // The order-to-message table of the commander's client (BF2.exe 0x7AF960).
+    const char* message = "move";
+    switch (order.orderId)
+    {
+    case 5:  message = order.targetNetId > 0 ? "attack_object" : "attack_position"; break;
+    case 6:  message = "defend";    break;
+    case 7:  message = "repair";    break;
+    case 8:  message = "destroy";   break;
+    case 9:  message = "req_mines"; break;
+    case 10: message = "attack_cp"; break;
+    default: break;
+    }
+
+    RadioMemory& last = g_orderRadio[team - 1][squadId];
+    const double now = g_system->getExactTime();
+    const float x = order.points[0].x;
+    const float z = order.points[0].z;
+    if (last.time >= 0.0)
+    {
+        const float dx = x - last.x;
+        const float dz = z - last.z;
+        const bool same = last.message == message
+            && dx * dx + dz * dz <= kSameTargetMetres * kSameTargetMetres;
+        if (now - last.time < (same ? kSameOrderSeconds : kOrderGapSeconds))
+            return;
+    }
+    if (!sendRadio(*state, team, squadId, leader, "order", message))
+        return;
+    last.message = message;
+    last.time = now;
+    last.x = x;
+    last.z = z;
+}
+
+bool radioRequestReply(int team, int squadId, const char* message)
+{
+    OpenBf2AiBotCommanderState* const state = seatedState(team);
+    if (!state)
+        return false;
+    world::IPlayer* const leader = humanLeader(team, squadId);
+    if (!leader)
+        return true;
+
+    RadioMemory& last = g_replyRadio[team - 1][squadId];
+    const double now = g_system->getExactTime();
+    if (last.time >= 0.0 && last.message == message && now - last.time < kSameReplySeconds)
+        return true;
+    if (sendRadio(*state, team, squadId, leader, "reply", message))
+    {
+        last.message = message;
+        last.time = now;
+    }
+    return true;
+}
 
 bool isEnabled(int team)
 {
@@ -479,10 +622,16 @@ bool takeOverByMutiny(int casterId, int targetId)
         return false;
     if (OpenBf2AiBotCommanderState* const state = logState(team))
         openbf2botcmdlog::write(state, "eng", "mutiny team=%d caster=%d against-bot=%d: handled as "
-                                "an application", team, casterId, targetId);
+                                "an application, no vote", team, casterId, targetId);
     g_applyReason = "human-mutiny";
     squads()->applyForCommander(team, casterId);
     g_applyReason = "human-apply";
+    if (OpenBf2AiBotCommanderState* const state = logState(team))
+        openbf2botcmdlog::write(state, "eng", "mutiny-result team=%d caster=%d commander=%d "
+                                "seated=%d reapplyWait=%.1f", team, casterId,
+                                squads()->getCommander(team),
+                                squads()->getCommander(team) == casterId ? 1 : 0,
+                                caster->getCommanderReapplyWaitTime());
     return true;
 }
 

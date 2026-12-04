@@ -595,6 +595,9 @@ void SquadManager::issueCommanderOrder(int teamId, int squadId, SquadOrder& orde
         game->sendGameEventIfConnected(getCommander(teamId),
             new PostRemoteEvent(ECHud, 27, false, &squadId, 4, 0.0f));
     }
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a bot has no client to send the radio
+    // message that HUD 27 makes a human commander's client send.
+    botcommander::radioSquadOrder(teamId, squadId, order);
 
     IBase* const aiSingleton = ai::g_aiInstance;   // 0x811D939: read once, before the loop
     for (std::set<int>::iterator it = squad->m_members.begin();

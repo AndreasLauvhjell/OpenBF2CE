@@ -465,6 +465,12 @@ LiftHeld::~LiftHeld()
             place(m_manager, m_side, m_players[i], m_squads[i]);
 }
 
+bool isPolicyActive(int side)
+{
+    const OpenBf2AiBotCommanderState* const block = state(true);
+    return block && block->isActive(side);
+}
+
 } // namespace openbf2botcmd
 } // namespace ai
 } // namespace hfe

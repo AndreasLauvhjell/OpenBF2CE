@@ -488,10 +488,6 @@ void ServerVoteManager::receiveMutinyVote(int playerId, const VoteEvent& event)
             return;
         if (caster->getTeam() != target->getTeam())
             return;
-        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a mutiny against a bot commander
-        // needs no vote; the caster applies and is seated at once.
-        if (botcommander::takeOverByMutiny(playerId, event.m_voteItem))
-            return;
     }
     int option = 0;
     if (event.m_voteStatus)
@@ -747,6 +743,12 @@ void ServerVoteManager::receiveVote(int playerId, const VoteEvent& event)
             return;
         }
 #endif
+        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a mutiny against a bot commander
+        // needs no vote; the caster applies and is seated at once. This must run before the voter
+        // count below: bots never vote, so a lone human would get "not enough players".
+        if (event.m_voteType == Vote::VTMutiny
+            && botcommander::takeOverByMutiny(playerId, event.m_voteItem))
+            return;
         const int voters = getNumberOfPotentialVoters((Vote::VoteType)event.m_voteType,
                                                       player->getTeam(), playerId);
         if (voters < getMinPlayersForIssue())

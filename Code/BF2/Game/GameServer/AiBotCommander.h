@@ -12,6 +12,7 @@ namespace dice {
 namespace hfe {
 
 namespace world { class IPlayer; class IObject; }
+struct SquadOrder;
 
 namespace botcommander {
 
@@ -36,13 +37,24 @@ bool allowsAiCommanderPost(int team, int connectionId, const char* tool);
 /// @return True when the application has been consumed.
 bool takeOverFromBot(int team, int applicantId);
 
-/// Called for a new mutiny issue. A mutiny by a human against a bot commander becomes a commander
+/// Called for a new mutiny issue, before the vote manager counts the possible voters (a lone human
+/// would be refused there). A mutiny by a human against a bot commander becomes a commander
 /// application.
 /// @return True when the vote must not be started.
 bool takeOverByMutiny(int casterId, int targetId);
 
 /// True for the bot this policy has seated: it may not join an engine squad while it commands.
 bool refusesSquadJoin(int team, world::IPlayer* player);
+
+/// A squad got an order from the commander seat. When our bot holds the seat and a human leads the
+/// squad, sends that leader the radio message a human commander's client would send.
+void radioSquadOrder(int team, int squadId, const SquadOrder& order);
+
+/// The strategic AI answers a squad's request (accept, deny, unavailable). When our bot holds the
+/// seat, the answer goes to a human squad leader as the commander's radio message.
+/// @param message Retail radio message name, for example "supply_deny".
+/// @return True when our bot holds the seat, so the caller skips the server-local voice line.
+bool radioRequestReply(int team, int squadId, const char* message);
 
 /// Runs once per playing tick: seats a bot where the seat is free, and stands our bot down when the
 /// switch goes off.
@@ -69,6 +81,8 @@ inline bool allowsAiCommanderPost(int, int, const char*) { return false; }
 inline bool takeOverFromBot(int, int) { return false; }
 inline bool takeOverByMutiny(int, int) { return false; }
 inline bool refusesSquadJoin(int, world::IPlayer*) { return false; }
+inline void radioSquadOrder(int, int, const SquadOrder&) {}
+inline bool radioRequestReply(int, int, const char*) { return false; }
 inline void update() {}
 inline void noteArtilleryFire(int, bool) {}
 inline void noteSquadOrder(int, int, bool) {}

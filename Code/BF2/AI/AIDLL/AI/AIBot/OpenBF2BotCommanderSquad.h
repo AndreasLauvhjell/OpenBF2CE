@@ -26,6 +26,9 @@ namespace openbf2botcmd {
 /// that left the seat and has not joined an engine squad yet. @param side One-based side.
 bool isHeld(int side, int playerId);
 
+/// True while the openbf2.sv.ai.botCommander policy is active for the one-based side.
+bool isPolicyActive(int side);
+
 /// Forgets all held members. Called when a SquadManager is built or destroyed.
 void reset();
 
