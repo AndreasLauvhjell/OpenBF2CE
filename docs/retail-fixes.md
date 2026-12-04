@@ -2099,3 +2099,15 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client and server.
 - **Retail clients:** The server decides damage. Nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
+
+### A ricochet never leaves into the surface it bounces off
+
+- **Retail:** `DefaultRicochetComp::ricochet` reflects the velocity and then perturbs it with a fixed cone
+  of scale 0.2 (Linux `bf2` amd64 `0x00626ab0`, `BF2.exe` `0x0061a1f0`). Nothing checks the result. A shallow bounce
+  can point back into the surface, and the round continues through it.
+- **OpenBF2:** A perturbed direction that points into the surface is mirrored out again. The cone stays
+  random. No bounce leaves flatter than about 0.3 degrees.
+- **Applies to:** Client and server, from the same tick seed.
+- **Retail clients:** They keep their own cone, so their view of such a bounce differs. The server decides
+  hits.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/RicochetComponents/DefaultRicochetComp.cpp`
