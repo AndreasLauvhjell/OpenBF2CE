@@ -9,7 +9,7 @@
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "BF2ClientSeams.h"             // dice::hfe::BF2Render and g_bf2Render (ds:0x9A5580)
-#include "BF2FreeAim.h"                 // [CHOSEN, not recovered] renderer.freeAim*
+#include "BF2FreeAim.h"                 // [CHOSEN, not recovered] (openbf2.)renderer.freeAim*
 
 #include <string>
 
@@ -45,15 +45,37 @@ BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(listScreenModes, rendererListScreenModes,
 BF2_CONSOLE_PROPERTY(screenMode, int, ::dice::hfe::g_bf2Render, setDisplayMode, getDisplayModeIndex,
                      kBF2RenderConsoleTag)
 
-// [CHOSEN, not recovered] Boxed free aim from the hip: on/off and the box sizes in degrees.
-// Access level 1: the typed console only reaches access-1 objects.
+// [CHOSEN, not recovered] Free aim from the hip: on/off and the default limits in degrees, under the
+// first names. Access level 1: the typed console only reaches access-1 objects.
 BF2_CONSOLE_OBJECT("renderer", 1, 0)
 BF2_CONSOLE_PROPERTY_FN(freeAim, int, true, ::dice::hfe::freeaim::getEnabled(),
                         ::dice::hfe::freeaim::setEnabled, kBF2RenderConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(freeAimYaw, float, true, ::dice::hfe::freeaim::getBoxYaw(),
-                        ::dice::hfe::freeaim::setBoxYaw, kBF2RenderConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(freeAimPitch, float, true, ::dice::hfe::freeaim::getBoxPitch(),
-                        ::dice::hfe::freeaim::setBoxPitch, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(freeAimYaw, float, true, ::dice::hfe::freeaim::getYawLimit(),
+                        ::dice::hfe::freeaim::setYawLimit, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(freeAimPitch, float, true, ::dice::hfe::freeaim::getPitchLimit(),
+                        ::dice::hfe::freeaim::setPitchLimit, kBF2RenderConsoleTag)
+
+// [CHOSEN, not recovered] The openbf2.* names of the free aim settings, for
+// settings/openbf2-clientsettings.con and the console. The console splits at the first dot, so the
+// object is "openbf2" and the rest belongs to the function name.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAim", int, true, ::dice::hfe::freeaim::getEnabled(),
+                              ::dice::hfe::freeaim::setEnabled, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimShape", std::string, true,
+                              ::dice::hfe::freeaim::getShape(),
+                              ::dice::hfe::freeaim::setShape, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimYaw", float, true,
+                              ::dice::hfe::freeaim::getYawLimit(),
+                              ::dice::hfe::freeaim::setYawLimit, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimPitch", float, true,
+                              ::dice::hfe::freeaim::getPitchLimit(),
+                              ::dice::hfe::freeaim::setPitchLimit, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimZoomTime", float, true,
+                              ::dice::hfe::freeaim::getZoomTime(),
+                              ::dice::hfe::freeaim::setZoomTime, kBF2RenderConsoleTag)
+BF2_CONSOLE_METHOD_3_5_RET_ACTIVE(renderer.freeAimWeapon, ::dice::hfe::freeaim::setWeaponProfile,
+                                  std::string, true, std::string, std::string, float, float, float,
+                                  -1.0f, -1.0f, kBF2RenderConsoleTag)
 
 // Handed to the console registry by ModuleGame::init / close (Core/ModuleRegistry.cpp) beside the
 // other halves of the 0x8B1704C list, under `#if !DEDICATED`.
