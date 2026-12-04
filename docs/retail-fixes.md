@@ -2087,3 +2087,15 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail clients:** Unaffected. The server decides hits and damage; a retail client only sees the
   gunner take the hits it already shows blood for.
 - **Source:** `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp` (`markSeatChainDirty`), `Code/BF2/Game/GameServer/GunnerSeatChainFix.h`
+
+### A ricocheted round without `ObjectTemplate.minDamage` keeps its damage loss
+
+- **Retail:** `getDamage` returns the minimum damage when it is not below the round's damage. Without
+  `ObjectTemplate.minDamage` the minimum is the template's full damage, so after a ricochet such a round
+  deals its full damage again (Linux `bf2` and `BF2.exe`, as reconstructed in `getDamage`). In the retail
+  data this includes the 9 mm submachine gun rounds.
+- **OpenBF2:** From the first ricochet to the next launch, a round without the line keeps its reduced
+  damage. Penetration without a ricochet is unchanged.
+- **Applies to:** Client and server.
+- **Retail clients:** The server decides damage. Nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
