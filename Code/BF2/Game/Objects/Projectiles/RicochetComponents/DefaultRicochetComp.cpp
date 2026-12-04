@@ -87,6 +87,33 @@ Vec3 cross(const Vec3& a, const Vec3& b)
     return out;
 }
 
+// [CHOSEN, not recovered] The least sine of the angle between a bounced round and its surface (0.3 degrees).
+const float kRicochetMinExitSine = 0.005f;
+
+// [CHOSEN, not recovered] Retail's cone can tip a shallow bounce back into the surface, and the round then
+// goes through it. Such a direction is mirrored out again, and no bounce leaves flatter than the minimum.
+// direction has unit length. The normal may point to either side: the incoming velocity picks the side.
+void keepOutOfSurface(Vec3& direction, const Vec3& incomingVelocity, const Vec3& surfaceNormal)
+{
+    const float lengthSq = surfaceNormal.x * surfaceNormal.x + surfaceNormal.y * surfaceNormal.y
+                           + surfaceNormal.z * surfaceNormal.z;
+    if (!(lengthSq >= FLT_EPSILON))
+        return;
+    const float along = incomingVelocity.x * surfaceNormal.x + incomingVelocity.y * surfaceNormal.y
+                        + incomingVelocity.z * surfaceNormal.z;
+    const float scale = (along > 0.0f ? -1.0f : 1.0f) / sqrtf(lengthSq);
+    const Vec3 out = { surfaceNormal.x * scale, surfaceNormal.y * scale, surfaceNormal.z * scale };
+
+    const float exitSine = direction.x * out.x + direction.y * out.y + direction.z * out.z;
+    const float wanted = fabsf(exitSine) > kRicochetMinExitSine ? fabsf(exitSine) : kRicochetMinExitSine;
+    if (exitSine >= wanted)
+        return;
+    direction.x += out.x * (wanted - exitSine);
+    direction.y += out.y * (wanted - exitSine);
+    direction.z += out.z * (wanted - exitSine);
+    normaliseInPlace(direction);
+}
+
 } // namespace
 
 // Construction and the leaf boilerplate. 28 bytes: ProjectileComp's 16, the second vptr, this
@@ -222,6 +249,7 @@ bool DefaultRicochetComp::ricochet(const Vec3& impactOffset,
     row2.y += row0.y * deviationA + row1.y * deviationB;
     row2.z += row0.z * deviationA + row1.z * deviationB;
     normaliseInPlace(row2);
+    keepOutOfSurface(row2, incomingVelocity, surfaceNormal);     // [CHOSEN, not recovered]
 
     row0 = cross(row1, row2);
     normaliseInPlace(row0);
