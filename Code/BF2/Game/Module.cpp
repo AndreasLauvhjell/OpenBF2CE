@@ -396,6 +396,7 @@ ConsoleObjectList& serverSettingsConsoleObjects()
 
 #include "../Core/ConsoleObjectMacro.h"
 #include "Main/BF2ClientSeams.h"             // dice::hfe::BF2Render and g_bf2Render (ds:0x9A5580)
+#include "../Menu/HudCanvasAnchor.h"      // openbf2.hud.chatWidth [CHOSEN, not recovered]
 
 #include <string>
 
@@ -2680,6 +2681,13 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setCoopBotDifficulty, gameServerSettings()->s
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setNoVehicles, gameServerSetNoVehicles, ::dice::hfe::g_gameServerSettings != 0, float, kSettingsConsoleTag)
 } }
 #endif
+
+// openbf2.hud.chatWidth - [CHOSEN, not recovered] chat and kill line length on the widescreen
+// canvas, in HUD units: 0 (default) by screen shape, above 0 that width, below 0 retail wrapping.
+// It applies to lines written after the change. Access 1, so the typed console can set it.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.chatWidth", int, true, hud::hudChatWidthSetting(),
+                              hud::setHudChatWidthSetting, kBF2RenderConsoleTag)
 
 // Static declarations retain the original list order in every image.
 namespace dice { namespace hfe {
