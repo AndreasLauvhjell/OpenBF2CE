@@ -7,7 +7,10 @@
 //   hold         crouch on the top exit for openbf2.sv.ai.bot.ladderTestHold seconds
 //   mountTop     face the ladder, look down, walk into it
 //   climbDown    look down and push forward until the engine puts the soldier at the foot
+//   jump         a mounting bot that pushes forward without moving jumps up, moves a short way
+//                towards the ladder in the air, brakes, and goes back to mounting
 // A bot that cannot mount steps back and tries again. After a failure it skips that ladder.
+// The ladder nearest a living human goes to the nearest free test bot.
 //
 // [TEMP] openbf2.ladder.log (environment OPENBF2_LADDER_LOG, Core/OpenBF2LadderLog.h) records
 // every phase change and a sample of each test bot twice per second.
@@ -69,14 +72,30 @@ const double kBackOffTime = 1.0;          // s
 const double kClimbTimeout = 60.0;        // s
 const int kMaximumAttempts = 3;
 const double kSampleInterval = 0.5;       // s
+// A mounting bot is blocked when it pushes forward this long and moves less than this.
+const double kBlockedTime = 0.6;          // s
+const float kBlockedDistance = 0.08f;     // m
+// The jump over a low ledge. A soldier in the air steers at up to about 2 m/s, which would carry
+// it over the ledge and past the ladder, so the bot moves only a short reach and then brakes.
+const double kJumpPressTime = 0.1;        // s the jump input is held
+const double kJumpRiseTime = 0.25;        // s before moving forward, so the feet clear the ledge
+const double kJumpTimeout = 2.5;          // s
+const double kLandedTime = 0.2;           // s without vertical movement
+const float kLandedSpeed = 0.3f;          // m/s
+const float kJumpSteerSpeed = 0.8f;       // m/s, the fastest wanted forward speed in the air
+const int kMaximumJumps = 3;              // per mount attempt; each reaches a little further
+const float kJumpReach[kMaximumJumps] = {0.2f, 0.35f, 0.5f};   // m
+// Handing the ladder nearest a human to the nearest bot.
+const double kRetargetInterval = 3.0;     // s
+const float kRetargetMargin = 15.0f;      // m a walking claimer must be further away to lose it
 
 enum Phase { PhaseIdle, PhaseWalk, PhaseMountBottom, PhaseBackOffBottom, PhaseClimbUp,
-             PhaseHold, PhaseMountTop, PhaseBackOffTop, PhaseClimbDown };
+             PhaseHold, PhaseMountTop, PhaseBackOffTop, PhaseClimbDown, PhaseJump };
 
 const char* phaseName(Phase phase)
 {
     static const char* const names[] = {"idle", "walk", "mountBottom", "backOffBottom", "climbUp",
-                                        "hold", "mountTop", "backOffTop", "climbDown"};
+                                        "hold", "mountTop", "backOffTop", "climbDown", "jump"};
     return names[phase];
 }
 
@@ -95,10 +114,16 @@ struct BotState
     BotState()
         : driving(false), phase(PhaseIdle), ladderId(0), phaseStart(0.0), nextPick(0.0),
           nextSample(0.0), attempts(0), pitchError(0.0f), yawError(0.0f), signCheckTime(0.0),
-          signCheckError(0.0f), signCheckInput(0.0f)
+          signCheckError(0.0f), signCheckInput(0.0f), blockedSince(0.0), jumps(0),
+          resume(PhaseIdle), jumpReach(0.0f), jumpTopHeight(0.0f), previousTime(0.0),
+          previousAlong(0.0f), previousHeight(0.0f), landedSince(0.0), nextRetarget(0.0),
+          dropPath(false)
     {
         approach.x = approach.y = approach.z = 0.0f;
         lastPosition = approach;
+        blockedPosition = approach;
+        jumpStart = approach;
+        jumpDirection = approach;
     }
 
     bool driving;
@@ -116,6 +141,20 @@ struct BotState
     Vec3 approach;
     Vec3 lastPosition;
     std::set<int> tried;
+    double blockedSince;       // 0 while not watching for a blocked mount
+    Vec3 blockedPosition;
+    int jumps;                 // jumps in the current mount attempt
+    Phase resume;              // the mount phase a jump returns to
+    Vec3 jumpStart;
+    Vec3 jumpDirection;        // horizontal unit vector towards the ladder
+    float jumpReach;
+    float jumpTopHeight;
+    double previousTime;       // for the speeds in the air
+    float previousAlong;
+    float previousHeight;
+    double landedSince;
+    double nextRetarget;
+    bool dropPath;             // another bot took this bot's ladder; drop the old path
 };
 
 struct Test
@@ -323,6 +362,7 @@ void enterPhase(Bot* bot, BotState& state, Phase next, const char* reason, const
     state.phase = next;
     state.phaseStart = gameTime();
     state.signCheckTime = 0.0;
+    state.blockedSince = 0.0;
 }
 
 // Drops the path and its stuck flag, so retail's stuck rule does not act on a bot the test holds.
@@ -434,14 +474,9 @@ bool ladderTaken(int ladderId, unsigned int botId)
     return false;
 }
 
-// The free ladder with navmesh at its foot that is nearest to a living human, else to the bot.
-void pickLadder(Bot* bot, Information* info, BotState& state, const Vec3& position)
+std::vector<Vec3> humanPositions()
 {
-    Test& t = test();
-    const double now = gameTime();
-    state.nextPick = now + 5.0;
-
-    std::vector<Vec3> references;
+    std::vector<Vec3> positions;
     const std::string empty;
     std::istringstream humans(::dice::hfe::settings->stringGet(std::string(kLadderHumansSetting), empty));
     std::string record;
@@ -450,26 +485,121 @@ void pickLadder(Bot* bot, Information* info, BotState& state, const Vec3& positi
         std::istringstream fields(record);
         Vec3 human = makeVec3(0.0f, 0.0f, 0.0f);
         if (fields >> human.x >> human.y >> human.z)
-            references.push_back(human);
+            positions.push_back(human);
     }
-    const bool nearHuman = !references.empty();
-    if (!nearHuman)
-        references.push_back(position);
+    return positions;
+}
 
+Vec3 ladderFoot(const LadderInfo& ladder)
+{
+    return makeVec3(ladder.position.x, ladder.bottom, ladder.position.z);
+}
+
+// Every tall enough ladder with its horizontal distance to the nearest reference point, nearest first.
+std::vector<std::pair<float, int> > laddersByDistance(const std::vector<Vec3>& references)
+{
+    const Test& t = test();
     std::vector<std::pair<float, int> > order;
     for (std::map<int, LadderInfo>::const_iterator it = t.ladders.begin(); it != t.ladders.end(); ++it)
     {
         const LadderInfo& ladder = it->second;
-        if (ladder.top - ladder.bottom < kMinimumLadderHeight || state.tried.count(ladder.id)
-            || ladderTaken(ladder.id, bot->getBotId()))
+        if (ladder.top - ladder.bottom < kMinimumLadderHeight)
             continue;
-        const Vec3 foot = makeVec3(ladder.position.x, ladder.bottom, ladder.position.z);
+        const Vec3 foot = ladderFoot(ladder);
         float best = 1.0e9f;
         for (unsigned int i = 0; i < references.size(); ++i)
             best = std::min(best, horizontalDistance(references[i], foot));
         order.push_back(std::make_pair(best, ladder.id));
     }
     std::sort(order.begin(), order.end());
+    return order;
+}
+
+// The ladder nearest a living human whose foot this bot's navmesh reaches; 0 without one.
+int humanLadder(Information* info, Vec3& approach)
+{
+    const std::vector<Vec3> humans = humanPositions();
+    IPIMobile* const mobile = info->getMobile();
+    if (humans.empty() || !mobile)
+        return 0;
+    const unsigned int botIsland = mobile->getLastValidPosition().island;
+    const std::vector<std::pair<float, int> > order = laddersByDistance(humans);
+    for (unsigned int i = 0; i < order.size(); ++i)
+    {
+        unsigned int island = 0;
+        if (findApproach(info, test().ladders[order[i].second], approach, island) && island == botIsland)
+            return order[i].second;
+    }
+    return 0;
+}
+
+// Gives the ladder nearest a human to this bot when no free test bot is nearer to it. A bot that
+// is already walking there keeps it unless this bot is clearly nearer.
+void takeHumanLadder(Bot* bot, Information* info, BotState& state, const Vec3& position)
+{
+    Test& t = test();
+    Vec3 approach = makeVec3(0.0f, 0.0f, 0.0f);
+    const int id = humanLadder(info, approach);
+    if (id == 0 || id == state.ladderId || state.tried.count(id))
+        return;
+    const Vec3 foot = ladderFoot(t.ladders[id]);
+    const float mine = horizontalDistance(position, foot);
+    BotState* claimer = 0;
+    for (std::map<unsigned int, BotState>::iterator it = t.bots.begin(); it != t.bots.end(); ++it)
+    {
+        BotState& other = it->second;
+        if (it->first == bot->getBotId() || !other.driving)
+            continue;
+        const float theirs = horizontalDistance(other.lastPosition, foot);
+        if (other.ladderId == id)
+        {
+            if (other.phase != PhaseWalk || theirs <= mine + kRetargetMargin)
+                return;
+            claimer = &other;
+        }
+        else if ((other.phase == PhaseIdle || other.phase == PhaseWalk) && theirs < mine
+                 && !other.tried.count(id))
+        {
+            return;   // that bot is nearer and takes it on its own turn
+        }
+    }
+    if (claimer)
+    {
+        claimer->phase = PhaseIdle;
+        claimer->ladderId = 0;
+        claimer->nextPick = gameTime() + 1.0;
+        claimer->dropPath = true;
+    }
+    state.ladderId = id;
+    state.approach = approach;
+    state.attempts = 0;
+    state.jumps = 0;
+    stopPath(bot);
+    LADDER_LOG("[ai] t=%.2f bot=%s id=%u takes the player's ladder=%d distance=%.1f fromOther=%d",
+               gameTime(), bot->getName().c_str(), bot->getBotId(), id, mine, claimer ? 1 : 0);
+    enterPhase(bot, state, PhaseWalk, "nearest bot to the player's ladder", position);
+}
+
+// The free ladder with navmesh at its foot that is nearest to a living human, else to the bot.
+void pickLadder(Bot* bot, Information* info, BotState& state, const Vec3& position)
+{
+    Test& t = test();
+    const double now = gameTime();
+    state.nextPick = now + 5.0;
+
+    std::vector<Vec3> references = humanPositions();
+    const bool nearHuman = !references.empty();
+    if (!nearHuman)
+        references.push_back(position);
+
+    std::vector<std::pair<float, int> > order = laddersByDistance(references);
+    for (unsigned int i = 0; i < order.size();)
+    {
+        if (state.tried.count(order[i].second) || ladderTaken(order[i].second, bot->getBotId()))
+            order.erase(order.begin() + i);
+        else
+            ++i;
+    }
 
     IPIMobile* const mobile = info->getMobile();
     if (!mobile)
@@ -489,6 +619,7 @@ void pickLadder(Bot* bot, Information* info, BotState& state, const Vec3& positi
         state.ladderId = ladder.id;
         state.approach = approach;
         state.attempts = 0;
+        state.jumps = 0;
         LADDER_LOG("[ai] t=%.2f bot=%s id=%u picks ladder=%d distance=%.1f from=%s height=%.1f "
                    "skippedNoNavmesh=%u",
                    now, bot->getName().c_str(), bot->getBotId(), ladder.id, order[i].first,
@@ -553,6 +684,113 @@ void walk(Bot* bot, Information* info, BotState& state, const Vec3& position)
               distance > kSprintDistance);
 }
 
+// The horizontal direction from the bot to the ladder; the ladder's axis when the bot is on it.
+Vec3 towardsLadder(const LadderInfo& ladder, const Vec3& position, bool fromTop)
+{
+    const float sign = fromTop ? -1.0f : 1.0f;
+    Vec3 direction = makeVec3(ladder.position.x - position.x, 0.0f, ladder.position.z - position.z);
+    if (std::sqrt(direction.x * direction.x + direction.z * direction.z) < 0.3f)
+        direction = makeVec3(ladder.forwardX * sign, 0.0f, ladder.forwardZ * sign);
+    return unit(direction);
+}
+
+// Starts a jump when the bot has pushed forward for a while without moving. True when it did.
+bool jumpWhenBlocked(Bot* bot, BotState& state, const LadderInfo& ladder, const Vec3& position,
+                     bool fromTop)
+{
+    const double now = gameTime();
+    if (readInput(bot->getInput(), io::PIThrottle) < 0.5f)
+    {
+        state.blockedSince = 0.0;   // still turning
+        return false;
+    }
+    if (state.blockedSince == 0.0
+        || horizontalDistance(position, state.blockedPosition) >= kBlockedDistance)
+    {
+        state.blockedSince = now;
+        state.blockedPosition = position;
+        return false;
+    }
+    if (now - state.blockedSince < kBlockedTime || state.jumps >= kMaximumJumps)
+        return false;
+    state.resume = fromTop ? PhaseMountTop : PhaseMountBottom;
+    state.jumpStart = position;
+    state.jumpDirection = towardsLadder(ladder, position, fromTop);
+    state.jumpReach = kJumpReach[state.jumps];
+    state.jumpTopHeight = position.y;
+    state.previousTime = now;
+    state.previousAlong = 0.0f;
+    state.previousHeight = position.y;
+    state.landedSince = 0.0;
+    ++state.jumps;
+    LADDER_LOG("[ai] t=%.2f bot=%s ladder=%d blocked, jump %d reach=%.2f pos=(%.2f %.2f %.2f)", now,
+               bot->getName().c_str(), state.ladderId, state.jumps, state.jumpReach, position.x,
+               position.y, position.z);
+    enterPhase(bot, state, PhaseJump, "blocked", position);
+    return true;
+}
+
+// Jumps straight up, moves `jumpReach` towards the ladder in the air, brakes, and goes back to
+// mounting once the soldier has landed.
+void jump(Bot* bot, Information* info, BotState& state, const Vec3& position)
+{
+    const double now = gameTime();
+    const double elapsed = now - state.phaseStart;
+    const bool fromTop = state.resume == PhaseMountTop;
+    io::PlayerInput* const input = bot->getInput();
+
+    Vec3 look = state.jumpDirection;
+    look.y = fromTop ? kMountDownPitch : kMountUpPitch;
+    steer(bot, info, state, look, 0.0f, false);
+
+    const float along = (position.x - state.jumpStart.x) * state.jumpDirection.x
+                        + (position.z - state.jumpStart.z) * state.jumpDirection.z;
+    const double step = now - state.previousTime;
+    float alongSpeed = 0.0f;
+    float verticalSpeed = 0.0f;
+    if (step > 0.001)
+    {
+        alongSpeed = static_cast<float>((along - state.previousAlong) / step);
+        verticalSpeed = static_cast<float>((position.y - state.previousHeight) / step);
+        state.previousTime = now;
+        state.previousAlong = along;
+        state.previousHeight = position.y;
+        if (elapsed > kJumpRiseTime && std::fabs(verticalSpeed) < kLandedSpeed)
+        {
+            if (state.landedSince == 0.0)
+                state.landedSince = now;
+        }
+        else
+        {
+            state.landedSince = 0.0;
+        }
+    }
+    state.jumpTopHeight = std::max(state.jumpTopHeight, position.y);
+
+    const bool landed = state.landedSince != 0.0 && now - state.landedSince > kLandedTime;
+    if (landed || elapsed > kJumpTimeout)
+    {
+        LADDER_LOG("[ai] t=%.2f bot=%s ladder=%d jump %s rise=%.2f gained=%.2f forward=%.2f of %.2f",
+                   now, bot->getName().c_str(), state.ladderId, landed ? "landed" : "timed out",
+                   state.jumpTopHeight - state.jumpStart.y, position.y - state.jumpStart.y, along,
+                   state.jumpReach);
+        enterPhase(bot, state, state.resume, "after the jump", position);
+        return;
+    }
+
+    if (elapsed < kJumpPressTime)
+    {
+        input->setInput(io::PIAction, 1.0f);
+    }
+    else if (elapsed > kJumpRiseTime && state.landedSince == 0.0)
+    {
+        // Wanted speed falls to zero at the reach and turns negative past it, which brakes.
+        const float wanted = std::max(-kJumpSteerSpeed,
+                                      std::min(kJumpSteerSpeed, (state.jumpReach - along) * 3.0f));
+        input->setInput(io::PIThrottle, std::max(-1.0f, std::min(1.0f, (wanted - alongSpeed) * 1.5f)));
+    }
+}
+
 // Walks into the ladder: from the foot looking up, from the top exit looking down.
 void mount(Bot* bot, Information* info, BotState& state, const LadderInfo& ladder, const Vec3& position,
            bool fromTop)
@@ -561,6 +799,7 @@ void mount(Bot* bot, Information* info, BotState& state, const LadderInfo& ladde
     {
         if (++state.attempts < kMaximumAttempts)
         {
+            state.jumps = 0;
             enterPhase(bot, state, fromTop ? PhaseBackOffTop : PhaseBackOffBottom, "no mount", position);
             return;
         }
@@ -574,13 +813,10 @@ void mount(Bot* bot, Information* info, BotState& state, const LadderInfo& ladde
         static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->respawnBot(bot->getPlayer());
         return;
     }
-    const float sign = fromTop ? -1.0f : 1.0f;
-    Vec3 direction = makeVec3(ladder.position.x - position.x, 0.0f, ladder.position.z - position.z);
-    if (std::sqrt(direction.x * direction.x + direction.z * direction.z) < 0.3f)
-        direction = makeVec3(ladder.forwardX * sign, 0.0f, ladder.forwardZ * sign);
-    direction = unit(direction);
+    Vec3 direction = towardsLadder(ladder, position, fromTop);
     direction.y = fromTop ? kMountDownPitch : kMountUpPitch;
     steer(bot, info, state, direction, 1.0f, false);
+    jumpWhenBlocked(bot, state, ladder, position, fromTop);
 }
 
 void sample(Bot* bot, Information* info, BotState& state, const Vec3& position, bool onLadder)
@@ -683,8 +919,19 @@ bool drive(Bot* bot)
     io::PlayerInput* const input = bot->getInput();
     clearInputs(input);
 
+    if (state.dropPath)
+    {
+        state.dropPath = false;
+        stopPath(bot);
+    }
     if (state.phase != PhaseIdle && t.ladders.find(state.ladderId) == t.ladders.end())
         fail(bot, state, "ladder gone", position);
+    if (!onLadder && (state.phase == PhaseIdle || state.phase == PhaseWalk)
+        && gameTime() >= state.nextRetarget)
+    {
+        state.nextRetarget = gameTime() + kRetargetInterval;
+        takeHumanLadder(bot, info, state, position);
+    }
     if (state.phase == PhaseIdle)
     {
         if (onLadder)
@@ -707,7 +954,9 @@ bool drive(Bot* bot)
         // Mounted. The height tells which way to go.
         stopPath(bot);
         const bool fromTop = state.phase == PhaseMountTop || state.phase == PhaseBackOffTop
-                             || state.phase == PhaseHold;
+                             || state.phase == PhaseHold
+                             || (state.phase == PhaseJump && state.resume == PhaseMountTop);
+        state.jumps = 0;
         enterPhase(bot, state, fromTop ? PhaseClimbDown : PhaseClimbUp, "mounted", position);
     }
 
@@ -721,6 +970,10 @@ bool drive(Bot* bot)
         break;
     case PhaseMountTop:
         mount(bot, info, state, ladder, position, true);
+        break;
+    case PhaseJump:
+        stopPath(bot);
+        jump(bot, info, state, position);
         break;
     case PhaseBackOffBottom:
     case PhaseBackOffTop:
