@@ -495,6 +495,9 @@ private:
     float m_ricochetSpeed;
     float m_ricochetSpeedLossPerMetre;   // m/s the added drag takes per metre
     float m_dragBeforeRicochet;          // the physics node's drag to restore at the next launch
+
+    // [CHOSEN, not recovered] Set from the first ricochet to the next launch (retailDamage).
+    bool  m_ricocheted;
 };
 
 } // namespace world

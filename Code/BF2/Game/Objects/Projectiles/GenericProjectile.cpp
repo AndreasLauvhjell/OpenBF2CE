@@ -192,6 +192,7 @@ GenericProjectile::GenericProjectile(const GenericProjectileTemplate* objectTemp
     m_ricochetSpeed = 0.0f;
     m_ricochetSpeedLossPerMetre = 0.0f;
     m_dragBeforeRicochet = 0.0f;
+    m_ricocheted = false;
     m_dword200 = 0;
     m_countHit = false;
     m_localPredict = false;
@@ -1109,6 +1110,7 @@ void GenericProjectile::activate()
 
     m_isActive = true;
     removeRicochetDrag();                        // [CHOSEN, not recovered] a reused object
+    m_ricocheted = false;
     setObjectInDestroyList(false);
     m_playedImpactEffectAtTick = 0;              // the impact-effect throttle, cleared on launch
 
@@ -2169,7 +2171,13 @@ float GenericProjectile::retailDamage(const Vec3& point)
     const float damage = m_damage;                                       // +0x1C0
 
     if (m_template->getMinDamage() >= damage)
+    {
+        // [CHOSEN, not recovered] Without ObjectTemplate.minDamage the minimum is the full damage, so
+        // retail gives such a round back everything a ricochet took. A bounced round keeps the loss.
+        if (m_ricocheted && m_template->m_minDamage == -1.0f)
+            return damage;
         return m_template->getMinDamage();
+    }
 
     if (damage > m_template->getMinDamage() && m_template->m_distToStartLoseDamage > 0.0f)
     {
@@ -2224,6 +2232,7 @@ bool GenericProjectile::ricochet(const Vec3& impactOffset, const Vec3& incomingV
             m_exactLaunchTime, m_startPos, m_damage);
         if (bounced)
         {
+            m_ricocheted = true;                             // [CHOSEN, not recovered]
             addRicochetDrag();                               // [CHOSEN, not recovered]
             snapTracerToRound();                             // [CHOSEN, not recovered]
             return true;
