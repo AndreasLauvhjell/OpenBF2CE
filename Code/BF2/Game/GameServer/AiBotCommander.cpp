@@ -9,12 +9,16 @@
 #include <cstdio>
 #include <cstring>
 #include <list>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "../../AI/AIInterface/OpenBF2AiBotCommanderLog.h"   // [TEMP] botcmd log
 #include "../../AI/AIInterface/OpenBF2AiBotCommanderState.h"
+#include "../../AI/AIInterface/OpenBF2BotCommanderWish.h"
+#include "AiBotCommanderWishSettings.h"
+#include "../../Core/ClassManager.h"
 #include "../../Core/IBase.h"
 #include "../../Core/SettingsRepostitory.h"
 #include "../../Core/StringUtil.h"
@@ -29,11 +33,12 @@
 #include "../Objects/IObject.h"                    // [TEMP] the weapon name of a kill
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
-#include "../../Scene/Object/PlayerScoreData.h"    // [TEMP] the commander's score in the summary
+#include "../../Scene/Object/PlayerScoreData.h"    // ranks; [TEMP] the summary's score
 
 namespace dice {
 namespace hfe {
 
+extern ClassManager* classManager;
 extern IBase* squadManager;
 OpenBf2AiBotCommanderState* openBf2AiBotCommanderState();   // Game/Main/OpenBF2BotCommanderConsole.cpp
 
@@ -96,7 +101,8 @@ struct TeamRound
     TeamRound()
         : used(false), holder(-1), holderIsBot(false), alive(-1), picks(0), lastSample(-1.0)
         , nextStatus(0.0), botSeconds(0.0), humanSeconds(0.0), emptySeconds(0.0)
-        , noCandidateLogged(false), electionLogged(false), salvos(0), failedSalvos(0)
+        , noCandidateLogged(false), electionLogged(false), noWishLogged(false)
+        , settleLogged(false), salvos(0), failedSalvos(0)
         , commanderOrders(0), squadOrders(0), kills(0), teamKills(0), noticesHidden(0)
         , noticesPassed(0), timeline()
     {
@@ -118,6 +124,8 @@ struct TeamRound
     double       emptySeconds;
     bool         noCandidateLogged;
     bool         electionLogged;
+    bool         noWishLogged;        // "no wishing bot" has been logged for the free seat
+    bool         settleLogged;
     unsigned int posts[kToolCount][kResultCount];
     unsigned int salvos;              // artillery salvos while the seated bot held the seat
     unsigned int failedSalvos;
@@ -310,6 +318,182 @@ int pickBot(OpenBf2AiBotCommanderState& state, int team)
     return chosen;
 }
 
+// ---------------------------------------------------------------------------------------------
+// [CHOSEN, not recovered] The commander wish. The bot profile side tells through
+// IOpenBf2BotCommanderWish which bots want the seat. Wishing bots of a team go first; one of them is
+// drawn with a weight that grows a little with rank. Without that provider nothing here changes the
+// pick. Bots are never moved between teams.
+
+// Time of the first policy update of the round, -1 before it. roundEnd clears it.
+double g_wishRoundStart = -1.0;
+// Seconds between two looks for a wishing bot while our bot holds the seat.
+const double kWishCheckSeconds = 1.0;
+double g_nextWishCheck[OpenBf2AiBotCommanderState::kTeamCount] = { 0.0, 0.0 };
+
+IOpenBf2BotCommanderWish* wishProvider()
+{
+    return classManager ? static_cast<IOpenBf2BotCommanderWish*>(classManager->getSimpleSingleton(
+                              std::string(kOpenBf2BotCommanderWishName)))
+                        : 0;
+}
+
+/// True during the first seconds of a round while a provider is connected: the bots join one after
+/// another, and a draw should see all of them.
+bool isWishSettling(OpenBf2AiBotCommanderState& state, int team)
+{
+    const int seconds = openBf2BotCommanderWishSettings().settleSeconds;
+    if (seconds <= 0 || !wishProvider() || g_wishRoundStart < 0.0
+        || g_system->getExactTime() - g_wishRoundStart >= seconds)
+        return false;
+    TeamRound& round = g_round[team - 1];
+    if (!round.settleLogged)
+    {
+        round.settleLogged = true;
+        openbf2botcmdlog::write(&state, "eng", "wish-settle team=%d seconds=%d", team, seconds);
+    }
+    return true;
+}
+
+struct WishCandidate
+{
+    int         playerId;
+    int         rank;
+    long long   weight;
+    bool        leadsSquad;
+    std::string name;
+};
+
+/// The bots of the team that want the seat, with their draw weights.
+std::vector<WishCandidate> wishingBots(int team)
+{
+    std::vector<WishCandidate> result;
+    IOpenBf2BotCommanderWish* const provider = wishProvider();
+    if (!provider)
+        return result;
+    const OpenBf2BotCommanderWishSettings& wish = openBf2BotCommanderWishSettings();
+    const long long base = OpenBf2BotCommanderWishSettings::forTeam(wish.baseWeight, team);
+    const long long perRank = OpenBf2BotCommanderWishSettings::forTeam(wish.rankWeight, team);
+    // Highest weight of one bot, so that the sum cannot overflow.
+    const long long kMaxWeight = 1000000000;
+
+    const std::list<world::IPlayer*>& players = world::playerManager->getPlayers(team);
+    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        world::IPlayer* const player = *it;
+        if (!player || player->getTeam() != team || !player->getIsAIPlayer()
+            || player->getId() == kLocalPlayerId || !provider->botWantsCommander(player->getId()))
+            continue;
+        const world::PlayerScoreData* const score = player->getScoreData();
+        WishCandidate candidate;
+        candidate.playerId = player->getId();
+        candidate.rank = score && score->m_rank > 0 ? score->m_rank : 0;   // -1 = no rank
+        candidate.weight = base + perRank * candidate.rank;
+        // Every wishing bot keeps a chance, also with a zero base weight and rank 0.
+        if (candidate.weight < 1)
+            candidate.weight = 1;
+        if (candidate.weight > kMaxWeight)
+            candidate.weight = kMaxWeight;
+        candidate.leadsSquad = player->getIsSquadLeader();
+        candidate.name = player->getName();
+        result.push_back(candidate);
+    }
+    return result;
+}
+
+/// Weighted draw among the candidates (not empty). Uses its own generator, so the game's random
+/// sequence is not touched.
+int drawWishingBot(OpenBf2AiBotCommanderState& state, int team,
+                   const std::vector<WishCandidate>& candidates, const char* trigger)
+{
+    static std::mt19937 generator((std::random_device())());
+
+    long long total = 0;
+    for (std::size_t i = 0; i < candidates.size(); ++i)
+        total += candidates[i].weight;
+    std::uniform_int_distribution<long long> distribution(0, total - 1);
+    const long long draw = distribution(generator);
+
+    std::size_t picked = 0;
+    for (long long rest = draw; picked + 1 < candidates.size() && rest >= candidates[picked].weight;
+         ++picked)
+        rest -= candidates[picked].weight;
+
+    // [TEMP] botcmd log
+    for (std::size_t i = 0; i < candidates.size(); ++i)
+        openbf2botcmdlog::write(&state, "eng", "wish-candidate team=%d player=%d rank=%d weight=%lld "
+                                "chance=%.3f squadLeader=%d name='%s'", team, candidates[i].playerId,
+                                candidates[i].rank, candidates[i].weight,
+                                static_cast<double>(candidates[i].weight) / total,
+                                candidates[i].leadsSquad ? 1 : 0, candidates[i].name.c_str());
+    openbf2botcmdlog::write(&state, "eng", "wish-draw team=%d trigger=%s candidates=%u total=%lld "
+                            "draw=%lld picked=%d rank=%d name='%s'", team, trigger,
+                            static_cast<unsigned int>(candidates.size()), total, draw,
+                            candidates[picked].playerId, candidates[picked].rank,
+                            candidates[picked].name.c_str());
+    return candidates[picked].playerId;
+}
+
+/// The bot for a free seat, or -1 for none: a draw among the wishing bots, else what the noWish
+/// setting says.
+int chooseBot(OpenBf2AiBotCommanderState& state, int team)
+{
+    const std::vector<WishCandidate> wishing = wishingBots(team);
+    if (!wishing.empty())
+        return drawWishingBot(state, team, wishing, "seat-free");
+
+    const bool leaveFree = OpenBf2BotCommanderWishSettings::forTeam(
+                               openBf2BotCommanderWishSettings().noWish, team) != 0;
+    TeamRound& round = g_round[team - 1];
+    if (!round.noWishLogged && (leaveFree || wishProvider()))
+    {
+        round.noWishLogged = true;
+        openbf2botcmdlog::write(&state, "eng", "wish-none team=%d provider=%d fallback=%s", team,
+                                wishProvider() ? 1 : 0, leaveFree ? "seat-left-free"
+                                                                  : "current-pick-rule");
+    }
+    return leaveFree ? -1 : pickBot(state, team);
+}
+
+/// Seats the bot on the free seat. Returns false when the game refused it.
+bool seatBot(OpenBf2AiBotCommanderState& state, int team, int bot, const char* reason)
+{
+    squads()->setCommander(team, bot);
+    if (squads()->getCommander(team) != bot)
+        return false;
+    // Published only now, so the squad removal inside setCommander runs as retail does.
+    state.seatedBot[team - 1] = bot;
+    TeamRound& round = g_round[team - 1];
+    ++round.picks;
+    round.noWishLogged = false;
+    noteSeat(state, team, reason);
+    return true;
+}
+
+/// Our seated bot does not want the seat, but another bot of the team does: that one takes over.
+/// A bot that wants the seat is never replaced.
+void replaceByWishingBot(OpenBf2AiBotCommanderState& state, int team)
+{
+    IOpenBf2BotCommanderWish* const provider = wishProvider();
+    if (!provider || !openBf2BotCommanderWishSettings().replaces || isWishSettling(state, team))
+        return;
+    const double now = g_system->getExactTime();
+    if (now < g_nextWishCheck[team - 1])
+        return;
+    g_nextWishCheck[team - 1] = now + kWishCheckSeconds;
+    const int old = state.seatedBot[team - 1];
+    if (old == -1 || provider->botWantsCommander(old))
+        return;
+    const std::vector<WishCandidate> wishing = wishingBots(team);
+    if (wishing.empty())
+        return;
+    const int bot = drawWishingBot(state, team, wishing, "replace-non-wishing");
+    openbf2botcmdlog::write(&state, "eng", "wish-replace team=%d old=%d new=%d", team, old, bot);
+    // The same steps as a human takeover; the AIDLL then puts the old bot back into a squad.
+    squads()->setCommander(team, -1);
+    state.seatedBot[team - 1] = -1;
+    seatBot(state, team, bot, "wish-replace");
+}
+
 void updateTeam(OpenBf2AiBotCommanderState& state, int team)
 {
     int& seated = state.seatedBot[team - 1];
@@ -352,6 +536,8 @@ void updateTeam(OpenBf2AiBotCommanderState& state, int team)
             openbf2botcmdlog::write(&state, "eng", "adopt team=%d player=%d: a bot already held the "
                                     "seat", team, commander);
         }
+        if (seated == commander)
+            replaceByWishingBot(state, team);
         return;
     }
 
@@ -376,15 +562,12 @@ void updateTeam(OpenBf2AiBotCommanderState& state, int team)
     else
         g_electionWaitStart[team - 1] = -1.0;
 
-    const int bot = pickBot(state, team);
+    if (isWishSettling(state, team))
+        return;
+    const int bot = chooseBot(state, team);
     if (bot == -1)
         return;
-    squads()->setCommander(team, bot);
-    if (squads()->getCommander(team) != bot)
-        return;
-    // Published only now, so the squad removal inside setCommander runs as retail does.
-    seated = bot;
-    noteSeat(state, team, round.picks++ == 0 ? "round-start-pick" : "re-pick");
+    seatBot(state, team, bot, round.picks == 0 ? "round-start-pick" : "re-pick");
 }
 
 /// [TEMP] Counts and logs one commander tool event that reached the sender check.
@@ -653,6 +836,8 @@ void update()
         return;
     state->log = templog::enabled();
     refreshClock(*state);
+    if (g_wishRoundStart < 0.0)
+        g_wishRoundStart = g_system->getExactTime();
     for (int team = 1; team <= OpenBf2AiBotCommanderState::kTeamCount; ++team)
         updateTeam(*state, team);
 }
@@ -706,6 +891,7 @@ void noteKill(world::IPlayer* attacker, world::IPlayer* victim, world::IObject* 
 
 void roundEnd(const char* why)
 {
+    g_wishRoundStart = -1.0;                // policy state: keep when the [TEMP] log is retired
     OpenBf2AiBotCommanderState* const state = openBf2AiBotCommanderState();
     if (!state || !squadManager)
         return;

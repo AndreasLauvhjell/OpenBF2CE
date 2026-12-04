@@ -1,8 +1,9 @@
 // [CHOSEN, not recovered] Personal mod: the openbf2.sv.ai.botCommander policy. In gpm_coop a bot
 // holds a team's commander seat, so the server accepts the commander tools that the strategic AI
 // posts, while the strategic AI keeps commanding. A human who applies (or starts a mutiny against
-// the bot) takes the seat at once. No retail image has any of this. With the switch off (default),
-// and in the client images, every function here answers "do what retail does".
+// the bot) takes the seat at once. Bots that want the seat are drawn first
+// (AI/AIInterface/OpenBF2BotCommanderWish.h). No retail image has any of this. With the switch off
+// (default), and in the client images, every function here answers "do what retail does".
 // See META notes ai-console-switches.md.
 
 #ifndef GAME_GAMESERVER_AIBOTCOMMANDER_H
@@ -71,6 +72,7 @@ void noteSquadOrder(int team, int squadId, bool commanderOrder);
 /// A player was killed; counted when the attacker is the seated bot.
 void noteKill(world::IPlayer* attacker, world::IPlayer* victim, world::IObject* weapon);
 /// Writes the round summary of every team that was active and starts the next round's counters.
+/// Also restarts the settle time of the commander wish draw, which is policy, not log.
 void roundEnd(const char* why);
 
 #else
