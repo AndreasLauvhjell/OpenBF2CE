@@ -61,6 +61,9 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   smoothly.
 - **Helicopter alt-fire**: In the gunner seat, one press of alt-fire switches once between cannon and TV
   missile. This fixes the retail flicker and missed switches after a server correction.
+- **Finer mouse steps**: Player input axes are sent in steps of 1/2048 instead of 0.01, so slow
+  mouse movements are no longer lost. This is **not retail compatible**: client and server must both
+  be built with this change. See the [guide](docs/mouse-axis-steps.md).
 
 # OpenBF2
 
