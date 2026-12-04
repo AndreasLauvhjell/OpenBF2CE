@@ -613,7 +613,7 @@ bool GameClient::sampleLocalInput(float dt)
     // the local vehicle here. It stabilises a passenger or gunner seat against the vehicle's
     // rotation, on a joined client only: the player of a host never gets it
     // (GameServer::processLocalPlayersInputs). The call is skipped, so these seats stay fixed to
-    // the vehicle on every server. See "Helicopter copilot camera" in README.md.
+    // the vehicle on every server. See "Fixed gunner seats" in README.md.
 
     // the round trip - see the note above.
     PlayerAction action;

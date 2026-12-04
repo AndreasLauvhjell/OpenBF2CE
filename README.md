@@ -64,6 +64,8 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
 - **Finer mouse steps**: Player input axes are sent in steps of 1/2048 instead of 0.01, so slow
   mouse movements are no longer lost. This is **not retail compatible**: client and server must both
   be built with this change. See the [guide](docs/mouse-axis-steps.md).
+- **Fixed gunner seats**: Helicopter co-pilots, door gunners, jeep and boat gunners and tank cupola
+  gunners no longer float against the vehicle's turns on a server. The view stays fixed to the vehicle.
 
 # OpenBF2
 
