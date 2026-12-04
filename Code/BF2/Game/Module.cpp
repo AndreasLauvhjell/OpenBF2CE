@@ -1762,6 +1762,9 @@ ConsoleObjectList& settingsConsoleObjects()
 #include "../Core/BuildConfig.h"
 #if !DEDICATED
 #include "../Menu/IMenuTeamManager.h"
+#if !DEDICATED
+#include "../Menu/HudCanvasAnchor.h"   // openbf2.hud.chatWidth [CHOSEN, not recovered]
+#endif
 #include "../Core/ConsoleObjectMacro.h"
 #include "Main/BF2ClientSeams.h"
 
@@ -2701,6 +2704,14 @@ BF2_CONSOLE_METHOD_2_RET_ACTIVE(listSquadMembers, ::dice::hfe::game->listSquadMe
                                 std::string, ::dice::hfe::game != 0, int, int, kModuleGameConsoleTag)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(listSquads, ::dice::hfe::game->listSquads,
                                 std::string, ::dice::hfe::game != 0, int, kModuleGameConsoleTag)
+#if !DEDICATED
+// openbf2.hud.chatWidth - [CHOSEN, not recovered] chat and kill line length on the widescreen
+// canvas, in HUD units: 0 (default) by screen shape, above 0 that width, below 0 retail wrapping.
+// It applies to lines written after the change. Access 1, so the typed console can set it.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.chatWidth", int, true, ::dice::hfe::hud::hudChatWidthSetting(),
+                              ::dice::hfe::hud::setHudChatWidthSetting, kBF2RenderConsoleTag)
+#endif
 BF2_CONSOLE_OBJECT("renderer", 2, 0)
 // ELF 0x087B7040 / 0x087B73B0: both active predicates return false.
 #if DEDICATED
