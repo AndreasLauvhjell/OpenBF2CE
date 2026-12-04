@@ -66,6 +66,12 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   be built with this change. See the [guide](docs/mouse-axis-steps.md).
 - **Fixed gunner seats**: Helicopter co-pilots, door gunners, jeep and boat gunners and tank cupola
   gunners no longer float against the vehicle's turns on a server. The view stays fixed to the vehicle.
+- **Rain and snow**: New `rainManager` console commands switch on the rain built into the renderer:
+  `rainManager.particleCount` sets the number of drops, `rainManager.texture` their picture,
+  `rainManager.particleSpeed` and `rainManager.particleVelocity` their speed and direction, and
+  `rainManager.enabled 1` starts it (the count must be above 0). Other `rainManager.` commands set size,
+  colour, spread and streak lines, so a script can make rain or snow until the next level load. Only the
+  client needs it and nothing changes on the network; there is no rain sound, and roofs do not stop it.
 
 # OpenBF2
 
