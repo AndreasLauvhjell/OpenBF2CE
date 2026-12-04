@@ -54,6 +54,7 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
 #include "../Common/OpenBF2Channel.h"             // [CHOSEN, not recovered] the extension channel
+#include "../GameLogic/AdminThirdPerson.h"        // [CHOSEN, not recovered] openbf2.thirdperson
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"  // preHandlePlayerInput
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../Objects/IPlayer.h"
@@ -640,6 +641,9 @@ bool GameClient::sampleLocalInput(float dt)
     // rotation, on a joined client only: the player of a host never gets it
     // (GameServer::processLocalPlayersInputs). The call is skipped, so these seats stay fixed to
     // the vehicle on every server. See "Gunner seats stay fixed to the vehicle" in README.md.
+
+    // [CHOSEN, not recovered] openbf2.thirdperson: press the queued camera key in this sample.
+    admin_third_person::applyQueuedKey(local, input);
 
     // the round trip - see the note above.
     PlayerAction action;

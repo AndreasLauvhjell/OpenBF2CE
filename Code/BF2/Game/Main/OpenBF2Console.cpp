@@ -11,7 +11,7 @@
 // Python, or the server console.
 //
 // Safety model (discussed in the issue):
-//   - Dedicated-server image only. The whole binding compiles out of the client and editor, so a
+//   - Dedicated-server image only. The loader compiles out of the client and editor, so a
 //     downloaded map cannot reach it on a player's machine.
 //   - It loads native code, so it is meant for operator-controlled config only: the active mod's
 //     loose openbf2.con, ServerSettings.con, Init.con, rcon, Python, or the server console. Do not
@@ -47,12 +47,14 @@
 #include "../GameServer/KillfeedPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.killfeed.*
 #include "KillfeedSettings.h"           // [CHOSEN, not recovered] openbf2.hud.killfeed*
 #include "RadioVolumeSettings.h"      // [CHOSEN, not recovered] openbf2.audio.radioVolume
+#include "../GameLogic/AdminThirdPerson.h"   // [CHOSEN, not recovered] openbf2.sv.adminThirdPerson / openbf2.thirdperson
 #include "../GameLogic/AdminFreeCamera.h"   // [CHOSEN, not recovered] openbf2.sv.adminFreecam / openbf2.freecam
 
 #if DEDICATED
 
 // All STL and engine headers are included before <windows.h> so its min/max macros cannot break them.
 #include "../../IO/Console/Console.h"
+#include "../GameLogic/AdminThirdPerson.h"            // openbf2.sv.adminThirdPerson
 
 #include <string>
 #include <vector>
@@ -305,6 +307,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("replay.skipUnnetworked", bool, true, replay_bundl
 // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, ::dice::hfe::vehicle_ability_settings::tickScale(),
                               ::dice::hfe::vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.sv.adminThirdPerson "Name1;Name2": who may use the camera keys on foot.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminThirdPerson", std::string, true,
+                              admin_third_person::adminList(),
+                              admin_third_person::setAdminList, kOpenBf2ConsoleTag)
 
 // [CHOSEN, not recovered] openbf2.sv.bot.* (Core/BotSkillSettings.h): 1 = follows the tick rate, 0 = 30 Hz level.
 // how often bots think, plan and sense (default 1)
@@ -1167,6 +1173,11 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("audio.radioVolume", int, true, radio_volume_setti
 // openbf2.freecam - [CHOSEN, not recovered] the admin free camera on or off, while dead. An
 // OpenBF2 server allows it for the names in openbf2.sv.adminFreecam (Game/GameLogic/AdminFreeCamera.h).
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(freecam, admin_freecam::consoleToggle, true, kOpenBf2ConsoleTag)
+
+// openbf2.thirdperson - [CHOSEN, not recovered] toggles the admin third-person camera on foot. An OpenBF2
+// server allows it for the names in openbf2.sv.adminThirdPerson (Game/GameLogic/AdminThirdPerson.h).
+BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(thirdperson, admin_third_person::consoleToggle, true,
+                                   kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

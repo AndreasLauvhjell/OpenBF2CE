@@ -59,6 +59,17 @@ The current tree stays buildable, and releases keep coming from it until matched
 it part by part. The workflow will be described in the development guide before contributions in
 the new form are asked for. Fixes to the current tree remain welcome.
 
+## This branch: admin third person
+
+`ce/feature/admin-third-person` (an OpenBF2 extension, not retail behaviour). Retail ignores the
+camera keys while a player is on foot. On this branch a server operator can allow named players:
+
+- Server (dedicated, for example in `mods/<mod>/openbf2.con`):
+  `openbf2.sv.adminThirdPerson "Name1;Name2"` and `sv.allowExternalViews 1`. Empty (the default)
+  keeps retail behaviour.
+- Listed players use the normal camera keys (C, F9-F12) on foot. The client console command
+  `openbf2.thirdperson` switches between first person and the chase camera.
+
 ## Start here
 
 - [Getting started](docs/getting-started.md): toolchains, build targets, and runtime setup.
