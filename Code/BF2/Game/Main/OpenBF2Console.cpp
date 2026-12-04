@@ -11,7 +11,7 @@
 // Python, or the server console.
 //
 // Safety model (discussed in the issue):
-//   - Dedicated-server image only. The whole binding compiles out of the client and editor, so a
+//   - Dedicated-server image only. The loader compiles out of the client and editor, so a
 //     downloaded map cannot reach it on a player's machine.
 //   - It loads native code, so it is meant for operator-controlled config only: the active mod's
 //     loose openbf2.con, ServerSettings.con, Init.con, rcon, Python, or the server console. Do not
@@ -37,6 +37,7 @@
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../GameLogic/AdminFreeCamera.h"   // [CHOSEN, not recovered] openbf2.sv.adminFreecam / openbf2.freecam
+#include "../GameLogic/AdminThirdPerson.h"   // [CHOSEN, not recovered] openbf2.sv.adminThirdPerson / openbf2.thirdperson
 #include "../GameServer/KillfeedPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.killfeed.*
 #include "KillfeedSettings.h"           // [CHOSEN, not recovered] openbf2.hud.killfeed*
 #include "RadioVolumeSettings.h"      // [CHOSEN, not recovered] openbf2.audio.radioVolume
@@ -324,6 +325,11 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.distance.maxrange.longkill", int, tru
                               killfeed_policy::killfeedPolicy().maxRange[2],
                               killfeed_policy::setKillfeedMaxRangeLongkill, kOpenBf2ConsoleTag)
 
+// [CHOSEN, not recovered] openbf2.sv.adminThirdPerson "Name1;Name2": who may use the camera keys on foot.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminThirdPerson", std::string, true,
+                              admin_third_person::adminList(),
+                              admin_third_person::setAdminList, kOpenBf2ConsoleTag)
+
 // [CHOSEN, not recovered] openbf2.sv.adminFreecam "Name1;Name2": players allowed the admin free
 // camera (client openbf2.freecam while dead). Exact names, semicolon separated; empty = nobody.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminFreecam", std::string, true, admin_freecam::adminList(),
@@ -472,6 +478,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.distance.maxrange.longkill", int, tr
 // openbf2.freecam - [CHOSEN, not recovered] the admin free camera on or off, while dead. An
 // OpenBF2 server allows it for the names in openbf2.sv.adminFreecam (Game/GameLogic/AdminFreeCamera.h).
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(freecam, admin_freecam::consoleToggle, true, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.thirdperson: camera keys on foot, allowed by the server
+// (Game/GameLogic/AdminThirdPerson.h).
+BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(thirdperson, admin_third_person::consoleToggle, true,
+                                   kOpenBf2ConsoleTag)
 
 // The on-screen statistics share the member prefix "stats.". The console splits a command at its
 // first dot, so these are members "stats.net" etc. of the openbf2 object, the same shape as retail's
