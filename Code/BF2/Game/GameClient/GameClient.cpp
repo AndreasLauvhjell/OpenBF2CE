@@ -41,6 +41,7 @@
 #include "../GameLogic/ActionBuffer.h"           // connectionWatchdog: the buffer size gate
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
+#include "../GameLogic/AdminThirdPerson.h"        // [CHOSEN, not recovered] openbf2.thirdperson
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"  // preHandlePlayerInput
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../Objects/IPlayer.h"
@@ -596,6 +597,9 @@ bool GameClient::sampleLocalInput(float dt)
             static_cast<world::IPlayerControlObject*>(pco)->preHandlePlayerInput(input, dt);  // +0x15C
         }
     }
+
+    // [CHOSEN, not recovered] openbf2.thirdperson: press the queued camera key in this sample.
+    admin_third_person::applyQueuedKey(local, input);
 
     // the round trip - see the note above.
     PlayerAction action;

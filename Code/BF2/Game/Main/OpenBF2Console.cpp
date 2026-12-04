@@ -11,7 +11,7 @@
 // Python, or the server console.
 //
 // Safety model (discussed in the issue):
-//   - Dedicated-server image only. The whole binding compiles out of the client and editor, so a
+//   - Dedicated-server image only. The loader compiles out of the client and editor, so a
 //     downloaded map cannot reach it on a player's machine.
 //   - It loads native code, so it is meant for operator-controlled config only: the active mod's
 //     loose openbf2.con, ServerSettings.con, Init.con, rcon, Python, or the server console. Do not
@@ -37,6 +37,7 @@
 
 // All STL and engine headers are included before <windows.h> so its min/max macros cannot break them.
 #include "../../IO/Console/Console.h"
+#include "../GameLogic/AdminThirdPerson.h"            // openbf2.sv.adminThirdPerson
 
 #include <string>
 #include <vector>
@@ -277,6 +278,38 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.sv.adminThirdPerson "Name1;Name2": who may use the camera keys on foot.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminThirdPerson", std::string, true,
+                              admin_third_person::adminList(),
+                              admin_third_person::setAdminList, kOpenBf2ConsoleTag)
+
+// Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
+ConsoleObjectList& openBf2ConsoleObjects()
+{
+    return consoleBindingList(kOpenBf2ConsoleTag);
+}
+
+} // namespace hfe
+} // namespace dice
+
+#else // !DEDICATED
+
+// [CHOSEN, not recovered] The client's openbf2.* commands. The module loader above is not among them.
+#include "../../IO/Console/Console.h"
+#include "../GameLogic/AdminThirdPerson.h"
+
+#include <string>
+
+namespace dice {
+namespace hfe {
+
+namespace {
+const char* const kOpenBf2ConsoleTag = "openbf2.console";
+} // anonymous namespace
+
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(thirdperson, admin_third_person::consoleToggle, true,
+                                   kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

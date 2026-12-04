@@ -621,6 +621,8 @@ cl %FLAGS% "%~dp0..\BF2\Game\GameLogic\Player.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\GameLogic\ServerGameLogic.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\GameLogic\AdminThirdPerson.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\GameLogic\ClientGameLogic.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\GameLogic\GameLogicCollision.cpp"

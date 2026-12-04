@@ -7,6 +7,7 @@
 // Keep the retail event order and unchecked assumptions at each call site.
 
 #include "ServerGameLogic.h"
+#include "AdminThirdPerson.h"                     // [CHOSEN, not recovered] on-foot camera keys
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered]
 #endif
@@ -1707,7 +1708,10 @@ void ServerGameLogic::checkPlayerTriggers(world::IPlayer* player, world::IObject
     }
 
     // Camera controls require a living player who is not man-down or in their default vehicle.
-    if (player->getVehicle() == player->getDefaultVehicle())             // +0x48 / +0xA4
+    // [CHOSEN, not recovered] OpenBF2: a name in openbf2.sv.adminThirdPerson may also use them on
+    // foot (AdminThirdPerson.h). Retail refuses everyone there.
+    if (player->getVehicle() == player->getDefaultVehicle()              // +0x48 / +0xA4
+        && !admin_third_person::allowsCameraKeys(player, input))
         return;
     if (!player->getIsAlive())                                           // +0x6C
         return;
