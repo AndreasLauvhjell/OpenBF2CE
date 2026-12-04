@@ -490,8 +490,9 @@ void LadderContainer::updateClimbAnimation(float)
     {
         m_activeAnimationSystem->clearTriggerMessage(2);
         m_activeAnimationSystem->setTriggerMessage(1);
+        // One climb cycle per two steps (BF2.exe 0x5C331B, bf2_w32ded.exe 0x59DC8B).
         phase = (getAbsolutePosition().y - m_ladder->getAbsoluteBottomReal())
-            / (*ladder_detail::ladderStepSize * *ladder_detail::ladderStepSize);
+            / (*ladder_detail::ladderStepSize + *ladder_detail::ladderStepSize);
         if (phase > 1.0f)
             phase -= static_cast<float>(std::floor(phase));
     }
