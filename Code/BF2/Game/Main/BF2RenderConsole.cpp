@@ -11,6 +11,7 @@
 #include "BF2ClientSeams.h"             // dice::hfe::BF2Render and g_bf2Render (ds:0x9A5580)
 
 #include <string>
+#include "../../Menu/HudCanvasAnchor.h"   // openbf2.hud.chatWidth [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -30,6 +31,13 @@ void rendererListScreenModes()
 }
 
 } // namespace
+
+// openbf2.hud.chatWidth - [CHOSEN, not recovered] chat and kill line length on the widescreen
+// canvas, in HUD units: 0 (default) by screen shape, above 0 that width, below 0 retail wrapping.
+// It applies to lines written after the change. Access 1, so the typed console can set it.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.chatWidth", int, true, hud::hudChatWidthSetting(),
+                              hud::setHudChatWidthSetting, kBF2RenderConsoleTag)
 
 // SetConsoleClassDefaults("renderer", 2, 0) - PE 0x84381D, ELF 0x87B2573.
 BF2_CONSOLE_OBJECT("renderer", 2, 0)

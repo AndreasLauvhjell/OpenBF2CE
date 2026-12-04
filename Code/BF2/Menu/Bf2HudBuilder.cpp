@@ -2713,6 +2713,23 @@ void Bf2HudBuilder::coverWidescreenCanvas()
                                                   : nullptr;
     };
 
+    // Longer chat and kill lines (HudCanvasAnchor.h): about twice the retail length on 16:9 and
+    // 16:10; on 21:9 and wider the whole screen up to the right-hand HUD column.
+    meme::Bf2NewListBoxNode* const chat = builderCast<meme::Bf2NewListBoxNode>(
+        m_system->findNamedObject("ChatListListNode"));
+    meme::Bf2TransformNode* const chatArea = findPicture("ChatList");
+    if (wider && chat && chatArea) {
+        const float canvasWidth = static_cast<float>(menu::Ref2System::hudCanvasWidth());
+        const float canvasHeight = static_cast<float>(menu::Ref2System::hudCanvasHeight());
+        const int rightColumn = 300; // kept free for the minimap and what hangs below it
+        const int lineWidth = canvasWidth / canvasHeight < 2.0f
+            ? 380 : static_cast<int>(canvasWidth) - rightColumn;
+        hudChatLineWidth().data = chat->getDataForHud();
+        hudChatLineWidth().automatic = lineWidth;
+        // The list draws no background, so its area may span the canvas for any chosen width.
+        chatArea->getSize().x = (std::max)(chatArea->getSize().x, canvasWidth);
+    }
+
     // Flash bang white-out.
     if (meme::Bf2TransformNode* flash = findPicture("WhiteOutScreen")) {
         flash->getPosition().x = static_cast<float>(-reach);

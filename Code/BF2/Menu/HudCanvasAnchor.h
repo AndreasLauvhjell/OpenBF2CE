@@ -38,6 +38,32 @@ inline const hfe::Vec2* hudAnchorFrameDelta(const void* node)
     return it == deltas.end() ? nullptr : &it->second;
 }
 
+// [CHOSEN, not recovered] Longer chat and kill lines on a canvas wider than 4:3.
+// openbf2.hud.chatWidth in HUD units: 0 = by screen shape (default), above 0 = that width,
+// below 0 = the retail wrapping.
+inline int& hudChatWidthSetting()
+{
+    static int width = 0;
+    return width;
+}
+inline void setHudChatWidthSetting(int width) { hudChatWidthSetting() = width; }
+
+// The chat list's data and the width chosen for the screen shape; set once the HUD is built.
+struct HudChatLineWidth { const void* data; int automatic; };
+inline HudChatLineWidth& hudChatLineWidth()
+{
+    static HudChatLineWidth state = {nullptr, 0};
+    return state;
+}
+
+// The width of the text column of `data`, or 0 to keep the list's own limit.
+inline int hudChatTextWidth(const void* data)
+{
+    const HudChatLineWidth& state = hudChatLineWidth();
+    if (data != state.data || !state.automatic || hudChatWidthSetting() < 0) return 0;
+    return hudChatWidthSetting() > 0 ? hudChatWidthSetting() : state.automatic;
+}
+
 // Returns the move for a rectangle given in 800x600 HUD coordinates (origin top left).
 hfe::Vec2 hudAnchorRectDelta(float x, float y, float width, float height);
 

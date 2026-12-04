@@ -5,6 +5,7 @@
 #endif
 #include "BfNewListBoxNode.h"
 #if !DEDICATED
+#include "HudCanvasAnchor.h"     // [CHOSEN, not recovered] widescreen chat width
 #include "../External/BFMeme/TypeDescriptor.h"
 #include "../External/BFMeme/Stream.h"
 #include "../External/BFMeme/Action.h"
@@ -604,6 +605,9 @@ int BfListBoxData::getColumnRightEdge(int index)
 }
 int BfListBoxData::getAvailableWidth(int alignment)
 {
+    // [CHOSEN, not recovered] widescreen chat width (HudCanvasAnchor.h): column 1 is the chat text
+    if (const int wide = hfe::hud::hudChatTextWidth(this))
+        if (m_activeColumn && m_activeColumn->index == 1) return wide;
     const int left = m_node->m_border ? m_node->m_left : 0;
     const int right = m_node->m_border ? m_node->m_right : 0;
     const int total = truncateListWidth(std::floor(m_node->m_width)) - right;
@@ -619,6 +623,9 @@ int BfListBoxData::getAvailableWidth(int alignment)
 }
 int BfListBoxData::getAvailableWidth(int index, int alignment)
 {
+    // [CHOSEN, not recovered] widescreen chat width (HudCanvasAnchor.h): column 1 is the chat text
+    if (const int wide = hfe::hud::hudChatTextWidth(this))
+        if (index == 1) return wide;
     const int left = m_node->m_border ? m_node->m_left : 0;
     const int right = m_node->m_border ? m_node->m_right : 0;
     const int total = truncateListWidth(std::floor(m_node->m_width) - right);
