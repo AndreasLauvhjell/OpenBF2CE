@@ -418,7 +418,12 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
     const float pitch = s.held.pitch + gliding.pitch;
     const float tanX = std::tan(yaw);
     const float tanY = std::tan(pitch);
-    tempfreeaim::frame(renderer, camera, zoom, dt, yaw, pitch);         // [TEMP] free aim log
+    tempfreeaim::profile(weapon && weapon->getTemplate()                 // [TEMP] free aim log
+                             ? weapon->getTemplate()->getName().c_str() : "-",
+                         shapeName(limits.shape), limits.yawLimit, limits.pitchLimit,
+                         limits.zoomTime);
+    tempfreeaim::frame(renderer, camera, zoom, dt, yaw, pitch,           // [TEMP] free aim log
+                       gliding.yaw, gliding.pitch);
     renddx9abi::freeaim::turnCamera(camera.m, -tanX, -tanY);
     publish(tanX, tanY);
 }

@@ -1,9 +1,10 @@
 // [TEMP] [CHOSEN, not recovered] Free aim log (client only, read-only).
 //
-// One line when free aim turns off or on, with the reason, and one line every fourth rendered frame
-// while it is on. Columns: frame time, zoom (0 = hip), the aim's yaw and pitch, the offset of the
-// aim from the view, and the horizontal and vertical projection scale of the world view and of the
-// first-person view. Angles are in degrees.
+// One line when free aim turns off or on, with the reason, one line when the weapon or its profile
+// changes, and one line every fourth rendered frame while it is on (every frame while the view
+// glides). Frame columns: frame time, zoom (0 = hip), the aim's yaw and pitch, the offset of the aim
+// from the view, the part of that offset still gliding, and the horizontal and vertical projection
+// scale of the world view and of the first-person view. Angles are in degrees.
 //
 // On by default. The file is named by BF2_LOG_FREEAIM (a path; "0" turns the log off). Without it
 // the name is derived from BF2_LOG_CAMERA (".../camera-<run>-client.log" -> ".../freeaim-..."),
@@ -101,14 +102,30 @@ inline void off(const char* reason)
     }
 }
 
+// Logs the weapon and the profile free aim uses for it, once per change.
+inline void profile(const char* weapon, const char* shape, float yawLimit, float pitchLimit,
+                    float zoomTime)
+{
+    char line[256];
+    std::snprintf(line, sizeof(line), "profile weapon=%.96s shape=%s limit=%.2f,%.2f zoomTime=%.3f",
+                  weapon, shape, yawLimit, pitchLimit, zoomTime);
+    static std::string last;
+    if (last == line)
+        return;
+    last = line;
+    if (std::FILE* const out = file())
+        std::fprintf(out, "%s\n", line);
+}
+
 // Logs one rendered frame with free aim; aim is the aim camera before the view is turned.
 inline void frame(dx9rend::IRenderer& renderer, const Mat4& aim, int zoom, float dt,
-                  float offsetYaw, float offsetPitch)
+                  float offsetYaw, float offsetPitch, float glideYaw, float glidePitch)
 {
     static unsigned int frames = 0;
     const bool turnedOn = lastReason() != 0;
     lastReason() = 0;
-    if (!turnedOn && (++frames % 4u) != 0)
+    const bool gliding = glideYaw != 0.0f || glidePitch != 0.0f;
+    if (!turnedOn && !gliding && (++frames % 4u) != 0)
         return;
     std::FILE* const out = file();
     if (!out)
@@ -119,12 +136,12 @@ inline void frame(dx9rend::IRenderer& renderer, const Mat4& aim, int zoom, float
     const Mat4* const firstPerson = renderer.getRenderView2()->getProjectionMatrixPtr();
     const float flat = std::sqrt(aim.m[8] * aim.m[8] + aim.m[10] * aim.m[10]);
     std::fprintf(out,
-                 "frame dt=%.5f zoom=%d aim=%.3f,%.3f offset=%.3f,%.3f proj=%.4f,%.4f "
-                 "proj1p=%.4f,%.4f\n",
+                 "frame dt=%.5f zoom=%d aim=%.3f,%.3f offset=%.3f,%.3f glide=%.3f,%.3f "
+                 "proj=%.4f,%.4f proj1p=%.4f,%.4f\n",
                  dt, zoom, std::atan2(aim.m[8], aim.m[10]) * kRadToDeg,
                  std::atan2(aim.m[9], flat) * kRadToDeg, offsetYaw * kRadToDeg,
-                 offsetPitch * kRadToDeg, world->m[0], world->m[5], firstPerson->m[0],
-                 firstPerson->m[5]);
+                 offsetPitch * kRadToDeg, glideYaw * kRadToDeg, glidePitch * kRadToDeg,
+                 world->m[0], world->m[5], firstPerson->m[0], firstPerson->m[5]);
     static unsigned int lines = 0;
     if ((++lines % 30u) == 0)
         std::fflush(out);
