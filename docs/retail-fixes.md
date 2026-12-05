@@ -1186,10 +1186,12 @@ Each entry is a heading that names the fix, followed by these fields:
 - **OpenBF2:** Each of these degrades instead: an island index past the end uses island 0, a
   missing quad tree finds nothing, a height cell outside the grid reads 0 and a non-finite
   position 9999, and the behaviour, plan or action that lacks a vehicle, weapon or cover record is
-  skipped or ends. Every guard that fires writes a `[guard]` line to stderr (first 5 hits per
-  site, then every 100th; with up to 8 callers on Windows, and a world position where the site has
-  one), so the cause can still be found. At level load, each strategic area order position that lies
-  off the navmesh is reported once per map.
+  skipped or ends. Every guard that fires appends a report line to `<mod>/Logs/plsfix.log` (the
+  folder is created when missing; first 5 hits per site and level, then every 100th; with time,
+  map, up to 8 callers on Windows, and a world position where the site has one), so the cause can
+  still be found. stderr gets one short `[guard]` line at a site's first hit, and the whole line
+  when the file cannot be written. At level load, each strategic area order position that lies off
+  the navmesh is reported once per map.
 - **Applies to:** Client and server (local bots run in the client); all platforms.
 - **Retail clients:** The guards only act where retail reads invalid memory or can crash. Valid
   lookups behave as before. No packet, event, state transition or file format changes. Not run
