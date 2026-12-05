@@ -33,11 +33,17 @@
 #include "../DemoRecorder/DemoRecorder.h"
 #include "../Objects/ICameraObject.h"            // getTransformation(float) at +0x10
 #include "../Objects/IPlayer.h"                  // getCamera (+0x17C) and getFov (+0x8C)
+#include "../Objects/IObject.h"
+#include "../Objects/IWeaponObject.h"            // [CHOSEN, not recovered] hold zoom, below
+#include "../Objects/Weapons/SwayComponents/SwayHoldZoom.h"
+#include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../Core/Ids.h"
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
 #include "../../Physics/CollisionManager.h"
 
 #include <algorithm>                              // std::find - listScreenModes' discarded search
 #include <cassert>
+#include <cmath>                                  // [CHOSEN, not recovered] hold zoom
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
@@ -299,6 +305,42 @@ void BF2Render::shutdown()
 Mat4 g_demoTraceCameraMatrix;
 bool g_demoTraceCameraValid = false;
 
+namespace {
+
+// [CHOSEN, not recovered] Hold zoom: how much the world view, whose field of view has just been set
+// from the player's `fov`, magnifies beyond the zoomed weapon's own factor. 1 without a hold zoom.
+float holdZoomMagnification(world::IPlayer& player, dx9rend::IRenderView& worldView, float fov)
+{
+    world::IObject* const vehicle = player.getVehicle();
+    world::IPlayerControlObject* const control = vehicle
+        ? static_cast<world::IPlayerControlObject*>(
+              vehicle->queryInterface(world::IID_IPlayerControlObject))
+        : 0;
+    if (!control || !(fov > 0.0f))
+        return 1.0f;
+    const float base = world::swayHoldZoomBaseFov(control->getActiveWeapon(0), fov);
+    const float current = worldView.getFov();
+    if (!(base > 0.0f) || !(current > 0.0f))
+        return 1.0f;
+    // The view widens the factor for some aspect ratios; the weapon's factor is widened alike.
+    return std::tan(0.5f * base * (current / fov)) / std::tan(0.5f * current);
+}
+
+// [CHOSEN, not recovered] Magnifies the first-person view (weapon and hands) about the screen centre
+// by the same amount; 1 gives it back the field of view the renderer created it with.
+void magnifyFirstPersonView(dx9rend::IRenderView& view, float magnification)
+{
+    static const float ownFov = view.getFov();
+    static float applied = 1.0f;
+    if (magnification == applied)
+        return;
+    applied = magnification;
+    view.setFov(magnification == 1.0f
+        ? ownFov : 2.0f * std::atan(std::tan(0.5f * ownFov) / magnification));
+}
+
+} // anonymous namespace
+
 // BF2.exe 0x00453270.
 bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 {
@@ -310,6 +352,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     if (gameLogic && !gameLogic->isLevelLoaded())
         return true;
 
+    float firstPersonZoom = 1.0f;                // [CHOSEN, not recovered] hold zoom
     if (recorder && recorder->isOpenForPlayback())
     {
         // BF2.exe 0x4532BB: the identity Mat4 constructor (0x440B20), then
@@ -336,8 +379,10 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             const float fov = player->getFov();                          // +0x8C
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
+            firstPersonZoom = holdZoomMagnification(*player, *m_renderer->getRenderView(), fov);
         }
     }
+    magnifyFirstPersonView(*m_renderer->getRenderView2(), firstPersonZoom); // [CHOSEN, not recovered]
 
     // : the far plane, reached on every path - including the two that set no view at all.
     const int         viewDistanceDefault = 500;                    // 0x1F4

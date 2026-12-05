@@ -13,6 +13,13 @@ namespace world {
 // asks for one. Defined in DefaultSwayComp.cpp.
 float swayHoldZoomFactor();
 
+class IObject;
+
+// For a zoomed weapon whose hold zoom has taken the field of view `currentFov` below the weapon's own
+// zoom factor: that own factor, so the renderer can magnify the first-person view by the same amount
+// as the world. 0 when no hold zoom is in effect; weaponObject may be null.
+float swayHoldZoomBaseFov(IObject* weaponObject, float currentFov);
+
 } // namespace world
 } // namespace hfe
 } // namespace dice

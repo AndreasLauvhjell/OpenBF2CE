@@ -28,16 +28,19 @@ namespace world {
 class DefaultSwayCompTemplate;
 class IWeaponObject;
 
-// The path the view takes. Vertical and horizontal use one amplitude, figure8 and random both.
+// The path the view takes. Vertical and horizontal use one amplitude, the others both. random8 is a
+// figure of eight that draws its sizes (and optionally its tempo and tilt) anew while it runs.
 enum SwayPattern
 {
     SwayPattern_Vertical   = 0,
     SwayPattern_Horizontal = 1,
     SwayPattern_Figure8    = 2,
-    SwayPattern_Random     = 3
+    SwayPattern_Random     = 3,
+    SwayPattern_Random8    = 4
 };
 
-// Console spelling: vertical, horizontal, figure8 (also figureeight), random (also randomcircle).
+// Console spelling: vertical, horizontal, figure8 (also figureeight), random (also randomcircle),
+// random8 (also randomfigure8).
 std::ostream& operator<<(std::ostream& stream, SwayPattern pattern);
 std::istream& operator>>(std::istream& stream, SwayPattern& pattern);
 
@@ -53,6 +56,8 @@ public:
     virtual float getHoldMeter() const = 0;
     // The sway strength of the soldier's pose, 1 when standing.
     virtual float getPoseScale() const = 0;
+    // The weapon's sway.holdZoomFactor, 0 without a hold zoom.
+    virtual float getHoldZoomFactor() const = 0;
 };
 
 // Starts a new input tick for the sway components. A component that was not updated in the
@@ -77,6 +82,7 @@ public:
     virtual bool isHolding() const;
     virtual float getHoldMeter() const;
     virtual float getPoseScale() const;
+    virtual float getHoldZoomFactor() const;
 
 private:
     void goIdle(IWeaponObject& weapon);
@@ -85,6 +91,9 @@ private:
     void startHold(IWeaponObject& weapon);
     void stopHold(IWeaponObject& weapon, bool timedOut);
     void patternUnit(float dt, float& unitX, float& unitY);
+    void random8Offset(float dt, float& degreesX, float& degreesY);
+    void rollRound();
+    void rollAngle();
     float computePoseScale(IObject* weaponObject) const;
     void deliver(io::PlayerInput& input, int look, float units, float& carry) const;
 
@@ -106,6 +115,11 @@ private:
     float m_randomSlow[2];
     float m_randomFast[2];
     float m_randomTimer;
+    int m_lobe;              // random8: the half of the eight being drawn, -1 before the first roll
+    float m_roundX;          // random8: this round's sizes in degrees and its time in seconds
+    float m_roundY;
+    float m_roundPeriod;
+    float m_angle;           // random8: tilt of the eight, radians, counted from sideways toward up
 };
 
 class DefaultSwayCompTemplate : public IWeaponCompTemplate, public io::IConsoleSaveable
@@ -127,11 +141,22 @@ public:
     virtual void* queryImplementation(unsigned int classId);
     virtual bool makeScript(io::IStream* stream);
 
+    // Seconds the hold zoom takes.
+    float zoomTime() const { return holdZoomTime >= 0.0f ? holdZoomTime : holdFadeTime; }
+
     // The authored values; the console properties write them directly.
     SwayPattern pattern;            // sway.pattern
     float amplitudeX;               // sway.amplitudeX: sideways size in degrees, standing
     float amplitudeY;               // sway.amplitudeY: up/down size in degrees, standing
     float period;                   // sway.period: seconds for one cycle (figure8: the whole 8)
+    // random8 only. Each round draws a size between ...Min and amplitude... for X and for Y; the
+    // larger one is the long axis of the eight (X lies, Y stands). A negative Min keeps it fixed.
+    float amplitudeXMin;            // sway.amplitudeXMin
+    float amplitudeYMin;            // sway.amplitudeYMin
+    float periodRandom;             // sway.periodRandom: 0.2 = each round 20 % faster or slower at most
+    float angleMin;                 // sway.angleMin / angleMax: the tilt is drawn between them,
+    float angleMax;                 // in degrees; both 0 = never tilted
+    bool angleEachLobe;             // sway.angleEachLobe: a new tilt at every pass through the middle
     bool onlyWhenZoomed;            // sway.onlyWhenZoomed
     float fadeIn;                   // sway.fadeIn: seconds to build up after zooming in
     float holdTime;                 // sway.holdTime: seconds a full meter lasts; 0 = no hold
@@ -139,7 +164,10 @@ public:
     float holdMinMeter;             // sway.holdMinMeter: meter needed to start a hold, 0..1
     float holdStrength;             // sway.holdStrength: sway kept while holding, 0..1
     float holdFadeTime;             // sway.holdFadeTime: seconds to calm down and to come back
-    float holdZoomFactor;           // sway.holdZoomFactor: zoom factor while holding; 0 = none
+    float holdZoomFactor;           // sway.holdZoomFactor: zoom factor while holding; 0 = none. The
+                                    // whole picture, first-person weapon and hands too, is magnified.
+    float holdZoomTime;             // sway.holdZoomTime: seconds to zoom in and out; negative =
+                                    // holdFadeTime
     float poseScaleCrouchOverwrite; // sway.poseScaleCrouchOverwrite; negative = from devMod
     float poseScaleProneOverwrite;  // sway.poseScaleProneOverwrite; negative = from devMod
 

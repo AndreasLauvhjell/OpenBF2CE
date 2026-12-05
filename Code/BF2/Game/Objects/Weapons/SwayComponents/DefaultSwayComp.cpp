@@ -97,6 +97,7 @@ std::ostream& operator<<(std::ostream& stream, SwayPattern pattern)
     case SwayPattern_Horizontal: stream << "horizontal"; break;
     case SwayPattern_Figure8:    stream << "figure8";    break;
     case SwayPattern_Random:     stream << "random";     break;
+    case SwayPattern_Random8:    stream << "random8";    break;
     default:                                              break;
     }
     return stream;
@@ -115,6 +116,8 @@ std::istream& operator>>(std::istream& stream, SwayPattern& pattern)
         pattern = SwayPattern_Figure8;
     else if (equalsIgnoreCase(token, "random") || equalsIgnoreCase(token, "randomcircle"))
         pattern = SwayPattern_Random;
+    else if (equalsIgnoreCase(token, "random8") || equalsIgnoreCase(token, "randomfigure8"))
+        pattern = SwayPattern_Random8;
     return stream;
 }
 
@@ -137,6 +140,21 @@ float swayHoldZoomFactor()
     return zoomRequestTick() == tickNumber() ? zoomRequestFactor() : 0.0f;
 }
 
+float swayHoldZoomBaseFov(IObject* weaponObject, float currentFov)
+{
+    IWeaponObject* const weapon = weaponObject
+        ? static_cast<IWeaponObject*>(weaponObject->queryInterface(IID_IWeaponObject))
+        : 0;
+    if (!weapon || weapon->getZoom() < 1)
+        return 0.0f;
+    IWeaponSwayComp* const sway = static_cast<IWeaponSwayComp*>(
+        weaponObject->queryComponent(IID_IWeaponSwayComp, IID_IWeaponSwayComp));
+    const float hold = sway ? sway->getHoldZoomFactor() : 0.0f;
+    const float normal = weapon->getZoomFactor(static_cast<unsigned int>(weapon->getZoom()));
+    // Below the weapon's own zoom factor and not past the hold's: the hold zoom is on or on its way.
+    return hold > 0.0f && currentFov < normal && currentFov >= hold - 0.001f ? normal : 0.0f;
+}
+
 DefaultSwayComp::DefaultSwayComp(const DefaultSwayCompTemplate* objectTemplate)
     : m_swayTemplate(objectTemplate)
     , m_lastTick(0)
@@ -153,6 +171,11 @@ DefaultSwayComp::DefaultSwayComp(const DefaultSwayCompTemplate* objectTemplate)
     , m_carryX(0.0f)
     , m_carryY(0.0f)
     , m_randomTimer(0.0f)
+    , m_lobe(-1)
+    , m_roundX(0.0f)
+    , m_roundY(0.0f)
+    , m_roundPeriod(0.0f)
+    , m_angle(0.0f)
 {
     m_refCount = 1;
     m_object = 0;
@@ -192,6 +215,7 @@ unsigned int DefaultSwayComp::getInterfaceID() const
 bool DefaultSwayComp::isHolding() const { return m_holding; }
 float DefaultSwayComp::getHoldMeter() const { return m_meter; }
 float DefaultSwayComp::getPoseScale() const { return m_poseScale; }
+float DefaultSwayComp::getHoldZoomFactor() const { return m_swayTemplate->holdZoomFactor; }
 
 // Back to rest: no hold, no sway built up. Runs when the weapon is not zoomed, was not the active
 // one in the previous tick, or has just been picked up.
@@ -212,6 +236,7 @@ void DefaultSwayComp::goIdle(IWeaponObject& weapon)
         m_randomSlow[i] = 0.0f;
         m_randomFast[i] = 0.0f;
     }
+    m_lobe = -1;
 }
 
 void DefaultSwayComp::refillMeter(float dt)
@@ -286,7 +311,7 @@ void DefaultSwayComp::startHold(IWeaponObject& weapon)
     IPlayer* const player = weapon.getPlayer();
     if (m_swayTemplate->holdZoomFactor > 0.0f && player
         && player == playerManager->getLocalHumanPlayer())
-        player->setFov(m_swayTemplate->holdZoomFactor, m_swayTemplate->holdFadeTime);
+        player->setFov(m_swayTemplate->holdZoomFactor, m_swayTemplate->zoomTime());
 #else
     (void)weapon;
 #endif
@@ -303,7 +328,7 @@ void DefaultSwayComp::stopHold(IWeaponObject& weapon, bool timedOut)
     {
         const float normal = weapon.getZoomFactor(static_cast<unsigned int>(weapon.getZoom()));
         if (normal > 0.0f)
-            player->setFov(normal, m_swayTemplate->holdFadeTime);
+            player->setFov(normal, m_swayTemplate->zoomTime());
     }
 #else
     (void)weapon;
@@ -359,6 +384,68 @@ void DefaultSwayComp::patternUnit(float dt, float& unitX, float& unitY)
         unitY = std::sin(kTwoPi * m_phase);
         break;
     }
+}
+
+// random8: the sizes and the time of the next round.
+void DefaultSwayComp::rollRound()
+{
+    const DefaultSwayCompTemplate& t = *m_swayTemplate;
+    m_roundX = t.amplitudeXMin >= 0.0f
+        ? t.amplitudeXMin + (t.amplitudeX - t.amplitudeXMin) * unitRandom() : t.amplitudeX;
+    m_roundY = t.amplitudeYMin >= 0.0f
+        ? t.amplitudeYMin + (t.amplitudeY - t.amplitudeYMin) * unitRandom() : t.amplitudeY;
+    m_roundPeriod = t.period;
+    if (t.periodRandom > 0.0f)
+        m_roundPeriod *= 1.0f + clamp01(t.periodRandom) * (2.0f * unitRandom() - 1.0f);
+    if (t.period > 0.0f && m_roundPeriod < 0.5f)
+        m_roundPeriod = 0.5f;
+}
+
+void DefaultSwayComp::rollAngle()
+{
+    const DefaultSwayCompTemplate& t = *m_swayTemplate;
+    float degrees = t.angleMin;
+    if (t.angleMax > t.angleMin)
+        degrees += (t.angleMax - t.angleMin) * unitRandom();
+    m_angle = degrees * (kTwoPi / 360.0f);
+}
+
+// random8: where the sway wants the view, in degrees. Both halves of the eight start and end in the
+// middle, so the sizes, the time and the tilt can change there without the view jumping.
+void DefaultSwayComp::random8Offset(float dt, float& degreesX, float& degreesY)
+{
+    if (m_lobe < 0)
+    {
+        m_phase = 0.0f;
+        rollRound();
+        rollAngle();
+        m_lobe = 0;
+    }
+    if (m_roundPeriod > 0.0f)
+    {
+        m_phase += dt / m_roundPeriod;
+        m_phase -= std::floor(m_phase);
+    }
+    const int lobe = m_phase < 0.5f ? 0 : 1;
+    if (lobe != m_lobe)
+    {
+        if (lobe == 0)
+            rollRound();
+        if (lobe == 0 || m_swayTemplate->angleEachLobe)
+            rollAngle();
+        m_lobe = lobe;
+    }
+
+    // One wave along the long axis and two across it.
+    const float once = std::sin(kTwoPi * m_phase);
+    const float twice = std::sin(2.0f * kTwoPi * m_phase);
+    const bool standing = m_roundY > m_roundX;
+    const float x = m_roundX * (standing ? twice : once);
+    const float y = m_roundY * (standing ? once : twice);
+    const float c = std::cos(m_angle);
+    const float s = std::sin(m_angle);
+    degreesX = c * x - s * y;
+    degreesY = s * x + c * y;
 }
 
 // Sway strength of the soldier's pose. By default it is the weapon's own deviation setting: the pose's
@@ -462,19 +549,30 @@ void DefaultSwayComp::updateSway(io::PlayerInput& input, float dt)
     }
     m_poseScale = computePoseScale(object);
 
-    if (t.period > 0.0f)
+    float wantedX = 0.0f;
+    float wantedY = 0.0f;
+    if (t.pattern == SwayPattern_Random8)
     {
-        m_phase += dt / t.period;
-        m_phase -= std::floor(m_phase);
+        random8Offset(dt, wantedX, wantedY);
     }
-    float unitX = 0.0f;
-    float unitY = 0.0f;
-    patternUnit(dt, unitX, unitY);
+    else
+    {
+        if (t.period > 0.0f)
+        {
+            m_phase += dt / t.period;
+            m_phase -= std::floor(m_phase);
+        }
+        float unitX = 0.0f;
+        float unitY = 0.0f;
+        patternUnit(dt, unitX, unitY);
+        wantedX = t.amplitudeX * unitX;
+        wantedY = t.amplitudeY * unitY;
+    }
 
     // Where the sway wants the view, in degrees; this tick moves it by the difference.
     const float scale = m_fade * m_holdScale * m_poseScale;
-    const float offsetX = t.amplitudeX * unitX * scale;
-    const float offsetY = t.amplitudeY * unitY * scale;
+    const float offsetX = wantedX * scale;
+    const float offsetY = wantedY * scale;
     const float moveX = offsetX - m_offsetX;
     const float moveY = offsetY - m_offsetY;
     m_offsetX = offsetX;
@@ -498,6 +596,12 @@ DefaultSwayCompTemplate::DefaultSwayCompTemplate()
     , amplitudeX(0.0f)
     , amplitudeY(0.0f)
     , period(3.0f)
+    , amplitudeXMin(-1.0f)
+    , amplitudeYMin(-1.0f)
+    , periodRandom(0.0f)
+    , angleMin(0.0f)
+    , angleMax(0.0f)
+    , angleEachLobe(false)
     , onlyWhenZoomed(true)
     , fadeIn(0.5f)
     , holdTime(0.0f)
@@ -506,6 +610,7 @@ DefaultSwayCompTemplate::DefaultSwayCompTemplate()
     , holdStrength(0.0f)
     , holdFadeTime(1.0f)
     , holdZoomFactor(0.0f)
+    , holdZoomTime(-1.0f)
     , poseScaleCrouchOverwrite(-1.0f)
     , poseScaleProneOverwrite(-1.0f)
     , m_refCount(1)
@@ -570,6 +675,13 @@ bool DefaultSwayCompTemplate::makeScript(io::IStream* stream)
     writeSetting(script, "amplitudeX", amplitudeX, 0.0f);
     writeSetting(script, "amplitudeY", amplitudeY, 0.0f);
     writeSetting(script, "period", period, 3.0f);
+    writeSetting(script, "amplitudeXMin", amplitudeXMin, -1.0f);
+    writeSetting(script, "amplitudeYMin", amplitudeYMin, -1.0f);
+    writeSetting(script, "periodRandom", periodRandom, 0.0f);
+    writeSetting(script, "angleMin", angleMin, 0.0f);
+    writeSetting(script, "angleMax", angleMax, 0.0f);
+    if (angleEachLobe)
+        script << "ObjectTemplate.sway.angleEachLobe 1" << std::endl;
     if (!onlyWhenZoomed)
         script << "ObjectTemplate.sway.onlyWhenZoomed 0" << std::endl;
     writeSetting(script, "fadeIn", fadeIn, 0.5f);
@@ -579,6 +691,7 @@ bool DefaultSwayCompTemplate::makeScript(io::IStream* stream)
     writeSetting(script, "holdStrength", holdStrength, 0.0f);
     writeSetting(script, "holdFadeTime", holdFadeTime, 1.0f);
     writeSetting(script, "holdZoomFactor", holdZoomFactor, 0.0f);
+    writeSetting(script, "holdZoomTime", holdZoomTime, -1.0f);
     writeSetting(script, "poseScaleCrouchOverwrite", poseScaleCrouchOverwrite, -1.0f);
     writeSetting(script, "poseScaleProneOverwrite", poseScaleProneOverwrite, -1.0f);
 
