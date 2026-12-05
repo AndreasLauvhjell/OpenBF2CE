@@ -1,8 +1,10 @@
 // [CHOSEN, not recovered] Report line for the AIDLL crash guards. Retail uses these values unchecked.
-// A guard that skips silently would hide the root cause, so each guard that fires writes one
-// "[guard]" line to stderr: the guard site, what was missing, the bot when known, a value (a handle
-// or an index, or -1), a world position when the site has one (pos=x/y/z), the hit count and the
-// callers (from=, Windows only). Each site reports its first 5 hits, then every 100th.
+// A guard that skips silently would hide the root cause, so each guard that fires appends one line
+// to <mod>/Logs/plsfix.log: time, map, guard site, what was missing, a value (a handle or an index,
+// or -1), the bot and a world position when known, the hit count and the callers (from=, Windows
+// only). Each site reports its first 5 hits, then every 100th; the counters live as long as the AI
+// library, which the engine loads for each level. stderr gets one short "[guard]" line at a site's
+// first hit, and the whole line when the file cannot be written.
 // docs/retail-fixes.md: "The AI library survives missing objects and out-of-range lookups".
 
 #ifndef AI_AIDLL_AI_MAIN_AIGUARDLOG_H
@@ -31,9 +33,9 @@ inline bool count(unsigned int& hits)
     return hits <= 5 || hits % 100 == 0;
 }
 
-// Writes one report line. `bot` and `position` may be 0. On Windows the line ends with up to 8
+// Writes one report. `bot` and `position` may be 0. On Windows the line ends with up to 8
 // callers of the guard function (from=), as "name+0xoff" when symbols load, else "module+0xoff".
-// Only reported hits pay for it. AIGuardLog.cpp.
+// Only reported hits pay for it. A file that cannot be written never stops the game. AIGuardLog.cpp.
 void report(const char* site, const char* what, Bot* bot, long long value, unsigned int hits,
             const ::dice::hfe::Math::Vec3* position = 0);
 
