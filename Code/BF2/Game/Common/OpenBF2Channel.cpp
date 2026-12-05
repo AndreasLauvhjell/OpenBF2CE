@@ -44,6 +44,7 @@ static_assert(sizeof(VehicleDestroyed) == 12, "VehicleDestroyed is a 12-byte wir
 static_assert(sizeof(FlyBySettingsMessage) == 4, "FlyBySettingsMessage is a 4-byte wire payload");
 static_assert(sizeof(SuppressionMessage) == 20, "SuppressionMessage is a 20-byte wire payload");
 static_assert(sizeof(RicochetSettingsMessage) == 8, "RicochetSettingsMessage is an 8-byte wire payload");
+static_assert(sizeof(RicochetSurfacesMessage) == 52, "RicochetSurfacesMessage is a 52-byte wire payload");
 
 namespace {
 
@@ -134,6 +135,7 @@ std::vector<VehicleDestroyed>& queuedVehicleDestroyed()
 void sendKillfeedPolicy(int connectionId);
 void sendRicochetSettings(int connectionId);
 void sendFlyBySettings(int connectionId);
+void sendRicochetSurfaces(int connectionId);
 
 void serverHandleHello(int connectionId, const void* payload)
 {
@@ -150,6 +152,7 @@ void serverHandleHello(int connectionId, const void* payload)
     sendKillfeedPolicy(connectionId);   // [CHOSEN, not recovered] right after the welcome
     sendRicochetSettings(connectionId);
     sendFlyBySettings(connectionId);
+    sendRicochetSurfaces(connectionId);
 }
 
 // Sends the server's fly-by radius to one connection that announced CAP_FLYBY_SETTINGS.
@@ -164,6 +167,36 @@ void sendFlyBySettings(int connectionId)
     PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_FLYBY_SETTINGS, false, &message,
                                                        sizeof(FlyBySettingsMessage), 0.0f);
     game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+}
+
+// Sends the server's whole surface table to one connection that announced CAP_RICOCHET_SURFACES. The first
+// message clears the client's table, so an empty table is one message without entries.
+void sendRicochetSurfaces(int connectionId)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_RICOCHET_SURFACES))
+        return;
+    const ricochet_settings::SurfaceTable& table = ricochet_settings::serverSurfaces();
+    ricochet_settings::SurfaceTable::const_iterator it = table.begin();
+    unsigned char flags = kRicochetSurfacesClear;
+    do
+    {
+        RicochetSurfacesMessage message;
+        std::memset(&message, 0, sizeof(message));
+        message.version = kRicochetSurfacesVersion;
+        message.flags   = flags;
+        for (; it != table.end() && message.count < kRicochetSurfacesPerMessage; ++it, ++message.count)
+        {
+            RicochetSurfaceEntry& entry = message.entries[message.count];
+            entry.material     = static_cast<unsigned short>(it->first);
+            entry.maxChance    = static_cast<unsigned char>(it->second.maxChance);
+            entry.fullDegree   = static_cast<unsigned char>(it->second.fullDegree);
+            entry.cutoffDegree = static_cast<unsigned char>(it->second.cutoffDegree);
+        }
+        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_RICOCHET_SURFACES, false, &message,
+                                                           sizeof(RicochetSurfacesMessage), 0.0f);
+        game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+        flags = 0;
+    } while (it != table.end());
 }
 
 // Sends the server's ricochet settings to one connection that announced CAP_RICOCHET_SETTINGS.
@@ -310,6 +343,8 @@ public:
             clientHandleSuppression(userData);
         else if (id == MSG_RICOCHET_SETTINGS)
             clientHandleRicochetSettings(userData);
+        else if (id == MSG_RICOCHET_SURFACES)
+            clientHandleRicochetSurfaces(userData);
     }
 };
 
@@ -395,6 +430,7 @@ unsigned int serverCapabilities()
     if (killfeed_policy::killfeedSendsVehicle())
         caps |= CAP_KILL_VEHICLE | CAP_VEHICLE_DESTROYED;
     caps |= CAP_KILLFEED_POLICY;
+    caps |= CAP_RICOCHET_SURFACES;
     return caps;
 }
 
@@ -539,6 +575,12 @@ void serverRicochetSettingsChanged()
         sendRicochetSettings(it->first);
 }
 
+void serverRicochetSurfacesChanged()
+{
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        sendRicochetSurfaces(it->first);
+}
+
 void sendKillDistance(const KillDistance& message)
 {
     if (!game)
@@ -645,7 +687,8 @@ void clientSendHello()
                                           | CAP_KILLFEED_POLICY | CAP_VEHICLE_DESTROYED
                                           | CAP_FLYBY_SETTINGS
                                           | CAP_SUPPRESSION
-                                          | CAP_RICOCHET_SETTINGS, true);
+                                          | CAP_RICOCHET_SETTINGS
+                                          | CAP_RICOCHET_SURFACES, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -917,6 +960,25 @@ void clientHandleRicochetSettings(const void* payload)
         return;                                       // unknown layout: ignored
     ricochet_settings::receiveServerRule(message.baseSpeedLoss,                 // clamped there
                                          message.speedLossPerDegree * 0.01f, message.extraDrag);
+}
+
+void clientHandleRicochetSurfaces(const void* payload)
+{
+    if (!payload)
+        return;
+    RicochetSurfacesMessage message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kRicochetSurfacesVersion || message.count > kRicochetSurfacesPerMessage)
+        return;                                       // unknown layout: ignored
+    ricochet_settings::SurfaceTable& table = ricochet_settings::clientSurfaces();
+    if (message.flags & kRicochetSurfacesClear)
+        table.clear();
+    for (int i = 0; i < message.count; ++i)
+    {
+        const RicochetSurfaceEntry& entry = message.entries[i];
+        table[entry.material] = ricochet_settings::surfaceRule(entry.maxChance, entry.fullDegree,
+                                                               entry.cutoffDegree);   // clamped there
+    }
 }
 
 void clientReset()

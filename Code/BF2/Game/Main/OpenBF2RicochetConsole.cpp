@@ -30,6 +30,13 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ricochet.speedLossPerDegree", float, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ricochet.extraDrag", int, true, ricochet_settings::serverExtraDrag(),
                               ricochet_settings::setServerExtraDrag, kRicochetConsoleTag)
 
+// Chance of a bounce for bullets on one surface material (materialManagerDefine.con): maxChance (0-1) up to
+// fullDegree of grazing angle, falling to 0 at cutoffDegree. maxChance -1 removes the rule. No rule = retail.
+// The mod's settings/openbf2-ricochet.con holds these lines.
+// openbf2.sv.ricochet.material <material> <maxChance> <fullDegree> <cutoffDegree>
+BF2_CONSOLE_METHOD_4_STATIC_ACTIVE(sv.ricochet.material, ricochet_settings::setServerSurface, true, int, float,
+                                   float, float, kRicochetConsoleTag)
+
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2RicochetConsoleObjects()
 {
