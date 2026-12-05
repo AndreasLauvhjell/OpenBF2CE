@@ -35,7 +35,7 @@ const EventCategory kCategory = static_cast<EventCategory>(7);
 enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
-    MSG_HIT_DETAILS   = 1,   // server -> shooter (and observers, CAP_ALL_HIT_DETAILS): a projectile
+    MSG_HIT_DETAILS   = 1,   // server -> shooter (and observers, CAP_OTHERS_HIT_DETAILS): a projectile
                              //   hit on a soldier, HitDetails
     MSG_KILL_DISTANCE = 2,   // server -> every CAP_KILL_DISTANCE client: KillDistance, before each KilledByEvent
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
@@ -59,7 +59,7 @@ enum Capability
     // client that announced it except the shooter. Same payload and version. A client that holds this
     // bit from the server's welcome plays no local blood or flinch for other shooters' projectiles
     // and waits for these messages instead (openbf2.effects.bloodSync 2).
-    CAP_ALL_HIT_DETAILS = 1u << 5,
+    CAP_OTHERS_HIT_DETAILS = 1u << 5,
     // MSG_REAL_SHOT: the server's own position and velocity of every non-networked projectile another
     // shooter fires near the client. A client that holds this bit from the server's welcome creates
     // no projectiles of its own for other shooters and launches these instead.
@@ -202,9 +202,9 @@ const Mat4* serverRewoundHitTransform(const void* soldierObject);
 // vanilla clients get nothing.
 void sendHitDetails(int playerId, const HitDetails& details, bool teammate);
 
-// Sends hit details to every other connection that announced CAP_ALL_HIT_DETAILS (shooterPlayerId is
-// skipped: it got them from sendHitDetails), while the server announces CAP_ALL_HIT_DETAILS
-// (openbf2.sv.hitDetailsToAll). Bots and vanilla clients get nothing.
+// Sends hit details to every other connection that announced CAP_OTHERS_HIT_DETAILS (shooterPlayerId is
+// skipped: it got them from sendHitDetails), while the server announces CAP_OTHERS_HIT_DETAILS
+// (openbf2.sv.hitDetailsToOthers). Bots and vanilla clients get nothing.
 void sendHitDetailsToObservers(int shooterPlayerId, const HitDetails& details);
 
 // Sends shot to every connection that announced CAP_REAL_SHOTS except the shooter, whose player is
