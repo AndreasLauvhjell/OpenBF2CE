@@ -50,6 +50,8 @@ public:
     void setCapacity(int kind, int);
     void setSpacing(int kind, int);
     int getRowsUsed();
+    // [CHOSEN, not recovered] True when text fits one row of the message column (kill feed grouping).
+    bool fitsOnOneRow(const std::wstring& text);
 private:
     void selectPlayerColors(int, world::IPlayer*, int);
     void restoreColors(int);

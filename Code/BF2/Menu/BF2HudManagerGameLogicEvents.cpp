@@ -37,6 +37,7 @@
 #include <cstring>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace dice { namespace hfe {
 extern IGameLogic* gameLogic;
@@ -366,6 +367,43 @@ ISound* headshotModSound(world::IObjectTemplate* weapon, world::IPlayer* victim)
     return sound;
 }
 
+// [CHOSEN, not recovered] openbf2.hud.killfeed.groupkills: a kill line waiting for the end of the frame. The
+// text still holds #PLAYERCOLOR2# and #PLAYERNAME2#; kills whose text is equal (same killer, weapon and kill
+// detail) add their victim to one entry and are shown as one line by BF2HudManager::flushGroupedKillLines.
+struct PendingKillLine
+{
+    std::wstring text;
+    world::IPlayer* killer;
+    int team;
+    std::vector<std::pair<std::string, std::string> > victims;   // name, colour digits
+};
+std::vector<PendingKillLine>& pendingKillLines()
+{
+    static std::vector<PendingKillLine> lines;
+    return lines;
+}
+void queueKillLine(std::wstring text, world::IPlayer* killer, int team, const std::string& victimName,
+                   const std::string& victimColor)
+{
+    std::vector<PendingKillLine>& lines = pendingKillLines();
+    for (PendingKillLine& line : lines)
+        if (line.killer == killer && line.team == team && line.text == text) {
+            line.victims.push_back(std::make_pair(victimName, victimColor));
+            return;
+        }
+    PendingKillLine entry;
+    entry.text = std::move(text);
+    entry.killer = killer;
+    entry.team = team;
+    entry.victims.push_back(std::make_pair(victimName, victimColor));
+    lines.push_back(std::move(entry));
+}
+// A narrow name as wide text, converted the way the kill line tokens convert it.
+std::wstring wideName(BF2HudManager* hud, const std::string& name)
+{
+    return hud->replaceWideTokenFromString(std::wstring(L"#N#"), "#N#", std::string(name));
+}
+
 // [CHOSEN, not recovered] openbf2.hud.killfeed.headshot.soundvolume 1-100: a 2D cue for the local player's
 // own headshot on an enemy (the personal #HEADSHOT#); 0 = off. A mod sound (headshotModSound,
 // Common/Sound/OpenBf2_GameSounds.con) is played as defined there. Without one the cue is built like the
@@ -435,6 +473,38 @@ void BF2HudManager::showDestroyedVehicleLines()
         text = replaceAll(std::move(text), L"#VEHICLETYPE#", name);
         text = replaceWideInputKeys(std::move(text));
         addServerChat(std::move(text), local->getTeam());
+    }
+}
+
+// [CHOSEN, not recovered] openbf2.hud.killfeed.groupkills: shows the kill lines queued during this frame, one
+// line per killer, weapon and kill detail. The victims follow each other separated by commas, in their own
+// colours; at most openbf2.hud.killfeed.groupkills.maxnames of them, fewer when the line would not fit one
+// row, the rest as " +n". One victim gives exactly the line the retail path builds.
+void BF2HudManager::flushGroupedKillLines()
+{
+    std::vector<PendingKillLine> lines;
+    lines.swap(pendingKillLines());
+    if (lines.empty()) return;
+    const std::wstring separator = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF, " L"\xA7" L"C";
+    const std::wstring rest = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF +";
+    const size_t limit = static_cast<size_t>(killfeed_settings::killfeedGroupKillsMaxNames());
+    for (PendingKillLine& line : lines) {
+        const size_t total = line.victims.size();
+        auto build = [&](size_t shown) {
+            std::wstring names = wideName(this, line.victims[0].first);
+            for (size_t i = 1; i < shown; ++i)
+                names += separator + wideName(this, line.victims[i].second) + wideName(this, line.victims[i].first);
+            if (shown < total) names += rest + std::to_wstring(total - shown);
+            std::wstring text = replaceWideToken(line.text, "#PLAYERCOLOR2#", wideName(this, line.victims[0].second));
+            return replaceWideToken(std::move(text), "#PLAYERNAME2#", std::move(names));
+        };
+        size_t shown = total < limit ? total : limit;
+        std::wstring text = build(shown);
+        while (shown > 1 && hudChat && !hudChat->fitsOnOneRow(text)) {
+            --shown;
+            text = build(shown);
+        }
+        addTeamChat(std::move(text), line.killer, line.team);
     }
 }
 
@@ -625,12 +695,18 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
             std::string copiedKillerName(killerName);
             text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME1#", std::move(copiedKillerName));
             text = replaceWideToken(std::move(text), "#WEAPON#", std::move(weaponText));
-            text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME2#", std::move(copiedVictimName));
             text = replaceWideTokenFromString(std::move(text), "#PLAYERCOLOR1#",
                                               playerColorDigits(local, killer, team));
-            text = replaceWideTokenFromString(std::move(text), "#PLAYERCOLOR2#",
-                                              playerColorDigits(local, victim, victimTeam));
-            addTeamChat(std::move(text), killer, team);
+            if (id == 3 && killfeed_settings::killfeedGroupKills()) {
+                // [CHOSEN, not recovered] shown at the end of the frame, see flushGroupedKillLines.
+                queueKillLine(std::move(text), killer, team, copiedVictimName,
+                              playerColorDigits(local, victim, victimTeam));
+            } else {
+                text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME2#", std::move(copiedVictimName));
+                text = replaceWideTokenFromString(std::move(text), "#PLAYERCOLOR2#",
+                                                  playerColorDigits(local, victim, victimTeam));
+                addTeamChat(std::move(text), killer, team);
+            }
         } else {
             if (!victim) return;
             weaponName = "HUD_TEXT_COMMANDER_ARTILLERY";

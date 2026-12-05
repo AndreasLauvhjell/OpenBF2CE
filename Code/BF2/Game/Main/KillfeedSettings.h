@@ -81,6 +81,12 @@ void  setKillfeedHeadshotSoundLog(bool on);
 // openbf2.hud.killfeed.destroyedvehicle.show (the same file).
 bool  killfeedVehicle();
 void  setKillfeedVehicle(bool on);
+// openbf2.hud.killfeed.groupkills and .groupkills.maxnames (the same file): kills of one killer with the same
+// weapon and detail in one frame become one line with several victims; at most maxnames (1-64) names.
+bool  killfeedGroupKills();
+void  setKillfeedGroupKills(bool on);
+int   killfeedGroupKillsMaxNames();
+void  setKillfeedGroupKillsMaxNames(int names);
 // openbf2.hud.killfeed.youdestroyedvehicle.show (the same file).
 bool  killfeedYouDestroyedVehicle();
 void  setKillfeedYouDestroyedVehicle(bool on);

@@ -169,6 +169,7 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
             if (hudVehicleInformation) hudVehicleInformation->update(delta);
             ref2System->update(delta);
             if (hudChat) hudChat->update(delta);
+            flushGroupedKillLines();       // [CHOSEN, not recovered] grouped kill lines of this frame
             showDestroyedVehicleLines();   // [CHOSEN, not recovered] after the kill lines of this frame
             if (m_field104->getBool("ShowRankUpIcon") && subtractTimer(m_field234, delta, false))
                 m_field104->setBool("ShowRankUpIcon", false);

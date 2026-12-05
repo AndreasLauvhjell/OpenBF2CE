@@ -144,6 +144,13 @@ void HudChat::setColor(int kind, int variant, float r, float g, float b, float a
 { m_colors[variant][kind] = {r,g,b,a}; }
 void HudChat::setCapacity(int kind, int value) { m_capacity[kind] = value; m_field3b8 = false; }
 void HudChat::setSpacing(int kind, int value) { m_spacing[kind] = value; m_field3b8 = false; }
+bool HudChat::fitsOnOneRow(const std::wstring& text)
+{
+    if (!m_data) return false;
+    int mode = 0;
+    const int fitting = m_data->measureText(castChatSystem(hudManager->getSystem()), text, 1, 0, &mode);
+    return text.size() <= static_cast<unsigned int>(fitting);
+}
 int HudChat::getRowsUsed()
 {
     int result = m_spacing[8];

@@ -395,6 +395,17 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.icon.destroyedvehicle", std::string,
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.destroyedvehicle.show", bool, true, killfeed_settings::killfeedVehicle(),
                               killfeed_settings::setKillfeedVehicle, kOpenBf2ConsoleTag)
 
+// openbf2.hud.killfeed.groupkills <0|1> - [CHOSEN, not recovered] kills of one killer with the same weapon and detail
+// in one frame (an explosion, a vehicle with several passengers) are shown as one kill feed line; 1 (default).
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.groupkills", bool, true, killfeed_settings::killfeedGroupKills(),
+                              killfeed_settings::setKillfeedGroupKills, kOpenBf2ConsoleTag)
+
+// openbf2.hud.killfeed.groupkills.maxnames <1-64> - [CHOSEN, not recovered] most victim names on a grouped line; fewer
+// when the next name no longer fits on the line (the rest shows as "+n"); 12 (default).
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.groupkills.maxnames", int, true,
+                              killfeed_settings::killfeedGroupKillsMaxNames(),
+                              killfeed_settings::setKillfeedGroupKillsMaxNames, kOpenBf2ConsoleTag)
+
 // openbf2.hud.killfeed.youdestroyedvehicle.show <0|1> - [CHOSEN, not recovered] the personal "You destroyed ..."
 // line after your kill lines, from an OpenBF2 server; 1 (default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.youdestroyedvehicle.show", bool, true,
