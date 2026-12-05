@@ -46,7 +46,8 @@ enum MessageType
     MSG_VEHICLE_DESTROYED = 7, // server -> the destroyer: VehicleDestroyed, after that step's kill events
     MSG_SUPPRESSION   = 8,   // server -> the suppressed CAP_SUPPRESSION client: SuppressionMessage, on change
     MSG_FLYBY_SETTINGS = 11, // server -> CAP_FLYBY_SETTINGS client: FlyBySettingsMessage, after the welcome
-    MSG_RICOCHET_SETTINGS = 12 // server -> CAP_RICOCHET_SETTINGS client: RicochetSettingsMessage, after the welcome
+    MSG_RICOCHET_SETTINGS = 12, // server -> CAP_RICOCHET_SETTINGS client: RicochetSettingsMessage, after the welcome
+    MSG_RICOCHET_SURFACES = 13 // server -> CAP_RICOCHET_SURFACES client: RicochetSurfacesMessage, after the welcome
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
@@ -72,7 +73,8 @@ enum Capability
     CAP_VEHICLE_DESTROYED = 1u << 7, // MSG_VEHICLE_DESTROYED
     CAP_SUPPRESSION   = 1u << 8, // MSG_SUPPRESSION
     CAP_FLYBY_SETTINGS = 1u << 11, // MSG_FLYBY_SETTINGS
-    CAP_RICOCHET_SETTINGS = 1u << 12 // MSG_RICOCHET_SETTINGS
+    CAP_RICOCHET_SETTINGS = 1u << 12, // MSG_RICOCHET_SETTINGS
+    CAP_RICOCHET_SURFACES = 1u << 13 // MSG_RICOCHET_SURFACES
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -244,6 +246,31 @@ struct RicochetSettingsMessage
     unsigned short reserved;                // 0
 };
 
+// MSG_RICOCHET_SURFACES layout version, entries per message and flags.
+const unsigned char kRicochetSurfacesVersion = 1;
+const int           kRicochetSurfacesPerMessage = 8;
+const unsigned char kRicochetSurfacesClear = 1;     // the first message of a table: forget the old rules
+
+// One openbf2.sv.ricochet.material rule.
+struct RicochetSurfaceEntry
+{
+    unsigned short material;                // surface material id
+    unsigned char  maxChance;               // percent, 0-100
+    unsigned char  fullDegree;              // 0-90
+    unsigned char  cutoffDegree;            // 0-90
+    unsigned char  reserved;                // 0
+};
+
+// MSG_RICOCHET_SURFACES payload, 52 bytes: the server's whole surface table in as many messages as it needs.
+struct RicochetSurfacesMessage
+{
+    unsigned char        version;           // kRicochetSurfacesVersion
+    unsigned char        flags;             // kRicochetSurfacesClear
+    unsigned char        count;             // entries used, 0-8
+    unsigned char        reserved;          // 0
+    RicochetSurfaceEntry entries[kRicochetSurfacesPerMessage];
+};
+
 // ---- Server ----
 
 // Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
@@ -316,6 +343,10 @@ void sendSuppression(int connectionId, const SuppressionMessage& message);
 // openbf2.sv.ricochet.* setters; a new connection gets them right after its welcome.
 void serverRicochetSettingsChanged();
 
+// Re-sends the surface table to every CAP_RICOCHET_SURFACES connection. Called by
+// openbf2.sv.ricochet.material; a new connection gets it right after its welcome.
+void serverRicochetSurfacesChanged();
+
 // ---- Client ----
 
 enum ClientHandshakeState
@@ -377,6 +408,9 @@ bool clientTakeSuppression(SuppressionMessage& out);
 
 // The server's ricochet settings arrived. payload is the 52-byte event buffer.
 void clientHandleRicochetSettings(const void* payload);
+
+// A part of the server's surface table arrived. payload is the 52-byte event buffer.
+void clientHandleRicochetSurfaces(const void* payload);
 
 // Forgets the server's handshake and its settings (GameClient::disconnect).
 // Forgets the server's handshake and its settings (GameClient::disconnect).

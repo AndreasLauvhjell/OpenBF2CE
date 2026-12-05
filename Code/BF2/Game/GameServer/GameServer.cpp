@@ -277,6 +277,21 @@ bool GameServer::init()
     // [CHOSEN, not recovered] openbf2.sv.* network settings: runs the optional
     // settings/openbf2-serversettings.con and applies the result (NetTuning.h).
     net_tuning::init(this);
+    // [CHOSEN, not recovered] The openbf2.sv.ricochet.material rules: the mod's optional
+    // settings/openbf2-ricochet.con, run like openbf2.con above.
+    {
+        const std::string ricochetCon =
+            settings->stringGet(std::string("GSModDirectory"), std::string("mods/bf2"))
+            + "/settings/openbf2-ricochet.con";
+        if (io::fileManager->fileExists(ricochetCon))
+        {
+            const bool useRelative = io::mainConsole->getUseRelativePaths();
+            io::mainConsole->setUseRelativePaths(false);
+            std::string out;
+            io::mainConsole->runFullAccess(ricochetCon, "", "", "", "", "", "", "", "", out);
+            io::mainConsole->setUseRelativePaths(useRelative);
+        }
+    }
 
     if (!python::pythonHost()->initialize(false))
         Debug(DEBUGTYPE_6, "Game/GameServer/GameServer.cpp", 669)
