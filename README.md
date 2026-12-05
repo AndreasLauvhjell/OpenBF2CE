@@ -77,6 +77,10 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   By default one mouse count is one screen pixel at any resolution (slower than retail), and
   `openbf2.hud.pointer.speed <0.05-10>` scales it. `openbf2.hud.pointer.perFrame 0` and
   `openbf2.hud.pointer.screenPixels 0` restore the retail movement and travel; only the client needs this.
+- **Crash and bug fixes**: Fixes two crash risks in what a server sends (the kit creation event and a
+  one-byte over-read in the bit writer) and makes the bot AI survive missing vehicles, weapon information,
+  cover records and out-of-range map lookups. The ladder climb animation also runs at the retail speed
+  again. Each time a bot AI guard acts, it writes a report to `mods/<mod>/Logs/plsfix.log`.
 
 # OpenBF2
 
