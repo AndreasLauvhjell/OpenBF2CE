@@ -276,7 +276,7 @@ bool isLocalHitOnSoldier(world::IObject* projectile, world::IObject* target)
 bool skipOtherShooterHit(world::IObject* projectile, world::IObject* target)
 {
     if (client_net_settings::bloodSync() != 2
-        || !(openbf2_channel::clientServerCapabilities() & openbf2_channel::CAP_ALL_HIT_DETAILS))
+        || !(openbf2_channel::clientServerCapabilities() & openbf2_channel::CAP_OTHERS_HIT_DETAILS))
         return false;
     if (!projectile || !target || !gameLogic || gameLogic->isServer())
         return false;

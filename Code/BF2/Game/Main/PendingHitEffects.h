@@ -36,8 +36,8 @@ bool holdHitEffects();
 
 // True when projectile is NOT the local player's (a bot's, a remote player's or one without an owner)
 // and target is a soldier, on a pure client, while bloodSync is 2 and the server's welcome announced
-// CAP_ALL_HIT_DETAILS. The caller then plays no flinch and no impact for this hit: the server sends
-// the details of every hit it counts (openbf2.sv.hitDetailsToAll) and playServerHit plays them, so a
+// CAP_OTHERS_HIT_DETAILS. The caller then plays no flinch and no impact for this hit: the server sends
+// the details of every hit it counts (openbf2.sv.hitDetailsToOthers) and playServerHit plays them, so a
 // projectile that hits only in the client's own simulation shows nothing ("ghost hits").
 bool skipOtherShooterHit(world::IObject* projectile, world::IObject* target);
 
