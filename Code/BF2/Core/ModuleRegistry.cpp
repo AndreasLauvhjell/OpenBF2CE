@@ -224,6 +224,7 @@ class DestroyableObjectTemplate; class DestroyableWindowTemplate;
 class DestroyableWindowsBundleTemplate; class DropVehicleTemplate; class DynamicBundleTemplate;
 class EffectBundleTemplate; class EmitterTemplate; class EngineTemplate; class EntryPointTemplate;
 class EnvMapTemplate; class ExplosivesFireCompTemplate; class FixedTargetCompTemplate;
+class FreeAimCompTemplate;
 class FloatingBundleTemplate; class ForceObjectTemplate; class FreeCameraTemplate;
 class GenericFireArmTemplate; class GenericProjectileTemplate;
 class GrapplingHookRopeContainerTemplate; class GrapplingHookRopeTemplate;
@@ -901,6 +902,8 @@ void GameLogicObjTemplBFModule::getClassList(std::vector<ClassRegInfo>& out)
     out.push_back(ClassRegInfo{CID_SoldierBasedRecoilCompTemplate, "dice.hfe.world.TemplateComponent.SoldierBasedRecoilComp", &world::ClassFactory<world::SoldierBasedRecoilCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_WeaponBasedRecoilCompTemplate, "dice.hfe.world.TemplateComponent.WeaponBasedRecoilComp", &world::ClassFactory<world::WeaponBasedRecoilCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_SoldierDeviationCompTemplate, "dice.hfe.world.TemplateComponent.SoldierDeviationComp", &world::ClassFactory<world::SoldierDeviationCompTemplate>::create});
+    // [CHOSEN, not recovered] free aim values of a weapon.
+    out.push_back(ClassRegInfo{CID_FreeAimCompTemplate, "dice.hfe.world.TemplateComponent.FreeAimComp", &world::ClassFactory<world::FreeAimCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_SimpleDeviationCompTemplate, "dice.hfe.world.TemplateComponent.SimpleDeviationComp", &world::ClassFactory<world::SimpleDeviationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_TargetDeviationCompTemplate, "dice.hfe.world.TemplateComponent.TargetDeviationComp", &world::ClassFactory<world::TargetDeviationCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_DefaultAnimationCompTemplate, "dice.hfe.world.TemplateComponent.DefaultAnimationComp", &world::ClassFactory<world::DefaultAnimationCompTemplate>::create});

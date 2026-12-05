@@ -17,6 +17,7 @@
 #include "FireComponents/FireComp.h"
 #include "FireComponents/LPFireComp.h"
 #include "FireComponents/MultiFireComp.h"
+#include "FreeAimComponents/FreeAimCompTemplate.h"
 #include "AmmoComponents/ReplenishingAmmoComp.h"
 #include "AnimationComponents/DefaultAnimationComp.h"
 #include "DeviationComponents/TargetDeviationComp.h"
@@ -315,6 +316,12 @@ SoldierDeviationCompTemplate* activeSoldierDeviationCompTemplate()
     return static_cast<SoldierDeviationCompTemplate*>(
         getActiveTemplateComponent(IID_IWeaponDeviationCompTemplate,
                                    CID_SoldierDeviationCompTemplate));
+}
+
+FreeAimCompTemplate* activeFreeAimCompTemplate()
+{
+    return static_cast<FreeAimCompTemplate*>(
+        getActiveTemplateComponent(IID_IWeaponFreeAimCompTemplate, CID_FreeAimCompTemplate));
 }
 
 TargetCompTemplate* activeTargetCompTemplate()
@@ -956,6 +963,16 @@ BF2_CONSOLE_PROPERTY(sound.noisy, bool, activeDefaultSoundCompTemplate(),
                      setNoisy, getNoisy, kWeaponConsoleTag)
 BF2_CONSOLE_PROPERTY(sound.maxSoundsPerBurst, int, activeDefaultSoundCompTemplate(),
                      setMaxSoundsPerBurst, getMaxSoundsPerBurst, kWeaponConsoleTag)
+
+// [CHOSEN, not recovered] the `ObjectTemplate.freeAim.*` properties of FreeAimComp.
+#define BF2_FREEAIM_PROPERTY(fnName, T, member)                                                    \
+    BF2_CONSOLE_FIELD(fnName, T, activeFreeAimCompTemplate(), member, kWeaponConsoleTag)
+BF2_FREEAIM_PROPERTY(freeAim.shape,       FreeAimShape, shape)
+BF2_FREEAIM_PROPERTY(freeAim.yawLimit,    float,        yawLimit)
+BF2_FREEAIM_PROPERTY(freeAim.pitchLimit,  float,        pitchLimit)
+BF2_FREEAIM_PROPERTY(freeAim.zoomTime,    float,        zoomTime)
+BF2_FREEAIM_PROPERTY(freeAim.cameraShare, float,        cameraShare)
+#undef BF2_FREEAIM_PROPERTY
 
 // Class-gated firearm properties for equipment type, deployment and HUD behavior.
 BF2_CONSOLE_FIELD(weaponType,          int,   activeFireArm(), m_weaponType,          kWeaponConsoleTag)

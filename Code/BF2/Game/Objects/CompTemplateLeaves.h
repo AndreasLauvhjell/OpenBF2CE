@@ -19,6 +19,7 @@
 #include "Weapons/DeviationComponents/TargetDeviationComp.h"
 #include "Weapons/FireComponents/LPFireComp.h"
 #include "Weapons/FireComponents/MultiFireComp.h"
+#include "Weapons/FreeAimComponents/FreeAimCompTemplate.h"
 #include "Weapons/RecoilComponents/SoldierBasedRecoilComp.h"
 #include "Weapons/RecoilComponents/WeaponBasedRecoilComp.h"
 #include "Weapons/SoundComponents/DefaultSoundComp.h"

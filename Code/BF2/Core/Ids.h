@@ -254,6 +254,7 @@ const unsigned int CID_SimpleTargetCompTemplate             = 38124;
 const unsigned int CID_ReplenishingAmmoCompTemplate         = 38125;
 const unsigned int CID_TargetDeviationCompTemplate          = 38126;
 const unsigned int CID_SpawnObjectFireCompTemplate          = 38127;
+const unsigned int CID_FreeAimCompTemplate                  = 38140;   // [CHOSEN] free aim
 const unsigned int CID_NonScreenAlignedParticleSystemTemplate = 38199;
 const unsigned int IID_IGenericProjectileObject             = 38200;
 const unsigned int CID_GenericProjectileTemplate            = 38201;
@@ -499,6 +500,8 @@ const unsigned int CID_ProjectilePenetrateComp              = 50528;
 const unsigned int IID_IProjectilePenetrateComp             = 50529;
 const unsigned int CID_ProjectilePenetrateCompTemplate      = 50530;
 const unsigned int IID_IProjectilePenetrateCompTemplate     = 50531;
+// [CHOSEN, not recovered] Free aim component. Not used by BF2 1.50.
+const unsigned int IID_IWeaponFreeAimCompTemplate           = 50545;
 const unsigned int CID_ParachuteTemplate                    = 50600;
 const unsigned int IID_IHeightmapCluster                    = 820000;
 const unsigned int IID_IHeightmap                           = 820001;

@@ -271,6 +271,8 @@ cl %FLAGS% "%~dp0..\BF2\Math\Plane3.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\DeviationComponents\DeviationCompTemplate.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Weapons\FreeAimComponents\FreeAimCompTemplate.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\GameLogicComp\ArmorGLComp.cpp"
 if errorlevel 1 set /a RC+=1
 

@@ -1,15 +1,14 @@
 // Path: [CHOSEN] beside BF2Render.cpp.
 // Contents: [CHOSEN, not recovered] free aim from the hip: the offset between the aim camera and the
-// rendered view, the per-weapon shape it is kept in, the eased return of the view, and when it applies.
+// rendered view, the shape of the weapon's FreeAimComp it is kept in, how the mouse movement is split
+// between view and aim, the eased return of the view, and when it applies.
 
 #include "BF2FreeAim.h"
 
 #if !DEDICATED
 
 #include <cmath>
-#include <sstream>
 #include <string>
-#include <vector>
 
 #include "../../../RendDX9Abi/FreeAimAbi.h"
 #include "../../Core/Ids.h"
@@ -20,6 +19,7 @@
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
 #include "../Objects/IWeaponObject.h"
+#include "../Objects/Weapons/FreeAimComponents/FreeAimCompTemplate.h"
 #include "../TempFreeAimLog.h"                       // [TEMP] free aim log
 
 namespace dice {
@@ -34,35 +34,21 @@ namespace {
 const float kDegToRad = 0.017453293f;
 const float kMaxLimitDegrees = 30.0f;
 const float kMaxZoomTime = 2.0f;     // seconds
+const float kBareZoomTime = 0.22f;   // seconds; the glide of a weapon without FreeAimComp
 const float kJumpCosine = 0.5f;      // an aim that turns more than 60 degrees in a frame is a jump
 const float kNoOffset = 0.0001f;     // radians; a smaller offset is not worth a glide
 
-struct WeaponProfile
+int g_enabled = 0;
+
+// The free aim values of the active weapon, clamped. Limits of 0 are a weapon without free aim.
+struct Limits
 {
-    std::string weapon;              // template name
-    FreeAimComp comp;
+    world::FreeAimShape shape;
+    float yawLimit;                  // degrees, 0..30
+    float pitchLimit;                // degrees, 0..30
+    float zoomTime;                  // seconds, 0..2
+    float cameraShare;               // 0..1
 };
-
-struct Settings
-{
-    int                        enabled;
-    FreeAimComp                defaults;
-    std::vector<WeaponProfile> weapons;
-
-    Settings() : enabled(0)
-    {
-        defaults.shape = AimShapeBox;
-        defaults.yawLimit = 6.0f;
-        defaults.pitchLimit = 4.0f;
-        defaults.zoomTime = 0.22f;
-    }
-};
-
-Settings& options()
-{
-    static Settings s;
-    return s;
-}
 
 struct Angles
 {
@@ -82,7 +68,7 @@ struct State
 {
     Angles      held;                // the part of the offset the shape keeps
     Glide       glide;               // the part of the offset that is gliding away
-    FreeAimComp limits;              // the profile of the last frame
+    Limits      limits;              // the weapon values of the last frame
     float       right[3];            // the aim axes of the last frame
     float       up[3];
     float       forward[3];
@@ -102,18 +88,12 @@ float clampTo(float value, float limit)
     return value > limit ? limit : (value < -limit ? -limit : value);
 }
 
-float limitDegrees(float degrees)
+// value kept within 0..largest; not a number counts as 0.
+float atMost(float value, float largest)
 {
-    if (!(degrees > 0.0f))
+    if (!(value > 0.0f))
         return 0.0f;
-    return degrees > kMaxLimitDegrees ? kMaxLimitDegrees : degrees;
-}
-
-float zoomSeconds(float seconds)
-{
-    if (!(seconds > 0.0f))
-        return 0.0f;
-    return seconds > kMaxZoomTime ? kMaxZoomTime : seconds;
+    return value > largest ? largest : value;
 }
 
 float dot(const float* a, const float* b)
@@ -121,71 +101,45 @@ float dot(const float* a, const float* b)
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-char lowerAscii(char c)
+const char* shapeName(world::FreeAimShape shape)
 {
-    return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    return shape == world::FreeAimShape_Ellipse ? "ellipse" : "box";
 }
 
-bool sameName(const std::string& a, const std::string& b)
+// The values of the weapon template's FreeAimComp. weapon may be null.
+Limits limitsFor(const world::IObject* weapon)
 {
-    if (a.size() != b.size())
-        return false;
-    for (std::string::size_type i = 0; i < a.size(); ++i)
-        if (lowerAscii(a[i]) != lowerAscii(b[i]))
-            return false;
-    return true;
+    Limits limits = { world::FreeAimShape_Box, 0.0f, 0.0f, kBareZoomTime, 0.0f };
+    if (!weapon || !weapon->getTemplate())
+        return limits;
+    world::IObjectTemplateComponent* const held =
+        weapon->getTemplate()->getComponentFromClassID(world::CID_FreeAimCompTemplate);
+    if (!held)
+        return limits;
+    const world::FreeAimCompTemplate* const comp = static_cast<world::FreeAimCompTemplate*>(
+        held->queryImplementation(world::CID_FreeAimCompTemplate));
+    if (!comp)
+        return limits;
+    limits.shape = comp->shape;
+    limits.yawLimit = atMost(comp->yawLimit, kMaxLimitDegrees);
+    limits.pitchLimit = atMost(comp->pitchLimit, kMaxLimitDegrees);
+    limits.zoomTime = atMost(comp->zoomTime, kMaxZoomTime);
+    limits.cameraShare = atMost(comp->cameraShare, 1.0f);
+    return limits;
 }
 
-bool parseShape(const std::string& name, AimShape& shape)
-{
-    if (sameName(name, "box"))
-        shape = AimShapeBox;
-    else if (sameName(name, "ellipse") || sameName(name, "circle"))
-        shape = AimShapeEllipse;
-    else
-        return false;
-    return true;
-}
-
-const char* shapeName(AimShape shape)
-{
-    return shape == AimShapeEllipse ? "ellipse" : "box";
-}
-
-// The profile of a weapon, with the inherited values filled in. weapon may be null.
-FreeAimComp profileFor(const world::IObject* weapon)
-{
-    const Settings& o = options();
-    if (weapon && weapon->getTemplate() && !o.weapons.empty())
-    {
-        const std::string& name = weapon->getTemplate()->getName();
-        for (std::vector<WeaponProfile>::const_iterator it = o.weapons.begin();
-             it != o.weapons.end(); ++it)
-        {
-            if (sameName(it->weapon, name))
-            {
-                FreeAimComp comp = it->comp;
-                if (comp.zoomTime < 0.0f)
-                    comp.zoomTime = o.defaults.zoomTime;
-                return comp;
-            }
-        }
-    }
-    return o.defaults;
-}
-
-bool sameOutline(const FreeAimComp& a, const FreeAimComp& b)
+bool sameOutline(const Limits& a, const Limits& b)
 {
     return a.shape == b.shape && a.yawLimit == b.yawLimit && a.pitchLimit == b.pitchLimit;
 }
 
 // The nearest offset inside the weapon's shape. An ellipse pulls a point outside it toward the
 // middle, so an aim pushed along the edge slides around it.
-Angles keepInside(const FreeAimComp& comp, Angles offset)
+Angles keepInside(const Limits& comp, Angles offset)
 {
     const float yaw = comp.yawLimit * kDegToRad;
     const float pitch = comp.pitchLimit * kDegToRad;
-    if (comp.shape == AimShapeEllipse && yaw > 0.0f && pitch > 0.0f)
+    if (comp.shape == world::FreeAimShape_Ellipse && yaw > 0.0f && pitch > 0.0f)
     {
         const float x = offset.yaw / yaw;
         const float y = offset.pitch / pitch;
@@ -266,7 +220,7 @@ void publish(float tanX, float tanY)
 // Why the view must be the aim at once; null when the player is on foot in first person.
 const char* blockedBy(world::IPlayer& player)
 {
-    if (!options().enabled)
+    if (!g_enabled)
         return "disabled";
     if (!player.getIsAlive() || player.getIsManDown())
         return "not alive";
@@ -298,49 +252,9 @@ int weaponZoom(world::IObject* weapon)
 
 } // namespace
 
-void setEnabled(int enabled)       { options().enabled = enabled ? 1 : 0; }
-int  getEnabled()                  { return options().enabled; }
-void setYawLimit(float degrees)    { options().defaults.yawLimit = limitDegrees(degrees); }
-float getYawLimit()                { return options().defaults.yawLimit; }
-void setPitchLimit(float degrees)  { options().defaults.pitchLimit = limitDegrees(degrees); }
-float getPitchLimit()              { return options().defaults.pitchLimit; }
-void setZoomTime(float seconds)    { options().defaults.zoomTime = zoomSeconds(seconds); }
-float getZoomTime()                { return options().defaults.zoomTime; }
-std::string getShape()             { return shapeName(options().defaults.shape); }
+void setEnabled(int enabled)       { g_enabled = enabled ? 1 : 0; }
+int  getEnabled()                  { return g_enabled; }
 bool isActive()                    { return state().active; }
-
-void setShape(const std::string& name)
-{
-    parseShape(name, options().defaults.shape);
-}
-
-std::string setWeaponProfile(const std::string& weapon, const std::string& shape, float yawLimit,
-                             float pitchLimit, float zoomTime)
-{
-    WeaponProfile profile;
-    profile.weapon = weapon;
-    if (weapon.empty() || !parseShape(shape, profile.comp.shape))
-        return "freeAimWeapon: not stored, use <weapon> <box|ellipse|circle> <yaw> [pitch] [zoomTime]";
-    profile.comp.yawLimit = limitDegrees(yawLimit);
-    profile.comp.pitchLimit = pitchLimit < 0.0f ? profile.comp.yawLimit : limitDegrees(pitchLimit);
-    profile.comp.zoomTime = zoomTime < 0.0f ? -1.0f : zoomSeconds(zoomTime);
-
-    std::vector<WeaponProfile>& weapons = options().weapons;
-    std::vector<WeaponProfile>::iterator it = weapons.begin();
-    while (it != weapons.end() && !sameName(it->weapon, weapon))
-        ++it;
-    if (it == weapons.end())
-        weapons.push_back(profile);
-    else
-        *it = profile;
-
-    std::ostringstream out;
-    out << "freeAimWeapon " << weapon << ": " << shapeName(profile.comp.shape) << ' '
-        << profile.comp.yawLimit << ' ' << profile.comp.pitchLimit;
-    if (profile.comp.zoomTime >= 0.0f)
-        out << ' ' << profile.comp.zoomTime;
-    return out.str();
-}
 
 void reset()
 {
@@ -366,7 +280,7 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
     world::IObject* const weapon = activeWeapon(player);
     const int zoom = weaponZoom(weapon);
     const bool hip = zoom == 0;
-    const FreeAimComp limits = profileFor(weapon);
+    const Limits limits = limitsFor(weapon);
 
     advanceGlide(s.glide, dt);
     if (s.hasLast)
@@ -383,8 +297,11 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
         }
         else if (hip)
         {
-            s.held.yaw += std::atan2(x, z);
-            s.held.pitch += std::atan2(y, std::sqrt(x * x + z * z));
+            // The view takes its share of the aim movement, the aim moves on the screen by the
+            // rest. What the outline cuts off below goes to the view as well.
+            const float onScreen = 1.0f - limits.cameraShare;
+            s.held.yaw += onScreen * std::atan2(x, z);
+            s.held.pitch += onScreen * std::atan2(y, std::sqrt(x * x + z * z));
         }
     }
     if (!hip)
@@ -421,7 +338,7 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
     tempfreeaim::profile(weapon && weapon->getTemplate()                 // [TEMP] free aim log
                              ? weapon->getTemplate()->getName().c_str() : "-",
                          shapeName(limits.shape), limits.yawLimit, limits.pitchLimit,
-                         limits.zoomTime);
+                         limits.zoomTime, limits.cameraShare);
     tempfreeaim::frame(renderer, camera, zoom, dt, yaw, pitch,           // [TEMP] free aim log
                        gliding.yaw, gliding.pitch);
     renddx9abi::freeaim::turnCamera(camera.m, -tanX, -tanY);

@@ -1,0 +1,69 @@
+// Path:     [INFERRED] a FreeAimComponents family beside DeviationComponents.
+// Contents: [CHOSEN, not recovered] the free aim values of one weapon. Retail Battlefield 2 has no
+// free aim; the component and every tweak line here are this tree's own design.
+//
+// A weapon has free aim when its template has `ObjectTemplate.createComponent FreeAimComp`. The
+// component is authored data only: it creates no runtime object, and the client reads the template
+// (Game/Main/BF2FreeAim). Servers load the same tweak lines and therefore need the class too. A
+// retail 1.50 image ignores the unknown component and answers each freeAim line with
+// "Unknown object or method!" without stopping the script.
+
+#ifndef GAME_OBJECTS_WEAPONS_FREEAIMCOMPONENTS_FREEAIMCOMPTEMPLATE_H
+#define GAME_OBJECTS_WEAPONS_FREEAIMCOMPONENTS_FREEAIMCOMPTEMPLATE_H
+
+#include <iosfwd>
+
+#include "../../CompTemplateInterfaces.h"
+#include "../../../../IO/Console/IConsoleSaveable.h"
+
+namespace dice {
+namespace hfe {
+namespace world {
+
+// The outline the aim is kept in, seen from the middle of the screen.
+enum FreeAimShape
+{
+    FreeAimShape_Box     = 0,   // rectangle: each axis is limited on its own
+    FreeAimShape_Ellipse = 1    // ellipse with the two limits as half axes; a circle when they match
+};
+
+// Console spelling: box, ellipse (also circle). An unknown word leaves the value unchanged.
+std::ostream& operator<<(std::ostream& stream, FreeAimShape shape);
+std::istream& operator>>(std::istream& stream, FreeAimShape& shape);
+
+class FreeAimCompTemplate : public IWeaponCompTemplate, public io::IConsoleSaveable
+{
+public:
+    FreeAimCompTemplate();
+    virtual ~FreeAimCompTemplate();
+
+    virtual void addRef();
+    virtual int getRef();
+    virtual int release();
+    virtual void* queryInterface(unsigned int iid) const;
+    virtual unsigned int getClassID() const;
+    virtual unsigned int getInterfaceID();
+    virtual IObjectComponent* createComponent();            // always null: data only
+    virtual void objectCreated(IObject* object);
+    virtual void objectDestroyed(IObject* object);
+    virtual void setTemplate(IObjectTemplate* objectTemplate);
+    virtual void* queryImplementation(unsigned int classId);
+    virtual bool makeScript(io::IStream* stream);
+
+    // The authored values; the console properties write them directly. The reader clamps them.
+    FreeAimShape shape;     // freeAim.shape
+    float yawLimit;         // freeAim.yawLimit: largest angle sideways from the middle, degrees
+    float pitchLimit;       // freeAim.pitchLimit: largest angle up or down, degrees
+    float zoomTime;         // freeAim.zoomTime: seconds the view takes to reach the aim when zooming
+    float cameraShare;      // freeAim.cameraShare: part of the aim movement the view takes while the
+                            // aim is inside the outline, 0..1. 0 keeps the view still until the edge.
+
+private:
+    int m_refCount;
+};
+
+} // namespace world
+} // namespace hfe
+} // namespace dice
+
+#endif // GAME_OBJECTS_WEAPONS_FREEAIMCOMPONENTS_FREEAIMCOMPTEMPLATE_H

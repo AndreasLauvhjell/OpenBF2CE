@@ -118,6 +118,7 @@ template struct dice::hfe::world::ClassFactory<dice::hfe::world::DefaultSoundCom
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::DestroyableObjectTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::ExplosivesFireCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::ForceObjectTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::world::FreeAimCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::FreeCameraTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::GenericFireArmTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::GrapplingHookRopeTemplate>;
