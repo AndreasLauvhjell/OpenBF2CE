@@ -140,7 +140,18 @@ KillDetail readKillDetail(const void* data)
     const bool head = isHeadMaterial(material);
     detail.headHit = head;
     detail.headshot = head && killfeed_settings::killfeedHeadshot();
-    detail.hasDistance = sent && killfeed_settings::killfeedDistance();
+    // [CHOSEN, not recovered] A commander's kill is an artillery kill: the shell starts far from the victim, so
+    // its distance is not a shot distance and is never shown (killfeed-artillery-kill-rule.md).
+    world::IPlayer* const shooter = world::playerManager->getPlayerFromId(static_cast<int>(killerId));
+    const bool commanderKill = shooter && shooter->getIsCommander();
+    detail.hasDistance = sent && !commanderKill && killfeed_settings::killfeedDistance();
+    if (sent) {
+        // [TEMP killfeed] why a distance is shown or hidden; removed after the artillery rule is confirmed.
+        std::fprintf(stderr, "[TEMP killfeed] kill killer=%u victim=%u shooterKnown=%d commander=%d metres=%.1f shown=%d\n",
+                     killerId, victimId, shooter ? 1 : 0, commanderKill ? 1 : 0,
+                     static_cast<double>(detail.metres), detail.hasDistance ? 1 : 0);
+        std::fflush(stderr);
+    }
     unsigned int vehicleTemplateId = 0;
     const bool destroyed = openbf2_channel::clientTakeKillVehicle(victimId, killerId, vehicleTemplateId);
     detail.vehicleDestroyed = destroyed && killfeed_settings::killfeedVehicle();
@@ -373,7 +384,7 @@ ISound* headshotModSound(world::IObjectTemplate* weapon, world::IPlayer* victim)
 struct PendingKillLine
 {
     std::wstring text;
-    world::IPlayer* killer;
+    int killerId;            // looked up at flush time; a pointer could outlive its player (disconnect, rejoin)
     int team;
     std::vector<std::pair<std::string, std::string> > victims;   // name, colour digits
 };
@@ -382,18 +393,18 @@ std::vector<PendingKillLine>& pendingKillLines()
     static std::vector<PendingKillLine> lines;
     return lines;
 }
-void queueKillLine(std::wstring text, world::IPlayer* killer, int team, const std::string& victimName,
+void queueKillLine(std::wstring text, int killerId, int team, const std::string& victimName,
                    const std::string& victimColor)
 {
     std::vector<PendingKillLine>& lines = pendingKillLines();
     for (PendingKillLine& line : lines)
-        if (line.killer == killer && line.team == team && line.text == text) {
+        if (line.killerId == killerId && line.team == team && line.text == text) {
             line.victims.push_back(std::make_pair(victimName, victimColor));
             return;
         }
     PendingKillLine entry;
     entry.text = std::move(text);
-    entry.killer = killer;
+    entry.killerId = killerId;
     entry.team = team;
     entry.victims.push_back(std::make_pair(victimName, victimColor));
     lines.push_back(std::move(entry));
@@ -485,6 +496,7 @@ void BF2HudManager::flushGroupedKillLines()
     std::vector<PendingKillLine> lines;
     lines.swap(pendingKillLines());
     if (lines.empty()) return;
+    if (!world::playerManager || !world::playerManager->getLocalHumanPlayer()) return;   // no session: drop
     const std::wstring separator = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF, " L"\xA7" L"C";
     const std::wstring rest = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF +";
     const size_t limit = static_cast<size_t>(killfeed_settings::killfeedGroupKillsMaxNames());
@@ -500,11 +512,19 @@ void BF2HudManager::flushGroupedKillLines()
         };
         size_t shown = total < limit ? total : limit;
         std::wstring text = build(shown);
-        while (shown > 1 && hudChat && !hudChat->fitsOnOneRow(text)) {
+        while (shown > 1 && (!hudChat || !hudChat->fitsOnOneRow(text))) {
             --shown;
             text = build(shown);
         }
-        addTeamChat(std::move(text), line.killer, line.team);
+        // [TEMP killfeed] the line as shown; the escape sign is printed as '~', other non-ASCII as '?'.
+        std::string shownText;
+        for (wchar_t c : text) shownText += c == 0xA7 ? '~' : (c >= 32 && c < 127 ? static_cast<char>(c) : '?');
+        std::fprintf(stderr, "[TEMP killfeed] line victims=%u shown=%u text=%s\n",
+                     static_cast<unsigned>(total), static_cast<unsigned>(shown), shownText.c_str());
+        std::fflush(stderr);
+        // A killer that left meanwhile gives a null player, which addTeamChat accepts (retail passes null too).
+        world::IPlayer* const killer = world::playerManager ? world::playerManager->getPlayerFromId(line.killerId) : nullptr;
+        addTeamChat(std::move(text), killer, line.team);
     }
 }
 
@@ -699,7 +719,7 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
                                               playerColorDigits(local, killer, team));
             if (id == 3 && killfeed_settings::killfeedGroupKills()) {
                 // [CHOSEN, not recovered] shown at the end of the frame, see flushGroupedKillLines.
-                queueKillLine(std::move(text), killer, team, copiedVictimName,
+                queueKillLine(std::move(text), killer->getId(), team, copiedVictimName,
                               playerColorDigits(local, victim, victimTeam));
             } else {
                 text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME2#", std::move(copiedVictimName));

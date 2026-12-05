@@ -84,6 +84,13 @@ int designatedTargetGetPlayerId(IObject* target)
     return static_cast<TargetObject*>(target)->getTargetPlayerId();
 }
 
+// [CHOSEN, not recovered] A commander's shot is an artillery shot (killfeed-artillery-kill-rule.md): the shell
+// starts far from the target, so its launch-to-target distance is no shot distance and is never reported.
+bool isArtilleryAttacker(IPlayer* attacker)
+{
+    return attacker && attacker->getIsCommander();
+}
+
 // [CHOSEN, not recovered] The shot distance to a target's root object. Only damage that came from a
 // projectile has one: retail hands serverGiveDamage the projectile itself as the source object (bullets
 // from serverHandleCollisionForProjectile, which also passes getStartPos() as the position - Linux bf2
@@ -113,11 +120,11 @@ bool shotDistance(IObject* sourceObject, IObject* targetRoot, Vec3& shotPosition
 // [CHOSEN, not recovered] openbf2.sv.killfeed.distance.show: the shot distance of a kill, sent over the OpenBF2
 // extension channel (Game/Common/OpenBF2Channel.h) to every client that announced CAP_KILL_DISTANCE,
 // just before the retail KilledByEvent of the same kill.
-void sendKillDistanceFor(const KilledByData& data, IObject* sourceObject, IObject* victimRoot)
+void sendKillDistanceFor(IPlayer* attacker, const KilledByData& data, IObject* sourceObject, IObject* victimRoot)
 {
     Vec3 shotPosition;
     float metres = 0.0f;
-    if (data.killerPlayerId == data.victimPlayerId
+    if (isArtilleryAttacker(attacker) || data.killerPlayerId == data.victimPlayerId
         || !shotDistance(sourceObject, victimRoot, shotPosition, metres))
         return;
     openbf2_channel::KillDistance message;
@@ -178,7 +185,7 @@ void raiseKillRecord(IPlayer* attacker, IPlayer* victim, IObject* sourceObject, 
     record.headshot        = isHeadMaterial(static_cast<unsigned short>(material));
     record.shotPosition    = Vec3();
     record.metres          = 0.0f;
-    record.hasShot         = attacker && attacker != victim
+    record.hasShot         = attacker && attacker != victim && !isArtilleryAttacker(attacker)
         && shotDistance(sourceObject, victimRoot, record.shotPosition, record.metres);
     record.victimPosition  = victimRoot->getAbsolutePosition();
     python::raiseOpenBF2PlayerKilled(victim, attacker, record);
@@ -209,7 +216,8 @@ void recordVehicleDestroyed(IPlayer* attacker, const std::list<IPlayer*>& occupa
     record.templateName    = vehicleRoot->getTemplate()->getName();
     record.shotPosition    = Vec3();
     record.metres          = 0.0f;
-    record.hasShot         = shotDistance(sourceObject, vehicleRoot, record.shotPosition, record.metres);
+    record.hasShot         = !isArtilleryAttacker(attacker)
+        && shotDistance(sourceObject, vehicleRoot, record.shotPosition, record.metres);
     record.vehiclePosition = vehicleRoot->getAbsolutePosition();
     record.enemiesInside   = enemiesInside;
     record.weaponTemplate  = killerWeapon ? recordTemplateName(killerWeapon->getTemplate()) : std::string();
@@ -622,7 +630,7 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
             // [CHOSEN, not recovered] openbf2.sv.killfeed.distance.show: the distance goes first, in the same
             // per-connection queue, so the client holds it when the kill event builds its line.
             if (attacker && killfeed_policy::killfeedSendsDistance())
-                sendKillDistanceFor(data, sourceObject, root);
+                sendKillDistanceFor(attacker, data, sourceObject, root);
             // [CHOSEN, not recovered] openbf2.sv.killfeed.destroyedvehicle.show: this damage hit the vehicle and took
             // its hit points to zero (retail's `dies` on a non-soldier owner), so the victim died with it.
             if (attacker && vehicleHit && dies && killfeed_policy::killfeedSendsVehicle())
