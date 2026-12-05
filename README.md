@@ -72,6 +72,11 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   `rainManager.enabled 1` starts it (the count must be above 0). Other `rainManager.` commands set size,
   colour, spread and streak lines, so a script can make rain or snow until the next level load. Only the
   client needs it and nothing changes on the network; there is no rain sound, and roofs do not stop it.
+- **Smooth HUD pointer**: The in-game pointer (spawn screen, commander map, radio menus, TV missile
+  cross) moves every rendered frame instead of once per simulation tick; Flash menus are not affected.
+  By default one mouse count is one screen pixel at any resolution (slower than retail), and
+  `openbf2.hud.pointer.speed <0.05-10>` scales it. `openbf2.hud.pointer.perFrame 0` and
+  `openbf2.hud.pointer.screenPixels 0` restore the retail movement and travel; only the client needs this.
 
 # OpenBF2
 
