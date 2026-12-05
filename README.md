@@ -1,11 +1,13 @@
 # OpenBF2
 
-> **This branch: free aim from the hip.** Based on kr4uzi's fork. The weapon can move inside a box or
-> ellipse before the screen follows, and zooming brings the view to the weapon smoothly. Client only,
-> off by default. Turn it on with `openbf2.renderer.freeAim 1`; set the default limits with
-> `openbf2.renderer.freeAimShape`, `freeAimYaw`, `freeAimPitch` and `freeAimZoomTime`, and a weapon's
-> own limits with `openbf2.renderer.freeAimWeapon <weapon> <shape> <yaw> [pitch] [zoomTime]`. This is
-> a new feature, not recovered Battlefield 2 behaviour.
+> **This branch: free aim from the hip.** Based on kr4uzi's fork. The mouse movement is split between
+> the screen and the weapon, which moves inside a box or ellipse; at the edge the screen takes all of
+> it. Zooming brings the view to the weapon smoothly. A weapon has free aim when its tweak says so:
+> `ObjectTemplate.createComponent FreeAimComp`, then `ObjectTemplate.freeAim.shape` (`box` or
+> `ellipse`), `.yawLimit`, `.pitchLimit` (degrees), `.zoomTime` (seconds) and `.cameraShare` (0 to 1,
+> the screen's part of the movement). The client turns free aim on with `openbf2.renderer.freeAim 1`;
+> it is off by default. The view is changed on the client only. This is a new feature, not recovered
+> Battlefield 2 behaviour. A retail game skips the lines.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
