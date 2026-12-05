@@ -102,13 +102,15 @@ inline void off(const char* reason)
     }
 }
 
-// Logs the weapon and the profile free aim uses for it, once per change.
+// Logs the weapon and the FreeAimComp values free aim uses for it, once per change. A weapon without
+// the component shows limit=0.00,0.00.
 inline void profile(const char* weapon, const char* shape, float yawLimit, float pitchLimit,
-                    float zoomTime)
+                    float zoomTime, float cameraShare = 0.0f)
 {
     char line[256];
-    std::snprintf(line, sizeof(line), "profile weapon=%.96s shape=%s limit=%.2f,%.2f zoomTime=%.3f",
-                  weapon, shape, yawLimit, pitchLimit, zoomTime);
+    std::snprintf(line, sizeof(line),
+                  "profile weapon=%.96s shape=%s limit=%.2f,%.2f zoomTime=%.3f cameraShare=%.3f",
+                  weapon, shape, yawLimit, pitchLimit, zoomTime, cameraShare);
     static std::string last;
     if (last == line)
         return;
