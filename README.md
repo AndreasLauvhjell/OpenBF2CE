@@ -81,6 +81,20 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   one-byte over-read in the bit writer) and makes the bot AI survive missing vehicles, weapon information,
   cover records and out-of-range map lookups. The ladder climb animation also runs at the retail speed
   again. Each time a bot AI guard acts, it writes a report to `mods/<mod>/Logs/plsfix.log`.
+- **Admin free camera**: A dead or not yet spawned player listed in the server setting
+  `openbf2.sv.adminFreecam "Name1;Name2"` (dedicated server) can turn a free flying camera on and off
+  with the client command `openbf2.freecam`. The mouse wheel changes the speed, and the spawn menu stays
+  closed until you open it. Server and client both need this; retail clients can still join but cannot
+  use it.
+- **Helicopter compass**: Heading compasses wrap all the way round again instead of stopping at one end,
+  and climb arrows snap as in retail. Only the client needs it, and nothing changes on the network.
+- **Hit registration**: The client command `openbf2.effects.bloodSync 0|1|2` (default 2) tests your hits
+  against the soldier as drawn and shows blood and flinch when the server confirms the hit; 0 is retail.
+  A dedicated server turns on its part with `openbf2.sv.netProfile openbf2` (default `retail`) in
+  `mods/<mod>/settings/openbf2-serversettings.con`: hit details, server-side real shots for other
+  shooters' tracers (`openbf2.sv.realShots`, `openbf2.sv.hitDetailsToOthers`), latency compensation and
+  faster network sending (`openbf2.sv.net*`). The extra messages go only to OpenBF2 clients, so retail
+  clients still work; both server and client need this for the full effect.
 
 # OpenBF2
 
