@@ -107,6 +107,7 @@ private:
     bool m_holding;
     bool m_keyLatch;         // a hold that ran out needs the key up before the next one
     float m_poseScale;
+    float m_bipodScale;      // eases toward deployedBipodScale while the weapon is bipod-deployed
     float m_offsetX;         // where the sway has moved the view, in degrees
     float m_offsetY;
     float m_carryX;          // part of a hundredth of look input not delivered yet
@@ -168,6 +169,8 @@ public:
                                     // whole picture, first-person weapon and hands too, is magnified.
     float holdZoomTime;             // sway.holdZoomTime: seconds to zoom in and out; negative =
                                     // holdFadeTime
+    float deployedBipodScale;       // sway.deployedBipodScale: sway is multiplied by this while the
+                                    // weapon is deployed on its bipod; 1 = no change
     float poseScaleCrouchOverwrite; // sway.poseScaleCrouchOverwrite; negative = from devMod
     float poseScaleProneOverwrite;  // sway.poseScaleProneOverwrite; negative = from devMod
 

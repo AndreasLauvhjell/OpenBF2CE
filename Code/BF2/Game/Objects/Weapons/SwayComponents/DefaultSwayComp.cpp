@@ -10,6 +10,7 @@
 #include <string>
 
 #include "SwayHoldZoom.h"
+#include "../BipodComponents/DefaultBipodComp.h"           // [CHOSEN, not recovered] bipod deploy
 #include "../DeviationComponents/DeviationCompTemplate.h"   // SoldierDeviationCompTemplate
 #include "../../Game/Soldier.h"
 #include "../../IObject.h"
@@ -166,6 +167,7 @@ DefaultSwayComp::DefaultSwayComp(const DefaultSwayCompTemplate* objectTemplate)
     , m_holding(false)
     , m_keyLatch(false)
     , m_poseScale(1.0f)
+    , m_bipodScale(1.0f)
     , m_offsetX(0.0f)
     , m_offsetY(0.0f)
     , m_carryX(0.0f)
@@ -549,6 +551,15 @@ void DefaultSwayComp::updateSway(io::PlayerInput& input, float dt)
     }
     m_poseScale = computePoseScale(object);
 
+    // [CHOSEN, not recovered] A weapon deployed on its bipod sways less; the change eases in and out
+    // over half a second so the view does not jump.
+    const float bipodTarget = findDeployedBipodComp(object) ? t.deployedBipodScale : 1.0f;
+    const float bipodStep = dt / 0.5f;
+    if (m_bipodScale < bipodTarget)
+        m_bipodScale = m_bipodScale + bipodStep > bipodTarget ? bipodTarget : m_bipodScale + bipodStep;
+    else
+        m_bipodScale = m_bipodScale - bipodStep < bipodTarget ? bipodTarget : m_bipodScale - bipodStep;
+
     float wantedX = 0.0f;
     float wantedY = 0.0f;
     if (t.pattern == SwayPattern_Random8)
@@ -570,7 +581,7 @@ void DefaultSwayComp::updateSway(io::PlayerInput& input, float dt)
     }
 
     // Where the sway wants the view, in degrees; this tick moves it by the difference.
-    const float scale = m_fade * m_holdScale * m_poseScale;
+    const float scale = m_fade * m_holdScale * m_poseScale * m_bipodScale;
     const float offsetX = wantedX * scale;
     const float offsetY = wantedY * scale;
     const float moveX = offsetX - m_offsetX;
@@ -611,6 +622,7 @@ DefaultSwayCompTemplate::DefaultSwayCompTemplate()
     , holdFadeTime(1.0f)
     , holdZoomFactor(0.0f)
     , holdZoomTime(-1.0f)
+    , deployedBipodScale(1.0f)
     , poseScaleCrouchOverwrite(-1.0f)
     , poseScaleProneOverwrite(-1.0f)
     , m_refCount(1)
@@ -692,6 +704,7 @@ bool DefaultSwayCompTemplate::makeScript(io::IStream* stream)
     writeSetting(script, "holdFadeTime", holdFadeTime, 1.0f);
     writeSetting(script, "holdZoomFactor", holdZoomFactor, 0.0f);
     writeSetting(script, "holdZoomTime", holdZoomTime, -1.0f);
+    writeSetting(script, "deployedBipodScale", deployedBipodScale, 1.0f);
     writeSetting(script, "poseScaleCrouchOverwrite", poseScaleCrouchOverwrite, -1.0f);
     writeSetting(script, "poseScaleProneOverwrite", poseScaleProneOverwrite, -1.0f);
 
