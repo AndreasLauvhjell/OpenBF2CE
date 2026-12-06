@@ -12,9 +12,12 @@
 //
 // Chance per surface material (openbf2.sv.ricochet.material, MSG_RICOCHET_SURFACES). Retail decides a
 // bounce from the angle alone and never bounces off some materials. A surface material with a rule here
-// gets a chance instead: maxChance up to fullDegree of grazing angle (from the surface), falling in a
-// straight line to 0 at cutoffDegree. Rules apply to bullets only (projectile materials 38-41). Shells,
-// materials without a rule and an empty table keep the retail decision.
+// gets an S-curve (logistic) of the grazing angle (from the surface) instead:
+//   chance = maxChance / (1 + e^((angle - criticalAngle) / width)), and 0 from criticalAngle + 4 * width.
+// criticalAngle is the angle where the chance is half of maxChance. Studies of bullet ricochet report this
+// 50 % point as their critical angle. The rules apply to bullets only (projectile materials 38-41); a
+// bullet's angleScale (openbf2.sv.ricochet.projectile) divides the angle first, so one material table
+// serves every calibre. Shells, materials without a rule and an empty table keep the retail decision.
 //
 // The server's values and the values a client received are separate variables: a listen host runs both
 // in one process, and a joined client must never keep another server's values.
@@ -142,15 +145,36 @@ const int kFirstBulletMaterial = 38;             // small arms, .50, minigun, sh
 const int kLastBulletMaterial = 41;
 const int kMaxMaterial = 0xFFFF;                 // the wire carries 16 bits
 
-/// Whole percent and whole degrees, as the wire carries them, so server and client compute the same.
+/// Whole percent and tenths of a degree, as the wire carries them, so server and client compute the same.
 struct SurfaceRule
 {
     int maxChance;                               // percent, 0-100
-    int fullDegree;                              // grazing angle up to which the chance is maxChance
-    int cutoffDegree;                            // grazing angle from which the chance is 0
+    int criticalTenths;                          // tenths of a degree, 0-900: where the chance is half of maxChance
+    int widthTenths;                             // tenths of a degree, 1-255: the S-curve width
 };
 
-typedef std::map<int, SurfaceRule> SurfaceTable; // by surface material id
+const int kProjectileMaterialCount = kLastBulletMaterial - kFirstBulletMaterial + 1;
+const int kMinAngleScale = 10;                   // hundredths
+const int kMaxAngleScale = 1000;
+
+/// The rules by surface material id, and per bullet material the angleScale in hundredths (100 = 1.0).
+struct SurfaceTable
+{
+    std::map<int, SurfaceRule> rules;
+    int angleScale[kProjectileMaterialCount];
+
+    SurfaceTable() { resetScales(); }
+    void resetScales()
+    {
+        for (int i = 0; i < kProjectileMaterialCount; ++i)
+            angleScale[i] = 100;
+    }
+    void clear()
+    {
+        rules.clear();
+        resetScales();
+    }
+};
 
 inline SurfaceTable& serverSurfaces()
 {
@@ -164,47 +188,63 @@ inline SurfaceTable& clientSurfaces()
     return table;
 }
 
-inline int roundedDegree(float degree)
+inline int roundedTenths(float degree)
 {
-    return degree > 0.0f ? (degree < 90.0f ? static_cast<int>(degree + 0.5f) : 90) : 0;   // NaN: 0
+    return degree > 0.0f ? (degree < 90.0f ? static_cast<int>(degree * 10.0f + 0.5f) : 900) : 0;   // NaN: 0
 }
 
-inline SurfaceRule surfaceRule(int maxChancePercent, int fullDegree, int cutoffDegree)
+inline SurfaceRule surfaceRule(int maxChancePercent, int criticalTenths, int widthTenths)
 {
     SurfaceRule rule;
-    rule.maxChance    = clampInt(maxChancePercent, 100);
-    rule.fullDegree   = clampInt(fullDegree, 90);
-    rule.cutoffDegree = clampInt(cutoffDegree, 90);
-    if (rule.cutoffDegree < rule.fullDegree)
-        rule.cutoffDegree = rule.fullDegree;
+    rule.maxChance      = clampInt(maxChancePercent, 100);
+    rule.criticalTenths = clampInt(criticalTenths, 900);
+    rule.widthTenths    = widthTenths < 1 ? 1 : (widthTenths > 255 ? 255 : widthTenths);
     return rule;
 }
 
-/// openbf2.sv.ricochet.material <material> <maxChance 0-1> <fullDegree> <cutoffDegree>. A negative
-/// maxChance removes the rule.
-inline void setServerSurface(int material, float maxChance, float fullDegree, float cutoffDegree)
+inline int clampAngleScale(int hundredths)
+{
+    return hundredths < kMinAngleScale ? kMinAngleScale
+                                       : (hundredths > kMaxAngleScale ? kMaxAngleScale : hundredths);
+}
+
+/// openbf2.sv.ricochet.material <material> <criticalAngle> <maxChance 0-1> <width>. A negative maxChance
+/// removes the rule.
+inline void setServerSurface(int material, float criticalAngle, float maxChance, float width)
 {
     if (material < 0 || material > kMaxMaterial)
         return;
     if (!(maxChance >= 0.0f))                    // also catches a NaN
-        serverSurfaces().erase(material);
+        serverSurfaces().rules.erase(material);
     else
-        serverSurfaces()[material] = surfaceRule(
+        serverSurfaces().rules[material] = surfaceRule(
             static_cast<int>((maxChance < 1.0f ? maxChance : 1.0f) * 100.0f + 0.5f),
-            roundedDegree(fullDegree), roundedDegree(cutoffDegree));
+            roundedTenths(criticalAngle), roundedTenths(width));
     openbf2_channel::serverRicochetSurfacesChanged();
 }
 
-/// The chance of a bounce, 0-1.
+/// openbf2.sv.ricochet.projectile <bullet material 38-41> <angleScale>: the bullet's angles are its
+/// material's angles times angleScale (1.0 = the rifle baseline).
+inline void setServerProjectile(int material, float angleScale)
+{
+    if (material < kFirstBulletMaterial || material > kLastBulletMaterial)
+        return;
+    const float scaled = angleScale * 100.0f + 0.5f;
+    serverSurfaces().angleScale[material - kFirstBulletMaterial] =
+        clampAngleScale(scaled > 0.0f ? (scaled < 100000.0f ? static_cast<int>(scaled) : kMaxAngleScale)
+                                      : kMinAngleScale);   // NaN: the minimum
+    openbf2_channel::serverRicochetSurfacesChanged();
+}
+
+/// The chance of a bounce, 0-1. The S-curve is cut to 0 at criticalAngle + 4 * width (about 2 % of maxChance).
 inline float chanceAt(const SurfaceRule& rule, float grazingDegree)
 {
     const float top = static_cast<float>(rule.maxChance) * 0.01f;
-    if (grazingDegree <= static_cast<float>(rule.fullDegree))
-        return top;
-    if (grazingDegree >= static_cast<float>(rule.cutoffDegree))
+    const float critical = static_cast<float>(rule.criticalTenths) * 0.1f;
+    const float width = static_cast<float>(rule.widthTenths) * 0.1f;
+    if (grazingDegree >= critical + 4.0f * width)
         return 0.0f;
-    return top * (static_cast<float>(rule.cutoffDegree) - grazingDegree)
-           / static_cast<float>(rule.cutoffDegree - rule.fullDegree);
+    return top / (1.0f + std::exp((grazingDegree - critical) / width));
 }
 
 /// A number in [0, 1) that server and client compute alike for the same impact. Their world ticks differ by
@@ -237,10 +277,11 @@ inline int surfaceCollisionType(const SurfaceTable& table, int retailType, int m
 {
     if (materialA < kFirstBulletMaterial || materialA > kLastBulletMaterial || !(sineOfGrazingAngle > 0.0f))
         return retailType;
-    const SurfaceTable::const_iterator it = table.find(materialB);
-    if (it == table.end())
+    const std::map<int, SurfaceRule>::const_iterator it = table.rules.find(materialB);
+    if (it == table.rules.end())
         return retailType;
-    const float degree = std::asin(sineOfGrazingAngle < 1.0f ? sineOfGrazingAngle : 1.0f) * 57.29578f;
+    const float scale = static_cast<float>(table.angleScale[materialA - kFirstBulletMaterial]) * 0.01f;
+    const float degree = std::asin(sineOfGrazingAngle < 1.0f ? sineOfGrazingAngle : 1.0f) * 57.29578f / scale;
     return impactDraw(x, y, z, tick, materialA, materialB) < chanceAt(it->second, degree) ? 1 : 0;
 }
 

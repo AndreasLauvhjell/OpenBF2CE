@@ -247,28 +247,31 @@ struct RicochetSettingsMessage
 };
 
 // MSG_RICOCHET_SURFACES layout version, entries per message and flags.
-const unsigned char kRicochetSurfacesVersion = 1;
-const int           kRicochetSurfacesPerMessage = 8;
+const unsigned char kRicochetSurfacesVersion = 2;   // 2: S-curve rules (critical angle, width) and bullet angle scales
+const int           kRicochetSurfacesPerMessage = 6;
+const int           kRicochetProjectileCount = 4;    // bullet materials 38-41
 const unsigned char kRicochetSurfacesClear = 1;     // the first message of a table: forget the old rules
 
 // One openbf2.sv.ricochet.material rule.
 struct RicochetSurfaceEntry
 {
     unsigned short material;                // surface material id
+    unsigned short criticalTenths;          // tenths of a degree, 0-900: the angle of half the maxChance
     unsigned char  maxChance;               // percent, 0-100
-    unsigned char  fullDegree;              // 0-90
-    unsigned char  cutoffDegree;            // 0-90
-    unsigned char  reserved;                // 0
+    unsigned char  widthTenths;             // tenths of a degree, 1-255
 };
 
 // MSG_RICOCHET_SURFACES payload, 52 bytes: the server's whole surface table in as many messages as it needs.
+// Every message carries the bullet angle scales (openbf2.sv.ricochet.projectile).
 struct RicochetSurfacesMessage
 {
     unsigned char        version;           // kRicochetSurfacesVersion
     unsigned char        flags;             // kRicochetSurfacesClear
-    unsigned char        count;             // entries used, 0-8
+    unsigned char        count;             // entries used, 0-6
     unsigned char        reserved;          // 0
+    unsigned short       angleScale[kRicochetProjectileCount];   // hundredths, for bullet materials 38-41
     RicochetSurfaceEntry entries[kRicochetSurfacesPerMessage];
+    unsigned char        padding[4];        // 0
 };
 
 // ---- Server ----

@@ -134,7 +134,7 @@ void sendRicochetSurfaces(int connectionId)
     if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_RICOCHET_SURFACES))
         return;
     const ricochet_settings::SurfaceTable& table = ricochet_settings::serverSurfaces();
-    ricochet_settings::SurfaceTable::const_iterator it = table.begin();
+    std::map<int, ricochet_settings::SurfaceRule>::const_iterator it = table.rules.begin();
     unsigned char flags = kRicochetSurfacesClear;
     do
     {
@@ -142,19 +142,21 @@ void sendRicochetSurfaces(int connectionId)
         std::memset(&message, 0, sizeof(message));
         message.version = kRicochetSurfacesVersion;
         message.flags   = flags;
-        for (; it != table.end() && message.count < kRicochetSurfacesPerMessage; ++it, ++message.count)
+        for (int i = 0; i < kRicochetProjectileCount; ++i)
+            message.angleScale[i] = static_cast<unsigned short>(table.angleScale[i]);
+        for (; it != table.rules.end() && message.count < kRicochetSurfacesPerMessage; ++it, ++message.count)
         {
             RicochetSurfaceEntry& entry = message.entries[message.count];
-            entry.material     = static_cast<unsigned short>(it->first);
-            entry.maxChance    = static_cast<unsigned char>(it->second.maxChance);
-            entry.fullDegree   = static_cast<unsigned char>(it->second.fullDegree);
-            entry.cutoffDegree = static_cast<unsigned char>(it->second.cutoffDegree);
+            entry.material       = static_cast<unsigned short>(it->first);
+            entry.criticalTenths = static_cast<unsigned short>(it->second.criticalTenths);
+            entry.maxChance      = static_cast<unsigned char>(it->second.maxChance);
+            entry.widthTenths    = static_cast<unsigned char>(it->second.widthTenths);
         }
         PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_RICOCHET_SURFACES, false, &message,
                                                            sizeof(RicochetSurfacesMessage), 0.0f);
         game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
         flags = 0;
-    } while (it != table.end());
+    } while (it != table.rules.end());
 }
 
 // Sends the server's ricochet settings to one connection that announced CAP_RICOCHET_SETTINGS.
@@ -870,11 +872,13 @@ void clientHandleRicochetSurfaces(const void* payload)
     ricochet_settings::SurfaceTable& table = ricochet_settings::clientSurfaces();
     if (message.flags & kRicochetSurfacesClear)
         table.clear();
+    for (int i = 0; i < kRicochetProjectileCount; ++i)
+        table.angleScale[i] = ricochet_settings::clampAngleScale(message.angleScale[i]);
     for (int i = 0; i < message.count; ++i)
     {
         const RicochetSurfaceEntry& entry = message.entries[i];
-        table[entry.material] = ricochet_settings::surfaceRule(entry.maxChance, entry.fullDegree,
-                                                               entry.cutoffDegree);   // clamped there
+        table.rules[entry.material] = ricochet_settings::surfaceRule(entry.maxChance, entry.criticalTenths,
+                                                                     entry.widthTenths);   // clamped there
     }
 }
 

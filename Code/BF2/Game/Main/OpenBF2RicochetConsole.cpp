@@ -30,12 +30,18 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ricochet.speedLossPerDegree", float, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ricochet.extraDrag", int, true, ricochet_settings::serverExtraDrag(),
                               ricochet_settings::setServerExtraDrag, kRicochetConsoleTag)
 
-// Chance of a bounce for bullets on one surface material (materialManagerDefine.con): maxChance (0-1) up to
-// fullDegree of grazing angle, falling to 0 at cutoffDegree. maxChance -1 removes the rule. No rule = retail.
-// The mod's settings/openbf2-ricochet.con holds these lines.
-// openbf2.sv.ricochet.material <material> <maxChance> <fullDegree> <cutoffDegree>
+// Chance of a bounce for bullets on one surface material (materialManagerDefine.con): an S-curve of the
+// grazing angle. criticalAngle (degrees) is where the chance is half of maxChance (0-1); width (degrees) is
+// the curve width, the chance is 0 from criticalAngle + 4 * width. maxChance -1 removes the rule. No rule =
+// retail. The mod's settings/openbf2-ricochet.con holds these lines.
+// openbf2.sv.ricochet.material <material> <criticalAngle> <maxChance> <width>
 BF2_CONSOLE_METHOD_4_STATIC_ACTIVE(sv.ricochet.material, ricochet_settings::setServerSurface, true, int, float,
                                    float, float, kRicochetConsoleTag)
+// Per bullet material 38 (small arms), 39 (.50), 40 (minigun), 41 (shotgun): the bullet's angles are the
+// surface angles times angleScale (default 1.0).
+// openbf2.sv.ricochet.projectile <material> <angleScale>
+BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(sv.ricochet.projectile, ricochet_settings::setServerProjectile, true, int,
+                                   float, kRicochetConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2RicochetConsoleObjects()
