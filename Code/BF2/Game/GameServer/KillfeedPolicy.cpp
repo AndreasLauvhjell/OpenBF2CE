@@ -11,7 +11,7 @@ namespace {
 
 KillfeedPolicy& mutablePolicy()
 {
-    static KillfeedPolicy value = {true, true, true, true, {0, 0, 0}, {0, 0, 0}, true, true};
+    static KillfeedPolicy value = {true, true, true, true, {0, 0, 0}, {0, 0, 0}, true, true, true};
     return value;
 }
 
@@ -36,6 +36,8 @@ void setKillfeedAllowPersonal(bool on)  { mutablePolicy().allowPersonalKillfeed 
 // The two shot flags travel inside MSG_KILL_DISTANCE; clients need no new policy for them.
 void setKillfeedWallbangShow(bool on)   { mutablePolicy().wallbangShow = on; }
 void setKillfeedRicochetShow(bool on)   { mutablePolicy().ricochetShow = on; }
+// Switches CAP_KILL_EXPLOSION, so the welcome goes out again.
+void setKillfeedVehicleExplosionShow(bool on) { mutablePolicy().vehicleExplosionShow = on; killfeedPolicyChanged(); }
 void setKillfeedMinRangeHeadshot(int m) { mutablePolicy().minRange[0] = clampRange(m); killfeedPolicyChanged(); }
 void setKillfeedMinRangeVehicle(int m)  { mutablePolicy().minRange[1] = clampRange(m); killfeedPolicyChanged(); }
 void setKillfeedMinRangeLongkill(int m) { mutablePolicy().minRange[2] = clampRange(m); killfeedPolicyChanged(); }

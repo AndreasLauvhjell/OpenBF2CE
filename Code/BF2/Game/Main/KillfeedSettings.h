@@ -28,6 +28,9 @@
 //   openbf2.hud.killfeed.icon.headshot <texture>  the headshot icon, relative to Menu/HUD/Texture/
 //                                      (default the scoreboard death icon).
 //   openbf2.hud.killfeed.icon.destroyedvehicle <texture>  the icon for the #VEHICLEICON# token (default none).
+//                                      A file <name>_<type>.<ext> beside it wins for that vehicle type, <type>
+//                                      being the template's ObjectTemplate.vehicleType without "VT" in lower
+//                                      case (icon_vehicle_destroyed_heavytank.tga); the given file is the fallback.
 //                                      A mod sets both in Menu/HUD/HudSetup/OpenBF2/Killfeed.con, run after
 //                                      the HUD scripts.
 //   openbf2.hud.killfeed.wallbang.show <0|1>  kill lines show #WALLBANG# when an OpenBF2 server marks a bullet
@@ -37,6 +40,12 @@
 //                                      Ingame/Killfeed/icon_wallbang.tga / icon_ricochet.tga); without the
 //                                      texture or with killfeedIcons 0 the lexicon line
 //                                      HUD_TEXT_KILLFEED_WALLBANG / _RICOCHET shows (default WALLBANG / RICOCHET).
+//   openbf2.hud.killfeed.vehicleexplosion.show <0|1>  kill lines show #VEHICLEEXPLOSION# when an OpenBF2 server says the
+//                                      blast of a destroyed vehicle did the kill (MSG_KILL_EXPLOSION); 1 (default).
+//   openbf2.hud.killfeed.icon.vehicleexplosion <texture>  its icon (default Ingame/Killfeed/icon_vehicle_explosion.tga),
+//                                      by vehicle type first like .icon.destroyedvehicle. The optional lexicon line
+//                                      HUD_TEXT_KILLFEED_VEHICLE_EXPLOSION (default "#VEHICLEICON#") may hold
+//                                      #VEHICLEICON# and #VEHICLETYPE#; without an icon it reads "#VEHICLETYPE# EXPLOSION".
 //   openbf2.hud.killfeed.destroyedvehicle.show <0|1>  kill lines show "HELI DESTROYED" (and so on) when the server says
 //                                      the kill destroyed the victim's vehicle (MSG_KILL_VEHICLE, OpenBF2
 //                                      servers only): 1 (default) shows it, 0 = retail line.
@@ -94,6 +103,11 @@ std::string killfeedNoHelmetKits();
 // openbf2.hud.killfeed.headshot.soundlog (the same file).
 bool  killfeedHeadshotSoundLog();
 void  setKillfeedHeadshotSoundLog(bool on);
+// [CHOSEN, not recovered] openbf2.hud.killfeed.vehicleexplosion.show and .icon.vehicleexplosion (the same file).
+bool  killfeedVehicleExplosion();
+void  setKillfeedVehicleExplosion(bool on);
+std::string killfeedVehicleExplosionIcon();
+void  setKillfeedVehicleExplosionIcon(const std::string& path);
 // openbf2.hud.killfeed.destroyedvehicle.show (the same file).
 bool  killfeedVehicle();
 void  setKillfeedVehicle(bool on);

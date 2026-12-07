@@ -32,11 +32,14 @@ struct State
     bool  killfeedRicochet;
     std::string killfeedWallbangIcon;
     std::string killfeedRicochetIcon;
+    bool  killfeedVehicleExplosion;
+    std::string killfeedVehicleExplosionIcon;
 
     State() : killfeedDistance(true), killfeedHeadshot(true), killfeedIcons(2),
               killfeedHeadshotSoundVolume(100), killfeedVehicle(true), killfeedYouDestroyedVehicle(true),
               killfeedGroupKills(true), killfeedGroupKillsMaxNames(64),
-              killfeedHeadshotSoundLog(false), killfeedWallbang(true), killfeedRicochet(true)
+              killfeedHeadshotSoundLog(false), killfeedWallbang(true), killfeedRicochet(true),
+              killfeedVehicleExplosion(true)
     {
         killfeedMinRange[KILL_HEADSHOT] = 0;
         killfeedMinRange[KILL_VEHICLE]  = 0;
@@ -46,6 +49,7 @@ struct State
         killfeedHeadshotIcon = "Ingame/Scoreboard/Icons/icon_Death.tga";   // the retail 15x15 death icon
         killfeedWallbangIcon = "Ingame/Killfeed/icon_wallbang.tga";          // the mod's own texture
         killfeedRicochetIcon = "Ingame/Killfeed/icon_ricochet.tga";
+        killfeedVehicleExplosionIcon = "Ingame/Killfeed/icon_vehicle_explosion.tga";
     }
 };
 
@@ -100,6 +104,10 @@ std::string killfeedWallbangIcon()          { return state().killfeedWallbangIco
 void setKillfeedWallbangIcon(const std::string& path) { state().killfeedWallbangIcon = path; }
 std::string killfeedRicochetIcon()          { return state().killfeedRicochetIcon; }
 void setKillfeedRicochetIcon(const std::string& path) { state().killfeedRicochetIcon = path; }
+bool killfeedVehicleExplosion()             { return state().killfeedVehicleExplosion; }
+void setKillfeedVehicleExplosion(bool on)    { state().killfeedVehicleExplosion = on; }
+std::string killfeedVehicleExplosionIcon()  { return state().killfeedVehicleExplosionIcon; }
+void setKillfeedVehicleExplosionIcon(const std::string& path) { state().killfeedVehicleExplosionIcon = path; }
 bool killfeedVehicle()                      { return state().killfeedVehicle; }
 void setKillfeedVehicle(bool on)             { state().killfeedVehicle = on; }
 bool killfeedGroupKills()                   { return state().killfeedGroupKills; }

@@ -364,6 +364,11 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.wallbang.show", bool, true, killfeed_
                               killfeed_policy::setKillfeedWallbangShow, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.ricochet.show", bool, true, killfeed_policy::killfeedPolicy().ricochetShow,
                               killfeed_policy::setKillfeedRicochetShow, kOpenBf2ConsoleTag)
+// openbf2.sv.killfeed.vehicleexplosion.show <0|1> - [CHOSEN, not recovered] whether the server tells clients that a
+// kill came from the explosion of a destroyed vehicle (MSG_KILL_EXPLOSION); 1 (default).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.vehicleexplosion.show", bool, true,
+                              killfeed_policy::killfeedPolicy().vehicleExplosionShow,
+                              killfeed_policy::setKillfeedVehicleExplosionShow, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.allowpersonalkillfeed", bool, true,
                               killfeed_policy::killfeedPolicy().allowPersonalKillfeed,
                               killfeed_policy::setKillfeedAllowPersonal, kOpenBf2ConsoleTag)
@@ -693,6 +698,16 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.ricochet.show", bool, true, killfeed
 // an OpenBF2 server (openbf2.sv.killfeed.destroyedvehicle.show) says the kill destroyed the victim's vehicle; 1 (default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.destroyedvehicle.show", bool, true, killfeed_settings::killfeedVehicle(),
                               killfeed_settings::setKillfeedVehicle, kOpenBf2ConsoleTag)
+
+// openbf2.hud.killfeed.vehicleexplosion.show <0|1> and .icon.vehicleexplosion <texture> - [CHOSEN, not recovered]
+// #VEHICLEEXPLOSION# in kill lines when an OpenBF2 server (openbf2.sv.killfeed.vehicleexplosion.show) says the blast
+// of a destroyed vehicle did the kill; 1 (default). The icon is looked up by vehicle type first.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.vehicleexplosion.show", bool, true,
+                              killfeed_settings::killfeedVehicleExplosion(),
+                              killfeed_settings::setKillfeedVehicleExplosion, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.icon.vehicleexplosion", std::string, true,
+                              killfeed_settings::killfeedVehicleExplosionIcon(),
+                              killfeed_settings::setKillfeedVehicleExplosionIcon, kOpenBf2ConsoleTag)
 
 // openbf2.hud.killfeed.groupkills <0|1> - [CHOSEN, not recovered] kills of one killer with the same weapon and detail
 // in one frame (an explosion, a vehicle with several passengers) are shown as one kill feed line; 1 (default).

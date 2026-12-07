@@ -54,6 +54,8 @@ enum MessageType
     MSG_FLYBY_SETTINGS = 11, // server -> CAP_FLYBY_SETTINGS client: FlyBySettingsMessage, after the welcome
     MSG_RICOCHET_SETTINGS = 12, // server -> CAP_RICOCHET_SETTINGS client: RicochetSettingsMessage, after the welcome
     MSG_RICOCHET_SURFACES = 13, // server -> CAP_RICOCHET_SURFACES client: RicochetSurfacesMessage, after the welcome
+    MSG_KILL_EXPLOSION = 17, // [CHOSEN, not recovered] server -> every CAP_KILL_EXPLOSION client: KillExplosion,
+                             // before a KilledByEvent
     MSG_FINE_AXIS_FROM = 21  // client -> server: FineAxisFrom
 };
 
@@ -84,7 +86,8 @@ enum Capability
     CAP_SUPPRESSION   = 1u << 8, // MSG_SUPPRESSION
     CAP_FLYBY_SETTINGS = 1u << 11, // MSG_FLYBY_SETTINGS
     CAP_RICOCHET_SETTINGS = 1u << 12, // MSG_RICOCHET_SETTINGS
-    CAP_RICOCHET_SURFACES = 1u << 13 // MSG_RICOCHET_SURFACES
+    CAP_RICOCHET_SURFACES = 1u << 13, // MSG_RICOCHET_SURFACES
+    CAP_KILL_EXPLOSION = 1u << 17    // [CHOSEN, not recovered] MSG_KILL_EXPLOSION
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -112,6 +115,8 @@ const double kKillDistanceMaxAgeSeconds = 2.0;
 const unsigned char kKillVehicleVersion = 1;
 // KillVehicle::flags: the killing damage hit the victim's vehicle and destroyed it.
 const unsigned char kKillVehicleDestroyed = 1u << 0;
+// [CHOSEN, not recovered] MSG_KILL_EXPLOSION layout version.
+const unsigned char kKillExplosionVersion = 1;
 // MSG_KILLFEED_POLICY layout version and its flag bits.
 const unsigned char kKillfeedPolicyVersion = 1;
 const unsigned char kPolicyHeadshotShow    = 1u << 0;   // openbf2.sv.killfeed.headshot.show
@@ -228,6 +233,18 @@ struct KillVehicle
     unsigned char killerPlayerId;   // KilledByData::killerPlayerId of the same kill
     unsigned char flags;            // kKillVehicleDestroyed
     unsigned int  templateId;       // object template id of the destroyed vehicle (its root object)
+};
+
+// [CHOSEN, not recovered] MSG_KILL_EXPLOSION payload, 8 bytes. Sent like KillDistance, right before the
+// KilledByEvent of a player killed by the explosion of a destroyed vehicle (the wreck's own blast, not a
+// weapon). The client derives the vehicle kind from the template.
+struct KillExplosion
+{
+    unsigned char version;          // kKillExplosionVersion
+    unsigned char victimPlayerId;   // KilledByData::victimPlayerId of the same kill
+    unsigned char killerPlayerId;   // KilledByData::killerPlayerId of the same kill
+    unsigned char reserved;         // 0
+    unsigned int  templateId;       // object template id of the exploding vehicle (its root object)
 };
 
 // MSG_KILLFEED_POLICY payload, 16 bytes: the server's openbf2.sv.killfeed.* settings, which the client
@@ -356,6 +373,11 @@ void sendKillDistance(const KillDistance& message);
 // serverGiveDamage right before it sends the KilledByEvent.
 void sendKillVehicle(const KillVehicle& message);
 
+// [CHOSEN, not recovered] Sends a vehicle explosion kill to every connection that announced CAP_KILL_EXPLOSION
+// while openbf2.sv.killfeed.vehicleexplosion.show is 1. Called by serverGiveDamage right before it sends the
+// KilledByEvent.
+void sendKillExplosion(const KillExplosion& message);
+
 // Queues a destroyed vehicle for the player who destroyed it. Called by serverGiveDamage after the
 // occupants' kill events.
 void queueVehicleDestroyed(const VehicleDestroyed& message);
@@ -422,6 +444,13 @@ void clientHandleKillVehicle(const void* payload);
 // The vehicle template the server sent for this kill (matched by victim and killer id), consumed by the
 // HUD's kill handler. False when none is stored: vanilla server, no vehicle destroyed, or setting off.
 bool clientTakeKillVehicle(unsigned int victimPlayerId, unsigned int killerPlayerId, unsigned int& templateId);
+
+// [CHOSEN, not recovered] A vehicle explosion kill arrived. payload is the 52-byte buffer.
+void clientHandleKillExplosion(const void* payload);
+
+// The exploding vehicle's template the server sent for this kill (matched by victim and killer id), consumed
+// by the HUD's kill handler. False when none is stored: vanilla server, no vehicle explosion, or setting off.
+bool clientTakeKillExplosion(unsigned int victimPlayerId, unsigned int killerPlayerId, unsigned int& templateId);
 
 // A vehicle this player destroyed arrived. payload is the 52-byte buffer.
 void clientHandleVehicleDestroyed(const void* payload);

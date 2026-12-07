@@ -39,6 +39,7 @@ static_assert(sizeof(RealShot) == 32, "RealShot is a 32-byte wire payload");
 static_assert(sizeof(FineAxisFrom) == 8, "FineAxisFrom is an 8-byte wire payload");
 static_assert(sizeof(KillDistance) == 8, "KillDistance is an 8-byte wire payload");
 static_assert(sizeof(KillVehicle) == 8, "KillVehicle is an 8-byte wire payload");
+static_assert(sizeof(KillExplosion) == 8, "KillExplosion is an 8-byte wire payload");
 static_assert(sizeof(KillfeedPolicyMessage) == 16, "KillfeedPolicyMessage is a 16-byte wire payload");
 static_assert(sizeof(VehicleDestroyed) == 12, "VehicleDestroyed is a 12-byte wire payload");
 static_assert(sizeof(FlyBySettingsMessage) == 4, "FlyBySettingsMessage is a 4-byte wire payload");
@@ -335,6 +336,8 @@ public:
             clientHandleKillDistance(userData);
         else if (id == MSG_KILL_VEHICLE)
             clientHandleKillVehicle(userData);
+        else if (id == MSG_KILL_EXPLOSION)
+            clientHandleKillExplosion(userData);
         else if (id == MSG_KILLFEED_POLICY)
             clientHandleKillfeedPolicy(userData);
         else if (id == MSG_VEHICLE_DESTROYED)
@@ -431,6 +434,8 @@ unsigned int serverCapabilities()
         caps |= CAP_KILL_DISTANCE;
     if (killfeed_policy::killfeedSendsVehicle())
         caps |= CAP_KILL_VEHICLE | CAP_VEHICLE_DESTROYED;
+    if (killfeed_policy::killfeedPolicy().vehicleExplosionShow)
+        caps |= CAP_KILL_EXPLOSION;
     caps |= CAP_KILLFEED_POLICY;
     caps |= CAP_RICOCHET_SURFACES;
     return caps;
@@ -627,6 +632,24 @@ void sendKillVehicle(const KillVehicle& message)
     }
 }
 
+void sendKillExplosion(const KillExplosion& message)
+{
+    if (!game || !killfeed_policy::killfeedPolicy().vehicleExplosionShow)
+        return;
+    KillExplosion copy = message;
+    copy.version  = kKillExplosionVersion;
+    copy.reserved = 0;
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+    {
+        if (!(it->second.capabilities & CAP_KILL_EXPLOSION))
+            continue;                                 // an OpenBF2 client too old for this message
+        // One event per connection: _sendGameEvent takes its own reference and drops the caller's.
+        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_KILL_EXPLOSION, false, &copy,
+                                                           sizeof(KillExplosion), 0.0f);
+        game->sendGameEventIfConnected(static_cast<unsigned int>(it->first), event);
+    }
+}
+
 void queueVehicleDestroyed(const VehicleDestroyed& message)
 {
     queuedVehicleDestroyed().push_back(message);
@@ -690,7 +713,8 @@ void clientSendHello()
                                           | CAP_FLYBY_SETTINGS
                                           | CAP_SUPPRESSION
                                           | CAP_RICOCHET_SETTINGS
-                                          | CAP_RICOCHET_SURFACES, true);
+                                          | CAP_RICOCHET_SURFACES
+                                          | CAP_KILL_EXPLOSION, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -817,6 +841,60 @@ bool clientTakeKillVehicle(unsigned int victimPlayerId, unsigned int killerPlaye
     if (it == store.end())
         return false;
     const StoredKillVehicle entry = it->second;
+    store.erase(it);
+    if (entry.killerPlayerId != killerPlayerId || clientNow() - entry.time > kKillDistanceMaxAgeSeconds)
+        return false;
+    templateId = entry.templateId;
+    return true;
+}
+
+namespace {
+// [CHOSEN, not recovered] Vehicle explosion kills waiting for their KilledByEvent, by victim player id.
+struct StoredKillExplosion
+{
+    unsigned int killerPlayerId;
+    unsigned int templateId;
+    double       time;
+};
+
+std::map<unsigned int, StoredKillExplosion>& storedKillExplosions()
+{
+    static std::map<unsigned int, StoredKillExplosion> value;
+    return value;
+}
+} // namespace
+
+void clientHandleKillExplosion(const void* payload)
+{
+    if (!payload)
+        return;
+    KillExplosion message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kKillExplosionVersion)
+        return;                                       // unknown layout: ignored
+    const double now = clientNow();
+    std::map<unsigned int, StoredKillExplosion>& store = storedKillExplosions();
+    for (std::map<unsigned int, StoredKillExplosion>::iterator it = store.begin(); it != store.end();)
+    {
+        if (now - it->second.time > kKillDistanceMaxAgeSeconds)
+            store.erase(it++);
+        else
+            ++it;
+    }
+    StoredKillExplosion entry;
+    entry.killerPlayerId = message.killerPlayerId;
+    entry.templateId     = message.templateId;
+    entry.time           = now;
+    store[message.victimPlayerId] = entry;
+}
+
+bool clientTakeKillExplosion(unsigned int victimPlayerId, unsigned int killerPlayerId, unsigned int& templateId)
+{
+    std::map<unsigned int, StoredKillExplosion>& store = storedKillExplosions();
+    std::map<unsigned int, StoredKillExplosion>::iterator it = store.find(victimPlayerId);
+    if (it == store.end())
+        return false;
+    const StoredKillExplosion entry = it->second;
     store.erase(it);
     if (entry.killerPlayerId != killerPlayerId || clientNow() - entry.time > kKillDistanceMaxAgeSeconds)
         return false;
@@ -995,6 +1073,7 @@ void clientReset()
     c.fineRule       = kRetailRule;
     storedKillDistances().clear();
     storedKillVehicles().clear();
+    storedKillExplosions().clear();
     storedVehicleDestroyed().clear();
     storedKillfeedPolicy().present = false;
     flyby::forgetServerRadius();

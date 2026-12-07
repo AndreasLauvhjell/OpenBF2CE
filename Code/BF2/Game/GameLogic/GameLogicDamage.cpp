@@ -242,6 +242,45 @@ void sendKillVehicleFor(const KilledByData& data, IObject* vehicleRoot)
     openbf2_channel::sendKillVehicle(message);
 }
 
+// [CHOSEN, not recovered] The vehicle whose own explosion did this damage, or null. When a vehicle is wrecked, and
+// again when its wreck is destroyed, ArmorGLComp::updateStatus (Linux ia32 0x082194A0, amd64 0x005B34B0) first sets
+// the armor's destroyed flag and then calls GameLogic::handleExplosion with the vehicle itself as the source
+// projectile, its last hit player as the attacker and no weapon or vehicle. GameLogicExplosion::
+// serverUpdateExplosionDamage (ia32 0x080E22D0, amd64 0x0048F6D0) hands that source unchanged to giveDamage as
+// sourceObject. So: a source that is a player control object (not a soldier, ladder or parachute), not a
+// projectile, whose armor counts as destroyed, and no weapon. The victim's own vehicle (its occupants) is not
+// counted: those deaths come with the vehicle itself. bf2_w32ded has no symbols here [UNRESOLVED].
+IObject* explodingVehicleOf(IObject* sourceObject, IObject* weapon, IObject* victimRoot)
+{
+    if (!sourceObject || weapon)
+        return 0;
+    IObject* const root = getRootParent(sourceObject);
+    if (!root || root == victimRoot || root->queryInterface(IID_IProjectileObject)
+        || !root->queryInterface(IID_IPlayerControlObject))
+        return 0;
+    const unsigned int classId = root->getTemplate()->getClassID();
+    if (classId == CID_SoldierTemplate || classId == CID_LadderContainerTemplate || classId == CID_ParachuteTemplate)
+        return 0;
+    IObject* owner = 0;
+    IArmorGLComp* const armor = findArmor(root, owner);
+    return armor && armor->isDestroyed() ? root : 0;
+}
+
+// [CHOSEN, not recovered] openbf2.sv.killfeed.vehicleexplosion.show: tells every client that announced
+// CAP_KILL_EXPLOSION that this kill came from the explosion of `exploding`, just before the retail KilledByEvent.
+void sendKillExplosionFor(const KilledByData& data, IObject* exploding)
+{
+    if (!exploding || data.killerPlayerId == data.victimPlayerId)
+        return;
+    openbf2_channel::KillExplosion message;
+    message.version        = openbf2_channel::kKillExplosionVersion;
+    message.victimPlayerId = data.victimPlayerId;
+    message.killerPlayerId = data.killerPlayerId;
+    message.reserved       = 0;
+    message.templateId     = exploding->getTemplate()->getId();
+    openbf2_channel::sendKillExplosion(message);
+}
+
 // [CHOSEN, not recovered] A template's name for the statistics records; empty without one.
 std::string recordTemplateName(const IObjectTemplate* objectTemplate)
 {
@@ -282,6 +321,9 @@ void raiseKillRecord(IPlayer* attacker, IPlayer* victim, IObject* sourceObject, 
     const ShotMarks marks  = recordedMarksFor(sourceObject);   // [CHOSEN, not recovered] wallbang / ricochet
     record.wallbang        = record.hasShot && marks.wallbang;
     record.ricochet        = record.hasShot && marks.ricochet;
+    IObject* const exploding = explodingVehicleOf(sourceObject, killerWeapon, victimRoot);
+    record.vehicleExplosion = exploding != 0;
+    record.explodingVehicleTemplate = exploding ? recordTemplateName(exploding->getTemplate()) : std::string();
     python::raiseOpenBF2PlayerKilled(victim, attacker, record);
 }
 
@@ -746,6 +788,9 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
             // its hit points to zero (retail's `dies` on a non-soldier owner), so the victim died with it.
             if (attacker && vehicleHit && dies && killfeed_policy::killfeedSendsVehicle())
                 sendKillVehicleFor(data, root);
+            // [CHOSEN, not recovered] openbf2.sv.killfeed.vehicleexplosion.show: the blast of a destroyed vehicle.
+            if (attacker)
+                sendKillExplosionFor(data, explodingVehicleOf(sourceObject, weapon, root));
             KilledByEvent* event = new KilledByEvent(data);
             game->sendGameEventToAllConnected(event);                             // +0x94
             eventManager->postEvent(ECGameLogic, 3, &data, 0.0f);                 // raw 0x80E093A..

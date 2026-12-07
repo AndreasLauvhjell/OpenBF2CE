@@ -20,6 +20,7 @@
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IObjectTemplate.h"
 #include "../Game/Objects/IPlayer.h"
+#include "../Game/Objects/IPlayerControlObjectTemplate.h"   // [CHOSEN, not recovered] per-type vehicle icons
 #include "../Game/Objects/VehicleHudCompTemplate.h"
 #include "../Game/Objects/WeaponHudCompTemplate.h"
 // [CHOSEN, not recovered] the headshot cue's choice: weapon, projectile material and victim kit
@@ -29,6 +30,7 @@
 #include "../Game/Objects/Game/Kit.h"
 #include "../Physics/Material.h"
 #include "../IO/Console/Console.h"
+#include "../IO/File/FileManager.h"                  // [CHOSEN, not recovered] per-type vehicle icons
 #include "../IO/Network/NetworkManager.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -36,12 +38,17 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace dice { namespace hfe {
 extern IGameLogic* gameLogic;
+// The engine's vehicle type writer (Game/Objects/Game/ModuleWorldObjTemplGame.cpp), declared here as
+// Menu/HudConsoleBindings.cpp declares its reader. [CHOSEN, not recovered] used for per-type kill feed icons.
+namespace world { std::ostream& operator<<(std::ostream&, VehicleType); }
 namespace hud {
 namespace {
 // Scalar payload reads retain the shipped unaligned accesses. In particular,
@@ -111,6 +118,9 @@ struct KillDetail
     unsigned int vehicleTemplateId; // that vehicle's template
     bool  wallbang;      // [CHOSEN, not recovered] the server marked a bullet through a wall (openbf2.hud.killfeed.wallbang.show on)
     bool  ricochet;      // [CHOSEN, not recovered] the server marked a ricocheted bullet (openbf2.hud.killfeed.ricochet.show on)
+    bool  vehicleExplosion;           // [CHOSEN, not recovered] the blast of a destroyed vehicle did it
+                                      // (MSG_KILL_EXPLOSION, openbf2.hud.killfeed.vehicleexplosion.show on)
+    unsigned int explosionTemplateId; // [CHOSEN, not recovered] that vehicle's template
 };
 
 // [CHOSEN, not recovered] openbf2.hud.killfeed.destroyedvehicle.show: the lexicon key of a destroyed vehicle's name, the
@@ -127,6 +137,8 @@ std::string destroyedVehicleNameKey(unsigned int templateId)
     }
     return vehicle->getName();
 }
+
+std::string vehicleTypeIconSuffix(unsigned int templateId);
 
 // Always takes the stored distance, so it never waits for a later kill of the same victim.
 KillDetail readKillDetail(const void* data)
@@ -156,6 +168,17 @@ KillDetail readKillDetail(const void* data)
     detail.vehicleDestroyed = destroyed && killfeed_settings::killfeedVehicle();
     detail.vehicleTemplateId = vehicleTemplateId;
     detail.vehicleHit = destroyed;
+    unsigned int explosionTemplateId = 0;
+    detail.vehicleExplosion = openbf2_channel::clientTakeKillExplosion(victimId, killerId, explosionTemplateId)
+        && killfeed_settings::killfeedVehicleExplosion();
+    detail.explosionTemplateId = explosionTemplateId;
+    if (explosionTemplateId) {
+        // [TEMP killfeed] the vehicle explosion kill and its icon type; removed after the in-game test.
+        std::fprintf(stderr, "[TEMP killfeed] vehicleexplosion killer=%u victim=%u template=%u type=%s shown=%d\n",
+                     killerId, victimId, explosionTemplateId, vehicleTypeIconSuffix(explosionTemplateId).c_str(),
+                     detail.vehicleExplosion ? 1 : 0);
+        std::fflush(stderr);
+    }
     return detail;
 }
 
@@ -176,12 +199,64 @@ std::wstring replaceAll(std::wstring text, const std::wstring& token, const std:
     return text;
 }
 
-// [CHOSEN, not recovered] The #VEHICLEICON# value: openbf2.hud.killfeed.icon.destroyedvehicle as an
-// inline icon, empty while openbf2.hud.killfeedIcons is 0, no path is set or the texture is missing.
-std::wstring vehicleIconText(dice::meme::System* system)
+// [CHOSEN, not recovered] The per-type part of a vehicle icon's file name: the template's retail
+// ObjectTemplate.vehicleType as the engine writes it (VTHeavyTank), without "VT" and in lower case
+// (heavytank). Empty for a template that is not a player control object or has no vehicle type.
+std::string vehicleTypeIconSuffix(unsigned int templateId)
 {
-    if (killfeed_settings::killfeedIcons() == 0) return std::wstring();
-    return inlineIconText(system, killfeed_settings::killfeedVehicleIcon());
+    world::IObjectTemplate* vehicle = world::objectTemplateManager->getTemplate(templateId);
+    world::IPlayerControlObjectTemplate* pco = vehicle ? static_cast<world::IPlayerControlObjectTemplate*>(
+        vehicle->queryInterface(world::IID_IPlayerControlObjectTemplate)) : nullptr;
+    if (!pco) return std::string();
+    std::ostringstream stream;
+    stream << static_cast<world::VehicleType>(pco->getVehicleType());
+    std::string name = stream.str();
+    if (name.compare(0, 2, "VT") == 0) name.erase(0, 2);
+    if (name.empty() || name == "NoVehicleType") return std::string();
+    return getLowerCase(name);
+}
+
+// [CHOSEN, not recovered] True when the menu texture exists as named or as its .dds twin (the texture
+// manager loads <base>.dds for a missing <base>.tga). Asked once per path.
+bool menuTextureExists(const std::string& path)
+{
+    static std::map<std::string, bool> known;
+    std::map<std::string, bool>::const_iterator it = known.find(path);
+    if (it != known.end()) return it->second;
+    const std::string full = "Menu/HUD/Texture/" + path;
+    bool exists = io::fileManager && io::fileManager->fileExists(full);
+    if (!exists) {
+        const std::string::size_type dot = full.find_last_of("./\\");
+        if (dot != std::string::npos && full[dot] == '.')
+            exists = io::fileManager->fileExists(full.substr(0, dot) + ".dds");
+    }
+    known[path] = exists;
+    return exists;
+}
+
+// [CHOSEN, not recovered] A vehicle icon as inline text: first <generic>_<type> (icon_vehicle_destroyed_heavytank
+// beside icon_vehicle_destroyed), then the generic path itself. Empty while openbf2.hud.killfeedIcons is 0,
+// no generic path is set or no texture loads.
+std::wstring vehicleIconText(dice::meme::System* system, const std::string& genericPath, unsigned int templateId)
+{
+    if (killfeed_settings::killfeedIcons() == 0 || genericPath.empty()) return std::wstring();
+    const std::string suffix = vehicleTypeIconSuffix(templateId);
+    if (!suffix.empty()) {
+        const std::string::size_type dot = genericPath.find_last_of("./\\");
+        const std::string::size_type at = dot != std::string::npos && genericPath[dot] == '.' ? dot : genericPath.size();
+        const std::string typed = genericPath.substr(0, at) + "_" + suffix + genericPath.substr(at);
+        if (menuTextureExists(typed)) {
+            const std::wstring icon = inlineIconText(system, typed);
+            if (!icon.empty()) return icon;
+        }
+    }
+    return inlineIconText(system, genericPath);
+}
+
+// The #VEHICLEICON# value of a destroyed vehicle: openbf2.hud.killfeed.icon.destroyedvehicle, by type first.
+std::wstring vehicleIconText(dice::meme::System* system, unsigned int templateId)
+{
+    return vehicleIconText(system, killfeed_settings::killfeedVehicleIcon(), templateId);
 }
 
 // Fills #VEHICLEICON#; without an icon the token goes, with the one space in front of it.
@@ -212,6 +287,7 @@ struct KillTexts
     std::wstring headshot;
     std::wstring wallbang;   // [CHOSEN, not recovered] #WALLBANG#
     std::wstring ricochet;   // [CHOSEN, not recovered] #RICOCHET#
+    std::wstring vehicleExplosion;   // [CHOSEN, not recovered] #VEHICLEEXPLOSION#
     std::wstring vehicle;
     std::wstring distance;
 };
@@ -285,11 +361,26 @@ KillTexts buildKillTexts(BF2HudManager* hud, const KillDetail& detail, dice::mem
         if (texts.ricochet.empty())
             texts.ricochet = localizedOr(hud, "HUD_TEXT_KILLFEED_RICOCHET", L"RICOCHET");
     }
+    // [CHOSEN, not recovered] #VEHICLEEXPLOSION#: the optional lexicon line HUD_TEXT_KILLFEED_VEHICLE_EXPLOSION (default
+    // "#VEHICLEICON#") with #VEHICLEICON# = openbf2.hud.killfeed.icon.vehicleexplosion, by vehicle type first, and
+    // #VEHICLETYPE# = the exploding vehicle's localized HUD name. Empty after that (no icon, icons off), it reads
+    // "#VEHICLETYPE# EXPLOSION". The server already sent nothing when openbf2.sv.killfeed.vehicleexplosion.show is 0.
+    if (detail.vehicleExplosion) {
+        const std::string nameKey = destroyedVehicleNameKey(detail.explosionTemplateId);
+        const std::wstring name = nameKey.empty() ? std::wstring(L"VEHICLE") : hud->getLocalizedString(nameKey);
+        const std::wstring icon = vehicleIconText(system, killfeed_settings::killfeedVehicleExplosionIcon(),
+                                                  detail.explosionTemplateId);
+        texts.vehicleExplosion = applyVehicleIcon(localizedOr(hud, "HUD_TEXT_KILLFEED_VEHICLE_EXPLOSION",
+                                                              L"#VEHICLEICON#"), icon);
+        if (texts.vehicleExplosion.find_first_not_of(L' ') == std::wstring::npos)
+            texts.vehicleExplosion = L"#VEHICLETYPE# EXPLOSION";
+        texts.vehicleExplosion = replaceAll(std::move(texts.vehicleExplosion), L"#VEHICLETYPE#", name);
+    }
     if (detail.vehicleDestroyed && serverAllows(limits, openbf2_channel::kPolicyVehicleShow, personal)) {
         const std::string nameKey = destroyedVehicleNameKey(detail.vehicleTemplateId);
         const std::wstring name = nameKey.empty() ? std::wstring(L"VEHICLE") : hud->getLocalizedString(nameKey);
         texts.vehicle = replaceAll(applyVehicleIcon(localizedOr(hud, "HUD_TEXT_KILLFEED_VEHICLE_DESTROYED",
-                                       L"#VEHICLETYPE# DESTROYED"), vehicleIconText(system)),
+                                       L"#VEHICLETYPE# DESTROYED"), vehicleIconText(system, detail.vehicleTemplateId)),
                                    L"#VEHICLETYPE#", name);
     }
     const killfeed_settings::KillKind kind = killKind(detail);
@@ -307,15 +398,16 @@ KillTexts buildKillTexts(BF2HudManager* hud, const KillDetail& detail, dice::mem
     return texts;
 }
 
-// Fills #HEADSHOT#, #VEHICLE# and #DISTANCE# wherever the player put them in the lexicon line; a line
+// Fills #HEADSHOT#, #WALLBANG#, #RICOCHET#, #VEHICLEEXPLOSION#, #VEHICLE# and #DISTANCE# wherever the player put them in the lexicon line; a line
 // without them shows no kill detail at all. An empty piece also takes the one space in front of its
 // token, so "NAME #HEADSHOT# #DISTANCE#" never leaves double spaces.
 std::wstring applyKillTokens(std::wstring text, const KillTexts& texts)
 {
-    const std::pair<const wchar_t*, const std::wstring*> pieces[5] = {
+    const std::pair<const wchar_t*, const std::wstring*> pieces[6] = {
         std::make_pair(L"#HEADSHOT#", &texts.headshot),
         std::make_pair(L"#WALLBANG#", &texts.wallbang),
         std::make_pair(L"#RICOCHET#", &texts.ricochet),
+        std::make_pair(L"#VEHICLEEXPLOSION#", &texts.vehicleExplosion),
         std::make_pair(L"#VEHICLE#", &texts.vehicle),
         std::make_pair(L"#DISTANCE#", &texts.distance)};
     for (const auto& piece : pieces) {
@@ -498,7 +590,7 @@ void BF2HudManager::showDestroyedVehicleLines()
         std::wstring text = localizedOr(this, "HUD_CHAT_YOUDESTROYEDAVEHICLE",
                                         L"You destroyed #VEHICLETYPE# #DISTANCE#");
         text = applyKillTokens(std::move(text), pieces);
-        text = applyVehicleIcon(std::move(text), vehicleIconText(ref2System));
+        text = applyVehicleIcon(std::move(text), vehicleIconText(ref2System, message.templateId));
         text = replaceAll(std::move(text), L"#VEHICLETYPE#", name);
         text = replaceWideInputKeys(std::move(text));
         addServerChat(std::move(text), local->getTeam());
