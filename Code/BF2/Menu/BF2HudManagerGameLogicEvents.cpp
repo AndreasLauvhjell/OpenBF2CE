@@ -151,15 +151,6 @@ KillDetail readKillDetail(const void* data)
     world::IPlayer* const shooter = world::playerManager->getPlayerFromId(static_cast<int>(killerId));
     const bool commanderKill = shooter && shooter->getIsCommander();
     detail.hasDistance = sent && !commanderKill && killfeed_settings::killfeedDistance();
-    if (sent) {
-        // [TEMP killfeed] why a distance is shown or hidden; removed after the artillery rule is confirmed.
-        std::fprintf(stderr, "[TEMP killfeed] kill killer=%u victim=%u shooterKnown=%d commander=%d metres=%.1f shown=%d"
-                     " shotflags=%u wallbang=%d ricochet=%d\n",
-                     killerId, victimId, shooter ? 1 : 0, commanderKill ? 1 : 0,
-                     static_cast<double>(detail.metres), detail.hasDistance ? 1 : 0,
-                     static_cast<unsigned>(shotFlags), detail.wallbang ? 1 : 0, detail.ricochet ? 1 : 0);
-        std::fflush(stderr);
-    }
     unsigned int vehicleTemplateId = 0;
     const bool destroyed = openbf2_channel::clientTakeKillVehicle(victimId, killerId, vehicleTemplateId);
     detail.vehicleDestroyed = destroyed && killfeed_settings::killfeedVehicle();
@@ -597,12 +588,6 @@ void BF2HudManager::flushGroupedKillLines()
         // HudChat::wrapMessage breaks a line wider than a row onto the next rows, so no width or length cut here.
         const size_t shown = total < limit ? total : limit;
         std::wstring text = build(shown);
-        // [TEMP killfeed] the line as shown; the escape sign is printed as '~', other non-ASCII as '?'.
-        std::string shownText;
-        for (wchar_t c : text) shownText += c == 0xA7 ? '~' : (c >= 32 && c < 127 ? static_cast<char>(c) : '?');
-        std::fprintf(stderr, "[TEMP killfeed] line victims=%u shown=%u text=%s\n",
-                     static_cast<unsigned>(total), static_cast<unsigned>(shown), shownText.c_str());
-        std::fflush(stderr);
         // A killer that left meanwhile gives a null player, which addTeamChat accepts (retail passes null too).
         world::IPlayer* const killer = world::playerManager ? world::playerManager->getPlayerFromId(line.killerId) : nullptr;
         addTeamChat(std::move(text), killer, line.team);
