@@ -31,6 +31,8 @@ public:
     // 5120x1440 gives 2560x720), and the 800x600 HUD space stays unstretched and centred.
     static float hudCanvasWidth();
     static float hudCanvasHeight();
+    // Window pixels per HUD unit of the locked canvas; 0 until it is locked or on the retail 800x600 view.
+    static float hudCanvasPixelsPerUnit();
     // Fixes the canvas size after the HUD scripts have run.
     static void lockHudCanvas();
 

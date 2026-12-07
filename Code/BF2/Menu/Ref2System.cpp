@@ -396,6 +396,7 @@ namespace {
 // scripts have run and is then locked, so the anchor pass and the ortho view agree; a later
 // resolution change is not followed.
 bool hudLocked = false;
+float hudPixelsPerUnit = 0.0f;   // set with the locked size
 
 #if defined(_WIN32)
 // Finds the largest visible top-level window of this process, for when mainWindow is not published.
@@ -434,6 +435,7 @@ const hfe::Vec2& hudCanvasSize()
         open = {800.0f, 600.0f};
     if (!hudLocked) return open;
     size = open;
+    hudPixelsPerUnit = width / open.x;
     return size;
 }
 #else
@@ -447,6 +449,7 @@ const hfe::Vec2& hudCanvasSize()
 }
 float Ref2System::hudCanvasWidth() { return hudCanvasSize().x; }
 float Ref2System::hudCanvasHeight() { return hudCanvasSize().y; }
+float Ref2System::hudCanvasPixelsPerUnit() { hudCanvasSize(); return hudPixelsPerUnit; }
 void Ref2System::lockHudCanvas()
 {
     hudLocked = true;

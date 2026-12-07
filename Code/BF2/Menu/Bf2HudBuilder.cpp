@@ -2713,8 +2713,9 @@ void Bf2HudBuilder::coverWidescreenCanvas()
                                                   : nullptr;
     };
 
-    // Longer chat and kill lines (HudCanvasAnchor.h): about twice the retail length on 16:9 and
-    // 16:10; on 21:9 and wider the whole screen up to the right-hand HUD column.
+    // Longer chat and kill lines (HudCanvasAnchor.h): the whole screen up to the right-hand HUD
+    // column from 16:10 on when the window is taller than 1080 pixels, and on 21:9 and wider at any
+    // height; otherwise about twice the retail length.
     meme::Bf2NewListBoxNode* const chat = builderCast<meme::Bf2NewListBoxNode>(
         m_system->findNamedObject("ChatListListNode"));
     meme::Bf2TransformNode* const chatArea = findPicture("ChatList");
@@ -2722,8 +2723,10 @@ void Bf2HudBuilder::coverWidescreenCanvas()
         const float canvasWidth = static_cast<float>(menu::Ref2System::hudCanvasWidth());
         const float canvasHeight = static_cast<float>(menu::Ref2System::hudCanvasHeight());
         const int rightColumn = 300; // kept free for the minimap and what hangs below it
-        const int lineWidth = canvasWidth / canvasHeight < 2.0f
-            ? 380 : static_cast<int>(canvasWidth) - rightColumn;
+        const float aspect = canvasWidth / canvasHeight;
+        const float windowHeight = menu::Ref2System::hudCanvasPixelsPerUnit() * canvasHeight;
+        const bool maximum = aspect >= 2.0f || (aspect >= 1.59f && windowHeight > 1080.5f);
+        const int lineWidth = maximum ? static_cast<int>(canvasWidth) - rightColumn : 380;
         hudChatLineWidth().data = chat->getDataForHud();
         hudChatLineWidth().automatic = lineWidth;
         // The list draws no background, so its area may span the canvas for any chosen width.
