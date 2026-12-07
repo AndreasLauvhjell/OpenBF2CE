@@ -24,6 +24,8 @@ struct KillRecord
     Vec3        victimPosition;    // the victim's root object (soldier or vehicle) at the kill
     bool        wallbang;          // [CHOSEN, not recovered] the bullet went through a wall first (GameLogicDamage.h)
     bool        ricochet;          // [CHOSEN, not recovered] the bullet ricocheted first
+    bool        vehicleExplosion;  // [CHOSEN, not recovered] the blast of a destroyed vehicle did it
+    std::string explodingVehicleTemplate;   // [CHOSEN, not recovered] that vehicle's template name, empty = none
 };
 
 } // namespace hfe

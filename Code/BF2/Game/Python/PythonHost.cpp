@@ -729,6 +729,9 @@ void raiseOpenBF2PlayerKilled(world::IPlayer* victim, world::IPlayer* attacker, 
     setDictItem(dict, "distance", record.hasShot ? PyFloat_FromDouble(record.metres) : noneValue());
     setDictItem(dict, "wallbang", PyInt_FromLong(record.wallbang ? 1 : 0));   // [CHOSEN, not recovered] 1 = bullet through a wall
     setDictItem(dict, "ricochet", PyInt_FromLong(record.ricochet ? 1 : 0));   // [CHOSEN, not recovered] 1 = bullet ricocheted
+    // [CHOSEN, not recovered] 1 = the blast of a destroyed vehicle, and that vehicle's template name or None.
+    setDictItem(dict, "vehicleExplosion", PyInt_FromLong(record.vehicleExplosion ? 1 : 0));
+    setDictItem(dict, "explodingVehicleTemplate", stringOrNone(record.explodingVehicleTemplate));
 
     PyObject* const args = PyTuple_New(3);
     PyTuple_SetItem(args, 0, to_py(victim));    // steals
