@@ -168,7 +168,8 @@ void raiseOpenBF2VehicleDestroyed(world::IPlayer* attacker, world::IObject* vehi
 // [CHOSEN, not recovered] Raises the script event "OpenBF2PlayerKilled" (id 43) with (victim, attacker,
 // record); attacker is None without one. record is a dict with the keys attackerId or None, victimId,
 // weaponTemplate or None, vehicleTemplate or None, headshot (0 or 1), victimPosition (x, y, z), shotPosition
-// (x, y, z) or None and distance (metres) or None. Does nothing before Python is initialised.
+// (x, y, z) or None, distance (metres) or None, wallbang (0 or 1: the bullet went through a wall) and ricochet
+// (0 or 1: the bullet ricocheted). Does nothing before Python is initialised.
 void raiseOpenBF2PlayerKilled(world::IPlayer* victim, world::IPlayer* attacker, const KillRecord& record);
 
 } // namespace python
