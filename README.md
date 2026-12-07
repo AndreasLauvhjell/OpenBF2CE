@@ -1,15 +1,12 @@
+## Fixed gunner seats (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. In Battlefield 2 1.50, a client that joins a server stabilises some passenger and gunner seats against the rotation of the vehicle. The view of a helicopter co-pilot therefore floats while the pilot turns. The player who hosts the game never gets this stabiliser, and there the view stays fixed to the vehicle. On this branch the client skips the stabiliser, so these seats behave the same on every server. This covers helicopter co-pilots and door gunners, jeep and boat gunners, and tank cupola machine guns. Driver seats and main tank turrets are not affected.
+
+### How to use it
+
+There is no setting. Build the client from this branch; the server and the network protocol do not change, so it works on retail servers.
+
 # OpenBF2
-
-## Gunner seats stay fixed to the vehicle
-
-This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. In
-Battlefield 2 1.50, a client that joins a server stabilises some passenger and gunner seats against
-the rotation of the vehicle, so the view of a helicopter co-pilot floats while the pilot turns. The
-player of a host never gets this stabiliser, and the view stays fixed to the vehicle. On this branch
-the client skips the stabiliser, so these seats behave the same on every server. This covers
-helicopter co-pilots and door gunners, jeep and boat gunners, and tank cupola machine guns. It is a
-deliberate departure from the behaviour of a retail client on a server; the server and the network
-protocol do not change. Driver seats and main tank turrets are not affected.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
