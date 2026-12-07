@@ -22,10 +22,14 @@ struct State
     int   killfeedMaxRange[KILL_KIND_COUNT];   // metres, 0 = no limit
     std::string killfeedHeadshotIcon;
     std::string killfeedVehicleIcon;           // empty = none
+    bool  killfeedWallbang;
+    bool  killfeedRicochet;
+    std::string killfeedWallbangIcon;
+    std::string killfeedRicochetIcon;
 
     State() : killfeedDistance(true), killfeedHeadshot(true), killfeedIcons(2),
               killfeedHeadshotSoundVolume(100), killfeedVehicle(true), killfeedYouDestroyedVehicle(true),
-              killfeedGroupKills(true), killfeedGroupKillsMaxNames(64)
+              killfeedGroupKills(true), killfeedGroupKillsMaxNames(64), killfeedWallbang(true), killfeedRicochet(true)
     {
         killfeedMinRange[KILL_HEADSHOT] = 0;
         killfeedMinRange[KILL_VEHICLE]  = 0;
@@ -33,6 +37,8 @@ struct State
         for (int kind = 0; kind < KILL_KIND_COUNT; ++kind)
             killfeedMaxRange[kind] = 0;
         killfeedHeadshotIcon = "Ingame/Scoreboard/Icons/icon_Death.tga";   // the retail 15x15 death icon
+        killfeedWallbangIcon = "Ingame/Killfeed/icon_wallbang.tga";          // the mod's own texture
+        killfeedRicochetIcon = "Ingame/Killfeed/icon_ricochet.tga";
     }
 };
 
@@ -58,6 +64,14 @@ std::string killfeedHeadshotIcon()          { return state().killfeedHeadshotIco
 void setKillfeedHeadshotIcon(const std::string& path) { state().killfeedHeadshotIcon = path; }
 std::string killfeedVehicleIcon()           { return state().killfeedVehicleIcon; }
 void setKillfeedVehicleIcon(const std::string& path)  { state().killfeedVehicleIcon = path; }
+bool killfeedWallbang()                     { return state().killfeedWallbang; }
+void setKillfeedWallbang(bool on)            { state().killfeedWallbang = on; }
+bool killfeedRicochet()                     { return state().killfeedRicochet; }
+void setKillfeedRicochet(bool on)            { state().killfeedRicochet = on; }
+std::string killfeedWallbangIcon()          { return state().killfeedWallbangIcon; }
+void setKillfeedWallbangIcon(const std::string& path) { state().killfeedWallbangIcon = path; }
+std::string killfeedRicochetIcon()          { return state().killfeedRicochetIcon; }
+void setKillfeedRicochetIcon(const std::string& path) { state().killfeedRicochetIcon = path; }
 bool killfeedVehicle()                      { return state().killfeedVehicle; }
 void setKillfeedVehicle(bool on)             { state().killfeedVehicle = on; }
 bool killfeedGroupKills()                   { return state().killfeedGroupKills; }
