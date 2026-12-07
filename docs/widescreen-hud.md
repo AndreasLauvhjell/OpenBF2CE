@@ -44,9 +44,11 @@ above and below. The
 value is not saved. This applies to every mod, including vanilla `bf2` mode.
 
 On the canvas of this branch the chat and kill lines are longer than the chat
-list's own limit: 380 HUD units below an aspect of 2:1, and the canvas width
-minus 300 from 2:1 on. `openbf2.hud.chatWidth` overrides it (`0` = automatic,
-above `0` = units, below `0` = retail). Both width queries of the chat list's
+list's own limit: the canvas width minus 300 HUD units (room for the minimap
+column) from 16:10 on when the window is taller than 1080 pixels, and on 21:9
+and wider at any height; otherwise 380 units. `openbf2.hud.chatWidth` overrides
+it (`0` = automatic, above `0` = units, below `0` = retail). It is a console
+property, so a line in the mod's `Settings/openbf2-clientsettings.con` keeps it. Both width queries of the chat list's
 text column use the value, so wrapping and painting agree. 4:3 is unchanged.
 
 Vanilla BF2 widens the HUD projection to match the active pixel viewport while
