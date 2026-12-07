@@ -17,6 +17,9 @@ public:
 
 // [CHOSEN, not recovered] openbf2.hud.halfPixel (0 retail, 1 half a pixel, 2 none): the shift the HUD
 // quad drawer applies to quad corners, see QuadDrawer.cpp.
+// openbf2.hud.atlasInset (0 off, 1 on): texture coordinates pulled in from atlas cell edges.
+int quadDrawerAtlasInset();
+void setQuadDrawerAtlasInset(int mode);
 int quadDrawerHalfPixelMode();
 void setQuadDrawerHalfPixelMode(int mode);
 } } }

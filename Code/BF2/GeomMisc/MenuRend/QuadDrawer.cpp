@@ -122,10 +122,26 @@ namespace {
 // whose pixel centres already sit at .5, as in D3D10 and later).
 int g_halfPixelMode = 1;
 float g_halfPixelX = 0.5f, g_halfPixelY = 0.5f;   // in HUD units, refreshed once per batch
+// openbf2.hud.atlasInset: 1 = pull a quad's texture coordinates in from the edges of its atlas cell
+// by the part of a texel the bilinear filter would otherwise read from the neighbouring cell.
+int g_atlasInset = 0;
+float g_pixelsPerUnit = 0.0f;                     // window pixels per HUD unit of the current view
 
 void refreshHalfPixel()
 {
     g_halfPixelX = g_halfPixelY = 0.5f;
+    g_pixelsPerUnit = 0.0f;
+    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+    float pixelsX = 0.0f, pixelsY = 0.0f;
+    if (view)
+    {
+        // The ortho view maps HUD units to clip space with proj[0] = 2 / width and proj[5] = 2 / height.
+        const float* const viewport = view->getViewport();
+        const float* const projection = view->getProjectionMatrixPtr()->m;
+        pixelsX = viewport[2] * std::fabs(projection[0]) * 0.5f;   // pixels per HUD unit
+        pixelsY = viewport[3] * std::fabs(projection[5]) * 0.5f;
+        g_pixelsPerUnit = pixelsX;
+    }
     if (g_halfPixelMode == 2)
     {
         g_halfPixelX = g_halfPixelY = 0.0f;
@@ -133,21 +149,48 @@ void refreshHalfPixel()
     }
     if (g_halfPixelMode != 1)
         return;
-    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
-    if (!view)
-        return;
-    // The ortho view maps HUD units to clip space with proj[0] = 2 / width and proj[5] = 2 / height.
-    const float* const viewport = view->getViewport();
-    const float* const projection = view->getProjectionMatrixPtr()->m;
-    const float pixelsX = viewport[2] * std::fabs(projection[0]) * 0.5f;   // pixels per HUD unit
-    const float pixelsY = viewport[3] * std::fabs(projection[5]) * 0.5f;
     if (pixelsX > 0.0f)
         g_halfPixelX = 0.5f / pixelsX;
     if (pixelsY > 0.0f)
         g_halfPixelY = 0.5f / pixelsY;
 }
+
+// The texture coordinate range of a quad pulled in from both edges by 0.5 - 0.5 / s texel, where s
+// is the number of pixels the quad spends on one texel: the first and last pixel centres then sample
+// no further out than the cell's own outermost texel centres. Nothing happens at s <= 1.
+void insetCoordinates(float& from, float& to, float halfTexel, float quadPixels)
+{
+    const float texels = std::fabs(to - from) * 0.5f / halfTexel;
+    if (!(texels > 0.0f) || !(quadPixels > texels))
+        return;
+    const float scale = quadPixels / texels;
+    const float inset = (0.5f - 0.5f / scale) * 2.0f * halfTexel;
+    const float direction = to > from ? 1.0f : -1.0f;
+    from += direction * inset;
+    to -= direction * inset;
 }
 
+// [CHOSEN, not recovered] openbf2.hud.atlasInset for one quad: corners 0 -> 1 run along u, 0 -> 3
+// along v. The texture's half texels are those cached for the batch.
+void insetQuad(const QuadDrawRequest* req, bool textured, float halfU, float halfV,
+               float& u0, float& v0, float& u1, float& v1)
+{
+    if (!g_atlasInset || !textured || !(g_pixelsPerUnit > 0.0f) || !(halfU > 0.0f) || !(halfV > 0.0f))
+        return;
+    const QuadCorner& c0 = req->corner[0];
+    const QuadCorner& c1 = req->corner[1];
+    const QuadCorner& c3 = req->corner[3];
+    insetCoordinates(u0, u1, halfU,
+                     std::sqrt((c1.x - c0.x) * (c1.x - c0.x) + (c1.y - c0.y) * (c1.y - c0.y))
+                         * g_pixelsPerUnit);
+    insetCoordinates(v0, v1, halfV,
+                     std::sqrt((c3.x - c0.x) * (c3.x - c0.x) + (c3.y - c0.y) * (c3.y - c0.y))
+                         * g_pixelsPerUnit);
+}
+}
+
+int quadDrawerAtlasInset() { return g_atlasInset; }
+void setQuadDrawerAtlasInset(int mode) { g_atlasInset = mode ? 1 : 0; }
 int quadDrawerHalfPixelMode() { return g_halfPixelMode; }
 void setQuadDrawerHalfPixelMode(int mode)
 {
@@ -652,6 +695,7 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
 
     if (!req->clipRect)
     {
+        insetQuad(req, tex != nullptr, m_halfTexelU1, m_halfTexelV1, u0, v0, u1, v1);
         // Appends triangles (c3,c0,c1) and (c1,c2,c3). Secondary UVs remain unchanged, including stale reused values.
         QuadVertex* v = &m_vertices[m_vertexCount];
         m_vertexCount += 6;
@@ -688,6 +732,7 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
     }
 
     // The clipped path
+    insetQuad(req, tex != nullptr, m_halfTexelU1, m_halfTexelV1, u0, v0, u1, v1);
     const float clipX0 = req->clipRect[0];
     const float clipY0 = req->clipRect[1];
     const float clipX1 = req->clipRect[0] + req->clipRect[2];
