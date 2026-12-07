@@ -53,6 +53,14 @@ pixel centres already sit at .5 (D3D10 and later); DXVK emulates D3D9 and keeps
 the D3D9 rule. The post-production quads (`FSQuadDrawer` half-texel UVs) and
 the nametag pixel snap use the same convention and are not switched yet.
 
+The HUD shader samples its atlases with a bilinear filter, and `CLAMP` only
+applies at the edge of the whole atlas. When a quad is magnified, the first and
+last pixel of an icon blend in the neighbouring cell's texel, which shows as
+pixels of the next icon beside it. `openbf2.hud.atlasInset 1` pulls each quad's
+texture coordinates in from its cell edges by `0.5 - 0.5 / s` texel, where `s`
+is the pixels per texel of that quad. Nothing changes at one pixel per texel or
+below. It is off by default.
+
 On the canvas of this branch the chat and kill lines are longer than the chat
 list's own limit: the canvas width minus 300 HUD units (room for the minimap
 column) from 16:10 on when the window is taller than 1080 pixels, and on 21:9
