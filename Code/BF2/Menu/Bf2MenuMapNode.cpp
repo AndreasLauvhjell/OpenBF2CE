@@ -2884,6 +2884,16 @@ bool Bf2MenuMapNode::resolveTimedMarker(int networkId,
         if (!populateNetworkIcon(player->getId(), icon, true))
             icon->texture = m_field9a8[10];            // +9D0 unitSpotted
         if (rotate) *rotate = false;
+        // [CHOSEN, not recovered] Retail draws the plain kit icon while any timed marker (speaker, spotted,
+        // ability) exists, so the commander star blinks away whenever the commander talks. A commander
+        // marked as a leader role keeps the star. Same rule as the normal draw in the player loop.
+        // BF2.exe 0x775720 calls populatePlayerMapIcon with specialRoleIcons=false here.
+        const unsigned int roleFilterLeaderBit = 7;     // the squad leader / commander bit used by the player loop
+        if (player && player->getIsCommander() && m_field3c0.test(roleFilterLeaderBit)) {
+            bool heading = false;
+            populatePlayerMapIcon(player, icon, &heading, rotate, m_showKitsOnMap, true, false);
+            if (secondary) *secondary = heading;
+        }
     }
     colorMapIcon(player, icon, 15, true);
 
