@@ -50,6 +50,11 @@ public:
     float getMaxArriveSpeed();   // 0x1D5750
     bool getTargetDir(Bot*, Vec2, Vec2&, Information*, bool);   // 0x1D58B0
 
+    /// [CHOSEN, not recovered] Bot spin fix: true when `position` is less than 1 m from `goal`
+    /// horizontally (XZ) and less than 8 m from it vertically. Retail tests arrival in 3D only, so a
+    /// bot standing right above a goal on a lower level never arrives. Same rule for both teams.
+    static bool reachedAboveOrBelow(const Vec3& position, const Vec3& goal);
+
     // Read and written inline by the move entries and the subclasses. [INFERRED] names.
     /* +0x40 */ bool m_isSprinting;
     /* +0x44 */ Vec3 m_coordinate;          // the goal

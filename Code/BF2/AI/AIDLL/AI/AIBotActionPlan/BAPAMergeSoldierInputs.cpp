@@ -14,6 +14,7 @@
 #include "../AIPlanInterpreter/MouseControl.h"
 #include "../AIUtils/MergeInputArithmetic.h"
 #include "../Main/IBotManager.h"
+#include "../Main/TempSpinFixLog.h"   // [TEMP] spin fix log
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../../Game/Objects/IObject.h"
@@ -158,6 +159,19 @@ std::sin
         input->setInput(io::PIThrottle, f * std::fabs(throttle));
         input->setInput(io::PIYaw, std::fabs(throttle) * r);
 #endif
+        lastInput = io::PISprint;
+        lastValue = 0.0f;
+    } else if (sprint && !(0.01f <= move.x * move.x + move.y * move.y)) {
+        // [CHOSEN, not recovered] Bot spin fix (same for both teams). Retail (ELF 0x1D3F00,
+        // PE 0x101991F0) turns the camera to the move direction whatever it is. A zero or invalid
+        // direction (BAPAMoveTo::getTargetDir reports zero right above or below its target point;
+        // the !(<=) also catches NaN) gives the camera no real goal: hold it and release sprint.
+        // The 0.01 limit is SensingAgent's own minimum move length.
+        static unsigned int tempHits = 0;   // [TEMP] spin fix log
+        if (tempspinfix::file() && tempspinfix::count(tempHits))
+            tempspinfix::write("rule=holdLook bot=%s team=%d pos=%.2f/%.2f/%.2f move=%.4f/%.4f hit=%u",
+                               static_cast<BotMain*>(bot)->getName().c_str(), bot->getSide(), t.m[12], t.m[13],
+                               t.m[14], move.x, move.y, tempHits);
         lastInput = io::PISprint;
         lastValue = 0.0f;
     } else {

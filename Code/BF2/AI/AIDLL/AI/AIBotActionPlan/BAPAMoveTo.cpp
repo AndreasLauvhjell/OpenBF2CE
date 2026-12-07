@@ -161,6 +161,15 @@ float BAPAMoveTo::getSimpleTargetDistanceSqr(Bot* bot)
     return static_cast<float>(dz * dz + dx * dx + dy * dy);
 }
 
+// [CHOSEN, not recovered] Bot spin fix; see the declaration.
+bool BAPAMoveTo::reachedAboveOrBelow(const Vec3& position, const Vec3& goal)
+{
+    const float dx = position.x - goal.x;
+    const float dz = position.z - goal.z;
+    const float dy = position.y - goal.y;
+    return dx * dx + dz * dz < 1.0f && std::fabs(dy) < 8.0f;
+}
+
 // ELF 0x1D6940
 bool BAPAMoveTo::isStuck()
 {
@@ -424,16 +433,29 @@ bool BAPAMoveTo::getTargetDir(Bot* bot, Vec2 target, Vec2& dir, Information* tar
         }
     }
     if (straight) {
-        if (0.001f < dist) {
+        if (dist < 0.5f) {
+            // [CHOSEN, not recovered] Bot spin fix (same for both teams). Retail (ELF 0x1D58B0,
+            // PE 0x1019B510) normalises any vector longer than 1 mm. Right above or below the target
+            // point that vector is noise, its direction jumps with every small body movement, and a
+            // sprinting bot turns its camera after it. Under 0.5 m keep the last direction; with
+            // none, report a zero direction (the sprint branch of BAPAMergeSoldierInputs then holds
+            // the camera and releases sprint).
+            const float lastSqr = m_cachedDir.x * m_cachedDir.x + m_cachedDir.y * m_cachedDir.y;
+            if (lastSqr >= 0.25f && lastSqr <= 4.0f) {
+                const float last = std::sqrt(lastSqr);
+                dir.x = m_cachedDir.x / last;
+                dir.y = m_cachedDir.y / last;
+            } else {
+                dir.x = 0.0f;
+                dir.y = 0.0f;
+            }
+        } else {
 #if DEDICATED && !defined(_MSC_VER)
             arithmetic::scale(dir,dist);
 #else
             dir.x *= 1.0f / dist;
             dir.y = (1.0f / dist) * dir.y;
 #endif
-        } else {
-            dir.x = 1.0f;
-            dir.y = 0.0f;
         }
     }
     m_cachedDir = dir;

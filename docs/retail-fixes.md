@@ -1745,6 +1745,27 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/Tests/aidll/control_point_lookup_runtime.cpp`, `control_point_area_runtime.cpp` (headless regression check,
   `bf2_control_point_lookup_check`).
 
+### Bots arrive at a move goal straight above or below them
+
+- **Retail:** A bot's move statement ends only when the 3D distance to the goal is inside its
+  limits (`BAPAMoveToFinding::withinDistance` Linux ia-32 `0x1EA360`, amd64 `0x344AD0`, Windows
+  dedicated AI library `0x101A7590`; `BAPAMoveToObjectFinding::withinDistance` `0x1ED250`,
+  `0x346030`, `0x101A5FA0`). The walking direction is horizontal (`BAPAMoveTo::getTargetDir`
+  `0x1E58B0`, `0x341050`, `0x1019B510`): any offset over 1 mm is normalised. A bot standing on a
+  roof right above a goal on the floor below is 5-7 m away in 3D, never arrives, and gets a
+  direction that jumps with every small movement. While sprinting, `BAPAMergeSoldierInputs::execute`
+  (`0x1E3F00`, `0x33FE00`, `0x101991F0`) turns the camera to that direction, so the bot spins on the
+  spot at 500-1000 degrees per second for up to 20 s. Seen on Strike at Karkand (roofs, walkways).
+- **OpenBF2:** A goal less than 1 m away horizontally and less than 8 m vertically counts as
+  reached. Under 0.5 m from the target point the walking direction keeps its last value (or is zero
+  when there is none). In the sprint branch a zero or invalid direction holds the camera and
+  releases sprint. The same rules apply to both teams.
+- **Applies to:** the server's AI library, on every platform.
+- **Retail clients:** Only the input the server's bots give themselves changes. No event, packet,
+  file or client code is involved.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPAMoveTo.cpp`, `BAPAMoveToFinding.cpp`,
+  `BAPAMoveToObjectFinding.cpp`, `BAPAMergeSoldierInputs.cpp`.
+
 ### BoneAnimation::load keeps channel samples inside the declared sample block
 
 - **Retail:** The `.baf` loader allocates the declared number of 16-bit samples per bone and then,
