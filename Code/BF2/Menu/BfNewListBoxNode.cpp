@@ -557,6 +557,9 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                         if (!characters[characterIndex + i]) break;
                     }
                     characterIndex += 6;
+                    // [CHOSEN, not recovered] Same 250 cap as the glyph branch: many colour escapes
+                    // (grouped kill lines) otherwise ran the index past the 256-entry buffer.
+                    if (characterIndex >= 250) break;
                 } else if (sentinel && next == 'I') {
                     // [CHOSEN, not recovered] Inline icon (InlineIcon.h). The draw loop reads the
                     // four slot digits from this buffer, so they are copied here.
@@ -643,6 +646,9 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                 character = m_data->getCharacterElement(system, row, characterIndex);
                 characters[characterIndex] = character;
             }
+            // [CHOSEN, not recovered] An escape that ends at the cap leaves the index up to 255;
+            // keep both terminators inside the buffer.
+            if (characterIndex > 254) characterIndex = 254;
             characters[characterIndex] = 0;
             characters[characterIndex + 1] = 0;
             fontMode = initialFontMode;
