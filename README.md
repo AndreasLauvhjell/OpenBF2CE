@@ -1,3 +1,16 @@
+## Admin free camera (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. A dead or not yet spawned player whose name is on the server's admin list can switch to a free flying camera. The camera flies at once, also when the server has `sv.allowFreeCam 0`, and it has no ground limit. The mouse wheel changes the flying speed. The spawn menu does not open by itself while the camera is on, and the server does not spawn the admin; the normal spawn-menu key still opens it. The client asks with the retail free-camera event, and the server answers through the retail free-camera flag, so no new message is sent. Retail clients can still join; only clients built from this branch can use the camera.
+
+### How to use it
+
+| Command | Where | What it does |
+|---|---|---|
+| `openbf2.sv.adminFreecam "Name1;Name2"` | server console or settings | Player names allowed to use the camera, separated by `;`. Spaces at either end are ignored. Empty means nobody. |
+| `openbf2.freecam` | client console, while dead | Turns the camera on or off. Spawning also ends it. |
+
+Both the server and the client need this branch. The server window logs each request: on, off, or refused.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
