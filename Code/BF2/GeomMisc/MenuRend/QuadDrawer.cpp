@@ -23,6 +23,7 @@
 #include "../../Platform/X87Compat.h"
 #endif
 
+#include <cmath>
 #include <stddef.h>
 #include <string.h>
 #include <new>
@@ -113,6 +114,46 @@ struct QuadVertex
 };
 
 static_assert(sizeof(QuadVertex) == 44, "the batch strides by 44 - see the ctor's zeroing loop");
+
+namespace {
+// [CHOSEN, not recovered] openbf2.hud.halfPixel: how far submit moves a quad's corners to hit pixel
+// centres under the D3D9 sampling rule. 0 = retail (half a HUD unit, right only where one unit is
+// one pixel), 1 = half a pixel at the current view scale (default), 2 = none (for a rasteriser
+// whose pixel centres already sit at .5, as in D3D10 and later).
+int g_halfPixelMode = 1;
+float g_halfPixelX = 0.5f, g_halfPixelY = 0.5f;   // in HUD units, refreshed once per batch
+
+void refreshHalfPixel()
+{
+    g_halfPixelX = g_halfPixelY = 0.5f;
+    if (g_halfPixelMode == 2)
+    {
+        g_halfPixelX = g_halfPixelY = 0.0f;
+        return;
+    }
+    if (g_halfPixelMode != 1)
+        return;
+    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+    if (!view)
+        return;
+    // The ortho view maps HUD units to clip space with proj[0] = 2 / width and proj[5] = 2 / height.
+    const float* const viewport = view->getViewport();
+    const float* const projection = view->getProjectionMatrixPtr()->m;
+    const float pixelsX = viewport[2] * std::fabs(projection[0]) * 0.5f;   // pixels per HUD unit
+    const float pixelsY = viewport[3] * std::fabs(projection[5]) * 0.5f;
+    if (pixelsX > 0.0f)
+        g_halfPixelX = 0.5f / pixelsX;
+    if (pixelsY > 0.0f)
+        g_halfPixelY = 0.5f / pixelsY;
+}
+}
+
+int quadDrawerHalfPixelMode() { return g_halfPixelMode; }
+void setQuadDrawerHalfPixelMode(int mode)
+{
+    g_halfPixelMode = mode < 0 ? 0 : (mode > 2 ? 2 : mode);
+    refreshHalfPixel();
+}
 
 // Batches menu quads by texture and blend/depth state into a dynamic vertex buffer.
 // Preserve primary, device-listener and event-listener order and the fixed vertex capacity.
@@ -481,6 +522,7 @@ void QuadDrawer::beginFrame()
 {
     ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
     m_basePos = 0;
+    refreshHalfPixel();                                      // [CHOSEN, not recovered]
 }
 
 // PE 0x1008AF10
@@ -557,6 +599,7 @@ void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
     m_cachedByte18   = req->stateByte18;
     cacheHalfTexels(this, tex, m_cachedTexture2,
                     &m_halfTexelU1, &m_halfTexelV1, &m_halfTexelU2, &m_halfTexelV2);
+    refreshHalfPixel();                                      // [CHOSEN, not recovered]
 }
 
 
@@ -568,8 +611,8 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
 {
     for (int c = 0; c < 4; ++c)
     {
-        req->corner[c].x -= 0.5f;
-        req->corner[c].y -= 0.5f;
+        req->corner[c].x -= g_halfPixelX;
+        req->corner[c].y -= g_halfPixelY;
     }
 
     if (m_captureMode)

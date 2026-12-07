@@ -21,6 +21,7 @@
 #include "../Geom/Terrain.h"              // the water properties' target, geom::terrain() (dword_1024B930)
 #include "../Geom/BundledMeshStateManager.h"
 #include "../GeomMisc/FSQuadDrawer.h"
+#include "../GeomMisc/MenuRend/IQuadDrawer.h"   // openbf2.hud.halfPixel [CHOSEN, not recovered]
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1389,6 +1390,10 @@ BF2_CONSOLE_PROPERTY_FN(roadLodDistMod, float, consoleRoadCompiledRenderer() != 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.maskAspect", float, true, geom::fsQuadDrawerMaskAspect(),
                               geom::fsQuadDrawerSetMaskAspect, kRendererConsoleTag)
+// openbf2.hud.halfPixel - [CHOSEN, not recovered] the half-pixel shift of HUD and menu quads:
+// 0 = retail (half a HUD unit), 1 = half a pixel at the view's scale (default), 2 = none.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.halfPixel", int, true, geom::quadDrawerHalfPixelMode(),
+                              geom::setQuadDrawerHalfPixelMode, kRendererConsoleTag)
 
 
 } // anonymous namespace
