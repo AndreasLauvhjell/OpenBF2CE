@@ -292,6 +292,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.destroyedvehicle.show", bool, true,
                               killfeed_policy::setKillfeedVehicleShow, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.distance.show", bool, true, killfeed_policy::killfeedPolicy().distanceShow,
                               killfeed_policy::setKillfeedDistanceShow, kOpenBf2ConsoleTag)
+// openbf2.sv.killfeed.wallbang.show / .ricochet.show <0|1> - [CHOSEN, not recovered] whether the kill distance message
+// marks a bullet kill through a wall / after a ricochet (OpenBF2Channel.h kKillDistance*); 1 (default).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.wallbang.show", bool, true, killfeed_policy::killfeedPolicy().wallbangShow,
+                              killfeed_policy::setKillfeedWallbangShow, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.ricochet.show", bool, true, killfeed_policy::killfeedPolicy().ricochetShow,
+                              killfeed_policy::setKillfeedRicochetShow, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.allowpersonalkillfeed", bool, true,
                               killfeed_policy::killfeedPolicy().allowPersonalKillfeed,
                               killfeed_policy::setKillfeedAllowPersonal, kOpenBf2ConsoleTag)
@@ -386,9 +392,22 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.headshot.soundlog", bool, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.icon.headshot", std::string, true,
                               killfeed_settings::killfeedHeadshotIcon(),
                               killfeed_settings::setKillfeedHeadshotIcon, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.icon.wallbang", std::string, true,
+                              killfeed_settings::killfeedWallbangIcon(),
+                              killfeed_settings::setKillfeedWallbangIcon, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.icon.ricochet", std::string, true,
+                              killfeed_settings::killfeedRicochetIcon(),
+                              killfeed_settings::setKillfeedRicochetIcon, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.icon.destroyedvehicle", std::string, true,
                               killfeed_settings::killfeedVehicleIcon(),
                               killfeed_settings::setKillfeedVehicleIcon, kOpenBf2ConsoleTag)
+
+// openbf2.hud.killfeed.wallbang.show / .ricochet.show <0|1> - [CHOSEN, not recovered] #WALLBANG# / #RICOCHET# in kill
+// lines when an OpenBF2 server marks a bullet kill through a wall / after a ricochet; 1 (default).
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.wallbang.show", bool, true, killfeed_settings::killfeedWallbang(),
+                              killfeed_settings::setKillfeedWallbang, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.ricochet.show", bool, true, killfeed_settings::killfeedRicochet(),
+                              killfeed_settings::setKillfeedRicochet, kOpenBf2ConsoleTag)
 
 // openbf2.hud.killfeed.destroyedvehicle.show <0|1> - [CHOSEN, not recovered] "HELI DESTROYED" and so on in kill lines when
 // an OpenBF2 server (openbf2.sv.killfeed.destroyedvehicle.show) says the kill destroyed the victim's vehicle; 1 (default).

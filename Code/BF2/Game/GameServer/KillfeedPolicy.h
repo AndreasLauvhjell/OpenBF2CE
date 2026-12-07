@@ -22,6 +22,8 @@ struct KillfeedPolicy
     bool allowPersonalKillfeed; // sv.killfeed.allowpersonalkillfeed (default 1)
     int  minRange[3];           // sv.killfeed.distance.minrange.<headshot|vehicle|longkill> (default 0)
     int  maxRange[3];           // sv.killfeed.distance.maxrange.<...> (default 0 = no ceiling)
+    bool wallbangShow;          // sv.killfeed.wallbang.show (default 1): MSG_KILL_DISTANCE carries the wallbang bit
+    bool ricochetShow;          // sv.killfeed.ricochet.show (default 1): MSG_KILL_DISTANCE carries the ricochet bit
 };
 
 const KillfeedPolicy& killfeedPolicy();
@@ -35,6 +37,8 @@ void setKillfeedHeadshotShow(bool on);
 void setKillfeedVehicleShow(bool on);
 void setKillfeedDistanceShow(bool on);
 void setKillfeedAllowPersonal(bool on);
+void setKillfeedWallbangShow(bool on);
+void setKillfeedRicochetShow(bool on);
 void setKillfeedMinRangeHeadshot(int metres);
 void setKillfeedMinRangeVehicle(int metres);
 void setKillfeedMinRangeLongkill(int metres);

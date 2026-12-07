@@ -27,6 +27,14 @@ class IArmorGLComp;
 void fillKilledByData(KilledByData& data, IPlayer* killer, IPlayer* victim, IObject* weapon,
                       IObject* vehicle, IArmorGLComp* armor, int material, bool vehicleKill);
 
+// [CHOSEN, not recovered] Kill feed shot flags (MSG_KILL_DISTANCE flags, Game/Common/OpenBF2Channel.h).
+// GameLogicCollision::serverHandleCollisionForProjectile reports each penetration that let a projectile
+// through an object without armor (a wall; not a soldier, a vehicle or water) and each ricochet. The
+// marks live in a server-side table keyed by the projectile's root object and its launch time, not in the
+// projectile, whose layout is the retail one. Entries expire after kShotMarkLifetimeSeconds of world time.
+void noteProjectileWallPenetration(IObject* projectile);
+void noteProjectileRicochet(IObject* projectile);
+
 class GameLogicDamage
 {
 public:

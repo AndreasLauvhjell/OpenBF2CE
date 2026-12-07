@@ -109,6 +109,8 @@ struct KillDetail
     bool  vehicleDestroyed;         // the kill destroyed the victim's vehicle (openbf2.hud.killfeed.destroyedvehicle.show on)
     bool  vehicleHit;               // the server said the kill destroyed the victim's vehicle, whatever the display
     unsigned int vehicleTemplateId; // that vehicle's template
+    bool  wallbang;      // [CHOSEN, not recovered] the server marked a bullet through a wall (openbf2.hud.killfeed.wallbang.show on)
+    bool  ricochet;      // [CHOSEN, not recovered] the server marked a ricocheted bullet (openbf2.hud.killfeed.ricochet.show on)
 };
 
 // [CHOSEN, not recovered] openbf2.hud.killfeed.destroyedvehicle.show: the lexicon key of a destroyed vehicle's name, the
@@ -137,7 +139,10 @@ KillDetail readKillDetail(const void* data)
     detail.vehicleDestroyed = false;
     detail.vehicleHit = false;
     detail.vehicleTemplateId = 0;
-    const bool sent = openbf2_channel::clientTakeKillDistance(victimId, killerId, detail.metres);
+    unsigned char shotFlags = 0;
+    const bool sent = openbf2_channel::clientTakeKillDistance(victimId, killerId, detail.metres, shotFlags);
+    detail.wallbang = (shotFlags & openbf2_channel::kKillDistanceWallbang) && killfeed_settings::killfeedWallbang();
+    detail.ricochet = (shotFlags & openbf2_channel::kKillDistanceRicochet) && killfeed_settings::killfeedRicochet();
     const bool head = isHeadMaterial(material);
     detail.headHit = head;
     detail.headshot = head && killfeed_settings::killfeedHeadshot();
@@ -148,9 +153,11 @@ KillDetail readKillDetail(const void* data)
     detail.hasDistance = sent && !commanderKill && killfeed_settings::killfeedDistance();
     if (sent) {
         // [TEMP killfeed] why a distance is shown or hidden; removed after the artillery rule is confirmed.
-        std::fprintf(stderr, "[TEMP killfeed] kill killer=%u victim=%u shooterKnown=%d commander=%d metres=%.1f shown=%d\n",
+        std::fprintf(stderr, "[TEMP killfeed] kill killer=%u victim=%u shooterKnown=%d commander=%d metres=%.1f shown=%d"
+                     " shotflags=%u wallbang=%d ricochet=%d\n",
                      killerId, victimId, shooter ? 1 : 0, commanderKill ? 1 : 0,
-                     static_cast<double>(detail.metres), detail.hasDistance ? 1 : 0);
+                     static_cast<double>(detail.metres), detail.hasDistance ? 1 : 0,
+                     static_cast<unsigned>(shotFlags), detail.wallbang ? 1 : 0, detail.ricochet ? 1 : 0);
         std::fflush(stderr);
     }
     unsigned int vehicleTemplateId = 0;
@@ -212,6 +219,8 @@ std::wstring localizedOr(BF2HudManager* hud, const std::string& key, const wchar
 struct KillTexts
 {
     std::wstring headshot;
+    std::wstring wallbang;   // [CHOSEN, not recovered] #WALLBANG#
+    std::wstring ricochet;   // [CHOSEN, not recovered] #RICOCHET#
     std::wstring vehicle;
     std::wstring distance;
 };
@@ -270,6 +279,21 @@ KillTexts buildKillTexts(BF2HudManager* hud, const KillDetail& detail, dice::mem
         if (texts.headshot.empty())
             texts.headshot = L"HEADSHOT";
     }
+    // [CHOSEN, not recovered] #WALLBANG# / #RICOCHET#: the icon (openbf2.hud.killfeed.icon.wallbang / .ricochet) while
+    // killfeedIcons is not 0 and the texture loads, else the optional lexicon line or the English word. The server
+    // already left the bit out when openbf2.sv.killfeed.wallbang.show / .ricochet.show is 0.
+    if (detail.wallbang) {
+        if (killfeed_settings::killfeedIcons() != 0)
+            texts.wallbang = inlineIconText(system, killfeed_settings::killfeedWallbangIcon());
+        if (texts.wallbang.empty())
+            texts.wallbang = localizedOr(hud, "HUD_TEXT_KILLFEED_WALLBANG", L"WALLBANG");
+    }
+    if (detail.ricochet) {
+        if (killfeed_settings::killfeedIcons() != 0)
+            texts.ricochet = inlineIconText(system, killfeed_settings::killfeedRicochetIcon());
+        if (texts.ricochet.empty())
+            texts.ricochet = localizedOr(hud, "HUD_TEXT_KILLFEED_RICOCHET", L"RICOCHET");
+    }
     if (detail.vehicleDestroyed && serverAllows(limits, openbf2_channel::kPolicyVehicleShow, personal)) {
         const std::string nameKey = destroyedVehicleNameKey(detail.vehicleTemplateId);
         const std::wstring name = nameKey.empty() ? std::wstring(L"VEHICLE") : hud->getLocalizedString(nameKey);
@@ -297,8 +321,10 @@ KillTexts buildKillTexts(BF2HudManager* hud, const KillDetail& detail, dice::mem
 // token, so "NAME #HEADSHOT# #DISTANCE#" never leaves double spaces.
 std::wstring applyKillTokens(std::wstring text, const KillTexts& texts)
 {
-    const std::pair<const wchar_t*, const std::wstring*> pieces[3] = {
+    const std::pair<const wchar_t*, const std::wstring*> pieces[5] = {
         std::make_pair(L"#HEADSHOT#", &texts.headshot),
+        std::make_pair(L"#WALLBANG#", &texts.wallbang),
+        std::make_pair(L"#RICOCHET#", &texts.ricochet),
         std::make_pair(L"#VEHICLE#", &texts.vehicle),
         std::make_pair(L"#DISTANCE#", &texts.distance)};
     for (const auto& piece : pieces) {

@@ -2,6 +2,7 @@
 
 #include "GameLogicCollision.h"
 #include "ServerGameLogic.h"                       // resurrect - concrete server-only rule
+#include "GameLogicDamage.h"                        // [CHOSEN, not recovered] kill feed shot flags
 
 #include <cmath>
 #include <cstdio>
@@ -865,15 +866,22 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
     // ricochet / penetrate
     // Type 1 ricochets, type 0 penetrates, and ANY other non-zero type does neither. The retained
     // fraction is 1 - the value calculateCollisionType wrote, which stays 0 when that call never ran.
+    // [CHOSEN, not recovered] Kill feed shot flags (GameLogicDamage.h): the results, discarded by retail, say
+    // whether the round went on. A penetration counts as a wallbang only through an object without armor that
+    // is not water (Linux ia32 0x080DD22E / 0x080DD275 call the two slots; both return bool).
     if (collisionType)
     {
-        if (collisionType == 1)
-            gp->ricochet(collisionOffset, velocity, normal, 1.0f - ricochetFraction);    // +0xEC
+        if (collisionType == 1
+            && gp->ricochet(collisionOffset, velocity, normal, 1.0f - ricochetFraction))   // +0xEC
+            noteProjectileRicochet(projectile);
     }
     else
     {
-        gp->penetrate(hitObject, collisionOffset, materialA, materialB,
-                      1.0f - ricochetFraction);                                          // +0xF4
+        if (gp->penetrate(hitObject, collisionOffset, materialA, materialB,
+                          1.0f - ricochetFraction)                                       // +0xF4
+            && hitObject && !findArmor(hitObject)
+            && !materials()->getMaterialPtr(static_cast<unsigned int>(materialB))->getHasWaterPhysics())
+            noteProjectileWallPenetration(projectile);
     }
 
     // the retraction rules
