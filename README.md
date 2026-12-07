@@ -1,3 +1,26 @@
+## Rain and snow (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. The Battlefield 2 1.50 renderer contains a working rain system, but no console command can switch it on. This branch adds the `rainManager` console object, with the names and value types that Battlefield 2142 uses. A level script or the in-game console can then make rain or snow until the next level load. Only the client changes, and nothing is sent over the network, so it works on retail servers. There is no rain sound, and roofs do not stop the drops.
+
+### How to use it
+
+Type the commands in the in-game console, or put them in a script and run it with `run <file>`. Set the count and the texture first; `enabled 1` starts the effect only when the count is above 0.
+
+| Command | Values | What it does |
+|---|---|---|
+| `rainManager.particleCount <n>` | whole number | Number of drops or flakes |
+| `rainManager.texture <path>` | texture path | Picture of one drop or flake |
+| `rainManager.enabled <0/1>` | 0 or 1 | Starts or stops the effect |
+| `rainManager.particleSpeed <f>` | number | Fall speed |
+| `rainManager.particleVelocity <x/y/z>` | vector | Fall direction |
+| `rainManager.particleSize <f>`, `particleMaxSize <f>`, `particleScale <x/y/z>` | numbers | Size of each drop |
+| `rainManager.particleColor <r/g/b/a>` | vector | Colour and transparency |
+| `rainManager.emitRadius <x/y/z>`, `offset <x/y/z>`, `pos <x/y/z/w>` | vectors | Size and position of the volume around the camera |
+| `rainManager.fadeOutRange <f>` | number | Fade with distance |
+| `rainManager.maxDeviation <x/y/z>`, `angleSpeed <x/y>` | vectors | Wind sway |
+| `rainManager.lineDisplay <0/1>`, `lineLength <f>` | | Draw drops as streak lines |
+| `rainManager.freeze <0/1>`, `cellDisplay <0/1>` | | Debug: freeze the drops, show the cells |
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
