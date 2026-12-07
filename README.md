@@ -14,7 +14,7 @@ and kill lines are longer.
 
 | Command | Effect |
 |---|---|
-| `openbf2.hud.chatWidth 0` | Chat and kill line length by screen shape, the default: 380 HUD units on 16:9 and 16:10, almost the whole screen on 21:9 and 32:9 |
+| `openbf2.hud.chatWidth 0` | Chat and kill line length by screen, the default: almost the whole screen width from 16:10 on when the window is taller than 1080 pixels (and on 21:9 and wider at any height), otherwise 380 HUD units. Put `openbf2.hud.chatWidth <units>` in the mod's `Settings/openbf2-clientsettings.con` to keep a value |
 | `openbf2.hud.chatWidth 500` | Lines up to 500 HUD units (any value above 0) |
 | `openbf2.hud.chatWidth -1` | The retail line length |
 | `openbf2.hud.maskAspect` | Shows the width / height of the gas mask and night vision area |
