@@ -30,6 +30,13 @@
 //   openbf2.hud.killfeed.icon.destroyedvehicle <texture>  the icon for the #VEHICLEICON# token (default none).
 //                                      A mod sets both in Menu/HUD/HudSetup/OpenBF2/Killfeed.con, run after
 //                                      the HUD scripts.
+//   openbf2.hud.killfeed.wallbang.show <0|1>  kill lines show #WALLBANG# when an OpenBF2 server marks a bullet
+//                                      kill through a wall (KillDistance flags); 1 (default).
+//   openbf2.hud.killfeed.ricochet.show <0|1>  the same for #RICOCHET#, a bullet that ricocheted; 1 (default).
+//   openbf2.hud.killfeed.icon.wallbang / .icon.ricochet <texture>  their icons (default
+//                                      Ingame/Killfeed/icon_wallbang.tga / icon_ricochet.tga); without the
+//                                      texture or with killfeedIcons 0 the lexicon line
+//                                      HUD_TEXT_KILLFEED_WALLBANG / _RICOCHET shows (default WALLBANG / RICOCHET).
 //   openbf2.hud.killfeed.destroyedvehicle.show <0|1>  kill lines show "HELI DESTROYED" (and so on) when the server says
 //                                      the kill destroyed the victim's vehicle (MSG_KILL_VEHICLE, OpenBF2
 //                                      servers only): 1 (default) shows it, 0 = retail line.
@@ -42,7 +49,7 @@
 //                                      (min 0), else any other kill (min 150). maxrange 0 (default) = no
 //                                      upper limit. Whole metres.
 //   Placement and wording: the lexicon lines HUD_HUD_KILLEDBY_*, HUD_CHAT_YOUGOTAKILLSCORE and
-//   HUD_CHAT_YOUWEREKILLEDBY may hold the tokens #HEADSHOT#, #VEHICLE# and #DISTANCE#; nothing shows
+//   HUD_CHAT_YOUWEREKILLEDBY may hold the tokens #HEADSHOT#, #WALLBANG#, #RICOCHET#, #VEHICLE# and #DISTANCE#; nothing shows
 //   where a line has none (Menu/BF2HudManagerGameLogicEvents.cpp). The optional line
 //   HUD_CHAT_YOUDESTROYEDAVEHICLE words the "You destroyed" line with #VEHICLETYPE# and #DISTANCE#; it
 //   and HUD_TEXT_KILLFEED_VEHICLE_DESTROYED may also hold #VEHICLEICON#.
@@ -70,6 +77,15 @@ std::string killfeedHeadshotIcon();
 void  setKillfeedHeadshotIcon(const std::string& path);
 std::string killfeedVehicleIcon();
 void  setKillfeedVehicleIcon(const std::string& path);
+// openbf2.hud.killfeed.wallbang.show / .ricochet.show and .icon.wallbang / .icon.ricochet (the same file).
+bool  killfeedWallbang();
+void  setKillfeedWallbang(bool on);
+bool  killfeedRicochet();
+void  setKillfeedRicochet(bool on);
+std::string killfeedWallbangIcon();
+void  setKillfeedWallbangIcon(const std::string& path);
+std::string killfeedRicochetIcon();
+void  setKillfeedRicochetIcon(const std::string& path);
 // openbf2.hud.killfeed.headshot.nohelmet <kit> (the same file). Kit template names, compared without case;
 // adding "0" clears the list. The list is returned space separated.
 void  addKillfeedNoHelmetKit(const std::string& kit);
