@@ -7,14 +7,26 @@ and 4K every HUD unit covers a whole number of pixels, so text and icons stay cr
 800x600 HUD scripts are anchored to the nearest screen edges, and the crosshair, mouse pointer
 bounds, minimap, hit rectangles and lock-marker labels follow the new canvas. Windows with a 4:3 or
 narrower aspect keep the retail 800x600 canvas. Vanilla `mods/bf2` keeps kr4uzi's
-[widescreen HUD](docs/widescreen-hud.md). The change is client-only, Windows only, and works on
-retail servers.
+[widescreen HUD](docs/widescreen-hud.md). The flash bang and the vehicle TV and laser screens cover the
+whole canvas, the gas mask and night vision overlays keep their own shape instead of being stretched,
+and chat and kill lines use the extra width. The change is client-only, Windows only, and works on
+retail servers. [docs/widescreen-hud.md](docs/widescreen-hud.md) explains the details.
 
 **How to use it**
 
 1. Run a mod other than `bf2` in a widescreen resolution, for example 2560x1440 or 3840x2160.
 2. Set the resolution before you join; the HUD size is fixed once the HUD has been built, so
    restart the client after you change the resolution.
+3. Optional console settings (they take effect at once and are not saved; put a line in the mod's
+   `Settings/openbf2-clientsettings.con` to keep one):
+   - `openbf2.hud.maskAspect <width/height>`: shape of the gas mask and night vision overlay area,
+     default 4:3 (1.3333), `0` = retail full-screen stretch.
+   - `openbf2.hud.chatWidth <units>`: length of chat and kill lines. `0` = by screen shape
+     (default), above `0` = that width in HUD units, below `0` = retail wrapping.
+   - `openbf2.hud.halfPixel <0|1|2>`: `1` = half-pixel shift at the view scale (default, no thin
+     edge stripes), `0` = retail, `2` = none.
+   - `openbf2.hud.atlasInset <0|1>`: `1` keeps magnified icons from showing pixels of the
+     neighbouring icon; default `0`.
 
 # OpenBF2
 
