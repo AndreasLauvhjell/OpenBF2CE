@@ -1,3 +1,49 @@
+## Kill feed details (BF2CE branch)
+
+**Requires:** `retail-friendly/feature/console-expanded` and `retail-friendly/feature/chat-colour-codes` (both already included in this branch).
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. The client `openbf2.*` console comes from console-expanded, and the section-sign colour codes and `#PLAYERCOLOR#` tokens from chat-colour-codes.
+
+Kill lines can show a headshot, the shot distance, the vehicle that was destroyed, and wallbang and ricochet marks. Kills of one killer with the same weapon in one frame share one line. Your own headshot plays a cue, and destroying a manned enemy vehicle adds a personal "You destroyed" line. An OpenBF2 server sends the distance, the vehicle, the marks and its kill feed limits over the OpenBF2 extension channel (event category 7). A retail server or client ignores that channel, so everything still works with retail players; on a retail server only the headshot detail is available. For statistics, server scripts get `OpenBF2VehicleDestroyed` (the destroyed vehicle and the weapon) and `OpenBF2PlayerKilled` (weapon, headshot, distance, positions, wallbang and ricochet) events.
+
+### How to use it
+
+1. Put the tokens into the kill message strings of your mod's localization. [docs/English.utxt](docs/English.utxt) is a complete example (see `HUD_HUD_KILLEDBY_*`).
+
+| Token | Shows |
+|---|---|
+| `#HEADSHOT#` | Headshot word or icon when the killing hit was on the head |
+| `#DISTANCE#` | Shot distance in metres (not for artillery) |
+| `#VEHICLE#` | The vehicle the kill destroyed |
+| `#WALLBANG#`, `#RICOCHET#` | Bullet went through a wall / ricocheted |
+| `#PLAYERCOLOR#`, `#PLAYERCOLOR1#`, `#PLAYERCOLOR2#` | Colour of the player, the killer, the victim; follow each with a section-sign colour toggle |
+
+2. Server settings (`openbf2.sv.killfeed.*`) set what the server sends and the limits for all OpenBF2 clients:
+
+| Command | Default | What it does |
+|---|---|---|
+| `openbf2.sv.killfeed.headshot.show <0/1>` | 1 | Allows headshot details |
+| `openbf2.sv.killfeed.distance.show <0/1>` | 1 | Sends kill distances |
+| `openbf2.sv.killfeed.destroyedvehicle.show <0/1>` | 1 | Sends destroyed vehicles |
+| `openbf2.sv.killfeed.wallbang.show`, `.ricochet.show <0/1>` | 1 | Sends wallbang / ricochet marks |
+| `openbf2.sv.killfeed.distance.minrange.<kind>`, `.maxrange.<kind> <metres>` | | Distance range per kind: `headshot`, `vehicle`, `longkill`; max 0 = no limit |
+| `openbf2.sv.killfeed.allowpersonalkillfeed <0/1>` | 1 | Lets clients use their own settings inside these limits |
+
+3. Client settings (`openbf2.hud.killfeed.*`) choose what each player sees:
+
+| Command | Default | What it does |
+|---|---|---|
+| `openbf2.hud.killfeed.headshot.show`, `.distance.show`, `.destroyedvehicle.show`, `.wallbang.show`, `.ricochet.show <0/1>` | 1 | Shows that detail |
+| `openbf2.hud.killfeed.distance.minrange.<kind>`, `.maxrange.<kind> <metres>` | | Own distance range per kind |
+| `openbf2.hud.killfeedIcons <0/1/2>` | 2 | 0 text, 1 weapon and headshot icons, 2 headshot icon only |
+| `openbf2.hud.killfeed.icon.headshot`, `.destroyedvehicle`, `.wallbang`, `.ricochet <texture>` | | Icon textures (relative to `Menu/HUD/Texture/`) |
+| `openbf2.hud.killfeed.groupkills <0/1>`, `.groupkills.maxnames <1-64>` | 1, 64 | Groups simultaneous kills into one line |
+| `openbf2.hud.killfeed.youdestroyedvehicle.show <0/1>` | 1 | Personal "You destroyed" line |
+| `openbf2.hud.killfeed.headshot.soundvolume <0-100>` | 100 | Volume of your headshot cue; 0 = off |
+| `openbf2.hud.killfeed.headshot.soundlog <0/1>` | 0 | Prints which headshot cue played |
+
+4. Optional mod files: `Menu/HUD/HudSetup/OpenBF2/Killfeed.con` (kill feed icon settings) and `Common/Material/OpenBf2_Helmets.con` (`openbf2.hud.killfeed.headshot.nohelmet <kit>`, one per line, for kits without a helmet). The headshot cue is the mod's `openbf2_headshot` sound, with optional variants named `openbf2_headshot_<weapon>`, `openbf2_headshot_<projectile material>` and `_nohelmet`.
+
 ## Console expanded (BF2CE branch)
 
 This branch extends the client console with on-screen statistics, chat-history filters and editing
