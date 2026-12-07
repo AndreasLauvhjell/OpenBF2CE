@@ -197,7 +197,7 @@ GameClient::GameClient()
     eventManager->registerEventHandler(ECNetwork, this, 0);
     eventManager->registerEventHandler(ECCore, this, 0);
     // [CHOSEN, not recovered] the OpenBF2 extension channel (event category 7): the welcome and the
-    // fire-rate messages (Game/Common/OpenBF2Channel.h).
+    // feature messages (Game/Common/OpenBF2Channel.h).
     openbf2_channel::clientRegisterListener();
     // : operator new(1) with no constructor - IGame::getStatsMonitor (504C70) hands this out.
     // The client has no StatsMonitor; a one-byte object stands where the server keeps its monitor.
@@ -473,7 +473,7 @@ bool GameClient::update(int steps, float dt)
         }
     }
     // [CHOSEN, not recovered] decides the extension-channel handshake once the welcome timeout has
-    // passed.
+    // passed (logs one line then).
     openbf2_channel::clientState();
     // Voting uses the frame's dt argument, not the separately sampled delta time.
     ClientVoteManager::getInstance()->update(dt);
