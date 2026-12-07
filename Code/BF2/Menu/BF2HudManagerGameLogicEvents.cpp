@@ -33,6 +33,7 @@
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Sound/BfSound.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -487,19 +488,78 @@ void BF2HudManager::showDestroyedVehicleLines()
     }
 }
 
+// [CHOSEN, not recovered] A section-sign colour escape is a toggle (Bf2Style.cpp: highlight = !highlight):
+// every "\xA7C" switches the highlight on or off, and the payload is read only when it switches on. A
+// localization text that puts a colour span (say "\xA7CFFFFVodnik DESTROYED\xA71001") inside a template span that
+// is already on therefore switches the template span off, and the colours of the rest of the line invert.
+// This rewrites the line so the spans nest the way they read: a colour escape that opens inside an open span first
+// closes the outer one; when the inner span closes, the outer colour is opened again. No colour is chosen here:
+// every span keeps the payload the localization or the code gave it. A payload that is not a colour (the retail
+// "1001") opens a span when none is open and closes the innermost one otherwise. "\xA7I" icons carry four
+// payload characters and other escapes (\xA70-3, \xA7L) two characters; both pass through unchanged.
+std::wstring nestColorSpans(const std::wstring& text)
+{
+    const wchar_t sign = static_cast<wchar_t>(0xA7);
+    const std::wstring close = std::wstring(1, sign) + L"C1001";
+    auto isColor = [](const std::wstring& payload) {
+        if (payload.size() != 4 || payload == L"1001") return false;
+        for (wchar_t c : payload)
+            if (!((c >= L'0' && c <= L'9') || (c >= L'A' && c <= L'F') || (c >= L'a' && c <= L'f'))) return false;
+        return true;
+    };
+    std::vector<std::wstring> open;      // payloads of the spans that are open, outermost first
+    std::wstring out;
+    out.reserve(text.size() + 16);
+    for (size_t i = 0; i < text.size();) {
+        if (text[i] != sign || i + 1 >= text.size()) { out += text[i++]; continue; }
+        const wchar_t kind = text[i + 1];
+        if (kind == L'C' || kind == L'c') {
+            const std::wstring payload = text.substr(i + 2, 4);
+            if (payload.size() < 4) { out.append(text, i, std::wstring::npos); break; }   // cut short: leave it
+            i += 6;
+            if (isColor(payload)) {
+                if (!open.empty()) out += close;
+                open.push_back(payload);
+                out += std::wstring(1, sign) + L"C" + payload;
+            } else if (open.empty()) {
+                open.push_back(payload);
+                out += std::wstring(1, sign) + L"C" + payload;
+            } else {
+                open.pop_back();
+                out += close;
+                if (!open.empty()) out += std::wstring(1, sign) + L"C" + open.back();
+            }
+        } else if (kind == L'I') {
+            const size_t length = std::min<size_t>(6, text.size() - i);
+            out.append(text, i, length);
+            i += length;
+        } else {
+            out.append(text, i, 2);
+            i += 2;
+        }
+    }
+    if (!open.empty()) out += close;
+    return out;
+}
+
 // [CHOSEN, not recovered] openbf2.hud.killfeed.groupkills: shows the kill lines queued during this frame, one
 // line per killer, weapon and kill detail. The victims follow each other separated by commas, in their own
-// colours; at most openbf2.hud.killfeed.groupkills.maxnames of them, fewer when the line would not fit one
-// row, the rest as " +n". One victim gives exactly the line the retail path builds.
+// colours; no width limit: all of them (at most openbf2.hud.killfeed.groupkills.maxnames, default 64), fewer
+// only when the line would pass the 256-entry measureText buffer, the rest as " +n". The colour spans are nested
+// by nestColorSpans, so the tail keeps the colour the localization gives it.
 void BF2HudManager::flushGroupedKillLines()
 {
     std::vector<PendingKillLine> lines;
     lines.swap(pendingKillLines());
     if (lines.empty()) return;
     if (!world::playerManager || !world::playerManager->getLocalHumanPlayer()) return;   // no session: drop
-    const std::wstring separator = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF, " L"\xA7" L"C";
+    // Each extra victim closes the previous name's span, writes the white ", " as its own span and opens its own
+    // colour, so the toggles stay paired and every victim keeps its colour (nestColorSpans repairs the rest).
+    const std::wstring separator = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF, " L"\xA7" L"C1001" L"\xA7" L"C";
     const std::wstring rest = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF +";
     const size_t limit = static_cast<size_t>(killfeed_settings::killfeedGroupKillsMaxNames());
+    // measureText keeps a line in a 256-entry array: only a line that would not fit it loses names to " +n".
+    const size_t technicalLimit = 230;
     for (PendingKillLine& line : lines) {
         const size_t total = line.victims.size();
         auto build = [&](size_t shown) {
@@ -508,11 +568,11 @@ void BF2HudManager::flushGroupedKillLines()
                 names += separator + wideName(this, line.victims[i].second) + wideName(this, line.victims[i].first);
             if (shown < total) names += rest + std::to_wstring(total - shown);
             std::wstring text = replaceWideToken(line.text, "#PLAYERCOLOR2#", wideName(this, line.victims[0].second));
-            return replaceWideToken(std::move(text), "#PLAYERNAME2#", std::move(names));
+            return nestColorSpans(replaceWideToken(std::move(text), "#PLAYERNAME2#", std::move(names)));
         };
         size_t shown = total < limit ? total : limit;
         std::wstring text = build(shown);
-        while (shown > 1 && (!hudChat || !hudChat->fitsOnOneRow(text))) {
+        while (shown > 1 && text.size() >= technicalLimit) {
             --shown;
             text = build(shown);
         }

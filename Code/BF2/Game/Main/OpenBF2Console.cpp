@@ -401,7 +401,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.groupkills", bool, true, killfeed_se
                               killfeed_settings::setKillfeedGroupKills, kOpenBf2ConsoleTag)
 
 // openbf2.hud.killfeed.groupkills.maxnames <1-64> - [CHOSEN, not recovered] most victim names on a grouped line; fewer
-// when the next name no longer fits on the line (the rest shows as "+n"); 12 (default).
+// when the line would pass the 256-entry text buffer (the rest shows as "+n"); 64 (default, no width limit).
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.groupkills.maxnames", int, true,
                               killfeed_settings::killfeedGroupKillsMaxNames(),
                               killfeed_settings::setKillfeedGroupKillsMaxNames, kOpenBf2ConsoleTag)
