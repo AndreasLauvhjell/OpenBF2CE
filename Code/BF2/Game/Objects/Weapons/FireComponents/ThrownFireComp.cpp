@@ -13,6 +13,7 @@
 
 #include "../../ThrownFireCompTemplate.h"
 #include "../GenericFireArm.h"
+#include "FireRateOverrides.h"                     // [CHOSEN, not recovered] openbf2.stats.fireRate
 #include "../../ICameraObject.h"
 #include "../../IObject.h"
 #include "../../IPlayer.h"
@@ -247,8 +248,10 @@ int ThrownFireComp::fire(bool, int)
         // Retail: m_fireCompleteAtTick = m_fireAtTick + getTimePerRound() (whole ticks).
         // [CHOSEN, not recovered] Exact rate with a carried sub-tick remainder (ExactFireRate.h).
         m_fireCompleteAtTick = m_exactFireRate.schedule(
-            m_fireAtTick, m_thrownTemplate->getRoundsPerMinute(),
+            m_fireAtTick, currentRoundsPerMinute(),
             m_thrownTemplate->getTimePerRound());
+        // [CHOSEN, not recovered] openbf2.stats.fireRate (FireRateOverrides.h).
+        firerateoverrides::noteShot(*this, m_fireAtTick, m_fireCompleteAtTick);
     }
     return result;
 }

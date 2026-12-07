@@ -57,6 +57,17 @@ public:
     int getFireLaunchDelayInTicks() const { return m_fireLaunchDelayTimes30; }
 
     void addFireRate(int rate) { m_fireRates.push_back(static_cast<FireRate>(rate)); }
+
+    // [CHOSEN, not recovered] A rate of fire per entry of the fire-rate list (exact fire rate, own
+    // use). 0 means the template's roundsPerMinute. ObjectTemplate.fire.fireRateRoundsPerMinute sets
+    // the entry added last, so a .tweak line after each addFireRate gives that mode its own rate.
+    void setLastFireRateRoundsPerMinute(int roundsPerMinute);
+    void setFireRateRoundsPerMinuteAt(int index, int roundsPerMinute);
+    int  getFireRateRoundsPerMinuteAt(int index) const;
+    // The rate a component fires at in list entry `index`: its own rate, else roundsPerMinute.
+    int  getEffectiveRoundsPerMinute(int index) const;
+    // True when the list holds the same mode more than once (for example two automatic rates).
+    bool hasDuplicateFireRates() const;
     const std::vector<FireRate>& getFireRates() const { return m_fireRates; }
 
     void setFireInCameraDof(bool enabled) { m_fireInCameraDof = enabled; }
@@ -123,6 +134,9 @@ protected:
     Math::Vec3          m_projectileStartRotation;
 
     int                 m_maxProjectilesInWorld;
+
+    // [CHOSEN, not recovered] Appended after the retail layout: the per-entry rates (see above).
+    std::vector<int>    m_fireRateRoundsPerMinute;
 };
 
 } // namespace world

@@ -9,6 +9,7 @@
 
 #include "../../ExplosivesFireCompTemplate.h"
 #include "../GenericFireArm.h"
+#include "FireRateOverrides.h"                     // [CHOSEN, not recovered] openbf2.stats.fireRate
 #include "../../IObject.h"
 #include "../../IObjectTemplate.h"
 #include "../../IPlayer.h"
@@ -342,8 +343,10 @@ int ExplosivesFireComp::fire(bool, int)
     // Retail: m_fireCompleteAtTick = m_fireAtTick + getTimePerRound() (whole ticks).
     // [CHOSEN, not recovered] Exact rate with a carried sub-tick remainder (ExactFireRate.h).
     m_fireCompleteAtTick = m_exactFireRate.schedule(
-        m_fireAtTick, m_explosivesTemplate->getRoundsPerMinute(),
+        m_fireAtTick, currentRoundsPerMinute(),
         m_explosivesTemplate->getTimePerRound());
+    // [CHOSEN, not recovered] openbf2.stats.fireRate (FireRateOverrides.h).
+    firerateoverrides::noteShot(*this, m_fireAtTick, m_fireCompleteAtTick);
     setFireState(static_cast<FireState>(4));
     if (static_cast<int>(m_weaponState) != 2)
         firearm()->updateFlags(0, 2);

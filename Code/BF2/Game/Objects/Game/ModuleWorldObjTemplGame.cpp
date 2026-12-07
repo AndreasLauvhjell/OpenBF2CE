@@ -2392,6 +2392,12 @@ void objTemplFireAddFireRate(int fireRate)
     activeFireCompTemplate()->addFireRate(fireRate);
 }
 
+// [CHOSEN, not recovered] Own rate of the fire-rate list entry added last (FireCompTemplate.h).
+void objTemplFireFireRateRoundsPerMinute(int roundsPerMinute)
+{
+    activeFireCompTemplate()->setLastFireRateRoundsPerMinute(roundsPerMinute);
+}
+
 void objTemplFireAddTimeEvent(WeaponTrigger trigger, WeaponAction action, float seconds)
 {
     activeSingleFireCompTemplate()->addWeaponTimeEvent(trigger, action, seconds);
@@ -2777,6 +2783,10 @@ BF2_CONSOLE_PROPERTY(fire.batchSize, int, activeFireCompTemplate(),
 BF2_CONSOLE_PROPERTY(fire.burstSize, int, activeFireCompTemplate(),
                      setBurstSize, getBurstSize, kWeaponConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(fire.addFireRate, objTemplFireAddFireRate,
+                            activeFireCompTemplate() != 0, int, kWeaponConsoleTag)
+// [CHOSEN, not recovered] ObjectTemplate.fire.fireRateRoundsPerMinute <rpm>: after an addFireRate
+// line, that entry's own rate (two automatic modes with different rates, or a faster burst).
+BF2_CONSOLE_METHOD_1_ACTIVE(fire.fireRateRoundsPerMinute, objTemplFireFireRateRoundsPerMinute,
                             activeFireCompTemplate() != 0, int, kWeaponConsoleTag)
 #if !DEDICATED
 namespace {

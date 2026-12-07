@@ -21,6 +21,7 @@ std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 #if DEDICATED
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 #endif
+std::list<ConsoleObject*>& openBf2FireRateConsoleObjects();  // Game/Main/OpenBF2FireRateConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
@@ -991,6 +992,7 @@ bool ModuleBF2::init()
     // B2BF/OpenBF2#39). Dedicated-server image only; not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
 #endif
+    consoleObjects()->registerConsoleObjects(openBf2FireRateConsoleObjects());   // [CHOSEN, not recovered]
     return true;
 }
 // BF2.exe 0x004346B9.
@@ -1001,6 +1003,7 @@ bool ModuleBF2::close()
 #if DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
 #endif
+    consoleObjects()->unregisterConsoleObjects(openBf2FireRateConsoleObjects());
     return true;
 }
 
