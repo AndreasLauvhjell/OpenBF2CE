@@ -28,6 +28,11 @@ public:
     virtual bool replayRecordingMoved(int id, float dx, float dy) = 0;
     virtual bool isRecording() const = 0;              // between beginRecording and endRecording
 };
+
+// [CHOSEN, not recovered] openbf2.hud.halfPixel (0 retail, 1 half a pixel, 2 none): the shift the HUD
+// quad drawer applies to quad corners, see QuadDrawer.cpp.
+int quadDrawerHalfPixelMode();
+void setQuadDrawerHalfPixelMode(int mode);
 } } }
 #endif
 #endif
