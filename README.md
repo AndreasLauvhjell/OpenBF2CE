@@ -1,3 +1,20 @@
+## Red blood (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. Bullet and knife hits on soldiers make a red mist instead of the retail puff: a light pink mist for body, limb and vest hits and a pinker one for head hits. Only the colour of the existing hit effects changes; damage and every other effect stay the same. The change is client-only and nothing is sent over the network, so it works on retail servers.
+
+### How to use it
+
+Red blood is on by default. The settings take effect at once. Type them in the in-game console, or put them in `mods/<mod>/settings/openbf2-blood.con` so the mod keeps them.
+
+| Command | Values | What it does |
+|---|---|---|
+| `openbf2.effects.redblood <0/1>` | 0 or 1 | Turns red blood off or on (default 1); 0 restores the original colours |
+| `openbf2.effects.redblood.bodyColorStart <r/g/b>`, `bodyColorEnd <r/g/b>` | 0..1 each | Mist colour for body, limb and vest hits |
+| `openbf2.effects.redblood.headColorStart <r/g/b>`, `headColorEnd <r/g/b>` | 0..1 each | Mist colour for head hits |
+| `openbf2.effects.redblood.extraBodyTemplates <names>`, `extraHeadTemplates <names>` | template names | More effect templates to tint, in addition to the four built-in ones |
+| `openbf2.effects.redblood.knifeVest <0/1>` | 0 or 1 | Plays the soldier effect for knife hits on body armour (default 1) |
+| `openbf2.effects.redblood.knifeVest.attacker`, `.target`, `.slot`, `.effect` | material names, slot number, effect name | Which material cell the knife swap changes and the effect it plays |
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
