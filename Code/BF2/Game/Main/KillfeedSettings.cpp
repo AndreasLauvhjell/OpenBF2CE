@@ -31,7 +31,7 @@ struct State
 
     State() : killfeedDistance(true), killfeedHeadshot(true), killfeedIcons(2),
               killfeedHeadshotSoundVolume(100), killfeedVehicle(true), killfeedYouDestroyedVehicle(true),
-              killfeedGroupKills(true), killfeedGroupKillsMaxNames(12),
+              killfeedGroupKills(true), killfeedGroupKillsMaxNames(64),
               killfeedHeadshotSoundLog(false)
     {
         killfeedMinRange[KILL_HEADSHOT] = 0;
