@@ -1,3 +1,30 @@
+## Hit registration (BF2CE branch)
+
+**Requires:** `retail-friendly/feature/console-expanded` (already included in this branch).
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. It makes hits follow the server: the server can confirm each hit to the shooter (and to other players) with the exact hit point, and the client then shows blood and flinch on the soldier model as it is drawn, not on a position one or two ticks ahead. The server can also send other shooters' bullets as it launched them, so tracers go where the server's bullets go. The client's interpolation time adjusts to the connection again, as in retail. The messages travel over the OpenBF2 extension channel (event category 7), which a retail client or server ignores, so retail players can still join and play; they just keep the retail behaviour. All `openbf2.sv.*` values stay inside what a retail client accepts.
+
+### How to use it
+
+1. On the server, put `openbf2.sv.netProfile openbf2` in `mods/<mod>/settings/openbf2-serversettings.con`, or set single values. The default profile is `retail`. A value set on its own line overrides the profile, in any order. Changes in the server console or over rcon apply at once to every connected client.
+
+| Command | retail | openbf2 | What it does |
+|---|---|---|---|
+| `openbf2.sv.netProfile <retail/openbf2>` | | | Picks the preset for all values below |
+| `openbf2.sv.hitConfirmDetails <0/1>` | 0 | 1 | Sends hit details to the shooter |
+| `openbf2.sv.hitDetailsToOthers <0/1>` | 0 | 1 | Also sends them to every other OpenBF2 client (needs `hitConfirmDetails`) |
+| `openbf2.sv.realShots <0/1>` | 0 | 1 | Sends other shooters' projectiles as the server launched them |
+| `openbf2.sv.realShotsRange <m>` | 1000 | 1000 | Only to players within this distance; 0 = any distance |
+| `openbf2.sv.netUpdateRate <packets/s>` | table | 30 | Server to client packet rate |
+| `openbf2.sv.netPacketSize <bytes>` | table | 1400 | Packet size, at most 1458 |
+| `openbf2.sv.netGhostsPerPacket`, `netMaxGhosts`, `netScopeBudget`, `netViewDistanceMargin` | 40, 1023, 20, 0 | 255, 4096, 0, 0 | Object updates per packet and per client, scoping |
+| `openbf2.sv.highResTimer <0/1>` | 0 | 1 | 1 ms timer (Windows dedicated server) |
+| `openbf2.sv.explosionLatencyCompSoldiers <0/1>` | 0 | 1 | Latency compensation for explosions on soldiers |
+| `openbf2.sv.botInputIndex <0/1>` | 0 | 1 | Bots use the server tick as input index |
+| `openbf2.sv.latencyCompMax <s>`, `latencyCompPingFactor`, `latencyCompExtra <s>`, `interpMin <ms>` | 0.3, 0.5, 0, 0 | 0.3, 0, 0.022, 0 | Lag compensation (the first two are the retail `phy-latencyComp-*` values) |
+
+2. On the client, `openbf2.effects.bloodSync <0/1/2>` chooses when and where your hits show blood and flinch: `0` is retail (at once, tested ahead of the drawn model), `1` at once on the drawn model, `2` (default) on the drawn model after the server confirmed the hit. With a retail server, `2` uses the local hit.
+
 ## Console expanded (BF2CE branch)
 
 This branch extends the client console with on-screen statistics, chat-history filters and editing
