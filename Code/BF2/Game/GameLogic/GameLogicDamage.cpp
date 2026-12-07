@@ -183,19 +183,28 @@ bool isBulletProjectile(IObject* root)
 }
 
 // KillDistance::flags for a kill by sourceObject; 0 for anything but a marked bullet.
-unsigned char shotFlagsFor(IObject* sourceObject)
+// The marks of the bullet behind a kill, whatever the kill feed policy (statistics use these); empty for
+// anything but a marked bullet.
+ShotMarks recordedMarksFor(IObject* sourceObject)
 {
+    ShotMarks none = {0.0f, 0.0, false, false};
     GenericProjectile* const projectile = projectileOf(sourceObject);
     IObject* const root = projectile ? getRootParent(sourceObject) : 0;
     if (!root || !isBulletProjectile(root))
-        return 0;
+        return none;
     std::map<const IObject*, ShotMarks>::const_iterator it = shotMarks().find(root);
     if (it == shotMarks().end() || it->second.launchTime != projectile->getWorldLaunchTime())
-        return 0;
+        return none;
+    return it->second;
+}
+
+unsigned char shotFlagsFor(IObject* sourceObject)
+{
+    const ShotMarks marks = recordedMarksFor(sourceObject);
     const killfeed_policy::KillfeedPolicy& policy = killfeed_policy::killfeedPolicy();
     unsigned char flags = 0;
-    if (it->second.wallbang && policy.wallbangShow) flags |= openbf2_channel::kKillDistanceWallbang;
-    if (it->second.ricochet && policy.ricochetShow) flags |= openbf2_channel::kKillDistanceRicochet;
+    if (marks.wallbang && policy.wallbangShow) flags |= openbf2_channel::kKillDistanceWallbang;
+    if (marks.ricochet && policy.ricochetShow) flags |= openbf2_channel::kKillDistanceRicochet;
     return flags;
 }
 
@@ -270,6 +279,9 @@ void raiseKillRecord(IPlayer* attacker, IPlayer* victim, IObject* sourceObject, 
     record.hasShot         = attacker && attacker != victim && !isArtilleryAttacker(attacker)
         && shotDistance(sourceObject, victimRoot, record.shotPosition, record.metres);
     record.victimPosition  = victimRoot->getAbsolutePosition();
+    const ShotMarks marks  = recordedMarksFor(sourceObject);   // [CHOSEN, not recovered] wallbang / ricochet
+    record.wallbang        = record.hasShot && marks.wallbang;
+    record.ricochet        = record.hasShot && marks.ricochet;
     python::raiseOpenBF2PlayerKilled(victim, attacker, record);
 }
 
