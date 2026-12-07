@@ -1,3 +1,11 @@
+## Crash and bug fixes (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. It fixes two crash risks in what a server sends: the kit creation event had its members in the wrong order, and the bit writer could read one byte past its source. The bot AI library gets guards for missing vehicles, missing weapon information, missing cover records and out-of-range map lookups, where retail uses the value unchecked and the server can crash. Each guard that acts writes a report line to `mods/<mod>/Logs/plsfix.log`, so the cause can still be found and the level data fixed. The ladder climb animation also runs at the retail speed again; the rebuild ran it about 6.7 times too fast. Nothing changes on the network, so retail clients still work. The fixes are listed in [docs/retail-fixes.md](docs/retail-fixes.md) where they correct retail behaviour.
+
+### How to use it
+
+There is no setting. Build the server (and the client, for the ladder and the bit writer). Read `mods/<mod>/Logs/plsfix.log` after a round with bots: one header line per level, then one line per reported guard hit (the first 5 hits per site, then every 100th) with time, map, site, bot, position and the callers on Windows. The server window shows one short `[guard]` line at the first hit of each site.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
