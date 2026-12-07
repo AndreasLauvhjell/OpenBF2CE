@@ -1394,6 +1394,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.maskAspect", float, true, geom::fsQuadDrawerM
 // 0 = retail (half a HUD unit), 1 = half a pixel at the view's scale (default), 2 = none.
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.halfPixel", int, true, geom::quadDrawerHalfPixelMode(),
                               geom::setQuadDrawerHalfPixelMode, kRendererConsoleTag)
+// openbf2.hud.atlasInset - [CHOSEN, not recovered] 1 = HUD quads sample no further out than their
+// atlas cell's outermost texel centres, so the bilinear filter does not show neighbouring cells; 0 = retail.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.atlasInset", int, true, geom::quadDrawerAtlasInset(),
+                              geom::setQuadDrawerAtlasInset, kRendererConsoleTag)
 
 
 } // anonymous namespace
