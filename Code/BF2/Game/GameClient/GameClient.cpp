@@ -41,6 +41,7 @@
 #include "../GameLogic/ActionBuffer.h"           // connectionWatchdog: the buffer size gate
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
+#include "CrouchToggle.h"                          // [CHOSEN, not recovered] sampleLocalInput: crouch toggle latch
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"  // preHandlePlayerInput
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../Objects/IPlayer.h"
@@ -581,6 +582,10 @@ bool GameClient::sampleLocalInput(float dt)
         input = m_playerInputs.front();                                // 0x46 dwords = 0x118 B
 
     local->getAutoInput(input, false);                                 // PE +0x40 = ELF +0x44
+
+    // [CHOSEN, not recovered] Not in retail: the optional crouch toggle forces PICrouch here, so
+    // prediction below and the action sent to the server both carry "crouch held" (CrouchToggle.h).
+    crouch_toggle::apply(local, input, !noQueuedInput);
 
     if (local->getVehicle())                                           // PE +0x44 = ELF +0x48
     {

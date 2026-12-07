@@ -1770,8 +1770,14 @@ cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Networkables\SimpleObjectNetworkable.cpp"
 if errorlevel 1 set /a RC+=1
 @rem The client's Game object, its UDP client (2026-09-14) and the CD-key store handleChallenge reads
 @rem (2026-09-14): whole-body #if !DEDICATED, so this is the only configuration in which any of them
-@rem compiles to anything. Game\GameClient\ has no other TU.
+@rem compiles to anything. CrouchToggle.cpp below is the only other TU in Game\GameClient\.
 cl %FLAGS0% "%~dp0..\BF2\Game\GameClient\GameClient.cpp"
+if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] Crouch toggle latch and its openbf2.controls.crouchToggle console property:
+@rem whole-body #if !DEDICATED, client configuration only.
+cl %FLAGS0% "%~dp0..\BF2\Game\GameClient\CrouchToggle.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2CrouchToggleConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\PunkBuster\PbClient.cpp"
 if errorlevel 1 set /a RC+=1

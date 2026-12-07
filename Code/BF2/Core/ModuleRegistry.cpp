@@ -21,6 +21,9 @@ std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 #if DEDICATED
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 #endif
+#if !DEDICATED
+std::list<ConsoleObject*>& openBf2CrouchToggleConsoleObjects(); // Game/Main/OpenBF2CrouchToggleConsole.cpp [CHOSEN, not recovered]
+#endif
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
@@ -991,6 +994,10 @@ bool ModuleBF2::init()
     // B2BF/OpenBF2#39). Dedicated-server image only; not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
 #endif
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.controls.crouchToggle (Game/Main/OpenBF2CrouchToggleConsole.cpp).
+    consoleObjects()->registerConsoleObjects(openBf2CrouchToggleConsoleObjects());
+#endif
     return true;
 }
 // BF2.exe 0x004346B9.
@@ -1000,6 +1007,9 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
 #if DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
+#endif
+#if !DEDICATED
+    consoleObjects()->unregisterConsoleObjects(openBf2CrouchToggleConsoleObjects());
 #endif
     return true;
 }
