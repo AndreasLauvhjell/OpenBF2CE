@@ -14,6 +14,11 @@ public:
     virtual void resetState() = 0;
     virtual void endFrame() = 0;    // +1C 1008AF10
 };
+
+// [CHOSEN, not recovered] openbf2.hud.halfPixel (0 retail, 1 half a pixel, 2 none): the shift the HUD
+// quad drawer applies to quad corners, see QuadDrawer.cpp.
+int quadDrawerHalfPixelMode();
+void setQuadDrawerHalfPixelMode(int mode);
 } } }
 #endif
 #endif
