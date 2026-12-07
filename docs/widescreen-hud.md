@@ -43,6 +43,16 @@ than 16:10; from 16:10 on it is fitted to the screen's width, with the same bars
 above and below. The
 value is not saved. This applies to every mod, including vanilla `bf2` mode.
 
+Under the D3D9 sampling rule the HUD quad drawer shifts every quad corner by
+half a pixel so the pixel centres are hit (`QuadDrawer::submit`). Retail shifts
+by half a HUD unit, which is half a pixel only at one pixel per unit; on the
+widescreen canvas (1.5x, 2x, 3x) and on stretched menus it is too much.
+`openbf2.hud.halfPixel` selects the shift: `1` = half a pixel at the current
+view scale (default), `0` = retail, `2` = none. `2` is for a renderer whose
+pixel centres already sit at .5 (D3D10 and later); DXVK emulates D3D9 and keeps
+the D3D9 rule. The post-production quads (`FSQuadDrawer` half-texel UVs) and
+the nametag pixel snap use the same convention and are not switched yet.
+
 On the canvas of this branch the chat and kill lines are longer than the chat
 list's own limit: the canvas width minus 300 HUD units (room for the minimap
 column) from 16:10 on when the window is taller than 1080 pixels, and on 21:9
