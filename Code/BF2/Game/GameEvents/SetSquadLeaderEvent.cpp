@@ -2,6 +2,8 @@
 
 #include "../../Core/IBase.h"
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed SquadManager dispatch
+#include "../Objects/IPlayer.h"                      // getIsAIPlayer / getTeam / getSquadId
+#include "../../Scene/Object/PlayerManager.h"       // getPlayerFromId
 
 namespace dice {
 namespace hfe {
@@ -14,6 +16,20 @@ const int GESetSquadLeader = 28;
 
 // [INFERRED] The squad setter's final flag suppresses broadcast. Client execution
 // suppresses an echo; server execution broadcasts the authoritative change.
+
+// [CHOSEN, not recovered] A human may take the lead of its OWN squad from an AI leader.
+// Retail (BF2.exe ded FUN_0053BBB0 / ELF 0x0807B630) refuses it, although the server itself asks the
+// human "become squad leader?" (HUD event 36, Squad::addToSquad) exactly when the leader is an AI player.
+// A human leader is never replaced, and nobody can take a squad of another team or squad.
+bool humanMayTakeLeadFromAi(int senderId, int team, int squad, int leaderId)
+{
+    world::IPlayer* const sender = world::playerManager->getPlayerFromId(senderId);
+    world::IPlayer* const leader = world::playerManager->getPlayerFromId(leaderId);
+    return sender && leader
+        && !sender->getIsAIPlayer() && leader->getIsAIPlayer()
+        && sender->getTeam() == team && sender->getSquadId() == squad
+        && leader->getTeam() == team && leader->getSquadId() == squad;
+}
 } // namespace
 
 int SetSquadLeaderEvent::getType() const
@@ -43,7 +59,8 @@ bool SetSquadLeaderEvent::executeServer(int connectionId)
 
     const bool allowed = (leader == -1)
                       || (leader == connectionId)
-                      || (leader == static_cast<unsigned char>(connectionId));   // byte-truncated, see above
+                      || (leader == static_cast<unsigned char>(connectionId))   // byte-truncated, see above
+                      || humanMayTakeLeadFromAi(connectionId, m_team, m_squadId, leader);   // [CHOSEN]
 
     if (allowed)
         static_cast<ISquadManager*>(squadManager)->setSquadLeader(
