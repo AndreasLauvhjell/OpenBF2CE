@@ -544,8 +544,8 @@ std::wstring nestColorSpans(const std::wstring& text)
 
 // [CHOSEN, not recovered] openbf2.hud.killfeed.groupkills: shows the kill lines queued during this frame, one
 // line per killer, weapon and kill detail. The victims follow each other separated by commas, in their own
-// colours; no width limit: all of them (at most openbf2.hud.killfeed.groupkills.maxnames, default 64), fewer
-// only when the line would pass the 256-entry measureText buffer, the rest as " +n". The colour spans are nested
+// colours; no width limit: all of them (at most openbf2.hud.killfeed.groupkills.maxnames, default 64, the rest
+// as " +n"); HudChat::wrapMessage wraps a long line onto more rows. The colour spans are nested
 // by nestColorSpans, so the tail keeps the colour the localization gives it.
 void BF2HudManager::flushGroupedKillLines()
 {
@@ -558,8 +558,6 @@ void BF2HudManager::flushGroupedKillLines()
     const std::wstring separator = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF, " L"\xA7" L"C1001" L"\xA7" L"C";
     const std::wstring rest = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF +";
     const size_t limit = static_cast<size_t>(killfeed_settings::killfeedGroupKillsMaxNames());
-    // measureText keeps a line in a 256-entry array: only a line that would not fit it loses names to " +n".
-    const size_t technicalLimit = 230;
     for (PendingKillLine& line : lines) {
         const size_t total = line.victims.size();
         auto build = [&](size_t shown) {
@@ -570,12 +568,9 @@ void BF2HudManager::flushGroupedKillLines()
             std::wstring text = replaceWideToken(line.text, "#PLAYERCOLOR2#", wideName(this, line.victims[0].second));
             return nestColorSpans(replaceWideToken(std::move(text), "#PLAYERNAME2#", std::move(names)));
         };
-        size_t shown = total < limit ? total : limit;
+        // HudChat::wrapMessage breaks a line wider than a row onto the next rows, so no width or length cut here.
+        const size_t shown = total < limit ? total : limit;
         std::wstring text = build(shown);
-        while (shown > 1 && text.size() >= technicalLimit) {
-            --shown;
-            text = build(shown);
-        }
         // [TEMP killfeed] the line as shown; the escape sign is printed as '~', other non-ASCII as '?'.
         std::string shownText;
         for (wchar_t c : text) shownText += c == 0xA7 ? '~' : (c >= 32 && c < 127 ? static_cast<char>(c) : '?');
