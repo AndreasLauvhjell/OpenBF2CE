@@ -122,7 +122,12 @@ void DropVehicle::handleUpdate(float deltaTime, unsigned int)
         ++m_onGroundCount;
 
     static int onGroundMaxCount = 1;
-    m_landed = m_onGroundCount > onGroundMaxCount;
+    // [CHOSEN, not recovered] Retail counts ticks on the ground at 30 Hz: landed after
+    // onGroundMaxCount + 1 = 2 ticks (66 ms). Off 30 Hz the same time is converted to ticks, so a
+    // touch-down lasts as long before the chute goes. Exactly retail at 30 Hz.
+    const int onGroundTicks = tickrate::isRetailRate()
+        ? onGroundMaxCount : tickrate::scaledRetailTicks(onGroundMaxCount + 1) - 1;
+    m_landed = m_onGroundCount > onGroundTicks;
 
     IArmorGLComp* const currentArmor =
         static_cast<IArmorGLComp*>(m_vehicle->getArmorComponent());
@@ -134,7 +139,12 @@ void DropVehicle::handleUpdate(float deltaTime, unsigned int)
     const float deltaY = currentPosition.y - m_previousPosition.y;
     const float deltaZ = currentPosition.z - m_previousPosition.z;
     const float movementSquared = deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ;
-    if (movementSquared < 0.01f)
+    // [CHOSEN, not recovered] Retail compares the movement of one 30 Hz tick with 0.1 m (squared 0.01),
+    // that is 3 m/s. Off 30 Hz a tick is shorter, so the distance is scaled by 30 / rate to keep 3 m/s:
+    // at 120 Hz the plain 0.1 m per tick meant 12 m/s, and a cargo still speeding up under its chute
+    // counted as standing still for 0.5 s and lost the chute high in the air. Exactly retail at 30 Hz.
+    const float stationaryStep = tickrate::retailTickScale();
+    if (movementSquared < 0.01f * stationaryStep * stationaryStep)
         m_stationaryTime += deltaTime;
     else
         m_stationaryTime = 0.0f;
