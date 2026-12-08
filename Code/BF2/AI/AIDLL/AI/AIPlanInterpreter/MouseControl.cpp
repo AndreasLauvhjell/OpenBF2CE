@@ -11,6 +11,7 @@
 
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/CommonSingletonServer.h"
+#include "../../../AIInterface/BFKnowledge/BFTimer.h"   // [CHOSEN, not recovered] the AI time step
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
@@ -50,6 +51,21 @@ inline float speedSign(float v)
     if (v <= 0.0f)
         return (v < 0.0f) ? -1.0f : 0.0f;
     return 1.0f;
+}
+
+// [CHOSEN, not recovered] The derivative term uses the change of the error since the previous call,
+// which retail makes once per 30 Hz tick. The AI is called every tick, so off 30 Hz the change per
+// call is smaller by 30 / rate; this factor (rate / 30, from the AI's own time step) turns it back
+// into the change per 30 Hz step. Within 0.1 % of 30 Hz it is exactly 1, so 30 Hz is unchanged.
+inline float derivativeRetailStepFactor()
+{
+    const double dt = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getTimeIncrease();
+    if (!(dt > 0.0))
+        return 1.0f;
+    const double factor = (1.0 / 30.0) / dt;
+    if (std::fabs(factor - 1.0) < 0.001)
+        return 1.0f;
+    return static_cast<float>(factor);
 }
 
 } // namespace
@@ -143,7 +159,9 @@ void mouseControlLookAtDirection(Bot* bot, const Vec3& dir, const Mat4& camera, 
         if (t < 0.75f)
             bias = t;
     }
-    float vertical = proportional * pitchError + (pitchError - lastPitchError) * derivative + feedForward + bias;
+    const float derivativeStep = derivativeRetailStepFactor();   // [CHOSEN, not recovered] 1 at 30 Hz
+    float vertical = proportional * pitchError + (pitchError - lastPitchError) * derivativeStep * derivative
+                   + feedForward + bias;
     if (!useAllowedDeviation || allowedDeviation <= std::fabs(pitchError))
     {
         if (4.0f < std::fabs(vertical))
@@ -170,7 +188,8 @@ void mouseControlLookAtDirection(Bot* bot, const Vec3& dir, const Mat4& camera, 
     float yawFeedForward = angleSpeed * targetYawSpeed;
     if (signOf(yawError) == speedSign(targetYawSpeed))
         yawFeedForward = yawFeedForward * 0.5f;
-    const float horizontalRaw = horizontalP * yawError + (yawError - lastYawError) * derivative + yawFeedForward;
+    const float horizontalRaw = horizontalP * yawError + (yawError - lastYawError) * derivativeStep * derivative
+                              + yawFeedForward;
     float horizontal = 0.0f;
     if (!useAllowedDeviation || allowedDeviation <= std::fabs(yawError))
     {

@@ -38,6 +38,7 @@
 #include "../IObjectTemplate.h"
 #include "../IPlayerControlObjectTemplate.h"
 #include "../IPlayer.h"
+#include "TempBotAimLog.h"                       // [TEMP] BF2_LOG_BOTAIM
 #include "../Base/SimpleObjectTemplate.h"
 #include "../ObjectLayoutAccess.h"
 #include <string>                                             // playDamageAnimations' trigger names
@@ -4143,6 +4144,29 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         const float mouseSpeedMod = getMouseSpeedMod();
         lookX *= mouseSpeedMod;
         lookY *= mouseSpeedMod;
+    }
+
+    // [CHOSEN, not recovered] A human's look axis holds the mouse counts of one tick, so the per-tick
+    // turn follows the tick length by itself. A bot writes its aim as a held level every AI update
+    // (ai::mouseControlLookAtDirection), and the AI updates every tick, so off 30 Hz a bot turned
+    // rate / 30 times as fast as at 30 Hz. Its look is scaled by 30 / rate, so a bot turns as fast per
+    // second as at 30 Hz while it still thinks at the full rate. Exactly retail at 30 Hz.
+    if (IPlayer* const lookPlayer = getOccupingPlayer())
+    {
+        if (lookPlayer->getIsAIPlayer())
+        {
+            const float rawLookX = lookX;
+            const float rawLookY = lookY;
+            if (!tickrate::isRetailRate())
+            {
+                const float botLookScale = tickrate::retailTickScale();
+                lookX *= botLookScale;
+                lookY *= botLookScale;
+            }
+            if (tempbotaim::enabled())                                          // [TEMP] BF2_LOG_BOTAIM
+                tempbotaim::line(this, lookPlayer->getName().c_str(), rawLookX, rawLookY,
+                                 tickrate::retailTickScale(), lookX, lookY);
+        }
     }
 
     const float yawDelta   = getYawRecoil()   + lookX;
