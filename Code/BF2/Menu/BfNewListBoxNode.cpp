@@ -10,6 +10,7 @@
 #include "BfListBoxData.h"
 #include "../Core/PerfCache.h"    // list replay counter
 #include "ColorEscape.h"
+#include "ChatFontSize.h"                       // [CHOSEN, not recovered] openbf2.hud.chatFontSize
 #include "DifFontMetadata.h"
 #include "Font.h"
 #include "InlineIcon.h"
@@ -146,6 +147,7 @@ BfNewListBoxNode::BfNewListBoxNode()
 // BF2.exe 0x007C3990
 BfNewListBoxNode::~BfNewListBoxNode() // list destruction, then Node/Object
 {
+    ::dice::hfe::menu::chat_font_size::forgetNode(this); // [CHOSEN, not recovered] see paintSelf
     // [CHOSEN, not recovered] Paint cache: the recording id goes back to the free list.
     std::map<const void*, ListBoxPaintCache>& caches = listBoxPaintCaches();
     const std::map<const void*, ListBoxPaintCache>::iterator found = caches.find(this);
@@ -612,6 +614,12 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const R
 void BfNewListBoxNode::paintSelfUncached(System* system, const NodeState*, const Rect* bounds,
                                          const Rect* clip, RenderContext* context)
 {
+    // [CHOSEN, not recovered] OpenBF2 mod: chat fonts switch to the file size openbf2.hud.chatFontSize
+    // asks for, and a list whose first font is such a size variant (the chat and kill feed list) scales
+    // its row height with it. Kept in the node's own fields, so measuring, wrapping and scrolling follow.
+    for (FontHandle& font : m_fonts)
+        ::dice::hfe::menu::chat_font_size::chooseFont(system, font);
+    ::dice::hfe::menu::chat_font_size::applyRowHeight(this, m_fonts[0], m_rowHeight);
     const auto drawSolid = [&](float x, float y, float width, float height, float z,
                                const Color& color, int texture) {
         const Rect rectangle = {x, y, width, height, z};

@@ -20,6 +20,9 @@ std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameCon
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 std::list<ConsoleObject*>& openBf2AnimConsoleObjects();     // Game/Main/OpenBF2AnimConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
+#if !DEDICATED
+std::list<ConsoleObject*>& openBf2ChatFontConsoleObjects(); // Game/Main/OpenBF2ChatFontConsole.cpp [CHOSEN, not recovered]
+#endif
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& openBf2ChannelConsoleObjects();  // Game/Common/OpenBF2Channel.cpp [CHOSEN, not recovered]
@@ -1006,6 +1009,10 @@ bool ModuleBF2::init()
     // client. Not a recovered retail registration.
     consoleObjects()->registerConsoleObjects(openBf2ConsoleObjects());
     consoleObjects()->registerConsoleObjects(openBf2RicochetConsoleObjects());   // [CHOSEN, not recovered]
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.hud.chatFontSize / chatFontFiles (Menu/ChatFontSize.h), client only.
+    consoleObjects()->registerConsoleObjects(openBf2ChatFontConsoleObjects());
+#endif
     return true;
 }
 // BF2.exe 0x004346B9.
@@ -1021,6 +1028,9 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(openBf2ChannelConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2RicochetConsoleObjects());
+#if !DEDICATED
+    consoleObjects()->unregisterConsoleObjects(openBf2ChatFontConsoleObjects());
+#endif
     return true;
 }
 

@@ -367,6 +367,8 @@ set(bf2_client_only_sources
     "${BF2_ROOT}/Menu/Ref2System.cpp"       # recovered UI root construction; publication still gated
     "${BF2_ROOT}/Menu/HudWidescreen.cpp"    # issue #33: native vanilla HUD policy
     "${BF2_ROOT}/Menu/Font.cpp"
+    "${BF2_ROOT}/Menu/ChatFontSize.cpp"     # [CHOSEN, not recovered] openbf2.hud.chatFontSize
+    "${BF2_ROOT}/Game/Main/OpenBF2ChatFontConsole.cpp" # [CHOSEN, not recovered] its console properties
     "${BF2_ROOT}/Menu/DifFontMetadata.cpp"
     "${BF2_ROOT}/Menu/FontLoader.cpp"
     "${BF2_ROOT}/Menu/DifFontMetadataFile.cpp"
@@ -3171,6 +3173,7 @@ if(APPLE)
         "${BF2_ROOT}/Menu/Bf2EditNode.cpp"
         "${BF2_ROOT}/Menu/BfNewListBoxNode.cpp"
         "${BF2_ROOT}/Menu/BfListBoxData.cpp"
+        "${BF2_ROOT}/Menu/ChatFontSize.cpp" # [CHOSEN, not recovered] called by the list, edit and style nodes
         "${BF2_ROOT}/External/BFMeme/Action.cpp"
         "${BF2_ROOT}/External/BFMeme/Tree.cpp"
         "${BF2_ROOT}/External/BFMeme/Stream.cpp"

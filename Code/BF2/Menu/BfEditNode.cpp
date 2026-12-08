@@ -3,6 +3,7 @@
 #include "BfEditNode.h"
 #if !DEDICATED
 #include "BfEditData.h"
+#include "ChatFontSize.h"   // [CHOSEN, not recovered] openbf2.hud.chatFontSize
 #include "DifFontMetadata.h"
 #include "Font.h"
 #include "../External/BFMeme/Action.h"
@@ -146,6 +147,9 @@ void BfEditNode::paintSelf(System* system, const NodeState*, const Rect* bounds,
                            const Rect*, RenderContext* context) // 7AAEF0; clip unused
 {
     if (!m_string) return;
+    // [CHOSEN, not recovered] OpenBF2 mod: the chat input uses the chat font size of
+    // openbf2.hud.chatFontSize (Menu/ChatFontSize.h). Other fonts are left alone.
+    ::dice::hfe::menu::chat_font_size::chooseFont(system, m_font);
     float penX = bounds->x;
     const float penY = bounds->y;
     const float right = static_cast<float>(static_cast<double>(penX) + bounds->width);
