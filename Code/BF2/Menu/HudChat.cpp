@@ -78,8 +78,7 @@ void HudChat::setSpacing(int kind, int value) { m_spacing[kind] = value; m_field
 bool HudChat::fitsOnOneRow(const std::wstring& text)
 {
     if (!m_data) return false;
-    // measureText keeps the text in a 256-entry stack array and does not check the length.
-    if (text.size() >= 240) return false;
+    // [CHOSEN, not recovered] No length guard: measureText's row buffer grows (ListBoxCharacterBuffer.h).
     int mode = 0;
     const int fitting = m_data->measureText(castChatSystem(hudManager->getSystem()), text, 1, 0, &mode);
     return text.size() <= static_cast<unsigned int>(fitting);

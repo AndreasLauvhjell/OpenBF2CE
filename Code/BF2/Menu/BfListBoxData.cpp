@@ -16,6 +16,7 @@
 #include "../External/BFMeme/Style.h"
 #include "../External/BFMeme/System.h"
 #include "InlineIcon.h"   // [CHOSEN, not recovered] inline kill feed icons
+#include "ListBoxCharacterBuffer.h"   // [CHOSEN, not recovered] rows longer than 250 entries
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -819,7 +820,9 @@ bool BfListBoxData::insertWideCell(int index, int row, std::wstring text,
 int BfListBoxData::measureText(System* system, std::wstring text, int column, int row, int* fontMode)
 {
 #if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
-    int characters[256];
+    // [CHOSEN, not recovered] Retail int[256] with a 250-entry stop; this buffer grows, so only the
+    // width ends a row (ListBoxCharacterBuffer.h). The buffer is written but never read, as in retail.
+    ListBoxCharacterBuffer characters;
     std::string narrow;
     std::wstring wide;
     float width = 0;
@@ -835,6 +838,8 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
             mode = next - '0'; index += 2;
         } else if (character == 0xA7 && (next == 'C' || next == 'c')) {
             index += 6;
+            // [CHOSEN, not recovered] A cut escape at the end of the text must not step past its terminator.
+            if (static_cast<std::size_t>(index) > text.size()) index = static_cast<int>(text.size());
         } else if (character == 0xA7 && next == 'I') {
             // [CHOSEN, not recovered] Inline icon (InlineIcon.h): the whole escape fits or the
             // line breaks before it, so wrapping never splits the six characters.
@@ -876,7 +881,7 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
                                        + metrics.leftBearing + width);
 #endif
         }
-        if (index >= 250) break;
+        // Retail stops at 250 entries here; the growing buffer needs no stop ([CHOSEN, not recovered]).
         float imageX = 0;
         if (static_cast<unsigned int>(column) < m_columns.size()) {
             ListBoxColumn* entry = m_columns[column];
@@ -900,7 +905,9 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
     return index;
 #else
 // [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
-    int characters[256];
+    // [CHOSEN, not recovered] Retail int[256] with a 250-entry stop; this buffer grows, so only the
+    // width ends a row (ListBoxCharacterBuffer.h). The buffer is written but never read, as in retail.
+    ListBoxCharacterBuffer characters;
     std::string narrow;
     std::wstring wide;
     float width = 0;
@@ -916,6 +923,8 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
             mode = next - '0'; index += 2;
         } else if (character == 0xA7 && (next == 'C' || next == 'c')) {
             index += 6;
+            // [CHOSEN, not recovered] A cut escape at the end of the text must not step past its terminator.
+            if (static_cast<std::size_t>(index) > text.size()) index = static_cast<int>(text.size());
         } else if (character == 0xA7 && next == 'I') {
             // [CHOSEN, not recovered] Inline icon (InlineIcon.h): the whole escape fits or the
             // line breaks before it, so wrapping never splits the six characters.
@@ -944,7 +953,7 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
             // [CHOSEN, not recovered] Preserve x87 right/width/left additions before float store.
             width = bf2x87::glyphWidth(metrics.rightBearing, metrics.width, metrics.leftBearing, width);
         }
-        if (index >= 250) break;
+        // Retail stops at 250 entries here; the growing buffer needs no stop ([CHOSEN, not recovered]).
         float imageX = 0;
         if (static_cast<unsigned int>(column) < m_columns.size()) {
             ListBoxColumn* entry = m_columns[column];

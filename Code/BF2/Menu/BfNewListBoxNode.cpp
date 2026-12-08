@@ -12,6 +12,7 @@
 #include "DifFontMetadata.h"
 #include "Font.h"
 #include "InlineIcon.h"
+#include "ListBoxCharacterBuffer.h"   // [CHOSEN, not recovered] rows longer than 250 entries
 #include "../External/BFMeme/Action.h"
 #include "../External/BFMeme/Effect.h"
 #include "../External/BFMeme/Style.h"
@@ -528,7 +529,9 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
             ListBoxCell* cell = cellAt(columnIndex, row);
             if (cell) currentColor = cell->color;
 
-            int characters[256]; // retail's fixed stack buffer; tooltip use is also unbounded
+            // [CHOSEN, not recovered] Retail uses a fixed int[256] here and stops at 250 entries (BF2.exe
+            // 0x7C5C80); this buffer grows, so a row is limited only by its width (ListBoxCharacterBuffer.h).
+            ListBoxCharacterBuffer characters;
             int characterIndex = 0;
             int fontMode = cell ? cell->field090 : 0;
             const int initialFontMode = fontMode;
@@ -550,16 +553,13 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                 if (sentinel && (next == 'C' || next == 'c')) {
                     // [CHOSEN, not recovered] Retail never copies the four payload characters
                     // into the buffer; the colour escape in ColorEscape.h needs them. The copy
-                    // stops at the terminator and never writes past the buffer.
-                    for (int i = 2; i != 6 && characterIndex + i < 256; ++i) {
+                    // stops at the terminator.
+                    for (int i = 2; i != 6; ++i) {
                         characters[characterIndex + i] =
                             m_data->getCharacterElement(system, row, characterIndex + i);
                         if (!characters[characterIndex + i]) break;
                     }
                     characterIndex += 6;
-                    // [CHOSEN, not recovered] Same 250 cap as the glyph branch: many colour escapes
-                    // (grouped kill lines) otherwise ran the index past the 256-entry buffer.
-                    if (characterIndex >= 250) break;
                 } else if (sentinel && next == 'I') {
                     // [CHOSEN, not recovered] Inline icon (InlineIcon.h). The draw loop reads the
                     // four slot digits from this buffer, so they are copied here.
@@ -576,7 +576,6 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                         [&](int i) { return characters[characterIndex + 2 + i]; });
                     if (icon) measuredWidth += inlineIconAdvance(*icon, m_rowHeight);
                     characterIndex += 6;
-                    if (characterIndex >= 250) break;
                 } else if (controlLength) {
                     characterIndex += controlLength;
                 } else {
@@ -591,7 +590,8 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                         minimumVerticalOffset = metrics.verticalOffset;
 
                     ++characterIndex;
-                    if (characterIndex >= 250) break;
+                    // Retail stops here at 250 entries; the growing buffer needs no stop
+                    // ([CHOSEN, not recovered], ListBoxCharacterBuffer.h).
                     if (activeColumn->field01c < measuredWidth)
                         activeColumn->field01c = floorFloatToInt(measuredWidth);
 
@@ -646,9 +646,6 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                 character = m_data->getCharacterElement(system, row, characterIndex);
                 characters[characterIndex] = character;
             }
-            // [CHOSEN, not recovered] An escape that ends at the cap leaves the index up to 255;
-            // keep both terminators inside the buffer.
-            if (characterIndex > 254) characterIndex = 254;
             characters[characterIndex] = 0;
             characters[characterIndex + 1] = 0;
             fontMode = initialFontMode;
@@ -906,7 +903,7 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
         const int tooltipColumn = m_field10c[1];
         ListBoxCell* const tooltipCell = cellAt(tooltipColumn, tooltipRow);
         if (!tooltipCell || !tooltipCell->isImage) {
-            int tooltipCharacters[256]; // shipped loop has no 250-character cap
+            ListBoxCharacterBuffer tooltipCharacters; // [CHOSEN, not recovered] retail int[256], no cap
             int count = 0;
             float tooltipWidth = 0.0f;
             m_data->selectActiveColumnForNode(static_cast<unsigned int>(tooltipColumn));
