@@ -1817,9 +1817,11 @@ bool NametagManager::refreshPlayerItem(PlayerNametagItem* item)
             }
             else if (player->getIsCommander())
             {
-                if (item->m_colorIndex != 2)
+                // [CHOSEN, not recovered] a friendly commander's tag is yellow (colour 4); retail uses
+                // the friendly blue (2).
+                if (item->m_colorIndex != 4)
                 {
-                    item->m_colorIndex = 2;
+                    item->m_colorIndex = 4;
                     changed = true;
                 }
                 item->m_flags &= ~NIF_SquadMember;
