@@ -125,6 +125,19 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/RendDX9/BF2Render.cpp`, `Code/Tests/macos_metal_device/msaa.inc`;
   [#35](https://github.com/kr4uzi/OpenBF2/issues/35)
 
+### Overlays after post-production are drawn without multisampling
+
+- **Retail:** With antialiasing on, `Renderer::renderFrame` turns `D3DRS_MULTISAMPLEANTIALIAS` off
+  for the overlay passes (`RendDX9.dll` `0x100306D2`), but the post-production composite it then
+  calls (`0x10030796`, `sub_100512C0`) turns it on again when it ends (`0x1005132D`). Nametags, the
+  HUD (`0x10030821`), the console (`0x10030ADE`) and debug text are then rasterized multisampled in
+  every frame that runs the composite, and their edges smear. In retail the composite runs rarely
+  (explosion tinnitus, flashbang, glow); with OpenBF2 suppression it runs whenever the meter shows.
+- **OpenBF2:** Turns multisampling off again right after the composite, so the overlays are drawn as
+  in frames without it.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/RendDX9/BF2Render.cpp`
+
 ### Screenshots are saved opaque instead of with the back buffer's alpha
 
 - **Retail:** `renderer.dumpScreen` (Print Screen) copies the back buffer into an A8R8G8B8 scratch
