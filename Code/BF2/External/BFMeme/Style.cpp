@@ -17,6 +17,7 @@
 #include "../../Platform/X87Compat.h"
 #include "../../Menu/Font.h"
 #include "../../Menu/DifFontMetadata.h"
+#include "../../Menu/ChatFontSize.h"   // [CHOSEN, not recovered] openbf2.hud.chatFontSize
 #include <cmath>
 #include <cstring>
 #include <new>
@@ -126,6 +127,9 @@ float Style::getDataWidth(System* system, Data* data, int elementIndex)
 void Style::drawText(System* system, Data* data, int elementIndex,
                      const Rect* bounds, const Rect* clip, RenderContext* context)
 {
+    // [CHOSEN, not recovered] OpenBF2 mod: text in a chat font (the Say labels) uses the chat font size
+    // of openbf2.hud.chatFontSize (Menu/ChatFontSize.h). Other fonts are left alone.
+    ::dice::hfe::menu::chat_font_size::chooseFont(system, m_font);
     float penX = bounds->x;
     const float right = static_cast<float>(static_cast<double>(penX) + bounds->width);
     float penY = bounds->y;
