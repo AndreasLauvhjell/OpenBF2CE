@@ -140,6 +140,22 @@ const int kIconUnknownOrder     = 0x32;   // 0x1012C600's fallback
 const int kIconSoldier          = 0x5A;   // the on-foot / "player icon" vehicle entry
 const int kIconSquadLeaderBase  = 0x69;   // squad leader: + squad id; the commander uses 0x69 itself
 
+// [CHOSEN, not recovered] squad-leader icons for squads 7-9. Retail's squad id + 0x69 runs past the
+// seven leader frames of Objects.dds: squad 7 lands on ICObjectVehicleDrop (0x70) and squads 8-9 on
+// ids nothing registers. These ids sit after every retail id and take the minimap squad icons
+// (16x16, same look as the Objects.dds frames) that Menu_client already ships.
+const int kIconExtraSquadLeaderBase  = 0x73;  // squad 7; 8 and 9 follow
+const int kFirstExtraSquadLeaderSquad = 7;
+const int kLastExtraSquadLeaderSquad  = 9;
+
+// The icon id of a squad leader's tag: retail's id for squads up to 6, the extra ids for 7-9.
+int squadLeaderIcon(int squadId)
+{
+    if (squadId >= kFirstExtraSquadLeaderSquad && squadId <= kLastExtraSquadLeaderSquad)
+        return kIconExtraSquadLeaderBase + squadId - kFirstExtraSquadLeaderSquad;
+    return squadId + kIconSquadLeaderBase;
+}
+
 // the kit types the call-for-help logic keys on ([INFERRED] from the icon each one unlocks)
 const int kKitSupport  = 3;               // sees ICAmmo calls
 const int kKitEngineer = 4;               // sees ICRepair calls
@@ -830,7 +846,18 @@ void* NametagManager::queryInterface(unsigned int iid) const
 bool NametagManager::init(const renddx9abi::HostString& team1, const renddx9abi::HostString& team2)
 {
     removeAllItems();
-    return registerControlPointIcons(team1, team2);
+    const bool controlPointIconsAdded = registerControlPointIcons(team1, team2);
+
+    // [CHOSEN, not recovered] the squad 7-9 leader icons (see squadLeaderIcon). Registered after the
+    // retail control-point icons so that function's own count check is untouched.
+    for (int squad = kFirstExtraSquadLeaderSquad; squad <= kLastExtraSquadLeaderSquad; ++squad)
+    {
+        const int key = kIconExtraSquadLeaderBase + squad - kFirstExtraSquadLeaderSquad;
+        NameTagRenderer::removeTexture(key, 0);
+        NameTagRenderer::setTexture(key, 0, nametagFormatString(
+            "Menu/HUD/Texture/Ingame/Player/Icons/Minimap/mini_Squad_%d_small", squad), 0, 0, 16, 16);
+    }
+    return controlPointIconsAdded;
 }
 
 // 0x1012D610, 437 B, retn 8. The five per-team control-point icons for this map: release and set
@@ -1688,7 +1715,7 @@ bool NametagManager::refreshPlayerItem(PlayerNametagItem* item)
     }
     else if (player->getIsSquadLeader())                                 // PE +0x138
     {
-        item->m_icon = player->getSquadId() + kIconSquadLeaderBase;      // PE +0x108
+        item->m_icon = squadLeaderIcon(player->getSquadId());           // PE +0x108; [CHOSEN] 7-9
         item->m_flags = (item->m_flags & ~NIF_KindIcon) | NIF_Bit14;
     }
     else if (player->getIsCommander())                                   // PE +0x110
