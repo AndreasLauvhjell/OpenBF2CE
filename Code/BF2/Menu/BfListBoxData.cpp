@@ -854,6 +854,7 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
     float width = 0;
     int index = 0, mode = *fontMode;
     GlyphMetrics metrics; // retail ignores getGlyphMetrics failure; do not initialize
+    const bool paintAdvance = hfe::hud::hudChatTextWidth(this) != 0;   // [CHOSEN, not recovered]
     while (true) {
         const int character = static_cast<unsigned short>(text.c_str()[index]);
         characters[index] = character;
@@ -883,6 +884,9 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
             width = static_cast<float>(static_cast<double>(metrics.rightBearing) + metrics.width
                                        + metrics.leftBearing + width);
 #endif
+            // [CHOSEN, not recovered] widescreen chat width: measure as the list paints, which advances
+            // rightBearing + width and one more unit per glyph when the list is outlined.
+            if (paintAdvance) width += (m_outline ? 1.0f : 0.0f) - metrics.leftBearing;
         }
         if (index >= 250) break;
         float imageX = 0;
@@ -914,6 +918,7 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
     float width = 0;
     int index = 0, mode = *fontMode;
     GlyphMetrics metrics; // retail ignores getGlyphMetrics failure; do not initialize
+    const bool paintAdvance = hfe::hud::hudChatTextWidth(this) != 0;   // [CHOSEN, not recovered]
     while (true) {
         const int character = static_cast<unsigned short>(text.c_str()[index]);
         characters[index] = character;
@@ -930,6 +935,9 @@ int BfListBoxData::measureText(System* system, std::wstring text, int column, in
             // Keep all three additions on x87 until the single float store.
             // [CHOSEN, not recovered] Preserve x87 right/width/left additions before float store.
             width = bf2x87::glyphWidth(metrics.rightBearing, metrics.width, metrics.leftBearing, width);
+            // [CHOSEN, not recovered] widescreen chat width: measure as the list paints, which advances
+            // rightBearing + width and one more unit per glyph when the list is outlined.
+            if (paintAdvance) width += (m_outline ? 1.0f : 0.0f) - metrics.leftBearing;
         }
         if (index >= 250) break;
         float imageX = 0;
