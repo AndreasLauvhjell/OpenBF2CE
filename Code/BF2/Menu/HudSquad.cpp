@@ -12,6 +12,7 @@
 #include "../Game/HudInformationLayer.h"
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../Game/Objects/IPlayer.h"
+#include "../Game/Objects/IObject.h"            // [CHOSEN] getRootParent / getVehicleHudComponent
 #include "../Game/IGameLogic.h"                 // getTeamName (+0x48)
 #include "../Game/Objects/Game/Kit.h"           // getPlayerKit's return type
 #include "../Game/Objects/IVehicleHudComp.h"    // getHudInfo (+0x64)
@@ -65,6 +66,22 @@ const char* const kSquadCountFormat = "\xA7" "1%i/%i" "\xA7" "0";
 const char* const kPlayerNameFormat = "\xA7" "1%s";
 // ds:92FF88, the pooled literal HudVoip's painter pushes too.
 const char* const kSquadIconFormat = "Ingame/Player/Icons/Minimap/mini_Squad_%d_small.tga";
+
+// [CHOSEN, not recovered] the vehicle column for a passenger. Retail's getPlayerVehicleIcon reads
+// the seat the player sits in, and a passenger seat has no vehicle HUD component, so the column
+// stayed empty. A passenger now shows the type icon of the vehicle he rides in (its root object).
+meme::TextureHandle passengerVehicleIcon(world::IPlayer* player)
+{
+    world::IObject* const seat = player->getVehicle();
+    if (!seat || seat == player->getDefaultVehicle())
+        return 0;
+    world::IObject* const vehicle = world::getRootParent(seat);
+    if (!vehicle || vehicle == seat || !vehicle->getVehicleHudComponent())
+        return 0;
+    world::IVehicleHudComp* const hud =
+        static_cast<world::IVehicleHudComp*>(vehicle->getVehicleHudComponent());
+    return static_cast<meme::TextureHandle>(hud->getHudIcons()->typeIconPtr);
+}
 }
 char HudSquad::s_emptyString;
 wchar_t HudSquad::s_emptyWideString;
@@ -638,6 +655,8 @@ void HudSquad::paintPlayerRow(world::IPlayer* player, int)
     const meme::TextureHandle kitIcon = hudManager->getPlayerKitIcon(player, false, false); // +64
     hudManager->getPlayerRankIcon(player);                                      // +68, discarded
     meme::TextureHandle vehicleIcon = hudManager->getPlayerVehicleIcon(player, true); // +60
+    if (!vehicleIcon)
+        vehicleIcon = passengerVehicleIcon(player);   // [CHOSEN, not recovered] passenger seat
     if (!vehicleIcon)
         vehicleIcon = m_textures[2];                                            // empty.tga
     meme::TextureHandle leaderIcon;
