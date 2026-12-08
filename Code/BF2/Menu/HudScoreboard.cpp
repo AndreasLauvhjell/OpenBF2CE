@@ -486,6 +486,8 @@ void HudScoreboard::paintRow(meme::BfListBoxData* list, world::IPlayer* player, 
     meme::Color text;
     if (!player->getIsAlive() || hudManager->isPlayerAlive(player))            // see the note above
         text = scoreboardDeadColors[side];
+    else if (ownSide && player->getIsCommander())  // [CHOSEN, not recovered] own commander in yellow
+        text = commanderChatColor;
     else if ((player->getSquadId() == m_squad && m_squad > 0 && ownSide)
              || (player == world::playerManager->getLocalHumanPlayer() && m_isCommander))
         text = scoreboardSquadColors[side];
