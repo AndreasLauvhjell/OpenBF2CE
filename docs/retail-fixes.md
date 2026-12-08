@@ -1966,6 +1966,22 @@ Each entry is a heading that names the fix, followed by these fields:
   text for every script without an embedded NUL. No message changes.
 - **Source:** `Code/BF2/Scene/Object/ToolObject/ObjectTemplateAdm.cpp`
 
+### List box rows are cut at 250 entries and colour escapes overflow the row buffer
+
+- **Retail:** The list box painter (`BF2.exe` `0x7C5C80`) copies a row into a fixed 256-entry stack array.
+  The glyph branch stops at 250 entries (`0xF9 < n`), so the rest of a longer row is not drawn. The `§C`
+  colour escape branch adds 6 entries with no test, so a row with many colour escapes writes past the
+  array (stack cookie failure 0xC0000409 with grouped kill feed lines). `measureText` and the tooltip
+  painter use the same kind of array; the tooltip loop has no limit at all.
+- **OpenBF2:** The row buffer keeps its first 256 entries on the stack and grows past that
+  (`Menu/ListBoxCharacterBuffer.h`). The 250-entry stops are gone in the painter and in `measureText`, so
+  only the column width ends a row. `HudChat::fitsOnOneRow` drops its 240-character guard, and a colour
+  escape cut at the end of a text no longer steps past the terminator in `measureText`.
+- **Applies to:** Client; all list boxes (chat, kill feed, menus).
+- **Retail clients:** Client-only drawing; nothing is sent.
+- **Source:** `Code/BF2/Menu/BfNewListBoxNode.cpp`, `Code/BF2/Menu/BfListBoxData.cpp`,
+  `Code/BF2/Menu/HudChat.cpp`, `Code/BF2/Menu/ListBoxCharacterBuffer.h`
+
 ### socket.inet_ntop no longer writes one byte past its buffer
 
 - **Retail:** CPython 2.3.4's `socket_inet_ntop` zeroes `sizeof(ip) + 1` bytes. In the Linux ia-32
