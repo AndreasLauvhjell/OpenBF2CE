@@ -3,6 +3,7 @@
 #include "AerialHeightMap.h"
 
 #include <cmath>
+#include <cstdio>
 
 #include <algorithm>
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
@@ -112,16 +113,29 @@ float AerialHeightMap::getGroundHeight(float x, float z)
     const int row    = static_cast<int>((z - m_origin.y) / m_cellSize);
 #endif
 
-    // [CHOSEN, not recovered] Project Reality's guard (AIDLL_w32ded.dll call at PE 0x10086605 into
-    // the code cave at 0x1026A940): a cell index outside the width x height grid reads as height 0
-    // instead of past the array, e.g. for an aircraft beyond the map edge. Retail reads unchecked.
-    const int index = column + m_width * row;
-    if (index < 0 || index >= m_width * m_height)
+    // [CHOSEN, not recovered] Crash guard, extended from Project Reality's (AIDLL_w32ded.dll call at
+    // PE 0x10086605 into the code cave at 0x1026A940), which checks only the flat index: a cell
+    // outside the width x height grid reads as height 0 instead of past the array, e.g. for an
+    // aircraft beyond the map edge. Column and row are checked on their own as well, so a position
+    // past an X edge no longer wraps into the neighbouring row and reads a wrong height (retail, ELF
+    // ia-32 0x3239E0, and the PR guard both index column + width * row unchecked). The report names
+    // the position, the cell and the grid size.
+    if (column < 0 || column >= m_width || row < 0 || row >= m_height)
     {
-        BF2_AI_GUARD("AerialHeightMap::getGroundHeight", "cell index outside the grid", 0, index);
+        static unsigned int outsideHits = 0;
+        if (guardlog::count(outsideHits))
+        {
+            char what[160];
+            std::snprintf(what, sizeof(what),
+                          "cell index outside the grid: x %.1f z %.1f, column %d row %d, grid %d x %d",
+                          x, z, column, row, m_width, m_height);
+            guardlog::report("AerialHeightMap::getGroundHeight", what, 0,
+                             static_cast<long long>(column) + static_cast<long long>(m_width) * row,
+                             outsideHits);
+        }
         return 0.0f;
     }
-    return static_cast<float>(m_heights[index]);
+    return static_cast<float>(m_heights[column + m_width * row]);
 }
 
 // ELF 0x313650. Loads the level's cached height grid. Missing cache data leaves the map empty.
