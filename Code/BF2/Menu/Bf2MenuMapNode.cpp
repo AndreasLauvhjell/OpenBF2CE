@@ -2599,6 +2599,41 @@ int __stdcall classifyObjectForMap(hfe::world::IObject* object,
     if (ownerOut) *ownerOut = owner;
     return type;
 }
+
+// [CHOSEN, not recovered] whether the player is the one picked in the open squad list (squad menu
+// modes) or the commander's list - the same tests colorMapIcon uses for its white highlight.
+bool isPlayerPickedForMap(hfe::world::IPlayer* player)
+{
+    if (!player)
+        return false;
+    const int mode = hfe::hudManager->getMode();
+    const bool roleMode = mode == 18 || mode == 17 || mode == 19 || mode == 26 || mode == 20;
+    if (roleMode && hfe::hudManager->getSquad())
+        return player->getId() == hfe::hudManager->getSquad()->getSelectedPlayerForMap();
+    if (hfe::hudManager->isCommanderShown() && hfe::hudManager->getCommander())
+        return player->getId() == hfe::hudManager->getCommander()->getExpandedSquad();
+    return false;
+}
+
+// [CHOSEN, not recovered] a passenger (any occupant other than the map's chosen owner) of this
+// vehicle that is picked in a squad list, or null. Retail colours a vehicle only by its owner, so a
+// picked passenger never lit up anything; the vehicle now lights up for him as it does for a driver.
+hfe::world::IPlayer* pickedPassenger(hfe::world::IObject* object, hfe::world::IPlayer* owner)
+{
+    hfe::world::IPlayerControlObject* const pco =
+        object ? hfe::world::findOwningPlayerControlObject(object) : nullptr;
+    if (!pco)
+        return nullptr;
+    std::map<int, hfe::world::IPlayerControlObject*>* const seats = pco->getPcos();
+    for (std::map<int, hfe::world::IPlayerControlObject*>::iterator it = seats->begin();
+         it != seats->end(); ++it) {
+        hfe::world::IPlayerControlObject* const seat = it->second;
+        hfe::world::IPlayer* const occupant = seat ? seat->getOccupingPlayer() : nullptr;
+        if (occupant && occupant != owner && isPlayerPickedForMap(occupant))
+            return occupant;
+    }
+    return nullptr;
+}
 }
 
 // 7779B0 / 7779E0, virtual +E4/+E8.
@@ -3381,7 +3416,9 @@ void Bf2MenuMapNode::collectIconFamily783F90()
                 populateVehicleMapIcon(object, &icon, &rotate, false);
                 secondary = m_field3c0.test(7);
             }
-            colorMapIcon(owner, &icon, type, true);
+            // [CHOSEN, not recovered] a passenger picked in a squad list lights up his vehicle.
+            hfe::world::IPlayer* const passenger = pickedPassenger(object, owner);
+            colorMapIcon(passenger ? passenger : owner, &icon, type, true);
             icon.color.a = iconAlpha;
         }
 
