@@ -142,8 +142,9 @@ const int kIconSquadLeaderBase  = 0x69;   // squad leader: + squad id; the comma
 
 // [CHOSEN, not recovered] squad-leader icons for squads 7-9. Retail's squad id + 0x69 runs past the
 // seven leader frames of Objects.dds: squad 7 lands on ICObjectVehicleDrop (0x70) and squads 8-9 on
-// ids nothing registers. These ids sit after every retail id and take the minimap squad icons
-// (16x16, same look as the Objects.dds frames) that Menu_client already ships.
+// ids nothing registers. These ids sit after every retail id and take the first frames of
+// Menu/Nametag/Objects2.dds, the mod's continuation of Objects.dds (same 16-unit frame grid; the
+// 4x art is 1024x64, frame 0 = squad 7, 1 = squad 8, 2 = squad 9, the rest free for later icons).
 const int kIconExtraSquadLeaderBase  = 0x73;  // squad 7; 8 and 9 follow
 const int kFirstExtraSquadLeaderSquad = 7;
 const int kLastExtraSquadLeaderSquad  = 9;
@@ -858,13 +859,10 @@ bool NametagManager::init(const renddx9abi::HostString& team1, const renddx9abi:
 
     // [CHOSEN, not recovered] the squad 7-9 leader icons (see squadLeaderIcon). Registered after the
     // retail control-point icons so that function's own count check is untouched.
-    for (int squad = kFirstExtraSquadLeaderSquad; squad <= kLastExtraSquadLeaderSquad; ++squad)
-    {
-        const int key = kIconExtraSquadLeaderBase + squad - kFirstExtraSquadLeaderSquad;
-        NameTagRenderer::removeTexture(key, 0);
-        NameTagRenderer::setTexture(key, 0, nametagFormatString(
-            "Menu/HUD/Texture/Ingame/Player/Icons/Minimap/mini_Squad_%d_small", squad), 0, 0, 16, 16);
-    }
+    const int extraSquadIcons = kLastExtraSquadLeaderSquad - kFirstExtraSquadLeaderSquad + 1;
+    NameTagRenderer::removeTexture(kIconExtraSquadLeaderBase, extraSquadIcons);
+    NameTagRenderer::setTexture(kIconExtraSquadLeaderBase, extraSquadIcons,
+                                std::string("Menu/Nametag/Objects2"), 0, 0, 16, 16);
     return controlPointIconsAdded;
 }
 
