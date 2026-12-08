@@ -148,6 +148,14 @@ const int kIconExtraSquadLeaderBase  = 0x73;  // squad 7; 8 and 9 follow
 const int kFirstExtraSquadLeaderSquad = 7;
 const int kLastExtraSquadLeaderSquad  = 9;
 
+// [CHOSEN, not recovered] the flash colour of a player tag (radio message, help calls). Retail
+// always flashes yellow (4), or white for a tag that is already yellow. A friendly commander's tag is
+// yellow in this mod, so it flashes to the friendly blue (2) instead - the reverse of a teammate.
+int playerFlashColor(const NametagItem* item)
+{
+    return item->m_colorIndex == 4 ? 2 : 4;
+}
+
 // The icon id of a squad leader's tag: retail's id for squads up to 6, the extra ids for 7-9.
 int squadLeaderIcon(int squadId)
 {
@@ -1475,7 +1483,7 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
                     item->m_timer = s_callIconTime;
                 item->m_flags |= 0x26808u;
                 item->m_callIcon = ICMedic;
-                item->m_flashColorIndex = 4;
+                item->m_flashColorIndex = playerFlashColor(item);   // [CHOSEN] retail: 4
                 item->m_dirty = true;
             }
             if (caller == local)
@@ -1489,7 +1497,7 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
                     item->m_timer = s_callIconTime;
                 item->m_flags |= 0x26808u;
                 item->m_callIcon = ICAmmo;
-                item->m_flashColorIndex = 4;
+                item->m_flashColorIndex = playerFlashColor(item);   // [CHOSEN] retail: 4
                 item->m_dirty = true;
             }
             if (caller == local)
@@ -1503,7 +1511,7 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
                     item->m_timer = s_callIconTime;
                 item->m_flags |= 0x26808u;
                 item->m_callIcon = ICRepair;
-                item->m_flashColorIndex = 4;
+                item->m_flashColorIndex = playerFlashColor(item);   // [CHOSEN] retail: 4
                 item->m_dirty = true;
             }
             if (caller == local)
@@ -1517,7 +1525,7 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
                 item->m_flags |= 0x26808u;
                 item->m_timer = 30.0f;                                   // unconditional here
                 item->m_callIcon = ICRevive;
-                item->m_flashColorIndex = 4;
+                item->m_flashColorIndex = playerFlashColor(item);   // [CHOSEN] retail: 4
                 item->m_dirty = true;
             }
             if (caller == local)
@@ -1551,7 +1559,7 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
         NametagItem* const item = found->second;
         if (item->m_timer <= 0.0f)
             item->m_timer = s_callIconTime;
-        item->m_flashColorIndex = (item->m_colorIndex != 4) ? 4 : 0;
+        item->m_flashColorIndex = playerFlashColor(item);   // [CHOSEN] retail: != 4 ? 4 : 0
         item->m_dirty = true;
     }
 }
