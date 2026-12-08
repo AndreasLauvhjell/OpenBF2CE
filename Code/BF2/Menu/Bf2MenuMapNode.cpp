@@ -63,6 +63,7 @@
 #include "../Game/GameLogic/SpawnSystem/SpawnManager.h"  // getGroupsForTeam/ForPlayer, getSpawnGroup
 #include "../Game/GameLogic/SpawnSystem/SpawnGroup.h"    // ISpawnGroup accessors
 #include <algorithm>
+#include <chrono>      // [CHOSEN, not recovered] pick blink clock
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -2600,19 +2601,50 @@ int __stdcall classifyObjectForMap(hfe::world::IObject* object,
     return type;
 }
 
-// [CHOSEN, not recovered] whether the player is the one picked in the open squad list (squad menu
-// modes) or the commander's list - the same tests colorMapIcon uses for its white highlight.
-bool isPlayerPickedForMap(hfe::world::IPlayer* player)
+// [CHOSEN, not recovered] the id of the player picked in the open squad list (squad menu modes) or
+// the commander's list - the same tests colorMapIcon uses for its white highlight - or -1.
+int pickedPlayerIdForMap()
 {
-    if (!player)
-        return false;
     const int mode = hfe::hudManager->getMode();
     const bool roleMode = mode == 18 || mode == 17 || mode == 19 || mode == 26 || mode == 20;
     if (roleMode && hfe::hudManager->getSquad())
-        return player->getId() == hfe::hudManager->getSquad()->getSelectedPlayerForMap();
+        return hfe::hudManager->getSquad()->getSelectedPlayerForMap();
     if (hfe::hudManager->isCommanderShown() && hfe::hudManager->getCommander())
-        return player->getId() == hfe::hudManager->getCommander()->getExpandedSquad();
-    return false;
+        return hfe::hudManager->getCommander()->getExpandedSquad();
+    return -1;
+}
+
+bool isPlayerPickedForMap(hfe::world::IPlayer* player)
+{
+    return player && player->getId() == pickedPlayerIdForMap();
+}
+
+// [CHOSEN, not recovered] a newly picked player blinks fast white for two seconds, then stays white.
+// The clock restarts whenever the picked id changes (notePickedPlayerForMap runs every map update).
+const double kPickBlinkSeconds = 2.0;
+const double kPickBlinkHalfPeriod = 0.1;     // 5 blinks a second
+int s_pickBlinkPlayerId = -1;
+std::chrono::steady_clock::time_point s_pickBlinkStart;
+
+void notePickedPlayerForMap()
+{
+    const int picked = pickedPlayerIdForMap();
+    if (picked == s_pickBlinkPlayerId)
+        return;
+    s_pickBlinkPlayerId = picked;
+    s_pickBlinkStart = std::chrono::steady_clock::now();
+}
+
+// False in the "off" half of the blink: the picked player then gets his normal colour this frame.
+bool pickHighlightOn(hfe::world::IPlayer* player)
+{
+    if (!player || player->getId() != s_pickBlinkPlayerId)
+        return true;
+    const double elapsed = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - s_pickBlinkStart).count();
+    if (elapsed >= kPickBlinkSeconds)
+        return true;
+    return (static_cast<int>(elapsed / kPickBlinkHalfPeriod) % 2) == 0;
 }
 
 // [CHOSEN, not recovered] a passenger (any occupant other than the map's chosen owner) of this
@@ -3028,8 +3060,9 @@ void Bf2MenuMapNode::colorMapIcon(hfe::world::IPlayer* player,
         || mode == 26 || mode == 20;
     if (roleMode && hfe::hudManager->getSquad()) {
         if (sameTeam
-                && (player->getId()
+                && ((player->getId()
                         == hfe::hudManager->getSquad()->getSelectedPlayerForMap()
+                     && pickHighlightOn(player))       // [CHOSEN, not recovered] pick blink
                     || player->getSquadId()
                         == hfe::hudManager->getSquad()->getSelectedSquadForMap())) {
             icon->color = hfe::hud::mapWhiteColors[side];
@@ -3039,7 +3072,8 @@ void Bf2MenuMapNode::colorMapIcon(hfe::world::IPlayer* player,
                && hfe::hudManager->getCommander()) {
         if (sameTeam) {
             if (player->getId()
-                    == hfe::hudManager->getCommander()->getExpandedSquad()) {
+                    == hfe::hudManager->getCommander()->getExpandedSquad()
+                    && pickHighlightOn(player)) {      // [CHOSEN, not recovered] pick blink
                 icon->color = hfe::hud::mapWhiteColors[side];
                 return;
             }
@@ -6030,6 +6064,7 @@ void Bf2MenuMapNode::update(float delta)
 
     retireStaleVehicleDrops();
     updateBlinkPulse(delta);
+    notePickedPlayerForMap();                           // [CHOSEN, not recovered] pick blink
 
     // the icon blink gate: on for the first half second, off to one, then round again ----
     if (m_fielda30 > m_fielda24)                        // 0.5
