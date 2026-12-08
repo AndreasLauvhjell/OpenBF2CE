@@ -11,6 +11,23 @@ namespace hfe {
 extern IBase* squadManager;                      // ds:0x8ACBFA4 - Core/Globals.cpp (IBase*, no layout)
 
 namespace {
+// [CHOSEN, not recovered] Clears the leader flag of every other player of the team's squad before
+// the client installs the new leader. The client's squad copy does not know the old leader, so
+// retail only flags the new one; the old leader's flag has no net-update bit of its own and is
+// cleared only with his next masked change (28 s in 003 run 20261208-215812). Until then the squad
+// shows two leaders and the squad list paints only one of them.
+void clearOtherLeaderFlags(int team, int squad, int newLeaderId)
+{
+    const std::list<world::IPlayer*>& players = world::playerManager->getPlayers(team);
+    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        world::IPlayer* const player = *it;
+        if (player && player->getId() != newLeaderId && player->getSquadId() == squad
+            && player->getIsSquadLeader())
+            player->setIsSquadLeader(false);
+    }
+}
+
 // .rodata dword GESetSquadLeader (0x888A684) = 28.
 const int GESetSquadLeader = 28;
 
@@ -41,6 +58,7 @@ int SetSquadLeaderEvent::getType() const
 // Argument order taken from the raw pushes at 0x807B60D..0x807B628 - see the header's warning.
 void SetSquadLeaderEvent::executeClient()
 {
+    clearOtherLeaderFlags(m_team, m_squadId, m_playerId);   // [CHOSEN, not recovered]
     if (squadManager)
         static_cast<ISquadManager*>(squadManager)->setSquadLeader(
             m_team, m_squadId, m_playerId, true);                                      // +0x38
