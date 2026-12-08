@@ -3098,6 +3098,13 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 static QueueProfiler profile(std::string("PostProduction"));
                 profile.begin();
                 postProductionFinish();
+                // [CHOSEN, not recovered] Retail fix "Overlays after post-production are drawn without
+                // multisampling" (docs/retail-fixes.md). The composite (sub_100512C0) turns
+                // multisampling back on when it ends, so the nametags, HUD, console and debug text below
+                // were rasterized multisampled whenever it ran, which smears their edges. Turn it off
+                // again, as for frames without the composite.
+                if (isMultisampleActive())
+                    stateManagerSetRenderStatePersistent(161, 0);    // D3DRS_MULTISAMPLEANTIALIAS
                 QueueProfiler::end();
             }
 
