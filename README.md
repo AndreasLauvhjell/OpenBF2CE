@@ -45,7 +45,7 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   [widescreen HUD](docs/widescreen-hud.md).
 - **Kill feed details**: Kill lines can show headshots, the shot distance and the destroyed vehicle
   through `#HEADSHOT#`, `#DISTANCE#` and `#VEHICLE#` in the localization, with server limits in
-  `openbf2.sv.killfeed.*`. Your own headshot plays a cue, and a long sniper headshot a random taunt.
+  `openbf2.sv.killfeed.*`. Your own headshot can play a sound cue, like in Hell Let Loose
 - **Scoreboard letters fix**: Letters such as `ø` and `Æ` are no longer squeezed or cut in narrow
   list cells like the scoreboard. Their glyph size and kerning are now looked up correctly.
 - **SDF outline text**: Fonts named `...Sdf_<size>.dif` are drawn as signed-distance-field text with
