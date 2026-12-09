@@ -57,6 +57,7 @@
 #include "../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.bot.*FollowsTickrate
 #if !DEDICATED
 #include "../Fx/EffectBundle.h"
+#include "../Fx/GroundBlood.h"                    // [CHOSEN, not recovered] blood pools under bodies
 #include "../../../Math/Plane3.h"
 #include "../../../Core/Random.h"
 #include "../../../Geom/IGeometryTemplate.h"
@@ -2199,6 +2200,12 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
             m_explosionForce.z = 0.0f;
         }
     }
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.effects.groundblood: a blood pool under a resting body.
+    if ((flags & 4u) == 0)
+        ground_blood::onSoldierUpdate(this, m_ragDoll ? &m_ragDoll->m_position : 0);
+#endif
 
     const bool parented = getParent() != 0;
     const bool isLocalPlayersSoldier =

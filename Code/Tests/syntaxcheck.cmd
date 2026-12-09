@@ -287,6 +287,12 @@ cl %FLAGS% "%~dp0..\BF2\Game\Objects\Fx\ModuleWorldObjTemplFxParticles.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Fx\RedBloodHitEffects.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Fx\GroundBlood.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Fx\ModuleWorldObjTemplFxEffect.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Fx\ModuleWorldObjTemplFxParticles.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Scene\Object\ObjectPriorityCalculator.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\IO\File\BufferedStream.cpp"
@@ -2899,6 +2905,9 @@ rem Shared Python trigger argument helper (both images).
 cl %FLAGS% "%~dp0..\BF2\Game\Python\py_Triggers.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Python\py_Triggers.cpp"
+if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] openbf2.effects.groundblood: the whole unit is client-only.
+cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Fx\GroundBlood.cpp"
 if errorlevel 1 set /a RC+=1
 
 rem Content-free terrain shader source correction check (client image).
