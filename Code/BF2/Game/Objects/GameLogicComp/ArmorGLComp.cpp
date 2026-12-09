@@ -49,6 +49,7 @@
 #include <float.h>
 #include "../../../Core/Debug.h"                        // updateStrategicObject: Debug(6, ..., 1744)
 #include "../../../AI/AIInterface/AIInstance.h"          // updateDestroy: the isBotsGame gate
+#include "../../GameServer/GunnerSpawnProtection.h"   // [CHOSEN, not recovered] openbf2.sv.gunner.spawnprotection
 #include "../../../AI/AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../IO/Network/INetworkable.h"           // checkIfSpectacularHit: the seed (+0x04)
 #include "../../GameLogic/ScoreSystem/ScoreManager.h"    // getTeamDamageLimit
@@ -572,7 +573,16 @@ bool ArmorGLComp::isInvunerable()
         if (root->getTemplate()->getClassID() == CID_GenericProjectileTemplate)
             return true;
     }
-    return m_invulnerableUntilTick > static_cast<unsigned int>(WorldPref::getTickCount());
+    const bool protectedNow = m_invulnerableUntilTick > static_cast<unsigned int>(WorldPref::getTickCount());
+
+    // [CHOSEN, not recovered] openbf2.sv.gunner.spawnprotection 0: a soldier in a vehicle seat has no
+    // spawn protection (Game/GameServer/GunnerSpawnProtection.h). Only the projectile rule above stays.
+    if (protectedNow && object && object->getParent()
+        && object->getTemplate()->getClassID() == CID_SoldierTemplate)
+    {
+        return gunner_spawn_protection::enabled();
+    }
+    return protectedNow;
 }
 
 // The tick's three per-frame callees, and their helpers.

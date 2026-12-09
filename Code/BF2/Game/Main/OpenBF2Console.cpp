@@ -32,6 +32,7 @@
 //     (Game/MatchMaking/OnlineProvider.h), never by a console command.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "../GameServer/GunnerSpawnProtection.h" // [CHOSEN, not recovered] openbf2.sv.gunner.spawnprotection
 
 #if DEDICATED
 
@@ -277,6 +278,12 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+
+// openbf2.sv.gunner.spawnprotection 0/1 - [CHOSEN, not recovered] spawn protection for soldiers in a
+// vehicle seat (Game/GameServer/GunnerSpawnProtection.h). 1 = retail, 0 = none for seated soldiers.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.gunner.spawnprotection", bool, true,
+                              ::dice::hfe::gunner_spawn_protection::enabled(),
+                              ::dice::hfe::gunner_spawn_protection::setEnabled, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
