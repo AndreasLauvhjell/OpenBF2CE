@@ -368,10 +368,11 @@ void HudChat::appendMessage(std::wstring text, int kind, int team, int first,
     case 4: {
         const meme::TextureHandle icon = hudManager->getPlayerRankIcon(player);
         // [CHOSEN, not recovered] OpenBF2 mod: retail draws the rank icon 16 x 16 at (1, -1), a third taller
-        // than the 12-unit chat row. The icon is as tall as the chat row instead (12 at chat font size 12,
-        // 16 at 16; Menu/ChatFontSize.h).
-        const float rankSize =
+        // than the 12-unit chat row. The icon follows the chat row instead (12 at chat font size 12, 16 at
+        // 16; Menu/ChatFontSize.h), but is never smaller than 9 (the row pitch at size 8).
+        const float rowSize =
             ::dice::hfe::menu::chat_font_size::chatRowHeight(m_data ? m_data->m_node : nullptr);
+        const float rankSize = rowSize < 9.0f ? 9.0f : rowSize;
         m_data->setImageCell(0, row, icon, rankSize,rankSize,1,0, 1,1,1,1, 0);
         std::wstring decorated = std::wstring(L"\xA7" L"1") + text;
         wrapMessage(4, decorated + L"\xA7" L"0", team, first, count, capacity, row);
