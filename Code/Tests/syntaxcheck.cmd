@@ -616,6 +616,8 @@ cl %FLAGS% "%~dp0..\BF2\Game\Main\ClientNetSettings.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\PendingHitEffects.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2AnimConsole.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Common\DataBlockManager.cpp"
 cl %FLAGS% "%~dp0..\BF2\Game\Common\StringManager.cpp"
 if errorlevel 1 set /a RC+=1
@@ -1788,6 +1790,8 @@ if errorlevel 1 set /a RC+=1
 @rem (2026-09-14): whole-body #if !DEDICATED, so this is the only configuration in which any of them
 @rem compiles to anything. Game\GameClient\ has no other TU.
 cl %FLAGS0% "%~dp0..\BF2\Game\GameClient\GameClient.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2AnimConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\PunkBuster\PbClient.cpp"
 if errorlevel 1 set /a RC+=1
