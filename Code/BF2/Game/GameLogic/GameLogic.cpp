@@ -109,6 +109,7 @@
 #include "../../Geom/DecalSystem/IDecalManager.h"      // the ctor's ground decal object (createClient +0x14)
 #include "../../Geom/DecalSystem/DecalObjectAccess.h"  // ~GameLogic's DecalObject slot 10 (release)
 #if !DEDICATED
+#include "../Objects/Fx/GroundBlood.h"         // [CHOSEN, not recovered] blood on the ground
 #include "../../Menu/ISwiffHost.h"             // PE-only load-state / rounds-left publication
 #include "../../Menu/BF2HudManager.h"          // handleEvent id 20's UAV reload reset (client arm)
 #include "../../Menu/Bf2MenuMapNode.h"
@@ -1796,11 +1797,15 @@ namespace {
 
 // BF2.exe 0x004EDF00 publishes state 3 every update; BfSound::updateGroups clears it.
 // Dedicated PE 0x00464F20 / ELF 0x080D5330 have an empty base update.
-void GameLogic::update(float)
+void GameLogic::update(float deltaTime)
 {
 #if !DEDICATED
     if (m_voiceMessages)
         g_bfSound->setMuteState(static_cast<MuteState>(3), m_voiceMessages->isHelpVOPlaying());
+    // [CHOSEN, not recovered] openbf2.effects.groundblood grows and fades the blood decals.
+    world::ground_blood::update(deltaTime);
+#else
+    (void)deltaTime;
 #endif
 }
 
@@ -2157,6 +2162,10 @@ void GameLogic::resetAllObjects()
 // aborts. Restores combat bounds/camera and resets the applicable vote managers.
 void GameLogic::reset()
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] Blood goes with the round or the level it was spilled in.
+    world::ground_blood::reset();
+#endif
     eventManager->postEvent(static_cast<EventCategory>(0), 6, 0, 0.0f);         // +0x14
     dropAllKits();
     killAllPlayers();                                                          // +0x2D8
