@@ -17,6 +17,7 @@ namespace dice { namespace hfe {
 class ConsoleObject;                                        // Core/ConsoleObject.h
 std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameConsole.cpp
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Main/GameConsole.cpp
+std::list<ConsoleObject*>& openBf2AnimConsoleObjects();     // Game/Main/OpenBF2AnimConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2RicochetConsoleObjects(); // Game/Main/OpenBF2RicochetConsole.cpp [CHOSEN, not recovered]
 #if !DEDICATED
@@ -996,6 +997,8 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(openBf2PointerConsoleObjects());   // [CHOSEN, not recovered]
 #endif
     consoleObjects()->registerConsoleObjects(openBf2FlyByConsoleObjects());   // [CHOSEN, not recovered]
+    // [CHOSEN, not recovered] openbf2(.sv).anim.proneTransitionFix (Game/Main/OpenBF2AnimConsole.cpp).
+    consoleObjects()->registerConsoleObjects(openBf2AnimConsoleObjects());
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
     // [CHOSEN, not recovered] OpenBF2's own openbf2.* console object (Game/Main/OpenBF2Console.cpp):
@@ -1016,6 +1019,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(openBf2PointerConsoleObjects());
 #endif
     consoleObjects()->unregisterConsoleObjects(openBf2FlyByConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2AnimConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());

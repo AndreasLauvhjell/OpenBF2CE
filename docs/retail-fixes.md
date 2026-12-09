@@ -1269,6 +1269,24 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp`,
   `Code/Tests/fx_sound_runtime.cpp`
 
+### Getting up from prone no longer flashes the new pose
+
+- **Retail:** `AnimationSystem::setTriggerPose` leaving prone stops every bundle player and runs the
+  `fromProne` trigger (`BF2.exe` `0x007F6C90`; `bf2_w32ded.exe` `0x007199E0`; Linux ia-32 server
+  `0x08337200`). Its `proneToStill` bundle has `fadeInTime 0.1` in the soldier and weapon
+  `AnimationSystem3p.inc` files, and `BundlePlayer::resetTime` starts such a player at weight zero
+  (Linux ia-32 `0x0833D2C0`). For the first 0.1 s the destination pose, stand or crouch, shows
+  through: in third person the upper body jumps up, drops back and then plays the get-up animation.
+- **OpenBF2:** the players of the `fromProne` trigger start at full weight.
+  `openbf2.anim.proneTransitionFix 0` (dedicated server: `openbf2.sv.anim.proneTransitionFix 0`)
+  restores retail behavior.
+- **Applies to:** Client and server (the server evaluates the same skeleton for hit tests); all
+  platforms.
+- **Retail clients:** No networked state, message or timing changes. Only the pose the server uses
+  for hit tests differs, during the first 0.1 s of a get-up.
+- **Source:** `Code/BF2/Animation/BoneAnimation/AnimationSystem.cpp`, `BundlePlayer.cpp`,
+  `ProneTransitionFix.h`, `Code/BF2/Game/Main/OpenBF2AnimConsole.cpp`
+
 ### Windows computer names keep all 15 characters
 
 - **Retail:** `GetComputerNameA` receives capacity 15 (`BF2.exe` `0x004C4717`,
