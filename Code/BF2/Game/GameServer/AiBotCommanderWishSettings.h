@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] Personal mod: the numbers of the commander wish draw of
+// [CHOSEN, not recovered] Personal mod: the numbers of the commander draw of
 // openbf2.sv.ai.botCommander. Written by Game/Main/OpenBF2BotCommanderConsole.cpp, read by
 // Game/GameServer/AiBotCommander.cpp. Dedicated server image only.
 
@@ -12,11 +12,12 @@ struct OpenBf2BotCommanderWishSettings
 {
     enum { kScopeCount = 3 };       // [0] global, [1] / [2] team 1 / 2 (negative = use global)
 
-    int noWish[kScopeCount];        // no wishing bot on the team: 0 current pick rule, 1 no bot
+    int noWish[kScopeCount];        // no wishing bot on the team: 0 pick any bot, 1 no bot
     int baseWeight[kScopeCount];    // draw weight of every wishing bot
     int rankWeight[kScopeCount];    // added to the weight per rank step
     int settleSeconds;              // wait after round start before the first pick
     int replaces;                   // 1: a wishing bot replaces a seated bot that does not wish
+    int randomPick[kScopeCount];    // pick without a wish: 1 random bot, 0 first in player order
 
     /// The team's value of one per-team setting; never negative.
     static int forTeam(const int (&values)[kScopeCount], int team)
