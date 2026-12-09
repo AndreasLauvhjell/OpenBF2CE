@@ -22,6 +22,7 @@ std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/GameServer/S
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/MapListConsole.cpp
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/CombatAreaConsole.cpp
+std::list<ConsoleObject*>& openBf2FlyByConsoleObjects();    // Game/Main/OpenBF2FlyByConsole.cpp [CHOSEN, not recovered]
 #if !DEDICATED
 std::list<ConsoleObject*>& openBf2PointerConsoleObjects();  // Game/Main/OpenBF2PointerConsole.cpp [CHOSEN, not recovered]
 #endif
@@ -987,6 +988,7 @@ bool ModuleBF2::init()
 #if !DEDICATED
     consoleObjects()->registerConsoleObjects(openBf2PointerConsoleObjects());   // [CHOSEN, not recovered]
 #endif
+    consoleObjects()->registerConsoleObjects(openBf2FlyByConsoleObjects());   // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
     // [CHOSEN, not recovered] OpenBF2's own openbf2.* console object (Game/Main/OpenBF2Console.cpp):
@@ -1001,6 +1003,7 @@ bool ModuleBF2::close()
 #if !DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2PointerConsoleObjects());
 #endif
+    consoleObjects()->unregisterConsoleObjects(openBf2FlyByConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());

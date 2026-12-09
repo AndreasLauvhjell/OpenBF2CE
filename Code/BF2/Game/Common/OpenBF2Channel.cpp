@@ -1,5 +1,5 @@
-// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake, hit details and kill feed
-// messages). See OpenBF2Channel.h.
+// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake, hit details, kill feed
+// messages and fly-by settings). See OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
 
@@ -14,6 +14,7 @@
 #include "../IGameLogic.h"                             // clientReceivesRealShots: pure client only
 #include "../Objects/IObject.h"
 #include "../../Scene/Object/PlayerManager.h"
+#include "../../Physics/FlyBySettings.h"               // [CHOSEN, not recovered] openbf2.sv.flyBy.radius
 
 #include <cstdio>
 #include <cstring>
@@ -33,6 +34,7 @@ static_assert(sizeof(KillDistance) == 8, "KillDistance is an 8-byte wire payload
 static_assert(sizeof(KillVehicle) == 8, "KillVehicle is an 8-byte wire payload");
 static_assert(sizeof(KillfeedPolicyMessage) == 16, "KillfeedPolicyMessage is a 16-byte wire payload");
 static_assert(sizeof(VehicleDestroyed) == 12, "VehicleDestroyed is a 12-byte wire payload");
+static_assert(sizeof(FlyBySettingsMessage) == 4, "FlyBySettingsMessage is a 4-byte wire payload");
 
 namespace {
 
@@ -86,6 +88,7 @@ std::vector<VehicleDestroyed>& queuedVehicleDestroyed()
 }
 
 void sendKillfeedPolicy(int connectionId);
+void sendFlyBySettings(int connectionId);
 
 void serverHandleHello(int connectionId, const void* payload)
 {
@@ -99,6 +102,21 @@ void serverHandleHello(int connectionId, const void* payload)
     peers()[connectionId] = peer;
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
     sendKillfeedPolicy(connectionId);   // [CHOSEN, not recovered] right after the welcome
+    sendFlyBySettings(connectionId);
+}
+
+// Sends the server's fly-by radius to one connection that announced CAP_FLYBY_SETTINGS.
+void sendFlyBySettings(int connectionId)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_FLYBY_SETTINGS))
+        return;
+    FlyBySettingsMessage message;
+    message.version  = kFlyBySettingsVersion;
+    message.radius   = static_cast<unsigned char>(flyby::serverRadius());
+    message.reserved = 0;
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_FLYBY_SETTINGS, false, &message,
+                                                       sizeof(FlyBySettingsMessage), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
 }
 
 // Sends the server's kill feed policy to one connection that announced CAP_KILLFEED_POLICY.
@@ -200,6 +218,8 @@ public:
             clientHandleKillfeedPolicy(userData);
         else if (id == MSG_VEHICLE_DESTROYED)
             clientHandleVehicleDestroyed(userData);
+        else if (id == MSG_FLYBY_SETTINGS)
+            clientHandleFlyBySettings(userData);
     }
 };
 
@@ -280,6 +300,7 @@ unsigned int serverCapabilities()
     caps |= CAP_KILLFEED_POLICY;
     if (net_tuning::realShots())
         caps |= CAP_REAL_SHOTS;
+    caps |= CAP_FLYBY_SETTINGS;
     return caps;
 }
 
@@ -366,6 +387,12 @@ void sendRealShot(const RealShot& shot)
                                                            sizeof(RealShot), 0.0f);
         game->sendGameEventIfConnected(static_cast<unsigned int>(it->first), event);
     }
+}
+
+void serverFlyBySettingsChanged()
+{
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        sendFlyBySettings(it->first);
 }
 
 void sendKillDistance(const KillDistance& message)
@@ -470,7 +497,8 @@ void clientSendHello()
     // The client can use every message this build knows.
     sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_OTHERS_HIT_DETAILS
                                           | CAP_KILL_DISTANCE | CAP_KILL_VEHICLE | CAP_KILLFEED_POLICY
-                                          | CAP_REAL_SHOTS | CAP_VEHICLE_DESTROYED, true);
+                                          | CAP_REAL_SHOTS | CAP_VEHICLE_DESTROYED
+                                          | CAP_FLYBY_SETTINGS, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -683,6 +711,17 @@ bool clientKillfeedPolicy(KillfeedPolicyMessage& out)
     return true;
 }
 
+void clientHandleFlyBySettings(const void* payload)
+{
+    if (!payload)
+        return;
+    FlyBySettingsMessage message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kFlyBySettingsVersion)
+        return;                                       // unknown layout: ignored
+    flyby::receiveServerRadius(message.radius);       // clamped there
+}
+
 void clientReset()
 {
     ClientState& c = client();
@@ -694,6 +733,7 @@ void clientReset()
     storedKillVehicles().clear();
     storedVehicleDestroyed().clear();
     storedKillfeedPolicy().present = false;
+    flyby::forgetServerRadius();
 }
 
 ClientHandshakeState clientState()

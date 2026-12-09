@@ -13,6 +13,10 @@
 #include <vector>
 
 #include "../Animation/BoneAnimation/Skeleton.h"       // projectile collision rig query
+#if !DEDICATED
+#include "../Game/Objects/ICameraObject.h"             // openbf2.flyBy.fromHead
+#include "FlyBySettings.h"                             // [CHOSEN, not recovered] openbf2.(sv.)flyBy.*
+#endif
 #include "../Core/Debug.h"                            // getSoldierHeight's attested line 597
 #include "../Core/SmartItf.h"                         // existing hfe::classManager declaration
 #include "../Core/Ids.h"
@@ -219,6 +223,37 @@ bool checkRayEntersSphere(Vec3* outPosition, Vec3* outNormal,
     }
     return true;
 }
+
+#if !DEDICATED
+// [CHOSEN, not recovered] Fly-by settings: decides the fly-by sound of the local first-person
+// soldier (radius from the server, centre from openbf2.flyBy.fromHead). `retail` is the answer of the
+// unchanged retail sphere around `origin`, and `at` / `normal` hold its entry data; with other
+// settings they are replaced. Every other soldier keeps the retail answer (retail plays no sound for
+// them). The caller's hit test never sees these values.
+bool clientFlyBy(Soldier* soldier, IObject* projectile, const Vec3& start, const Vec3& end,
+                 const Vec3& origin, bool retail, Vec3& at, Vec3& normal)
+{
+    bool enters = retail;
+    IPlayer* const player = flyby::isRetail() ? 0 : soldier->getOccupingPlayer();
+    if (player && player->hasFirstPersonView())
+    {
+        const flyby::ClientSettings& settings = flyby::client();
+        Vec3 center = origin;
+        if (settings.fromHead)
+        {
+            ICameraObject* const camera = soldier->getSoldierCamera();
+            IObject* const cameraObject =
+                camera ? static_cast<IObject*>(camera->queryInterface(IID_IObject)) : 0;
+            if (cameraObject)
+                center = cameraObject->getAbsolutePosition();
+        }
+        enters = settings.radius > 0
+            && checkRayEntersSphere(&at, &normal, start, end, center,
+                                    static_cast<float>(settings.radius));
+    }
+    return enters;
+}
+#endif
 
 } // anonymous namespace
 
@@ -1205,10 +1240,18 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
     zero(hitPosition);
     Vec3 hitNormal;
     zero(hitNormal);
-    if (checkRayEntersSphere(&hitPosition, &hitNormal,
-                             start, end, soldierPosition, 2.0f))
+    bool flyBy = checkRayEntersSphere(&hitPosition, &hitNormal,
+                                      start, end, soldierPosition, 2.0f);
+    Vec3 flyByPosition = hitPosition;
+    Vec3 flyByNormal = hitNormal;
+#if !DEDICATED
+    // [CHOSEN, not recovered] fly-by settings; separate outputs keep the hit test's inputs retail.
+    flyBy = clientFlyBy(static_cast<Soldier*>(soldierObject), projectileObject, start, end,
+                        soldierPosition, flyBy, flyByPosition, flyByNormal);
+#endif
+    if (flyBy)
         static_cast<Soldier*>(soldierObject)->bulletFlyBy(
-            projectileObject, hitPosition, hitNormal);
+            projectileObject, flyByPosition, flyByNormal);
 
     float fraction = 0.0f;
     int hitPart = 0;
