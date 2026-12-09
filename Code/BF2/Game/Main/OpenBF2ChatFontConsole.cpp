@@ -22,8 +22,8 @@ const char* const kChatFontConsoleTag = "openbf2.chatfont.console";
 // Access 1, so the typed in-game console can use them.
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 
-// openbf2.hud.chatFontSize <n>: chat and kill feed font size. 12 (default) is retail; 16 loads the
-// size-16 chat fonts (<stem>_16.dif) and 16-unit chat rows. Read when the HUD loads its fonts.
+// openbf2.hud.chatFontSize <n>: chat and kill feed font size, 8, 12 (default) or 16. Another size than 12
+// loads the chat fonts of that size (<stem>_<n>.dif) and gives the chat rows that height.
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.chatFontSize", int, true, menu::chat_font_size::size(),
                               menu::chat_font_size::setSize, kChatFontConsoleTag)
 // openbf2.hud.chatFontFiles <a,b,...>: font files (file name only, any case) that have size variants.
