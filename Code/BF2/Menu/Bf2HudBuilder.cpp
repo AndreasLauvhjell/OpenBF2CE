@@ -2909,8 +2909,9 @@ void Bf2HudBuilder::coverWidescreenCanvas()
                 addBar("Right", width, -reach, reach, height + 2 * reach);
             }
             if (taller) {
-                addBar("Top", 0, -reach, width, reach);
-                addBar("Bottom", 0, height, width, reach);
+                // 2 units over each side: 1-2 pixels of the world showed at the ends on 16:10.
+                addBar("Top", -2, -reach, width + 4, reach);
+                addBar("Bottom", -2, height, width + 4, reach);
             }
         }
     }
