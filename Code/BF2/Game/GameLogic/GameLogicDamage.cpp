@@ -24,6 +24,9 @@
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
 #include "../Objects/Projectiles/GenericProjectile.h"      // typed IProjectileObject -> only implementor
 #include "../Python/PythonHost.h"                         // buildArgs, pythonHost()->handleEvent
+#include "../../Core/TempBotReactLog.h"                    // [TEMP] BF2_LOG_BOTREACT
+#include "../../Core/SimulationTickRate.h"                 // [TEMP]
+#include "../../Core/System.h"                             // [TEMP] WorldPref::getTickCount
 #include "../Python/PyRef.h"
 #include "../../Math/Mat4.h"                              // calcLookAtMatrix
 #include "../../Scene/Object/PlayerManager.h"             // playerManager
@@ -238,6 +241,11 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
     {
         std::map<int, IPlayerControlObject*>* pcos = pco->getPcos();              // +0x60
         IPlayer* occupant = pco->getOccupingPlayer();                             // +0x10
+        // [TEMP] [CHOSEN, not recovered] BF2_LOG_BOTREACT: a bot damaged an enemy soldier. Read only.
+        // [RETIRE-WHEN: bot-aim-tickrate-verified]
+        if (soldier && occupant && attacker && damage > 0.0f && attacker->getIsAIPlayer()
+            && attacker->getTeam() != occupant->getTeam() && tempbotreact::enabled())
+            tempbotreact::hit(attacker->getId(), WorldPref::getTickCount(), tickrate::ticksPerSecond());
         if (occupant)
         {
             if (*g_showDamageIndicatorForAll || soldier)

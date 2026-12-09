@@ -3,6 +3,7 @@
 // load, the Windows timer resolution and, in the dedicated image, the console bindings.
 
 #include "NetTuning.h"
+#include "../../Core/RecoilSettings.h"   // [CHOSEN, not recovered] openbf2.sv.recoil.firstFrameKickRestored
 
 #include "GameServer.h"
 #include "../Common/ClientConnection.h"
@@ -600,6 +601,8 @@ float ghostRangeFactor(int connectionId, const GhostManager* ghosts)
 namespace {
 const char* const kNetTuningConsoleTag = "openbf2.console";
 
+void setFirstFrameKickRestored(bool on) { recoil_settings::serverValue() = on; }
+
 std::string netProfileGet() { return net_tuning::profileName(); }
 void netProfileSet(const std::string& name)
 {
@@ -649,6 +652,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.latencyCompExtraPerTick", float, true,
                               net_tuning::setLatencyCompExtraPerTick, kNetTuningConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickRate", int, true, net_tuning::tickRate(),
                               net_tuning::setTickRate, kNetTuningConsoleTag)
+// openbf2.sv.recoil.firstFrameKickRestored <0|1> - [CHOSEN, not recovered] Core/RecoilSettings.h.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.recoil.firstFrameKickRestored", bool, true, recoil_settings::serverValue(),
+                              setFirstFrameKickRestored, kNetTuningConsoleTag)
 
 #endif // DEDICATED
 

@@ -4,6 +4,7 @@
 // [RETIRE-WHEN: unrecovered-factories-registered] Register remaining factories only once their required bodies exist.
 
 #include "GenericFireArm.h"
+#include "../../../Core/TempBotReactLog.h"       // [TEMP] BF2_LOG_BOTREACT
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../Game/TriggerManager.h"
 #include "FireComponents/FireComp.h"
@@ -63,6 +64,70 @@ namespace dice {
 namespace hfe {
 
 namespace world {
+
+namespace {
+
+// [TEMP] [CHOSEN, not recovered] BF2_LOG_BOTREACT: one real round of a bot on foot, with the angle from the
+// nearest enemy to the weapon direction and to the projectile direction. Read only.
+// [RETIRE-WHEN: bot-aim-tickrate-verified]
+float tempDegreesTo(const Mat4& from, const Vec3& point)
+{
+    const float dx = point.x - from.m[12];
+    const float dy = point.y - from.m[13];
+    const float dz = point.z - from.m[14];
+    const float length = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float forward = std::sqrt(from.m[8] * from.m[8] + from.m[9] * from.m[9] + from.m[10] * from.m[10]);
+    if (length < 0.001f || forward < 0.001f)
+        return -1.0f;
+    float cosine = (dx * from.m[8] + dy * from.m[9] + dz * from.m[10]) / (length * forward);
+    cosine = cosine > 1.0f ? 1.0f : (cosine < -1.0f ? -1.0f : cosine);
+    return std::acos(cosine) * 57.29578f;
+}
+
+void tempLogBotRound(IObject* weapon, IPlayer* shooter, IObject* projectile)
+{
+    if (!shooter || !shooter->getIsAIPlayer() || shooter->getVehicle() != shooter->getDefaultVehicle()
+        || !playerManager)
+        return;
+    const Mat4& aim = weapon->getAbsoluteTransformation();
+    int target = -1;
+    float best = 45.0f;                      // further off than this is not aimed at anyone
+    Vec3 at = { 0.0f, 0.0f, 0.0f };
+    const std::list<IPlayer*>& players = playerManager->getPlayers();
+    for (std::list<IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        IPlayer* const other = *it;
+        if (!other || other == shooter || !other->getIsAlive() || other->getTeam() == shooter->getTeam())
+            continue;
+        IObject* const body = other->getVehicle();
+        if (!body)
+            continue;
+        const Vec3 position = body->getAbsolutePosition();
+        const float angle = tempDegreesTo(aim, position);
+        if (angle >= 0.0f && angle < best)
+        {
+            best = angle;
+            target = other->getId();
+            at = position;
+        }
+    }
+    float dist = -1.0f;
+    float shotError = -1.0f;
+    if (target >= 0)
+    {
+        const float dx = at.x - aim.m[12];
+        const float dy = at.y - aim.m[13];
+        const float dz = at.z - aim.m[14];
+        dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (projectile)
+            shotError = tempDegreesTo(projectile->getAbsoluteTransformation(), at);
+    }
+    tempbotreact::round(shooter->getId(), WorldPref::getTickCount(), tickrate::ticksPerSecond(), target, dist,
+                        target >= 0 ? best : -1.0f, shotError, at.x, at.y, at.z);
+}
+
+} // namespace
+
 
 // ds:0x8ABAF24 (ELF) / dword_899500 (PE), published by Core/Globals.cpp.
 extern IBase* heightmapCluster;
@@ -1524,6 +1589,8 @@ void GenericFireArm::postFire(FireState requestedState,
                             static_cast<IProjectileObject*>(
                                 projectileObject->queryInterface(IID_IProjectileObject)),
                             projectileObject);
+                    if (tempbotreact::enabled())                       // [TEMP]
+                        tempLogBotRound(this, getPlayer(), projectileObject);
                 }
             }
 
