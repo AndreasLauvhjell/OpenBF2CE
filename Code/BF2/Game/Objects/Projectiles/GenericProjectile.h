@@ -319,6 +319,8 @@ public:
     virtual const Math::Vec3* getVelocity();         // +0x23C [ISoundNode] 0x82843D0, 30 B
     virtual int  getTracerInterval() const;          // +0x240 [P]
     virtual bool hasTracer() const;                  // +0x244 [P]
+    // [CHOSEN, not recovered] True for the tracer of a non-networked round, see m_followsRound.
+    bool isFollowingTracer() const { return m_followsRound; }
     virtual void turnIntoTracer(bool);               // +0x248 [P]
     virtual void setAssociatedTracer(IProjectileObject*);       // +0x24C [P]
     virtual int  getDefaultCollisionType(int) const; // +0x250 [P]

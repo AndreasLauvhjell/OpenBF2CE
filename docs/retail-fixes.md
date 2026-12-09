@@ -602,6 +602,19 @@ Each entry is a heading that names the fix, followed by these fields:
   client.
 - **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
 
+### A following tracer plays no second fly-by sound
+
+- **Retail:** `SoldierResponsePhysics::checkSoldierVsPoint` calls the soldier's `bulletFlyBy` for every
+  projectile whose tick segment enters the fly-by sphere (`BF2.exe` `0x6ED830`; `bf2_w32ded.exe`
+  `0x6A2050`; Linux ia-32 `0x08379AF0`). No tracer test precedes the call. A tracer is a second projectile
+  made from the round's template, so a round with a tracer can start the fly-by sound twice. [INFERRED]
+  from the code; measured in OpenBF2 logs, not on retail.
+- **OpenBF2:** The following tracer of a non-networked round starts no fly-by sound. Its round still
+  does. The hit test is unchanged.
+- **Applies to:** Client; all platforms. Sound only. Tracers exist only on the client. The tracer of a
+  networked round is not marked and keeps the retail path.
+- **Source:** `Code/BF2/Physics/SoldierResponse.cpp`
+
 ### Steep fire is interpolated
 
 - **Retail:** `BF2FrameInterpolator::interpolateObject` does not interpolate an object that moved 4 m or
