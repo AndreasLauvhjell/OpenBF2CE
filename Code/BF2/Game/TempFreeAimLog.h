@@ -154,6 +154,23 @@ inline void frame(dx9rend::IRenderer& renderer, const Mat4& aim, int zoom, float
         std::fflush(out);
 }
 
+// Logs the HUD view size and the crosshair choice free aim shifts with, once per change.
+inline void hud(float width, float height, int crosshair)
+{
+    static float lastWidth = -1.0f;
+    static float lastHeight = -1.0f;
+    static int lastCrosshair = -1;
+    if (width == lastWidth && height == lastHeight && crosshair == lastCrosshair)
+        return;
+    std::FILE* const out = file();
+    if (!out)
+        return;
+    lastWidth = width;
+    lastHeight = height;
+    lastCrosshair = crosshair;
+    std::fprintf(out, "[TEMP freeaim] hud view=%.1f,%.1f crosshair=%d%c", width, height, crosshair, 10);
+}
+
 } // namespace tempfreeaim
 } // namespace hfe
 } // namespace dice

@@ -43,6 +43,7 @@
 #include "../RendMisc/IRenderView.h"          // +54 getOrthoWidth, +5C getOrthoHeight
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../Game/Main/BF2FreeAim.h"                  // [CHOSEN, not recovered] boxed free aim
+#include "../Game/TempFreeAimLog.h"                   // [TEMP] free aim log
 #include "../Game/VoipClient/BF2VoipClient.h"         // bf2VoipClient slots (vtable 0x89C1A8)
 #include "../External/BFMeme/Data.h"
 #include "../External/BFMeme/System.h"
@@ -447,6 +448,9 @@ void freeAimShift(meme::System* system, float& dx, float& dy)
         static_cast<menu::Ref2System*>(system)->getRenderView());
     if (!view)
         return;
+    if (freeaim::getEnabled())                                          // [TEMP] free aim log
+        tempfreeaim::hud(static_cast<float>(view->getOrthoWidth()),
+                         static_cast<float>(view->getOrthoHeight()), freeaim::getCrosshair());
     float x = 0.0f;
     float y = 0.0f;
     freeaim::aimOnScreen(x, y);
