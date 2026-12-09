@@ -173,6 +173,8 @@ cl %FLAGS% "%~dp0..\BF2\Physics\Heightmap.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Physics\SoldierResponse.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2FlyByConsole.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\DemoRecorder\DemoRecorder.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\DemoRecorder\DemoSpectatorCamera.cpp"
@@ -1865,6 +1867,9 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\KillfeedSettings.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\GameServer\KillfeedPolicy.cpp"
+if errorlevel 1 set /a RC+=1
+@rem [CHOSEN, not recovered] fly-by settings: openbf2.flyBy.fromHead exists in the client image only.
+cl %FLAGS0% "%~dp0..\BF2\Game\Main\OpenBF2FlyByConsole.cpp"
 if errorlevel 1 set /a RC+=1
 @rem [CHOSEN, not recovered] openbf2.effects.redblood: the whole unit is client-only.
 cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Fx\RedBloodHitEffects.cpp"

@@ -26,6 +26,7 @@ std::list<ConsoleObject*>& openBf2ChannelConsoleObjects();  // Game/Common/OpenB
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& bf2RenderConsoleObjects();       // Game/Module.cpp, renderer.*
+std::list<ConsoleObject*>& openBf2FlyByConsoleObjects();    // Game/Main/OpenBF2FlyByConsole.cpp [CHOSEN, not recovered]
 #if !DEDICATED
 std::list<ConsoleObject*>& openBf2PointerConsoleObjects();  // Game/Main/OpenBF2PointerConsole.cpp [CHOSEN, not recovered]
 #endif
@@ -992,6 +993,7 @@ bool ModuleBF2::init()
 #endif
     // [CHOSEN, not recovered] openbf2(.sv).anim.proneTransitionFix (Game/Main/OpenBF2AnimConsole.cpp).
     consoleObjects()->registerConsoleObjects(openBf2AnimConsoleObjects());
+    consoleObjects()->registerConsoleObjects(openBf2FlyByConsoleObjects());   // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
     consoleObjects()->registerConsoleObjects(openBf2ChannelConsoleObjects());   // [CHOSEN, not recovered] openbf2(.sv).fineMouse
@@ -1008,6 +1010,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(openBf2PointerConsoleObjects());
 #endif
     consoleObjects()->unregisterConsoleObjects(openBf2AnimConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2FlyByConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ChannelConsoleObjects());

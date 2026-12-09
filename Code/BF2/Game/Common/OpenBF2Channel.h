@@ -50,6 +50,7 @@ enum MessageType
     MSG_KILLFEED_POLICY = 5, // server -> CAP_KILLFEED_POLICY client: KillfeedPolicyMessage, after the welcome
     MSG_REAL_SHOT     = 6,   // server -> every CAP_REAL_SHOTS client but the shooter: RealShot
     MSG_VEHICLE_DESTROYED = 7, // server -> the destroyer: VehicleDestroyed, after that step's kill events
+    MSG_FLYBY_SETTINGS = 11, // server -> CAP_FLYBY_SETTINGS client: FlyBySettingsMessage, after the welcome
     MSG_FINE_AXIS_FROM = 21  // client -> server: FineAxisFrom
 };
 
@@ -76,7 +77,8 @@ enum Capability
     CAP_KILL_DISTANCE = 1u << 2, // MSG_KILL_DISTANCE
     CAP_KILL_VEHICLE  = 1u << 3, // MSG_KILL_VEHICLE
     CAP_KILLFEED_POLICY = 1u << 4, // MSG_KILLFEED_POLICY
-    CAP_VEHICLE_DESTROYED = 1u << 7 // MSG_VEHICLE_DESTROYED
+    CAP_VEHICLE_DESTROYED = 1u << 7, // MSG_VEHICLE_DESTROYED
+    CAP_FLYBY_SETTINGS = 1u << 11 // MSG_FLYBY_SETTINGS
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -110,6 +112,8 @@ const unsigned char kPolicyHeadshotShow    = 1u << 0;   // openbf2.sv.killfeed.h
 const unsigned char kPolicyVehicleShow     = 1u << 1;   // openbf2.sv.killfeed.destroyedvehicle.show
 const unsigned char kPolicyDistanceShow    = 1u << 2;   // openbf2.sv.killfeed.distance.show
 const unsigned char kPolicyAllowPersonal   = 1u << 3;   // openbf2.sv.killfeed.allowpersonalkillfeed
+// MSG_FLYBY_SETTINGS layout version.
+const unsigned char kFlyBySettingsVersion = 1;
 
 // MSG_VEHICLE_DESTROYED layout version and VehicleDestroyed::flags bit.
 const unsigned char kVehicleDestroyedVersion     = 1;
@@ -228,6 +232,15 @@ struct VehicleDestroyed
     float         metres;           // 3D shot distance in metres, with kVehicleDestroyedHasDistance
 };
 
+// MSG_FLYBY_SETTINGS payload, 4 bytes: the server's openbf2.sv.flyBy.radius, which the client uses for
+// the fly-by sphere of its own soldier (Physics/FlyBySettings.h).
+struct FlyBySettingsMessage
+{
+    unsigned char  version;         // kFlyBySettingsVersion
+    unsigned char  radius;          // metres, 0 = no fly-by sound
+    unsigned short reserved;        // 0
+};
+
 // ---- Server ----
 
 // Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
@@ -293,6 +306,10 @@ void serverSendQueuedVehicleDestroyed();
 // Called by the openbf2.sv.killfeed.* setters; a new connection gets it right after its welcome.
 void serverKillfeedPolicyChanged();
 
+// Re-sends the fly-by radius (flyby::serverRadius) to every CAP_FLYBY_SETTINGS connection. Called by
+// the openbf2.sv.flyBy.radius setter; a new connection gets it right after its welcome.
+void serverFlyBySettingsChanged();
+
 // ---- Client ----
 
 enum ClientHandshakeState
@@ -345,7 +362,10 @@ void clientHandleKillfeedPolicy(const void* payload);
 // The kill feed policy of this server; false for a vanilla server (the client's own settings apply).
 bool clientKillfeedPolicy(KillfeedPolicyMessage& out);
 
-// Forgets the server's handshake (GameClient::disconnect).
+// The server's fly-by radius arrived. payload is the 52-byte event buffer.
+void clientHandleFlyBySettings(const void* payload);
+
+// Forgets the server's handshake and its settings (GameClient::disconnect).
 void clientReset();
 
 // The handshake state; turns WAITING into VANILLA once the timeout has passed.
