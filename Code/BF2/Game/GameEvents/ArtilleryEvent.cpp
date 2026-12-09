@@ -119,7 +119,7 @@ bool ArtilleryEvent::executeServer(int connectionId)
     // THE truncation IS ON THE connection ID, NOT ON getCommander's result - see above.
     // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: the server's own post passes for a free
     // or bot-held seat. Network connections keep the retail check.
-    if (!botcommander::allowsAiCommanderPost(m_team, connectionId, "artillery")
+    if (!botcommander::allowsAiCommanderPost(m_team, connectionId)
         && squadManagerIface()->getCommander(m_team) !=
             static_cast<int>(static_cast<unsigned char>(connectionId)))
         return true;

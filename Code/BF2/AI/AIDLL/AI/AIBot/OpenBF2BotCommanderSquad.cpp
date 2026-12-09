@@ -13,7 +13,6 @@
 #include "SquadMember.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
-#include "../../../AIInterface/OpenBF2AiBotCommanderLog.h"   // [TEMP] botcmd log
 #include "../../../AIInterface/OpenBF2AiBotCommanderState.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
@@ -58,44 +57,10 @@ OpenBf2AiBotCommanderState* state(bool lookNow)
     return g_state;
 }
 
-// [TEMP] The botcmd test log, AIDLL side. [RETIRE-WHEN: bot-commander-verified]
-// Name of the code path that is changing squads, for the log lines. The outermost PathScope wins.
-const char* const kDefaultPath = "squad-update";
-const char* g_path = kDefaultPath;
-// Rate limits of the lines that can repeat every pass or every squad change (per side).
-openbf2botcmdlog::Limit g_guardLimit[OpenBf2AiBotCommanderState::kTeamCount];
-openbf2botcmdlog::Limit g_noSquadLimit[OpenBf2AiBotCommanderState::kTeamCount];
-openbf2botcmdlog::Limit g_rejoinLimit[OpenBf2AiBotCommanderState::kTeamCount];
-// Seconds between two repeats of a rate-limited line.
-const double kLogRepeatSeconds = 10.0;
-
-bool logActive(int side)
+/// The leader-index guard: a squad holding only held members has no engine leader.
+void guard(SquadCoordinator* squad)
 {
-    return g_state && g_state->isActive(side);
-}
-
-double logTime()
-{
-    return g_state ? g_state->roundTime : 0.0;
-}
-
-// [TEMP] One line per insert into or removal from an AI squad.
-void logSquad(const char* what, int side, int playerId, SquadCoordinator* squad)
-{
-    if (!logActive(side))
-        return;
-    openbf2botcmdlog::write(g_state, "ai", "squad team=%d player=%d seated=%d path=%s what=\"%s\" "
-                            "squad=%d members=%d leaderIndex=%d",
-                            side, playerId, g_state->seatedBotOf(side), g_path, what,
-                            squad ? squad->getSquadId() + 1 : 0,
-                            squad ? squad->getNumberOfSquadMembers() : 0,
-                            squad ? squad->getSquadLeaderIndex() : -1);
-}
-
-void guard(SquadCoordinator* squad, int side)
-{
-    if (squad->openBf2ClampLeaderIndex())
-        noteLeaderGuard(side, squad->getSquadId() + 1, squad->getNumberOfSquadMembers());
+    squad->openBf2ClampLeaderIndex();
 }
 
 int findHeld(int side, int playerId)
@@ -187,7 +152,7 @@ SquadCoordinator* pickHost(SquadManager& manager, int side, int playerId)
     return best;
 }
 
-void unlink(SquadCoordinator* squad, int side, int playerId, const char* why)   // why may be null
+void unlink(SquadCoordinator* squad, int playerId)
 {
     int index = 0;
     if (!squad->getSquadMember(playerId, index))
@@ -195,27 +160,22 @@ void unlink(SquadCoordinator* squad, int side, int playerId, const char* why)   
     // Unlinked, not destroyed: the bot keeps pointing at a live record until it is added again,
     // which is how the shipped engine-removal path leaves it too.
     squad->removeSquadMember(index);
-    guard(squad, side);
-    if (why)
-        logSquad(why, side, playerId, squad);
+    guard(squad);
 }
 
-void link(SquadCoordinator* squad, int side, int playerId, const char* why)
+void link(SquadCoordinator* squad, int playerId)
 {
     IAIPlayer* const player = aiPlayer(playerId);
     if (!player)
         return;
-    guard(squad, side);
+    guard(squad);
     squad->addSquadMember(player);
     squad->updateSquadLeader();
-    guard(squad, side);
-    if (why)
-        logSquad(why, side, playerId, squad);
+    guard(squad);
 }
 
 /// Makes a held bot a member of an AI squad when it is in none.
-/// @param previous Squad the bot was just lifted out of: going back there is not logged.
-void place(SquadManager& manager, int side, int playerId, SquadCoordinator* previous = 0)
+void place(SquadManager& manager, int side, int playerId)
 {
     if (!activeBot(side, playerId))
         return;
@@ -225,7 +185,7 @@ void place(SquadManager& manager, int side, int playerId, SquadCoordinator* prev
     SquadCoordinator* squad = pickHost(manager, side, playerId);
     if (squad)
     {
-        link(squad, side, playerId, squad == previous ? 0 : "added to a bot-led squad");
+        link(squad, playerId);
         return;
     }
     // Highest empty squad first, so the recovered add keeps filling from the front.
@@ -234,12 +194,10 @@ void place(SquadManager& manager, int side, int playerId, SquadCoordinator* prev
         squad = manager.getSquadFromId(id, side);
         if (squad->getNumberOfSquadMembers() == 0)
         {
-            link(squad, side, playerId, squad == previous ? 0 : "added alone to an empty squad");
+            link(squad, playerId);
             return;
         }
     }
-    if (logActive(side) && g_noSquadLimit[side - 1].allow(logTime(), kLogRepeatSeconds))
-        logSquad("found no AI squad", side, playerId, 0);
 }
 
 /// Keeps the seated bot in a usable squad.
@@ -251,14 +209,14 @@ void maintain(SquadManager& manager, int side, int playerId)
         place(manager, side, playerId);
         return;
     }
-    guard(current, side);
+    guard(current);
     if (isHost(current, side, playerId, true))
         return;
     SquadCoordinator* const host = pickHost(manager, side, playerId);
     if (!host || host == current)
         return;
-    unlink(current, side, playerId, "removed to move to a bot-led squad");
-    link(host, side, playerId, "moved to a bot-led squad");
+    unlink(current, playerId);
+    link(host, playerId);
 }
 
 /// Puts a bot that left the seat back into an engine squad through the normal bot join.
@@ -274,7 +232,7 @@ void release(SquadManager& manager, int side, int playerId)
     }
     SquadCoordinator* const current = squadOf(manager, side, playerId);
     if (current)
-        unlink(current, side, playerId, 0);
+        unlink(current, playerId);
     forget(side, playerId);
 
     int joined = 0;
@@ -293,15 +251,12 @@ void release(SquadManager& manager, int side, int playerId)
     if (!joined)
     {
         remember(side, playerId);
-        if (logActive(side) && g_rejoinLimit[side - 1].allow(logTime(), kLogRepeatSeconds))
-            logSquad("engine rejoin failed, stays AI-only", side, playerId, current);
-        place(manager, side, playerId, current);
+        place(manager, side, playerId);
         return;
     }
     // The engine's join notification normally adds the member; this covers a silent join.
     if (!squadOf(manager, side, playerId))
         manager.playerJoinsSquad(playerId, joined, side);
-    logSquad("rejoined an engine squad", side, playerId, manager.getSquadFromId(joined, side));
 }
 
 } // anonymous namespace
@@ -351,7 +306,7 @@ void tick(SquadManager& manager, double time)
         {
             SquadCoordinator* const current = squadOf(manager, side, playerId);
             if (current)
-                unlink(current, side, playerId, "removed: bot gone or inactive");
+                unlink(current, playerId);
             forget(side, playerId);
         }
         else if (seated)
@@ -366,7 +321,6 @@ bool interceptAdd(SquadManager& manager, int playerId, int side)
     state(true);
     if (!isHeld(side, playerId))
         return false;
-    logSquad("engine squad join skipped for held bot", side, playerId, squadOf(manager, side, playerId));
     place(manager, side, playerId);
     return true;
 }
@@ -376,71 +330,13 @@ bool forgetIfHeld(int side, int playerId)
     if (!isHeld(side, playerId))
         return false;
     forget(side, playerId);
-    logSquad("record removed by the game", side, playerId, 0);
     return true;
-}
-
-void logPlayerCommanderFlag(int side, bool before, bool after)
-{
-    state(true);
-    if (!logActive(side))
-        return;
-    openbf2botcmdlog::write(g_state, "ai", "sai-flag team=%d playerIsCommander %d -> %d seated=%d",
-                            side, before ? 1 : 0, after ? 1 : 0, g_state->seatedBotOf(side));
-}
-
-void logStrategyChange(int side, unsigned int attacks, unsigned int defences, float aggression)
-{
-    state(true);
-    if (!logActive(side))
-        return;
-    openbf2botcmdlog::write(g_state, "ai", "sai-strategy team=%d attacks=%u defences=%u aggression=%.2f "
-                            "seated=%d", side, attacks, defences, aggression, g_state->seatedBotOf(side));
-}
-
-void logAiArtillery(int side, const char* why, float x, float z)
-{
-    state(true);
-    if (!logActive(side))
-        return;
-    openbf2botcmdlog::write(g_state, "ai", "sai-artillery team=%d why=%s x=%.0f z=%.0f seated=%d",
-                            side, why, x, z, g_state->seatedBotOf(side));
-}
-
-void noteLeaderGuard(int side, int squadId, int members)
-{
-    if (!logActive(side))
-        return;
-    ++g_state->guardHits[side - 1];
-    openbf2botcmdlog::Limit& limit = g_guardLimit[side - 1];
-    if (limit.allow(logTime(), kLogRepeatSeconds))
-        openbf2botcmdlog::write(g_state, "ai", "leader-guard team=%d squad=%d members=%d path=%s "
-                                "hits=%u suppressed=%u", side, squadId, members, g_path,
-                                g_state->guardHits[side - 1], limit.take());
-}
-
-PathScope::PathScope(const char* path)
-    : m_previous(g_path)
-{
-    if (g_path != kDefaultPath)
-        return;
-    g_path = path;
-    for (std::size_t i = 0; i < g_held.size(); ++i)
-        if (logActive(g_held[i].side))
-            openbf2botcmdlog::write(g_state, "ai", "path-enter team=%d held=%d path=%s",
-                                    g_held[i].side, g_held[i].playerId, path);
-}
-
-PathScope::~PathScope()
-{
-    g_path = m_previous;
 }
 
 LiftHeld::LiftHeld(SquadManager& manager, int side, SquadCoordinator* only, int except)
     : m_manager(manager)
     , m_side(side)
     , m_players()
-    , m_squads()
 {
     const std::vector<Held> held(g_held);
     for (std::size_t i = 0; i < held.size(); ++i)
@@ -450,11 +346,8 @@ LiftHeld::LiftHeld(SquadManager& manager, int side, SquadCoordinator* only, int 
         SquadCoordinator* const squad = squadOf(manager, side, held[i].playerId);
         if (!squad || (only && squad != only))
             continue;
-        unlink(squad, side, held[i].playerId, 0);
-        if (logActive(side))
-            ++g_state->squadLifts[side - 1];
+        unlink(squad, held[i].playerId);
         m_players.push_back(held[i].playerId);
-        m_squads.push_back(squad);
     }
 }
 
@@ -462,7 +355,7 @@ LiftHeld::~LiftHeld()
 {
     for (std::size_t i = 0; i < m_players.size(); ++i)
         if (isHeld(m_side, m_players[i]))
-            place(m_manager, m_side, m_players[i], m_squads[i]);
+            place(m_manager, m_side, m_players[i]);
 }
 
 bool isPolicyActive(int side)

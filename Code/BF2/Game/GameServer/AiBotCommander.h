@@ -12,7 +12,7 @@
 namespace dice {
 namespace hfe {
 
-namespace world { class IPlayer; class IObject; }
+namespace world { class IPlayer; }
 struct SquadOrder;
 
 namespace botcommander {
@@ -25,13 +25,12 @@ bool isEnabled(int team);
 /// True when a commander seat change must not reach the strategic AI: the switch is on and the
 /// player who takes or leaves the seat is a bot. The strategic AI then keeps commanding.
 /// @param player The player taking or leaving the seat; may be null (answers false).
-/// @param change "accept" or "resign", for the [TEMP] log.
-bool hidesSeatChangeFromAi(int team, world::IPlayer* player, const char* change);
+bool hidesSeatChangeFromAi(int team, world::IPlayer* player);
 
 /// True when a commander tool event posted by the server itself (connection id -1) must pass the
 /// sender check: the switch is on and the team's commander seat is empty or held by a bot. Events
 /// from network connections are never affected.
-bool allowsAiCommanderPost(int team, int connectionId, const char* tool);
+bool allowsAiCommanderPost(int team, int connectionId);
 
 /// Called for a commander application that retail would queue. When a bot holds the seat and the
 /// applicant is a human of that team, the bot resigns and the human is seated.
@@ -61,35 +60,21 @@ bool radioRequestReply(int team, int squadId, const char* message);
 /// switch goes off.
 void update();
 
-// [TEMP] Observers of the botcmd test log (AI/AIInterface/OpenBF2AiBotCommanderLog.h). They change
-// no game state and do nothing for a team whose policy is not active.
-// [RETIRE-WHEN: bot-commander-verified]
-
-/// An artillery salvo of the team was fired, or failed when `fired` is false.
-void noteArtilleryFire(int team, bool fired);
-/// A squad received an order, from its leader or from the commander seat.
-void noteSquadOrder(int team, int squadId, bool commanderOrder);
-/// A player was killed; counted when the attacker is the seated bot.
-void noteKill(world::IPlayer* attacker, world::IPlayer* victim, world::IObject* weapon);
-/// Writes the round summary of every team that was active and starts the next round's counters.
-/// Also restarts the settle time of the commander wish draw, which is policy, not log.
-void roundEnd(const char* why);
+/// Called when a round ends or is reset: restarts the settle time of the commander wish draw.
+void roundEnd();
 
 #else
 
 inline bool isEnabled(int) { return false; }
-inline bool hidesSeatChangeFromAi(int, world::IPlayer*, const char*) { return false; }
-inline bool allowsAiCommanderPost(int, int, const char*) { return false; }
+inline bool hidesSeatChangeFromAi(int, world::IPlayer*) { return false; }
+inline bool allowsAiCommanderPost(int, int) { return false; }
 inline bool takeOverFromBot(int, int) { return false; }
 inline bool takeOverByMutiny(int, int) { return false; }
 inline bool refusesSquadJoin(int, world::IPlayer*) { return false; }
 inline void radioSquadOrder(int, int, const SquadOrder&) {}
 inline bool radioRequestReply(int, int, const char*) { return false; }
 inline void update() {}
-inline void noteArtilleryFire(int, bool) {}
-inline void noteSquadOrder(int, int, bool) {}
-inline void noteKill(world::IPlayer*, world::IPlayer*, world::IObject*) {}
-inline void roundEnd(const char*) {}
+inline void roundEnd() {}
 
 #endif
 

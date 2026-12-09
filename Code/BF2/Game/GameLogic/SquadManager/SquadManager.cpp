@@ -529,7 +529,6 @@ void SquadManager::issueSquadOrder(int teamId, int squadId, SquadOrder& order,
         return;
 
     squad->issueSquadOrder(order);
-    botcommander::noteSquadOrder(teamId, squadId, false);   // [TEMP] botcmd log [RETIRE-WHEN: bot-commander-verified]
     if (suppressEvent || !game)
         return;
 
@@ -579,7 +578,6 @@ void SquadManager::issueCommanderOrder(int teamId, int squadId, SquadOrder& orde
         return;
 
     squad->issueCommanderOrder(order);
-    botcommander::noteSquadOrder(teamId, squadId, true);    // [TEMP] botcmd log [RETIRE-WHEN: bot-commander-verified]
     if (suppressEvent || !game)
         return;
 

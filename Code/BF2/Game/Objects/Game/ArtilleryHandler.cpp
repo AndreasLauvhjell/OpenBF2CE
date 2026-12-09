@@ -22,7 +22,6 @@
 #include "../../Common/GameEvent.h"
 #include "../../GameEvents/ArtilleryEvent.h"
 #include "../../GameLogic/SquadManager/ISquadManager.h"
-#include "../../GameServer/AiBotCommander.h"        // [TEMP] botcmd log [RETIRE-WHEN: bot-commander-verified]
 #include "../../IGame.h"
 #include "../../IGameLogic.h"
 #include "../../Main/Game.h"
@@ -655,7 +654,6 @@ void ArtilleryHandler::doFire()
         }
     }
 
-    botcommander::noteArtilleryFire(m_team, firedAny);   // [TEMP] botcmd log [RETIRE-WHEN: bot-commander-verified]
     if (!firedAny)
         failedFire();
 }

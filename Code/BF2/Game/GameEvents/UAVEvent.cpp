@@ -71,7 +71,7 @@ bool UAVEvent::executeServer(int connectionId)
 
     // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: the server's own post passes for a free
     // or bot-held seat. Network connections keep the retail check.
-    if (!botcommander::allowsAiCommanderPost(m_team, connectionId, "uav")
+    if (!botcommander::allowsAiCommanderPost(m_team, connectionId)
         && squadManagerIface()->getCommander(m_team)                         // +0x70
             != static_cast<unsigned char>(connectionId))                     // byte-truncated
         return true;

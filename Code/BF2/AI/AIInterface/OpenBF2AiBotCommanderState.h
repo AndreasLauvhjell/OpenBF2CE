@@ -20,15 +20,7 @@ struct OpenBf2AiBotCommanderState
 
     int  enabled[kTeamCount + 1];   // [0] global 0/1, [1] / [2] team 1 / 2 (negative = use global)
     int  seatedBot[kTeamCount];     // team 1 / 2: the bot the engine seated as commander, -1 none
-    bool log;                       // mirror of openbf2.sv.debug.log for the AIDLL's [TEMP] lines
-    // [TEMP] Context and counters of the botcmd test log (OpenBF2AiBotCommanderLog.h).
-    // [RETIRE-WHEN: bot-commander-verified]
-    bool         active[kTeamCount];     // the policy is on in coop, or its bot still holds the seat
-    int          round;                  // rounds closed since the server started
-    unsigned int tick;                   // server tick of the last engine update
-    double       roundTime;              // seconds since the first playing update of the round
-    unsigned int guardHits[kTeamCount];  // leader-index guard hits in this round
-    unsigned int squadLifts[kTeamCount]; // held members taken out around a squad change, this round
+    bool active[kTeamCount];        // team 1 / 2: the policy is on in coop (engine update)
 
     bool isSwitchOn(int team) const
     {

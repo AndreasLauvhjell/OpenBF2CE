@@ -39,8 +39,7 @@ namespace {
 
 OpenBf2AiBotCommanderState& commanderState()
 {
-    static OpenBf2AiBotCommanderState state = { { 0, -1, -1 }, { -1, -1 }, true,
-                                                { false, false }, 0, 0u, 0.0, { 0u, 0u }, { 0u, 0u } };
+    static OpenBf2AiBotCommanderState state = { { 0, -1, -1 }, { -1, -1 }, { false, false } };
     return state;
 }
 

@@ -43,33 +43,6 @@ bool interceptAdd(SquadManager& manager, int playerId, int side);
 /// @return True when the player was held, so there is no engine squad to leave.
 bool forgetIfHeld(int side, int playerId);
 
-/// [TEMP] Logs a change of the strategic AI's "a player commands this side" flag.
-void logPlayerCommanderFlag(int side, bool before, bool after);
-
-/// [TEMP] Logs that the strategic AI of an active side switched to another strategy.
-void logStrategyChange(int side, unsigned int attacks, unsigned int defences, float aggression);
-
-/// [TEMP] Logs that the strategic AI of an active side asked the engine for artillery.
-void logAiArtillery(int side, const char* why, float x, float z);
-
-/// [TEMP] Counts and logs that the leader-index guard changed a squad's index.
-void noteLeaderGuard(int side, int squadId, int members);
-
-/// [TEMP] Names the code path of the squad calls made during its lifetime, for the log.
-/// [RETIRE-WHEN: bot-commander-verified]
-class PathScope
-{
-public:
-    explicit PathScope(const char* path);
-    ~PathScope();
-
-private:
-    PathScope(const PathScope&);
-    PathScope& operator=(const PathScope&);
-
-    const char* m_previous;
-};
-
 /// Takes held members out of their squads for the lifetime of the object and puts them back after.
 class LiftHeld
 {
@@ -87,7 +60,6 @@ private:
     SquadManager& m_manager;
     int m_side;
     std::vector<int> m_players;
-    std::vector<SquadCoordinator*> m_squads;   // [TEMP] where each lifted player was, for the log
 };
 
 } // namespace openbf2botcmd

@@ -26,7 +26,6 @@
 #include "../AIUtils/checkPointer.h"
 #include "CommonSingletonServer.h"
 #include "../AIStrategic/SAI.h"                 // ISAI::addBot - reactivateBot hands it over
-#include "../AIBot/OpenBF2BotCommanderSquad.h"  // [TEMP] botcmd log [RETIRE-WHEN: bot-commander-verified]
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"   // IAIPlayer::setPlayer(int)
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"    // IBFTimer::getUpdateTime - action's clock
@@ -1198,10 +1197,7 @@ bool BotManager::reactivateBot(int playerId, int side, const std::string& name)
 
     m_botByPlayerId[playerId] = static_cast<int>(botId);
 
-    {
-        openbf2botcmd::PathScope path("reactivateBot");   // [TEMP] [RETIRE-WHEN: bot-commander-verified]
-        IAIMain::m_instance->getSAI(bot->getSide())->addBot(bot);
-    }
+    IAIMain::m_instance->getSAI(bot->getSide())->addBot(bot);
 
     m_deactivatedBots.erase(oldest);
 

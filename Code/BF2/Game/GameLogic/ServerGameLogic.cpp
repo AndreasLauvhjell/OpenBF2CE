@@ -401,7 +401,7 @@ void ServerGameLogic::setGameStatus(GameStatus status, bool, float delay)
 // runs in the middle, after the status broadcast.
 void ServerGameLogic::reset()
 {
-    botcommander::roundEnd("round-reset");           // [TEMP] botcmd log [RETIRE-WHEN: bot-commander-verified]
+    botcommander::roundEnd();                        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
     m_defaultNumberOfTickets[0] = 50;                // +0x238
     m_ticketLossPerMin[0]       = 10.0f;             // +0x22C
     m_ticketLossPerMin[1]       = 10.0f;             // +0x230
@@ -1042,7 +1042,7 @@ void ServerGameLogic::endGame(unsigned int winnerTeam, int victoryType)
                                                  static_cast<int>(winnerTeam), victoryType);
     game->sendGameEventToAllConnected(event);                                            // IGame +0x94
 
-    botcommander::roundEnd("end-of-game");           // [TEMP] botcmd log [RETIRE-WHEN: bot-commander-verified]
+    botcommander::roundEnd();                        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
     setGameStatus(GameStatus_EndGame, false, 0.0f);
     killAllPlayers();                                                                    // vt +0x2D8
 

@@ -50,7 +50,7 @@ bool SupplyDropEvent::executeServer(int connectionId)
 
     // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: the server's own post passes for a free
     // or bot-held seat. Network connections keep the retail check.
-    if (!botcommander::allowsAiCommanderPost(team, connectionId, "supply drop")
+    if (!botcommander::allowsAiCommanderPost(team, connectionId)
         && squadManagerIface()->getCommander(team)                    // +0x70
             != static_cast<unsigned char>(connectionId))              // byte-truncated
         return true;

@@ -879,7 +879,6 @@ void SquadManager::removeAllSquads()
 {
     // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: held members are out while the records
     // are freed, and go back after the bots have been added again.
-    openbf2botcmd::PathScope path("removeAllSquads");   // [TEMP] [RETIRE-WHEN: bot-commander-verified]
     openbf2botcmd::LiftHeld liftFirst(*this, 1, 0, -1);
     openbf2botcmd::LiftHeld liftSecond(*this, 2, 0, -1);
     for (unsigned int i = 0; i < m_Squads[0].size(); ++i)
