@@ -42,6 +42,7 @@
 #include "../Objects/Fx/DecalTemplate.h"                  // m_decal - the renderer decal template
 #include "../../Geom/DecalSystem/DecalObjectAccess.h"     // decal_object::add - decal object PE +0x18
 #include "../../Sound/NullSound.h"                        // ISound - setSoundFlags +0x08 / playAt PE +0x18
+#include "../Objects/Fx/GroundBlood.h"                    // [CHOSEN, not recovered] blood on the ground
 #endif
 
 namespace dice {
@@ -299,6 +300,11 @@ void GameLogicCollision::doImpact(int materialA, int materialB, MaterialCollisio
     // 7. the effect
     if (playEffect)
         playCollisionEffect(effectTemplate, m_effectTransformation);           // result dropped
+
+    // [CHOSEN, not recovered] openbf2.effects.groundblood (Fx/GroundBlood.h): a visible hit on a
+    // soldier stains the ground. In vanilla data only bullet and knife cells give a soldier an effect.
+    if (playEffect && effectTemplate && objectB)
+        ground_blood::onImpact(materialB, objectB, position, direction);
 
     // 8. the decal
     if (!decalTemplate)
