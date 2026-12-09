@@ -225,11 +225,21 @@ bool checkRayEntersSphere(Vec3* outPosition, Vec3* outNormal,
 }
 
 #if !DEDICATED
+// [CHOSEN, not recovered] A tracer is a second projectile that flies the same segment as its round,
+// so retail asks for the fly-by twice. The round gives the sound; its following tracer gives none.
+// See docs/retail-fixes.md, "A following tracer plays no second fly-by sound".
+bool isFollowingTracerObject(IObject* projectile)
+{
+    void* const face = projectile->queryInterface(IID_IProjectileObject);
+    return face
+        && static_cast<GenericProjectile*>(static_cast<IProjectileObject*>(face))->isFollowingTracer();
+}
+
 // [CHOSEN, not recovered] Fly-by settings: decides the fly-by sound of the local first-person
 // soldier (radius from the server, centre from openbf2.flyBy.fromHead). `retail` is the answer of the
 // unchanged retail sphere around `origin`, and `at` / `normal` hold its entry data; with other
 // settings they are replaced. Every other soldier keeps the retail answer (retail plays no sound for
-// them). The caller's hit test never sees these values.
+// them). The caller's hit test never sees these values. A following tracer never asks for the sound.
 bool clientFlyBy(Soldier* soldier, IObject* projectile, const Vec3& start, const Vec3& end,
                  const Vec3& origin, bool retail, Vec3& at, Vec3& normal)
 {
@@ -251,7 +261,7 @@ bool clientFlyBy(Soldier* soldier, IObject* projectile, const Vec3& start, const
             && checkRayEntersSphere(&at, &normal, start, end, center,
                                     static_cast<float>(settings.radius));
     }
-    return enters;
+    return enters && !isFollowingTracerObject(projectile);
 }
 #endif
 
