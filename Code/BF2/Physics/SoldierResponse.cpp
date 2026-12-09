@@ -21,6 +21,7 @@
 #include "../Core/SmartItf.h"                         // existing hfe::classManager declaration
 #include "../Core/Ids.h"
 #include "../Core/Mt/MtSwitches.h"                   // openbf2.mt.crushLean
+#include "../Game/Common/Suppression.h"                // [CHOSEN, not recovered]
 #include "../Game/IGameLogic.h"                       // gameLogic->giveDamage - the two crush arms
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IPlayer.h"                  // projectile owner's vehicle
@@ -357,7 +358,21 @@ void SoldierResponsePhysics::checkObjectVsObject(IObject* soldier, IObject* othe
             return;
         void* const projectile = other->queryInterface(IID_IProjectileObject);
         if (!projectile || !projectileDamagesMandownSoldiers(projectile))
+        {
+            // [CHOSEN, not recovered] suppression: a man-down soldier that this projectile cannot
+            // hit still gets the near miss. The others reach it through checkSoldierVsPoint.
+            if (projectile && gameLogic && gameLogic->isServer())
+            {
+                IPhysicsNode* const node = static_cast<IPhysicsNode*>(L::physicsNode(other));
+                const Vec3& velocity = node->getLinearIntegrationVelocity();
+                const Vec3 end = node->getAbsolutePosition();
+                const Vec3 start = {end.x - dt * velocity.x, end.y - dt * velocity.y,
+                                    end.z - dt * velocity.z};
+                suppression::serverNearMiss(soldier, other, projectileOwner(projectile),
+                                            start, end, soldier->getAbsolutePosition());
+            }
             return;
+        }
         checkSoldierVsPoint(soldier, other, dt);
         return;
     }
@@ -1526,6 +1541,14 @@ void SoldierResponsePhysics::checkSoldierVsPoint(IObject* soldierObject,
     }
 #endif
     const Mat4& collisionTransformation = *collisionTransform;
+    // [CHOSEN, not recovered] suppression near miss, against the pose the hit test below uses.
+    // Its own distance test: the retail flyby test above stays unchanged.
+    if (gameLogic && gameLogic->isServer())
+    {
+        const Vec3 origin = {collisionTransformation.m[12], collisionTransformation.m[13],
+                             collisionTransformation.m[14]};
+        suppression::serverNearMiss(soldierObject, projectileObject, owner, start, end, origin);
+    }
     anim::Skeleton* const skeleton = static_cast<anim::Skeleton*>(
         static_cast<Soldier*>(soldierObject)->getCollisionSkeleton(stateIndex));
     if (!skeleton)

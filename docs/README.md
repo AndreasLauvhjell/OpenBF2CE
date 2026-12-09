@@ -22,6 +22,7 @@ contribution workflow and validation requirements.
 | macOS port status, port rules and the client/Metal frontier | [macOS port](macos-port.md) |
 | CD keys without the registry: `Registry.con` and the Windows `Registry.dat` contract | [Client registry file](registry-file.md) |
 | Optional OpenAL Soft and HRTF audio setup | [OpenAL Soft and HRTF audio](openal-soft-hrtf.md) |
+| Suppression: meter, template components and the ringing effect | [Suppression](suppression.md) |
 
 ## macOS port
 

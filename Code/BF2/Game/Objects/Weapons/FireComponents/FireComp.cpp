@@ -21,6 +21,7 @@
 
 #include "../../../IGame.h"
 #include "../../../IGameLogic.h"
+#include "../../../Common/Suppression.h"
 #include "../../../Utility/Vars.h"
 #include "../../../Common/OpenBF2Channel.h"       // [CHOSEN, not recovered] openbf2.sv.realShots
 
@@ -1071,6 +1072,8 @@ bool FireComp::launchProjectile(int index)
 
     bool launched = false;
     m_dummyShotsFired = 0;
+    // [CHOSEN, not recovered] suppression counts one shot once per soldier; a batch is a shotgun shot.
+    const unsigned int suppressionShot = suppression::serverNewShot();
     for (int shot = 0; shot < m_template->getBatchSize(); ++shot)
     {
         IObjectTemplate* const objectTemplate = firearm()->getProjectileTemplate();
@@ -1087,6 +1090,9 @@ bool FireComp::launchProjectile(int index)
             IObject* const object = setupProjectile(origin, velocity);
             if (!object)
                 continue;
+            if (gameLogic->isServer())                           // [CHOSEN, not recovered]
+                suppression::serverShotProjectile(object, suppressionShot,
+                                                  m_template->getBatchSize() > 1);
 
             IProjectileObject* const projectileFace = static_cast<IProjectileObject*>(
                 object->queryInterface(IID_IProjectileObject));

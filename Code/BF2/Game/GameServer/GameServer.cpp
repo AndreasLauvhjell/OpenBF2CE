@@ -129,6 +129,7 @@
 #include "NetTuning.h"                          // [CHOSEN, not recovered] server network profiles
 #include "../Common/OpenBF2Channel.h"           // [CHOSEN, not recovered] extension-channel handshake
 #include "../Common/OpenBF2Channel.h"           // [CHOSEN, not recovered] extension-channel handshake
+#include "../Common/Suppression.h"              // [CHOSEN, not recovered]
 #include "../../Scene/Object/PlayerManager.h"   // playerManager - the local human player, the player list
 #include "../../Physics/PhysicsNodeManager.h"   // physicsNodeManager->update / postFrameUpdate
 #include "../../Physics/ResponsePhysicsManager.h"   // responsePhysicsManager - the frame protocol
@@ -1980,6 +1981,11 @@ void GameServer::shutdown()
     eventManager->unregisterEventHandler(ECCore, this);
     eventManager->unregisterEventHandler(ECHud, this);
     openbf2_channel::serverUnregisterListener();   // [CHOSEN, not recovered]
+    suppression::serverReset();                    // [CHOSEN, not recovered]
+#if !DEDICATED
+    if (!isDedicated())
+        suppression::clientReset();                // [CHOSEN, not recovered] the listen host
+#endif
 }
 
 GameServer::GameServer()
@@ -2032,6 +2038,7 @@ GameServer::GameServer()
     eventManager->registerEventHandler(ECGameLogic, this, 0);
     // [CHOSEN, not recovered] the OpenBF2 extension channel's hello listener (event category 7).
     openbf2_channel::serverRegisterListener();
+    suppression::serverReset();                    // [CHOSEN, not recovered]
 
     (void)new world::StickyProjectileManager;
     m_networkableStats = new io::BasicNetworkStats;
@@ -2651,6 +2658,12 @@ bool GameServer::update(int steps, float dt)
     // [PLATFORM] Listen servers also tick the local client's vote timers and prompts.
     if (!isDedicated())
         ClientVoteManager::getInstance()->update(dt);
+#endif
+
+    suppression::serverUpdate();                   // [CHOSEN, not recovered]
+#if !DEDICATED
+    if (!isDedicated())
+        suppression::clientUpdate();               // [CHOSEN, not recovered] the listen host
 #endif
 
     VoipServerConnection::GetInstance()->Update(dt);

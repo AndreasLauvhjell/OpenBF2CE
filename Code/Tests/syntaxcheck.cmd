@@ -624,6 +624,12 @@ cl %FLAGS% "%~dp0..\BF2\Game\Main\OpenBF2BotReenterConsole.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Common\Suppression.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\SuppressionCompTemplates.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\GameServer\KillfeedPolicy.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\DrawnTransforms.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Main\ClientNetSettings.cpp"
@@ -1865,6 +1871,12 @@ cl %FLAGS0% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
 if errorlevel 1 set /a RC+=1
 @rem [CHOSEN, not recovered] the kill feed over channel 7: client settings and the channel (client image).
 cl %FLAGS0% "%~dp0..\BF2\Game\Main\KillfeedSettings.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Common\OpenBF2Channel.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Common\Suppression.cpp"
+if errorlevel 1 set /a RC+=1
+cl %FLAGS0% "%~dp0..\BF2\Game\Objects\SuppressionCompTemplates.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Game\GameServer\KillfeedPolicy.cpp"
 if errorlevel 1 set /a RC+=1

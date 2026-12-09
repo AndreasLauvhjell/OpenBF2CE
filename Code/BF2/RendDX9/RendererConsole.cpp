@@ -1280,6 +1280,38 @@ BF2_CONSOLE_PROPERTY_FN(customTextureSuffix, std::string, g_textureManager != 0,
                         textureManagerGetCustomTextureSuffix(), textureManagerSetCustomTextureSuffix,
                         kRendererConsoleTag)
 
+
+// [CHOSEN, not recovered] OpenBF2 mod: the suppression screen effect. tunnel 0 blurs the whole screen. A
+// negative value keeps the default written in Shaders/openbf2_suppression.fx.
+bool  getSuppressionTunnel() { return postProductionGetSuppressionTunnel(); }
+void  setSuppressionTunnel(bool v) { postProductionSetSuppressionTunnel(v); }
+float getSuppressionOuter() { return postProductionGetSuppressionShape(SuppressionOuter); }
+void  setSuppressionOuter(float v) { postProductionSetSuppressionShape(SuppressionOuter, v); }
+float getSuppressionInner() { return postProductionGetSuppressionShape(SuppressionInner); }
+void  setSuppressionInner(float v) { postProductionSetSuppressionShape(SuppressionInner, v); }
+float getSuppressionSoft() { return postProductionGetSuppressionShape(SuppressionSoft); }
+void  setSuppressionSoft(float v) { postProductionSetSuppressionShape(SuppressionSoft, v); }
+float getSuppressionDark() { return postProductionGetSuppressionShape(SuppressionDark); }
+void  setSuppressionDark(float v) { postProductionSetSuppressionShape(SuppressionDark, v); }
+bool  getSuppressionDebugRing() { return postProductionGetSuppressionDebugRing(); }
+void  setSuppressionDebugRing(bool v) { postProductionSetSuppressionDebugRing(v); }
+
+// The console splits a command at its first dot, so these are members "suppression.*" of the openbf2
+// object; an object named "openbf2.suppression" cannot be reached.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("suppression.tunnel", bool, true,
+                              getSuppressionTunnel(), setSuppressionTunnel, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("suppression.tunnelOuter", float, true,
+                              getSuppressionOuter(), setSuppressionOuter, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("suppression.tunnelInner", float, true,
+                              getSuppressionInner(), setSuppressionInner, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("suppression.tunnelSoft", float, true,
+                              getSuppressionSoft(), setSuppressionSoft, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("suppression.tunnelDark", float, true,
+                              getSuppressionDark(), setSuppressionDark, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("suppression.debugRing", bool, true,
+                              getSuppressionDebugRing(), setSuppressionDebugRing, kRendererConsoleTag)
+
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 
 // PE 0x100B1E27 (metadata), 0x100B1EE5 (executor), 0x100B4F7C (always active), 0x100B1E98 (argument

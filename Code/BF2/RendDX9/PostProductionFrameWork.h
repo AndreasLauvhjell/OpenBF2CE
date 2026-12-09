@@ -80,5 +80,17 @@ void postProductionSetWaterFogRangeA(const float range[4]);
 bool postProductionGetNightVisionEnabled();
 void postProductionSetNightVisionEnabled(bool enabled);
 
+// [CHOSEN, not recovered] openbf2.suppression.* - the look of the suppression screen effect
+// (Shaders/openbf2_suppression.fx). tunnel 0 blurs the whole screen. A negative radius, edge or
+// darkness keeps the default written in the shader.
+bool  postProductionGetSuppressionTunnel();
+void  postProductionSetSuppressionTunnel(bool enabled);
+enum SuppressionShape { SuppressionOuter, SuppressionInner, SuppressionSoft, SuppressionDark };
+float postProductionGetSuppressionShape(SuppressionShape which);
+void  postProductionSetSuppressionShape(SuppressionShape which, float value);
+/// Debug aid: red lines on the edges of the clear ellipse (shader only; no effect on the blur pass).
+bool  postProductionGetSuppressionDebugRing();
+void  postProductionSetSuppressionDebugRing(bool enabled);
+
 } } }
 #endif

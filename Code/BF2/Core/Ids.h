@@ -370,6 +370,11 @@ const unsigned int CID_LightSource                          = 50378;
 extern const unsigned int IID_IObjectTemplateComponent;
 const unsigned int CID_IkTemplateComponent                  = 50380;
 const unsigned int IID_IIkTemplateComponent                 = 50381;
+// [CHOSEN, not recovered] suppression template components
+const unsigned int CID_ProjectileSuppressionCompTemplate    = 61301;
+const unsigned int IID_IProjectileSuppressionCompTemplate   = 61302;
+const unsigned int CID_SuppressionMeterCompTemplate         = 61303;
+const unsigned int IID_ISuppressionMeterCompTemplate        = 61304;
 const unsigned int CID_SpriteParticleSystem                 = 50382;
 const unsigned int CID_MeshParticleSystem                   = 50383;
 const unsigned int CID_DestroyableObjectTemplate            = 50384;

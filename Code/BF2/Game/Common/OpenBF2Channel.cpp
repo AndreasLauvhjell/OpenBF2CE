@@ -41,6 +41,7 @@ static_assert(sizeof(KillVehicle) == 8, "KillVehicle is an 8-byte wire payload")
 static_assert(sizeof(KillfeedPolicyMessage) == 16, "KillfeedPolicyMessage is a 16-byte wire payload");
 static_assert(sizeof(VehicleDestroyed) == 12, "VehicleDestroyed is a 12-byte wire payload");
 static_assert(sizeof(FlyBySettingsMessage) == 4, "FlyBySettingsMessage is a 4-byte wire payload");
+static_assert(sizeof(SuppressionMessage) == 20, "SuppressionMessage is a 20-byte wire payload");
 
 namespace {
 
@@ -284,6 +285,8 @@ public:
             clientHandleVehicleDestroyed(userData);
         else if (id == MSG_FLYBY_SETTINGS)
             clientHandleFlyBySettings(userData);
+        else if (id == MSG_SUPPRESSION)
+            clientHandleSuppression(userData);
     }
 };
 
@@ -360,6 +363,7 @@ unsigned int serverCapabilities()
     if (net_tuning::realShots())
         caps |= CAP_REAL_SHOTS;
     caps |= CAP_FLYBY_SETTINGS;
+    caps |= CAP_SUPPRESSION;
     if (g_fineAxisServer)
         caps |= CAP_FINE_AXIS;
     if (killfeed_policy::killfeedSendsDistance())
@@ -495,6 +499,16 @@ void serverFlyBySettingsChanged()
         sendFlyBySettings(it->first);
 }
 
+void sendSuppression(int connectionId, const SuppressionMessage& message)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_SUPPRESSION))
+        return;
+    SuppressionMessage copy = message;                 // PostRemoteEvent takes a non-const payload
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_SUPPRESSION, false, &copy,
+                                                       sizeof(SuppressionMessage), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+}
+
 void sendKillDistance(const KillDistance& message)
 {
     if (!game)
@@ -599,7 +613,8 @@ void clientSendHello()
     sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_OTHERS_HIT_DETAILS
                                           | CAP_REAL_SHOTS | CAP_FINE_AXIS | CAP_KILL_DISTANCE | CAP_KILL_VEHICLE
                                           | CAP_KILLFEED_POLICY | CAP_VEHICLE_DESTROYED
-                                          | CAP_FLYBY_SETTINGS, true);
+                                          | CAP_FLYBY_SETTINGS
+                                          | CAP_SUPPRESSION, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -823,6 +838,44 @@ void clientHandleFlyBySettings(const void* payload)
     flyby::receiveServerRadius(message.radius);       // clamped there
 }
 
+namespace {
+// The latest suppression meter not yet taken; only the newest one matters.
+struct StoredSuppression
+{
+    bool               fresh;
+    SuppressionMessage message;
+};
+
+StoredSuppression& storedSuppression()
+{
+    static StoredSuppression value = {false, SuppressionMessage()};
+    return value;
+}
+} // namespace
+
+void clientHandleSuppression(const void* payload)
+{
+    if (!payload)
+        return;
+    SuppressionMessage message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kSuppressionVersion || !(message.level >= 0.0f) || !(message.size >= 1.0f)
+        || !(message.lockSeconds >= 0.0f) || !(message.reductionPerSecond >= 0.0f))
+        return;                                       // unknown layout or a NaN: ignored
+    storedSuppression().fresh   = true;
+    storedSuppression().message = message;
+}
+
+bool clientTakeSuppression(SuppressionMessage& out)
+{
+    StoredSuppression& stored = storedSuppression();
+    if (!stored.fresh)
+        return false;
+    stored.fresh = false;
+    out = stored.message;
+    return true;
+}
+
 void clientReset()
 {
     ClientState& c = client();
@@ -836,6 +889,7 @@ void clientReset()
     storedVehicleDestroyed().clear();
     storedKillfeedPolicy().present = false;
     flyby::forgetServerRadius();
+    storedSuppression().fresh = false;
 }
 
 ClientHandshakeState clientState()
