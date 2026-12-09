@@ -57,6 +57,8 @@ public:
     float zoomTime;         // freeAim.zoomTime: seconds the view takes to reach the aim when zooming
     float cameraShare;      // freeAim.cameraShare: part of the aim movement the view takes while the
                             // aim is inside the outline, 0..1. 0 keeps the view still until the edge.
+    float sprintTime;       // freeAim.sprintTime: seconds the view takes to reach the aim when a
+                            // sprint starts; the aim stays in the middle while the sprint lasts.
 
 private:
     int m_refCount;

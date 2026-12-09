@@ -1,6 +1,7 @@
 // Weapon status and ammunition display.
 #include "HudAmmo.h"
 #include "HudWidescreen.h"
+#include "Bf2TransformNode.h"                          // [CHOSEN, not recovered] free aim hit indicator
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
 #endif
@@ -377,6 +378,62 @@ std::string HudAmmo::getFireRateIconPath(int fireRate)
     return std::string("Ingame/Weapons/Icons/Hud/firerate_0");
 }
 
+#if !DEDICATED
+namespace {
+// [CHOSEN, not recovered] Free aim: the hit indicator of a hand-held weapon HUD follows the aim
+// instead of the screen middle. The names are the retail nodes of menu_client
+// HUD/HudSetup/Weapons/*.con (GenericWeapon, M4, Jackhammer, and ATS/Predator, which share
+// "HitIndication"); each is authored at the middle of the 800x600 canvas.
+const char* const kHitIndicatorNodes[] = {
+    "GenericHitIndication", "M4HitIndication", "JackHammerHitIndication", "HitIndication"
+};
+const int kHitIndicatorCount = sizeof(kHitIndicatorNodes) / sizeof(kHitIndicatorNodes[0]);
+
+// A hit indicator node and the position its script gave it, taken before it is first moved.
+struct MovedHitIndicator
+{
+    meme::Bf2TransformNode* node;
+    hfe::Vec2 authored;
+};
+
+meme::Bf2TransformNode* asTransformNode(meme::Object* object)
+{
+    if (!object) return nullptr;
+    meme::TypeDescriptor* const wanted = meme::Bf2TransformNode::getClassType();
+    for (meme::TypeDescriptor* type = object->getType(); type; type = type->getBaseType())
+        if (type == wanted) return static_cast<meme::Bf2TransformNode*>(object);
+    return nullptr;
+}
+
+// Moves each hit indicator by the aim's place on the screen (freeaim::aimOnScreen), in canvas
+// units. Without free aim the nodes stay where the script put them.
+void moveHitIndicators(meme::System* system, float halfWidth, float halfHeight)
+{
+    static MovedHitIndicator moved[kHitIndicatorCount] = {};
+    static bool anyMoved = false;
+    if (!system || (!freeaim::getEnabled() && !anyMoved))
+        return;
+    float x = 0.0f;
+    float y = 0.0f;
+    freeaim::aimOnScreen(x, y);
+    const float dx = x * halfWidth;
+    const float dy = -y * halfHeight;
+    for (int i = 0; i < kHitIndicatorCount; ++i) {
+        meme::Bf2TransformNode* const node =
+            asTransformNode(system->findNamedObject(kHitIndicatorNodes[i]));
+        if (!node)
+            continue;
+        if (node != moved[i].node) {       // first sight, or a rebuilt HUD
+            moved[i].node = node;
+            moved[i].authored = node->getPosition();
+        }
+        node->setPositionForHud(moved[i].authored.x + dx, moved[i].authored.y + dy);
+    }
+    anyMoved = freeaim::getEnabled() != 0;
+}
+} // namespace
+#endif
+
 // Positions the weapon crosshairs.
 void HudAmmo::updateCrosshairPositions(world::IWeaponObject* weapon)
 {
@@ -414,6 +471,9 @@ void HudAmmo::updateCrosshairPositions(world::IWeaponObject* weapon)
         m_field114 = -2000;
         m_field118 = -2000;
     }
+    const float canvasHalfWidth = widescreen::enabled(m_system)
+        ? widescreen::width(m_system) * 0.5f : static_cast<float>(view->getOrthoWidth()) * 0.5f;
+    moveHitIndicators(m_system, canvasHalfWidth, static_cast<float>(view->getOrthoHeight()) * 0.5f);
 #endif
 }
 

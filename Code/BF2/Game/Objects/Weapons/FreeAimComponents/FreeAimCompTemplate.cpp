@@ -18,10 +18,14 @@ namespace world {
 
 namespace {
 
-const float kDefaultYawLimit    = 6.0f;
-const float kDefaultPitchLimit  = 4.0f;
-const float kDefaultZoomTime    = 0.22f;
-const float kDefaultCameraShare = 0.5f;
+// The Red Orchestra 2 hip values (RO2 limits 11 x 8.2 degrees; cameraShare 1 / 1.35, from its free
+// aim scale 0.35), see META/notes/gameplay/free-aim-tweak-design.md. zoomTime follows the zoom of the
+// field of view (about 0.08 s in run 20261208-215812); sprintTime is this tree's choice.
+const float kDefaultYawLimit    = 11.0f;
+const float kDefaultPitchLimit  = 8.2f;
+const float kDefaultZoomTime    = 0.08f;
+const float kDefaultCameraShare = 0.741f;
+const float kDefaultSprintTime  = 0.2f;
 
 void writeSetting(std::ostream& script, const char* name, float value, float defaultValue)
 {
@@ -53,6 +57,7 @@ FreeAimCompTemplate::FreeAimCompTemplate()
     , pitchLimit(kDefaultPitchLimit)
     , zoomTime(kDefaultZoomTime)
     , cameraShare(kDefaultCameraShare)
+    , sprintTime(kDefaultSprintTime)
     , m_refCount(1)
 {
 }
@@ -116,6 +121,7 @@ bool FreeAimCompTemplate::makeScript(io::IStream* stream)
     writeSetting(script, "pitchLimit", pitchLimit, kDefaultPitchLimit);
     writeSetting(script, "zoomTime", zoomTime, kDefaultZoomTime);
     writeSetting(script, "cameraShare", cameraShare, kDefaultCameraShare);
+    writeSetting(script, "sprintTime", sprintTime, kDefaultSprintTime);
 
     const std::string text = script.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.length())) == text.length();

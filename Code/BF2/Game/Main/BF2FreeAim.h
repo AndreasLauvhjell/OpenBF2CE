@@ -3,8 +3,8 @@
 // shots, prediction and the server are unchanged; only the rendered view differs from the aim. The
 // held weapon's FreeAimComp sets the outline (box or ellipse) the aim is kept in, and cameraShare,
 // the part of the mouse movement the view takes while the aim is inside it. At the outline the view
-// takes all of it. A weapon without the component has no free aim. Off while zoomed, in vehicles,
-// outside first person and when not alive.
+// takes all of it. A weapon without the component has no free aim. Off while zoomed or sprinting,
+// in vehicles, outside first person and when not alive.
 
 #ifndef GAME_MAIN_BF2FREEAIM_H
 #define GAME_MAIN_BF2FREEAIM_H
@@ -36,6 +36,10 @@ void reset();
 
 // True while the hip crosshair at the screen centre may not match the aim.
 bool isActive();
+
+// Where the aim is on the screen in this frame: x from -1 (left edge) to 1 (right edge), y from -1
+// (bottom) to 1 (top); 0, 0 is the middle, and so is every frame without free aim.
+void aimOnScreen(float& x, float& y);
 
 } // namespace freeaim
 } // namespace hfe

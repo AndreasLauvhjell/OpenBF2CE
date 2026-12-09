@@ -972,6 +972,7 @@ BF2_FREEAIM_PROPERTY(freeAim.yawLimit,    float,        yawLimit)
 BF2_FREEAIM_PROPERTY(freeAim.pitchLimit,  float,        pitchLimit)
 BF2_FREEAIM_PROPERTY(freeAim.zoomTime,    float,        zoomTime)
 BF2_FREEAIM_PROPERTY(freeAim.cameraShare, float,        cameraShare)
+BF2_FREEAIM_PROPERTY(freeAim.sprintTime,  float,        sprintTime)
 #undef BF2_FREEAIM_PROPERTY
 
 // Class-gated firearm properties for equipment type, deployment and HUD behavior.

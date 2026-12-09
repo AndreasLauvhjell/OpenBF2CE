@@ -1,7 +1,8 @@
 // Path: [CHOSEN] beside BF2Render.cpp.
 // Contents: [CHOSEN, not recovered] free aim from the hip: the offset between the aim camera and the
 // rendered view, the shape of the weapon's FreeAimComp it is kept in, how the mouse movement is split
-// between view and aim, the eased return of the view, and when it applies.
+// between view and aim, the eased return of the view, when it applies, and where the aim is on the
+// screen.
 
 #include "BF2FreeAim.h"
 
@@ -14,6 +15,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/SettingsRepostitory.h"
 #include "../../RendMisc/IRenderer.h"
+#include "../../RendMisc/IRenderView.h"
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
@@ -33,8 +35,9 @@ namespace {
 
 const float kDegToRad = 0.017453293f;
 const float kMaxLimitDegrees = 30.0f;
-const float kMaxZoomTime = 2.0f;     // seconds
+const float kMaxZoomTime = 2.0f;     // seconds; also the largest sprintTime
 const float kBareZoomTime = 0.22f;   // seconds; the glide of a weapon without FreeAimComp
+const float kBareSprintTime = 0.2f;  // seconds
 const float kJumpCosine = 0.5f;      // an aim that turns more than 60 degrees in a frame is a jump
 const float kNoOffset = 0.0001f;     // radians; a smaller offset is not worth a glide
 
@@ -48,6 +51,7 @@ struct Limits
     float pitchLimit;                // degrees, 0..30
     float zoomTime;                  // seconds, 0..2
     float cameraShare;               // 0..1
+    float sprintTime;                // seconds, 0..2
 };
 
 struct Angles
@@ -75,6 +79,8 @@ struct State
     bool        hasLast;
     bool        active;
     bool        published;           // a non-zero offset is in the settings
+    float       screenX;             // the aim on the screen, -1..1 from the middle to the right edge
+    float       screenY;             // the aim on the screen, -1..1 from the middle to the top edge
 };
 
 State& state()
@@ -109,7 +115,7 @@ const char* shapeName(world::FreeAimShape shape)
 // The values of the weapon template's FreeAimComp. weapon may be null.
 Limits limitsFor(const world::IObject* weapon)
 {
-    Limits limits = { world::FreeAimShape_Box, 0.0f, 0.0f, kBareZoomTime, 0.0f };
+    Limits limits = { world::FreeAimShape_Box, 0.0f, 0.0f, kBareZoomTime, 0.0f, kBareSprintTime };
     if (!weapon || !weapon->getTemplate())
         return limits;
     world::IObjectTemplateComponent* const held =
@@ -125,6 +131,7 @@ Limits limitsFor(const world::IObject* weapon)
     limits.pitchLimit = atMost(comp->pitchLimit, kMaxLimitDegrees);
     limits.zoomTime = atMost(comp->zoomTime, kMaxZoomTime);
     limits.cameraShare = atMost(comp->cameraShare, 1.0f);
+    limits.sprintTime = atMost(comp->sprintTime, kMaxZoomTime);
     return limits;
 }
 
@@ -241,6 +248,15 @@ world::IObject* activeWeapon(world::IPlayer& player)
     return control ? control->getActiveWeapon(0) : 0;
 }
 
+// [CHOSEN, not recovered] True while the soldier sprints: the flag the retail HUD reads for its sprint
+// crosshair (HudVehicleFrontiers, IPlayerControlObject::getIsSprinting).
+bool isSprinting(world::IPlayer& player)
+{
+    world::IPlayerControlObject* const control = static_cast<world::IPlayerControlObject*>(
+        player.getVehicle()->queryInterface(world::IID_IPlayerControlObject));
+    return control && control->getIsSprinting();
+}
+
 // The zoom level of a weapon; -1 without a weapon.
 int weaponZoom(world::IObject* weapon)
 {
@@ -256,6 +272,13 @@ void setEnabled(int enabled)       { g_enabled = enabled ? 1 : 0; }
 int  getEnabled()                  { return g_enabled; }
 bool isActive()                    { return state().active; }
 
+void aimOnScreen(float& x, float& y)
+{
+    const State& s = state();
+    x = s.screenX;
+    y = s.screenY;
+}
+
 void reset()
 {
     State& s = state();
@@ -264,6 +287,8 @@ void reset()
     stopGlide(s.glide);
     s.hasLast = false;
     s.active = false;
+    s.screenX = 0.0f;
+    s.screenY = 0.0f;
     publish(0.0f, 0.0f);
 }
 
@@ -279,7 +304,10 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
 
     world::IObject* const weapon = activeWeapon(player);
     const int zoom = weaponZoom(weapon);
-    const bool hip = zoom == 0;
+    const bool sprinting = isSprinting(player);
+    // [CHOSEN, not recovered] A sprint, like a zoom, brings the view to the aim, and the aim stays
+    // in the middle until the sprint ends.
+    const bool hip = zoom == 0 && !sprinting;
     const Limits limits = limitsFor(weapon);
 
     advanceGlide(s.glide, dt);
@@ -306,9 +334,9 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
     }
     if (!hip)
     {
-        // Aiming: the view glides to the weapon.
+        // Aiming or sprinting: the view glides to the weapon.
         const Angles none = { 0.0f, 0.0f };
-        releaseOffset(s, none, limits.zoomTime);
+        releaseOffset(s, none, sprinting ? limits.sprintTime : limits.zoomTime);
     }
     else if (s.hasLast && !sameOutline(limits, s.limits))
     {
@@ -335,12 +363,18 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
     const float pitch = s.held.pitch + gliding.pitch;
     const float tanX = std::tan(yaw);
     const float tanY = std::tan(pitch);
+    // Where the aim is on the screen: the world projection's scale turns the tangents into the
+    // -1..1 range of the view. The hit indicator follows it (Menu/HudAmmo).
+    const Mat4* const projection = renderer.getRenderView()
+        ? renderer.getRenderView()->getProjectionMatrixPtr() : 0;
+    s.screenX = projection ? tanX * projection->m[0] : 0.0f;
+    s.screenY = projection ? tanY * projection->m[5] : 0.0f;
     tempfreeaim::profile(weapon && weapon->getTemplate()                 // [TEMP] free aim log
                              ? weapon->getTemplate()->getName().c_str() : "-",
                          shapeName(limits.shape), limits.yawLimit, limits.pitchLimit,
-                         limits.zoomTime, limits.cameraShare);
+                         limits.zoomTime, limits.cameraShare, limits.sprintTime);
     tempfreeaim::frame(renderer, camera, zoom, dt, yaw, pitch,           // [TEMP] free aim log
-                       gliding.yaw, gliding.pitch);
+                       gliding.yaw, gliding.pitch, sprinting, s.screenX, s.screenY);
     renddx9abi::freeaim::turnCamera(camera.m, -tanX, -tanY);
     publish(tanX, tanY);
 }
