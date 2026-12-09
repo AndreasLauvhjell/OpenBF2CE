@@ -2,8 +2,8 @@
 // holds a team's commander seat, so the server accepts the commander tools that the strategic AI
 // posts, while the strategic AI keeps commanding. A human who applies (or starts a mutiny against
 // the bot) takes the seat at once. Bots that want the seat are drawn first
-// (AI/AIInterface/OpenBF2BotCommanderWish.h). No retail image has any of this. With the switch off
-// (default), and in the client images, every function here answers "do what retail does".
+// (AI/AIInterface/OpenBF2BotCommanderWish.h), else a random bot. No retail image has any of this.
+// With the switch off (default), and in the client images, every function here answers "do what retail does".
 // See META notes ai-console-switches.md.
 
 #ifndef GAME_GAMESERVER_AIBOTCOMMANDER_H
@@ -60,7 +60,7 @@ bool radioRequestReply(int team, int squadId, const char* message);
 /// switch goes off.
 void update();
 
-/// Called when a round ends or is reset: restarts the settle time of the commander wish draw.
+/// Called when a round ends or is reset: restarts the settle time of the commander draw.
 void roundEnd();
 
 #else

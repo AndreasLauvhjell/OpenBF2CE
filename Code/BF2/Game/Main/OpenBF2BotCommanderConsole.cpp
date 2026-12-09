@@ -8,12 +8,17 @@
 // The commander wish draw (bots that want the seat, AI/AIInterface/OpenBF2BotCommanderWish.h):
 //
 //   openbf2.sv.ai.botCommander.noWish[.t1/.t2]          no wishing bot on the team:
-//                                                       0 (default) current pick rule, 1 no bot
+//                                                       0 (default) pick any bot, 1 no bot
 //   openbf2.sv.ai.botCommander.wishBaseWeight[.t1/.t2]  draw weight of a wishing bot, default 20
 //   openbf2.sv.ai.botCommander.wishRankWeight[.t1/.t2]  extra weight per rank step, default 1
 //   openbf2.sv.ai.botCommander.wishSettleSeconds        wait after round start, default 5
 //   openbf2.sv.ai.botCommander.wishReplaces             default 1: a wishing bot replaces a seated
 //                                                       bot that does not wish
+//
+// The pick when no bot wishes the seat (bots that lead no squad, else squad leaders):
+//
+//   openbf2.sv.ai.botCommander.randomPick[.t1/.t2]      1 (default) every such bot has the same
+//                                                       chance, 0 the first in player order
 //
 // On .t1 / .t2, -1 (default) = use the global value.
 //
@@ -90,7 +95,8 @@ struct WishSetter
 OpenBf2BotCommanderWishSettings& openBf2BotCommanderWishSettings()
 {
     static OpenBf2BotCommanderWishSettings settings = { { 0, -1, -1 }, { 20, -1, -1 },
-                                                        { 1, -1, -1 }, 5, 1 };
+                                                        { 1, -1, -1 }, 5, 1,
+                                                        { 1, -1, -1 } };
     return settings;
 }
 
@@ -144,6 +150,17 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.wishSettleSeconds", int, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.wishReplaces", int, true,
                               wishGet(wish().replaces),
                               WishSetter(wish().replaces), "openbf2.console")
+
+// The pick without a wish; see the file header.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.randomPick", int, true,
+                              wishGet(wish().randomPick[0]),
+                              WishSetter(wish().randomPick[0]), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.randomPick.t1", int, true,
+                              wishGet(wish().randomPick[1]),
+                              WishSetter(wish().randomPick[1]), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.randomPick.t2", int, true,
+                              wishGet(wish().randomPick[2]),
+                              WishSetter(wish().randomPick[2]), "openbf2.console")
 
 } // namespace hfe
 } // namespace dice
