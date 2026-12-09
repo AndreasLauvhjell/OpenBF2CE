@@ -3,6 +3,7 @@
 #if !DEDICATED
 #include "BfListBoxData.h"
 #include "BF2HudManager.h"
+#include "ChatFontSize.h"   // [CHOSEN, not recovered] openbf2.hud.chatFontSize
 #include "HudColors.h"
 #include "Ref2System.h"
 #include "../Core/StringUtil.h"
@@ -48,7 +49,14 @@ bool HudChat::init(std::string name, int firstWidth, int secondWidth)
     rebuildRows();
     return true;
 }
-void HudChat::update(float delta) { advanceTimers(delta); }
+void HudChat::update(float delta)
+{
+    // [CHOSEN, not recovered] OpenBF2 mod: when the chat list's row pitch changed (openbf2.hud.chatFontSize),
+    // lay the message blocks out again so they stay inside the list node. Clears the chat once.
+    if (m_data && ::dice::hfe::menu::chat_font_size::chatRowsStale(m_data->m_node))
+        resetRows();
+    advanceTimers(delta);
+}
 // BF2.exe 0x007A0A20
 void HudChat::setDuration(int kind, float value) { m_duration[kind] = value; }
 // BF2.exe 0x007A0A40
@@ -248,7 +256,12 @@ void HudChat::appendMessage(std::wstring text, int kind, int team, int first,
         break;
     case 4: {
         const meme::TextureHandle icon = hudManager->getPlayerRankIcon(player);
-        m_data->setImageCell(0, row, icon, 16,16,1,-1, 1,1,1,1, 0);
+        // [CHOSEN, not recovered] OpenBF2 mod: retail draws the rank icon 16 x 16 at (1, -1), a third taller
+        // than the 12-unit chat row. The icon is as tall as the chat row instead (12 at chat font size 12,
+        // 16 at 16; Menu/ChatFontSize.h).
+        const float rankSize =
+            ::dice::hfe::menu::chat_font_size::chatRowHeight(m_data ? m_data->m_node : nullptr);
+        m_data->setImageCell(0, row, icon, rankSize,rankSize,1,0, 1,1,1,1, 0);
         std::wstring decorated = std::wstring(L"\xA7" L"1") + text;
         wrapMessage(4, decorated + L"\xA7" L"0", team, first, count, capacity, row);
         break;
@@ -356,6 +369,8 @@ void HudChat::rebuildRows()
     m_firstRow[0] = m_firstRow[2] + m_capacity[2] + m_spacing[0];
     m_firstRow[7] = m_firstRow[0] + m_spacing[7] + m_capacity[0];
     m_firstRow[8] = m_firstRow[7] + m_spacing[8] + m_capacity[7];
+    // [CHOSEN, not recovered] OpenBF2 mod: taller chat rows move the blocks up (Menu/ChatFontSize.h).
+    ::dice::hfe::menu::chat_font_size::remapChatRows(m_data ? m_data->m_node : nullptr, m_firstRow, m_capacity);
     for (int i = 0; i < 9; ++i) m_count[i] = 0;
     for (int i = 0; i < 9; ++i) m_remaining[i] = 0;
     m_field3b8 = false;
