@@ -281,6 +281,8 @@ cl %FLAGS% "%~dp0..\BF2\Game\Objects\Fx\ParticleTemplate.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Fx\ModuleWorldObjTemplFx.cpp"
 if errorlevel 1 set /a RC+=1
+cl %FLAGS% "%~dp0..\BF2\Game\Objects\Fx\GroundBlood.cpp"
+if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Fx\ModuleWorldObjTemplFxEffect.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS% "%~dp0..\BF2\Game\Objects\Fx\ModuleWorldObjTemplFxParticles.cpp"
@@ -2881,6 +2883,10 @@ if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Platform\Gfx\D3D9Forward\GeneratedNative\ForwardFunctions.cpp"
 if errorlevel 1 set /a RC+=1
 cl %FLAGS0% "%~dp0..\BF2\Platform\Gfx\D3D9Forward\GeneratedNative\ForwardWrappers.cpp"
+if errorlevel 1 set /a RC+=1
+
+@rem [CHOSEN, not recovered] openbf2.effects.groundblood: the whole unit is client-only.
+cl %FLAGS0% "%~dp0..\BF2\Game\Objects\Fx\GroundBlood.cpp"
 if errorlevel 1 set /a RC+=1
 
 rem Content-free terrain shader source correction check (client image).
