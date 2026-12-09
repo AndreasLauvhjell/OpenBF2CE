@@ -56,8 +56,8 @@ void parseNames(State& state)
 State& state()
 {
     static State value = { kRetailSize,
-        "ingameChatFontOutline_8.dif,ingameChatFontLocalOutline_8.dif,"
-        "ingameChatFontSdf_8.dif,ingameChatFontLocalSdf_8.dif",
+        "ingameChatFontOutline_12.dif,ingameChatFontLocalOutline_12.dif,"
+        "ingameChatFontSdf_12.dif,ingameChatFontLocalSdf_12.dif",
         std::vector<std::string>() };
     static bool parsed = false;
     if (!parsed)
