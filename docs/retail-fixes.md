@@ -1772,3 +1772,97 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### The bit writer never reads past its source
+
+- **Retail:** `BitStream::writeBits` loads one source byte for each destination byte the field
+  touches. When the destination position is not byte aligned, a field can touch one byte more than
+  it fills, so the writer reads one byte past the end of the source (Linux ia-32 server
+  `0x08431280`; Linux amd-64 server `0x0079E7B0`; `bf2_w32ded.exe` `0x661440`; `BF2.exe`
+  `0x6B6550`). Several game events pass a member that ends where the object ends, for example
+  `CommanderCamEvent`, `HandleDropEvent` and the grappling hook container events (allocation sizes
+  equal to the member's end in the Linux ia-32 server). The read can then leave the allocation and
+  fault if no readable memory follows it. No retail failure is known.
+- **OpenBF2:** Reads only the `(nbits + 7) / 8` source bytes of the field and uses zero for the
+  extra destination byte. The POSIX builds already did this; the Windows builds now do the same.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** The bits taken from the extra byte lie behind the field, and the writer
+  restores the previous contents of those bits afterwards. The written stream is the same bit for
+  bit, so nothing a retail client sends, receives or relies on changes. Not run against a retail
+  client.
+- **Source:** `Code/BF2/IO/BitStream.cpp`
+
+### The AI library survives missing objects and out-of-range lookups
+
+- **Retail:** the AI library uses several lookup results without a check. A player without a
+  current vehicle (dead or respawning), a weapon handle whose weapon information is gone (kit
+  change, dropped weapon, destroyed vehicle), an island index past the end and a position outside
+  the height grid are dereferenced or indexed directly, which can end the server with an access
+  violation. Evidence read in the images: `QuadTreeManager::getIsland` is an unchecked indexed
+  load (`AIDLL_w32ded.dll` `0x10152F40`; Linux ia-32 `libaidll.so` `0x31E530`);
+  `AerialHeightMap::getGroundHeight` does not check the cell index (Linux ia-32 `0x3239E0`);
+  `SquadCoordinator::isValidPosition` uses the current vehicle and the information lookup
+  unchecked (Linux ia-32 `0x1B6B60`). Two third-party patches of the retail DLL guard further
+  sites: Project Reality (`AIDLL_w32ded.dll` `0x10086605`, `0x10152F40`, `0x10167AE0`,
+  `0x1017D9F8`) and the "V022" bot patch (weapon information lookups, `0x10080281` to
+  `0x10103BBC`, and a cover record, `0x10098730`). `[INFERRED]` The remaining guarded sites follow
+  the same pattern in the rebuilt source; no failure at those sites is known. An island index of
+  -1 ended a rebuilt server once during bot spawn placement.
+- **OpenBF2:** Each of these degrades instead: an island index past the end uses island 0, a
+  missing quad tree finds nothing, a height cell outside the grid reads 0 and a non-finite
+  position 9999, and the behaviour, plan or action that lacks a vehicle, weapon or cover record is
+  skipped or ends. Every guard that fires appends a report line to `<mod>/Logs/plsfix.log` (the
+  folder is created when missing; first 5 hits per site and level, then every 100th; with time,
+  map, up to 8 callers on Windows, and a world position where the site has one), so the cause can
+  still be found. stderr gets one short `[guard]` line at a site's first hit, and the whole line
+  when the file cannot be written. At level load, each strategic area order position that lies off
+  the navmesh is reported once per map.
+- **Applies to:** Client and server (local bots run in the client); all platforms.
+- **Retail clients:** The guards only act where retail reads invalid memory or can crash. Valid
+  lookups behave as before. No packet, event, state transition or file format changes. Not run
+  against a retail client.
+- **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIGuardLog.h`, `AIGuardLog.cpp` and the files that use
+  `BF2_AI_GUARD`; `Code/Tests/aidll/material_query_runtime.cpp`
+
+### A ricocheted round without `ObjectTemplate.minDamage` keeps its damage loss
+
+- **Retail:** `getDamage` returns the minimum damage when it is not below the round's damage. Without
+  `ObjectTemplate.minDamage` the minimum is the template's full damage, so after a ricochet such a round
+  deals its full damage again (Linux `bf2` and `BF2.exe`, as reconstructed in `getDamage`). In the retail
+  data this includes the 9 mm submachine gun rounds.
+- **OpenBF2:** From the first ricochet to the next launch, a round without the line keeps its reduced
+  damage. Penetration without a ricochet is unchanged.
+- **Applies to:** Client and server.
+- **Retail clients:** The server decides damage. Nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
+
+### A ricochet never leaves into the surface it bounces off
+
+- **Retail:** `DefaultRicochetComp::ricochet` reflects the velocity and then perturbs it with a fixed cone
+  of scale 0.2 (Linux `bf2` amd64 `0x00626ab0`, `BF2.exe` `0x0061a1f0`). Nothing checks the result. A shallow bounce
+  can point back into the surface, and the round continues through it.
+- **OpenBF2:** A perturbed direction that points into the surface is mirrored out again. The cone stays
+  random. No bounce leaves flatter than about 0.3 degrees.
+- **Applies to:** Client and server, from the same tick seed.
+- **Retail clients:** They keep their own cone, so their view of such a bounce differs. The server decides
+  hits.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/RicochetComponents/DefaultRicochetComp.cpp`
+
+### A soldier in a seat without its own collision part can be hit
+
+- **Retail:** The projectile walkers test only the objects on the vehicle root's next-to-check chain,
+  which is rebuilt after it has been marked dirty. A seat attaches its soldier with `Object::addChild`
+  on the seat object, and `addChild` marks the chain dirty through that parent only, and only when the
+  parent has response physics (Linux `bf2` ia32 `0x0830AA75` calling `0x08307870`; `bf2_w32ded.exe`
+  `0x006DD3AC`, inlined). A seat object whose geometry part has no collision part has no response
+  physics. Its soldier never joins the chain, and bullets pass through him with no skeleton test. Shipped
+  examples: the DPV .50 cal seat (`JEEP_FAAV_rear_passenger`) and the Nanjing gunner
+  (`JEP_nanjing_cupolabase`), both `geometryPart 2` with no collision part 2. It lasts until something
+  else marks the chain dirty, for example any soldier leaving a seat. Reproduce on retail: put a player
+  in the DPV .50 cal seat and shoot his head from 2 m.
+- **OpenBF2:** After a seat attaches its occupant to a parent without response physics, the vehicle
+  root's chain is marked dirty, so the next walk rebuilds it with the soldier.
+- **Applies to:** Client and server, all platforms.
+- **Retail clients:** Unaffected. The server decides hits and damage; a retail client only sees the
+  gunner take the hits it already shows blood for.
+- **Source:** `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp` (`markSeatChainDirty`)
