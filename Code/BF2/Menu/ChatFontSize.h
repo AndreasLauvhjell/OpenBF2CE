@@ -1,16 +1,15 @@
 // [CHOSEN, not recovered] OpenBF2 mod: size of the in-game chat and kill feed text. Not retail.
 //
 // Client console (object openbf2, bound in Game/Main/OpenBF2ChatFontConsole.cpp):
-//   openbf2.hud.chatFontSize <n>         Chat font size. 12 (default) is retail. Another value makes the
-//                                        chat nodes use the size-<n> files of the chat fonts: a listed
-//                                        font "<stem>_<digits>.dif" is swapped for "<stem>_<n>.dif"
-//                                        (for example Fonts/ingameChatFontSdf_8.dif ->
-//                                        Fonts/ingameChatFontSdf_16.dif). A missing file keeps the font
-//                                        the node has. 12 swaps back to the retail files.
+//   openbf2.hud.chatFontSize <n>         Chat font size: 8, 12 (default) or 16. The mod's chat fonts are named
+//                                        after their size ("<stem>_8.dif", "_12", "_16"), and its .con files
+//                                        load the _12 files. Another size swaps a listed "<stem>_12.dif" for
+//                                        "<stem>_<n>.dif". A missing file keeps the font the node has. 12 swaps
+//                                        back. (Retail's own "_8" chat fonts are 12-unit fonts; they are not
+//                                        used under these names.)
 //   openbf2.hud.chatFontFiles <a,b,...>  Comma-separated font files that have size variants. Only the
-//                                        file name counts, without case. Default: the retail chat fonts
-//                                        (ingameChatFontOutline_8, ingameChatFontLocalOutline_8, which
-//                                        the Say labels also use) and their SDF versions.
+//                                        file name counts, without case. Default: the _12 outline fonts
+//                                        (the Say labels use the Local one) and their SDF versions.
 //
 // The swap happens when a node paints (chat list, chat input, text nodes through Style and Bf2Style), so
 // the value works from the console, from the mod's Init.con, from a client settings file and later from
