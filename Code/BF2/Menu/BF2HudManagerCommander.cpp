@@ -16,6 +16,7 @@ void BF2HudManager::commanderResign()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     if (!player) return;
+    holdFireUntilReleased();                            // [CHOSEN, not recovered] the resign click
     if (hudMap) hudMap->setZoom(0, true);               // +D8 777980
     const int team = player->getTeam();
     static_cast<ISquadManager*>(squadManager)->resignCommander(team);

@@ -44,6 +44,28 @@ world::IPlayerControlObject* playerControlAncestor(world::IObject* object)
     }
     return nullptr;
 }
+
+// [CHOSEN, not recovered] state of holdFireUntilReleased.
+const double kFireHoldMinSeconds = 0.1;
+bool s_fireHold = false;
+double s_fireHoldUntil = 0.0;
+
+void applyFireHold(io::PlayerInput& input)
+{
+    if (!s_fireHold) return;
+    const bool down = playerInputPressed(input, io::PIFire);
+    if (down) {
+        input.setInput(io::PIFire, 0.0f);
+    } else if (!(WorldPref::getWorldTime() < s_fireHoldUntil)) {
+        s_fireHold = false;
+    }
+}
+}
+
+void holdFireUntilReleased()
+{
+    s_fireHold = true;
+    s_fireHoldUntil = WorldPref::getWorldTime() + kFireHoldMinSeconds;
 }
 
 // BF2.exe 0x00752F50
@@ -153,6 +175,7 @@ bool BF2HudManager::filterPlayerInput(io::PlayerInput& input)
             || ((input.mappingFlags & 0x2000) && input.inputs[13] != 0.0f))
             m_field2b8 = m_field2b4;
     }
+    applyFireHold(input);                    // [CHOSEN, not recovered]
     const int latched = m_field328;
     if (playerInputPressed(input, latched))
         input.setInput(static_cast<io::PlayerInputMap>(latched), 0.0f);
