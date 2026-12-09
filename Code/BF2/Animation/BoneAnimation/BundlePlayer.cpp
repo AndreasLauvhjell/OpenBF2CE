@@ -127,6 +127,15 @@ void BundlePlayer::setIsPlaying(bool playing)
 }
 
 
+// [CHOSEN, not recovered] See ProneTransitionFix.h. update() keeps a player whose fade weight has
+// reached one at full weight, so the fade-in does not restart.
+void BundlePlayer::completeFadeIn()
+{
+    m_fade = 1.0f;
+    m_fadeWeight = 1.0f;
+}
+
+
 // Stopped players fade out. Scrubbed/looping playback does not; one-shot playback fades after length - fadeOutTime.
 
 bool BundlePlayer::isFadingOut() const

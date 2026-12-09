@@ -18,6 +18,7 @@ namespace dice { namespace hfe {
 class ConsoleObject;                                        // Core/ConsoleObject.h
 std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameConsole.cpp
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
+std::list<ConsoleObject*>& openBf2AnimConsoleObjects();     // Game/Main/OpenBF2AnimConsole.cpp [CHOSEN, not recovered]
 #if DEDICATED
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 #endif
@@ -987,6 +988,8 @@ inline ConsoleObjectList& listAt(unsigned int addr)
 // BF2.exe 0x004346A6.
 bool ModuleBF2::init()
 {
+    // [CHOSEN, not recovered] openbf2(.sv).anim.proneTransitionFix (Game/Main/OpenBF2AnimConsole.cpp).
+    consoleObjects()->registerConsoleObjects(openBf2AnimConsoleObjects());
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
 #if DEDICATED
@@ -1003,6 +1006,7 @@ bool ModuleBF2::init()
 // BF2.exe 0x004346B9.
 bool ModuleBF2::close()
 {
+    consoleObjects()->unregisterConsoleObjects(openBf2AnimConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
 #if DEDICATED
