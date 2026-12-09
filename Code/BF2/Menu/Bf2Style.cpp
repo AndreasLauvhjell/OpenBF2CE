@@ -3,6 +3,7 @@
 #include "LabelMove.h"                        // [CHOSEN, not recovered]
 #if !DEDICATED
 #include "ColorEscape.h"
+#include "ChatFontSize.h"   // [CHOSEN, not recovered] openbf2.hud.chatFontSize
 #include "../External/BFMeme/Data.h"
 #include "../External/BFMeme/Effect.h"
 #include "../External/BFMeme/Node.h"
@@ -129,6 +130,11 @@ bool Bf2Style::paintGlyph(System* system, int character, int position,
 void Bf2Style::drawText(System* system, Data* data, int elementIndex,
                        const Rect* bounds, const Rect* clip, RenderContext* context)
 {
+    // [CHOSEN, not recovered] OpenBF2 mod: HUD text in a chat font (the Say labels) uses the chat font
+    // size of openbf2.hud.chatFontSize (Menu/ChatFontSize.h). Other fonts are left alone.
+    ::dice::hfe::menu::chat_font_size::chooseFont(system, m_font);
+    if (m_shadowFont)
+        ::dice::hfe::menu::chat_font_size::chooseFont(system, m_shadowFont);
     float penX = bounds->x;
     const float right = bounds->x + bounds->width;
     float penY = bounds->y;
@@ -268,6 +274,11 @@ void Bf2RightAlignedStyle::drawText(System* system, Data* data, int elementIndex
                                    const Rect* bounds, const Rect* clip,
                                    RenderContext* context)
 {
+    // [CHOSEN, not recovered] OpenBF2 mod: HUD text in a chat font (the Say labels) uses the chat font
+    // size of openbf2.hud.chatFontSize (Menu/ChatFontSize.h). Other fonts are left alone.
+    ::dice::hfe::menu::chat_font_size::chooseFont(system, m_font);
+    if (m_shadowFont)
+        ::dice::hfe::menu::chat_font_size::chooseFont(system, m_shadowFont);
     const float right = bounds->x + bounds->width;
     float penX = right;
     float penY = bounds->y;
@@ -367,6 +378,11 @@ void Bf2CenterAlignedStyle::drawText(System* system, Data* data, int elementInde
                                     const Rect* bounds, const Rect* clip,
                                     RenderContext* context)
 {
+    // [CHOSEN, not recovered] OpenBF2 mod: HUD text in a chat font (the Say labels) uses the chat font
+    // size of openbf2.hud.chatFontSize (Menu/ChatFontSize.h). Other fonts are left alone.
+    ::dice::hfe::menu::chat_font_size::chooseFont(system, m_font);
+    if (m_shadowFont)
+        ::dice::hfe::menu::chat_font_size::chooseFont(system, m_shadowFont);
     const float lineHeight = system->getFontHeight(m_font);
     float penY = bounds->y;
     Rect glyphRect = {0.0f, 0.0f, 0.0f, 0.0f, bounds->z};

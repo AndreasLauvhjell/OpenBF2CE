@@ -619,7 +619,7 @@ void BfNewListBoxNode::paintSelfUncached(System* system, const NodeState*, const
     // its row height with it. Kept in the node's own fields, so measuring, wrapping and scrolling follow.
     for (FontHandle& font : m_fonts)
         ::dice::hfe::menu::chat_font_size::chooseFont(system, font);
-    ::dice::hfe::menu::chat_font_size::applyRowHeight(this, m_fonts[0], m_rowHeight);
+    ::dice::hfe::menu::chat_font_size::applyRowHeight(this, m_fonts[0], m_rowHeight, m_spacing);
     const auto drawSolid = [&](float x, float y, float width, float height, float z,
                                const Color& color, int texture) {
         const Rect rectangle = {x, y, width, height, z};

@@ -2,10 +2,12 @@
 #include "ChatFontSize.h"
 #if !DEDICATED
 #include "Font.h"
+#include "../External/BFMeme/Style.h"
 #include "../External/BFMeme/System.h"
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <set>
 #include <vector>
@@ -114,12 +116,35 @@ struct RowHeight
 {
     float base;
     float written;
+    float spacing;
 };
 std::map<const void*, RowHeight>& rowHeights()
 {
     static std::map<const void*, RowHeight> heights;
     return heights;
 }
+
+// Per chat list node: the pitch ratio remapChatRows last used.
+std::map<const void*, float>& chatRowRatios()
+{
+    static std::map<const void*, float> ratios;
+    return ratios;
+}
+
+// Streamed row pitch / current row pitch of a list node; 1 for an unknown node.
+float pitchRatio(const void* node)
+{
+    const std::map<const void*, RowHeight>::const_iterator found = rowHeights().find(node);
+    if (!node || found == rowHeights().end())
+        return 1.0f;
+    const float current = found->second.written + found->second.spacing;
+    if (current <= 0.0f)
+        return 1.0f;
+    return (found->second.base + found->second.spacing) / current;
+}
+
+// Picture nodes that grow with the chat font: the background box behind the chat input.
+const char* const kChatBoxes[] = { "SayBg" };
 
 } // namespace
 
@@ -194,13 +219,13 @@ bool chooseFont(meme::System* system, std::intptr_t& font)
     return true;
 }
 
-void applyRowHeight(const void* node, std::intptr_t firstFont, float& rowHeight)
+void applyRowHeight(const void* node, std::intptr_t firstFont, float& rowHeight, float spacing)
 {
     std::map<const void*, RowHeight>& heights = rowHeights();
     std::map<const void*, RowHeight>::iterator found = heights.find(node);
     if (found == heights.end())
     {
-        const RowHeight fresh = { rowHeight, rowHeight };
+        const RowHeight fresh = { rowHeight, rowHeight, spacing };
         found = heights.insert(std::make_pair(node, fresh)).first;
     }
     else if (rowHeight != found->second.written)
@@ -218,11 +243,71 @@ void applyRowHeight(const void* node, std::intptr_t firstFont, float& rowHeight)
     }
     rowHeight = found->second.base * scale;
     found->second.written = rowHeight;
+    found->second.spacing = spacing;
 }
 
 void forgetNode(const void* node)
 {
     rowHeights().erase(node);
+    chatRowRatios().erase(node);
+}
+
+void remapChatRows(const void* node, int* firstRow, const int* capacity)
+{
+    if (!node || !firstRow || !capacity)
+        return;
+    const float ratio = pitchRatio(node);
+    chatRowRatios()[node] = ratio;
+    if (ratio >= 1.0f)
+        return;                                    // retail rows or smaller rows: retail layout
+    static const int kOrder[] = { 1, 2, 0, 7, 8 };   // the block order of HudChat::rebuildRows
+    int end = 0;
+    for (const int kind : kOrder)
+    {
+        const int retail = firstRow[kind];
+        int start = static_cast<int>(static_cast<float>(retail) * ratio + 0.5f);
+        if (start < end)
+            start = end;
+        firstRow[kind] = start;
+        end = start + capacity[kind];
+    }
+}
+
+bool chatRowsStale(const void* node)
+{
+    if (!node || rowHeights().find(node) == rowHeights().end())
+        return false;
+    const std::map<const void*, float>::const_iterator used = chatRowRatios().find(node);
+    const float last = used == chatRowRatios().end() ? 1.0f : used->second;
+    const float now = pitchRatio(node);
+    const float difference = now > last ? now - last : last - now;
+    return difference > 0.001f;
+}
+
+float chatRowHeight(const void* node)
+{
+    const std::map<const void*, RowHeight>::const_iterator found = rowHeights().find(node);
+    if (node && found != rowHeights().end() && found->second.written > 0.0f)
+        return found->second.written;
+    return static_cast<float>(state().size);
+}
+
+bool scaleChatBox(const char* nodeName, const meme::Rect& bounds, meme::Rect& scaled)
+{
+    const int wanted = state().size;
+    if (wanted == kRetailSize || !nodeName)
+        return false;
+    bool listed = false;
+    for (const char* const box : kChatBoxes)
+        if (std::strcmp(box, nodeName) == 0)
+            listed = true;
+    if (!listed)
+        return false;
+    const float scale = static_cast<float>(wanted) / static_cast<float>(kRetailSize);
+    scaled = bounds;
+    scaled.width = bounds.width * scale;
+    scaled.height = bounds.height * scale;
+    return true;
 }
 
 } } } }
