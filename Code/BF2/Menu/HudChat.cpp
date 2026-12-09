@@ -19,6 +19,12 @@
 namespace dice { namespace hfe { extern hud::BF2HudManager* hudManager; } }
 namespace dice { namespace hfe { namespace hud {
 namespace {
+// [CHOSEN, not recovered] true when a local player exists and the given player is on the other team.
+bool isEnemyOfLocalPlayer(world::IPlayer* player)
+{
+    world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
+    return local && player && local->getTeam() != player->getTeam();
+}
 // 79F3A0 and its inlined7A04FD copy. Do not substitute the Object descriptor.
 // BF2.exe 0x0079F3A0
 meme::System* castChatSystem(meme::System* system)
@@ -234,8 +240,12 @@ void HudChat::addPlayerMessage(std::wstring text, world::IPlayer* player, int)
         stripped = text.substr(dead.size(), text.size() - dead.size());
     else { dead.clear(); stripped = text; }
     if (player->getIsCommander()) {
-        for (int variant = 0; variant < 3; ++variant)
-            setColor(0, variant, commanderChatColor.r, commanderChatColor.g, commanderChatColor.b, commanderChatColor.a);
+        // [CHOSEN, not recovered] yellow only for the local team's commander (retail: any commander).
+        if (isEnemyOfLocalPlayer(player))
+            restoreColors(0);
+        else
+            for (int variant = 0; variant < 3; ++variant)
+                setColor(0, variant, commanderChatColor.r, commanderChatColor.g, commanderChatColor.b, commanderChatColor.a);
         std::string commander("HUD_TEXT_CHAT_COMMANDER");
         if (text.find(dice::hfe::toWideString(commander)) != std::wstring::npos) {
             stripped = stripped.substr(commander.size(), stripped.size() - commander.size());
@@ -309,7 +319,8 @@ void HudChat::addRequest(std::wstring text, int team)
 // BF2.exe 0x0079E8E0
 void HudChat::selectPlayerColors(int kind, world::IPlayer* player, int)
 {
-    if (player && player->getIsCommander()) {
+    // [CHOSEN, not recovered] an enemy commander gets the normal enemy colours (retail: yellow).
+    if (player && player->getIsCommander() && !isEnemyOfLocalPlayer(player)) {
         for (int variant = 0; variant < 3; ++variant)
             setColor(kind, variant, commanderChatColor.r, commanderChatColor.g,
                 commanderChatColor.b, commanderChatColor.a);
