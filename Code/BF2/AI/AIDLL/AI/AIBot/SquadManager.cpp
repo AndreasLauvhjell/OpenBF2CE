@@ -15,6 +15,7 @@
 #include "BotMain.h"
 #include "BotSquad.h"
 #include "SquadMember.h"
+#include "OpenBF2BotCommanderSquad.h"            // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "../Main/AIDllFrontier.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
@@ -69,6 +70,7 @@ SquadManager* SquadManager::m_instance = 0;
 // index or null guard exists. The size-minus-one comparison is unsigned, including underflow.
 void SquadManager::update(double time)
 {
+    openbf2botcmd::tick(*this, time);   // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
     updateArtilleryStatus(time);
     updateCommanderMessages();
     m_sideCursor = m_sideCursor == 0;
@@ -265,6 +267,7 @@ SquadManager::SquadManager()
 
     clearCommanderMessages();
     clearPlayerValidPositions();
+    openbf2botcmd::reset();   // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 }
 
 // Deletes each owned commander message before erasing its list node.
@@ -294,6 +297,11 @@ void SquadManager::clearPlayerValidPositions()
 // There is no side-range, empty-roster or player-null guard in either image.
 void SquadManager::addSquadMember(int playerId, int side)
 {
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: the commanding bot gets an AI squad but
+    // no engine squad, and held members stay out of the selection and split below.
+    if (openbf2botcmd::interceptAdd(*this, playerId, side))
+        return;
+    openbf2botcmd::LiftHeld lift(*this, side, 0, playerId);
     --side;
     IAIPlayer* player = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
         ->getPlayerFromId(playerId);
@@ -494,6 +502,7 @@ void SquadManager::playerJoinsSquad(int playerId, int squadId, int side)
         return;
 
     SquadCoordinator* coordinator = m_Squads[side - 1][squadId - 1];
+    openbf2botcmd::LiftHeld lift(*this, side, coordinator, playerId);   // [CHOSEN, not recovered]
     IAIPlayer* player = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
         ->getPlayerFromId(playerId);
     coordinator->addSquadMember(player);
@@ -526,6 +535,7 @@ SquadManager::~SquadManager()
     clearCommanderMessages();
     clearPlayerValidPositions();
     m_instance = 0;
+    openbf2botcmd::reset();   // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 }
 
 void SquadManager::reset()
@@ -554,6 +564,7 @@ void SquadManager::playerRemovedFromSquad(int playerId, int squadId, int side)
     if (!member)
         return;
     SquadCoordinator* const coordinator = m_Squads[side - 1][squadId - 1];
+    openbf2botcmd::LiftHeld lift(*this, side, coordinator, playerId);   // [CHOSEN, not recovered]
     coordinator->removeSquadMember(member);
     coordinator->updateSquadLeader();
 }
@@ -767,6 +778,7 @@ bool SquadManager::isInArtilleryDangerZone(Vec3 position, int side, double& sinc
 // engine squad (IBFSquad::exitSquad, squad id + 1) and re-elects its leader.
 void SquadManager::removeSquadMember(int playerId, int side)
 {
+    openbf2botcmd::LiftHeld lift(*this, side, 0, playerId);   // [CHOSEN, not recovered]
     std::vector<SquadCoordinator*>& coordinators = m_Squads[side - 1];
     for (unsigned int i = 0; i < coordinators.size(); ++i)
     {
@@ -777,7 +789,8 @@ void SquadManager::removeSquadMember(int playerId, int side)
             continue;
         squad->removeSquadMember(index);
         IAIPlayer* const player = member->getPlayer();
-        static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad)->exitSquad(squad->getSquadId() + 1, player);
+        if (!openbf2botcmd::forgetIfHeld(side, playerId))   // [CHOSEN, not recovered] in no engine squad
+            static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad)->exitSquad(squad->getSquadId() + 1, player);
         squad->updateSquadLeader();
         return;
     }
@@ -786,6 +799,10 @@ void SquadManager::removeSquadMember(int playerId, int side)
 // ELF 0x1AE000: both sides' squads are emptied, then every active bot is added again.
 void SquadManager::removeAllSquads()
 {
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: held members are out while the records
+    // are freed, and go back after the bots have been added again.
+    openbf2botcmd::LiftHeld liftFirst(*this, 1, 0, -1);
+    openbf2botcmd::LiftHeld liftSecond(*this, 2, 0, -1);
     for (unsigned int i = 0; i < m_Squads[0].size(); ++i)
         m_Squads[0][i]->removeAll();
     for (unsigned int i = 0; i < m_Squads[1].size(); ++i)
@@ -808,6 +825,7 @@ void SquadManager::removeAllSquads()
 // ELF 0x1B0010: removeSquadMember's search, but the coordinator destroys the member record.
 void SquadManager::destroySquadMember(int playerId, int side)
 {
+    openbf2botcmd::LiftHeld lift(*this, side, 0, playerId);   // [CHOSEN, not recovered]
     std::vector<SquadCoordinator*>& coordinators = m_Squads[side - 1];
     for (unsigned int i = 0; i < coordinators.size(); ++i)
     {
@@ -818,7 +836,8 @@ void SquadManager::destroySquadMember(int playerId, int side)
             continue;
         IAIPlayer* const player = member->getPlayer();
         squad->destroySquadMember(index);
-        static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad)->exitSquad(squad->getSquadId() + 1, player);
+        if (!openbf2botcmd::forgetIfHeld(side, playerId))   // [CHOSEN, not recovered] in no engine squad
+            static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad)->exitSquad(squad->getSquadId() + 1, player);
         squad->updateSquadLeader();
         return;
     }

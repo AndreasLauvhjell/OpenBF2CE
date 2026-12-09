@@ -22,6 +22,7 @@
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "SquadManager.h"
+#include "OpenBF2BotCommanderSquad.h"            // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "WaypointList.h"
 #include "../../../AIInterface/BFKnowledge/BFSquad.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
@@ -344,7 +345,9 @@ void SquadMember::update(double time)
         }
     }
 
-    if (m_squad->getMissionStatus() == 1)
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a held member is in no engine squad and
+    // answers no squad order.
+    if (m_squad->getMissionStatus() == 1 && !openbf2botcmd::isHeld(m_side + 1, m_playerId))
     {
         SquadMember* member = m_squad->getSquadLeader();
         if (!member || !member->getPlayer()->getIsAlive() || member->getPlayer()->isManDown())

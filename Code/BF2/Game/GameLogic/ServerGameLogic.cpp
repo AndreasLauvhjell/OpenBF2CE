@@ -73,6 +73,7 @@
 #include "../../Core/Debug.h"                     // spawnPlayer's three fatal kit sites
 #include "../../Math/Mat4.h"                         // getRotationZXY - the free-camera spawn
 #include "../../Geom/ParticleSystem/ParticleSystemManager.h" // typed togglePause +0x34
+#include "../GameServer/AiBotCommander.h"         // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "../Common/GameEvent.h"                  // PostRemoteEvent
 #include "../GameEvents/PythonCommandEvent.h"      // sgl_sendPythonEvent
 #include "../GameEvents/MedalEvent.h"              // sgl_sendMedalEvent
@@ -401,6 +402,7 @@ void ServerGameLogic::setGameStatus(GameStatus status, bool, float delay)
 // runs in the middle, after the status broadcast.
 void ServerGameLogic::reset()
 {
+    botcommander::roundEnd();                        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
     m_defaultNumberOfTickets[0] = 50;                // +0x238
     m_ticketLossPerMin[0]       = 10.0f;             // +0x22C
     m_ticketLossPerMin[1]       = 10.0f;             // +0x230
@@ -654,6 +656,9 @@ void ServerGameLogic::uPlaying(float deltaTime)
     uPlayingSpawning(deltaTime);
     world::GameLogicExplosion::serverUpdateExplosionDamage();
     uPlayingInsideGameArea(deltaTime);
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: seat a bot where the seat is free. A round
+    // reset clears the commander through SquadManager::reset, so every round picks again.
+    botcommander::update();
 
 #if !DEDICATED
     // BF2.exe 0x4E0A24..0x4E0A4E: rendering workers skip the entire ticket gate.
@@ -1038,6 +1043,7 @@ void ServerGameLogic::endGame(unsigned int winnerTeam, int victoryType)
                                                  static_cast<int>(winnerTeam), victoryType);
     game->sendGameEventToAllConnected(event);                                            // IGame +0x94
 
+    botcommander::roundEnd();                        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
     setGameStatus(GameStatus_EndGame, false, 0.0f);
     killAllPlayers();                                                                    // vt +0x2D8
 

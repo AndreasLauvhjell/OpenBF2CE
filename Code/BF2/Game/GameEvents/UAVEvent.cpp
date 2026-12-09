@@ -5,6 +5,7 @@
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../../Math/Vec3.h"
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed +0x70 dispatch
+#include "../GameServer/AiBotCommander.h"        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "../Objects/Game/CommanderToolsManager.h"   // shared 16-byte GL notification payload
 
 namespace dice {
@@ -68,7 +69,10 @@ bool UAVEvent::executeServer(int connectionId)
     if (!squadManager)
         return true;
 
-    if (squadManagerIface()->getCommander(m_team)                            // +0x70
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: the server's own post passes for a free
+    // or bot-held seat. Network connections keep the retail check.
+    if (!botcommander::allowsAiCommanderPost(m_team, connectionId)
+        && squadManagerIface()->getCommander(m_team)                         // +0x70
             != static_cast<unsigned char>(connectionId))                     // byte-truncated
         return true;
 
