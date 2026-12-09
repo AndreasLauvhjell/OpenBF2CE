@@ -50,6 +50,7 @@
 #include "RadioVolumeSettings.h"      // [CHOSEN, not recovered] openbf2.audio.radioVolume
 #include "../GameLogic/AdminThirdPerson.h"   // [CHOSEN, not recovered] openbf2.sv.adminThirdPerson / openbf2.thirdperson
 #include "../GameLogic/AdminFreeCamera.h"   // [CHOSEN, not recovered] openbf2.sv.adminFreecam / openbf2.freecam
+#include "../GameServer/GunnerSpawnProtection.h" // [CHOSEN, not recovered] openbf2.sv.gunner.spawnprotection
 
 #if DEDICATED
 
@@ -393,6 +394,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminFreecam", std::string, true, admin_freeca
 // server: every gain is multiplied by it (default 1). Server only; clients need nothing.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.suppression.fillScale", float, true, ::dice::hfe::suppression::fillScale(),
                               ::dice::hfe::suppression::setFillScale, kOpenBf2ConsoleTag)
+
+// openbf2.sv.gunner.spawnprotection 0/1 - [CHOSEN, not recovered] spawn protection for soldiers in a
+// vehicle seat (Game/GameServer/GunnerSpawnProtection.h). 1 = retail, 0 = none for seated soldiers.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.gunner.spawnprotection", bool, true,
+                              ::dice::hfe::gunner_spawn_protection::enabled(),
+                              ::dice::hfe::gunner_spawn_protection::setEnabled, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
