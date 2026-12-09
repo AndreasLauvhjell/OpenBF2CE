@@ -725,7 +725,7 @@ void OpenALSample::update(int steps)
         if (g_eaxAvailable)
             m_eax.flAirAbsorptionFactor = air * 5.0f;
     }
-    float tinnitus = t->getGlobalEffectLevel() * g_soundEngineInstance->m_tinnitusLevel;
+    float tinnitus = t->getGlobalEffectLevel() * g_soundEngineInstance->tinnitusDuck();   // [CHOSEN, not recovered] ringing
     if (g_eaxAvailable && (is3D() || 0.0f != g_soundProperties->get(SoundProperties::Use2dOcclusion)))
         setOcclusion(tinnitus);
     else

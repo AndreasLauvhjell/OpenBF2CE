@@ -1,9 +1,9 @@
 // [CHOSEN, not recovered] The OpenBF2 extension channel: messages between OpenBF2 clients and OpenBF2
 // servers that a vanilla peer drops unread. No retail image has it.
 //
-// This tree carries the handshake, the server hit details, real shots, the kill feed messages and the
-// fly-by settings. Unused message ids and capability bits stay free, so the wire format stays compatible
-// with builds that add more.
+// This tree carries the handshake, the server hit details, real shots, the kill feed messages, the
+// fly-by settings and suppression. Unused message ids and capability bits stay free, so the wire format
+// stays compatible with builds that add more.
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
 // bf2_w32ded.exe, the Linux bf2) registers a category 7 handler, and EventManager::postEvent releases
@@ -44,6 +44,7 @@ enum MessageType
     MSG_KILLFEED_POLICY = 5, // server -> CAP_KILLFEED_POLICY client: KillfeedPolicyMessage, after the welcome
     MSG_REAL_SHOT     = 6,   // server -> every CAP_REAL_SHOTS client but the shooter: RealShot
     MSG_VEHICLE_DESTROYED = 7, // server -> the destroyer: VehicleDestroyed, after that step's kill events
+    MSG_SUPPRESSION   = 8,   // server -> the suppressed CAP_SUPPRESSION client: SuppressionMessage, on change
     MSG_FLYBY_SETTINGS = 11  // server -> CAP_FLYBY_SETTINGS client: FlyBySettingsMessage, after the welcome
 };
 
@@ -68,6 +69,7 @@ enum Capability
     // no projectiles of its own for other shooters and launches these instead.
     CAP_REAL_SHOTS = 1u << 6,
     CAP_VEHICLE_DESTROYED = 1u << 7, // MSG_VEHICLE_DESTROYED
+    CAP_SUPPRESSION   = 1u << 8, // MSG_SUPPRESSION
     CAP_FLYBY_SETTINGS = 1u << 11  // MSG_FLYBY_SETTINGS
 };
 
@@ -110,6 +112,20 @@ const unsigned char kVehicleDestroyedVersion     = 1;
 const unsigned char kVehicleDestroyedHasDistance = 1u << 0;
 // A destroyed vehicle the client's HUD has not read after this long is dropped.
 const double kVehicleDestroyedMaxAgeSeconds = 5.0;
+
+// MSG_SUPPRESSION layout version.
+const unsigned char kSuppressionVersion = 1;
+
+// MSG_SUPPRESSION payload, 20 bytes: the victim's own meter (Game/Common/Suppression.h).
+struct SuppressionMessage
+{
+    unsigned char version;             // kSuppressionVersion
+    unsigned char reserved[3];         // 0
+    float         level;               // meter units now
+    float         size;                // the level of full effect, at least 1
+    float         lockSeconds;         // seconds the level is still held
+    float         reductionPerSecond;  // meter units per second after that
+};
 
 // MSG_HELLO and MSG_WELCOME payload, 12 bytes.
 struct Handshake
@@ -277,6 +293,9 @@ void serverKillfeedPolicyChanged();
 // the openbf2.sv.flyBy.radius setter; a new connection gets it right after its welcome.
 void serverFlyBySettingsChanged();
 
+// Sends one player's meter to that player, if its connection announced CAP_SUPPRESSION.
+void sendSuppression(int connectionId, const SuppressionMessage& message);
+
 // ---- Client ----
 
 enum ClientHandshakeState
@@ -330,6 +349,11 @@ bool clientKillfeedPolicy(KillfeedPolicyMessage& out);
 
 // The server's fly-by radius arrived. payload is the 52-byte event buffer.
 void clientHandleFlyBySettings(const void* payload);
+
+// Stores a received MSG_SUPPRESSION payload; a listen server calls it for its own player.
+void clientHandleSuppression(const void* payload);
+// Returns the latest stored meter once; false when nothing new arrived.
+bool clientTakeSuppression(SuppressionMessage& out);
 
 // Forgets the server's handshake and its settings (GameClient::disconnect).
 void clientReset();

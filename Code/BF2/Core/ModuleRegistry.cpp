@@ -232,6 +232,7 @@ class FloatingBundleTemplate; class ForceObjectTemplate; class FreeCameraTemplat
 class GenericFireArmTemplate; class GenericProjectileTemplate;
 class GrapplingHookRopeContainerTemplate; class GrapplingHookRopeTemplate;
 class GroundEffectBundleTemplate; class HelpHudCompTemplate; class HookLinkTemplate;
+class ProjectileSuppressionCompTemplate; class SuppressionMeterCompTemplate; // [CHOSEN, not recovered]
 class IkTemplateComponent; class ItemContainerTemplate; class ItemTemplate; class KitPartTemplate;
 class KitTemplate; class LPFireCompTemplate; class LPTargetCompTemplate;
 class LadderContainerTemplate; class LadderTemplate; class LandingGearTemplate;
@@ -805,6 +806,8 @@ void GameLogicObjTemplBaseModule::getClassList(std::vector<ClassRegInfo>& out)
     //  19,381,293  -  four orders of magnitude outside every neighbouring id. Read from the
     // instruction stream. An id-range sanity check would reject it as corrupt; it is not.
     out.push_back(ClassRegInfo{CID_WindAffectorTemplate, "dice.hfe.world.TemplateComponent.WindAffector", &world::ClassFactory<world::WindAffectorTemplate>::create});
+    out.push_back(ClassRegInfo{CID_ProjectileSuppressionCompTemplate, "dice.hfe.world.TemplateComponent.ProjectileSuppressionComp", &world::ClassFactory<world::ProjectileSuppressionCompTemplate>::create}); // [CHOSEN, not recovered]
+    out.push_back(ClassRegInfo{CID_SuppressionMeterCompTemplate, "dice.hfe.world.TemplateComponent.SuppressionMeterComp", &world::ClassFactory<world::SuppressionMeterCompTemplate>::create}); // [CHOSEN, not recovered]
     out.push_back(ClassRegInfo{CID_IkTemplateComponent, "dice.hfe.world.TemplateComponent.Ik", &world::ClassFactory<world::IkTemplateComponent>::create}); // RW-6b retired: retail createComponent returns null
 }
 void GameLogicObjTemplBaseModule::getSingletonList(std::vector<SingletonRegInfo>&) {}

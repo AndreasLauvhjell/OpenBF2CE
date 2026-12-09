@@ -40,6 +40,7 @@
 #include "ShaderParameter.h"
 #include "../Geom/Terrain.h"
 #include "../Core/EventManager.h"
+#include "../Game/Common/Suppression.h"   // [CHOSEN, not recovered]
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "../RendMisc/IRenderView.h"
 #include "../Menu/BF2HudManager.h"          // the mode selector's vehicle-HUD query
@@ -78,6 +79,36 @@ void renderQueueFlush(unsigned int slotByteOffset, int flushArg);
 void postProductionFrameWorkOwnerDetach(void* owner);
 
 namespace {
+
+// [CHOSEN, not recovered] Suppression: the strength 0..1 the game last sent (ECGameLogic
+// suppression::kScreenStrengthEventId). It drives the retail Tinnitus pass without its timer.
+float       g_suppressionScreen    = 0.0f;
+const float kSuppressionMaxGhost   = 0.85f;    // history share of the picture at full strength
+float       g_suppressionScale     = 1.0f;     // openbf2.suppression.effectScale, 0..2
+
+// The strength the picture shows: the game's strength times the scale, at most 1.
+float suppressionShown()
+{
+    const float shown = g_suppressionScreen * g_suppressionScale;
+    return shown > 1.0f ? 1.0f : shown;
+}
+
+// The blur share at full strength; the scale raises or lowers it, never above 0.97.
+float suppressionGhost()
+{
+    const float ghost = kSuppressionMaxGhost * g_suppressionScale;
+    return ghost > 0.97f ? 0.97f : ghost;
+}
+// [CHOSEN, not recovered] Suppression: our own shader and its settings (openbf2.suppression.*).
+const char* const kSuppressionEffectPath = "mods/xpack/shaders/openbf2_suppression";
+void*            g_suppressionEffect = 0;      // null: file missing or broken, blur the whole screen
+ShaderParameter* g_suppressionHistory[4];      // borrowed from the effect
+ShaderParameter* g_suppressionOffset;
+ShaderParameter* g_suppressionBlur;
+ShaderParameter* g_suppressionShapeParameter;
+bool             g_suppressionTunnel = true;
+bool             g_suppressionDebugRing = false;
+float            g_suppressionShape[4] = {-1.0f, -1.0f, -1.0f, -1.0f};   // negative: the shader's
 
 // [CHOSEN, not recovered] The owner as a struct (issue #7). On x86 every member sits at its retail
 // offset (asserted below, 548 bytes in all); on x64 the interface pointers, resource pointers and
@@ -570,6 +601,16 @@ int RD9_THUNK el_handleEvent(void* self RD9_THUNK_EDX, int category, unsigned in
             return strcmp(s->c_str(), "GSViewDistance") == 0 ? 1 : 0;
         }
     }
+    else if (id == suppression::kScreenStrengthEventId)       // [CHOSEN, not recovered]
+    {
+        const float* const strength = static_cast<const float*>(
+            static_cast<const NotificationEventNode*>(node)->m_data);   // strength, scale
+        if (strength)
+        {
+            g_suppressionScreen = strength[0] > 1.0f ? 1.0f : (strength[0] > 0.0f ? strength[0] : 0.0f);
+            g_suppressionScale = strength[1] > 2.0f ? 2.0f : (strength[1] > 0.0f ? strength[1] : 0.0f);
+        }
+    }
     else if (id == 13)
     {
         // `mov eax, [edx+2Ch]`: the payload pointer of the retail node. BF2 posts the setup with
@@ -800,6 +841,28 @@ struct PostProductionModeSelector
 static_assert(sizeof(PostProductionModeSelector) == 0x14, "DX9RendModule::init allocates 20 bytes");
 #endif
 
+// [CHOSEN, not recovered] Loads openbf2_suppression.fx once. It comes from the mod's own shader zip;
+// without it, or when it does not compile, the suppression keeps the whole-screen Tinnitus pass.
+void loadSuppressionEffect()
+{
+    if (!shaderManagerCanCompileEffect(kSuppressionEffectPath))
+    {
+        ::renddx9abi::logf("suppression: %s.fx is missing or does not compile; the whole screen is blurred",
+                           kSuppressionEffectPath);
+        return;
+    }
+    g_suppressionEffect = shaderManagerGetEffect(g_shaderManager, kSuppressionEffectPath);
+    Effect* const effect = static_cast<Effect*>(g_suppressionEffect);
+    static const char* const kHistory[4] = {"TEXLAYER0", "TEXLAYER1", "TEXLAYER2", "TEXLAYER3"};
+    for (unsigned int i = 0; i != 4; ++i)
+        g_suppressionHistory[i] = effectGetShaderParameterBorrowedTyped(effect, std::string(kHistory[i]));
+    g_suppressionOffset = effectGetShaderParameterBorrowedTyped(effect, std::string("SAMPLEOFFSET"));
+    g_suppressionBlur = effectGetShaderParameterBorrowedTyped(effect, std::string("SUPPRESSIONBLUR"));
+    g_suppressionShapeParameter =
+        effectGetShaderParameterBorrowedTyped(effect, std::string("SUPPRESSIONTUNNEL"));
+    ::renddx9abi::logf("suppression: %s.fx loaded", kSuppressionEffectPath);
+}
+
 } // anonymous namespace
 
 // 0x1004E100 after DX9RendModule::init's 20-byte allocation: both presets, night vision off, the
@@ -1007,6 +1070,8 @@ void* postProductionFrameWorkOwnerCtor(void* mem)
         o->effectParameters[(kParameters[i].offset - 0x17C) / 4] =
             effectGetShaderParameterTyped(effectOf(o), std::string(kParameters[i].semantic));
 
+    loadSuppressionEffect();                                  // [CHOSEN, not recovered]
+
     // PE 0x10050695..0x100506AD: EventManager +0x2C (ECGameLogic, owner, priority 0), then the
     // tinnitus state is cleared.
     ::dice::hfe::eventManager->registerEventHandler(
@@ -1065,6 +1130,7 @@ bool postProductionFrameWorkIsActive()
     if (o->noiseTexture || Bt<36>(o))
         return true;
     return o->tinnitus.state == 1
+        || g_suppressionScreen > 0.0f                         // [CHOSEN, not recovered]
         || Bt<39>(o)
         || o->preset
         || Bt<250>(o)
@@ -1105,6 +1171,11 @@ void postProductionFrameWorkOwnerDetach(void* owner)
     }
     if (o->effect)
         static_cast<IBase*>(o->effect)->release();
+    if (g_suppressionEffect)                                  // [CHOSEN, not recovered]
+    {
+        static_cast<IBase*>(g_suppressionEffect)->release();
+        g_suppressionEffect = 0;
+    }
     noiseTextureName(o).~basic_string();
     // PE 0x100514B0, retaining source-level deque destruction rather than VC7.1 internals.
     targetHistory(o).~deque();
@@ -1635,15 +1706,49 @@ void captureTinnitusFrame(PostProductionOwner* o)
     }
 }
 
+// [CHOSEN, not recovered] The suppression pass with our shader: the retail tinnitus blur (centreShare,
+// 0 without it) everywhere, and the suppression blur outside a clear ellipse that shrinks as the
+// strength grows. The blur outside reaches its full share at half strength. False: not drawn.
+bool drawSuppressionTunnel(PostProductionOwner* o, float centreShare, const float* offset)
+{
+    if (!g_suppressionEffect || !g_suppressionTunnel)
+        return false;
+    const float shown = suppressionShown();
+    float outside = (shown < 0.5f ? shown * 2.0f : 1.0f) * suppressionGhost();
+    if (outside < centreShare)
+        outside = centreShare;
+    const float blur[4] = {centreShare, outside, shown, g_suppressionDebugRing ? 1.0f : 0.0f};
+
+    stateManagerPush();
+    effectSetTechniqueByName(g_suppressionEffect, std::string("SuppressionTunnel"));
+    effectBegin(g_suppressionEffect);
+    const std::deque<unsigned int>& history = targetHistory(o);
+    for (unsigned int i = 0; i != 4; ++i)
+        g_suppressionHistory[i]->setValue(rendererPostHistoryTexture(history[i]), 0);
+    g_suppressionOffset->setValue(offset, 0);
+    g_suppressionBlur->setValue(blur, 0);
+    g_suppressionShapeParameter->setValue(g_suppressionShape, 0);
+    effectBeginPass(g_suppressionEffect, 0);
+    geom::fsQuadDrawerDrawCurrentEffect();
+    effectEnd(g_suppressionEffect);
+    stateManagerPop();
+    return true;
+}
+
 // sub_10050F80 - the tinnitus pass. Without the effect, during a flashbang (+0xFA) or once the
 // frame count reaches its end (+0x10 >= +0x1C) the effect stops (state 2). Otherwise the frame is
 // captured and, once four are held, blended from the history targets with the remaining-time bias
 // and the half-texel offset difference between the full and quarter sizes.
 bool drawTinnitus(PostProductionOwner* o)
 {
-    if (!o->effect || Bt<0xFA>(o) || U<0x10>(o) >= U<0x1C>(o))
-    {
+    // [CHOSEN, not recovered] suppression keeps the pass running without the explosion timer.
+    const bool timed = o->tinnitus.state == 1 && U<0x10>(o) < U<0x1C>(o);
+    if (!timed && o->tinnitus.state == 1)
         o->tinnitus.state = 2;
+    if (!o->effect || Bt<0xFA>(o) || (!timed && !(g_suppressionScreen > 0.0f)))
+    {
+        if (o->tinnitus.state == 1)
+            o->tinnitus.state = 2;
         return false;
     }
     captureTinnitusFrame(o);
@@ -1659,8 +1764,17 @@ bool drawTinnitus(PostProductionOwner* o)
     offset[0] = static_cast<float>(halfWidth - 0.5 / static_cast<unsigned short>(width >> 2));
     const float halfHeight = static_cast<float>(0.5 / height);
     offset[1] = static_cast<float>(halfHeight - 0.5 / static_cast<unsigned short>(height >> 2));
-    const float bias = static_cast<float>(
+    // BACKBUFFERLERPBIAS is the share of the blur: the shader writes it as alpha over the picture.
+    float bias = !timed ? 0.0f : static_cast<float>(          // [CHOSEN, not recovered] 0 without the timer
         static_cast<double>(U<0x1C>(o) - U<0x10>(o)) / F<0x20>(o));
+    if (g_suppressionScreen > 0.0f)                           // [CHOSEN, not recovered]
+    {
+        if (drawSuppressionTunnel(o, bias, offset))
+            return true;
+        const float suppressed = suppressionShown() * suppressionGhost();
+        if (suppressed > bias)
+            bias = suppressed;
+    }
 
     stateManagerPush();
     effectSetTechniqueByName(o->effect, std::string("Tinnitus"));
@@ -1746,7 +1860,7 @@ bool drawPostProduction(PostProductionOwner* o)
         drawFlashbang(o);                                             // sub_10050AE0
     if (F<0xE0>(o) > 0.0f)
         drawGasMask(o);                                               // sub_1004E970
-    if (o->tinnitus.state == 1)
+    if (o->tinnitus.state == 1 || g_suppressionScreen > 0.0f)   // [CHOSEN, not recovered] suppression
     {
         if (rendererPostMultisampleActive())
         {
@@ -1990,6 +2104,17 @@ void postProductionSetNightVisionEnabled(bool enabled)
 {
     static_cast<PostProductionModeSelector*>(g_renderTargetSystem)->nightVision = enabled;
     rendererSetNightMode(enabled ? 1u : 0u);
+}
+
+// [CHOSEN, not recovered] openbf2.suppression.*
+bool postProductionGetSuppressionDebugRing() { return g_suppressionDebugRing; }
+void postProductionSetSuppressionDebugRing(bool enabled) { g_suppressionDebugRing = enabled; }
+bool postProductionGetSuppressionTunnel() { return g_suppressionTunnel; }
+void postProductionSetSuppressionTunnel(bool enabled) { g_suppressionTunnel = enabled; }
+float postProductionGetSuppressionShape(SuppressionShape which) { return g_suppressionShape[which]; }
+void postProductionSetSuppressionShape(SuppressionShape which, float value)
+{
+    g_suppressionShape[which] = value;
 }
 
 } // namespace dx9rend
