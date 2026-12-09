@@ -2,6 +2,7 @@
 #include "HudAmmo.h"
 #include "HudWidescreen.h"
 #include "Bf2TransformNode.h"                          // [CHOSEN, not recovered] free aim hit indicator
+#include "../External/BFMeme/TypeDescriptor.h"             // asTransformNode walks the type chain
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
 #endif
@@ -471,9 +472,10 @@ void HudAmmo::updateCrosshairPositions(world::IWeaponObject* weapon)
         m_field114 = -2000;
         m_field118 = -2000;
     }
+    // The 800x600 HUD system half size (the same centre the crosshair lines use above) when the widescreen HUD is off.
     const float canvasHalfWidth = widescreen::enabled(m_system)
-        ? widescreen::width(m_system) * 0.5f : static_cast<float>(view->getOrthoWidth()) * 0.5f;
-    moveHitIndicators(m_system, canvasHalfWidth, static_cast<float>(view->getOrthoHeight()) * 0.5f);
+        ? widescreen::width(m_system) * 0.5f : static_cast<float>(halfWidth);
+    moveHitIndicators(m_system, canvasHalfWidth, static_cast<float>(halfHeight));
 #endif
 }
 
