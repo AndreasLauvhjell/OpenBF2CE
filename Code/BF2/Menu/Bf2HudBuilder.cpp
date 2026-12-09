@@ -2892,6 +2892,28 @@ void Bf2HudBuilder::coverWidescreenCanvas()
         // Below the block the frame texture itself continues down to y = 1024.
         if (taller) addBar("BarTop", 0, -reach, width, reach + topOverlap);
     }
+
+    // The commander screen stays the centred 800x600 block (hudAnchorIgnored). Black bars around it,
+    // shown with the screen, appended last to IngameHud so they also cover HUD parts at the edges.
+    const char* const commanderBars = "OpenBF2CommanderBars";
+    if (m_system->findNamedObject("IngameHud") && !m_system->findNamedObject(commanderBars)) {
+        m_field06c.clear();
+        if (createSplitNode("IngameHud", commanderBars) && setNodeShowVariable("CommanderShow")) {
+            auto addBar = [this, commanderBars](const char* side, int x, int y, int w, int h) {
+                m_field06c.clear();
+                if (createPictureNode(commanderBars, std::string(commanderBars) + side, x, y, w, h))
+                    setNodeColor(0.0f, 0.0f, 0.0f, 1.0f);
+            };
+            if (wider) {
+                addBar("Left", -reach, -reach, reach, height + 2 * reach);
+                addBar("Right", width, -reach, reach, height + 2 * reach);
+            }
+            if (taller) {
+                addBar("Top", 0, -reach, width, reach);
+                addBar("Bottom", 0, height, width, reach);
+            }
+        }
+    }
     hudAnchorRecords().clear(); // the bars were recorded; they are placed already
 }
 
