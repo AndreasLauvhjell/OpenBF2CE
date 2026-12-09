@@ -22,6 +22,7 @@
 #include "TriggerManager.h"               // TriggerManager,
 #include "../../Core/System.h"            // g_system - disable()'s timestamp
 #include "AnimationManager.h"
+#include "ProneTransitionFix.h"           // [CHOSEN, not recovered] setTriggerPose
 #include "ValueHolder.h"                  // ValueHolderManager - loadScript primes it
 
 namespace dice {
@@ -910,6 +911,15 @@ void AnimationSystem::setTriggerPose(unsigned int pose)
     {
         stopAllPlaying();
         trigger->update(*this);                             // Trigger vtable +0x4C
+
+        // [CHOSEN, not recovered] Not in retail (docs/retail-fixes.md, prone get-up): leaving prone,
+        // the players just started are the get-up transition. Start them at full weight, or the new
+        // pose shows through during their fade-in.
+        if (current == 2 && prone_transition::enabled())
+        {
+            for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
+                (*it)->completeFadeIn();
+        }
     }
     m_triggerPose = pose;
 }

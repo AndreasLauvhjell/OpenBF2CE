@@ -40,6 +40,9 @@ public:
     void applyAnimations(Skeleton* skeleton);
     // true when not playing, or when a one-shot bundle has entered its fade-out tail.
     bool isFadingOut() const;
+    // [CHOSEN, not recovered] Ends the fade-in at once, so the player starts at full weight
+    // (ProneTransitionFix.h).
+    void completeFadeIn();
     // the clock - events, time, wrap, fade. Returns false when the player has finished and the
     // system should drop it. `object` receives the bundle's sound/effect events; null skips them.
     bool update(hfe::world::IObject* object, float dt);
