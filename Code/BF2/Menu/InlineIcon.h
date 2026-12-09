@@ -85,11 +85,19 @@ template<class Get> const InlineIcon* readInlineIcon(Get get)
     return findInlineIcon(slot);
 }
 
-// Drawn size: the icon keeps its aspect and shrinks to the row height, never grows.
+// Drawn size: the icon keeps its aspect and shrinks to the row height. In rows taller than the retail
+// 12 units (openbf2.hud.chatFontSize, Menu/ChatFontSize.h) a smaller icon also grows by row height / 12,
+// at most to the row height, so it keeps its size next to the bigger text. [CHOSEN, not recovered]
 inline std::pair<float, float> inlineIconSize(const InlineIcon& icon, float rowHeight)
 {
+    const float retailRow = 12.0f;
     float scale = 1.0f;
-    if (rowHeight > 0.0f && icon.height > rowHeight) scale = rowHeight / icon.height;
+    if (rowHeight > 0.0f && icon.height > rowHeight) {
+        scale = rowHeight / icon.height;
+    } else if (rowHeight > retailRow && icon.height > 0.0f) {
+        scale = rowHeight / retailRow;
+        if (icon.height * scale > rowHeight) scale = rowHeight / icon.height;
+    }
     return std::make_pair(icon.width * scale, icon.height * scale);
 }
 
