@@ -12,11 +12,17 @@
 //                                        (ingameChatFontOutline_8, ingameChatFontLocalOutline_8, which
 //                                        the Say labels also use) and their SDF versions.
 //
-// The swap happens when a node paints (chat list, chat input, text nodes through Style), so the value
-// works from the console, from the mod's Init.con, from a client settings file and later from a main
-// menu option, at any time. A list node whose first font is a size variant also gets its row height
-// scaled by <n>/12, so the 12-unit chat rows become 16 units with the size-16 fonts. Chat and kill feed
+// The swap happens when a node paints (chat list, chat input, text nodes through Style and Bf2Style), so
+// the value works from the console, from the mod's Init.con, from a client settings file and later from
+// a main menu option, at any time. A list node whose first font is a size variant also gets its row
+// height scaled by <n>/12, so the 12-unit chat rows become 16 units with the size-16 fonts. Chat and kill feed
 // share that list. Lines already in the list keep their old line breaks.
+//
+// The chat list keeps each message kind in a fixed block of rows (HudChat::rebuildRows). Taller rows
+// would push the lower blocks (personal messages, questions) out of the list node, so with taller rows
+// the blocks are moved up to about the height they have at 12 (remapChatRows). A size change rebuilds the
+// rows once, which clears the chat. The background box behind the chat input (picture node SayBg) grows
+// by <n>/12 (scaleChatBox).
 #ifndef MENU_CHATFONTSIZE_H
 #define MENU_CHATFONTSIZE_H
 #include "../Core/BuildConfig.h"
@@ -24,7 +30,7 @@
 #include <cstdint>
 #include <string>
 
-namespace dice { namespace meme { class System; } }
+namespace dice { namespace meme { class System; struct Rect; } }
 
 namespace dice { namespace hfe { namespace menu {
 namespace chat_font_size {
@@ -50,10 +56,27 @@ bool chooseFont(meme::System* system, std::intptr_t& font);
 // Called by a list node before it paints, after chooseFont. When the node's first font is a size
 // variant, keeps rowHeight at the streamed row height times variant size / kRetailSize; otherwise
 // restores the streamed value. The streamed value is remembered per node, so a later re-stream of the
-// row height is taken as the new base.
-void applyRowHeight(const void* node, std::intptr_t firstFont, float& rowHeight);
-// Drops the remembered row height of a node that is being destroyed.
+// row height is taken as the new base. spacing is the node's gap between rows; it sets the row pitch
+// remapChatRows works with.
+void applyRowHeight(const void* node, std::intptr_t firstFont, float& rowHeight, float spacing);
+// Drops everything remembered for a node that is being destroyed.
 void forgetNode(const void* node);
+
+// Called by HudChat::rebuildRows after the retail block layout. firstRow and capacity are HudChat's
+// nine-entry arrays; the blocks are filled in the order 1, 2, 0, 7, 8. When the list node paints taller
+// rows than it streamed, each block start moves to its retail start times streamed pitch / current pitch,
+// but never into the block above it. node is the list node that shows the chat (null: no change).
+void remapChatRows(const void* node, int* firstRow, const int* capacity);
+// True when the node's row pitch changed since the last remapChatRows for it, so HudChat must rebuild
+// its rows.
+bool chatRowsStale(const void* node);
+
+// The row height the chat list node paints with now; before its first paint, the chat font size.
+float chatRowHeight(const void* node);
+
+// For a picture node named in the chat box list (SayBg): writes bounds with width and height times
+// size / kRetailSize into scaled and answers true while the size is not kRetailSize.
+bool scaleChatBox(const char* nodeName, const meme::Rect& bounds, meme::Rect& scaled);
 
 } } } }
 #endif
