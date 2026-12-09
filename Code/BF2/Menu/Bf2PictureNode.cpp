@@ -3,6 +3,7 @@
 #include "Bf2PictureNode.h"
 #include "../External/BFMeme/RuntimeStrings.h"
 #if !DEDICATED
+#include "ChatFontSize.h"   // [CHOSEN, not recovered] openbf2.hud.chatFontSize
 #include "../External/BFMeme/Quad.h"
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/Effect.h"
@@ -195,6 +196,11 @@ void Bf2PictureNode::paintSelf(System* system, const NodeState* state,
                               const Rect* bounds, const Rect* clip,
                               RenderContext* context)
 {
+    // [CHOSEN, not recovered] OpenBF2 mod: the box behind the chat input (SayBg) grows with
+    // openbf2.hud.chatFontSize, so the bigger chat text fits in it (Menu/ChatFontSize.h).
+    Rect chatBox;
+    if (::dice::hfe::menu::chat_font_size::scaleChatBox(m_name, *bounds, chatBox))
+        bounds = &chatBox;
     Quad picture(bounds, clip);
     Quad border(bounds, clip);
     float center[2];
