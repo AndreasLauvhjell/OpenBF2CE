@@ -41,6 +41,7 @@
 #include "../GameLogic/AdminNames.h"                  // openbf2.sv.admins
 #include "../GameServer/KillfeedPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.killfeed.*
 #include "../Common/Suppression.h"          // [CHOSEN, not recovered] openbf2.sv.suppression.fillScale
+#include "../GameServer/GunnerSpawnProtection.h" // [CHOSEN, not recovered] openbf2.sv.gunner.spawnprotection
 #include "KillfeedSettings.h"           // [CHOSEN, not recovered] openbf2.hud.killfeed*
 #include "RadioVolumeSettings.h"      // [CHOSEN, not recovered] openbf2.audio.radioVolume
 #include "ClientNetSettings.h"          // [CHOSEN, not recovered] openbf2.effects.*
@@ -330,6 +331,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.distance.maxrange.longkill", int, tru
 // [CHOSEN, not recovered] openbf2.sv.admins "Name1;Name2": the shared admin list (AdminNames.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.admins", std::string, true, admin_names::sharedList(),
                               admin_names::setSharedList, kOpenBf2ConsoleTag)
+// openbf2.sv.gunner.spawnprotection 0/1 - [CHOSEN, not recovered] spawn protection for soldiers in a
+// vehicle seat (Game/GameServer/GunnerSpawnProtection.h). 1 = retail, 0 = none for seated soldiers.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.gunner.spawnprotection", bool, true,
+                              ::dice::hfe::gunner_spawn_protection::enabled(),
+                              ::dice::hfe::gunner_spawn_protection::setEnabled, kOpenBf2ConsoleTag)
+
 // [CHOSEN, not recovered] openbf2.sv.adminThirdPerson "Name1;Name2": who may use the camera keys on foot.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminThirdPerson", std::string, true,
                               admin_third_person::adminList(),
