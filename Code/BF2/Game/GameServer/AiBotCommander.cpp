@@ -86,8 +86,11 @@ bool isElectionPending(int team)
                      || !entry->m_commanderManager.m_applicants.empty());
 }
 
-/// Picks a bot for the seat: any bot of the team, one that leads no squad when there is one.
-/// @return The player id, or -1 when the team has no bot.
+bool refusesCommander(int playerId);   // the commander wish section below
+
+/// Picks a bot for the seat: any bot of the team that does not refuse the seat, one that leads no
+/// squad when there is one.
+/// @return The player id, or -1 when the team has no such bot.
 int pickBot(int team)
 {
     const std::list<world::IPlayer*>& players = world::playerManager->getPlayers(team);
@@ -97,7 +100,7 @@ int pickBot(int team)
     {
         world::IPlayer* const player = *it;
         if (!player || player->getTeam() != team || !player->getIsAIPlayer()
-            || player->getId() == kLocalPlayerId)
+            || player->getId() == kLocalPlayerId || refusesCommander(player->getId()))
             continue;
         if (player->getIsSquadLeader())
         {
@@ -129,6 +132,13 @@ IOpenBf2BotCommanderWish* wishProvider()
                         : 0;
 }
 
+/// True when the provider says this bot must never be commander. Without a provider nobody refuses.
+bool refusesCommander(int playerId)
+{
+    IOpenBf2BotCommanderWish* const provider = wishProvider();
+    return provider && provider->botRefusesCommander(playerId);
+}
+
 /// True during the first seconds of a round while a provider is connected: the bots join one after
 /// another, and a draw should see all of them.
 bool isWishSettling()
@@ -144,7 +154,7 @@ struct WishCandidate
     long long weight;
 };
 
-/// The bots of the team that want the seat, with their draw weights.
+/// The bots of the team that want the seat and do not refuse it, with their draw weights.
 std::vector<WishCandidate> wishingBots(int team)
 {
     std::vector<WishCandidate> result;
@@ -162,7 +172,8 @@ std::vector<WishCandidate> wishingBots(int team)
     {
         world::IPlayer* const player = *it;
         if (!player || player->getTeam() != team || !player->getIsAIPlayer()
-            || player->getId() == kLocalPlayerId || !provider->botWantsCommander(player->getId()))
+            || player->getId() == kLocalPlayerId || !provider->botWantsCommander(player->getId())
+            || provider->botRefusesCommander(player->getId()))
             continue;
         const world::PlayerScoreData* const score = player->getScoreData();
         const int rank = score && score->m_rank > 0 ? score->m_rank : 0;   // -1 = no rank
@@ -223,18 +234,30 @@ bool seatBot(OpenBf2AiBotCommanderState& state, int team, int bot)
 }
 
 /// Our seated bot does not want the seat, but another bot of the team does: that one takes over.
-/// A bot that wants the seat is never replaced.
+/// A bot that wants the seat is never replaced, unless it refuses the seat: a refusing bot is taken
+/// off, independent of wishReplaces and of the settle time, and the free seat is filled by the
+/// normal rule on a later update (or stays free when no bot may take it).
 void replaceByWishingBot(OpenBf2AiBotCommanderState& state, int team)
 {
     IOpenBf2BotCommanderWish* const provider = wishProvider();
-    if (!provider || !openBf2BotCommanderWishSettings().replaces || isWishSettling())
+    if (!provider)
         return;
     const double now = g_system->getExactTime();
     if (now < g_nextWishCheck[team - 1])
         return;
     g_nextWishCheck[team - 1] = now + kWishCheckSeconds;
     const int old = state.seatedBot[team - 1];
-    if (old == -1 || provider->botWantsCommander(old))
+    if (old == -1)
+        return;
+    if (provider->botRefusesCommander(old))
+    {
+        // The same steps as a human takeover; the AIDLL then puts the old bot back into a squad.
+        squads()->setCommander(team, -1);
+        state.seatedBot[team - 1] = -1;
+        return;
+    }
+    if (!openBf2BotCommanderWishSettings().replaces || isWishSettling()
+        || provider->botWantsCommander(old))
         return;
     const std::vector<WishCandidate> wishing = wishingBots(team);
     if (wishing.empty())
