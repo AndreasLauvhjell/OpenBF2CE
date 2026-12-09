@@ -1887,3 +1887,46 @@ Each entry is a heading that names the fix, followed by these fields:
   against a retail client.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIGuardLog.h`, `AIGuardLog.cpp` and the files that use
   `BF2_AI_GUARD`; `Code/Tests/aidll/material_query_runtime.cpp`
+
+### A ricocheted round without `ObjectTemplate.minDamage` keeps its damage loss
+
+- **Retail:** `getDamage` returns the minimum damage when it is not below the round's damage. Without
+  `ObjectTemplate.minDamage` the minimum is the template's full damage, so after a ricochet such a round
+  deals its full damage again (Linux `bf2` and `BF2.exe`, as reconstructed in `getDamage`). In the retail
+  data this includes the 9 mm submachine gun rounds.
+- **OpenBF2:** From the first ricochet to the next launch, a round without the line keeps its reduced
+  damage. Penetration without a ricochet is unchanged.
+- **Applies to:** Client and server.
+- **Retail clients:** The server decides damage. Nothing on the wire changes.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
+
+### A ricochet never leaves into the surface it bounces off
+
+- **Retail:** `DefaultRicochetComp::ricochet` reflects the velocity and then perturbs it with a fixed cone
+  of scale 0.2 (Linux `bf2` amd64 `0x00626ab0`, `BF2.exe` `0x0061a1f0`). Nothing checks the result. A shallow bounce
+  can point back into the surface, and the round continues through it.
+- **OpenBF2:** A perturbed direction that points into the surface is mirrored out again. The cone stays
+  random. No bounce leaves flatter than about 0.3 degrees.
+- **Applies to:** Client and server, from the same tick seed.
+- **Retail clients:** They keep their own cone, so their view of such a bounce differs. The server decides
+  hits.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/RicochetComponents/DefaultRicochetComp.cpp`
+
+### A soldier in a seat without its own collision part can be hit
+
+- **Retail:** The projectile walkers test only the objects on the vehicle root's next-to-check chain,
+  which is rebuilt after it has been marked dirty. A seat attaches its soldier with `Object::addChild`
+  on the seat object, and `addChild` marks the chain dirty through that parent only, and only when the
+  parent has response physics (Linux `bf2` ia32 `0x0830AA75` calling `0x08307870`; `bf2_w32ded.exe`
+  `0x006DD3AC`, inlined). A seat object whose geometry part has no collision part has no response
+  physics. Its soldier never joins the chain, and bullets pass through him with no skeleton test. Shipped
+  examples: the DPV .50 cal seat (`JEEP_FAAV_rear_passenger`) and the Nanjing gunner
+  (`JEP_nanjing_cupolabase`), both `geometryPart 2` with no collision part 2. It lasts until something
+  else marks the chain dirty, for example any soldier leaving a seat. Reproduce on retail: put a player
+  in the DPV .50 cal seat and shoot his head from 2 m.
+- **OpenBF2:** After a seat attaches its occupant to a parent without response physics, the vehicle
+  root's chain is marked dirty, so the next walk rebuilds it with the soldier.
+- **Applies to:** Client and server, all platforms.
+- **Retail clients:** Unaffected. The server decides hits and damage; a retail client only sees the
+  gunner take the hits it already shows blood for.
+- **Source:** `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp` (`markSeatChainDirty`)
