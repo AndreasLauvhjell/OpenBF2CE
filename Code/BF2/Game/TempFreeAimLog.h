@@ -3,8 +3,10 @@
 // One line when free aim turns off or on, with the reason, one line when the weapon or its profile
 // changes, and one line every fourth rendered frame while it is on (every frame while the view
 // glides). Frame columns: frame time, zoom (0 = hip), the aim's yaw and pitch, the offset of the aim
-// from the view, the part of that offset still gliding, and the horizontal and vertical projection
-// scale of the world view and of the first-person view. Angles are in degrees.
+// from the view, the part of that offset still gliding, the horizontal and vertical projection
+// scale of the world view and of the first-person view, the sprint flag, and the aim's place on the
+// screen (-1..1, what the hit indicator follows). Angles are in degrees. Every line starts with
+// "[TEMP freeaim]", so the 003 log tool counts them with its ^\[TEMP pattern.
 //
 // On by default. The file is named by BF2_LOG_FREEAIM (a path; "0" turns the log off). Without it
 // the name is derived from BF2_LOG_CAMERA (".../camera-<run>-client.log" -> ".../freeaim-..."),
@@ -97,7 +99,7 @@ inline void off(const char* reason)
     lastReason() = reason;
     if (std::FILE* const out = file())
     {
-        std::fprintf(out, "off %s\n", reason);
+        std::fprintf(out, "[TEMP freeaim] off %s\n", reason);
         std::fflush(out);
     }
 }
@@ -105,12 +107,13 @@ inline void off(const char* reason)
 // Logs the weapon and the FreeAimComp values free aim uses for it, once per change. A weapon without
 // the component shows limit=0.00,0.00.
 inline void profile(const char* weapon, const char* shape, float yawLimit, float pitchLimit,
-                    float zoomTime, float cameraShare = 0.0f)
+                    float zoomTime, float cameraShare = 0.0f, float sprintTime = 0.0f)
 {
     char line[256];
     std::snprintf(line, sizeof(line),
-                  "profile weapon=%.96s shape=%s limit=%.2f,%.2f zoomTime=%.3f cameraShare=%.3f",
-                  weapon, shape, yawLimit, pitchLimit, zoomTime, cameraShare);
+                  "[TEMP freeaim] profile weapon=%.96s shape=%s limit=%.2f,%.2f zoomTime=%.3f "
+                  "cameraShare=%.3f sprintTime=%.3f",
+                  weapon, shape, yawLimit, pitchLimit, zoomTime, cameraShare, sprintTime);
     static std::string last;
     if (last == line)
         return;
@@ -121,7 +124,8 @@ inline void profile(const char* weapon, const char* shape, float yawLimit, float
 
 // Logs one rendered frame with free aim; aim is the aim camera before the view is turned.
 inline void frame(dx9rend::IRenderer& renderer, const Mat4& aim, int zoom, float dt,
-                  float offsetYaw, float offsetPitch, float glideYaw, float glidePitch)
+                  float offsetYaw, float offsetPitch, float glideYaw, float glidePitch,
+                  bool sprinting = false, float screenX = 0.0f, float screenY = 0.0f)
 {
     static unsigned int frames = 0;
     const bool turnedOn = lastReason() != 0;
@@ -133,17 +137,18 @@ inline void frame(dx9rend::IRenderer& renderer, const Mat4& aim, int zoom, float
     if (!out)
         return;
     if (turnedOn)
-        std::fprintf(out, "on\n");
+        std::fprintf(out, "[TEMP freeaim] on\n");
     const Mat4* const world = renderer.getRenderView()->getProjectionMatrixPtr();
     const Mat4* const firstPerson = renderer.getRenderView2()->getProjectionMatrixPtr();
     const float flat = std::sqrt(aim.m[8] * aim.m[8] + aim.m[10] * aim.m[10]);
     std::fprintf(out,
-                 "frame dt=%.5f zoom=%d aim=%.3f,%.3f offset=%.3f,%.3f glide=%.3f,%.3f "
-                 "proj=%.4f,%.4f proj1p=%.4f,%.4f\n",
+                 "[TEMP freeaim] frame dt=%.5f zoom=%d aim=%.3f,%.3f offset=%.3f,%.3f "
+                 "glide=%.3f,%.3f proj=%.4f,%.4f proj1p=%.4f,%.4f sprint=%d screen=%.4f,%.4f\n",
                  dt, zoom, std::atan2(aim.m[8], aim.m[10]) * kRadToDeg,
                  std::atan2(aim.m[9], flat) * kRadToDeg, offsetYaw * kRadToDeg,
                  offsetPitch * kRadToDeg, glideYaw * kRadToDeg, glidePitch * kRadToDeg,
-                 world->m[0], world->m[5], firstPerson->m[0], firstPerson->m[5]);
+                 world->m[0], world->m[5], firstPerson->m[0], firstPerson->m[5], sprinting ? 1 : 0,
+                 screenX, screenY);
     static unsigned int lines = 0;
     if ((++lines % 30u) == 0)
         std::fflush(out);
