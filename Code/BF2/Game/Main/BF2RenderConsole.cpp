@@ -58,6 +58,9 @@ BF2_CONSOLE_PROPERTY_FN(freeAim, int, true, ::dice::hfe::freeaim::getEnabled(),
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAim", int, true, ::dice::hfe::freeaim::getEnabled(),
                               ::dice::hfe::freeaim::setEnabled, kBF2RenderConsoleTag)
+// openbf2.hud.freeAimCrosshair 0/1 (default 0): the hip crosshair follows the free aim weapon.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.freeAimCrosshair", int, true, ::dice::hfe::freeaim::getCrosshair(),
+                              ::dice::hfe::freeaim::setCrosshair, kBF2RenderConsoleTag)
 
 // Handed to the console registry by ModuleGame::init / close (Core/ModuleRegistry.cpp) beside the
 // other halves of the 0x8B1704C list, under `#if !DEDICATED`.

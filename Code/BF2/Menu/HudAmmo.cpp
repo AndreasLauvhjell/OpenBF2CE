@@ -381,17 +381,48 @@ std::string HudAmmo::getFireRateIconPath(int fireRate)
 
 #if !DEDICATED
 namespace {
-// [CHOSEN, not recovered] Free aim: the hit indicator of a hand-held weapon HUD follows the aim
-// instead of the screen middle. The names are the retail nodes of menu_client
-// HUD/HudSetup/Weapons/*.con (GenericWeapon, M4, Jackhammer, and ATS/Predator, which share
-// "HitIndication"); each is authored at the middle of the 800x600 canvas.
-const char* const kHitIndicatorNodes[] = {
-    "GenericHitIndication", "M4HitIndication", "JackHammerHitIndication", "HitIndication"
+// [CHOSEN, not recovered] Free aim: the weapon does not point at the screen middle. The nodes below
+// are the retail ones of menu_client HUD/HudSetup/Weapons/*.con that free aim moves or hides; each
+// is authored around the middle of the 800x600 layout.
+enum FreeAimNodeKind
+{
+    FreeAimNode_HitIndicator,   // always at the aim
+    FreeAimNode_SightPiece,     // fixed part of a hip sight: hidden, or at the aim with the crosshair on
+    FreeAimNode_CrosshairLine   // deviation line: one axis is bound to a Crosshair*Pos variable
 };
-const int kHitIndicatorCount = sizeof(kHitIndicatorNodes) / sizeof(kHitIndicatorNodes[0]);
 
-// A hit indicator node and the position its script gave it, taken before it is first moved.
-struct MovedHitIndicator
+struct FreeAimNode
+{
+    const char* name;
+    FreeAimNodeKind kind;
+};
+
+const FreeAimNode kFreeAimNodes[] = {
+    { "GenericHitIndication",      FreeAimNode_HitIndicator },
+    { "M4HitIndication",           FreeAimNode_HitIndicator },
+    { "JackHammerHitIndication",   FreeAimNode_HitIndicator },
+    { "HitIndication",             FreeAimNode_HitIndicator },   // ATS and Predator
+    { "JackHammerCrosshairMiddle", FreeAimNode_SightPiece },     // shotgun centre dot
+    { "M203CrosshairLeft",         FreeAimNode_SightPiece },     // grenade launcher ladder sight
+    { "M203CrosshairRight",        FreeAimNode_SightPiece },
+    { "GenericCrosshairUp",        FreeAimNode_CrosshairLine },
+    { "GenericCrosshairDown",      FreeAimNode_CrosshairLine },
+    { "GenericCrosshairLeft",      FreeAimNode_CrosshairLine },
+    { "GenericCrosshairRight",     FreeAimNode_CrosshairLine },
+    { "M4CrosshairUp",             FreeAimNode_CrosshairLine },
+    { "M4CrosshairDown",           FreeAimNode_CrosshairLine },
+    { "M4CrosshairLeft",           FreeAimNode_CrosshairLine },
+    { "M4CrosshairRight",          FreeAimNode_CrosshairLine },
+    { "JackHammerCrosshairUp",     FreeAimNode_CrosshairLine },
+    { "JackHammerCrosshairDown",   FreeAimNode_CrosshairLine },
+    { "JackHammerCrosshairLeft",   FreeAimNode_CrosshairLine },
+    { "JackHammerCrosshairRight",  FreeAimNode_CrosshairLine },
+};
+const int kFreeAimNodeCount = sizeof(kFreeAimNodes) / sizeof(kFreeAimNodes[0]);
+const float kOffScreen = -2000.0f;   // canvas units; hides a node
+
+// A node and the position its script gave it, taken before it is first moved.
+struct MovedNode
 {
     meme::Bf2TransformNode* node;
     hfe::Vec2 authored;
@@ -406,29 +437,52 @@ meme::Bf2TransformNode* asTransformNode(meme::Object* object)
     return nullptr;
 }
 
-// Moves each hit indicator by the aim's place on the screen (freeaim::aimOnScreen), in canvas
-// units. Without free aim the nodes stay where the script put them.
-void moveHitIndicators(meme::System* system, float halfWidth, float halfHeight)
+// The shift from the screen middle to the aim, in HUD canvas units (the HUD view's ortho size covers
+// the whole screen, whatever the canvas is). Zero without free aim.
+void freeAimShift(meme::System* system, float& dx, float& dy)
 {
-    static MovedHitIndicator moved[kHitIndicatorCount] = {};
-    static bool anyMoved = false;
-    if (!system || (!freeaim::getEnabled() && !anyMoved))
+    dx = 0.0f;
+    dy = 0.0f;
+    auto* const view = static_cast<dx9rend::IRenderView*>(
+        static_cast<menu::Ref2System*>(system)->getRenderView());
+    if (!view)
         return;
     float x = 0.0f;
     float y = 0.0f;
     freeaim::aimOnScreen(x, y);
-    const float dx = x * halfWidth;
-    const float dy = -y * halfHeight;
-    for (int i = 0; i < kHitIndicatorCount; ++i) {
+    dx = x * static_cast<float>(view->getOrthoWidth()) * 0.5f;
+    dy = -y * static_cast<float>(view->getOrthoHeight()) * 0.5f;
+}
+
+// Puts each node where free aim wants it. Without free aim every node returns to the place the
+// script gave it. A crosshair line keeps its bound axis from its variable; only the other one counts.
+void moveFreeAimNodes(meme::System* system, float dx, float dy)
+{
+    static MovedNode moved[kFreeAimNodeCount] = {};
+    static bool anyMoved = false;
+    if (!system || (!freeaim::getEnabled() && !anyMoved))
+        return;
+    const bool active = freeaim::isActive();
+    const bool crosshair = freeaim::getCrosshair() != 0;
+    for (int i = 0; i < kFreeAimNodeCount; ++i) {
         meme::Bf2TransformNode* const node =
-            asTransformNode(system->findNamedObject(kHitIndicatorNodes[i]));
+            asTransformNode(system->findNamedObject(kFreeAimNodes[i].name));
         if (!node)
             continue;
         if (node != moved[i].node) {       // first sight, or a rebuilt HUD
             moved[i].node = node;
             moved[i].authored = node->getPosition();
         }
-        node->setPositionForHud(moved[i].authored.x + dx, moved[i].authored.y + dy);
+        float x = moved[i].authored.x;
+        float y = moved[i].authored.y;
+        if (kFreeAimNodes[i].kind == FreeAimNode_HitIndicator || (active && crosshair)) {
+            x += dx;
+            y += dy;
+        } else if (active && kFreeAimNodes[i].kind == FreeAimNode_SightPiece) {
+            x = kOffScreen;
+            y = kOffScreen;
+        }
+        node->setPositionForHud(x, y);
     }
     anyMoved = freeaim::getEnabled() != 0;
 }
@@ -464,18 +518,27 @@ void HudAmmo::updateCrosshairPositions(world::IWeaponObject* weapon)
         m_field118 = minimum + deviation + 400;
     }
 #if !DEDICATED
-    // [CHOSEN, not recovered] Boxed free aim: the weapon does not point at the screen centre, so the
-    // hip crosshair lines are moved off the screen.
+    // [CHOSEN, not recovered] Free aim: the hip crosshair lines follow the aim
+    // (openbf2.hud.freeAimCrosshair 1) or are moved off the screen.
+    float shiftX = 0.0f;
+    float shiftY = 0.0f;
+    freeAimShift(m_system, shiftX, shiftY);
     if (freeaim::isActive()) {
-        m_field10c = -2000;
-        m_field110 = -2000;
-        m_field114 = -2000;
-        m_field118 = -2000;
+        if (freeaim::getCrosshair()) {
+            const int stepX = static_cast<int>(std::floor(shiftX + 0.5f));
+            const int stepY = static_cast<int>(std::floor(shiftY + 0.5f));
+            m_field10c += stepY;
+            m_field110 += stepY;
+            m_field114 += stepX;
+            m_field118 += stepX;
+        } else {
+            m_field10c = -2000;
+            m_field110 = -2000;
+            m_field114 = -2000;
+            m_field118 = -2000;
+        }
     }
-    // The 800x600 HUD system half size (the same centre the crosshair lines use above) when the widescreen HUD is off.
-    const float canvasHalfWidth = widescreen::enabled(m_system)
-        ? widescreen::width(m_system) * 0.5f : static_cast<float>(halfWidth);
-    moveHitIndicators(m_system, canvasHalfWidth, static_cast<float>(halfHeight));
+    moveFreeAimNodes(m_system, shiftX, shiftY);
 #endif
 }
 

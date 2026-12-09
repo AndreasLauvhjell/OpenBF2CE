@@ -8,7 +8,8 @@
 > `ellipse`), `.yawLimit`, `.pitchLimit` (degrees), `.zoomTime`, `.sprintTime` (seconds) and
 > `.cameraShare` (0 to 1, the screen's part of the movement). The defaults are the Red Orchestra 2
 > hip values: 11 x 8.2 degrees and 0.741. The client turns free aim on with `openbf2.renderer.freeAim 1`;
-> it is off by default. The view is changed on the client only. This is a new feature, not recovered
+> it is off by default.
+> `openbf2.hud.freeAimCrosshair 1` shows a crosshair that follows the weapon. The view is changed on the client only. This is a new feature, not recovered
 > Battlefield 2 behaviour. A retail game skips the lines.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

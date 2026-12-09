@@ -34,6 +34,11 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
 // Drops the offset: for frames that do not render the local player's camera.
 void reset();
 
+// The client's crosshair choice, off by default. Console: openbf2.hud.freeAimCrosshair. 1: the hip
+// crosshair of a free aim weapon follows the aim; 0: it is hidden.
+void setCrosshair(int enabled);
+int  getCrosshair();
+
 // True while the hip crosshair at the screen centre may not match the aim.
 bool isActive();
 

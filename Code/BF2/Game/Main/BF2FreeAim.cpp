@@ -42,6 +42,7 @@ const float kJumpCosine = 0.5f;      // an aim that turns more than 60 degrees i
 const float kNoOffset = 0.0001f;     // radians; a smaller offset is not worth a glide
 
 int g_enabled = 0;
+int g_crosshair = 0;
 
 // The free aim values of the active weapon, clamped. Limits of 0 are a weapon without free aim.
 struct Limits
@@ -270,6 +271,8 @@ int weaponZoom(world::IObject* weapon)
 
 void setEnabled(int enabled)       { g_enabled = enabled ? 1 : 0; }
 int  getEnabled()                  { return g_enabled; }
+void setCrosshair(int enabled)     { g_crosshair = enabled ? 1 : 0; }
+int  getCrosshair()                { return g_crosshair; }
 bool isActive()                    { return state().active; }
 
 void aimOnScreen(float& x, float& y)
