@@ -54,6 +54,10 @@ class HudMessages;
 // [INFERRED] record name; complete7B0AF0 walks12-byte values and decrements+8.
 struct HudPendingRequest { int squad, type; float remaining; };
 
+// [CHOSEN, not recovered] Keeps the player's fire input off until the fire button is released, at
+// least kFireHoldMinSeconds. For HUD buttons that return the player to the game with the button down.
+void holdFireUntilReleased();
+
 class BF2HudManager : public io::IInputFilter, public IEventListener
 {
 public:
