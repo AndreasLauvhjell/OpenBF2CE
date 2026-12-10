@@ -86,6 +86,7 @@
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
+#include "../../../Core/TempRecoilKickLog.h"    // [TEMP] BF2_LOG_RECOILKICK
 
 namespace dice {
 namespace hfe {
@@ -4175,6 +4176,7 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     {
         // [CHOSEN, not recovered] openbf2.sv.recoil.*: this is the read that turns the aim.
         const recoil_settings::AimReadScope aimRead;
+        temprecoilkick::replayedTick() = (flags & 4u) != 0;      // [TEMP] BF2_LOG_RECOILKICK
         yawRecoil = getYawRecoil();
         pitchRecoil = getPitchRecoil();
     }

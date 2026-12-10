@@ -65,7 +65,7 @@ float sampleDistribution(const RandomDistribution& distribution, Random& random)
 // [RETIRE-WHEN: recoil-first-frame-verified]
 void traceRecoil(IObject* weapon, unsigned int startTick, bool restored, float force, float pitch)
 {
-    if (pitch == 0.0f || !temprecoilkick::enabled())
+    if (pitch == 0.0f || !recoil_settings::aimReadActive() || !temprecoilkick::enabled())
         return;
     IObject* const holder = weapon->getParent();
     if (!holder)
