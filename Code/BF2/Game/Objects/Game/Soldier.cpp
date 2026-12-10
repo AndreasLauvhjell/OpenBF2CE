@@ -1729,6 +1729,10 @@ void Soldier::removeFromLadder()                 { }
 // Aborts if this soldier or its parent control object is occupied, then unregisters the reset soldier.
 void Soldier::resetInstance()
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] A despawned body is not updated again, so its blood pool is told here.
+    ground_blood::onSoldierGone(this);
+#endif
     m_float274 = -1.0f;
     m_float278 = -1.0f;
     m_dword26C = 0;                              // +0x26C
@@ -1934,6 +1938,9 @@ Soldier::~Soldier()
 // BF2.exe 0x0061C9D0; bf2_w32ded.exe 0x005BC150; ELF 0x081B25C0.
 void Soldier::releaseAnimation()
 {
+#if !DEDICATED
+    ground_blood::onSoldierGone(this);           // [CHOSEN, not recovered] see resetInstance
+#endif
     if (m_ragDoll)
     {
         delete m_ragDoll;                                   // ~RagDoll + operator delete
@@ -2200,7 +2207,8 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
 #if !DEDICATED
     // [CHOSEN, not recovered] openbf2.effects.groundblood: a blood pool under a resting body.
     if ((flags & 4u) == 0)
-        ground_blood::onSoldierUpdate(this, m_ragDoll ? &m_ragDoll->m_position : 0);
+        ground_blood::onSoldierUpdate(
+            this, m_ragDoll && (getFlags() & 1u) == 0 ? &m_ragDoll->m_position : 0);
 #endif
 
     const bool parented = getParent() != 0;
