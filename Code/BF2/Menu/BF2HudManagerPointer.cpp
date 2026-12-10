@@ -7,10 +7,115 @@
 #include "Ref2System.h"
 #include "HudAmmo.h"
 #include "Bf2PictureNode.h"
+#include "Bf2SplitNode.h"
+#include "Bf2TransformListNode.h"
+#include "Bf2TransformNode.h"
+#include "HudFreeAimRose.h"
+#include "../External/BFMeme/TypeDescriptor.h"         // isKind walks the type chain
+#include "../Game/Main/BF2FreeAim.h"
+#include "../RendMisc/IRenderView.h"
 #include "../External/BFMeme/MovePointer.h"
 #include "../External/BFMeme/Stream.h"
 #include <new>
+#include <vector>
 namespace dice { namespace hfe { namespace hud {
+// [CHOSEN, not recovered] Free aim: the comm roses open around the aim (HudFreeAimRose.h).
+namespace freeaimrose {
+namespace {
+float s_shiftX = 0.0f;
+float s_shiftY = 0.0f;
+int s_nodes = 0;            // positions written by the last open
+
+// The split nodes the Communication HUD scripts create for the roses and the spotted menu.
+const char* const kRoses[] = { "RadioRose", "RadioVehicleRose", "SquadRose", "SquadLeaderRose",
+                               "CommanderRose", "SpottedMenu" };
+
+// What a node had before the last shift, so a shift never adds up over several openings.
+struct Placed {
+    const void* node;
+    float x, y;             // without free aim
+    float setX, setY;       // as last written
+};
+std::vector<Placed> s_placed;
+
+bool isKind(meme::Object* object, meme::TypeDescriptor* wanted)
+{
+    for (meme::TypeDescriptor* type = object->getType(); type; type = type->getBaseType())
+        if (type == wanted) return true;
+    return false;
+}
+
+// Takes the node's present place and returns where it goes. A place that is not the one written last
+// time is new (first opening, rebuilt HUD, or moved by its list) and becomes the unshifted one.
+void place(const void* node, float& x, float& y)
+{
+    Placed* entry = nullptr;
+    for (Placed& candidate : s_placed)
+        if (candidate.node == node) { entry = &candidate; break; }
+    if (!entry) {
+        const Placed fresh = { node, x, y, x, y };
+        s_placed.push_back(fresh);
+        entry = &s_placed.back();
+    } else if (x != entry->setX || y != entry->setY) {
+        entry->x = x;
+        entry->y = y;
+    }
+    x = entry->setX = entry->x + s_shiftX;
+    y = entry->setY = entry->y + s_shiftY;
+    ++s_nodes;
+}
+
+// Moves every positioned node of a sibling chain. A transform carries what is under it, except a
+// transform list, which holds its own place.
+void moveChain(meme::Node* node)
+{
+    for (; node; node = node->getChild(0)) {
+        if (isKind(node, meme::Bf2SplitNode::getClassType())) {
+            moveChain(node->getChild(1));
+        } else if (isKind(node, meme::Bf2TransformNode::getClassType())) {
+            auto* const transform = static_cast<meme::Bf2TransformNode*>(node);
+            float x = transform->getPosition().x;
+            float y = transform->getPosition().y;
+            place(transform, x, y);
+            transform->setPositionForHud(x, y);
+            meme::Node* const child = transform->getChild(1);
+            if (child && isKind(child, meme::Bf2TransformListNode::getClassType())) {
+                auto* const list = static_cast<meme::Bf2TransformListNode*>(child);
+                list->getPositionForHud(x, y);
+                place(list, x, y);
+                list->setPositionForHud(x, y);
+            }
+        }
+    }
+}
+
+// Reads where the aim is now and puts all roses there. Without free aim they go back.
+void open(menu::Ref2System* system)
+{
+    s_shiftX = 0.0f;
+    s_shiftY = 0.0f;
+    auto* const view = static_cast<dx9rend::IRenderView*>(system->getRenderView());
+    if (view) {
+        float x = 0.0f;
+        float y = 0.0f;
+        freeaim::aimOnScreen(x, y);
+        s_shiftX = x * static_cast<float>(view->getOrthoWidth()) * 0.5f;
+        s_shiftY = -y * static_cast<float>(view->getOrthoHeight()) * 0.5f;
+    }
+    s_nodes = 0;
+    if (!freeaim::getEnabled() && s_placed.empty()) return;
+    for (const char* name : kRoses) {
+        meme::Object* const rose = system->findNamedObject(name);
+        if (rose && isKind(rose, meme::Bf2SplitNode::getClassType()))
+            moveChain(static_cast<meme::Bf2SplitNode*>(rose)->getChild(1));
+    }
+}
+}
+
+float shiftX() { return s_shiftX; }
+float shiftY() { return s_shiftY; }
+} // namespace freeaimrose
+
 namespace {
 float centerPointer(float center, float dimension)
 {
@@ -105,16 +210,20 @@ void BF2HudManager::enablePointer(std::intptr_t texture, int mode)
         const float width=m_field154, height=m_field158;
         static_cast<meme::Pointer*>(ref2System->getPointerObject())->setSize(width,height);
     }
+    // [CHOSEN, not recovered] Free aim: the roses of modes 3-8 open around the aim. 30 and 31 are
+    // not shifted, and clear a shift left from an earlier rose.
+    if (mode>=3 && mode<=8) freeaimrose::open(ref2System);
+    else if (mode==30 || mode==31) freeaimrose::s_shiftX = freeaimrose::s_shiftY = 0.0f;
     if (mode==4 || mode==5 || mode==3 || mode==7 || mode==8 || mode==30 || mode==31) {
         const float y=centerPointer(m_field1fc,ref2System->getHeight());
         const float x=centerPointer(m_field1f8,ref2System->getWidth());
         float* position=ref2System->getPointerPosition();
-        position[0]=x;position[1]=y;
+        position[0]=x+freeaimrose::shiftX();position[1]=y+freeaimrose::shiftY();
     } else if (mode==6) {
         const float y=centerPointer(m_field214,ref2System->getHeight());
         const float x=centerPointer(m_field210,ref2System->getWidth());
         float* position=ref2System->getPointerPosition();
-        position[0]=x;position[1]=y;
+        position[0]=x+freeaimrose::shiftX();position[1]=y+freeaimrose::shiftY();
     }
 }
 } } }

@@ -27,6 +27,8 @@ public:
     // [CHOSEN, not recovered] Native transform-list property access.
     // [RETIRE-WHEN: bf2-picture-native-accessors] Replace after the corresponding Node virtual slots are typed and validated.
     bool setPositionForHud(float x, float y);             // 7D1840, +C8 -> +38/+3C
+    // [CHOSEN, not recovered] Reads the same pair, for the free aim comm rose.
+    void getPositionForHud(float& x, float& y) const { x = m_positionX; y = m_positionY; }
     bool setOffsetForHud(int x, int y);                   // 7D1BE0, +CC -> +28/+2C
     // Two bindings, not an array: index 0 lands at +1C and every other index -
     // including a negative one - lands at +20. A null binding is refused.
