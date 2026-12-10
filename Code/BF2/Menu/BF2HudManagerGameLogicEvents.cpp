@@ -83,7 +83,10 @@ std::string teamColorDigits(world::IPlayer* local, int team)
 // Mirrors the tint rule in HudChat::selectPlayerColors for one player.
 std::string playerColorDigits(world::IPlayer* local, world::IPlayer* player, int team)
 {
-    if (player && player->getIsCommander()) return colorDigits(commanderChatColor);
+    // [CHOSEN, not recovered] yellow only for the local team's commander; an enemy commander gets the normal
+    // enemy colour, the same rule as the chat row colours in HudChat::selectPlayerColors.
+    if (player && player->getIsCommander() && !(local && local->getTeam() != player->getTeam()))
+        return colorDigits(commanderChatColor);
     if (local && player && player->getSquadId() != 0 && local->getTeam() == player->getTeam()
         && (local->getSquadId() == player->getSquadId()
             || (local->getIsCommander() && player->getIsSquadLeader())))
