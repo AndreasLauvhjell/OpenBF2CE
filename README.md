@@ -1,3 +1,15 @@
+## Bullet impacts after penetration (BF2CE branch)
+
+This branch makes the client show the impact effect every time a bullet hits something. Retail
+BF2.exe (`ClientGameLogic::handleCollisionForProjectile`) remembers the tick of a projectile's last
+impact effect and drops any new one within 10 ticks (about 0.3 seconds at 30 Hz). A bullet that goes
+through a fence, a thin wall or a soldier and hits something right behind it therefore shows no
+second impact, and the hit looks like it vanished. The stamp is even set by surfaces that have no
+effect at all, such as thin chicken wire. This branch removes that throttle on the client, so the
+second impact plays. Damage, penetration and the server are not changed, so the client still works
+on retail servers. The change is marked `[CHOSEN, not recovered]` in
+`Code/BF2/Game/GameLogic/ClientGameLogic.cpp` and needs nothing from the user.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
