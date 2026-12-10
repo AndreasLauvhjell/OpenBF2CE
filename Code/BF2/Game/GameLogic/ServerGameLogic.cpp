@@ -77,6 +77,7 @@
 #include "../GameEvents/MedalEvent.h"              // sgl_sendMedalEvent
 #include "../GameEvents/RankEvent.h"               // sgl_sendRankEvent
 #include "../GameEvents/UnlockEvent.h"             // setUnlocks
+#include "OpenBF2BotUnlocks.h"                     // [CHOSEN, not recovered]
 #include "../GameEvents/RadioMessageEvent.h"       // resurrect's AI get-up notification
 #include "../Python/PythonHost.h"                 // buildArgs<int> + handleEvent(ScriptEvent 0)
 #include "../Python/PyRef.h"
@@ -2281,6 +2282,11 @@ void ServerGameLogic::spawnPlayer(world::IPlayer* playerArg, std::pair<Vec3, Vec
             << "TBM: Unable to create the requested kit! " << ki->second;
         return;
     }
+
+    // [CHOSEN, not recovered] Personal mod: a bot picks its weapon unlock for this life before the
+    // kit pickup below reads the chosen level.
+    if (player->getIsAIPlayer())
+        openBf2ChooseBotUnlock(*player, *this);
 
     world::IObject* kitObject = game->createObjectOnAllClients(
         static_cast<const world::IObjectTemplate*>(kitTemplate), position, rotation, true, 0, 0);
