@@ -25,6 +25,10 @@ void onImpact(int targetMaterial, IObject* target, const Vec3& position, const V
 // as a key and is never read through.
 void onSoldierUpdate(const void* soldier, const Vec3* bodyCentre);
 
+// The body is gone: the soldier was reset or destroyed. Its pool stops growing; what is there stays
+// and fades as usual. Safe to call for any soldier.
+void onSoldierGone(const void* soldier);
+
 // Grows the pools and fades old blood. Called once per game logic tick.
 void update(float deltaTime);
 

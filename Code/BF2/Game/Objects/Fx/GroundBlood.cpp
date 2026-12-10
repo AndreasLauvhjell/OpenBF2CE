@@ -768,17 +768,7 @@ void onSoldierUpdate(const void* soldier, const Vec3* bodyCentre)
     State& s = state();
     if (!bodyCentre)
     {
-        // Alive (or revived): forget the body and stop its pool from growing.
-        if (s.bodies.erase(soldier))
-        {
-            for (std::size_t i = 0; i < s.pools.size(); )
-            {
-                if (s.pools[i].body == soldier)
-                    s.pools.erase(s.pools.begin() + i);
-                else
-                    ++i;
-            }
-        }
+        onSoldierGone(soldier);        // alive, revived, or no longer in the world
         return;
     }
     if (s.mode != kModeStainsAndPools)
@@ -810,6 +800,21 @@ void onSoldierUpdate(const void* soldier, const Vec3* bodyCentre)
         return;
     body.done = true;
     startPool(soldier, *bodyCentre);
+}
+
+void onSoldierGone(const void* soldier)
+{
+    State& s = state();
+    // Forget the body and stop its pool from growing.
+    if (!s.bodies.erase(soldier))
+        return;
+    for (std::size_t i = 0; i < s.pools.size(); )
+    {
+        if (s.pools[i].body == soldier)
+            s.pools.erase(s.pools.begin() + i);
+        else
+            ++i;
+    }
 }
 
 void update(float deltaTime)
