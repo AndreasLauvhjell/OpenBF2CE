@@ -5,20 +5,25 @@
 //   openbf2.sv.ai.botCommander.t1   team 1, -1 (default) = use the global value
 //   openbf2.sv.ai.botCommander.t2   team 2, -1 (default) = use the global value
 //
-// The commander wish draw (bots that want the seat, AI/AIInterface/OpenBF2BotCommanderWish.h):
+// The commander draw. All bots that may take the seat are in one weighted draw; bots that want it
+// (AI/AIInterface/OpenBF2BotCommanderWish.h) get a bonus. Weight of a bot:
+//   max(1, wishBaseWeight + wishRankWeight * rank) + wishBonus when it wants the seat
 //
 //   openbf2.sv.ai.botCommander.noWish[.t1/.t2]          no wishing bot on the team:
 //                                                       0 (default) pick any bot, 1 no bot
-//   openbf2.sv.ai.botCommander.wishBaseWeight[.t1/.t2]  draw weight of a wishing bot, default 20
+//   openbf2.sv.ai.botCommander.wishBaseWeight[.t1/.t2]  draw weight of every bot, default 20
 //   openbf2.sv.ai.botCommander.wishRankWeight[.t1/.t2]  extra weight per rank step, default 1
+//   openbf2.sv.ai.botCommander.wishBonus[.t1/.t2]       added for a bot that wants the seat, default 50;
+//                                                       1000000 or more: wishing bots always go first
 //   openbf2.sv.ai.botCommander.wishSettleSeconds        wait after round start, default 5
-//   openbf2.sv.ai.botCommander.wishReplaces             default 1: a wishing bot replaces a seated
-//                                                       bot that does not wish
+//   openbf2.sv.ai.botCommander.wishReplaces             default 1: a wishing bot that appears after
+//                                                       the draw may take the seat from a bot that
+//                                                       does not wish
 //
 // The pick when no bot wishes the seat (bots that lead no squad, else squad leaders):
 //
-//   openbf2.sv.ai.botCommander.randomPick[.t1/.t2]      1 (default) every such bot has the same
-//                                                       chance, 0 the first in player order
+//   openbf2.sv.ai.botCommander.randomPick[.t1/.t2]      1 (default) weighted draw as above,
+//                                                       0 the first in player order
 //
 // On .t1 / .t2, -1 (default) = use the global value.
 //
@@ -96,7 +101,7 @@ OpenBf2BotCommanderWishSettings& openBf2BotCommanderWishSettings()
 {
     static OpenBf2BotCommanderWishSettings settings = { { 0, -1, -1 }, { 20, -1, -1 },
                                                         { 1, -1, -1 }, 5, 1,
-                                                        { 1, -1, -1 } };
+                                                        { 1, -1, -1 }, { 50, -1, -1 } };
     return settings;
 }
 
@@ -150,6 +155,16 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.wishSettleSeconds", int, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.wishReplaces", int, true,
                               wishGet(wish().replaces),
                               WishSetter(wish().replaces), "openbf2.console")
+
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.wishBonus", int, true,
+                              wishGet(wish().wishBonus[0]),
+                              WishSetter(wish().wishBonus[0]), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.wishBonus.t1", int, true,
+                              wishGet(wish().wishBonus[1]),
+                              WishSetter(wish().wishBonus[1]), "openbf2.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.wishBonus.t2", int, true,
+                              wishGet(wish().wishBonus[2]),
+                              WishSetter(wish().wishBonus[2]), "openbf2.console")
 
 // The pick without a wish; see the file header.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.ai.botCommander.randomPick", int, true,
