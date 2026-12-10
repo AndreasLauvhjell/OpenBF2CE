@@ -1,3 +1,19 @@
+## Radio volume (BF2CE branch)
+
+This branch gives radio messages their own volume setting. The setting scales the radio voice and its filter sound. It works on top of the effects volume and on top of the mod's `messages.setVolumes` radio value. Other sounds are not changed. The default keeps the retail loudness. The branch also lets the client run an optional settings file after each level load. Only the client changes, so it works with retail servers.
+
+### How to use it
+
+| Command | Values | Default | What it does |
+|---|---|---|---|
+| `openbf2.audio.radioVolume <value>` | 0 to 100 | 100 | Radio message volume in percent. 100 is retail loudness, 0 is silent. Values outside the range are clamped. |
+
+1. Type the command in the in-game console to try a value.
+2. To keep a value, create the file `mods/<mod>/settings/openbf2settings.con` (a loose file, not inside a zip).
+3. Write one console command per line, for example `openbf2.audio.radioVolume 60`.
+
+The client runs the file after every level load, so the file wins over a value typed in the console earlier. A missing file is not an error.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
