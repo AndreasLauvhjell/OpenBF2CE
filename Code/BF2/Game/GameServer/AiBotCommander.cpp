@@ -8,6 +8,7 @@
 
 #include <list>
 #include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -87,10 +88,11 @@ bool isElectionPending(int team)
 }
 
 // ---------------------------------------------------------------------------------------------
-// [CHOSEN, not recovered] The commander wish. The bot profile side tells through
-// IOpenBf2BotCommanderWish which bots want the seat. Wishing bots of a team go first; one of them is
-// drawn with a weight that grows a little with rank. Without a wishing bot the seat goes to a random
-// bot (randomPick, see pickBot). Bots are never moved between teams.
+// [CHOSEN, not recovered] The commander draw. The bot profile side tells through
+// IOpenBf2BotCommanderWish which bots want the seat. All bots of a team that may take the seat are in
+// one weighted draw; a wishing bot gets wishBonus on top of the base and rank weight, so it is favoured
+// but does not always win. wishBonus of kExclusiveWishBonus or more draws among the wishing bots only.
+// Bots are never moved between teams.
 
 // Time of the first policy update of the round, -1 before it. roundEnd clears it.
 double g_wishRoundStart = -1.0;
@@ -131,71 +133,47 @@ struct DrawCandidate
 {
     int       playerId;
     long long weight;
+    bool      wants;
 };
 
-/// The bots of the team that want the seat and do not refuse it, with their draw weights.
-std::vector<DrawCandidate> wishingBots(int team)
+/// True when wishBonus is set so high that wishing bots always go first.
+bool isExclusiveWish(int team)
 {
-    std::vector<DrawCandidate> result;
-    IOpenBf2BotCommanderWish* const provider = wishProvider();
-    if (!provider)
-        return result;
+    return OpenBf2BotCommanderWishSettings::forTeam(openBf2BotCommanderWishSettings().wishBonus, team)
+        >= OpenBf2BotCommanderWishSettings::kExclusiveWishBonus;
+}
+
+/// The draw weight of one bot: wishBaseWeight + wishRankWeight * rank (at least 1), plus wishBonus
+/// when it wants the seat. In exclusive mode there is no bonus: only wishing bots meet in the draw.
+long long drawWeight(world::IPlayer* player, int team, bool wants)
+{
     const OpenBf2BotCommanderWishSettings& wish = openBf2BotCommanderWishSettings();
     const long long base = OpenBf2BotCommanderWishSettings::forTeam(wish.baseWeight, team);
     const long long perRank = OpenBf2BotCommanderWishSettings::forTeam(wish.rankWeight, team);
-    // Highest weight of one bot, so that the sum cannot overflow.
+    // Highest base and rank weight of one bot, so that the sum cannot overflow.
     const long long kMaxWeight = 1000000000;
 
-    const std::list<world::IPlayer*>& players = world::playerManager->getPlayers(team);
-    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
-    {
-        world::IPlayer* const player = *it;
-        if (!player || player->getTeam() != team || !player->getIsAIPlayer()
-            || player->getId() == kLocalPlayerId || !provider->botWantsCommander(player->getId())
-            || provider->botRefusesCommander(player->getId()))
-            continue;
-        const world::PlayerScoreData* const score = player->getScoreData();
-        const int rank = score && score->m_rank > 0 ? score->m_rank : 0;   // -1 = no rank
-        DrawCandidate candidate;
-        candidate.playerId = player->getId();
-        candidate.weight = base + perRank * rank;
-        // Every wishing bot keeps a chance, also with a zero base weight and rank 0.
-        if (candidate.weight < 1)
-            candidate.weight = 1;
-        if (candidate.weight > kMaxWeight)
-            candidate.weight = kMaxWeight;
-        result.push_back(candidate);
-    }
-    return result;
+    const world::PlayerScoreData* const score = player ? player->getScoreData() : 0;
+    const int rank = score && score->m_rank > 0 ? score->m_rank : 0;   // -1 = no rank
+    long long weight = base + perRank * rank;
+    // Every bot keeps a chance, also with a zero base weight and rank 0.
+    if (weight < 1)
+        weight = 1;
+    if (weight > kMaxWeight)
+        weight = kMaxWeight;
+    if (wants && !isExclusiveWish(team))
+        weight += OpenBf2BotCommanderWishSettings::forTeam(wish.wishBonus, team);
+    return weight;
 }
 
-/// Weighted draw among the candidates (not empty). Uses its own generator, so the game's random
-/// sequence is not touched. The seed is not fixed: a draw cannot be replayed.
-int drawBot(const std::vector<DrawCandidate>& candidates)
+/// The bots of the team that take part in a draw: those that do not refuse the seat and either want
+/// it or lead no squad. When there is no such bot, the squad leaders that do not refuse it.
+std::vector<DrawCandidate> drawPool(int team)
 {
-    static std::mt19937 generator((std::random_device())());
-
-    long long total = 0;
-    for (std::size_t i = 0; i < candidates.size(); ++i)
-        total += candidates[i].weight;
-    std::uniform_int_distribution<long long> distribution(0, total - 1);
-    const long long draw = distribution(generator);
-
-    std::size_t picked = 0;
-    for (long long rest = draw; picked + 1 < candidates.size() && rest >= candidates[picked].weight;
-         ++picked)
-        rest -= candidates[picked].weight;
-    return candidates[picked].playerId;
-}
-
-/// Picks a bot for the seat among the bots of the team that do not refuse it: those that lead no
-/// squad, or the squad leaders when every such bot leads one. With randomPick on, every bot of that
-/// group has the same chance; off, the first one in player list order is taken.
-/// @return The player id, or -1 when the team has no bot that may take the seat.
-int pickBot(int team)
-{
-    std::vector<DrawCandidate> others;
+    std::vector<DrawCandidate> pool;
     std::vector<DrawCandidate> leaders;
+    IOpenBf2BotCommanderWish* const provider = wishProvider();
+
     const std::list<world::IPlayer*>& players = world::playerManager->getPlayers(team);
     for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
     {
@@ -205,26 +183,95 @@ int pickBot(int team)
             continue;
         DrawCandidate candidate;
         candidate.playerId = player->getId();
-        candidate.weight = 1;
-        (player->getIsSquadLeader() ? leaders : others).push_back(candidate);
+        candidate.wants = provider && provider->botWantsCommander(player->getId());
+        candidate.weight = drawWeight(player, team, candidate.wants);
+        (candidate.wants || !player->getIsSquadLeader() ? pool : leaders).push_back(candidate);
     }
-    const std::vector<DrawCandidate>& pool = others.empty() ? leaders : others;
-    if (pool.empty())
-        return -1;
-    return isRandomPick(team) ? drawBot(pool) : pool.front().playerId;
+    return pool.empty() ? leaders : pool;
 }
 
-/// The bot for a free seat, or -1 for none: a draw among the wishing bots, else what the noWish
-/// setting says.
+/// The candidates of the pool that want the seat.
+std::vector<DrawCandidate> wishingOf(const std::vector<DrawCandidate>& pool)
+{
+    std::vector<DrawCandidate> result;
+    for (std::size_t i = 0; i < pool.size(); ++i)
+        if (pool[i].wants)
+            result.push_back(pool[i]);
+    return result;
+}
+
+long long totalWeight(const std::vector<DrawCandidate>& candidates)
+{
+    long long total = 0;
+    for (std::size_t i = 0; i < candidates.size(); ++i)
+        total += candidates[i].weight;
+    return total;
+}
+
+/// A random number 0 .. total - 1 (total > 0). Uses its own generator, so the game's random
+/// sequence is not touched. The seed is not fixed: a draw cannot be replayed.
+long long drawNumber(long long total)
+{
+    static std::mt19937 generator((std::random_device())());
+    std::uniform_int_distribution<long long> distribution(0, total - 1);
+    return distribution(generator);
+}
+
+/// The candidate (list not empty) on which the number of a weighted draw falls.
+int botAt(const std::vector<DrawCandidate>& candidates, long long draw)
+{
+    std::size_t picked = 0;
+    for (long long rest = draw; picked + 1 < candidates.size() && rest >= candidates[picked].weight;
+         ++picked)
+        rest -= candidates[picked].weight;
+    return candidates[picked].playerId;
+}
+
+// What the seat was last drawn from, for the wishing bots that appear later (replaceByWishingBot).
+struct SeatDraw
+{
+    SeatDraw() : bot(-1), total(0), seenWishing() {}
+
+    int           bot;          // the bot the record belongs to, -1 none
+    long long     total;        // sum of the weights that have had their chance
+    std::set<int> seenWishing;  // wishing bots that have had their chance
+};
+
+SeatDraw g_seatDraw[OpenBf2AiBotCommanderState::kTeamCount];
+
+/// The bot for a free seat, or -1 for none. One weighted draw over drawPool; in exclusive mode over
+/// its wishing bots only, when there is one. Without a wishing bot the noWish and randomPick settings
+/// apply (randomPick off: the first bot in player list order).
 int chooseBot(int team)
 {
-    const std::vector<DrawCandidate> wishing = wishingBots(team);
-    if (!wishing.empty())
-        return drawBot(wishing);
+    std::vector<DrawCandidate> pool = drawPool(team);
+    const std::vector<DrawCandidate> wishing = wishingOf(pool);
+    if (wishing.empty()
+        && OpenBf2BotCommanderWishSettings::forTeam(openBf2BotCommanderWishSettings().noWish, team) != 0)
+        return -1;
+    if (pool.empty())
+        return -1;
 
-    const bool leaveFree = OpenBf2BotCommanderWishSettings::forTeam(
-                               openBf2BotCommanderWishSettings().noWish, team) != 0;
-    return leaveFree ? -1 : pickBot(team);
+    if (isExclusiveWish(team))
+    {
+        if (!wishing.empty())
+            pool = wishing;
+        else
+            for (std::size_t i = 0; i < pool.size(); ++i)
+                pool[i].weight = 1;   // exclusive mode without a wish: every bot the same chance
+    }
+
+    const long long total = totalWeight(pool);
+    const int bot = (wishing.empty() && !isRandomPick(team)) ? pool.front().playerId
+                                                             : botAt(pool, drawNumber(total));
+
+    SeatDraw& record = g_seatDraw[team - 1];
+    record.bot = bot;
+    record.total = total;
+    record.seenWishing.clear();
+    for (std::size_t i = 0; i < wishing.size(); ++i)
+        record.seenWishing.insert(wishing[i].playerId);
+    return bot;
 }
 
 /// Seats the bot on the free seat. Returns false when the game refused it.
@@ -238,10 +285,12 @@ bool seatBot(OpenBf2AiBotCommanderState& state, int team, int bot)
     return true;
 }
 
-/// Our seated bot does not want the seat, but another bot of the team does: that one takes over.
-/// A bot that wants the seat is never replaced, unless it refuses the seat: a refusing bot is taken
-/// off, independent of wishReplaces and of the settle time, and the free seat is filled by the
-/// normal rule on a later update (or stays free when no bot may take it).
+/// wishReplaces: our seated bot does not want the seat and a wishing bot appears that was not in the
+/// draw (it joined, or changed to this team). That bot gets the chance it would have had in the draw:
+/// it takes the seat with probability own weight / (weights drawn so far + own weight). In exclusive
+/// mode any wishing bot takes the seat. A bot that wants the seat is never replaced, unless it refuses
+/// the seat: a refusing bot is taken off, independent of wishReplaces and of the settle time, and the
+/// free seat is filled by the normal rule on a later update (or stays free when no bot may take it).
 void replaceByWishingBot(OpenBf2AiBotCommanderState& state, int team)
 {
     IOpenBf2BotCommanderWish* const provider = wishProvider();
@@ -264,10 +313,38 @@ void replaceByWishingBot(OpenBf2AiBotCommanderState& state, int team)
     if (!openBf2BotCommanderWishSettings().replaces || isDrawSettling(team)
         || provider->botWantsCommander(old))
         return;
-    const std::vector<DrawCandidate> wishing = wishingBots(team);
-    if (wishing.empty())
+    const std::vector<DrawCandidate> wishing = wishingOf(drawPool(team));
+    SeatDraw& record = g_seatDraw[team - 1];
+    int bot = -1;
+    if (isExclusiveWish(team))
+    {
+        if (!wishing.empty())
+            bot = botAt(wishing, drawNumber(totalWeight(wishing)));
+    }
+    else
+    {
+        if (record.bot != old)
+        {
+            // Seated by the game, not by a draw: it stands in the draw with its own weight.
+            record.bot = old;
+            record.total = drawWeight(findPlayer(old), team, false);
+            record.seenWishing.clear();
+        }
+        std::set<int> present;
+        for (std::size_t i = 0; i < wishing.size(); ++i)
+        {
+            present.insert(wishing[i].playerId);
+            if (record.seenWishing.count(wishing[i].playerId))
+                continue;
+            record.total += wishing[i].weight;
+            if (drawNumber(record.total) < wishing[i].weight)
+                bot = wishing[i].playerId;
+        }
+        record.seenWishing.swap(present);
+    }
+    if (bot == -1)
         return;
-    const int bot = drawBot(wishing);
+    record.bot = bot;
     // The same steps as a human takeover; the AIDLL then puts the old bot back into a squad.
     squads()->setCommander(team, -1);
     state.seatedBot[team - 1] = -1;
@@ -532,6 +609,8 @@ void update()
 void roundEnd()
 {
     g_wishRoundStart = -1.0;
+    for (int i = 0; i < OpenBf2AiBotCommanderState::kTeamCount; ++i)
+        g_seatDraw[i].bot = -1;
 }
 
 } // namespace botcommander
