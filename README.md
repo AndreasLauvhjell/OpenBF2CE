@@ -1,3 +1,7 @@
+## Tracers (BF2CE branch)
+
+This branch fixes how tracers are drawn on the client. Retail slows the round that carries a tracer to 75 percent speed on the client, so machine gun tracers fall behind the real bullet. Here the round keeps full speed. Retail also removes a tracer at the first impact, so a round that ricochets or penetrates flies on unseen. Here the tracer follows its round until the round stops, for rounds that are not networked. Steep fire into the air is now drawn smoothly between simulation ticks. The branch does not change when a round ricochets, and damage is still decided by the server. There is nothing to configure, and only the client behaviour is visible.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
