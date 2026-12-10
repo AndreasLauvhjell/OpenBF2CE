@@ -1787,6 +1787,25 @@ Each entry is a heading that names the fix, followed by these fields:
   retail client.
 - **Source:** `Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp`
 
+### A bot does not climb straight back into the seat it left
+
+- **Retail:** `BBChange::calculateUrgency` judges a seat by two different rules. In the seat the bot
+  gets out when `value(seat) * 2.5 <= value(own soldier) * 0.2`; on foot a full search with another
+  formula picks it again. Nothing remembers that the bot has just left it, so a bot can enter and
+  leave the same emplacement or vehicle every second or two for a long time. Its view jumps with
+  every change. Evidence: Linux ia-32 `libaidll.so` `0x200770`; Windows `AIDLL_w32ded.dll`
+  `0x100F76B0` (the 2.5 and 0.2 factors at `0x100F7851` and `0x100F78D3`).
+- **OpenBF2:** after a bot chooses to get out, its search on foot skips that vehicle or emplacement,
+  all seats included, for `openbf2.sv.ai.bot.reenterDelay` seconds (default 15; 0 restores retail).
+  A human calling the bot to it still wins. Other vehicles, seat changes inside a vehicle and the
+  rules for getting out are unchanged. The switch is registered in the dedicated server; a local
+  game with bots uses the default.
+- **Applies to:** Client (local bots) and server; all platforms.
+- **Retail clients:** Only the server's own bots decide differently. No packet, event or file format
+  changes. Not run against a retail client.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotBehaviour/BBChange.cpp`, `BotReenterDelay.h`,
+  `AI/AIInterface/OpenBF2AiReenterDelay.h`, `Game/Main/OpenBF2BotReenterConsole.cpp`
+
 ### A bot's weapon key selects once
 
 - **Retail:** the AI presses a weapon select input and can leave it held (`SquadMember::update`
