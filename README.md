@@ -1,3 +1,11 @@
+## Helicopter compass (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. The HUD compass of helicopters and other vehicles stopped at one end instead of turning all the way round. The rebuild passed the compass node's wrap and snap flags in the wrong order. This branch passes them in the retail order, so heading compasses wrap again and climb arrows snap as in retail.
+
+### How to use it
+
+There is no setting. Only the client changes, and nothing changes on the network, so it works on retail servers.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
