@@ -1,3 +1,11 @@
+## Latin-1 text (BF2CE branch)
+
+This branch lets the client use Latin-1 letters, for example the Norwegian letters, in text. Retail accepts only plain ASCII in the chat input, the menu text fields and profile names. Those places now also accept the Windows-1252 characters from 0xA0 to 0xFF. The menus show such bytes as the correct letters instead of a replacement sign. The scoreboard and other narrow lists now draw these letters with the correct width and spacing. Characters from 0x80 to 0x9F, such as the euro sign, are also drawn when a name already contains them, but they still cannot be typed in chat or profile names. The network protocol and file formats are not changed.
+
+### How to use it
+
+1. Type the letters with a keyboard layout that has them. No console command or option is needed.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
