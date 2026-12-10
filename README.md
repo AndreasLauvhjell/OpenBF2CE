@@ -1,3 +1,11 @@
+## Finer mouse steps (BF2CE branch)
+
+This branch is based on [Kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. Battlefield 2
+sends every look and movement axis in steps of 0.01 and drops the rest, so slow mouse movements are
+lost. This branch uses steps of 1/2048 instead. It also includes optional Raw Input mouse support
+(`+rawMouse 1`). The change is not compatible with retail Battlefield 2: client and server must both
+be built from this branch. See the [guide](docs/mouse-axis-steps.md).
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
