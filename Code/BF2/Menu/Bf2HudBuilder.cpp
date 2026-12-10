@@ -2910,7 +2910,8 @@ void Bf2HudBuilder::coverWidescreenCanvas()
             }
             if (taller) {
                 // 2 units over each side: 1-2 pixels of the world showed at the ends on 16:10.
-                addBar("Top", -2, -reach, width + 4, reach);
+                // The top bar also reaches 1 unit down: a thin gap showed above the screen.
+                addBar("Top", -2, -reach, width + 4, reach + 1);
                 addBar("Bottom", -2, height, width + 4, reach);
             }
         }
