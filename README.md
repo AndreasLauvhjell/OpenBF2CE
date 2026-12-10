@@ -1,3 +1,20 @@
+## Raw mouse input (BF2CE branch)
+
+This branch adds an optional Raw Input mouse backend to the Windows client. Retail Battlefield 2
+reads the mouse through a DirectInput buffer that holds 128 events. A mouse with a high polling rate
+(1000 Hz or more) can fill that buffer between two frames, and then the whole poll is thrown away,
+so the aim skips or stops for a moment. With the option on, the client reads the mouse through
+Windows Raw Input (`WM_INPUT`) instead, which has no such buffer limit. Without the option the client
+uses the retail DirectInput path unchanged. The change is client-only and does not touch the network
+protocol, so the client can still play on retail servers. The backend lives in
+`Code/BF2/IO/Input/MouseDevice.cpp` and is marked `[CHOSEN, not recovered]`.
+
+**How to use it**
+
+1. Add `+rawMouse 1` to the client command line (for example in the shortcut or start bat).
+2. Start the client. Mouse sensitivity and the in-game mouse settings work as before.
+3. To go back to the retail path, remove the option (or use `+rawMouse 0`).
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
