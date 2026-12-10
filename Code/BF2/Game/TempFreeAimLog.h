@@ -171,6 +171,49 @@ inline void hud(float width, float height, int crosshair)
     std::fprintf(out, "[TEMP freeaim] hud view=%.1f,%.1f crosshair=%d%c", width, height, crosshair, 10);
 }
 
+// Logs one opening of a comm rose: its mode, its shift from the authored place, where the pointer
+// starts (HUD units from the screen middle), the HUD view size and how many node places were written.
+inline void rose(int mode, float shiftX, float shiftY, float pointerX, float pointerY,
+                 float width, float height, int nodes)
+{
+    if (std::FILE* const out = file())
+    {
+        std::fprintf(out,
+                     "[TEMP freeaim] rose mode=%d shift=%.1f,%.1f pointer=%.1f,%.1f view=%.1f,%.1f "
+                     "nodes=%d%c",
+                     mode, shiftX, shiftY, pointerX, pointerY, width, height, nodes, 10);
+        std::fflush(out);
+    }
+}
+
+// Logs what a rose opening found: the angle between the aim camera and the spotted point (0 when the
+// rose acts on what the weapon points at), the point's distance and the aim's place on the screen.
+inline void spot(const char* rose, const Mat4& aim, float x, float y, float z, int netId,
+                 float screenX, float screenY)
+{
+    std::FILE* const out = file();
+    if (!out)
+        return;
+    const float dx = x - aim.m[12];
+    const float dy = y - aim.m[13];
+    const float dz = z - aim.m[14];
+    const float length = std::sqrt(dx * dx + dy * dy + dz * dz);
+    float angle = -1.0f;
+    if (length > 0.0f && x > -3999.0f)          // -4000: nothing was found
+    {
+        float cosine = (dx * aim.m[8] + dy * aim.m[9] + dz * aim.m[10]) / length;
+        if (cosine > 1.0f)
+            cosine = 1.0f;
+        if (cosine < -1.0f)
+            cosine = -1.0f;
+        angle = std::acos(cosine) * kRadToDeg;
+    }
+    std::fprintf(out,
+                 "[TEMP freeaim] spot %s angle=%.3f distance=%.1f netId=%d screen=%.4f,%.4f%c",
+                 rose, angle, length, netId, screenX, screenY, 10);
+    std::fflush(out);
+}
+
 } // namespace tempfreeaim
 } // namespace hfe
 } // namespace dice

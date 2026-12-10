@@ -14,6 +14,7 @@
 #include "../External/BFMeme/TypeDescriptor.h"         // isKind walks the type chain
 #include "../Game/Main/BF2FreeAim.h"
 #include "../RendMisc/IRenderView.h"
+#include "../Game/TempFreeAimLog.h"                      // [TEMP] free aim log
 #include "../External/BFMeme/MovePointer.h"
 #include "../External/BFMeme/Stream.h"
 #include <new>
@@ -224,6 +225,14 @@ void BF2HudManager::enablePointer(std::intptr_t texture, int mode)
         const float x=centerPointer(m_field210,ref2System->getWidth());
         float* position=ref2System->getPointerPosition();
         position[0]=x+freeaimrose::shiftX();position[1]=y+freeaimrose::shiftY();
+    }
+    if (mode>=3 && mode<=8 && freeaim::getEnabled()) {           // [TEMP] free aim log
+        auto* const view = static_cast<dx9rend::IRenderView*>(ref2System->getRenderView());
+        const float* const position = ref2System->getPointerPosition();
+        if (view)
+            tempfreeaim::rose(mode, freeaimrose::shiftX(), freeaimrose::shiftY(), position[0],
+                              position[1], static_cast<float>(view->getOrthoWidth()),
+                              static_cast<float>(view->getOrthoHeight()), freeaimrose::s_nodes);
     }
 }
 } } }
