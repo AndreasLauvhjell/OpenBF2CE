@@ -326,6 +326,13 @@ std::string readPipScopeSetting(const char* name)
     return binding->execute(&unused, 0);
 }
 
+// [TEMP] openbf2.renderer.pipScopeLog, read only when a lens starts, ends or a zoom changes.
+bool pipScopeTempLogEnabled()
+{
+    const std::string value = readPipScopeSetting("renderer.pipScopeLog");
+    return !value.empty() && (value[0] == '1' || value[0] == 't' || value[0] == 'T');
+}
+
 // Writes a float to one of the pipScope bindings.
 void writePipScopeSetting(const char* name, float value)
 {
@@ -344,6 +351,13 @@ void publishPipScopeZoomFov(float radians)
 {
     if (radians == g_pipScopePublishedFov)
         return;
+    // [TEMP] the lens starts or ends: the FOV handed over (openbf2.renderer.pipScopeLog).
+    if ((radians > 0.0f) != (g_pipScopePublishedFov > 0.0f) && pipScopeTempLogEnabled())
+    {
+        std::fprintf(stderr, "[TEMP pipScope] lens %s, zoom FOV %.2f deg\n",
+                     radians > 0.0f ? "on" : "off", static_cast<double>(radians) * 57.29578);
+        std::fflush(stderr);
+    }
     writePipScopeSetting("renderer.pipScopeZoomFov", radians);
     g_pipScopePublishedFov = radians;
 }
@@ -420,7 +434,16 @@ void pipScopeOnZoomChange(bool zoomed, const std::string& weaponTemplate)
         return;
     float radius = 0.0f;
     bool forceLod0 = false;
-    if (!findPipScopeWeapon(weaponTemplate, &radius, &forceLod0))
+    const bool listed = findPipScopeWeapon(weaponTemplate, &radius, &forceLod0);
+    // [TEMP] which weapon zoomed in and whether the list matched it (openbf2.renderer.pipScopeLog).
+    if (pipScopeTempLogEnabled())
+    {
+        std::fprintf(stderr, "[TEMP pipScope] zoom in, weapon '%s', %s, radius %.3f%s\n",
+                     weaponTemplate.c_str(), listed ? "listed" : "not listed (vanilla zoom)",
+                     static_cast<double>(radius), forceLod0 ? ", lod0" : "");
+        std::fflush(stderr);
+    }
+    if (!listed)
         return;
     g_pipScopeLensActive = true;
     g_pipScopeForceLod0 = forceLod0;
