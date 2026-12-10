@@ -1,0 +1,58 @@
+// [CHOSEN, not recovered] OpenBF2 picture-in-picture (PiP) sniper scope prototype.
+//
+// No retail image has this; it is an OpenBF2 design for own use, and the issue discussion of the
+// approach is still pending, so it must not go into an upstream pull request as it stands.
+// Design and evidence: META/notes/graphics/pip-scope-prototype.md and
+// META/notes/graphics/pip-scope-ghidra-verification.md (outside the repository).
+//
+// While the local player is zoomed, BF2.exe keeps the main world view at the base FOV and
+// publishes the zoomed vertical FOV through openbf2.renderer.pipScopeZoomFov
+// (Game/Main/BF2Render.cpp). Renderer::renderFrame then runs one extra world-only pass with a
+// scope RenderView into a square render target and composites it as a disc at the screen centre,
+// before the first-person queues are drawn (RendDX9/BF2Render.cpp, Renderer::renderPipScope).
+
+#ifndef RENDDX9_PIPSCOPE_H
+#define RENDDX9_PIPSCOPE_H
+
+namespace dice {
+namespace hfe {
+namespace dx9rend {
+
+// What one scope pass needs, decided by pipScopeBegin.
+struct PipScopeFrame
+{
+    unsigned int targetSize;     // square render target side, pixels
+    float        scopeFov;       // vertical FOV of the scope view, radians
+    float        zoomFov;        // vertical FOV of the zoomed full-screen view it reproduces
+    float        lensRadius;     // lens radius, fraction of the screen height
+    float        lodZoom;        // RenderView zoom for LOD and culling (the zoomed view's), 0 = keep
+};
+
+// Decides whether a scope pass runs this frame. When it does, the current render target 0 and
+// depth-stencil surface are saved, the scope target and its own depth surface are bound and
+// cleared, and `frame` is filled. Returns false (nothing bound) otherwise.
+bool pipScopeBegin(PipScopeFrame& frame, float referenceFov);
+
+// Rebinds the saved render target and depth surface and draws the scope target as a disc at the
+// screen centre (or leaves it for pipScopeCompositeOverWeapon). Only after a successful
+// pipScopeBegin.
+void pipScopeEndAndComposite();
+
+// With openbf2.renderer.pipScopeOverWeapon 1 the lens of this frame is drawn here instead, after the
+// first-person queues. Does nothing otherwise.
+void pipScopeCompositeOverWeapon();
+
+// [TEMP] the scope pass's CPU time in milliseconds, averaged into the RendDX9 log
+// (openbf2.renderer.pipScopeLog).
+void pipScopeReportPassTime(double milliseconds);
+
+// RenderQueues.cpp: set the main pass's first-person queue entries aside around the scope pass,
+// and put them back (dropping the scope pass's own first-person entries).
+void renderQueuesStashFirstPerson();
+void renderQueuesRestoreFirstPerson();
+
+} // namespace dx9rend
+} // namespace hfe
+} // namespace dice
+
+#endif // RENDDX9_PIPSCOPE_H

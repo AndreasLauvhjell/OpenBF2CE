@@ -104,6 +104,8 @@ float roadCompiledRendererViewDistanceScale();
 // RoadCompiledRenderer.cpp - the singleton's RenderPathListener subobject (retail +0x24), whose +0x0C
 // renderFrame calls directly each frame. Unguarded: the caller tests the singleton.
 void* roadCompiledRendererListener();
+// [CHOSEN, not recovered] OpenBF2 PiP scope prototype: that listener's +0x0C draw as a typed call.
+void roadCompiledRendererDrawFrame();
 
 } // namespace geom
 } // namespace hfe

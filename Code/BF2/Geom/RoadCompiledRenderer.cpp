@@ -769,6 +769,15 @@ void* roadCompiledRendererListener()
         ->m_listenerVptr;
 }
 
+// [CHOSEN, not recovered] OpenBF2 PiP scope prototype (RendDX9/PipScope.h): the same per-frame draw
+// renderFrame reaches through the listener's +0x0C (rcr_onRenderPathNotification), as a typed call
+// for the scope's world pass. Unguarded; the caller tests the singleton first.
+void roadCompiledRendererDrawFrame()
+{
+    static_cast<RoadCompiledRenderer*>(static_cast<void*>(g_RoadCompiledRenderer))
+        ->onRenderPathNotification();
+}
+
 // Renderer::roadQueuePass (BF2Render.cpp, 0x1002A560) - the three things it reads off the singleton:
 // the fade pair (+0xB0/+0xB4, sub_10038810) and the two bias words (+0x90/+0x94) it hands the
 // StateManager as their bit patterns. Unguarded; roadQueuePass tests the singleton first.

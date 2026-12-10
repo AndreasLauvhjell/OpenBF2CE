@@ -83,6 +83,7 @@
 #include "ResourceTracker.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "PostProductionFrameWork.h"
+#include "PipScope.h"                       // [CHOSEN, not recovered] OpenBF2 PiP scope prototype
 #include "../GeomMisc/FSQuadDrawer.h"        // the top-down capture's copy and the overlay draw
 // RW-266: the host classes the frame loop dispatches into, typed - see hostCalls below.
 // System, WindManager and PlayerManager carry no STL across the calls made on them, so both flavours
@@ -203,6 +204,8 @@ void   renderViewSetAspect(RenderView* view, float a);
 void   renderViewSetViewport(RenderView* view, float x, float y, float w, float h);
 void   renderViewSetFov(RenderView* view, float fovRadians);
 void   renderViewSetFarPlane(RenderView* view, float f);
+// [CHOSEN, not recovered] OpenBF2 PiP scope prototype (RendMisc/RenderView.cpp).
+void   renderViewOverrideZoom(dx9rend::IRenderView* view, float zoom);
 // The streaming scan builds a stack frustum through the same perspective builder the view uses.
 void   renderViewBuildFrustum(void* frustumStorage488, float fov, float aspect,
                               float nearZ, float farZ, const float* viewMatrix);
@@ -238,6 +241,8 @@ void roadCompiledRendererSetViewDistanceScale(float value);
 void roadCompiledRendererSetDepthBias(float value);
 // The singleton's RenderPathListener subobject (retail +0x24), whose +0x0C renderFrame calls.
 void* roadCompiledRendererListener();
+// [CHOSEN, not recovered] OpenBF2 PiP scope prototype: that +0x0C draw as a typed call.
+void roadCompiledRendererDrawFrame();
 }
 
 namespace dx9rend {
@@ -528,6 +533,8 @@ private:
     void roadQueuePass();                     // sub_1002A560 - terrain-gated road queue flush
     void roadScenePass();                     // sub_10028330 - renderScene's road queue flush
     bool xpLightBlendTick();                  // sub_1002B8E0 - renderFrame's xpack light step
+    // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (RendDX9/PipScope.h); not in retail.
+    void renderPipScope();
 
 public:
     // The data members are public inside this translation unit: the hand-built listener thunks
@@ -2814,6 +2821,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 postProductionPass();
             }
 
+            // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (RendDX9/PipScope.h): not in
+            // retail (PE 0x100305FE goes straight to the first-person z clear). Off unless BF2.exe
+            // publishes a zoomed FOV (openbf2.renderer.pipScope 1); the issue is still pending.
+            // The world and transparency queues are drained by now, so the scope's world-only
+            // pass can cull and draw into its own target before the first-person layer.
+            renderPipScope();
+
             if (m_clearDepthBeforeFirstPerson)
             {
                 // sub_100057E0(2, 0, 1.0f, 0, 0, 0) - the z-only clear before the first-person
@@ -2837,6 +2851,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
             renderQueueFlush(0x50, -1);                      // RSMTAux0PersonTransparency
             renderQueueFlush(0x20, m_clearDepthBeforeFirstPerson);              // RSMTDelta1PersonTransparency
             renderQueueFlush(0x60, -1);                      // RSMTAux1PersonTransparency
+
+            // [CHOSEN, not recovered] OpenBF2 PiP scope prototype: with
+            // openbf2.renderer.pipScopeOverWeapon 1 the lens is drawn here, over the first-person
+            // layer, for scope models whose glass is opaque. Not in retail; issue still pending.
+            pipScopeCompositeOverWeapon();
 
             // PE 0x100306D2..0x1003070C: with a multisampled back buffer the overlay passes run
             // without multisampling and without a depth-stencil surface; the surface is put back
@@ -4408,6 +4427,195 @@ void rendererMakeTopWorldScreen(unsigned int resolution, renddx9abi::HostString 
 // Renders one cube face at position, using a 90-degree view.
 // Always returns false, retains the temporary view and leaves toggle +1701 enabled.
 // Invalid face indices log and use an unrotated view.
+
+// [CHOSEN, not recovered] OpenBF2 picture-in-picture scope prototype (RendDX9/PipScope.h). No
+// retail image has this pass; the issue discussion of the approach is still pending.
+//
+// One world-only pass with a scope RenderView into the PiP target. It follows the env-map face
+// render (PE 0x10028B00) for the view handling: the ObjectDrawer, Renderer +0x44 setRenderView and
+// +0x4C setRenderViewDup get the scope view and the saved views are put back afterwards. Unlike the
+// env-map path it does NOT re-enter renderFrame (PE 0x1002F7E0), because that would repeat the
+// per-frame side effects listed in pip-scope-ghidra-verification.md section 5: the HUD frame prep
+// (0x10028EE0), the ECPhysics/ECCore/6000 event posts (0x100308E5..0x1003090E), the shadow-map
+// render (0x1002FE72), the wind/weather/particle/decal/light updates, the GlobalTime and frame-rate
+// accumulators and the present. Only the draw steps of the world pass are repeated, with time 0:
+//   - ObjectDrawer updateVisible (0x100F9790) / draw (0x100F8F70) under the same cull-distance
+//     override as the fog block (0x1002FC4D..0x1002FD25), then the deferred pass (0x100F7D60);
+//   - z-only queue, terrain world pass begin/end (+0xB8 / +0xBC), overgrowth, the world queues,
+//     undergrowth, roads, sky dome, fog pass, transparency/additive/water queues, decals and
+//     particles, in renderFrame's order (0x10030065..0x100305A9).
+// Not repeated: lens flares (they own occlusion queries), weather/rain draws, post-production.
+// The main pass's first-person queue entries are set aside around the pass (RenderQueues.cpp).
+namespace {
+
+// Render queue table offsets (RendDX9/RenderQueues.cpp slot names), as renderQueueFlush takes them.
+const unsigned int kQueueTransparency      = 0x08;   // RSMTTransparency
+const unsigned int kQueueDeltaTransparency = 0x18;   // RSMTDeltaTransparency
+const unsigned int kQueueWater             = 0x28;   // RSMTWater
+const unsigned int kQueueAdditive          = 0x2C;   // RSMTAdditive
+const unsigned int kQueueZOnly             = 0x30;   // RSMTZOnly
+const unsigned int kQueueFogPass           = 0x3C;   // RSMTFogPass
+const unsigned int kQueueFogTransparent    = 0x40;   // RSMTFogTransparentPass
+const unsigned int kQueueAux0Transparency  = 0x48;   // RSMTAux0Transparency
+const unsigned int kQueueAux1Transparency  = 0x58;   // RSMTAux1Transparency
+
+IRenderView* g_pipScopeView = 0;   // created once, kept for the process lifetime
+
+void pipScopeFlushTransparency()
+{
+    renderQueueFlush(kQueueTransparency, -1);
+    renderQueueFlush(kQueueAux0Transparency, -1);
+    renderQueueFlush(kQueueDeltaTransparency, -1);
+    renderQueueFlush(kQueueAux1Transparency, -1);
+}
+
+} // anonymous namespace
+
+void Renderer::renderPipScope()
+{
+    if (!g_pipScopeView)
+    {
+        // Only try once BF2.exe has published a zoom FOV, so the view is not created for nothing.
+        if (!classManager)
+            return;
+        g_pipScopeView = static_cast<IRenderView*>(static_cast<void*>(
+            classManager->createInstance(Rend::CID_RenderView, Rend::IID_IRenderView, 0)));
+        if (!g_pipScopeView)
+            return;
+    }
+
+    IRenderView* const savedPrimary = getRenderView();                                  // +0x48
+    IRenderView* const savedSecondary = getRenderViewDup();                             // +0x50
+    PipScopeFrame frame;
+    if (!pipScopeBegin(frame, savedPrimary->getReferenceFov()))                       // +0x24
+        return;
+    LARGE_INTEGER passStart;                                                // [TEMP] pass time
+    QueryPerformanceCounter(&passStart);
+
+    IRenderView* const view = g_pipScopeView;
+    const float side = static_cast<float>(frame.targetSize);
+    view->setViewport(0.0f, 0.0f, side, side);                                          // +0x10
+    view->setProjectionMode(0u);                                                         // +0x48
+    view->setNearPlane(savedPrimary->getNearPlane());                                    // +0x30
+    view->setFarPlane(savedPrimary->getFarPlane());                                      // +0x38
+    view->setAspect(1.0f);                                                               // +0x40
+    view->setFov(frame.scopeFov);                                                        // +0x1C
+    // LOD and cull distances follow the magnification shown, not the narrower scope FOV.
+    if (frame.lodZoom > 0.0f)
+        Rend::renderViewOverrideZoom(view, frame.lodZoom);
+    view->setViewMatrix(savedPrimary->getViewMatrixPtr()->m);                            // +0x60
+
+    renderQueuesStashFirstPerson();
+
+    geom::ObjectDrawer* const drawer = static_cast<geom::ObjectDrawer*>(m_objectDrawer);
+    const bool objects = sw(1693) && drawer;
+    if (objects)
+        drawer->setRenderView(view);
+    setRenderView(view);                                                                 // +0x44
+    setRenderViewDup(view);                                                              // +0x4C
+
+    if (objects)
+    {
+        // The fog block's cull-distance override around the two visibility passes.
+        world::ObjectManager* const manager = hemiObjectManager();
+        const float distanceCullConst = manager->getDistanceCullConst();
+        const float distanceCullConstPco = manager->getDistanceCullConstPCO();
+        const float minCullDistance = manager->getMinCullDistance();
+        manager->setMinCullDistance(m_fogOverride[2]);
+        manager->setDistanceCullConst(m_fogOverride[0]);
+        manager->setDistanceCullConstPCO(m_fogOverride[1]);
+        drawer->updateVisible(0.0f);
+        drawer->draw(0.0f);
+        manager->setDistanceCullConst(distanceCullConst);
+        manager->setDistanceCullConstPCO(distanceCullConstPco);
+        manager->setMinCullDistance(minCullDistance);
+        drawer->slot_0x18(0.0f);
+    }
+
+    renderQueueFlush(kQueueZOnly, 1);
+
+    if (sw(1701) && geom::g_Terrain)
+        static_cast<geom::Terrain*>(geom::g_Terrain)->renderWorldPassBegin();           // +0xB8
+
+    if (sw(1693))
+    {
+        if (shouldToggleTransparencyAA())
+            stateManagerSetTransparencyAA(true);
+        if (sw(1703) && g_OverGrowth)
+            static_cast<geom::OverGrowth*>(g_OverGrowth)->render(view, 0.0f);
+        if (shouldToggleTransparencyAA())
+            stateManagerSetTransparencyAA(false);
+
+        renderQueuesFlushWorldPass();
+
+        if (shouldToggleTransparencyAA())
+            stateManagerSetTransparencyAA(true);
+        if (sw(1702) && geom::g_UndergrowthSystem)
+            static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(0.0f);
+        if (shouldToggleTransparencyAA())
+            stateManagerSetTransparencyAA(false);
+    }
+
+    if (sw(1701) && geom::g_Terrain)
+        static_cast<geom::Terrain*>(geom::g_Terrain)->renderWorldPassEnd();             // +0xBC
+
+    if (sw(1700))
+    {
+        roadQueuePass();
+        if (geom::g_RoadCompiledRenderer)
+            geom::roadCompiledRendererDrawFrame();
+        if (geom::g_RoadEditableRenderer)
+            static_cast<geom::IRoadEditableRenderer*>(geom::g_RoadEditableRenderer)->drawAll();
+    }
+
+    if (sw(1714) && geom::g_SkyDome)
+    {
+        RenderPathListener* const skyListener = static_cast<geom::SkyDome*>(geom::g_SkyDome);
+        skyListener->onRenderPathNotification(0);
+    }
+
+    renderQueueFlush(kQueueFogPass, 1);
+
+    const bool underWater = isCameraUnderWater();
+    if (sw(1693) && underWater)
+        pipScopeFlushTransparency();
+    if (sw(1696) && geom::g_DecalManager)
+    {
+        RenderPathListener* const decalListener = static_cast<geom::DecalManager*>(
+            static_cast<geom::IDecalManager*>(geom::g_DecalManager));
+        decalListener->onRenderPathNotification(0);
+    }
+    if (sw(1693) && underWater)
+        renderQueueFlush(kQueueAdditive, 1);
+    if (sw(1695) && geom::g_ParticleSystemManager)
+        geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, true);
+    renderQueueFlush(kQueueWater, -1);
+    if (sw(1693) && !underWater)
+    {
+        pipScopeFlushTransparency();
+        renderQueueFlush(kQueueAdditive, 1);
+    }
+    if (sw(1695) && geom::g_ParticleSystemManager)
+        geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, false);
+    renderQueueFlush(kQueueFogTransparent, 1);
+
+    // The views back, as the env-map face does, and the main view to the ObjectDrawer.
+    setRenderView(savedPrimary);                                                         // +0x44
+    setRenderViewDup(savedSecondary);                                                    // +0x4C
+    if (objects)
+        drawer->setRenderView(savedPrimary);
+
+    renderQueuesRestoreFirstPerson();
+    pipScopeEndAndComposite();
+
+    LARGE_INTEGER passEnd;                                                  // [TEMP] pass time
+    LARGE_INTEGER frequency;
+    QueryPerformanceCounter(&passEnd);
+    QueryPerformanceFrequency(&frequency);
+    if (frequency.QuadPart > 0)
+        pipScopeReportPassTime(1000.0 * static_cast<double>(passEnd.QuadPart - passStart.QuadPart)
+                               / static_cast<double>(frequency.QuadPart));
+}
 
 bool rendererRenderEnvMapFace(unsigned int size, EngineTexture* cube, int face, const Vec3& position)
 {

@@ -41,6 +41,9 @@
 #include "../../Core/Ids.h"
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
 #include "../../Physics/CollisionManager.h"
+#include "../../Core/ConsoleObject.h"           // [CHOSEN, not recovered] PiP scope: pipScopeZoomFov
+#include "../../Core/ConsoleObjects.h"
+#include "PipScopeLink.h"
 
 #include <algorithm>                              // std::find - listScreenModes' discarded search
 #include <cassert>
@@ -299,6 +302,148 @@ void BF2Render::shutdown()
     }
 }
 
+// [CHOSEN, not recovered] OpenBF2 picture-in-picture scope prototype (Game/Main/PipScopeLink.h);
+// not in retail, issue discussion still pending.
+namespace {
+
+float g_pipScopePublishedFov = 0.0f;  // the last value handed to RendDX9
+
+// The settings are RendDX9's openbf2.renderer.pipScope* console bindings (RendDX9/PipScope.cpp), so
+// the switches work from the in-game console without a client openbf2 console object here. The game
+// image reaches them through the console, the route it already uses for its renderer settings.
+ConsoleObject* pipScopeBinding(const char* name)
+{
+    return mainConsoleObjects ? mainConsoleObjects->getConsoleObject("openbf2", name) : 0;
+}
+
+// A property's current value as text ("" when RendDX9 is not loaded).
+std::string readPipScopeSetting(const char* name)
+{
+    ConsoleObject* const binding = pipScopeBinding(name);
+    if (!binding)
+        return std::string();
+    std::string unused;
+    return binding->execute(&unused, 0);
+}
+
+// Writes a float to one of the pipScope bindings.
+void writePipScopeSetting(const char* name, float value)
+{
+    ConsoleObject* const binding = pipScopeBinding(name);
+    if (!binding)
+        return;
+    char text[32];
+    std::sprintf(text, "%.7g", static_cast<double>(value));
+    std::string argument(text);
+    binding->execute(&argument, 1);
+}
+
+// Hands the zoomed view's vertical FOV (radians, 0 = no lens) to openbf2.renderer.pipScopeZoomFov.
+// Only changes are published.
+void publishPipScopeZoomFov(float radians)
+{
+    if (radians == g_pipScopePublishedFov)
+        return;
+    writePipScopeSetting("renderer.pipScopeZoomFov", radians);
+    g_pipScopePublishedFov = radians;
+}
+
+// The local first-person weapon's lens, decided when its zoom changes (pipScopeOnZoomChange).
+bool  g_pipScopeLensActive = false;   // zoomed with a weapon listed in pipScopeWeapons
+bool  g_pipScopeForceLod0 = false;    // that entry asked for the 3D model instead of the zoom LOD
+
+bool equalsIgnoreCase(const std::string& a, const std::string& b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (std::string::size_type i = 0; i < a.size(); ++i)
+    {
+        char x = a[i];
+        char y = b[i];
+        if (x >= 'A' && x <= 'Z') x = static_cast<char>(x - 'A' + 'a');
+        if (y >= 'A' && y <= 'Z') y = static_cast<char>(y - 'A' + 'a');
+        if (x != y)
+            return false;
+    }
+    return true;
+}
+
+// Looks `weapon` up in openbf2.renderer.pipScopeWeapons: comma-separated entries
+// name[=radius][/lod0]. Returns true for a listed weapon; radius 0 means the default.
+bool findPipScopeWeapon(const std::string& weapon, float* radius, bool* forceLod0)
+{
+    std::string list = readPipScopeSetting("renderer.pipScopeWeapons");
+    // A quoted value may come back with its quotes.
+    std::string cleaned;
+    for (std::string::size_type i = 0; i < list.size(); ++i)
+        if (list[i] != '"' && list[i] != ' ')
+            cleaned += list[i];
+    std::string::size_type start = 0;
+    while (start <= cleaned.size())
+    {
+        std::string::size_type end = cleaned.find(',', start);
+        if (end == std::string::npos)
+            end = cleaned.size();
+        std::string entry = cleaned.substr(start, end - start);
+        bool lod0 = false;
+        const std::string::size_type slash = entry.find('/');
+        if (slash != std::string::npos)
+        {
+            lod0 = equalsIgnoreCase(entry.substr(slash + 1), "lod0");
+            entry = entry.substr(0, slash);
+        }
+        float entryRadius = 0.0f;
+        const std::string::size_type equals = entry.find('=');
+        if (equals != std::string::npos)
+        {
+            entryRadius = static_cast<float>(std::atof(entry.c_str() + equals + 1));
+            entry = entry.substr(0, equals);
+        }
+        if (!entry.empty() && equalsIgnoreCase(entry, weapon))
+        {
+            *radius = entryRadius;
+            *forceLod0 = lod0;
+            return true;
+        }
+        start = end + 1;
+    }
+    return false;
+}
+
+} // anonymous namespace
+
+void pipScopeOnZoomChange(bool zoomed, const std::string& weaponTemplate)
+{
+    g_pipScopeLensActive = false;
+    g_pipScopeForceLod0 = false;
+    if (!zoomed || !pipScopeGetEnabled())
+        return;
+    float radius = 0.0f;
+    bool forceLod0 = false;
+    if (!findPipScopeWeapon(weaponTemplate, &radius, &forceLod0))
+        return;
+    g_pipScopeLensActive = true;
+    g_pipScopeForceLod0 = forceLod0;
+    writePipScopeSetting("renderer.pipScopeLensRadius", radius);
+}
+
+bool pipScopeForcesLod0()
+{
+    return g_pipScopeLensActive && g_pipScopeForceLod0;
+}
+
+bool pipScopeGetEnabled()
+{
+    const std::string value = readPipScopeSetting("renderer.pipScope");
+    return !value.empty() && (value[0] == '1' || value[0] == 't' || value[0] == 'T');
+}
+
+float pipScopeGetMainFov()
+{
+    const std::string value = readPipScopeSetting("renderer.pipScopeMainFov");
+    return value.empty() ? 0.0f : static_cast<float>(std::atof(value.c_str()));
+}
+
 // Configures the frame's camera and view distance, then drives renderer output.
 // A renderer module must be loaded. Active paths require player manager, render view,
 // video options and profiler services; those dependencies are not null-checked.
@@ -354,6 +499,12 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
         return true;
 
     float firstPersonZoom = 1.0f;                // [CHOSEN, not recovered] hold zoom
+    // [CHOSEN, not recovered] PiP scope prototype: a lens only while the local weapon zoomed in is
+    // listed in openbf2.renderer.pipScopeWeapons (pipScopeOnZoomChange), and the lens FOV
+    // (0 = no lens).
+    const bool pipScopeEnabled = g_pipScopeLensActive && pipScopeGetEnabled();
+    float pipScopeZoomFov = 0.0f;
+
     if (recorder && recorder->isOpenForPlayback())
     {
         // BF2.exe 0x4532BB: the identity Mat4 constructor (0x440B20), then
@@ -382,6 +533,21 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
             // [CHOSEN, not recovered] boxed free aim: the aim camera becomes the rendered view.
             freeaim::apply(*player, *m_renderer, transform, bf2Engine->mainLoopDeltaTime);
+            // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (PipScopeLink.h): while zoomed,
+            // read back the vanilla zoomed view's vertical FOV for the lens, then give the main
+            // view the base FOV. The player's own FOV is not touched.
+            if (pipScopeEnabled)
+            {
+                const float mainFovDeg = pipScopeGetMainFov();
+                const float baseFov = mainFovDeg > 0.0f
+                    ? mainFovDeg * 0.017453292f
+                    : player->getCamera()->getActiveFOV();               // ICameraObject +0x58
+                if (fov > 0.0f && fov < baseFov * 0.999f)
+                {
+                    pipScopeZoomFov = m_renderer->getRenderView()->getFov();   // +0x20
+                    m_renderer->getRenderView()->setAdjustedFov(baseFov);      // +0x18
+                }
+            }
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
             firstPersonZoom = holdZoomMagnification(*player, *m_renderer->getRenderView(), fov);
         }
@@ -391,6 +557,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
         }
     }
     magnifyFirstPersonView(*m_renderer->getRenderView2(), firstPersonZoom); // [CHOSEN, not recovered]
+    if (pipScopeEnabled || g_pipScopePublishedFov != 0.0f)
+        publishPipScopeZoomFov(pipScopeZoomFov);
 
     // : the far plane, reached on every path - including the two that set no view at all.
     const int         viewDistanceDefault = 500;                    // 0x1F4

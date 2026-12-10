@@ -2390,6 +2390,54 @@ bool renderQueueHasEntries(unsigned int slotByteOffset)
     return queue->enabled && !queue->entries.empty();
 }
 
+// [CHOSEN, not recovered] OpenBF2 picture-in-picture scope prototype (RendDX9/PipScope.cpp); no
+// retail image has it and the issue discussion is still pending. The scope's world pass runs after
+// the main world queues are drained but before the first-person queues are drawn, so the main
+// pass's first-person entries are set aside while the scope pass culls and draws, and whatever the
+// scope pass queued for the first-person layer is dropped before they are put back.
+// The first-person family: the eight queues that share the "draw_1p" string above
+// (RSMT1Person ... RSMTAux1PersonTransparency), named by their table slots.
+namespace {
+const unsigned int kFirstPersonQueueSlots[] = { 2u, 18u, 6u, 22u, 3u, 19u, 7u, 23u };
+const unsigned int kFirstPersonQueueCount =
+    sizeof(kFirstPersonQueueSlots) / sizeof(kFirstPersonQueueSlots[0]);
+std::vector<RenderQueueEntry*> g_pipScopeFirstPersonStash[kFirstPersonQueueCount];
+bool g_pipScopeFirstPersonStashed = false;
+} // namespace
+
+void renderQueuesStashFirstPerson()
+{
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    if (!table || g_pipScopeFirstPersonStashed)
+        return;
+    for (unsigned int i = 0; i < kFirstPersonQueueCount; ++i)
+    {
+        RenderQueue* const queue = table->queue(kFirstPersonQueueSlots[i]);
+        g_pipScopeFirstPersonStash[i].clear();
+        if (queue)
+            queue->entries.swap(g_pipScopeFirstPersonStash[i]);
+    }
+    g_pipScopeFirstPersonStashed = true;
+}
+
+void renderQueuesRestoreFirstPerson()
+{
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    if (!table || !g_pipScopeFirstPersonStashed)
+        return;
+    for (unsigned int i = 0; i < kFirstPersonQueueCount; ++i)
+    {
+        RenderQueue* const queue = table->queue(kFirstPersonQueueSlots[i]);
+        if (!queue)
+            continue;
+        // The scope pass's own first-person entries are pooled render entries (the pool is reset
+        // at the end of the frame), so dropping the pointers is all that is needed.
+        queue->entries.clear();
+        queue->entries.swap(g_pipScopeFirstPersonStash[i]);
+    }
+    g_pipScopeFirstPersonStashed = false;
+}
+
 // The two collections flush enabled, nonempty queues, then the default shader's queue.
 // PE 0x1003AD80 (also 0x1003AD30). Listing read; the collection-walk helper 0x1003AD30 (enabled, non-empty queue, flush) is inlined here.
 void RenderQueueTable::flushWorldPass()
