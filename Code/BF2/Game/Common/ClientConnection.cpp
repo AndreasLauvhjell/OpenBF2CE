@@ -86,8 +86,9 @@ const int g_connectionTypes[6][6] =
 const int* connectionTypeRow(int type) { return g_connectionTypes[type]; }
 
 
-// The ELF's zero-initialized switch has only a read reference in packet-status handling.
-bool ClientConnection::m_useAutoPingAdjust = false;
+// BF2.exe 0x00973504 is initialized to 1 in .data and has only a read reference, so the local
+// interpolation auto-adjust always runs on a client connection.
+bool ClientConnection::m_useAutoPingAdjust = true;
 
 // Creates connection-owned streams and managers according to live, recording or playback mode.
 // Registers action, event and ghost managers in that fixed wire order. Recording mode
@@ -448,8 +449,8 @@ bool ClientConnection::processReceivedPacket(io::BitStream* stream)
 // Retire the oldest packet status after notifying its selected stream managers.
 // Return false for an empty status queue, a non-finite smoothed ping, or a
 // negative ping during local automatic latency adjustment.
-// Delivered packets contribute samples in seconds; smoothing retains falling
-// samples and publishes the remote player's ping in milliseconds.
+// Delivered packets contribute samples in seconds; smoothing averages the samples below 1.5 s
+// and publishes the remote player's ping in milliseconds.
 bool ClientConnection::handlePacketStatusNotification(bool& delivered)
 {
     if (m_packetStatuses.empty())
@@ -476,19 +477,17 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
 
         if (m_curPingIndex > 31)
         {
-            // the falling-edge filter. See the warning above.
-            float prev = 1.5f;                               // the seed, in seconds
-            float sum  = 0.0f;
-            int   n    = 0;
+            // Samples of 1.5 s or more are outliers and are left out of the average (BF2.exe 0x005B1F10).
+            // [PLATFORM] The PE also tracks the minimum and maximum kept sample; neither affects the result.
+            float sum = 0.0f;
+            int   n   = 0;
             for (int i = 0; i < 32; ++i)
             {
-                const float sample = m_pingSamples[i];
-                if (prev > sample)                           // only falling samples count
+                if (m_pingSamples[i] < 1.5f)
                 {
-                    sum += sample;
+                    sum += m_pingSamples[i];
                     ++n;
                 }
-                prev = sample;
             }
             if (n > 0)
                 m_pingValue = (sum / n + m_pingValue) * 0.5;
