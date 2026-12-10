@@ -1787,6 +1787,28 @@ Each entry is a heading that names the fix, followed by these fields:
   retail client.
 - **Source:** `Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp`
 
+### A bot's weapon key selects once
+
+- **Retail:** the AI presses a weapon select input and can leave it held (`SquadMember::update`
+  never releases the primary weapon's input). `GameServer::simulatePlayerUpdate` passes bot input
+  on unfiltered every tick, and selecting the weapon that is already active sends template message
+  11, "switch fire mode". A bot therefore toggles the fire mode of its rifle on every tick the key
+  stays down, ends in a random mode, and runs the weapon's switch hooks and state sync each time.
+  Evidence: `switchToWeaponFromIndex` Linux ia-32 `0x080D9310`, amd64 `0x475F90`, Windows
+  `bf2_w32ded.exe` (send of message 11 at `0x4664B7`); `simulatePlayerUpdate` ia-32 `0x080B4E40`;
+  `SquadMember::update` Linux ia-32 `libaidll.so` `0x1B1ED0`. A held earlier key also hides the
+  later ones, because the first pressed key wins.
+- **OpenBF2:** for an AI player, a held weapon select key counts only while some weapon with that
+  item index is not selected yet. A key for the weapon already in hand does nothing, and the next
+  held key is looked at instead. Bots keep the weapon's default fire mode. Human players are
+  unchanged. `openbf2.sv.ai.bot.weaponKeyOnce 0` restores retail; the default is 1. The switch is
+  registered in the dedicated server; a local game with bots uses the default.
+- **Applies to:** Client (local bots) and server; all platforms.
+- **Retail clients:** Only the server's handling of its own bots' input changes. No packet, event
+  or file format changes; clients see fewer fire mode switches. Not run against a retail client.
+- **Source:** `Code/BF2/Game/GameLogic/GameLogic.cpp` (`GameLogic::selectWeapon`),
+  `Game/GameLogic/BotWeaponKeyOnce.h`, `Game/Main/OpenBF2BotWeaponKeyConsole.cpp`
+
 ### BoneAnimation::load keeps channel samples inside the declared sample block
 
 - **Retail:** The `.baf` loader allocates the declared number of 16-bit samples per bone and then,
