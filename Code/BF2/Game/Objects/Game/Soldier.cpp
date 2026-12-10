@@ -85,6 +85,7 @@
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
 
 namespace dice {
 namespace hfe {
@@ -4169,8 +4170,15 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
         }
     }
 
-    const float yawDelta   = getYawRecoil()   + lookX;
-    const float pitchRecoil = getPitchRecoil();
+    float yawRecoil;
+    float pitchRecoil;
+    {
+        // [CHOSEN, not recovered] openbf2.sv.recoil.*: this is the read that turns the aim.
+        const recoil_settings::AimReadScope aimRead;
+        yawRecoil = getYawRecoil();
+        pitchRecoil = getPitchRecoil();
+    }
+    const float yawDelta   = yawRecoil   + lookX;
     const float pitchDelta = pitchRecoil + lookY;
     // BF2.exe 0x5AE335..0x5AE72B (ledger N2 17b) feeds the Falcon's "Recoil" force here; it needs a
     // device (archived, Code/Archive/NovintFalcon).

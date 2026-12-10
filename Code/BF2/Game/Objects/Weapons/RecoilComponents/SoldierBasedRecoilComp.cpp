@@ -189,7 +189,14 @@ float SoldierBasedRecoilComp::getRecoil(float recoil)
     const int sentinel = (m_currentRecoilIndex + 1) % 10;
     if (index != sentinel)
     {
-        while (tickAtRetailIndex(index) > static_cast<unsigned int>(WorldPref::getTickCount()))
+        // [CHOSEN, not recovered] The aim read also skips a shot of the current tick. Retail skips only
+        // future entries, so a shot fired before the read (the first shot of a trigger pull, and a replayed
+        // tick of a later shot on a client) moved the aim by the newest graph sample. Now every shot first
+        // moves the aim one tick after it was fired, on the server and in replay.
+        const bool aimRead = recoil_settings::aimReadActive();
+        while (tickAtRetailIndex(index) > static_cast<unsigned int>(WorldPref::getTickCount())
+               || (aimRead
+                   && tickAtRetailIndex(index) == static_cast<unsigned int>(WorldPref::getTickCount())))
         {
             --index;
             if (index < 0)
@@ -202,9 +209,8 @@ float SoldierBasedRecoilComp::getRecoil(float recoil)
     }
 
     // [CHOSEN, not recovered] openbf2.sv.recoil.firstFrameKickRestored 1 (Core/RecoilSettings.h): the newest
-    // graph sample, which the read order below never reaches, is added to the first read of every shot. A
-    // read in the shot's own tick (a replayed tick) then gives nothing, so it is not counted twice. 0 leaves
-    // everything as it was.
+    // graph sample, which the aim read never reaches, is added to the first aim read of every shot. The weapon
+    // animation can read in the shot's own tick; it then gets nothing, so it is not counted twice there.
     const bool kickRestored = recoil_settings::firstFrameKickRestored();
     if (kickRestored && static_cast<unsigned int>(WorldPref::getTickCount()) == startTick)
         return 0.0f;

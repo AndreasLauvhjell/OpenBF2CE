@@ -1,10 +1,13 @@
 // [CHOSEN, not recovered] openbf2.sv.recoil.firstFrameKickRestored <0|1> (default 0).
 //
-// A soldier reads the weapon recoil before the weapon fires in a tick, so the first read of a shot is one tick
-// later and the newest sample of the recoil graph (the biggest one) is not played. 0 keeps that, which is what
-// the recovered retail code does. 1 plays that sample as well, once per shot, together with the first read.
-// The amount per shot is the same at 30, 60 and 120 Hz (Game/Objects/Weapons/RecoilComponents/
-// SoldierBasedRecoilComp.cpp).
+// 0: the aim never gets the newest sample of the recoil graph (the biggest one): a shot first moves the aim one
+// tick after it was fired. 1: every shot gets that sample as well, once, together with that first read. The
+// amount per shot is the same for a single shot and a burst, and at 30, 60 and 120 Hz
+// (Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp).
+//
+// Retail plays the sample for the first shot of a trigger pull only: the press fires the weapon before the
+// soldier reads the recoil, while the later shots of a burst fire after it. Dropping it for first shots too is
+// the owner's choice [CHOSEN, not recovered].
 //
 // It is a server value because recoil moves the aim on the server and in client prediction. An OpenBF2 client
 // takes the server's value where the extension channel exists; otherwise it keeps its own default 0.
@@ -54,6 +57,25 @@ inline void forgetServerValue()
     clientValue().fromServer = false;
     clientValue().on = false;
 }
+
+/// True while a soldier reads the recoil that turns his aim. Other readers (weapon animation) leave it false.
+inline bool& aimReadActive()
+{
+    static bool active = false;
+    return active;
+}
+
+/// Marks the aim read for the lifetime of the object. Simulation thread only.
+class AimReadScope
+{
+public:
+    AimReadScope() { aimReadActive() = true; }
+    ~AimReadScope() { aimReadActive() = false; }
+
+private:
+    AimReadScope(const AimReadScope&);
+    AimReadScope& operator=(const AimReadScope&);
+};
 
 } // namespace recoil_settings
 } // namespace hfe
