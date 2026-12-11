@@ -1862,7 +1862,9 @@ Each entry is a heading that names the fix, followed by these fields:
   in the DPV .50 cal seat and shoot his head from 2 m.
 - **OpenBF2:** After a seat attaches its occupant to a parent without response physics, the vehicle
   root's chain is marked dirty, so the next walk rebuilds it with the soldier.
+  The server switch `openbf2.sv.gunner.seatchainfix` (default 1) turns it off live for comparison; a
+  change applies from the next time a soldier is seated.
 - **Applies to:** Client and server, all platforms.
 - **Retail clients:** Unaffected. The server decides hits and damage; a retail client only sees the
   gunner take the hits it already shows blood for.
-- **Source:** `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp` (`markSeatChainDirty`)
+- **Source:** `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp` (`markSeatChainDirty`), `Code/BF2/Game/GameServer/GunnerSeatChainFix.h`
