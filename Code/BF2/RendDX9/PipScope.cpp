@@ -133,7 +133,8 @@ public:
           m_depthWidth(0), m_depthHeight(0), m_screenWidth(0),
           m_screenHeight(0), m_lensRadius(0.18f), m_loggedCreateFailure(false), m_overlayPending(false),
           m_timeSum(0.0), m_timeMax(0.0), m_timeCount(0), m_timeWindowStart(0),
-          m_haveLastView(false), m_lastViewTime(0), m_shadowX(0.0f), m_shadowY(0.0f)
+          m_haveLastView(false), m_lastViewTime(0), m_shadowX(0.0f), m_shadowY(0.0f),
+          m_shadowLogMax(0.0f)
     {
     }
 
@@ -194,6 +195,7 @@ private:
     LONGLONG m_lastViewTime;
     float m_shadowX;
     float m_shadowY;
+    float m_shadowLogMax;   // [TEMP] largest shadow shift in the current log window
 };
 
 PipScopePass g_pass;
@@ -284,6 +286,12 @@ void PipScopePass::flushTimeLog()
     if (m_timeCount != 0 && g_settings.log)
         ::renddx9abi::logf("[TEMP pipScope] scope pass %u frames, avg %.3f ms, max %.3f ms",
                            m_timeCount, m_timeSum / m_timeCount, m_timeMax);
+    // [TEMP] the scope shadow over the same window (openbf2.renderer.pipScopeShadow).
+    if (m_timeCount != 0 && g_settings.log && g_settings.shadow)
+        ::renddx9abi::logf("[TEMP pipScope] shadow strength %.2f, sway %.2f, max shift %.3f lens radii, "
+                           "now %.3f / %.3f", g_settings.shadowStrength, g_settings.shadowSway,
+                           m_shadowLogMax, m_shadowX, m_shadowY);
+    m_shadowLogMax = 0.0f;
     m_timeSum = 0.0;
     m_timeMax = 0.0;
     m_timeCount = 0;
@@ -506,6 +514,10 @@ void PipScopePass::updateShadow(const float* viewMatrix)
     const float blend = dt > 0.0f ? 1.0f - std::exp(-dt / kShadowSmoothSeconds) : 1.0f;
     m_shadowX += (targetX - m_shadowX) * blend;
     m_shadowY += (targetY - m_shadowY) * blend;
+    // [TEMP] for the shadow log line.
+    const float shift = std::sqrt(m_shadowX * m_shadowX + m_shadowY * m_shadowY);
+    if (shift > m_shadowLogMax)
+        m_shadowLogMax = shift;
 
     m_lastForward[0] = forward[0];
     m_lastForward[1] = forward[1];
