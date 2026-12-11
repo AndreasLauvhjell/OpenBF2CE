@@ -30,6 +30,27 @@ void rendererListScreenModes()
     ::dice::hfe::g_bf2Render->listScreenModes();                    // +0x24
 }
 
+// [CHOSEN, not recovered] Get and set functions for one free aim live value.
+#define BF2_FREEAIM_TUNING(T, member)                                                              \
+    T freeAimGet##member() { return ::dice::hfe::freeaim::tuning().member; }                       \
+    void freeAimSet##member(T value) { ::dice::hfe::freeaim::tuning().member = value; }
+BF2_FREEAIM_TUNING(int, Ads)
+BF2_FREEAIM_TUNING(float, AdsYaw)
+BF2_FREEAIM_TUNING(float, AdsPitch)
+BF2_FREEAIM_TUNING(float, AdsShare)
+BF2_FREEAIM_TUNING(float, AdsMinFov)
+BF2_FREEAIM_TUNING(float, YawLimit)
+BF2_FREEAIM_TUNING(float, PitchLimit)
+BF2_FREEAIM_TUNING(float, CameraShare)
+BF2_FREEAIM_TUNING(int, Shape)
+BF2_FREEAIM_TUNING(float, ZoomTime)
+BF2_FREEAIM_TUNING(float, SprintTime)
+BF2_FREEAIM_TUNING(int, SprintCenter)
+BF2_FREEAIM_TUNING(int, Rose)
+BF2_FREEAIM_TUNING(int, HitIndicator)
+BF2_FREEAIM_TUNING(int, HideSights)
+#undef BF2_FREEAIM_TUNING
+
 } // namespace
 
 // SetConsoleClassDefaults("renderer", 2, 0) - PE 0x84381D, ELF 0x87B2573.
@@ -58,6 +79,38 @@ BF2_CONSOLE_PROPERTY_FN(freeAim, int, true, ::dice::hfe::freeaim::getEnabled(),
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAim", int, true, ::dice::hfe::freeaim::getEnabled(),
                               ::dice::hfe::freeaim::setEnabled, kBF2RenderConsoleTag)
+// The free aim live values (BF2FreeAim.h, Tuning): feature switches, console replacements for the
+// weapon values (below 0 keeps the weapon's), and free aim while zoomed.
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAds", int, true, freeAimGetAds(),
+                              freeAimSetAds, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsYaw", float, true, freeAimGetAdsYaw(),
+                              freeAimSetAdsYaw, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsPitch", float, true, freeAimGetAdsPitch(),
+                              freeAimSetAdsPitch, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsShare", float, true, freeAimGetAdsShare(),
+                              freeAimSetAdsShare, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsMinFov", float, true, freeAimGetAdsMinFov(),
+                              freeAimSetAdsMinFov, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimYawLimit", float, true, freeAimGetYawLimit(),
+                              freeAimSetYawLimit, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimPitchLimit", float, true, freeAimGetPitchLimit(),
+                              freeAimSetPitchLimit, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimCameraShare", float, true, freeAimGetCameraShare(),
+                              freeAimSetCameraShare, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimShape", int, true, freeAimGetShape(),
+                              freeAimSetShape, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimZoomTime", float, true, freeAimGetZoomTime(),
+                              freeAimSetZoomTime, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimSprintTime", float, true, freeAimGetSprintTime(),
+                              freeAimSetSprintTime, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimSprintCenter", int, true, freeAimGetSprintCenter(),
+                              freeAimSetSprintCenter, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.freeAimRose", int, true, freeAimGetRose(),
+                              freeAimSetRose, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.freeAimHitIndicator", int, true, freeAimGetHitIndicator(),
+                              freeAimSetHitIndicator, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.freeAimHideSights", int, true, freeAimGetHideSights(),
+                              freeAimSetHideSights, kBF2RenderConsoleTag)
 // openbf2.hud.freeAimCrosshair 0/1 (default 0): the hip crosshair follows the free aim weapon.
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.freeAimCrosshair", int, true, ::dice::hfe::freeaim::getCrosshair(),
                               ::dice::hfe::freeaim::setCrosshair, kBF2RenderConsoleTag)

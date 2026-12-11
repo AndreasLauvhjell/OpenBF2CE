@@ -3,8 +3,8 @@
 // shots, prediction and the server are unchanged; only the rendered view differs from the aim. The
 // held weapon's FreeAimComp sets the outline (box or ellipse) the aim is kept in, and cameraShare,
 // the part of the mouse movement the view takes while the aim is inside it. At the outline the view
-// takes all of it. A weapon without the component has no free aim. Off while zoomed or sprinting,
-// in vehicles, outside first person and when not alive.
+// takes all of it. A weapon without the component has no free aim. Off while sprinting, in vehicles,
+// outside first person and when not alive. Zoomed, it is off unless openbf2.renderer.freeAimAds is 1.
 
 #ifndef GAME_MAIN_BF2FREEAIM_H
 #define GAME_MAIN_BF2FREEAIM_H
@@ -39,8 +39,33 @@ void reset();
 void setCrosshair(int enabled);
 int  getCrosshair();
 
+// Live client values, each its own console command (openbf2.renderer.freeAim<Name>, or
+// openbf2.hud.freeAim<Name> for the HUD ones). Values out of range are clamped where they are used.
+struct Tuning
+{
+    int   Ads;            // 0/1: free aim while zoomed
+    float AdsYaw;         // degrees, 0..30: half width of the zoomed box, as it would be at hip FOV
+    float AdsPitch;       // degrees, 0..30: half height of the zoomed box, as it would be at hip FOV
+    float AdsShare;       // 0..1: camera share while zoomed
+    float AdsMinFov;      // radians: zoom steps with a narrower view (scopes) keep the aim centred
+    float YawLimit;       // degrees; below 0 the weapon's value
+    float PitchLimit;     // degrees; below 0 the weapon's value
+    float CameraShare;    // 0..1; below 0 the weapon's value
+    int   Shape;          // 0 box, 1 ellipse; below 0 the weapon's value
+    float ZoomTime;       // seconds; below 0 the weapon's value
+    float SprintTime;     // seconds; below 0 the weapon's value
+    int   SprintCenter;   // 0/1: a sprint centres the aim
+    int   Rose;           // 0/1: comm roses open around the aim
+    int   HitIndicator;   // 0/1: the hit indicator follows the aim
+    int   HideSights;     // 0/1: fixed sight pieces are hidden at the hip
+};
+Tuning& tuning();
+
 // True while the hip crosshair at the screen centre may not match the aim.
 bool isActive();
+
+// True while the weapon is zoomed with free aim.
+bool isAiming();
 
 // Where the aim is on the screen in this frame: x from -1 (left edge) to 1 (right edge), y from -1
 // (bottom) to 1 (top); 0, 0 is the middle, and so is every frame without free aim.

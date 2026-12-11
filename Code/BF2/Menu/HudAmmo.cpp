@@ -468,6 +468,9 @@ void moveFreeAimNodes(meme::System* system, float dx, float dy)
         return;
     const bool active = freeaim::isActive();
     const bool crosshair = freeaim::getCrosshair() != 0;
+    const bool aiming = freeaim::isAiming();
+    const bool hitFollows = freeaim::tuning().HitIndicator != 0;
+    const bool hideSights = freeaim::tuning().HideSights != 0;
     for (int i = 0; i < kFreeAimNodeCount; ++i) {
         meme::Bf2TransformNode* const node =
             asTransformNode(system->findNamedObject(kFreeAimNodes[i].name));
@@ -479,10 +482,13 @@ void moveFreeAimNodes(meme::System* system, float dx, float dy)
         }
         float x = moved[i].authored.x;
         float y = moved[i].authored.y;
-        if (kFreeAimNodes[i].kind == FreeAimNode_HitIndicator || (active && crosshair)) {
+        const bool sight = kFreeAimNodes[i].kind == FreeAimNode_SightPiece;
+        const bool follows = kFreeAimNodes[i].kind == FreeAimNode_HitIndicator
+            ? hitFollows : ((active && crosshair) || aiming);   // what a zoomed weapon shows moves too
+        if (follows) {
             x += dx;
             y += dy;
-        } else if (active && kFreeAimNodes[i].kind == FreeAimNode_SightPiece) {
+        } else if (active && sight && hideSights) {
             x = kOffScreen;
             y = kOffScreen;
         }
@@ -527,8 +533,8 @@ void HudAmmo::updateCrosshairPositions(world::IWeaponObject* weapon)
     float shiftX = 0.0f;
     float shiftY = 0.0f;
     freeAimShift(m_system, shiftX, shiftY);
-    if (freeaim::isActive()) {
-        if (freeaim::getCrosshair()) {
+    if (freeaim::isActive() || freeaim::isAiming()) {
+        if (freeaim::getCrosshair() || freeaim::isAiming()) {
             const int stepX = static_cast<int>(std::floor(shiftX + 0.5f));
             const int stepY = static_cast<int>(std::floor(shiftY + 0.5f));
             m_field10c += stepY;
