@@ -440,6 +440,8 @@ ConsoleObjectList& openBf2ConsoleObjects()
 #else
 #  include <sys/stat.h>                  // mkdir - console.dump / log
 #endif
+#include "KillfeedCommands.h"           // openbf2.hud.killfeed.testlines / reloadlexicon
+#include <cstdlib>
 
 namespace dice {
 namespace hfe {
@@ -725,6 +727,18 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.groupkills.maxnames", int, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.youdestroyedvehicle.show", bool, true,
                               killfeed_settings::killfeedYouDestroyedVehicle(),
                               killfeed_settings::setKillfeedYouDestroyedVehicle, kOpenBf2ConsoleTag)
+
+// openbf2.hud.killfeed.enemycommandercolor <0|1> - [CHOSEN, not recovered] 1 = an enemy commander's name in the
+// kill feed is yellow, like your own; 0 (default) = enemy red.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.enemycommandercolor", bool, true,
+                              killfeed_settings::killfeedEnemyCommanderColor(),
+                              killfeed_settings::setKillfeedEnemyCommanderColor, kOpenBf2ConsoleTag)
+
+// openbf2.hud.killfeed.artillerydistance <0|1> - [CHOSEN, not recovered] 1 = a commander's (artillery) kill shows
+// its distance, from an OpenBF2 server; 0 (default) = no distance.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.artillerydistance", bool, true,
+                              killfeed_settings::killfeedArtilleryDistance(),
+                              killfeed_settings::setKillfeedArtilleryDistance, kOpenBf2ConsoleTag)
 
 // openbf2.hud.killfeed.distance.minrange.<kind> / maxrange.<kind> <metres> - [CHOSEN, not recovered] the
 // kill distance shows only within the range of the kill's kind: headshot (min 0), else destroyed vehicle
@@ -1232,6 +1246,29 @@ BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(freecam, admin_freecam::consoleToggle, true, 
 // server allows it for the names in openbf2.sv.adminThirdPerson (Game/GameLogic/AdminThirdPerson.h).
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(thirdperson, admin_third_person::consoleToggle, true,
                                    kOpenBf2ConsoleTag)
+
+// openbf2.hud.killfeed.testlines [1-4] - [CHOSEN, not recovered] sample kill feed lines on your own HUD.
+// openbf2.hud.killfeed.reloadlexicon - [CHOSEN, not recovered] reads the lexicon files again.
+namespace {
+void killfeedConsoleLine(const std::string& line)
+{
+    if (::dice::hfe::io::mainConsole) ::dice::hfe::io::mainConsole->output(line + "\n");
+}
+void killfeedTestLines() { killfeedConsoleLine(::dice::hfe::hud::showKillfeedTestPage(1)); }
+void killfeedTestLinesPage(const std::string& page)
+{
+    killfeedConsoleLine(::dice::hfe::hud::showKillfeedTestPage(std::atoi(page.c_str())));
+}
+void killfeedReloadLexicon()
+{
+    std::string report;
+    ::dice::hfe::reloadLocalization(report);
+    killfeedConsoleLine(report);
+}
+} // anonymous namespace
+OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("hud.killfeed.testlines", killfeedTestLines, killfeedTestLinesPage,
+                                        kOpenBf2ConsoleTag)
+OPENBF2_CONSOLE_METHOD_0_NAMED("hud.killfeed.reloadlexicon", killfeedReloadLexicon, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

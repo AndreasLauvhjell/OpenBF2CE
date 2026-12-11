@@ -333,6 +333,9 @@ private:
     // Category dispatchers are recovered; their named leaf dependencies remain open.
     void handleHudEvent(unsigned int, EventNode*, void*);
     void applyModeTransition(); // 750510 [FRONTIER], inferred name
+    // [CHOSEN, not recovered] openbf2.hud.killfeed.testlines <1-4>; returns the console answer.
+    // BF2HudManagerGameLogicEvents.cpp.
+    std::string showKillfeedTestLines(int page);
     void announceSquadOrder(SquadOrder*, int squad); // 7AF960, BF2HudManagerOrders.cpp
     void announceSquadRequest(int squad, int type); // 7B0D40, BF2HudManagerOrders.cpp
     // The three helpers announceSquadRequest calls - [INFERRED] names, all __thiscall members
