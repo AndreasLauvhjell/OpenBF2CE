@@ -27,6 +27,7 @@
 #include "../Game/Objects/IObjectTemplate.h"           // CollisionTestCuller: the projectile exemption
 #include "../Math/LocalBoundingBox.h" // isInside / testIntersectWithOBB - checkMeshObjectVsObjects
 #include "../Math/Mat4.h"
+#include "CollisionCullSettings.h"      // [CHOSEN, not recovered] openbf2.physics.vehicleDistance
 #include "../Scene/Object/ObjectManager.h"             // the grid queries, postMessage, getCameraInfo
 #include "../Scene/Object/ObjectPredicator.h"          // ObjectFlagPredicator(0x1000100)
 
@@ -75,7 +76,9 @@ struct CollisionTestCuller
     Vec3  m_cameraPosition;                             // +0x04
     float m_radiusSq;                                   // +0x10  = (s_cullRadiusScale * fov)^2
 
-    bool cull(IObject* object, float radius) const
+    // [CHOSEN, not recovered] minRadius: retail always uses s_cullMinRadius; the mesh pass passes
+    // openbf2.physics.vehicleDistance (CollisionCullSettings.h).
+    bool cull(IObject* object, float radius, float minRadius = s_cullMinRadius) const
     {
         typedef object_detail::LayoutAccess L;
 
@@ -99,7 +102,7 @@ struct CollisionTestCuller
         const float dx = p.x - m_cameraPosition.x;
         const float dy = p.y - m_cameraPosition.y;
         const float dz = p.z - m_cameraPosition.z;
-        float r2 = s_cullMinRadius * s_cullMinRadius;
+        float r2 = minRadius * minRadius;
         if (r2 <= m_radiusSq)
             r2 = m_radiusSq;
         return dz * dz + dy * dy + dx * dx > r2;
@@ -1079,7 +1082,10 @@ void ResponsePhysicsManager::updateAllObjects(float dt)
         IObject* const o = rp->getObject();
         if ((L::flags(o) & 1) != 0 || (L::flags(o) & 0x100) == 0)
             continue;
-        if (culler.cull(rp->getObject(), 0.0f))
+        // [CHOSEN, not recovered] openbf2.physics.vehicleDistance: 25 = retail, 0 = never skipped.
+        const int vehicleDistance = collision_cull_settings::vehicleDistance();
+        if (vehicleDistance > 0
+            && culler.cull(rp->getObject(), 0.0f, static_cast<float>(vehicleDistance)))
             continue;
 
         for (IResponsePhysics* c = rp; c; c = c->getNextToCheck())       // +0x60
