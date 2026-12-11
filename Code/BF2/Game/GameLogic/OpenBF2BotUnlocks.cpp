@@ -7,6 +7,7 @@
 #include "../IGameLogic.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
+#include "../Objects/Game/Kit.h"
 #include "../Objects/Game/KitTemplate.h"
 #include "../../Core/OpenBF2BotUnlockSettings.h"
 
@@ -17,6 +18,8 @@ namespace dice {
 namespace hfe {
 
 namespace {
+
+int g_pendingKitUnlock = -1;   // game thread only
 
 /// Rolls 0..99. Uses its own generator so the AI's shared random stream is not consumed.
 int rollPercent()
@@ -39,13 +42,13 @@ int rollTier(const OpenBf2BotUnlockSettings& settings)
 
 } // anonymous namespace
 
-void openBf2ChooseBotUnlock(world::IPlayer& bot, IGameLogic& logic)
+int openBf2ChooseBotUnlock(world::IPlayer& bot, IGameLogic& logic)
 {
     const int team = bot.getTeam();
     const int kit = bot.getKit();
     world::IObjectTemplate* const objectTemplate = logic.getKitTemplate(team, kit);
     if (!objectTemplate)
-        return;
+        return -1;
     world::KitTemplate* const kitTemplate = static_cast<world::KitTemplate*>(objectTemplate);
 
     const OpenBf2BotUnlockSettings& settings = openBf2BotUnlockSettings();
@@ -53,7 +56,25 @@ void openBf2ChooseBotUnlock(world::IPlayer& bot, IGameLogic& logic)
     const int highest = kitTemplate->getHighestUnlockLevel();
     const int level = (std::min)(rolled, highest);
     bot.setChosenUnlockLevel(kit, team, level);
+    return level;
+}
 
+OpenBf2PendingKitUnlock::OpenBf2PendingKitUnlock(int level)
+{
+    g_pendingKitUnlock = level;
+}
+
+OpenBf2PendingKitUnlock::~OpenBf2PendingKitUnlock()
+{
+    g_pendingKitUnlock = -1;
+}
+
+void openBf2ApplyPendingKitUnlock(world::IObject& kit)
+{
+    if (g_pendingKitUnlock < 0)
+        return;
+    static_cast<world::Kit&>(kit).setUnlockLevelBeforeSend(g_pendingKitUnlock);
+    g_pendingKitUnlock = -1;
 }
 
 } // namespace hfe

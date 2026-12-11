@@ -50,6 +50,7 @@
 #include "../GameLogic/GameLogic.h"            // getVoiceMessages concrete boundary
 #include "../GameLogic/ServerGameLogic.h"      // toggleFreeCamera's direct server-logic call
 #include "../GameLogic/VoiceMessages.h"
+#include "../GameLogic/OpenBF2BotUnlocks.h"        // [CHOSEN, not recovered]
 #include "VoipServerConnection.h"              // CreateClientSessionId
 #include "../GameLogic/SpawnSystem/SpawnManager.h"   // createAndSpawnAIPlayer
 #include "../GameLogic/SpawnSystem/SpawnGroup.h"     // ISpawnGroup::getActive
@@ -2314,6 +2315,8 @@ world::IObject* GameServer::createObjectOnAllClients(const world::IObjectTemplat
         io::networkManager->addNetworkable(networkable);
     }
     const bool isKit = object->getTemplate()->getClassID() == world::CID_KitTemplate;
+    if (isKit)
+        openBf2ApplyPendingKitUnlock(*object);     // [CHOSEN, not recovered] before the event below
     GameEvent* event;
     if (isKit)
         event = new CreateKitEvent(objectTemplate->getId(), networkable->m_networkableId,

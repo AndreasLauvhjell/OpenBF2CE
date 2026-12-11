@@ -2283,10 +2283,10 @@ void ServerGameLogic::spawnPlayer(world::IPlayer* playerArg, std::pair<Vec3, Vec
         return;
     }
 
-    // [CHOSEN, not recovered] Personal mod: a bot picks its weapon unlock for this life before the
-    // kit pickup below reads the chosen level.
-    if (player->getIsAIPlayer())
-        openBf2ChooseBotUnlock(*player, *this);
+    // [CHOSEN, not recovered] Personal mod: a bot picks its weapon unlock for this life. The kit
+    // created next takes the level before its create event is built.
+    const OpenBf2PendingKitUnlock botUnlock(
+        player->getIsAIPlayer() ? openBf2ChooseBotUnlock(*player, *this) : -1);
 
     world::IObject* kitObject = game->createObjectOnAllClients(
         static_cast<const world::IObjectTemplate*>(kitTemplate), position, rotation, true, 0, 0);
