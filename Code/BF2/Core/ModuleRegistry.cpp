@@ -22,6 +22,7 @@ std::list<ConsoleObject*>& openBf2AnimConsoleObjects();     // Game/Main/OpenBF2
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 #if !DEDICATED
 std::list<ConsoleObject*>& openBf2ChatFontConsoleObjects(); // Game/Main/OpenBF2ChatFontConsole.cpp [CHOSEN, not recovered]
+std::list<ConsoleObject*>& openBf2PhysicsConsoleObjects();  // Game/Main/OpenBF2PhysicsConsole.cpp [CHOSEN, not recovered]
 #endif
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
@@ -1012,6 +1013,8 @@ bool ModuleBF2::init()
 #if !DEDICATED
     // [CHOSEN, not recovered] openbf2.hud.chatFontSize / chatFontFiles (Menu/ChatFontSize.h), client only.
     consoleObjects()->registerConsoleObjects(openBf2ChatFontConsoleObjects());
+    // [CHOSEN, not recovered] Client: openbf2.physics.* settings.
+    consoleObjects()->registerConsoleObjects(openBf2PhysicsConsoleObjects());
 #endif
     return true;
 }
@@ -1030,6 +1033,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(openBf2RicochetConsoleObjects());
 #if !DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2ChatFontConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2PhysicsConsoleObjects());
 #endif
     return true;
 }
