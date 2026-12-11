@@ -51,6 +51,7 @@
 #include "../GameLogic/AdminThirdPerson.h"   // [CHOSEN, not recovered] openbf2.sv.adminThirdPerson / openbf2.thirdperson
 #include "../GameLogic/AdminFreeCamera.h"   // [CHOSEN, not recovered] openbf2.sv.adminFreecam / openbf2.freecam
 #include "../GameServer/GunnerSpawnProtection.h" // [CHOSEN, not recovered] openbf2.sv.gunner.spawnprotection
+#include "../GameServer/GunnerSeatChainFix.h"    // [CHOSEN, not recovered] openbf2.sv.gunner.seatchainfix
 
 #if DEDICATED
 
@@ -400,6 +401,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.suppression.fillScale", float, true, ::dice::h
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.gunner.spawnprotection", bool, true,
                               ::dice::hfe::gunner_spawn_protection::enabled(),
                               ::dice::hfe::gunner_spawn_protection::setEnabled, kOpenBf2ConsoleTag)
+
+// openbf2.sv.gunner.seatchainfix 0/1 - [CHOSEN, not recovered] live switch for the seat chain retail fix
+// (Game/GameServer/GunnerSeatChainFix.h). 1 = fix on, 0 = retail. Applies from the next seat attach.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.gunner.seatchainfix", bool, true,
+                              ::dice::hfe::gunner_seat_chain_fix::enabled(),
+                              ::dice::hfe::gunner_seat_chain_fix::setEnabled, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

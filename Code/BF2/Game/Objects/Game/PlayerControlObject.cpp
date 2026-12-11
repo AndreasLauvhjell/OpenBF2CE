@@ -73,6 +73,7 @@
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "../../../IO/Input/MouseTickScale.h"    // [CHOSEN, not recovered] regulateInput: mouse-look levels
 #include "../../../Physics/IResponsePhysics.h"   // seated occupant: setDirtyNextToCheck on the vehicle root
+#include "../../GameServer/GunnerSeatChainFix.h"   // [CHOSEN, not recovered] openbf2.sv.gunner.seatchainfix
 
 namespace dice {
 namespace hfe {
@@ -2548,6 +2549,7 @@ namespace {
 // 0x0830AA75 -> 0x08307870, PE 0x006DD3AC). A seat object with no collision part has none, so the
 // occupant never joins the chain the projectile walkers follow, and bullets pass through him. This
 // marks the root's chain dirty for that case only; the chain is rebuilt lazily at the next walk.
+// openbf2.sv.gunner.seatchainfix 0 keeps the retail behaviour (GunnerSeatChainFix.h).
 void markSeatChainDirty(IObject* seatObject, IObject* occupant)
 {
     typedef object_detail::LayoutAccess L;
@@ -2558,7 +2560,7 @@ void markSeatChainDirty(IObject* seatObject, IObject* occupant)
     IResponsePhysics* const rootResponse =
         root ? static_cast<IResponsePhysics*>(L::responsePhysics(root)) : 0;
 
-    if (rootResponse)
+    if (rootResponse && gunner_seat_chain_fix::enabled())
         rootResponse->setDirtyNextToCheck();
 }
 } // namespace
