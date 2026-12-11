@@ -1714,8 +1714,8 @@ void ServerGameLogic::checkPlayerTriggers(world::IPlayer* player, world::IObject
     }
 
     // Camera controls require a living player who is not man-down or in their default vehicle.
-    // [CHOSEN, not recovered] OpenBF2: a name in openbf2.sv.adminThirdPerson may also use them on
-    // foot (AdminThirdPerson.h). Retail refuses everyone there.
+    // [CHOSEN, not recovered] OpenBF2: an admin name (openbf2.sv.admins or openbf2.sv.adminThirdPerson)
+    // may also use them on foot (AdminThirdPerson.h). Retail refuses everyone there.
     if (player->getVehicle() == player->getDefaultVehicle()              // +0x48 / +0xA4
         && !admin_third_person::allowsCameraKeys(player, input))
         return;

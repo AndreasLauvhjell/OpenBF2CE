@@ -38,6 +38,7 @@
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../GameLogic/AdminFreeCamera.h"   // [CHOSEN, not recovered] openbf2.sv.adminFreecam / openbf2.freecam
 #include "../GameLogic/AdminThirdPerson.h"   // [CHOSEN, not recovered] openbf2.sv.adminThirdPerson / openbf2.thirdperson
+#include "../GameLogic/AdminNames.h"                  // openbf2.sv.admins
 #include "../GameServer/KillfeedPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.killfeed.*
 #include "../Common/Suppression.h"          // [CHOSEN, not recovered] openbf2.sv.suppression.fillScale
 #include "KillfeedSettings.h"           // [CHOSEN, not recovered] openbf2.hud.killfeed*
@@ -326,6 +327,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.killfeed.distance.maxrange.longkill", int, tru
                               killfeed_policy::killfeedPolicy().maxRange[2],
                               killfeed_policy::setKillfeedMaxRangeLongkill, kOpenBf2ConsoleTag)
 
+// [CHOSEN, not recovered] openbf2.sv.admins "Name1;Name2": the shared admin list (AdminNames.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.admins", std::string, true, admin_names::sharedList(),
+                              admin_names::setSharedList, kOpenBf2ConsoleTag)
 // [CHOSEN, not recovered] openbf2.sv.adminThirdPerson "Name1;Name2": who may use the camera keys on foot.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminThirdPerson", std::string, true,
                               admin_third_person::adminList(),

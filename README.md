@@ -113,11 +113,11 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   with the client command `openbf2.freecam`. The mouse wheel changes the speed, and the spawn menu stays
   closed until you open it. Server and client both need this; retail clients can still join but cannot
   use it.
-- **Admin third person**: Players listed in the server setting `openbf2.sv.adminThirdPerson "Name1;Name2"`
-  (dedicated server, with `sv.allowExternalViews 1`) can use the normal camera keys (C, F9-F12) on foot,
-  which retail ignores there. The client command `openbf2.thirdperson` switches between first person and
-  the chase camera. No new network message is sent, so retail clients can still join; an empty list
-  (the default) keeps retail behaviour.
+- **Admin third person**: Players listed in the server setting `openbf2.sv.admins "Name1;Name2"` (or
+  `openbf2.sv.adminThirdPerson`, for this feature only) can use the normal camera keys (C, F9-F12) on
+  foot, which retail ignores there. The client command `openbf2.thirdperson` switches between first
+  person and the chase camera. It needs `sv.allowExternalViews 1`, and empty lists (the default) keep
+  retail behaviour.
 - **Hit registration**: The client command `openbf2.effects.bloodSync 0|1|2` (default 2) tests your hits
   against the soldier as drawn and shows blood and flinch when the server confirms the hit; 0 is retail.
   A dedicated server turns on its part with `openbf2.sv.netProfile openbf2` (default `retail`) in
