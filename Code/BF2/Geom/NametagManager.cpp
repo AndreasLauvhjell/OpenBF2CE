@@ -276,11 +276,26 @@ std::string nametagFormatString(const char* format, ...)
 
 // Protected fields reached the way C++ allows from outside: a pointer-to-member formed inside a
 // derived class. Nothing is instantiated.
+struct ControlPointTemplateFieldAccess : world::ControlPointTemplate
+{
+    static float hoistMax(const world::ControlPointTemplate* t)
+    {
+        return (t->*(&ControlPointTemplateFieldAccess::hoistMinMax)).y;
+    }
+};
+
 struct ControlPointFieldAccess : world::ControlPoint
 {
     static float flagPoleHeight(world::ControlPoint* cp)
     {
         return cp->*(&ControlPointFieldAccess::m_flagPoleHeight);
+    }
+    // The highest hoist fraction of the flag (template hoistMinMax.y; updateFlagPosition lifts the flag to
+    // hoistMinMax.y * m_flagPoleHeight when the point is fully taken).
+    static float flagHoistMax(world::ControlPoint* cp)
+    {
+        const world::ControlPointTemplate* const t = cp->*(&ControlPointFieldAccess::m_template);
+        return t ? ControlPointTemplateFieldAccess::hoistMax(t) : 1.0f;
     }
 };
 
@@ -301,6 +316,20 @@ inline int   controlPointTeam(world::ControlPoint* cp) { return cp->getTeam(); }
 inline float controlPointFlagPoleHeight(world::ControlPoint* cp)
 {
     return ControlPointFieldAccess::flagPoleHeight(cp);
+}
+inline float controlPointFlagHoistMax(world::ControlPoint* cp)
+{
+    return ControlPointFieldAccess::flagHoistMax(cp);
+}
+// [CHOSEN, not recovered] Height of a control point's world icon over its origin. Retail uses the pole
+// height + 1 m (flt_101DDDE4), read once when the tag is made. Here the icon stands 1 m over the highest
+// flag point (pole height times the template's hoistMinMax.y when that is over 1), and the value is read
+// again every update, because the pole height is replaced by the measured bounding box after the tag exists.
+inline float controlPointIconHeight(world::ControlPoint* cp)
+{
+    const float poleHeight = controlPointFlagPoleHeight(cp);
+    const float hoistMax = controlPointFlagHoistMax(cp);
+    return (hoistMax > 1.0f ? poleHeight * hoistMax : poleHeight) + 1.0f;
 }
 inline bool supplyVisibleOn3dMap(void* supplyTemplate)
 {
@@ -563,6 +592,9 @@ const Vec3& ObjectNametagItem::updatePosition()
         {
             position = object->getAbsolutePosition();                   // PE +0x68
         }
+        // [CHOSEN, not recovered] A control point's icon height follows the pole height and hoist limit.
+        if ((m_flags & NIF_ControlPoint) != 0)
+            m_offset.y = controlPointIconHeight(static_cast<world::ControlPoint*>(object));
     }
 
     m_position.x = position.x + m_offset.x;
@@ -996,7 +1028,7 @@ bool NametagManager::addTouchItem(world::ControlPoint* controlPoint)
     item->m_colorIndex = 0;
     item->m_offset.x = 0.0f;
     item->m_offset.z = 0.0f;
-    item->m_offset.y = controlPointFlagPoleHeight(controlPoint) + 1.0f;  // flt_101DDDE4
+    item->m_offset.y = controlPointIconHeight(controlPoint);             // retail: pole height + 1 (flt_101DDDE4)
     item->m_flags = (item->m_flags & ~0x420u) | 0x4001Du;
     item->m_viewDistance = s_cullDistances[TTObject].y;                  // flt_10239A94
     return true;
