@@ -38,6 +38,7 @@
 // All STL and engine headers are included before <windows.h> so its min/max macros cannot break them.
 #include "../../IO/Console/Console.h"
 #include "../GameLogic/AdminThirdPerson.h"            // openbf2.sv.adminThirdPerson
+#include "../GameLogic/AdminNames.h"                  // openbf2.sv.admins
 
 #include <string>
 #include <vector>
@@ -278,6 +279,9 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.sv.admins "Name1;Name2": the shared admin list (AdminNames.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.admins", std::string, true, admin_names::sharedList(),
+                              admin_names::setSharedList, kOpenBf2ConsoleTag)
 // [CHOSEN, not recovered] openbf2.sv.adminThirdPerson "Name1;Name2": who may use the camera keys on foot.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminThirdPerson", std::string, true,
                               admin_third_person::adminList(),

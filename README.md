@@ -18,8 +18,10 @@ to supply it, or provide the DLL separately. See [packages and setup](docs/ci-re
 camera keys while a player is on foot. On this branch a server operator can allow named players:
 
 - Server (dedicated, for example in `mods/<mod>/openbf2.con`):
-  `openbf2.sv.adminThirdPerson "Name1;Name2"` and `sv.allowExternalViews 1`. Empty (the default)
-  keeps retail behaviour.
+  `openbf2.sv.admins "Name1;Name2"` and `sv.allowExternalViews 1` (the default). The older
+  `openbf2.sv.adminThirdPerson "Name1;Name2"` still works and adds names for this feature only.
+  Both empty (the default) keeps retail behaviour. `openbf2.sv.admins` is meant for every admin
+  feature; admin free camera needs one extra call where it is present.
 - Listed players use the normal camera keys (C, F9-F12) on foot. The client console command
   `openbf2.thirdperson` switches between first person and the chase camera.
 
