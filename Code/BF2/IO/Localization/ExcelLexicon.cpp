@@ -137,6 +137,15 @@ bool ExcelLexicon::load(const std::string& filename)
     return true;
 }
 
+// [CHOSEN, not recovered] See ExcelLexicon.h.
+bool ExcelLexicon::hasUnicodeFingerprint(const std::string& filename)
+{
+    File file;
+    unsigned char fingerprint[2] = {0, 0};
+    return file.open(filename, FILEMODE_READ, static_cast<FileAccess>(0), 0) && file.read(fingerprint, 2)
+        && fingerprint[0] == 0xff && fingerprint[1] == 0xfe;
+}
+
 // Returns the localized value for key, ignoring case. A missing key returns the original key as wide text.
 std::wstring ExcelLexicon::getString(const std::string& key) const
 {

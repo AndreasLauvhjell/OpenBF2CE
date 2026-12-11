@@ -338,6 +338,10 @@ ConsoleObjectList& openBf2ConsoleObjects()
 
 #if !DEDICATED
 
+#include "../../IO/Console/Console.h"   // io::mainConsole (the test lines report there)
+#include "KillfeedCommands.h"           // openbf2.hud.killfeed.testlines / reloadlexicon
+#include <cstdlib>
+
 namespace dice {
 namespace hfe {
 
@@ -425,6 +429,18 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.youdestroyedvehicle.show", bool, tru
                               killfeed_settings::killfeedYouDestroyedVehicle(),
                               killfeed_settings::setKillfeedYouDestroyedVehicle, kOpenBf2ConsoleTag)
 
+// openbf2.hud.killfeed.enemycommandercolor <0|1> - [CHOSEN, not recovered] 1 = an enemy commander's name in the
+// kill feed is yellow, like your own; 0 (default) = enemy red.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.enemycommandercolor", bool, true,
+                              killfeed_settings::killfeedEnemyCommanderColor(),
+                              killfeed_settings::setKillfeedEnemyCommanderColor, kOpenBf2ConsoleTag)
+
+// openbf2.hud.killfeed.artillerydistance <0|1> - [CHOSEN, not recovered] 1 = a commander's (artillery) kill shows
+// its distance, from an OpenBF2 server; 0 (default) = no distance.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.artillerydistance", bool, true,
+                              killfeed_settings::killfeedArtilleryDistance(),
+                              killfeed_settings::setKillfeedArtilleryDistance, kOpenBf2ConsoleTag)
+
 // openbf2.hud.killfeed.distance.minrange.<kind> / maxrange.<kind> <metres> - [CHOSEN, not recovered] the
 // kill distance shows only within the range of the kill's kind: headshot (min 0), else destroyed vehicle
 // (min 0), else longkill (min 150). maxrange 0 (default) = no upper limit.
@@ -447,6 +463,78 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.killfeed.distance.maxrange.longkill", int, tr
                               killfeed_settings::killfeedMaxRangeLongkill(),
                               killfeed_settings::setKillfeedMaxRangeLongkill, kOpenBf2ConsoleTag)
 
+// A zero-argument command whose console spelling contains a dot. Same generated shape as
+// BF2_CONSOLE_METHOD_0_STATIC_ACTIVE, with the quoted name of BF2_CC_HEAD_NAMED. Local to this file.
+#define OPENBF2_CONSOLE_METHOD_0_NAMED(fnNameLiteral, target, listTag)                             \
+namespace {                                                                                        \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
+{                                                                                                  \
+    BF2_CC_HEAD_NAMED(fnNameLiteral, 0, 0, 0, "void", false)                                       \
+    BF2_CC_TAIL(0, listTag)                                                                        \
+    virtual bool isObjectActive() const { return true; }                                           \
+    virtual void executeObjectMethod()                                                             \
+    {                                                                                              \
+        if (m_argCount != 0) return;                                                               \
+        m_hasReturnValue = false;                                                                  \
+        target();                                                                                  \
+    }                                                                                              \
+    virtual void setArgFromString(int, const std::string&) { }                                     \
+    BF2_CC_NO_RETURN_AS_STRING                                                                     \
+    BF2_CC_COMMON_HOOKS                                                                            \
+};                                                                                                 \
+static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+}
+
+// A command taking zero arguments or one string. Same shape as the macro above, with
+// BF2_CONSOLE_METHOD_1_RET_ACTIVE's raw string argument. Local to this file.
+#define OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED(fnNameLiteral, target0, target1, listTag)           \
+namespace {                                                                                        \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
+{                                                                                                  \
+    BF2_CC_HEAD_NAMED(fnNameLiteral, 0, 0, 1, "void", false)                                       \
+            m_argTypes[0] = "std::string";                                                         \
+    BF2_CC_TAIL(1, listTag)                                                                        \
+    virtual bool isObjectActive() const { return true; }                                           \
+    virtual void executeObjectMethod()                                                             \
+    {                                                                                              \
+        m_hasReturnValue = false;                                                                  \
+        if (m_argCount == 0)                                                                       \
+            target0();                                                                             \
+        else if (m_argCount == 1)                                                                  \
+            target1(BF2_CC_ARG(std::string, 0));                                                   \
+    }                                                                                              \
+    virtual void setArgFromString(int index, const std::string& value)                             \
+    {                                                                                              \
+        BF2_CC_CONVERT(std::string, 1)                                                             \
+    }                                                                                              \
+    BF2_CC_NO_RETURN_AS_STRING                                                                     \
+    BF2_CC_COMMON_HOOKS                                                                            \
+};                                                                                                 \
+static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+}
+
+// openbf2.hud.killfeed.testlines [1-4] - [CHOSEN, not recovered] sample kill feed lines on your own HUD.
+// openbf2.hud.killfeed.reloadlexicon - [CHOSEN, not recovered] reads the lexicon files again.
+namespace {
+void killfeedConsoleLine(const std::string& line)
+{
+    if (::dice::hfe::io::mainConsole) ::dice::hfe::io::mainConsole->output(line + "\n");
+}
+void killfeedTestLines() { killfeedConsoleLine(::dice::hfe::hud::showKillfeedTestPage(1)); }
+void killfeedTestLinesPage(const std::string& page)
+{
+    killfeedConsoleLine(::dice::hfe::hud::showKillfeedTestPage(std::atoi(page.c_str())));
+}
+void killfeedReloadLexicon()
+{
+    std::string report;
+    ::dice::hfe::reloadLocalization(report);
+    killfeedConsoleLine(report);
+}
+} // anonymous namespace
+OPENBF2_CONSOLE_METHOD_0_1_STRING_NAMED("hud.killfeed.testlines", killfeedTestLines, killfeedTestLinesPage,
+                                        kOpenBf2ConsoleTag)
+OPENBF2_CONSOLE_METHOD_0_NAMED("hud.killfeed.reloadlexicon", killfeedReloadLexicon, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

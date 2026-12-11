@@ -47,6 +47,11 @@ public:
     // +0x18 / +0x1C
     virtual ~ExcelLexicon();
 
+    // [CHOSEN, not recovered] For openbf2.hud.killfeed.reloadlexicon: empties the table (load keeps the first
+    // definition of a key), and tells whether a file starts like a UTF-16LE lexicon. Neither is virtual.
+    void clear() { m_strings.clear(); }
+    static bool hasUnicodeFingerprint(const std::string& filename);
+
     // The factory ClassManager::createInstance calls.
     // _ZN4dice3hfe2io12ExcelLexicon6createEjPNS0_5IBaseE.
     static IBase* create(unsigned int iid, IBase* outer);

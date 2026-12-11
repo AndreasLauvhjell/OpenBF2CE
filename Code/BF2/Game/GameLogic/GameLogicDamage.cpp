@@ -87,7 +87,9 @@ int designatedTargetGetPlayerId(IObject* target)
 }
 
 // [CHOSEN, not recovered] A commander's shot is an artillery shot (killfeed-artillery-kill-rule.md): the shell
-// starts far from the target, so its launch-to-target distance is no shot distance and is never reported.
+// starts far from the target, so its launch-to-target distance is no shot distance. It is never recorded for
+// statistics; the kill distance message still carries it (without shot marks) and the client hides it unless
+// openbf2.hud.killfeed.artillerydistance is on.
 bool isArtilleryAttacker(IPlayer* attacker)
 {
     return attacker && attacker->getIsCommander();
@@ -215,14 +217,15 @@ void sendKillDistanceFor(IPlayer* attacker, const KilledByData& data, IObject* s
 {
     Vec3 shotPosition;
     float metres = 0.0f;
-    if (isArtilleryAttacker(attacker) || data.killerPlayerId == data.victimPlayerId
+    if (data.killerPlayerId == data.victimPlayerId
         || !shotDistance(sourceObject, victimRoot, shotPosition, metres))
         return;
     openbf2_channel::KillDistance message;
     message.version        = openbf2_channel::kKillDistanceVersion;
     message.victimPlayerId = data.victimPlayerId;
     message.killerPlayerId = data.killerPlayerId;
-    message.flags          = shotFlagsFor(sourceObject);   // [CHOSEN, not recovered] wallbang / ricochet
+    // [CHOSEN, not recovered] wallbang / ricochet; an artillery kill carries no mark
+    message.flags          = isArtilleryAttacker(attacker) ? 0 : shotFlagsFor(sourceObject);
     message.metres         = metres;
     openbf2_channel::sendKillDistance(message);
 }

@@ -28,11 +28,13 @@ struct State
     std::string killfeedRicochetIcon;
     bool  killfeedVehicleExplosion;
     std::string killfeedVehicleExplosionIcon;
+    bool  killfeedEnemyCommanderColor;
+    bool  killfeedArtilleryDistance;
 
     State() : killfeedDistance(true), killfeedHeadshot(true), killfeedIcons(2),
               killfeedHeadshotSoundVolume(100), killfeedVehicle(true), killfeedYouDestroyedVehicle(true),
               killfeedGroupKills(true), killfeedGroupKillsMaxNames(64), killfeedWallbang(true), killfeedRicochet(true),
-              killfeedVehicleExplosion(true)
+              killfeedVehicleExplosion(true), killfeedEnemyCommanderColor(false), killfeedArtilleryDistance(false)
     {
         killfeedMinRange[KILL_HEADSHOT] = 0;
         killfeedMinRange[KILL_VEHICLE]  = 0;
@@ -56,6 +58,10 @@ State& state()
 
 } // namespace
 
+bool killfeedEnemyCommanderColor()           { return state().killfeedEnemyCommanderColor; }
+void setKillfeedEnemyCommanderColor(bool on) { state().killfeedEnemyCommanderColor = on; }
+bool killfeedArtilleryDistance()             { return state().killfeedArtilleryDistance; }
+void setKillfeedArtilleryDistance(bool on)   { state().killfeedArtilleryDistance = on; }
 bool killfeedDistance()                     { return state().killfeedDistance; }
 void setKillfeedDistance(bool on)            { state().killfeedDistance = on; }
 bool killfeedHeadshot()                     { return state().killfeedHeadshot; }

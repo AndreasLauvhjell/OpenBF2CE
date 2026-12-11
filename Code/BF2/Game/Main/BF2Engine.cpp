@@ -56,6 +56,7 @@
 #include "../../Core/StringUtil.h"                // compareIgnoreCase
 #include "../../Core/Registry.h"
 #include "../../IO/Localization/ExcelLexicon.h"
+#include "KillfeedCommands.h"                // [CHOSEN, not recovered] reloadLocalization
 #include "../Utility/SimpleParser.h"
 #include "../MatchMaking/OnlineProvider.h"  // [CHOSEN, not recovered] +onlineProviderConfig
 #include "../Objects/Game/SupplyDropManager.h"   // shutdown: Instance() / Release()        // [INFERRED] path - promoted to its own header
@@ -2087,6 +2088,51 @@ bool BF2Engine::initLocalization()
 #endif
     return true;
 }
+
+#if !DEDICATED
+// [CHOSEN, not recovered] openbf2.hud.killfeed.reloadlexicon, see KillfeedCommands.h. The same directories in the
+// same order as initLocalization above. getString returns copies, so nothing points into the old table; text a
+// HUD or menu element already holds keeps its old value. Called from the console, on the main thread.
+bool reloadLocalization(std::string& report)
+{
+    io::ILexicon* const lexicon = static_cast<io::ILexicon*>(io::lexicon);
+    if (!lexicon) {
+        report = "reloadlexicon: no lexicon";
+        return false;
+    }
+    const std::string language = registry->getString(RegKeyLocalMachine, "Language", "English", "");
+    std::list<std::string> directories;
+    directories.push_back(std::string("localization/") + language + "/");
+    if (settings->stringGet("GSModDirectory", "") != "mods/bf2")
+        directories.push_back(std::string("../../mods/bf2/localization/") + language + "/");
+    std::list<std::string> names;
+    for (const std::string& directory : directories) {
+        std::list<io::FileInfo> files;
+        io::fileManager->findFiles(directory, true, files);
+        for (const io::FileInfo& file : files)
+            if (!file.name.empty() && !file.isDirectory)
+                names.push_back(directory + file.name);
+    }
+    if (names.empty()) {
+        report = "reloadlexicon: no lexicon files found, nothing changed";
+        return false;
+    }
+    for (const std::string& name : names)
+        if (!io::ExcelLexicon::hasUnicodeFingerprint(name)) {
+            report = "reloadlexicon: " + name + " is not UTF-16LE with a byte order mark, nothing changed";
+            return false;
+        }
+    static_cast<io::ExcelLexicon*>(lexicon)->clear();
+    std::string failed;
+    for (const std::string& name : names)
+        if (!lexicon->load(name))
+            failed += " " + name;
+    report = "reloadlexicon: " + std::to_string(names.size()) + " file(s) read";
+    if (!failed.empty())
+        report += ", broken (read only in part):" + failed;
+    return failed.empty();
+}
+#endif
 
 // Deletes the log when present. Called by module shutdown and the engine destructor.
 void BF2Engine::closeLog()

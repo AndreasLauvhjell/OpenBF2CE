@@ -40,6 +40,7 @@
 
 namespace dice { namespace hfe {
 extern IGameLogic* gameLogic;
+extern hud::BF2HudManager* hudManager;
 // The engine's vehicle type writer (Game/Objects/Game/ModuleWorldObjTemplGame.cpp), declared here as
 // Menu/HudConsoleBindings.cpp declares its reader. [CHOSEN, not recovered] used for per-type kill feed icons.
 namespace world { std::ostream& operator<<(std::ostream&, VehicleType); }
@@ -80,13 +81,20 @@ std::string teamColorDigits(world::IPlayer* local, int team)
     return colorDigits(defaultChatColors[team == local->getTeam() ? 2 : 1]);
 }
 
+// [CHOSEN, not recovered] A commander's name in a kill line: yellow for the local team's commander, the team
+// colour for the enemy's. openbf2.hud.killfeed.enemycommandercolor 1 makes the enemy's yellow too.
+std::string commanderColorDigits(world::IPlayer* local, int playerTeam, int team)
+{
+    if (local && local->getTeam() != playerTeam && !killfeed_settings::killfeedEnemyCommanderColor())
+        return teamColorDigits(local, team);
+    return colorDigits(commanderChatColor);
+}
+
 // Mirrors the tint rule in HudChat::selectPlayerColors for one player.
 std::string playerColorDigits(world::IPlayer* local, world::IPlayer* player, int team)
 {
-    // [CHOSEN, not recovered] yellow only for the local team's commander; an enemy commander gets the normal
-    // enemy colour, the same rule as the chat row colours in HudChat::selectPlayerColors.
-    if (player && player->getIsCommander() && !(local && local->getTeam() != player->getTeam()))
-        return colorDigits(commanderChatColor);
+    if (player && player->getIsCommander())
+        return commanderColorDigits(local, player->getTeam(), team);
     if (local && player && player->getSquadId() != 0 && local->getTeam() == player->getTeam()
         && (local->getSquadId() == player->getSquadId()
             || (local->getIsCommander() && player->getIsSquadLeader())))
@@ -156,10 +164,12 @@ KillDetail readKillDetail(const void* data)
     detail.headHit = head;
     detail.headshot = head && killfeed_settings::killfeedHeadshot();
     // [CHOSEN, not recovered] A commander's kill is an artillery kill: the shell starts far from the victim, so
-    // its distance is not a shot distance and is never shown (killfeed-artillery-kill-rule.md).
+    // its distance is not a shot distance (killfeed-artillery-kill-rule.md) and shows only with
+    // openbf2.hud.killfeed.artillerydistance 1.
     world::IPlayer* const shooter = world::playerManager->getPlayerFromId(static_cast<int>(killerId));
     const bool commanderKill = shooter && shooter->getIsCommander();
-    detail.hasDistance = sent && !commanderKill && killfeed_settings::killfeedDistance();
+    detail.hasDistance = sent && (!commanderKill || killfeed_settings::killfeedArtilleryDistance())
+        && killfeed_settings::killfeedDistance();
     if (sent) {
         // [TEMP killfeed] why a distance is shown or hidden; removed after the artillery rule is confirmed.
         std::fprintf(stderr, "[TEMP killfeed] kill killer=%u victim=%u shooterKnown=%d commander=%d metres=%.1f shown=%d"
@@ -503,6 +513,21 @@ void playKillfeedHeadshotSound()
 }
 }
 
+// [CHOSEN, not recovered] The text of the "You destroyed ..." line.
+static std::wstring youDestroyedVehicleText(BF2HudManager* hud, const KillDetail& detail, dice::meme::System* system,
+                                            const ServerKillfeedLimits& limits, unsigned int templateId)
+{
+    const KillTexts pieces = buildKillTexts(hud, detail, system, limits, true, false);
+    const std::string nameKey = destroyedVehicleNameKey(templateId);
+    const std::wstring name = nameKey.empty() ? std::wstring(L"VEHICLE") : hud->getLocalizedString(nameKey);
+    std::wstring text = localizedOr(hud, "HUD_CHAT_YOUDESTROYEDAVEHICLE",
+                                    L"You destroyed #VEHICLETYPE# #DISTANCE#");
+    text = applyKillTokens(std::move(text), pieces);
+    text = applyVehicleIcon(std::move(text), vehicleIconText(system, templateId));
+    text = replaceAll(std::move(text), L"#VEHICLETYPE#", name);
+    return hud->replaceWideInputKeys(std::move(text));
+}
+
 // [CHOSEN, not recovered] openbf2.hud.killfeed.youdestroyedvehicle.show: a personal line for each vehicle
 // the server says this player destroyed with an enemy inside (MSG_VEHICLE_DESTROYED). The server sends it
 // after the kill events, so it lands below the "You killed" lines in the three-row personal list. The
@@ -522,15 +547,7 @@ void BF2HudManager::showDestroyedVehicleLines()
             && killfeed_settings::killfeedDistance();
         // Judged as a destroyed-vehicle kill for the distance limits; no headshot or #VEHICLE# piece.
         const KillDetail detail = {false, false, hasDistance, message.metres, false, true, message.templateId};
-        const KillTexts pieces = buildKillTexts(this, detail, ref2System, limits, true, false);
-        const std::string nameKey = destroyedVehicleNameKey(message.templateId);
-        const std::wstring name = nameKey.empty() ? std::wstring(L"VEHICLE") : getLocalizedString(nameKey);
-        std::wstring text = localizedOr(this, "HUD_CHAT_YOUDESTROYEDAVEHICLE",
-                                        L"You destroyed #VEHICLETYPE# #DISTANCE#");
-        text = applyKillTokens(std::move(text), pieces);
-        text = applyVehicleIcon(std::move(text), vehicleIconText(ref2System, message.templateId));
-        text = replaceAll(std::move(text), L"#VEHICLETYPE#", name);
-        text = replaceWideInputKeys(std::move(text));
+        std::wstring text = youDestroyedVehicleText(this, detail, ref2System, limits, message.templateId);
         addServerChat(std::move(text), local->getTeam());
     }
 }
@@ -628,6 +645,145 @@ void BF2HudManager::flushGroupedKillLines()
         world::IPlayer* const killer = world::playerManager ? world::playerManager->getPlayerFromId(line.killerId) : nullptr;
         addTeamChat(std::move(text), killer, line.team);
     }
+}
+
+// [CHOSEN, not recovered] openbf2.hud.killfeed.testlines: sample lines built with the same lexicon keys, tokens,
+// icons, colours and client switches as real kills, shown only on this HUD. Nothing is sent or counted. Each
+// public line names its case as the killer, so equal lines never group by accident.
+static std::string firstTemplateHudName(const char* const* names, unsigned int componentId, unsigned int& templateId,
+                                        world::IObjectTemplate*& found)
+{
+    templateId = 0;
+    found = nullptr;
+    for (; *names; ++names) {
+        world::IObjectTemplate* const entry = world::objectTemplateManager->getTemplate(std::string(*names));
+        if (!entry) continue;
+        found = entry;
+        templateId = entry->getId();
+        auto* component = entry->queryComponent(componentId);
+        if (!component) return std::string();
+        return componentId == world::IID_IWeaponHudCompTemplate
+            ? static_cast<world::WeaponHudCompTemplate*>(component)->getHudName()
+            : static_cast<world::VehicleHudCompTemplate*>(component)->getHudName();
+    }
+    return std::string();
+}
+
+std::string BF2HudManager::showKillfeedTestLines(int page)
+{
+    world::IPlayer* const local = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    if (!local || !world::objectTemplateManager) return "testlines: join a game first";
+    if (page < 1 || page > 4) return "testlines: use a page from 1 to 4";
+    const int own = local->getTeam();
+    const int enemy = own == 1 ? 2 : 1;
+    static const char* const weaponNames[] = {"USRIF_M16A2", "RURIF_AK101", "CHRIF_TYPE95", nullptr};
+    static const char* const vehicleNames[] = {"usapc_lav25", "apc_btr90", "usjep_hmmwv", "ustnk_m1a2",
+                                               "rutnk_t90", "jeep_faav", nullptr};
+    unsigned int weaponId = 0, vehicleId = 0;
+    world::IObjectTemplate* weaponTemplate = nullptr;
+    world::IObjectTemplate* vehicleTemplate = nullptr;
+    const std::string weaponKey = firstTemplateHudName(weaponNames, world::IID_IWeaponHudCompTemplate,
+                                                       weaponId, weaponTemplate);
+    firstTemplateHudName(vehicleNames, world::IID_IVehicleHudCompTemplate, vehicleId, vehicleTemplate);
+    std::wstring weaponText = weaponKey.empty() ? std::wstring(L"M16A2") : getLocalizedString(weaponKey);
+    if (weaponTemplate && killfeed_settings::killfeedIcons() == 1) {
+        auto* component = weaponTemplate->queryComponent(world::IID_IWeaponHudCompTemplate);
+        const std::wstring icon = component ? inlineIconText(ref2System,
+            static_cast<world::WeaponHudCompTemplate*>(component)->getAltWeaponIcon()) : std::wstring();
+        if (!icon.empty()) weaponText = icon;
+    }
+    const ServerKillfeedLimits limits = serverKillfeedLimits();
+
+    // A sample kill, with the client display switches applied the way readKillDetail applies them.
+    auto sample = [&](bool head, float metres, bool destroyed, bool wall, bool bounce, bool explosion) {
+        const KillDetail detail = {head && killfeed_settings::killfeedHeadshot(), head,
+            metres > 0.0f && killfeed_settings::killfeedDistance(), metres,
+            destroyed && killfeed_settings::killfeedVehicle(), destroyed, destroyed ? vehicleId : 0u,
+            wall && killfeed_settings::killfeedWallbang(), bounce && killfeed_settings::killfeedRicochet(),
+            explosion && killfeed_settings::killfeedVehicleExplosion(), explosion ? vehicleId : 0u};
+        return detail;
+    };
+    int queued = 0;
+    // A public kill feed line; victims = name and colour digits.
+    auto publicLine = [&](const char* key, const KillDetail& detail, const std::string& killerName,
+                          const std::string& killerColor, int killerTeam,
+                          const std::vector<std::pair<std::string, std::string> >& victims) {
+        std::wstring text = applyKillTokens(getLocalizedString(key),
+                                            buildKillTexts(this, detail, ref2System, limits, false, false));
+        text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME1#", std::string(killerName));
+        text = replaceWideToken(std::move(text), "#WEAPON#", std::wstring(weaponText));
+        text = replaceWideTokenFromString(std::move(text), "#PLAYERCOLOR1#", std::string(killerColor));
+        --queued;                       // a killer id no player has
+        if (killfeed_settings::killfeedGroupKills()) {
+            for (const auto& victim : victims)
+                queueKillLine(text, queued, killerTeam, victim.first, victim.second);
+        } else {
+            for (const auto& victim : victims) {
+                std::wstring line = replaceWideTokenFromString(std::wstring(text), "#PLAYERNAME2#",
+                                                               std::string(victim.first));
+                line = replaceWideTokenFromString(std::move(line), "#PLAYERCOLOR2#", std::string(victim.second));
+                addTeamChat(std::move(line), nullptr, killerTeam);
+            }
+        }
+    };
+    auto personalLine = [&](const char* key, const KillDetail& detail, bool victimLine, const char* name,
+                            const std::string& color) {
+        std::wstring text = applyKillTokens(getLocalizedString(key),
+                                            buildKillTexts(this, detail, ref2System, limits, true, victimLine));
+        text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME#", std::string(name));
+        text = replaceWideTokenFromString(std::move(text), "#PLAYERCOLOR#", std::string(color));
+        addServerChat(replaceWideInputKeys(std::move(text)), own);
+    };
+    const std::string ownColor = teamColorDigits(local, own);
+    const std::string enemyColor = teamColorDigits(local, enemy);
+    const std::vector<std::pair<std::string, std::string> > one(1, std::make_pair(std::string("Victim"), enemyColor));
+    const char* const kills = "HUD_HUD_KILLEDBY_KILLS";
+
+    if (page == 1) {
+        publicLine(kills, sample(true, 187.0f, false, false, false, false), "Headshot", ownColor, own, one);
+        publicLine(kills, sample(false, 187.0f, false, true, false, false), "Wallbang", ownColor, own, one);
+        publicLine(kills, sample(false, 187.0f, false, false, true, false), "Ricochet", ownColor, own, one);
+        publicLine("HUD_HUD_KILLEDBY_KILLED", sample(false, 187.0f, false, false, false, false), "NoWeapon",
+                   ownColor, own, one);
+    } else if (page == 2) {
+        publicLine(kills, sample(false, 187.0f, false, false, false, true), "Explosion", ownColor, own, one);
+        publicLine(kills, sample(false, 187.0f, true, false, false, false), "VehicleDestroyed", ownColor, own, one);
+        publicLine("HUD_HUD_KILLEDBY_TEAMKILLS", sample(false, 0.0f, false, false, false, false), "Teamkill",
+                   ownColor, own, std::vector<std::pair<std::string, std::string> >(1,
+                       std::make_pair(std::string("Friend"), ownColor)));
+        std::vector<std::pair<std::string, std::string> > four;
+        for (const char* name : {"Victim1", "Victim2", "Victim3", "Victim4"})
+            four.push_back(std::make_pair(std::string(name), enemyColor));
+        publicLine(kills, sample(false, 187.0f, false, false, false, false), "Group", ownColor, own, four);
+    } else if (page == 3) {
+        // Artillery: the distance follows openbf2.hud.killfeed.artillerydistance, the enemy commander's colour
+        // openbf2.hud.killfeed.enemycommandercolor.
+        const KillDetail artillery = sample(false, killfeed_settings::killfeedArtilleryDistance() ? 650.0f : 0.0f,
+                                            false, false, false, false);
+        publicLine(kills, artillery, "EnemyCommander", commanderColorDigits(local, enemy, enemy), enemy,
+                   std::vector<std::pair<std::string, std::string> >(1,
+                       std::make_pair(std::string("Friend"), ownColor)));
+        publicLine(kills, artillery, "OwnCommander", commanderColorDigits(local, own, own), own, one);
+        std::wstring text = replaceWideInputKeys(getLocalizedString("HUD_HUD_KILLEDBY_MYSELF"));
+        addTeamChat(replaceWideTokenFromString(std::move(text), "#PLAYERNAME#", std::string("Suicide")), nullptr, own);
+    } else {
+        personalLine("HUD_CHAT_YOUGOTAKILLSCORE", sample(true, 187.0f, false, false, false, false), false,
+                     "Victim", enemyColor);
+        personalLine("HUD_CHAT_YOUWEREKILLEDBY", sample(false, 187.0f, false, true, false, false), true,
+                     "Killer", enemyColor);
+        const KillDetail destroyed = {false, false, killfeed_settings::killfeedDistance(), 187.0f, false, true,
+                                      vehicleId};
+        if (killfeed_settings::killfeedYouDestroyedVehicle())
+            addServerChat(youDestroyedVehicleText(this, destroyed, ref2System, limits, vehicleId), own);
+    }
+    flushGroupedKillLines();
+    return "testlines: page " + std::to_string(page) + " of 4 shown"
+        + (vehicleId ? "" : " (no known vehicle on this map: generic name and icon)");
+}
+
+std::string showKillfeedTestPage(int page)
+{
+    return hudManager ? hudManager->showKillfeedTestLines(page) : std::string("testlines: no HUD");
 }
 
 // BF2.exe 0x00753DE0

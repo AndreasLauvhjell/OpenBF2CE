@@ -127,6 +127,13 @@ void  setKillfeedMaxRangeVehicle(int metres);
 int   killfeedMaxRangeLongkill();
 void  setKillfeedMaxRangeLongkill(int metres);
 
+// [CHOSEN, not recovered] openbf2.hud.killfeed.enemycommandercolor: yellow name for an enemy commander too (off).
+bool  killfeedEnemyCommanderColor();
+void  setKillfeedEnemyCommanderColor(bool on);
+// [CHOSEN, not recovered] openbf2.hud.killfeed.artillerydistance: show the distance of a commander's kill (off).
+bool  killfeedArtilleryDistance();
+void  setKillfeedArtilleryDistance(bool on);
+
 } // namespace killfeed_settings
 } // namespace hfe
 } // namespace dice
