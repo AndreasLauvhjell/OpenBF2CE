@@ -32,6 +32,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <ctime>
 #include <cstdlib>
 #include <string>
 
@@ -191,6 +193,16 @@ inline void rose(int mode, float shiftX, float shiftY, float pointerX, float poi
 inline void spot(const char* rose, const Mat4& aim, float x, float y, float z, int netId,
                  float screenX, float screenY)
 {
+    // A held squad key asks every tick; log it when the key is first down.
+    static std::clock_t lastSquad = 0;
+    if (std::strcmp(rose, "squad") == 0)
+    {
+        const std::clock_t now = std::clock();
+        const bool again = lastSquad != 0 && now - lastSquad < CLOCKS_PER_SEC / 2;
+        lastSquad = now;
+        if (again)
+            return;
+    }
     std::FILE* const out = file();
     if (!out)
         return;
@@ -212,6 +224,43 @@ inline void spot(const char* rose, const Mat4& aim, float x, float y, float z, i
                  "[TEMP freeaim] spot %s angle=%.3f distance=%.1f netId=%d screen=%.4f,%.4f%c",
                  rose, angle, length, netId, screenX, screenY, 10);
     std::fflush(out);
+}
+
+// Logs the zoomed free aim: one line when the zoom state changes (why it is on or off), and while it
+// is on one line every eighth frame with the view scale, the box in use and the offset. Angles in
+// degrees, fields of view in radians (vertical).
+inline void ads(bool on, int zoom, float factor, float fov, float scale, float yawLimit,
+                float pitchLimit, float share, float offsetYaw, float offsetPitch)
+{
+    static int lastZoom = 0;
+    static bool lastOn = false;
+    static unsigned int frames = 0;
+    const bool changed = zoom != lastZoom || on != lastOn;
+    lastZoom = zoom;
+    lastOn = on;
+    if (!changed && (!on || (++frames % 8u) != 0))
+        return;
+    std::FILE* const out = file();
+    if (!out)
+        return;
+    std::fprintf(out,
+                 "[TEMP freeaim] ads %s zoom=%d factor=%.3f fov=%.3f scale=%.3f box=%.2f,%.2f "
+                 "share=%.3f offset=%.3f,%.3f%c",
+                 on ? "on" : "off", zoom, factor, fov, scale, yawLimit, pitchLimit, share,
+                 offsetYaw * kRadToDeg, offsetPitch * kRadToDeg, 10);
+}
+
+// Logs the live console values, once per change.
+inline void settings(const char* line)
+{
+    static std::string last;
+    if (last == line)
+        return;
+    std::FILE* const out = file();
+    if (!out)
+        return;
+    last = line;
+    std::fprintf(out, "[TEMP freeaim] settings %s%c", line, 10);
 }
 
 } // namespace tempfreeaim

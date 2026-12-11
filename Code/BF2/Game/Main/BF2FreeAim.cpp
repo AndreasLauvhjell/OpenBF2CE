@@ -10,6 +10,7 @@
 
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <string>
 
 #include "../../../RendDX9Abi/FreeAimAbi.h"
@@ -478,6 +479,20 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
                              ? weapon->getTemplate()->getName().c_str() : "-",
                          shapeName(hipLimits.shape), hipLimits.yawLimit, hipLimits.pitchLimit,
                          hipLimits.zoomTime, hipLimits.cameraShare, hipLimits.sprintTime);
+    tempfreeaim::ads(ads, zoom, factor, player.getFov(), scale,          // [TEMP] free aim log
+                     limits.yawLimit, limits.pitchLimit, limits.cameraShare, yaw, pitch);
+    {                                                                    // [TEMP] free aim log
+        const Tuning& t = tuning();
+        char line[256];
+        std::snprintf(line, sizeof(line),
+                      "ads=%d adsBox=%.2f,%.2f adsShare=%.3f adsMinFov=%.3f limit=%.2f,%.2f "
+                      "share=%.3f shape=%d zoomTime=%.3f sprintTime=%.3f sprintCenter=%d rose=%d "
+                      "hit=%d hideSights=%d",
+                      t.Ads, t.AdsYaw, t.AdsPitch, t.AdsShare, t.AdsMinFov, t.YawLimit, t.PitchLimit,
+                      t.CameraShare, t.Shape, t.ZoomTime, t.SprintTime, t.SprintCenter, t.Rose,
+                      t.HitIndicator, t.HideSights);
+        tempfreeaim::settings(line);
+    }
     tempfreeaim::frame(renderer, camera, zoom, dt, yaw, pitch,           // [TEMP] free aim log
                        gliding.yaw, gliding.pitch, sprinting, s.screenX, s.screenY);
     renddx9abi::freeaim::turnCamera(camera.m, -tanX, -tanY);
