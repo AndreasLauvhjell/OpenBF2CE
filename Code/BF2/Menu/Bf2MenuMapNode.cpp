@@ -2886,6 +2886,15 @@ bool Bf2MenuMapNode::resolveTimedMarker(int networkId,
             icon->texture = m_field9a8[10];            // +9D0 unitSpotted
         if (rotate) *rotate = false;
     }
+    // [CHOSEN, not recovered] A speaker marker stores the icon texture of the moment it was created and lives
+    // 12 s, so the role part (squad leader star) froze: the old leader kept the icon after the takeover and a new
+    // leader who had talked kept the kit icon. The role part follows the live flags every frame instead; the marker
+    // keeps only its timing and colour. Same arguments as the draw in the player loop.
+    if (marker->kind == 1 && player) {
+        bool heading = false;
+        populatePlayerMapIcon(player, icon, &heading, rotate, m_showKitsOnMap, m_field3c0.test(7), false);
+        if (secondary) *secondary = heading;
+    }
     colorMapIcon(player, icon, 15, true);
 
     hfe::world::IPlayer* const local =
