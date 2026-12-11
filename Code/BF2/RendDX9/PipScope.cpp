@@ -14,6 +14,10 @@
 //   openbf2.renderer.pipScopeMaxSize    cap for the square scope target, pixels (2048)
 //   openbf2.renderer.pipScopeOverWeapon 1 = draw the lens after the first-person layer (for a scope
 //                                       model whose glass is opaque), 0 = before it (default)
+//   openbf2.renderer.pipScopeShadow     1 = dark band at the lens rim that shifts against camera turns
+//                                       (scope shadow wobble), 0 = off (default)
+//   openbf2.renderer.pipScopeShadowStrength darkness of the band at the rim, 0..1 (0.85)
+//   openbf2.renderer.pipScopeShadowSway shift in lens radii per rad/s of camera turn, 0..2 (0.15)
 //   openbf2.renderer.pipScopeLog        [TEMP] 1 = enter/leave and scope-pass time lines in the
 //                                       RendDX9 log (default 1 while the prototype is tested)
 //   openbf2.renderer.pipScopeZoomFov    written by BF2.exe: the zoomed vertical FOV in radians,
@@ -69,11 +73,30 @@ struct PipScopeSettings
     int   maxSize;        // openbf2.renderer.pipScopeMaxSize
     bool  log;            // openbf2.renderer.pipScopeLog [TEMP]
     bool  overWeapon;     // openbf2.renderer.pipScopeOverWeapon
+    bool  shadow;         // openbf2.renderer.pipScopeShadow
+    float shadowStrength; // openbf2.renderer.pipScopeShadowStrength: edge darkness 0..1
+    float shadowSway;     // openbf2.renderer.pipScopeShadowSway: lens radii per rad/s of turn
     float zoomFov;        // openbf2.renderer.pipScopeZoomFov (published by BF2.exe)
     float lensRadius;     // openbf2.renderer.pipScopeLensRadius (published by BF2.exe)
 };
 
-PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, 0.0f, 0.0f };
+PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 0.85f, 0.15f, 0.0f,
+                               0.0f };
+
+// Scope shadow: the dark band covers the outer kShadowWidth of the lens radius around the shifted
+// centre; the shift never exceeds kShadowMaxOffset lens radii and follows its target with the time
+// constant kShadowSmoothSeconds.
+const float kShadowWidth = 0.3f;
+const float kShadowMaxOffset = 0.6f;
+const float kShadowSmoothSeconds = 0.1f;
+const unsigned int kShadowSegments = 64;
+
+struct ShadeVertex
+{
+    float x, y, z, rhw;
+    D3DCOLOR colour;
+};
+const DWORD kShadeFvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
 std::string g_weapons("sasrif_fn2000");     // openbf2.renderer.pipScopeWeapons
 
 struct DiscVertex
@@ -109,7 +132,8 @@ public:
           m_stateBlock(0), m_savedTarget(0), m_savedDepth(0), m_savedTempBackBuffer(0),
           m_depthWidth(0), m_depthHeight(0), m_screenWidth(0),
           m_screenHeight(0), m_lensRadius(0.18f), m_loggedCreateFailure(false), m_overlayPending(false),
-          m_timeSum(0.0), m_timeMax(0.0), m_timeCount(0), m_timeWindowStart(0)
+          m_timeSum(0.0), m_timeMax(0.0), m_timeCount(0), m_timeWindowStart(0),
+          m_haveLastView(false), m_lastViewTime(0), m_shadowX(0.0f), m_shadowY(0.0f)
     {
     }
 
@@ -117,7 +141,7 @@ public:
     virtual void onDeviceReset()   {}
     virtual void onDeviceDestroy() { releaseAll(); m_registered = false; }
 
-    bool begin(PipScopeFrame& frame, float referenceFov);
+    bool begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix);
     void endAndComposite();
     void compositeOverWeapon();
     void reportPassTime(double milliseconds);
@@ -136,6 +160,8 @@ private:
     void logTransition(bool active, const PipScopeFrame* frame);
     void flushTimeLog();
     void drawDisc(IDirect3DDevice9* dev);
+    void updateShadow(const float* viewMatrix);
+    void drawShadow(IDirect3DDevice9* dev, float cx, float cy, float radius);
 
     bool  m_registered;
     bool  m_active;          // begin() bound the scope target this frame
@@ -161,6 +187,13 @@ private:
     double m_timeMax;
     unsigned int m_timeCount;
     DWORD m_timeWindowStart;
+    // Scope shadow: the camera forward axis of the last lens frame and the smoothed shadow shift
+    // (lens radii, screen x right / y down).
+    bool  m_haveLastView;
+    float m_lastForward[3];
+    LONGLONG m_lastViewTime;
+    float m_shadowX;
+    float m_shadowY;
 };
 
 PipScopePass g_pass;
@@ -269,12 +302,15 @@ void PipScopePass::reportPassTime(double milliseconds)
         flushTimeLog();
 }
 
-bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov)
+bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix)
 {
     m_active = false;
     const float zoomFov = g_settings.zoomFov;
     if (!g_settings.enabled || !(zoomFov > 0.0f) || !(zoomFov < kPi))
     {
+        m_haveLastView = false;
+        m_shadowX = 0.0f;
+        m_shadowY = 0.0f;
         logTransition(false, 0);
         return false;
     }
@@ -346,6 +382,7 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov)
     stateManagerSetDepthStencilSurface(m_depth);
     stateManagerClear(D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 1.0f, 0);
 
+    updateShadow(viewMatrix);
     logTransition(true, &frame);
     m_active = true;
     return true;
@@ -417,8 +454,157 @@ void PipScopePass::drawDisc(IDirect3DDevice9* dev)
     dev->SetViewport(&viewport);
 
     dev->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, kDiscSegments, fan, sizeof(DiscVertex));
+    if (g_settings.shadow)
+        drawShadow(dev, cx, cy, r);
 
     m_stateBlock->Apply();
+}
+
+// The scope shadow follows the eye's lag behind a turning weapon: the camera's turn rate, from the
+// change of its forward axis since the last lens frame, shifts the dark band against the turn,
+// smoothed over kShadowSmoothSeconds. Camera sway that moves the view (gun sway on look input)
+// moves it the same way. `viewMatrix` is the main view's camera matrix (rows right, up, forward,
+// position), as the view setter takes it.
+void PipScopePass::updateShadow(const float* viewMatrix)
+{
+    LARGE_INTEGER now;
+    LARGE_INTEGER frequency;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+    const float forward[3] = { viewMatrix[8], viewMatrix[9], viewMatrix[10] };
+
+    float targetX = 0.0f;
+    float targetY = 0.0f;
+    float dt = 0.0f;
+    if (m_haveLastView && frequency.QuadPart > 0)
+    {
+        dt = static_cast<float>(static_cast<double>(now.QuadPart - m_lastViewTime)
+                                / static_cast<double>(frequency.QuadPart));
+        if (dt > 0.0001f)
+        {
+            const float clampedDt = dt > 0.1f ? 0.1f : dt;
+            const float dx = forward[0] - m_lastForward[0];
+            const float dy = forward[1] - m_lastForward[1];
+            const float dz = forward[2] - m_lastForward[2];
+            // Turn rates about the up axis (yaw, positive to the right) and the right axis (pitch,
+            // positive up), radians per second for small angles.
+            const float yawRate =
+                (dx * viewMatrix[0] + dy * viewMatrix[1] + dz * viewMatrix[2]) / clampedDt;
+            const float pitchRate =
+                (dx * viewMatrix[4] + dy * viewMatrix[5] + dz * viewMatrix[6]) / clampedDt;
+            targetX = -yawRate * g_settings.shadowSway;
+            targetY = -pitchRate * g_settings.shadowSway;
+            const float length = std::sqrt(targetX * targetX + targetY * targetY);
+            if (length > kShadowMaxOffset)
+            {
+                targetX *= kShadowMaxOffset / length;
+                targetY *= kShadowMaxOffset / length;
+            }
+        }
+    }
+
+    const float blend = dt > 0.0f ? 1.0f - std::exp(-dt / kShadowSmoothSeconds) : 1.0f;
+    m_shadowX += (targetX - m_shadowX) * blend;
+    m_shadowY += (targetY - m_shadowY) * blend;
+
+    m_lastForward[0] = forward[0];
+    m_lastForward[1] = forward[1];
+    m_lastForward[2] = forward[2];
+    m_lastViewTime = now.QuadPart;
+    m_haveLastView = true;
+}
+
+// Darkens the lens towards its rim around the shifted centre: clear inside (1 - kShadowWidth) of
+// the radius, ramping to shadowStrength at the radius, and shadowStrength out to the lens rim.
+// Called inside drawDisc's state-block bracket, after the lens itself.
+void PipScopePass::drawShadow(IDirect3DDevice9* dev, float cx, float cy, float radius)
+{
+    const float strength = g_settings.shadowStrength;
+    if (!(strength > 0.0f) || !(radius > 1.0f))
+        return;
+    const float sx = cx + m_shadowX * radius;
+    const float sy = cy + m_shadowY * radius;
+    const float wx = sx - cx;
+    const float wy = sy - cy;
+    const float inner = radius * (1.0f - kShadowWidth);
+    const float outer = radius;
+
+    struct RayPoint
+    {
+        float x0, y0, a0;   // band start
+        float x1, y1, a1;   // band end
+        float x2, y2;       // lens rim
+    };
+    RayPoint rays[kShadowSegments + 1];
+    for (unsigned int i = 0; i <= kShadowSegments; ++i)
+    {
+        const float angle = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(kShadowSegments);
+        const float dx = std::cos(angle);
+        const float dy = std::sin(angle);
+        // Distance from the shifted centre to the lens rim along this direction.
+        const float b = wx * dx + wy * dy;
+        const float c = wx * wx + wy * wy - radius * radius;
+        float disc = b * b - c;
+        if (disc < 0.0f)
+            disc = 0.0f;
+        const float rim = -b + std::sqrt(disc);
+        const float t0 = inner < rim ? inner : rim;
+        const float t1 = outer < rim ? outer : rim;
+        RayPoint& p = rays[i];
+        p.x0 = sx + dx * t0;
+        p.y0 = sy + dy * t0;
+        p.a0 = (t0 - inner) / (outer - inner);
+        p.x1 = sx + dx * t1;
+        p.y1 = sy + dy * t1;
+        p.a1 = (t1 - inner) / (outer - inner);
+        p.x2 = sx + dx * rim;
+        p.y2 = sy + dy * rim;
+        if (p.a0 < 0.0f) p.a0 = 0.0f;
+        if (p.a1 > 1.0f) p.a1 = 1.0f;
+    }
+
+    static ShadeVertex vertices[kShadowSegments * 12];
+    unsigned int count = 0;
+    const float full = strength > 1.0f ? 1.0f : strength;
+    struct Corner { float x, y, a; };
+    for (unsigned int i = 0; i < kShadowSegments; ++i)
+    {
+        const RayPoint& p = rays[i];
+        const RayPoint& q = rays[i + 1];
+        const Corner band[4] = { { p.x0, p.y0, p.a0 }, { p.x1, p.y1, p.a1 },
+                                 { q.x1, q.y1, q.a1 }, { q.x0, q.y0, q.a0 } };
+        const Corner edge[4] = { { p.x1, p.y1, 1.0f }, { p.x2, p.y2, 1.0f },
+                                 { q.x2, q.y2, 1.0f }, { q.x1, q.y1, 1.0f } };
+        const Corner* quads[2] = { band, edge };
+        for (unsigned int k = 0; k < 2; ++k)
+        {
+            const Corner* const quad = quads[k];
+            const unsigned int order[6] = { 0, 1, 2, 0, 2, 3 };
+            for (unsigned int j = 0; j < 6; ++j)
+            {
+                const Corner& corner = quad[order[j]];
+                ShadeVertex& v = vertices[count++];
+                v.x = corner.x;
+                v.y = corner.y;
+                v.z = 0.0f;
+                v.rhw = 1.0f;
+                const unsigned int alpha = static_cast<unsigned int>(corner.a * full * 255.0f + 0.5f);
+                v.colour = D3DCOLOR_ARGB(alpha > 255u ? 255u : alpha, 0, 0, 0);
+            }
+        }
+    }
+
+    dev->SetFVF(kShadeFvf);
+    dev->SetTexture(0, 0);
+    dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+    dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+    dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+    dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+    dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+    dev->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+    dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, count / 3, vertices, sizeof(ShadeVertex));
 }
 
 void PipScopePass::endAndComposite()
@@ -461,6 +647,12 @@ float getRadius()               { return g_settings.radius; }
 void  setRadius(float v)        { g_settings.radius = clampRadius(v); }
 int   getMaxSize()              { return g_settings.maxSize; }
 void  setMaxSize(int v)         { g_settings.maxSize = v < 64 ? 64 : (v > 4096 ? 4096 : v); }
+bool  getShadow()               { return g_settings.shadow; }
+void  setShadow(bool v)         { g_settings.shadow = v; }
+float getShadowStrength()       { return g_settings.shadowStrength; }
+void  setShadowStrength(float v) { g_settings.shadowStrength = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+float getShadowSway()           { return g_settings.shadowSway; }
+void  setShadowSway(float v)    { g_settings.shadowSway = v < 0.0f ? 0.0f : (v > 2.0f ? 2.0f : v); }
 bool  getOverWeapon()           { return g_settings.overWeapon; }
 void  setOverWeapon(bool v)     { g_settings.overWeapon = v; }
 bool  getLog()                  { return g_settings.log; }
@@ -487,6 +679,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeRadius", float, true, getRadius(
                               kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeMaxSize", int, true, getMaxSize(), setMaxSize,
                               kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadow", bool, true, getShadow(), setShadow,
+                              kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowStrength", float, true, getShadowStrength(),
+                              setShadowStrength, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowSway", float, true, getShadowSway(),
+                              setShadowSway, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOverWeapon", bool, true, getOverWeapon(),
                               setOverWeapon, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLog", bool, true, getLog(), setLog,
@@ -498,9 +696,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLensRadius", float, true, getLen
 
 } // anonymous namespace
 
-bool pipScopeBegin(PipScopeFrame& frame, float referenceFov)
+bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix)
 {
-    return g_pass.begin(frame, referenceFov);
+    return g_pass.begin(frame, referenceFov, viewMatrix);
 }
 
 void pipScopeEndAndComposite()

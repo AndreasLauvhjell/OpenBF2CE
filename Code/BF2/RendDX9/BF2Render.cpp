@@ -4487,7 +4487,8 @@ void Renderer::renderPipScope()
     IRenderView* const savedPrimary = getRenderView();                                  // +0x48
     IRenderView* const savedSecondary = getRenderViewDup();                             // +0x50
     PipScopeFrame frame;
-    if (!pipScopeBegin(frame, savedPrimary->getReferenceFov()))                       // +0x24
+    if (!pipScopeBegin(frame, savedPrimary->getReferenceFov(),                         // +0x24
+                       savedPrimary->getViewMatrixPtr()->m))                        // +0x64
         return;
     LARGE_INTEGER passStart;                                                // [TEMP] pass time
     QueryPerformanceCounter(&passStart);

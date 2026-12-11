@@ -30,8 +30,9 @@ struct PipScopeFrame
 
 // Decides whether a scope pass runs this frame. When it does, the current render target 0 and
 // depth-stencil surface are saved, the scope target and its own depth surface are bound and
-// cleared, and `frame` is filled. Returns false (nothing bound) otherwise.
-bool pipScopeBegin(PipScopeFrame& frame, float referenceFov);
+// cleared, and `frame` is filled. `viewMatrix` is the main view's camera matrix (16 floats), used
+// for the scope shadow. Returns false (nothing bound) otherwise.
+bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix);
 
 // Rebinds the saved render target and depth surface and draws the scope target as a disc at the
 // screen centre (or leaves it for pipScopeCompositeOverWeapon). Only after a successful
