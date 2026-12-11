@@ -1,8 +1,9 @@
 // [CHOSEN, not recovered] Admin third person: an OpenBF2 extension, not a recovered Battlefield 2 1.50
 // feature. Retail ignores the camera keys while a player is on foot. A player whose name is in the
-// server's openbf2.sv.adminThirdPerson "Name1;Name2" may use them there too (PICameraMode1..4 and
-// PIToggleCameraMode). The client console command openbf2.thirdperson presses the normal camera key,
-// so no new network message exists; the server decides and the view mode comes back in the player
+// server's openbf2.sv.admins (AdminNames.h) or openbf2.sv.adminThirdPerson, both "Name1;Name2", may
+// use them there too (PICameraMode1..4 and PIToggleCameraMode). The client console command
+// openbf2.thirdperson presses the normal camera key, so no new network message exists; the server
+// decides and the view mode comes back in the player
 // state, as it does in vehicles. The retail rules for each view mode still apply (the camera template
 // must allow it, and third person needs sv.allowExternalViews 1).
 
@@ -19,11 +20,12 @@ namespace world { class IPlayer; }
 
 namespace admin_third_person {
 
-// Server: the semicolon separated name list. Empty (the default) keeps retail behaviour.
+// Server: the feature's own name list. With it and openbf2.sv.admins empty (the default) the
+// behaviour is retail.
 const std::string& adminList();
 void setAdminList(const std::string& names);
 
-// Server: true when this input holds a camera key and the player's name is in the list.
+// Server: true when this input holds a camera key and the player's name is in either list.
 bool allowsCameraKeys(world::IPlayer* player, const io::PlayerInput& input);
 
 // Client: the openbf2.thirdperson command. It only queues a key press for the next input sample.

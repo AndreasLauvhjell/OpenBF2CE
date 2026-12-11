@@ -56,6 +56,7 @@
 // All STL and engine headers are included before <windows.h> so its min/max macros cannot break them.
 #include "../../IO/Console/Console.h"
 #include "../GameLogic/AdminThirdPerson.h"            // openbf2.sv.adminThirdPerson
+#include "../GameLogic/AdminNames.h"                  // openbf2.sv.admins
 
 #include <string>
 #include <vector>
@@ -308,6 +309,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("replay.skipUnnetworked", bool, true, replay_bundl
 // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, ::dice::hfe::vehicle_ability_settings::tickScale(),
                               ::dice::hfe::vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.sv.admins "Name1;Name2": the shared admin list (AdminNames.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.admins", std::string, true, admin_names::sharedList(),
+                              admin_names::setSharedList, kOpenBf2ConsoleTag)
 // [CHOSEN, not recovered] openbf2.sv.adminThirdPerson "Name1;Name2": who may use the camera keys on foot.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminThirdPerson", std::string, true,
                               admin_third_person::adminList(),
