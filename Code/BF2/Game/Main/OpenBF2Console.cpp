@@ -42,6 +42,7 @@
 #include "../GameServer/KillfeedPolicy.h"   // [CHOSEN, not recovered] openbf2.sv.killfeed.*
 #include "../Common/Suppression.h"          // [CHOSEN, not recovered] openbf2.sv.suppression.fillScale
 #include "../GameServer/GunnerSpawnProtection.h" // [CHOSEN, not recovered] openbf2.sv.gunner.spawnprotection
+#include "../GameServer/GunnerSeatChainFix.h"    // [CHOSEN, not recovered] openbf2.sv.gunner.seatchainfix
 #include "KillfeedSettings.h"           // [CHOSEN, not recovered] openbf2.hud.killfeed*
 #include "RadioVolumeSettings.h"      // [CHOSEN, not recovered] openbf2.audio.radioVolume
 #include "ClientNetSettings.h"          // [CHOSEN, not recovered] openbf2.effects.*
@@ -336,6 +337,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.admins", std::string, true, admin_names::share
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.gunner.spawnprotection", bool, true,
                               ::dice::hfe::gunner_spawn_protection::enabled(),
                               ::dice::hfe::gunner_spawn_protection::setEnabled, kOpenBf2ConsoleTag)
+
+// openbf2.sv.gunner.seatchainfix 0/1 - [CHOSEN, not recovered] live switch for the seat chain retail fix
+// (Game/GameServer/GunnerSeatChainFix.h). 1 = fix on, 0 = retail. Applies from the next seat attach.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.gunner.seatchainfix", bool, true,
+                              ::dice::hfe::gunner_seat_chain_fix::enabled(),
+                              ::dice::hfe::gunner_seat_chain_fix::setEnabled, kOpenBf2ConsoleTag)
 
 // [CHOSEN, not recovered] openbf2.sv.adminThirdPerson "Name1;Name2": who may use the camera keys on foot.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.adminThirdPerson", std::string, true,
