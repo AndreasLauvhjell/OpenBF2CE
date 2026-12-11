@@ -507,6 +507,16 @@ void DefaultSwayComp::deliver(io::PlayerInput& input, int look, float units, flo
     }
 }
 
+namespace {
+float g_swayScale = 1.0f;    // openbf2.sway.scale
+} // namespace
+
+float swayScale() { return g_swayScale; }
+void setSwayScale(float scale)
+{
+    g_swayScale = !(scale > 0.0f) ? 0.0f : scale > 10.0f ? 10.0f : scale;
+}
+
 void DefaultSwayComp::updateSway(io::PlayerInput& input, float dt)
 {
     IObject* const object = getObject();
@@ -581,7 +591,7 @@ void DefaultSwayComp::updateSway(io::PlayerInput& input, float dt)
     }
 
     // Where the sway wants the view, in degrees; this tick moves it by the difference.
-    const float scale = m_fade * m_holdScale * m_poseScale * m_bipodScale;
+    const float scale = m_fade * m_holdScale * m_poseScale * m_bipodScale * swayScale();
     const float offsetX = wantedX * scale;
     const float offsetY = wantedY * scale;
     const float moveX = offsetX - m_offsetX;

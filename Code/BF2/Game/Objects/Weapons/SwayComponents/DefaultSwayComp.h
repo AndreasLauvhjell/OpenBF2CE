@@ -66,6 +66,11 @@ void advanceSwayTick();
 // Ends the input tick: a hold-breath loop that nobody asked for in this tick is stopped.
 void endSwayTick();
 
+// The client's live strength for every weapon's sway: 0 off, 1 as the weapon data says, 2 double.
+// Console: openbf2.sway.scale. Clamped to 0..10.
+float swayScale();
+void setSwayScale(float scale);
+
 class DefaultSwayComp : public WeaponComp, public IWeaponSwayComp
 {
 public:
