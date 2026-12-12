@@ -1,11 +1,12 @@
-// [CHOSEN, not recovered] openbf2.physics.vehicleDistance: how far from the camera the client still
-// runs collision, contacts and friction for mesh bodies (vehicles and other movable objects).
+// [CHOSEN, not recovered] openbf2.physics.vehicleDistanceScale: how far from the camera the client
+// still runs collision, contacts and friction for mesh bodies (vehicles and other movable objects),
+// as a multiple of the retail limit.
 //
-// Retail skips them beyond max(25 m, a term from the camera value) - BF2.exe CollisionTestCuller::cull
-// 0x006FF430, minimum radius 25.0 (ELF ia32 0x08372AA0, g_lodCollisionMinLodDistance). A skipped
+// Retail skips them beyond max(25 m, 0.06 x far plane / field of view) - BF2.exe CollisionTestCuller::cull
+// 0x006FF430, minimum radius 25.0 (ELF ia32 0x08372AA0, g_lodCollisionMinLodDistance). The limit grows
+// with the map's view distance and with zoom, so the setting multiplies the whole limit. A skipped
 // vehicle keeps its last wheel spin, so wheels of a distant vehicle turn at a frozen speed and in a
-// frozen direction. The setting replaces the 25 m minimum; 0 removes the limit. Client only: the
-// culler is off on a server.
+// frozen direction. 1 = retail, 0 = no limit. Client only: the culler is off on a server.
 
 #ifndef PHYSICS_COLLISIONCULLSETTINGS_H
 #define PHYSICS_COLLISIONCULLSETTINGS_H
@@ -14,23 +15,29 @@ namespace dice {
 namespace hfe {
 namespace collision_cull_settings {
 
-constexpr int kRetailVehicleDistance = 25;     // metres
-constexpr int kMaxVehicleDistance = 100000;    // [CHOSEN] larger than any map
+constexpr float kRetailVehicleDistanceScale = 1.0f;
+constexpr float kMaxVehicleDistanceScale = 1000.0f;    // [CHOSEN] larger than any map
 
-inline int& vehicleDistanceValue()
+// The steps a graphics-menu list offers. The console also takes other values, and 0 (no limit), which
+// costs too much frame time for a menu step.
+constexpr float kVehicleDistanceScaleSteps[] = { 0.5f, 1.0f, 2.0f, 4.0f, 10.0f };
+
+inline float& vehicleDistanceScaleValue()
 {
-    static int metres = kRetailVehicleDistance;
-    return metres;
+    static float scale = kRetailVehicleDistanceScale;
+    return scale;
 }
 
-inline int vehicleDistance()
+inline float vehicleDistanceScale()
 {
-    return vehicleDistanceValue();
+    return vehicleDistanceScaleValue();
 }
 
-inline void setVehicleDistance(int metres)
+// Negative and NaN values give 0 (no limit).
+inline void setVehicleDistanceScale(float scale)
 {
-    vehicleDistanceValue() = metres < 0 ? 0 : metres > kMaxVehicleDistance ? kMaxVehicleDistance : metres;
+    vehicleDistanceScaleValue() = !(scale > 0.0f) ? 0.0f
+        : scale > kMaxVehicleDistanceScale ? kMaxVehicleDistanceScale : scale;
 }
 
 } // namespace collision_cull_settings
