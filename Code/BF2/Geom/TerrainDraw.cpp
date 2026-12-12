@@ -28,6 +28,7 @@
 #include "../Physics/HeightmapCluster.h"
 #include "../Game/Main/IVideoOptions.h"
 #include "../RendDX9/RendDX9Base.h"
+#include "../RendDX9/PipScope.h"         // [CHOSEN, not recovered] OpenBF2 PiP scope prototype
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "../RendDX9/ShaderParameter.h"
 #include "../RendDX9/Texture.h"
@@ -990,7 +991,12 @@ void Terrain::drawMain()
     {
         IDirect3DSurface9* const surface = dx9rend::textureGetLevelSurface(
             dx9rend::rendererGetHemiScratchTexture(), 0, 0x7FFFFFFFu);
-        IDirect3DSurface9* const backBuffer = dx9rend::rendererBackBufferSurface();   // Renderer +0x76C
+        // [CHOSEN, not recovered] OpenBF2 PiP scope prototype: inside the scope pass this terrain
+        // was drawn into the lens target. Retail always copies the back buffer (PE 0x100E0940),
+        // which holds the finished main view then and showed up unmagnified on the lens's ground.
+        IDirect3DSurface9* const scopeTarget = dx9rend::pipScopeActiveTarget();
+        IDirect3DSurface9* const backBuffer =
+            scopeTarget ? scopeTarget : dx9rend::rendererBackBufferSurface();   // Renderer +0x76C
         dx9rend::Ra::raRendererDevice()->StretchRect(backBuffer, 0, surface, 0, D3DTEXF_NONE);   // device +0x88
         surface->Release();
         dx9rend::stateManagerClear(1u, 0u, 0.0f, 0u);

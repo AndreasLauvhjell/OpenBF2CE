@@ -16,7 +16,11 @@
 //                                       model whose glass is opaque), 0 = before it (default)
 //   openbf2.renderer.pipScopeShadow     1 = dark band at the lens rim that shifts against camera turns
 //                                       (scope shadow wobble), 0 = off (default)
-//   openbf2.renderer.pipScopeShadowStrength darkness of the band at the rim, 0..1 (0.85)
+//   openbf2.renderer.pipScopeShadowStrength darkness of the band at the rim, 0..1 (1)
+//   openbf2.renderer.pipScopeShadowSize how far the band reaches in from the rim, lens radii, 0.05..1
+//                                       (0.5)
+//   openbf2.renderer.pipScopeShadowHardness 0 = soft ramp over the whole band, 1 = hard edge (0.35)
+//   openbf2.renderer.pipScopeShadowWalk shift in lens radii at walking speed, 0..1 (0.2)
 //   openbf2.renderer.pipScopeShadowSway shift in lens radii per rad/s of camera turn, 0..2 (0.15)
 //   openbf2.renderer.pipScopeLog        [TEMP] 1 = enter/leave and scope-pass time lines in the
 //                                       RendDX9 log (default 1 while the prototype is tested)
@@ -76,17 +80,24 @@ struct PipScopeSettings
     bool  shadow;         // openbf2.renderer.pipScopeShadow
     float shadowStrength; // openbf2.renderer.pipScopeShadowStrength: edge darkness 0..1
     float shadowSway;     // openbf2.renderer.pipScopeShadowSway: lens radii per rad/s of turn
+    float shadowSize;     // openbf2.renderer.pipScopeShadowSize: band width, lens radii
+    float shadowHardness; // openbf2.renderer.pipScopeShadowHardness: 0 soft, 1 hard edge
+    float shadowWalk;     // openbf2.renderer.pipScopeShadowWalk: lens radii at walking speed
     float zoomFov;        // openbf2.renderer.pipScopeZoomFov (published by BF2.exe)
     float lensRadius;     // openbf2.renderer.pipScopeLensRadius (published by BF2.exe)
 };
 
-PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 0.85f, 0.15f, 0.0f,
-                               0.0f };
+PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
+                               0.35f, 0.2f, 0.0f, 0.0f };
 
-// Scope shadow: the dark band covers the outer kShadowWidth of the lens radius around the shifted
+// Scope shadow: the dark band covers the outer shadowSize of the lens radius around the shifted
 // centre; the shift never exceeds kShadowMaxOffset lens radii and follows its target with the time
-// constant kShadowSmoothSeconds.
-const float kShadowWidth = 0.3f;
+// constant kShadowSmoothSeconds. While the camera moves along the ground the shift also swings
+// sideways once and up and down twice per kWalkCycleMetres, at full size from kWalkFullSpeed on.
+// Above kWalkMaxSpeed (vehicles, respawn) there is no walking swing.
+const float kWalkCycleMetres = 1.8f;
+const float kWalkFullSpeed = 3.0f;      // m/s
+const float kWalkMaxSpeed = 12.0f;      // m/s
 const float kShadowMaxOffset = 0.6f;
 const float kShadowSmoothSeconds = 0.1f;
 const unsigned int kShadowSegments = 64;
@@ -97,7 +108,7 @@ struct ShadeVertex
     D3DCOLOR colour;
 };
 const DWORD kShadeFvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
-std::string g_weapons("sasrif_fn2000");     // openbf2.renderer.pipScopeWeapons
+std::string g_weapons("sasrif_fn2000=0.24");     // openbf2.renderer.pipScopeWeapons
 
 struct DiscVertex
 {
@@ -134,6 +145,7 @@ public:
           m_screenHeight(0), m_lensRadius(0.18f), m_loggedCreateFailure(false), m_overlayPending(false),
           m_timeSum(0.0), m_timeMax(0.0), m_timeCount(0), m_timeWindowStart(0),
           m_haveLastView(false), m_lastViewTime(0), m_shadowX(0.0f), m_shadowY(0.0f),
+          m_walkPhase(0.0f), m_walkSpeed(0.0f),
           m_shadowLogMax(0.0f)
     {
     }
@@ -146,6 +158,7 @@ public:
     void endAndComposite();
     void compositeOverWeapon();
     void reportPassTime(double milliseconds);
+    IDirect3DSurface9* activeTarget() const { return m_active ? m_targetSurface : 0; }
 
 private:
     IDirect3DDevice9* device() const
@@ -195,6 +208,9 @@ private:
     LONGLONG m_lastViewTime;
     float m_shadowX;
     float m_shadowY;
+    float m_lastPosition[3];   // camera position of the last lens frame
+    float m_walkPhase;         // radians within the step cycle
+    float m_walkSpeed;         // smoothed ground speed, m/s
     float m_shadowLogMax;   // [TEMP] largest shadow shift in the current log window
 };
 
@@ -319,6 +335,7 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
         m_haveLastView = false;
         m_shadowX = 0.0f;
         m_shadowY = 0.0f;
+        m_walkSpeed = 0.0f;
         logTransition(false, 0);
         return false;
     }
@@ -471,8 +488,9 @@ void PipScopePass::drawDisc(IDirect3DDevice9* dev)
 // The scope shadow follows the eye's lag behind a turning weapon: the camera's turn rate, from the
 // change of its forward axis since the last lens frame, shifts the dark band against the turn,
 // smoothed over kShadowSmoothSeconds. Camera sway that moves the view (gun sway on look input)
-// moves it the same way. `viewMatrix` is the main view's camera matrix (rows right, up, forward,
-// position), as the view setter takes it.
+// moves it the same way. Walking adds a swing driven by the distance the camera moves along the
+// ground, because walking alone does not turn the camera. `viewMatrix` is the main view's camera
+// matrix (rows right, up, forward, position), as the view setter takes it.
 void PipScopePass::updateShadow(const float* viewMatrix)
 {
     LARGE_INTEGER now;
@@ -502,6 +520,22 @@ void PipScopePass::updateShadow(const float* viewMatrix)
                 (dx * viewMatrix[4] + dy * viewMatrix[5] + dz * viewMatrix[6]) / clampedDt;
             targetX = -yawRate * g_settings.shadowSway;
             targetY = -pitchRate * g_settings.shadowSway;
+
+            const float moveX = viewMatrix[12] - m_lastPosition[0];
+            const float moveZ = viewMatrix[14] - m_lastPosition[2];
+            const float distance = std::sqrt(moveX * moveX + moveZ * moveZ);
+            float speed = distance / dt;
+            if (speed > kWalkMaxSpeed)
+                speed = 0.0f;
+            m_walkSpeed += (speed - m_walkSpeed) * (1.0f - std::exp(-dt / kShadowSmoothSeconds));
+            if (speed > 0.0f)
+            {
+                m_walkPhase += 2.0f * kPi * distance / kWalkCycleMetres;
+                m_walkPhase = std::fmod(m_walkPhase, 2.0f * kPi);
+            }
+            const float share = m_walkSpeed < kWalkFullSpeed ? m_walkSpeed / kWalkFullSpeed : 1.0f;
+            targetX += std::sin(m_walkPhase) * share * g_settings.shadowWalk;
+            targetY += 0.5f * std::sin(2.0f * m_walkPhase) * share * g_settings.shadowWalk;
             const float length = std::sqrt(targetX * targetX + targetY * targetY);
             if (length > kShadowMaxOffset)
             {
@@ -522,12 +556,16 @@ void PipScopePass::updateShadow(const float* viewMatrix)
     m_lastForward[0] = forward[0];
     m_lastForward[1] = forward[1];
     m_lastForward[2] = forward[2];
+    m_lastPosition[0] = viewMatrix[12];
+    m_lastPosition[1] = viewMatrix[13];
+    m_lastPosition[2] = viewMatrix[14];
     m_lastViewTime = now.QuadPart;
     m_haveLastView = true;
 }
 
-// Darkens the lens towards its rim around the shifted centre: clear inside (1 - kShadowWidth) of
-// the radius, ramping to shadowStrength at the radius, and shadowStrength out to the lens rim.
+// Darkens the lens towards its rim around the shifted centre: clear inside (1 - shadowSize) of
+// the radius, then a ramp to shadowStrength that shadowHardness shortens, and shadowStrength from
+// there to the lens rim.
 // Called inside drawDisc's state-block bracket, after the lens itself.
 void PipScopePass::drawShadow(IDirect3DDevice9* dev, float cx, float cy, float radius)
 {
@@ -538,8 +576,12 @@ void PipScopePass::drawShadow(IDirect3DDevice9* dev, float cx, float cy, float r
     const float sy = cy + m_shadowY * radius;
     const float wx = sx - cx;
     const float wy = sy - cy;
-    const float inner = radius * (1.0f - kShadowWidth);
-    const float outer = radius;
+    const float inner = radius * (1.0f - g_settings.shadowSize);
+    // At least a pixel of ramp, so a hard edge stays a valid division below.
+    float ramp = radius * g_settings.shadowSize * (1.0f - g_settings.shadowHardness);
+    if (ramp < 1.0f)
+        ramp = 1.0f;
+    const float outer = inner + ramp;
 
     struct RayPoint
     {
@@ -665,6 +707,12 @@ float getShadowStrength()       { return g_settings.shadowStrength; }
 void  setShadowStrength(float v) { g_settings.shadowStrength = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 float getShadowSway()           { return g_settings.shadowSway; }
 void  setShadowSway(float v)    { g_settings.shadowSway = v < 0.0f ? 0.0f : (v > 2.0f ? 2.0f : v); }
+float getShadowSize()           { return g_settings.shadowSize; }
+void  setShadowSize(float v)    { g_settings.shadowSize = v < 0.05f ? 0.05f : (v > 1.0f ? 1.0f : v); }
+float getShadowHardness()       { return g_settings.shadowHardness; }
+void  setShadowHardness(float v) { g_settings.shadowHardness = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+float getShadowWalk()           { return g_settings.shadowWalk; }
+void  setShadowWalk(float v)    { g_settings.shadowWalk = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 bool  getOverWeapon()           { return g_settings.overWeapon; }
 void  setOverWeapon(bool v)     { g_settings.overWeapon = v; }
 bool  getLog()                  { return g_settings.log; }
@@ -697,6 +745,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowStrength", float, true, ge
                               setShadowStrength, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowSway", float, true, getShadowSway(),
                               setShadowSway, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowSize", float, true, getShadowSize(),
+                              setShadowSize, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowHardness", float, true, getShadowHardness(),
+                              setShadowHardness, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowWalk", float, true, getShadowWalk(),
+                              setShadowWalk, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOverWeapon", bool, true, getOverWeapon(),
                               setOverWeapon, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLog", bool, true, getLog(), setLog,
@@ -716,6 +770,11 @@ bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* viewMa
 void pipScopeEndAndComposite()
 {
     g_pass.endAndComposite();
+}
+
+IDirect3DSurface9* pipScopeActiveTarget()
+{
+    return g_pass.activeTarget();
 }
 
 void pipScopeCompositeOverWeapon()

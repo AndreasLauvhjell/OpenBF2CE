@@ -4461,6 +4461,33 @@ const unsigned int kQueueAux1Transparency  = 0x58;   // RSMTAux1Transparency
 
 IRenderView* g_pipScopeView = 0;   // created once, kept for the process lifetime
 
+// Holds the renderer's multisample answer (forced on, or forced off) for one scope and puts both
+// bytes back. The forced-on byte wins over the forced-off one (PE 0x1000A6B0), so both are saved.
+class PipScopeMultisampleOverride
+{
+public:
+    explicit PipScopeMultisampleOverride(bool active)
+        : m_base(static_cast<RendDX9Base*>(g_rendererBase)),
+          m_force(m_base->forceMultisample), m_disable(m_base->disableMultisample)
+    {
+        m_base->forceMultisample = active ? 1 : 0;
+        m_base->disableMultisample = active ? 0 : 1;
+    }
+    ~PipScopeMultisampleOverride()
+    {
+        m_base->forceMultisample = m_force;
+        m_base->disableMultisample = m_disable;
+    }
+
+private:
+    PipScopeMultisampleOverride(const PipScopeMultisampleOverride&);
+    PipScopeMultisampleOverride& operator=(const PipScopeMultisampleOverride&);
+
+    RendDX9Base* const  m_base;
+    const unsigned char m_force;
+    const unsigned char m_disable;
+};
+
 void pipScopeFlushTransparency()
 {
     renderQueueFlush(kQueueTransparency, -1);
@@ -4536,7 +4563,14 @@ void Renderer::renderPipScope()
     renderQueueFlush(kQueueZOnly, 1);
 
     if (sw(1701) && geom::g_Terrain)
+    {
+        // Terrain::drawMain's multisample arm, whatever the antialiasing setting: it draws the
+        // light pass into the current (lens) target and then copies that into the accumulation
+        // map. The other arm draws into the screen-sized map with the lens's depth surface, so its
+        // depth would not line up with the lens-sized colour passes that follow.
+        const PipScopeMultisampleOverride multisampled(true);
         static_cast<geom::Terrain*>(geom::g_Terrain)->renderWorldPassBegin();           // +0xB8
+    }
 
     if (sw(1693))
     {
@@ -4552,7 +4586,12 @@ void Renderer::renderPipScope()
         if (shouldToggleTransparencyAA())
             stateManagerSetTransparencyAA(true);
         if (sw(1702) && geom::g_UndergrowthSystem)
+        {
+            // The lens target has one sample, so alpha to coverage does nothing there: the grass
+            // needs its own alpha reference, which it drops under multisampling.
+            const PipScopeMultisampleOverride singleSampled(false);
             static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(0.0f);
+        }
         if (shouldToggleTransparencyAA())
             stateManagerSetTransparencyAA(false);
     }

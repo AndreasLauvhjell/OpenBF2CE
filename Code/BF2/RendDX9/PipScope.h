@@ -14,6 +14,8 @@
 #ifndef RENDDX9_PIPSCOPE_H
 #define RENDDX9_PIPSCOPE_H
 
+struct IDirect3DSurface9;
+
 namespace dice {
 namespace hfe {
 namespace dx9rend {
@@ -38,6 +40,10 @@ bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* viewMa
 // screen centre (or leaves it for pipScopeCompositeOverWeapon). Only after a successful
 // pipScopeBegin.
 void pipScopeEndAndComposite();
+
+// The lens target's surface between pipScopeBegin and pipScopeEndAndComposite, null otherwise.
+// Borrowed. Terrain::drawMain copies it, instead of the back buffer, into the accumulation map.
+IDirect3DSurface9* pipScopeActiveTarget();
 
 // With openbf2.renderer.pipScopeOverWeapon 1 the lens of this frame is drawn here instead, after the
 // first-person queues. Does nothing otherwise.
