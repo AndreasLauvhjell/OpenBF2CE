@@ -160,6 +160,10 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   retail behaviour.
 - **Squad leader speaker marker**: After a squad leader takeover, the speaker marker on the minimap and spawn map no longer keeps the leader
   icon on the old leader. Client only.
+- **Vehicle physics distance**: Retail stops wheel collision and friction on the client about 25 m from the camera,
+  so the wheels of a distant vehicle keep their last speed and direction. `openbf2.physics.vehicleDistanceScale`
+  multiplies that limit (1 = vanilla, 2 or 4 = further, 0 = no limit). Higher values cost client CPU time.
+
 
 # OpenBF2
 
