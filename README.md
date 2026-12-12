@@ -1,3 +1,14 @@
+## Chat font size (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. The chat and kill feed text can be drawn with another font size. The client swaps the chat fonts for files with the size in the name and scales the row height to match. The chat blocks, the Say box and the rank icons follow the new size. The default, 12, is the retail look. Only the client needs it, and it works on retail servers. The mod must supply the extra font files, which are not part of this repository.
+
+### How to use it
+
+| Command | Where | What it does |
+|---|---|---|
+| `openbf2.hud.chatFontSize 8/12/16` | client console | Sets the size (8 to 32). A missing font file keeps the current font. |
+| `openbf2.hud.chatFontFiles "..."` | client console | The font names that are swapped. The default is the four chat fonts. |
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
