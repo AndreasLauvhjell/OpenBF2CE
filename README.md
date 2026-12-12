@@ -56,6 +56,10 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   enemy vehicle adds a "You destroyed" line below your kills. For statistics, server scripts get the
   destroyed vehicle with its weapon as the `OpenBF2VehicleDestroyed` event and every kill with its weapon,
   headshot, distance, positions and wallbang/ricochet marks as `OpenBF2PlayerKilled`.
+- **Name tags and world icons**: Name tags are sharp SDF text at sizes 8, 12 or 16, crowded names
+  stack in three lanes, and there can be more than 64 player tags. Icons and flag distances are sized
+  and placed by `openbf2.hud.3d.nametag.*`, `openbf2.hud.3d.flag.*`, `openbf2.hud.3d.miscicons.*`,
+  `openbf2.hud.3d.iconScale` and `openbf2.hud.3d.iconFollowHud`.
 - **Name indent fix**: Chat and kill feed lines show a player without a clan tag without the leading
   space the server puts in front of the name.
 - **Scoreboard letters fix**: Letters such as `ø` and `Æ` are no longer squeezed or cut in narrow
