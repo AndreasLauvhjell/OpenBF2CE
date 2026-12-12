@@ -30,6 +30,9 @@
 #include "CollisionCullSettings.h"      // [CHOSEN, not recovered] openbf2.physics.vehicleDistanceScale
 #include "../Scene/Object/ObjectManager.h"             // the grid queries, postMessage, getCameraInfo
 #include "../Scene/Object/ObjectPredicator.h"          // ObjectFlagPredicator(0x1000100)
+#if !DEDICATED
+#include "../RendMisc/IRenderer.h"                     // getRenderView - the limit report
+#endif
 
 namespace dice {
 namespace hfe {
@@ -1161,6 +1164,31 @@ void ResponsePhysicsManager::updateAllObjects(float dt)
 }
 
 } // namespace world
+
+#if !DEDICATED
+extern IBase* g_renderer;                               // BF2Engine.cpp; 0 until the renderer is up
+
+// [CHOSEN, not recovered] For the openbf2.physics.vehicleDistanceScale console report. Same camera
+// values and constants as the culler setup in updateAllObjects.
+float collision_cull_settings::retailLimitMetres()
+{
+    // The settings file can run before the first frame: getCameraInfo needs a render view.
+    if (!world::objectManager || !g_renderer
+        || !static_cast<dx9rend::IRenderer*>(g_renderer)->getRenderView())
+        return -1.0f;
+    Mat4 cameraTransform = Mat4::getIdentity();
+    float fov = 0.0f;
+    world::objectManager->getCameraInfo(&cameraTransform, 0, &fov);
+    const float r = world::s_cullRadiusScale * fov;
+    return r > world::s_cullMinRadius ? r : world::s_cullMinRadius;
+}
+
+bool collision_cull_settings::limitActive()
+{
+    return !gameLogic || !gameLogic->isServer();
+}
+#endif
+
 } // namespace hfe
 } // namespace dice
 
