@@ -109,7 +109,7 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   one-byte over-read in the bit writer) and makes the bot AI survive missing vehicles, weapon information,
   cover records and out-of-range map lookups. Each time a bot AI guard acts, it writes a report to `mods/<mod>/Logs/plsfix.log`.
 - **Admin free camera**: A dead or not yet spawned player listed in the server setting
-  `openbf2.sv.adminFreecam "Name1;Name2"` (dedicated server) can turn a free flying camera on and off
+  `openbf2.sv.adminFreecam "Name1;Name2"` or `openbf2.sv.admins` (dedicated server) can turn a free flying camera on and off
   with the client command `openbf2.freecam`. The mouse wheel changes the speed, and the spawn menu stays
   closed until you open it. Server and client both need this; retail clients can still join but cannot
   use it.
