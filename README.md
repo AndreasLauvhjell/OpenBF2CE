@@ -1,5 +1,7 @@
 # OpenBF2
 
+**Branch `ce/fix/hud-logical-errors-clean`** (based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)): fixes for HUD logic errors found in play. A human can take the squad lead from an AI leader, only one leader flag remains after the change, and map icons follow that flag also while the player talks. The friendly commander is yellow in name tags, squad list, scoreboard and chat, and the yellow tag flashes blue. Passengers show their vehicle icon in the squad list, and a picked player blinks white on the map for 2 seconds. The click on "resign" as commander no longer fires the weapon. Stale scoreboard, spawn group and commander values from the network update are fixed. The leader icons of squads 7 to 9 need one asset that is not in this repository: put `Nametag/Objects2.dds` (frames 0 to 2 are squads 7 to 9) in your own client archive mounted like `Menu_client`.
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.
