@@ -1,3 +1,14 @@
+## Prone get-up (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. Retail starts the get-up animation from prone at zero weight after it has stopped the other players. The stand or crouch pose therefore flashes for about a tenth of a second before the animation starts. On this branch the get-up animation starts at full weight. Nothing changes on the network, so retail clients and servers still work. The fix is listed in [docs/retail-fixes.md](docs/retail-fixes.md).
+
+### How to use it
+
+| Command | Where | What it does |
+|---|---|---|
+| `openbf2.anim.proneTransitionFix 0/1` | client console | 1 (default) is the fix, 0 is retail. |
+| `openbf2.sv.anim.proneTransitionFix 0/1` | dedicated server | The same switch for the server. |
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
