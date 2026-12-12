@@ -350,9 +350,13 @@ inline float controlPointFlagHoistMax(world::ControlPoint* cp)
 // again every update, because the pole height is replaced by the measured bounding box after the tag exists.
 inline float controlPointIconHeight(world::ControlPoint* cp)
 {
+    // The pole height stays at its 3.0 start value on a client for a flag that has not moved, while the
+    // bounding box is already known, so the higher of the two counts.
+    const float boxTop = controlPointObject(cp)->getFullBoundingBox()->m_max.y;
     const float poleHeight = controlPointFlagPoleHeight(cp);
+    const float top = boxTop > poleHeight ? boxTop : poleHeight;
     const float hoistMax = controlPointFlagHoistMax(cp);
-    return (hoistMax > 1.0f ? poleHeight * hoistMax : poleHeight) + 1.0f;
+    return (hoistMax > 1.0f ? top * hoistMax : top) + 1.0f;
 }
 inline bool supplyVisibleOn3dMap(void* supplyTemplate)
 {
