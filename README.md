@@ -163,6 +163,10 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
 - **Vehicle physics distance**: Retail stops wheel collision and friction on the client about 25 m from the camera,
   so the wheels of a distant vehicle keep their last speed and direction. `openbf2.physics.vehicleDistanceScale`
   multiplies that limit (1 = vanilla, 2 or 4 = further, 0 = no limit). Higher values cost client CPU time.
+- **HUD logic fixes**: A human can take the squad lead from an AI leader, only one leader flag remains, and the
+  friendly commander is yellow in name tags, lists and chat. Passengers show their vehicle icon, a picked player
+  blinks on the map, and resigning as commander no longer fires the weapon. Squad 7-9 leader icons need an
+  `Objects2.dds` in your own client archive, which is not in this repository.
 
 
 # OpenBF2
