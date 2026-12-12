@@ -6,6 +6,7 @@
 #include "Player.h"
 
 #include "../../Core/Debug.h"
+#include "../../Core/VehicleAbilitySettings.h"      // [CHOSEN] openbf2.sv.vehicleAbility.tickScale
 #include "../../Core/SettingsRepostitory.h"
 #include "../../IO/Stream/IStream.h"
 #include "ClientGameLogic.h"                   // getAutoInput's runtime !isServer() arm
@@ -4978,6 +4979,9 @@ void Player::updateAbility(float /*deltaTime*/)
     world::Kit* const kit = kitOwner->getKit();                            // +0x2A0
     const world::KitTemplate* const kitTemplate =
         static_cast<const world::KitTemplate*>(L::objectTemplate(kit));    // +0x14
+    // [CHOSEN, not recovered] Retail applies the full strength on every 30 Hz tick; see VehicleAbilitySettings.h.
+    const float abilityStrength =
+        kitTemplate->m_abilityInVehicleStrength * vehicle_ability_settings::strengthFactor();
 
     // pass 0: who is already someone's control object
     {
@@ -5087,14 +5091,14 @@ void Player::updateAbility(float /*deltaTime*/)
 
         if (kitOwner->getKitType() == 5 || kitOwner->getKitType() == 4)
         {
-            if (logic->heal(target, kitTemplate->m_abilityInVehicleStrength, this,
+            if (logic->heal(target, abilityStrength, this,
                             kitTemplate->m_abilityInVehicleMaterial,
                             armor->getDefaultMaterial(), 0, true, false))   // IGameLogic +0x104
                 served.insert(target);
         }
         else if (kitOwner->getKitType() == 3)
         {
-            if (logic->replenishAmmo(target, kitTemplate->m_abilityInVehicleStrength, this,
+            if (logic->replenishAmmo(target, abilityStrength, this,
                                      kitTemplate->m_abilityInVehicleMaterial,
                                      armor->getDefaultMaterial(), 0, true))  // IGameLogic +0x108
                 served.insert(target);
@@ -5114,15 +5118,14 @@ void Player::updateAbility(float /*deltaTime*/)
             if (kitOwner->getKitType() == 5 || kitOwner->getKitType() == 4)
             {
                 logic->heal(target,
-                            kitTemplate->m_abilityInVehicleStrength
-                                / static_cast<float>(served.size()),
+                            abilityStrength / static_cast<float>(served.size()),
                             this, kitTemplate->m_abilityInVehicleMaterial,
                             armor->getDefaultMaterial(), 0, false, false);
             }
             else if (kitOwner->getKitType() == 3)
             {
                 // NOT divided on this arm - ammo pass 2 uses the full strength. Preserved.
-                logic->replenishAmmo(target, kitTemplate->m_abilityInVehicleStrength, this,
+                logic->replenishAmmo(target, abilityStrength, this,
                                      kitTemplate->m_abilityInVehicleMaterial,
                                      armor->getDefaultMaterial(), 0, false);
             }

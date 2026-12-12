@@ -33,6 +33,7 @@
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/TempLog.h"   // [TEMP] openbf2.sv.debug.log
+#include "../../Core/VehicleAbilitySettings.h"   // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.*
 
 #if DEDICATED
 
@@ -282,6 +283,10 @@ BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
 // (Core/TempLog.h). This branch has no client switch. [RETIRE-WHEN: vehicle-tickrate-verified]
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.debug.log", bool, true, ::dice::hfe::templog::enabled(),
                               ::dice::hfe::templog::setEnabled, kOpenBf2ConsoleTag)
+
+// [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, vehicle_ability_settings::tickScale(),
+                              vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
