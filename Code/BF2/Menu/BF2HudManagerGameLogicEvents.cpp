@@ -744,6 +744,15 @@ std::string BF2HudManager::showKillfeedTestLines(int page)
     const std::string weaponKey = firstTemplateHudName(weaponNames, world::IID_IWeaponHudCompTemplate,
                                                        weaponId, weaponTemplate);
     firstTemplateHudName(vehicleNames, world::IID_IVehicleHudCompTemplate, vehicleId, vehicleTemplate);
+    // The vehicle explosion sample: the exploding vehicle is also its #WEAPON# (BTR-90 first).
+    static const char* const explosionNames[] = {"apc_btr90", "usapc_lav25", "ustnk_m1a2", "rutnk_t90",
+                                                 "usjep_hmmwv", "jeep_faav", nullptr};
+    unsigned int explosionId = 0;
+    world::IObjectTemplate* explosionTemplate = nullptr;
+    const std::string explosionKey = firstTemplateHudName(explosionNames, world::IID_IVehicleHudCompTemplate,
+                                                          explosionId, explosionTemplate);
+    const std::wstring explosionWeapon = explosionKey.empty() ? std::wstring(L"BTR-90")
+                                                              : getLocalizedString(explosionKey);
     std::wstring weaponText = weaponKey.empty() ? std::wstring(L"M16A2") : getLocalizedString(weaponKey);
     if (weaponTemplate && killfeed_settings::killfeedIcons() == 1) {
         auto* component = weaponTemplate->queryComponent(world::IID_IWeaponHudCompTemplate);
@@ -759,10 +768,11 @@ std::string BF2HudManager::showKillfeedTestLines(int page)
             metres > 0.0f && killfeed_settings::killfeedDistance(), metres,
             destroyed && killfeed_settings::killfeedVehicle(), destroyed, destroyed ? vehicleId : 0u,
             wall && killfeed_settings::killfeedWallbang(), bounce && killfeed_settings::killfeedRicochet(),
-            explosion && killfeed_settings::killfeedVehicleExplosion(), explosion ? vehicleId : 0u};
+            explosion && killfeed_settings::killfeedVehicleExplosion(), explosion ? explosionId : 0u};
         return detail;
     };
     int queued = 0;
+    std::wstring shownWeapon = weaponText;    // #WEAPON# of the next public line
     // A public kill feed line; victims = name and colour digits.
     auto publicLine = [&](const char* key, const KillDetail& detail, const std::string& killerName,
                           const std::string& killerColor, int killerTeam,
@@ -770,7 +780,7 @@ std::string BF2HudManager::showKillfeedTestLines(int page)
         std::wstring text = applyKillTokens(getLocalizedString(key),
                                             buildKillTexts(this, detail, ref2System, limits, false, false));
         text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME1#", std::string(killerName));
-        text = replaceWideToken(std::move(text), "#WEAPON#", std::wstring(weaponText));
+        text = replaceWideToken(std::move(text), "#WEAPON#", std::wstring(shownWeapon));
         text = replaceWideTokenFromString(std::move(text), "#PLAYERCOLOR1#", std::string(killerColor));
         --queued;                       // a killer id no player has
         if (killfeed_settings::killfeedGroupKills()) {
@@ -805,7 +815,9 @@ std::string BF2HudManager::showKillfeedTestLines(int page)
         publicLine("HUD_HUD_KILLEDBY_KILLED", sample(false, 187.0f, false, false, false, false), "NoWeapon",
                    ownColor, own, one);
     } else if (page == 2) {
+        shownWeapon = explosionWeapon;
         publicLine(kills, sample(false, 187.0f, false, false, false, true), "Explosion", ownColor, own, one);
+        shownWeapon = weaponText;
         publicLine(kills, sample(false, 187.0f, true, false, false, false), "VehicleDestroyed", ownColor, own, one);
         publicLine("HUD_HUD_KILLEDBY_TEAMKILLS", sample(false, 0.0f, false, false, false, false), "Teamkill",
                    ownColor, own, std::vector<std::pair<std::string, std::string> >(1,
@@ -819,6 +831,7 @@ std::string BF2HudManager::showKillfeedTestLines(int page)
         // openbf2.hud.killfeed.enemycommandercolor.
         const KillDetail artillery = sample(false, killfeed_settings::killfeedArtilleryDistance() ? 650.0f : 0.0f,
                                             false, false, false, false);
+        shownWeapon = localizedOr(this, "HUD_TEXT_COMMANDER_ARTILLERY", L"Artillery");
         publicLine(kills, artillery, "EnemyCommander", commanderColorDigits(local, enemy, enemy), enemy,
                    std::vector<std::pair<std::string, std::string> >(1,
                        std::make_pair(std::string("Friend"), ownColor)));
