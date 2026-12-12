@@ -60,6 +60,8 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   stack in three lanes, and there can be more than 64 player tags. Icons and flag distances are sized
   and placed by `openbf2.hud.3d.nametag.*`, `openbf2.hud.3d.flag.*`, `openbf2.hud.3d.miscicons.*`,
   `openbf2.hud.3d.iconScale` and `openbf2.hud.3d.iconFollowHud`.
+  Needs client files in the mod: `openbf2_nametag.fx` (shader archive), the `ingameChatFontSdf_*` fonts and,
+  optionally, `Nametag/openbf2_ranks.dds`; they are not in this repository.
 - **Name indent fix**: Chat and kill feed lines show a player without a clan tag without the leading
   space the server puts in front of the name.
 - **Scoreboard letters fix**: Letters such as `ø` and `Æ` are no longer squeezed or cut in narrow
