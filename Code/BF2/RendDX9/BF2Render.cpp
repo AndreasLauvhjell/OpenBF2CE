@@ -2352,6 +2352,57 @@ void rendererDrawFrameTimeOverlay(Renderer* renderer);   // sub_10029C50, define
 void rendererDrawCullingOverlay(Renderer* renderer);     // sub_10029BB0, defined after renderFrame
 namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0, defined below
 
+// [CHOSEN, not recovered] OpenBF2 PiP scope prototype (openbf2.renderer.pipScopeCheapMain): for one
+// rendered view, lowers the zoom that LOD, object culling, terrain and overgrowth distances follow.
+// The projection and the lens's own view are untouched. The zoom goes back when the view is done.
+// Object distances follow the square root of the zoom; playerCullScale() takes that out again for
+// soldiers and vehicles, except for the minimum distance all objects share.
+namespace {
+class PipScopeCheapMain
+{
+public:
+    PipScopeCheapMain(IRenderView* primary, IRenderView* secondary)
+        : m_primary(primary), m_secondary(secondary), m_primaryZoom(0.0f), m_secondaryZoom(0.0f),
+          m_playerCullScale(1.0f), m_active(false), m_grass(true)
+    {
+        float detail = 1.0f;
+        bool grass = true;
+        if (!m_primary || !m_secondary || !pipScopeGetCheapMain(detail, grass))
+            return;
+        m_active = true;
+        m_grass = grass;
+        m_playerCullScale = 1.0f / sqrtf(detail);
+        m_primaryZoom = m_primary->getZoom();                                             // +0x28
+        m_secondaryZoom = m_secondary->getZoom();
+        Rend::renderViewOverrideZoom(m_primary, m_primaryZoom * detail);
+        if (m_secondary != m_primary)
+            Rend::renderViewOverrideZoom(m_secondary, m_secondaryZoom * detail);
+    }
+    ~PipScopeCheapMain()
+    {
+        if (!m_active)
+            return;
+        Rend::renderViewOverrideZoom(m_primary, m_primaryZoom);
+        if (m_secondary != m_primary)
+            Rend::renderViewOverrideZoom(m_secondary, m_secondaryZoom);
+    }
+    bool drawsGrass() const { return m_grass; }
+    float playerCullScale() const { return m_playerCullScale; }
+
+private:
+    PipScopeCheapMain(const PipScopeCheapMain&);
+    PipScopeCheapMain& operator=(const PipScopeCheapMain&);
+
+    IRenderView* const m_primary;
+    IRenderView* const m_secondary;
+    float m_primaryZoom;
+    float m_secondaryZoom;
+    float m_playerCullScale;
+    bool  m_active;
+    bool  m_grass;
+};
+} // anonymous namespace
+
 // PE 0x1002F7E0: +0x28, Renderer::renderFrame. The full shipped sequence with every flag-gated arm
 // carried; several singleton dereferences the shipped body makes unguarded are guarded here (one-time
 // notes). While a panorama movie is recorded (base +0x3F4) the body runs once per slice.
@@ -2451,6 +2502,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
         }
         m_frameTime = time;
 
+        // [CHOSEN, not recovered] OpenBF2 PiP scope prototype, off by default; lasts for this view.
+        const PipScopeCheapMain cheapMain(getRenderView(), getRenderViewDup());
+
         // PE 0x1002FBD2..0x1002FBED: the xpack light arm - step the blend, and when it moved,
         // sub_100F2740 on the LightManager.
         if (isExpansionPack() && xpLightBlendTick())
@@ -2483,7 +2537,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
             const float fogC = reinterpret_cast<GetF>((*omv)[47])(om);   // +188
             reinterpret_cast<SetF>((*omv)[46])(om, m_fogOverride[2]);             // +184
             reinterpret_cast<SetF>((*omv)[48])(om, m_fogOverride[0]);             // +192
-            reinterpret_cast<SetF>((*omv)[50])(om, m_fogOverride[1]);             // +200
+            // [CHOSEN, not recovered] the factor is 1 unless openbf2.renderer.pipScopeCheapMain acts.
+            reinterpret_cast<SetF>((*omv)[50])(om, m_fogOverride[1]
+                                                   * cheapMain.playerCullScale());        // +200
             if (m_objectDrawer)
             {
                 void*** dv = reinterpret_cast<void***>(m_objectDrawer);
@@ -2710,7 +2766,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     stateManagerSetTransparencyAA(true);
 
                 // Draw grass inside the transparency-AA bracket.
-                if (sw(1702) && geom::g_UndergrowthSystem)
+                // [CHOSEN, not recovered] PiP scope: openbf2.renderer.pipScopeCheapMainGrass 0 skips it.
+                if (sw(1702) && geom::g_UndergrowthSystem && cheapMain.drawsGrass())
                     static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(timeF);
 
                 if (shouldToggleTransparencyAA())

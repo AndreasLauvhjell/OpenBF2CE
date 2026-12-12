@@ -24,6 +24,14 @@
 //   openbf2.renderer.pipScopeShadowSway shift in lens radii per rad/s of camera turn, 0..2 (0.15)
 //   openbf2.renderer.pipScopeInterval   draw the lens picture every Nth frame, 1..4 (1 = every frame).
 //                                       In between the last picture is turned with the camera
+//   openbf2.renderer.pipScopeCheapMain  1 = draw less of the world outside the lens while it shows,
+//                                       0 = off (default). The lens keeps full detail
+//   openbf2.renderer.pipScopeCheapMainDetail with pipScopeCheapMain: detail and object draw distance
+//                                       outside the lens, 0.25..1 of normal (0.5)
+//   openbf2.renderer.pipScopeCheapMainGrass with pipScopeCheapMain: 1 = draw grass outside the lens,
+//                                       0 = none (default)
+//   openbf2.renderer.pipScopeOuterBlur  blur of the world outside the lens, 0..1 (0 = off)
+//   openbf2.renderer.pipScopeOuterBlurSize width of that blur, 1..3 (2)
 //   openbf2.renderer.pipScopeLog        [TEMP] 1 = enter/leave and scope-pass time lines in the
 //                                       RendDX9 log (default 1 while the prototype is tested)
 //   openbf2.renderer.pipScopeZoomFov    written by BF2.exe: the zoomed vertical FOV in radians,
@@ -58,6 +66,7 @@
 #include "PostProductionFrameWork.h"     // rendererPostSelectBackBuffer
 
 #include <cmath>
+#include <cstring>
 #include <string>
 
 namespace dice {
@@ -88,15 +97,24 @@ struct PipScopeSettings
     float shadowHardness; // openbf2.renderer.pipScopeShadowHardness: 0 soft, 1 hard edge
     float shadowWalk;     // openbf2.renderer.pipScopeShadowWalk: lens radii at walking speed
     int   interval;       // openbf2.renderer.pipScopeInterval
+    bool  cheapMain;      // openbf2.renderer.pipScopeCheapMain
+    float cheapDetail;    // openbf2.renderer.pipScopeCheapMainDetail
+    bool  cheapGrass;     // openbf2.renderer.pipScopeCheapMainGrass
+    float outerBlur;      // openbf2.renderer.pipScopeOuterBlur
+    int   outerBlurSize;  // openbf2.renderer.pipScopeOuterBlurSize
     float zoomFov;        // openbf2.renderer.pipScopeZoomFov (published by BF2.exe)
     float lensRadius;     // openbf2.renderer.pipScopeLensRadius (published by BF2.exe)
 };
 
 PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
-                               0.35f, 0.2f, 1, 0.0f, 0.0f };
+                               0.35f, 0.2f, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 0.0f };
 
 // Picture size relative to the lens while pictures are reused (openbf2.renderer.pipScopeInterval).
 const float kReuseMargin = 1.15f;
+
+// Blur steps: each halves the picture once more. openbf2.renderer.pipScopeOuterBlurSize 1..3 uses
+// the first size + 1 of them.
+const int kBlurSteps = 4;
 
 // Scope shadow: the dark band covers the outer shadowSize of the lens radius around the shifted
 // centre; the shift never exceeds kShadowMaxOffset lens radii and follows its target with the time
@@ -140,8 +158,17 @@ float clampRadius(float v)
     return v < 0.02f ? 0.02f : (v > 0.5f ? 0.5f : v);
 }
 
-// Owns the scope target, its depth surface and the composite state block. Default-pool objects are
-// released on device loss and rebuilt on the next frame that needs them.
+// A render target texture with its surface.
+struct BlurLevel
+{
+    IDirect3DTexture9* texture;
+    IDirect3DSurface9* surface;
+    unsigned int width;
+    unsigned int height;
+};
+
+// Owns the scope target, its depth surface, the blur targets and the composite state block.
+// Default-pool objects are released on device loss and rebuilt on the next frame that needs them.
 class PipScopePass : public DeviceLostResetListener
 {
 public:
@@ -155,13 +182,16 @@ public:
           m_haveLastView(false), m_lastViewTime(0), m_shadowX(0.0f), m_shadowY(0.0f),
           m_walkPhase(0.0f), m_walkSpeed(0.0f),
           m_shadowLogMax(0.0f), m_reuse(false), m_haveImage(false), m_imageAge(0),
-          m_imageZoomFov(0.0f), m_imageRadius(0.0f), m_imageTan(1.0f), m_lensTan(1.0f)
+          m_imageZoomFov(0.0f), m_imageRadius(0.0f), m_imageTan(1.0f), m_lensTan(1.0f),
+          m_blurSteps(0), m_blurFormat(D3DFMT_UNKNOWN), m_blurFailed(false)
     {
         for (int i = 0; i < 9; ++i)
         {
             m_imageAxes[i] = i % 4 == 0 ? 1.0f : 0.0f;
             m_lensToImage[i] = m_imageAxes[i];
         }
+        std::memset(m_blurDown, 0, sizeof(m_blurDown));
+        std::memset(&m_blurUp, 0, sizeof(m_blurUp));
     }
 
     virtual void onDeviceLost()    { releaseAll(); }
@@ -190,6 +220,10 @@ private:
     void drawDisc(IDirect3DDevice9* dev);
     void updateShadow(const float* viewMatrix);
     void aimPicture(const float* viewMatrix);
+    bool ensureBlur(IDirect3DDevice9* dev, const D3DSURFACE_DESC& desc, int steps);
+    void releaseBlur();
+    void drawOuterBlur(IDirect3DDevice9* dev);
+    void setOverlayStates(IDirect3DDevice9* dev, IDirect3DTexture9* texture);
     bool lensToPicture(float x, float y, float& u, float& v) const;
     bool pictureCoversLens() const;
     void drawShadow(IDirect3DDevice9* dev, float cx, float cy, float radius);
@@ -239,6 +273,13 @@ private:
     float m_imageAxes[9];      // its camera's right, up and forward axes
     float m_lensTan;           // tangent of the lens's half FOV this frame
     float m_lensToImage[9];    // rotation from this frame's camera axes to the picture's
+    // Outer blur: the full-size copy (which also resolves multisampling), its halvings, and the
+    // smoothed result one step larger than the smallest.
+    BlurLevel m_blurDown[kBlurSteps + 1];
+    BlurLevel m_blurUp;
+    int       m_blurSteps;     // halvings the targets were made for, 0 = none
+    D3DFORMAT m_blurFormat;
+    bool      m_blurFailed;    // creating or copying failed; off until the device is reset
 };
 
 PipScopePass g_pass;
@@ -252,6 +293,8 @@ void PipScopePass::releaseSaved()
 void PipScopePass::releaseAll()
 {
     releaseSaved();
+    releaseBlur();
+    m_blurFailed = false;
     safeRelease(m_stateBlock);
     safeRelease(m_depth);
     safeRelease(m_targetSurface);
@@ -525,37 +568,13 @@ bool PipScopePass::pictureCoversLens() const
     return true;
 }
 
-void PipScopePass::drawDisc(IDirect3DDevice9* dev)
+// Plain textured screen-space drawing over the whole target. Inside a state-block bracket only.
+void PipScopePass::setOverlayStates(IDirect3DDevice9* dev, IDirect3DTexture9* texture)
 {
-    const float cx = 0.5f * static_cast<float>(m_screenWidth) - 0.5f;
-    const float cy = 0.5f * static_cast<float>(m_screenHeight) - 0.5f;
-    const float r = m_lensRadius * static_cast<float>(m_screenHeight);
-
-    DiscVertex fan[kDiscSegments + 2];
-    fan[0].x = cx;
-    fan[0].y = cy;
-    fan[0].z = 0.0f;
-    fan[0].rhw = 1.0f;
-    lensToPicture(0.0f, 0.0f, fan[0].u, fan[0].v);
-    for (unsigned int i = 0; i <= kDiscSegments; ++i)
-    {
-        const float a = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(kDiscSegments);
-        const float c = std::cos(a);
-        const float s = std::sin(a);
-        DiscVertex& v = fan[i + 1];
-        v.x = cx + c * r;
-        v.y = cy + s * r;
-        v.z = 0.0f;
-        v.rhw = 1.0f;
-        lensToPicture(c, -s, v.u, v.v);
-    }
-
-    m_stateBlock->Capture();
-
     dev->SetVertexShader(0);
     dev->SetPixelShader(0);
     dev->SetFVF(kDiscFvf);
-    dev->SetTexture(0, m_target);
+    dev->SetTexture(0, texture);
     dev->SetTexture(1, 0);
     dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
     dev->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
@@ -587,6 +606,139 @@ void PipScopePass::drawDisc(IDirect3DDevice9* dev)
 
     D3DVIEWPORT9 viewport = { 0, 0, m_screenWidth, m_screenHeight, 0.0f, 1.0f };
     dev->SetViewport(&viewport);
+}
+
+void PipScopePass::releaseBlur()
+{
+    for (int i = 0; i <= kBlurSteps; ++i)
+    {
+        safeRelease(m_blurDown[i].surface);
+        safeRelease(m_blurDown[i].texture);
+        m_blurDown[i].width = 0;
+        m_blurDown[i].height = 0;
+    }
+    safeRelease(m_blurUp.surface);
+    safeRelease(m_blurUp.texture);
+    m_blurSteps = 0;
+    m_blurFormat = D3DFMT_UNKNOWN;
+}
+
+bool PipScopePass::ensureBlur(IDirect3DDevice9* dev, const D3DSURFACE_DESC& desc, int steps)
+{
+    if (m_blurSteps == steps && m_blurFormat == desc.Format && m_blurDown[0].width == desc.Width
+        && m_blurDown[0].height == desc.Height)
+        return true;
+    releaseBlur();
+
+    bool ok = true;
+    for (int i = 0; ok && i <= steps + 1; ++i)
+    {
+        // The last round makes m_blurUp, the size of the second smallest step.
+        BlurLevel& level = i <= steps ? m_blurDown[i] : m_blurUp;
+        const int halvings = i <= steps ? i : steps - 1;
+        level.width = desc.Width >> halvings;
+        level.height = desc.Height >> halvings;
+        if (level.width == 0)
+            level.width = 1;
+        if (level.height == 0)
+            level.height = 1;
+        ok = SUCCEEDED(dev->CreateTexture(level.width, level.height, 1, D3DUSAGE_RENDERTARGET,
+                                          desc.Format, D3DPOOL_DEFAULT, &level.texture, 0))
+          && SUCCEEDED(level.texture->GetSurfaceLevel(0, &level.surface));
+    }
+    if (!ok)
+    {
+        releaseBlur();
+        return false;
+    }
+    m_blurSteps = steps;
+    m_blurFormat = desc.Format;
+    return true;
+}
+
+// Blurs everything drawn so far; the lens and the first-person weapon are drawn over it later.
+// The main target must be bound and committed.
+void PipScopePass::drawOuterBlur(IDirect3DDevice9* dev)
+{
+    if (!(g_settings.outerBlur > 0.0f) || m_blurFailed || !m_savedTarget || !m_stateBlock)
+        return;
+    D3DSURFACE_DESC desc;
+    if (FAILED(m_savedTarget->GetDesc(&desc)))
+        return;
+
+    const int steps = g_settings.outerBlurSize + 1;
+    bool ok = ensureBlur(dev, desc, steps);
+    // The first copy keeps the size, because a multisampled surface is resolved that way.
+    ok = ok && SUCCEEDED(dev->StretchRect(m_savedTarget, 0, m_blurDown[0].surface, 0, D3DTEXF_NONE));
+    for (int i = 1; ok && i <= steps; ++i)
+        ok = SUCCEEDED(dev->StretchRect(m_blurDown[i - 1].surface, 0, m_blurDown[i].surface, 0,
+                                        D3DTEXF_LINEAR));
+    ok = ok && SUCCEEDED(dev->StretchRect(m_blurDown[steps].surface, 0, m_blurUp.surface, 0,
+                                          D3DTEXF_LINEAR));
+    if (!ok)
+    {
+        ::renddx9abi::logf("pipScope: the blur outside the lens failed at %ux%u; it stays off until "
+                           "the device is reset", desc.Width, desc.Height);
+        releaseBlur();
+        m_blurFailed = true;
+        return;
+    }
+
+    const float left = -0.5f;
+    const float top = -0.5f;
+    const float right = static_cast<float>(desc.Width) - 0.5f;
+    const float bottom = static_cast<float>(desc.Height) - 0.5f;
+    const DiscVertex quad[4] =
+    {
+        { left,  top,    0.0f, 1.0f, 0.0f, 0.0f },
+        { right, top,    0.0f, 1.0f, 1.0f, 0.0f },
+        { right, bottom, 0.0f, 1.0f, 1.0f, 1.0f },
+        { left,  bottom, 0.0f, 1.0f, 0.0f, 1.0f },
+    };
+    const unsigned int alpha = static_cast<unsigned int>(g_settings.outerBlur * 255.0f + 0.5f);
+
+    m_stateBlock->Capture();
+    setOverlayStates(dev, m_blurUp.texture);
+    dev->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+    dev->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TFACTOR);
+    dev->SetRenderState(D3DRS_TEXTUREFACTOR, D3DCOLOR_ARGB(alpha, 255, 255, 255));
+    dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0x07);
+    dev->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+    dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+    dev->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+    dev->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, quad, sizeof(DiscVertex));
+    m_stateBlock->Apply();
+}
+
+void PipScopePass::drawDisc(IDirect3DDevice9* dev)
+{
+    const float cx = 0.5f * static_cast<float>(m_screenWidth) - 0.5f;
+    const float cy = 0.5f * static_cast<float>(m_screenHeight) - 0.5f;
+    const float r = m_lensRadius * static_cast<float>(m_screenHeight);
+
+    DiscVertex fan[kDiscSegments + 2];
+    fan[0].x = cx;
+    fan[0].y = cy;
+    fan[0].z = 0.0f;
+    fan[0].rhw = 1.0f;
+    lensToPicture(0.0f, 0.0f, fan[0].u, fan[0].v);
+    for (unsigned int i = 0; i <= kDiscSegments; ++i)
+    {
+        const float a = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(kDiscSegments);
+        const float c = std::cos(a);
+        const float s = std::sin(a);
+        DiscVertex& v = fan[i + 1];
+        v.x = cx + c * r;
+        v.y = cy + s * r;
+        v.z = 0.0f;
+        v.rhw = 1.0f;
+        lensToPicture(c, -s, v.u, v.v);
+    }
+
+    m_stateBlock->Capture();
+
+    setOverlayStates(dev, m_target);
 
     dev->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, kDiscSegments, fan, sizeof(DiscVertex));
     if (g_settings.shadow)
@@ -788,6 +940,8 @@ void PipScopePass::endAndComposite()
     m_active = false;
     m_reuse = false;
     flushRenderTargetsSeam();
+    if (dev)
+        drawOuterBlur(dev);
     if (g_settings.overWeapon)
         m_overlayPending = true;
     else if (dev)
@@ -834,6 +988,16 @@ bool  getLog()                  { return g_settings.log; }
 void  setLog(bool v)            { g_settings.log = v; }
 int   getInterval()             { return g_settings.interval; }
 void  setInterval(int v)        { g_settings.interval = v < 1 ? 1 : (v > 4 ? 4 : v); }
+bool  getCheapMain()            { return g_settings.cheapMain; }
+void  setCheapMain(bool v)      { g_settings.cheapMain = v; }
+float getCheapDetail()          { return g_settings.cheapDetail; }
+void  setCheapDetail(float v)   { g_settings.cheapDetail = v < 0.25f ? 0.25f : (v > 1.0f ? 1.0f : v); }
+bool  getCheapGrass()           { return g_settings.cheapGrass; }
+void  setCheapGrass(bool v)     { g_settings.cheapGrass = v; }
+float getOuterBlur()            { return g_settings.outerBlur; }
+void  setOuterBlur(float v)     { g_settings.outerBlur = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+int   getOuterBlurSize()        { return g_settings.outerBlurSize; }
+void  setOuterBlurSize(int v)   { g_settings.outerBlurSize = v < 1 ? 1 : (v > 3 ? 3 : v); }
 std::string getWeapons()        { return g_weapons; }
 void  setWeapons(const std::string& v) { g_weapons = v; }
 float getZoomFov()              { return g_settings.zoomFov; }
@@ -870,6 +1034,16 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowWalk", float, true, getSha
                               setShadowWalk, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeInterval", int, true, getInterval(), setInterval,
                               kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeCheapMain", bool, true, getCheapMain(),
+                              setCheapMain, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeCheapMainDetail", float, true, getCheapDetail(),
+                              setCheapDetail, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeCheapMainGrass", bool, true, getCheapGrass(),
+                              setCheapGrass, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOuterBlur", float, true, getOuterBlur(),
+                              setOuterBlur, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOuterBlurSize", int, true, getOuterBlurSize(),
+                              setOuterBlurSize, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOverWeapon", bool, true, getOverWeapon(),
                               setOverWeapon, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLog", bool, true, getLog(), setLog,
@@ -889,6 +1063,14 @@ bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* viewMa
 void pipScopeEndAndComposite()
 {
     g_pass.endAndComposite();
+}
+
+bool pipScopeGetCheapMain(float& detail, bool& grass)
+{
+    detail = g_settings.cheapDetail;
+    grass = g_settings.cheapGrass;
+    return g_settings.enabled && g_settings.cheapMain && g_settings.zoomFov > 0.0f
+        && g_settings.zoomFov < kPi;
 }
 
 IDirect3DSurface9* pipScopeActiveTarget()

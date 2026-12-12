@@ -50,6 +50,10 @@ IDirect3DSurface9* pipScopeActiveTarget();
 // first-person queues. Does nothing otherwise.
 void pipScopeCompositeOverWeapon();
 
+// True while the lens shows and openbf2.renderer.pipScopeCheapMain is on: `detail` scales the main
+// view's zoom for LOD and cull distances, `grass` tells whether the main view draws undergrowth.
+bool pipScopeGetCheapMain(float& detail, bool& grass);
+
 // [TEMP] the scope pass's CPU time in milliseconds, averaged into the RendDX9 log
 // (openbf2.renderer.pipScopeLog).
 void pipScopeReportPassTime(double milliseconds);
