@@ -484,8 +484,8 @@ float DefaultSwayComp::computePoseScale(IObject* weaponObject) const
 }
 
 // Adds `units` of mouse look to a mapped look axis, in whole hundredths (what a PlayerAction keeps);
-// the rest is carried to the next tick. A player who moves the mouse by more than the sway wins,
-// as in BF2142.
+// the rest is carried to the next tick. The sway is added to the player's own movement; with
+// swayMouseOverrides() a mouse movement larger than the sway drops it (BF2142).
 void DefaultSwayComp::deliver(io::PlayerInput& input, int look, float units, float& carry) const
 {
     const float total = units + carry;
@@ -500,18 +500,27 @@ void DefaultSwayComp::deliver(io::PlayerInput& input, int look, float units, flo
         return;
 
     const float own = input.inputs[look];
-    if (std::fabs(units) > std::fabs(own))
-    {
-        // A quarter unit of headroom keeps float rounding from truncating the value to one unit less.
-        input.inputs[look] =
-            own + (static_cast<float>(hundredths) + (hundredths > 0 ? 0.25f : -0.25f)) / 100.0f;
-    }
+    if (swayMouseOverrides() && !(std::fabs(units) > std::fabs(own)))
+        return;
+
+    // Added in whole hundredths, within what one axis of a PlayerAction holds.
+    float ownScaled = own * 100.0f;
+    if (ownScaled > 32767.0f)
+        ownScaled = 32767.0f;
+    else if (!(ownScaled >= -32767.0f))
+        ownScaled = -32767.0f;
+    int sum = static_cast<int>(ownScaled) + hundredths;
+    sum = sum > 32767 ? 32767 : (sum < -32767 ? -32767 : sum);
+    // A quarter hundredth of headroom keeps float rounding from truncating the value to one less.
+    const float headroom = sum > 0 ? 0.25f : (sum < 0 ? -0.25f : 0.0f);
+    input.inputs[look] = (static_cast<float>(sum) + headroom) / 100.0f;
 }
 
 namespace {
 float g_swayScale = 1.0f;    // openbf2.sway.scale
 bool  g_suppressionSway = true;          // openbf2.sway.suppression
 float g_suppressionSwayScale = 1.0f;     // openbf2.sway.suppressionScale
+bool  g_swayMouseOverrides = false;      // openbf2.sway.mouseOverrides
 } // namespace
 
 bool suppressionSway() { return g_suppressionSway; }
@@ -532,6 +541,9 @@ float suppressionSwayFactor()
 #endif
     return 1.0f;
 }
+
+bool swayMouseOverrides() { return g_swayMouseOverrides; }
+void setSwayMouseOverrides(bool enabled) { g_swayMouseOverrides = enabled; }
 
 float swayScale() { return g_swayScale; }
 void setSwayScale(float scale)
