@@ -5,6 +5,7 @@
 // screen.
 
 #include "BF2FreeAim.h"
+#include "PipScopeLink.h"                             // pipScopeShownFov
 
 #if !DEDICATED
 
@@ -357,7 +358,8 @@ float viewScale(world::IPlayer& player)
     if (!camera)
         return 1.0f;
     const float hip = std::tan(camera->getActiveFOV() * 0.5f);
-    const float now = std::tan(player.getFov() * 0.5f);
+    // While a PiP scope lens shows, the world around it keeps the wide view.
+    const float now = std::tan(pipScopeShownFov(player.getFov()) * 0.5f);
     return hip > 0.0f ? atMost(now / hip, 1.0f) : 1.0f;
 }
 

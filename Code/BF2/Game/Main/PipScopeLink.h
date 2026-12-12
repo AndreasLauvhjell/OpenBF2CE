@@ -29,6 +29,9 @@
 namespace dice {
 namespace hfe {
 
+struct Mat4;
+namespace world { class IPlayer; }
+
 // Read from RendDX9's openbf2.renderer.pipScope / pipScopeMainFov console bindings; false / 0 while
 // RendDX9 is not loaded.
 bool  pipScopeGetEnabled();
@@ -40,6 +43,19 @@ void  pipScopeOnZoomChange(bool zoomed, const std::string& weaponTemplate);
 
 // True while the zoomed weapon's list entry carries /lod0.
 bool  pipScopeForcesLod0();
+
+// The field of view (radians, as IPlayer::getFov) the main world view is drawn with: the wide one
+// while a lens shows, otherwise `playerFov`. Free aim scales its zoomed box with it.
+float pipScopeShownFov(float playerFov);
+
+// True while the lens shows and openbf2.renderer.pipScopeFollowModel is on.
+bool  pipScopeFollowsModel();
+
+// The local soldier's first-person weapon has its pose for this frame; `weapon` and `eye` are the
+// weapon's and the camera's matrices, both relative to the soldier. Moves the lens with the scope of
+// the animated model. Only while pipScopeFollowsModel.
+void  pipScopeOnWeaponPosed(const world::IPlayer* player, bool firing, const Mat4& weapon,
+                            const Mat4& eye);
 
 } // namespace hfe
 } // namespace dice

@@ -65,6 +65,7 @@
 #include "../Math/Frustum.h"
 #include "RendDX9Math.h"                    // the RendDX9.dll Math copies
 #include "../../RendDX9Abi/FreeAimAbi.h"     // [CHOSEN, not recovered] boxed free aim
+#include "../../RendDX9Abi/PipScopeAbi.h"    // [CHOSEN, not recovered] PiP scope
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "../Scene/Object/ObjectManager.h"
 // HM1: Renderer::setLods walks the geometry-template registry and the three mesh
@@ -2351,6 +2352,7 @@ void Renderer::geometryStreamTick()
 void rendererDrawFrameTimeOverlay(Renderer* renderer);   // sub_10029C50, defined after renderFrame
 void rendererDrawCullingOverlay(Renderer* renderer);     // sub_10029BB0, defined after renderFrame
 namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0, defined below
+namespace { void raConstantsSetViewMatrix(const float* m); }     // sub_10037EE0, defined below
 
 // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (openbf2.renderer.pipScopeCheapMain): for one
 // rendered view, lowers the zoom that LOD, object culling, terrain and overgrowth distances follow.
@@ -4557,6 +4559,39 @@ void pipScopeFlushTransparency()
 
 void Renderer::renderPipScope()
 {
+    IRenderView* const savedPrimary = getRenderView();                                  // +0x48
+    IRenderView* const savedSecondary = getRenderViewDup();                             // +0x50
+
+    // The lens shows what the aim points at, where the aim is on the screen. With free aim that is
+    // not the middle of the rendered view.
+    Mat4 aim = *savedPrimary->getViewMatrixPtr();                                       // +0x64
+    PipScopePlace place = { 0.0f, 0.0f, 1.0f, 1.0f };
+    const float tanX = pipScopeGetFollowAim()
+        ? readFloatSetting(renddx9abi::freeaim::kSettingTanX, 0.0f) : 0.0f;
+    const float tanY = pipScopeGetFollowAim()
+        ? readFloatSetting(renddx9abi::freeaim::kSettingTanY, 0.0f) : 0.0f;
+    if (tanX != 0.0f || tanY != 0.0f)
+    {
+        // BF2.exe turned the aim camera by (-tanX, -tanY). Seen from the turned view the aim lies at
+        // these tangents; at the box edge they differ a little from tanX and tanY.
+        const float side = sqrtf(1.0f + tanY * tanY);
+        renddx9abi::freeaim::turnCamera(aim.m, tanX / side,
+            tanY * sqrtf(1.0f + tanX * tanX + tanY * tanY) / side);
+        const Mat4* const world = savedPrimary->getProjectionMatrixPtr();               // +0x6C
+        place.x = tanX * world->m[0];
+        place.y = tanY * world->m[5];
+    }
+    // The first-person weapon has its own field of view, and its animations move the scope.
+    const Mat4* const first = getRenderView2()->getProjectionMatrixPtr();
+    place.x += readFloatSetting(renddx9abi::pipscope::kSettingModelTanX, 0.0f) * first->m[0];
+    place.y += readFloatSetting(renddx9abi::pipscope::kSettingModelTanY, 0.0f) * first->m[5];
+    place.modelScale = readFloatSetting(renddx9abi::pipscope::kSettingModelScale, 1.0f);
+    place.viewScale = readFloatSetting(renddx9abi::pipscope::kSettingLensScale, 1.0f);
+    if (!(place.modelScale > 0.0f))
+        place.modelScale = 1.0f;
+    if (!(place.viewScale > 0.0f))
+        place.viewScale = 1.0f;
+
     if (!g_pipScopeView)
     {
         // Only try once BF2.exe has published a zoom FOV, so the view is not created for nothing.
@@ -4568,11 +4603,9 @@ void Renderer::renderPipScope()
             return;
     }
 
-    IRenderView* const savedPrimary = getRenderView();                                  // +0x48
-    IRenderView* const savedSecondary = getRenderViewDup();                             // +0x50
     PipScopeFrame frame;
     if (!pipScopeBegin(frame, savedPrimary->getReferenceFov(),                         // +0x24
-                       savedPrimary->getViewMatrixPtr()->m))                        // +0x64
+                       aim.m, place))
         return;
     if (frame.reuse)
     {
@@ -4593,7 +4626,7 @@ void Renderer::renderPipScope()
     // LOD and cull distances follow the magnification shown, not the narrower scope FOV.
     if (frame.lodZoom > 0.0f)
         Rend::renderViewOverrideZoom(view, frame.lodZoom);
-    view->setViewMatrix(savedPrimary->getViewMatrixPtr()->m);                            // +0x60
+    view->setViewMatrix(aim.m);                                                          // +0x60
 
     renderQueuesStashFirstPerson();
 
@@ -4603,6 +4636,9 @@ void Renderer::renderPipScope()
         drawer->setRenderView(view);
     setRenderView(view);                                                                 // +0x44
     setRenderViewDup(view);                                                              // +0x4C
+    // renderFrame put the main view's matrix in the shader constants; the aim is turned from it.
+    if (g_raShaderConstants)
+        raConstantsSetViewMatrix(aim.m);
 
     if (objects)
     {
@@ -4706,6 +4742,8 @@ void Renderer::renderPipScope()
     setRenderViewDup(savedSecondary);                                                    // +0x4C
     if (objects)
         drawer->setRenderView(savedPrimary);
+    if (g_raShaderConstants)
+        raConstantsSetViewMatrix(savedSecondary->getViewMatrixPtr()->m);
 
     renderQueuesRestoreFirstPerson();
     pipScopeEndAndComposite();

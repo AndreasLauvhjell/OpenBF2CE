@@ -21,6 +21,7 @@
 #include "../Utility/BuildNrUtil.h"
 #include "../IGameLogic.h"
 #include "../../../RendDX9Abi/DisplayModeAbi.h"
+#include "../../../RendDX9Abi/PipScopeAbi.h"      // [CHOSEN, not recovered] PiP scope
 #if defined(__APPLE__)
 #include "../../Platform/macOS/FullscreenMode.h"
 #endif
@@ -47,6 +48,7 @@
 
 #include <algorithm>                              // std::find - listScreenModes' discarded search
 #include <cassert>
+#include <chrono>                                 // [CHOSEN, not recovered] PiP scope model motion
 #include <cmath>                                  // [CHOSEN, not recovered] hold zoom
 #include <cstdio>
 #include <cstdlib>
@@ -366,6 +368,62 @@ void publishPipScopeZoomFov(float radians)
 bool  g_pipScopeLensActive = false;   // zoomed with a weapon listed in pipScopeWeapons
 bool  g_pipScopeForceLod0 = false;    // that entry asked for the 3D model instead of the zoom LOD
 
+// The main view's FOV while a lens shows, 0 without one (pipScopeShownFov).
+float g_pipScopeShownFov = 0.0f;
+
+// The scope of the animated first-person weapon. A point `distance` metres in front of the eye on the
+// aim line is kept in weapon space, averaged while the weapon is calm; where the animation carries that
+// point, the scope's eyepiece goes. No weapon data is needed.
+struct PipScopeModel
+{
+    bool  follow;            // openbf2.renderer.pipScopeFollowModel, read once per frame
+    float distance;          // openbf2.renderer.pipScopeFollowDistance, metres from eye to eyepiece
+    bool  haveRest;
+    float rest[3];           // the point in weapon space
+    float age;               // seconds since the lens came on
+    float sinceFire;         // seconds since the weapon last fired
+    std::chrono::steady_clock::time_point last;
+    bool  published;         // something other than "at rest" has been handed over
+};
+PipScopeModel g_pipScopeModel = {};
+
+const float kModelSettleSeconds = 0.6f;    // the zoom-in animation: the rest point follows at once
+const float kModelSettleTime    = 0.05f;
+const float kModelRestTime      = 1.0f;    // afterwards: slow enough for the steps of a walk
+const float kModelFireHold      = 0.4f;    // a shot's animation must not become the rest point
+const float kModelMaxTangent    = 0.25f;
+const float kModelMinScale      = 0.6f;
+const float kModelMaxScale      = 1.6f;
+
+void publishPipScopeModel(float tanX, float tanY, float scale)
+{
+    const bool moved = tanX != 0.0f || tanY != 0.0f || scale != 1.0f;
+    if (!settings || (!moved && !g_pipScopeModel.published))
+        return;
+    static const std::string nameX(renddx9abi::pipscope::kSettingModelTanX);
+    static const std::string nameY(renddx9abi::pipscope::kSettingModelTanY);
+    static const std::string nameScale(renddx9abi::pipscope::kSettingModelScale);
+    settings->floatSet(nameX, tanX);
+    settings->floatSet(nameY, tanY);
+    settings->floatSet(nameScale, scale);
+    g_pipScopeModel.published = moved;
+}
+
+void publishPipScopeLensScale(float scale)
+{
+    static float published = 1.0f;
+    if (!settings || scale == published)
+        return;
+    static const std::string name(renddx9abi::pipscope::kSettingLensScale);
+    settings->floatSet(name, scale);
+    published = scale;
+}
+
+float clampModel(float value, float lowest, float highest)
+{
+    return value < lowest ? lowest : (value > highest ? highest : value);
+}
+
 bool equalsIgnoreCase(const std::string& a, const std::string& b)
 {
     if (a.size() != b.size())
@@ -455,6 +513,70 @@ bool pipScopeForcesLod0()
     return g_pipScopeLensActive && g_pipScopeForceLod0;
 }
 
+float pipScopeShownFov(float playerFov)
+{
+    return g_pipScopeShownFov > 0.0f ? g_pipScopeShownFov : playerFov;
+}
+
+bool pipScopeFollowsModel()
+{
+    return g_pipScopeShownFov > 0.0f && g_pipScopeModel.follow;
+}
+
+void pipScopeOnWeaponPosed(const world::IPlayer* player, bool firing, const Mat4& weapon,
+                           const Mat4& eye)
+{
+    PipScopeModel& s = g_pipScopeModel;
+    if (!player || !world::playerManager || player != world::playerManager->getLocalHumanPlayer()
+        || !pipScopeFollowsModel() || !(s.distance > 0.0f))
+        return;
+
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const float dt = s.haveRest ? std::chrono::duration<float>(now - s.last).count() : 0.0f;
+    s.last = now;
+
+    // The point on the aim line, in weapon space. Both matrices hold right, up, forward, position.
+    float onAim[3];
+    for (int i = 0; i < 3; ++i)
+        onAim[i] = eye.m[12 + i] + s.distance * eye.m[8 + i] - weapon.m[12 + i];
+    float point[3];
+    for (int axis = 0; axis < 3; ++axis)
+        point[axis] = onAim[0] * weapon.m[axis * 4] + onAim[1] * weapon.m[axis * 4 + 1]
+                    + onAim[2] * weapon.m[axis * 4 + 2];
+    if (!s.haveRest)
+    {
+        for (int axis = 0; axis < 3; ++axis)
+            s.rest[axis] = point[axis];
+        s.haveRest = true;
+        s.age = 0.0f;
+        s.sinceFire = kModelFireHold;
+    }
+    s.age += dt;
+    s.sinceFire = firing ? 0.0f : s.sinceFire + dt;
+    if (s.sinceFire >= kModelFireHold)
+    {
+        const float time = s.age < kModelSettleSeconds ? kModelSettleTime : kModelRestTime;
+        const float blend = 1.0f - std::exp(-dt / time);
+        for (int axis = 0; axis < 3; ++axis)
+            s.rest[axis] += (point[axis] - s.rest[axis]) * blend;
+    }
+
+    // Where the rest point is now, seen from the eye.
+    float offset[3];
+    for (int i = 0; i < 3; ++i)
+        offset[i] = weapon.m[12 + i] + s.rest[0] * weapon.m[i] + s.rest[1] * weapon.m[4 + i]
+                  + s.rest[2] * weapon.m[8 + i] - eye.m[12 + i];
+    float seen[3];
+    for (int axis = 0; axis < 3; ++axis)
+        seen[axis] = offset[0] * eye.m[axis * 4] + offset[1] * eye.m[axis * 4 + 1]
+                   + offset[2] * eye.m[axis * 4 + 2];
+    if (!(seen[2] > 0.1f * s.distance))
+        return;
+    publishPipScopeModel(clampModel(seen[0] / seen[2], -kModelMaxTangent, kModelMaxTangent),
+                         clampModel(seen[1] / seen[2], -kModelMaxTangent, kModelMaxTangent),
+                         clampModel(s.distance / seen[2], kModelMinScale, kModelMaxScale));
+}
+
 bool pipScopeGetEnabled()
 {
     const std::string value = readPipScopeSetting("renderer.pipScope");
@@ -527,6 +649,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     // (0 = no lens).
     const bool pipScopeEnabled = g_pipScopeLensActive && pipScopeGetEnabled();
     float pipScopeZoomFov = 0.0f;
+    float pipScopeLensScale = 1.0f;
+    g_pipScopeShownFov = 0.0f;
 
     if (recorder && recorder->isOpenForPlayback())
     {
@@ -554,11 +678,12 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
                                ->getTransformation(static_cast<float>(frameTime)));
             const float fov = player->getFov();                          // +0x8C
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
-            // [CHOSEN, not recovered] boxed free aim: the aim camera becomes the rendered view.
-            freeaim::apply(*player, *m_renderer, transform, bf2Engine->mainLoopDeltaTime);
+            // How far a held breath zooms beyond the weapon's own zoom, measured on the zoomed view.
+            firstPersonZoom = holdZoomMagnification(*player, *m_renderer->getRenderView(), fov);
             // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (PipScopeLink.h): while zoomed,
             // read back the vanilla zoomed view's vertical FOV for the lens, then give the main
-            // view the base FOV. The player's own FOV is not touched.
+            // view the base FOV. The player's own FOV is not touched. Before free aim, which reads
+            // this view's projection to place the hit indicator.
             if (pipScopeEnabled)
             {
                 const float mainFovDeg = pipScopeGetMainFov();
@@ -567,12 +692,41 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
                     : player->getCamera()->getActiveFOV();               // ICameraObject +0x58
                 if (fov > 0.0f && fov < baseFov * 0.999f)
                 {
-                    pipScopeZoomFov = m_renderer->getRenderView()->getFov();   // +0x20
-                    m_renderer->getRenderView()->setAdjustedFov(baseFov);      // +0x18
+                    dx9rend::IRenderView* const view = m_renderer->getRenderView();
+                    const float hold = firstPersonZoom;
+                    const int holdMode =
+                        std::atoi(readPipScopeSetting("renderer.pipScopeHoldBreathZoom").c_str());
+                    pipScopeZoomFov = view->getFov();                    // +0x20
+                    view->setAdjustedFov(baseFov);                       // +0x18
+                    g_pipScopeShownFov = baseFov;
+                    if (holdMode == 2 && hold != 1.0f)
+                    {
+                        // Everything grows alike: world, weapon and lens.
+                        view->setFov(2.0f * std::atan(std::tan(0.5f * view->getFov()) / hold));
+                        g_pipScopeShownFov =
+                            2.0f * std::atan(std::tan(0.5f * baseFov) / hold);
+                        pipScopeLensScale = hold;
+                    }
+                    else
+                    {
+                        // Only the picture in the lens (1), or nothing at all (0).
+                        firstPersonZoom = 1.0f;
+                        if (holdMode == 0 && hold != 1.0f)
+                            pipScopeZoomFov =
+                                2.0f * std::atan(std::tan(0.5f * pipScopeZoomFov) * hold);
+                    }
+                    g_pipScopeModel.follow =
+                        std::atoi(readPipScopeSetting("renderer.pipScopeFollowModel").c_str()) != 0;
+                    const float distance = static_cast<float>(
+                        std::atof(readPipScopeSetting("renderer.pipScopeFollowDistance").c_str()));
+                    if (distance != g_pipScopeModel.distance)
+                        g_pipScopeModel.haveRest = false;
+                    g_pipScopeModel.distance = distance;
                 }
             }
+            // [CHOSEN, not recovered] boxed free aim: the aim camera becomes the rendered view.
+            freeaim::apply(*player, *m_renderer, transform, bf2Engine->mainLoopDeltaTime);
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
-            firstPersonZoom = holdZoomMagnification(*player, *m_renderer->getRenderView(), fov);
         }
         else
         {
@@ -582,6 +736,12 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     magnifyFirstPersonView(*m_renderer->getRenderView2(), firstPersonZoom); // [CHOSEN, not recovered]
     if (pipScopeEnabled || g_pipScopePublishedFov != 0.0f)
         publishPipScopeZoomFov(pipScopeZoomFov);
+    publishPipScopeLensScale(pipScopeLensScale);
+    if (!pipScopeFollowsModel())
+    {
+        g_pipScopeModel.haveRest = false;
+        publishPipScopeModel(0.0f, 0.0f, 1.0f);
+    }
 
     // : the far plane, reached on every path - including the two that set no view at all.
     const int         viewDistanceDefault = 500;                    // 0x1F4

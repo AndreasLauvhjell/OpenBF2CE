@@ -8,7 +8,7 @@
 // While the local player is zoomed, BF2.exe keeps the main world view at the base FOV and
 // publishes the zoomed vertical FOV through openbf2.renderer.pipScopeZoomFov
 // (Game/Main/BF2Render.cpp). Renderer::renderFrame then runs one extra world-only pass with a
-// scope RenderView into a square render target and composites it as a disc at the screen centre,
+// scope RenderView into a square render target and composites it as a disc where the aim is,
 // before the first-person queues are drawn (RendDX9/BF2Render.cpp, Renderer::renderPipScope).
 
 #ifndef RENDDX9_PIPSCOPE_H
@@ -31,14 +31,28 @@ struct PipScopeFrame
     bool         reuse;          // keep the last picture: nothing is bound, draw no scope pass
 };
 
+// Where the lens goes on the screen this frame.
+struct PipScopePlace
+{
+    float x;            // lens centre, -1 (left edge) .. 1 (right edge)
+    float y;            // lens centre, -1 (bottom) .. 1 (top)
+    float viewScale;    // magnification of the whole view by a held breath, 1 = none
+    float modelScale;   // size of the scope's eyepiece against its place at rest, 1 = at rest
+};
+
+// openbf2.renderer.pipScopeFollowAim: the lens and its picture follow the free aim.
+bool pipScopeGetFollowAim();
+
 // Decides whether a scope pass runs this frame. When it does, the current render target 0 and
 // depth-stencil surface are saved, the scope target and its own depth surface are bound and
-// cleared, and `frame` is filled. `viewMatrix` is the main view's camera matrix (16 floats), used
-// for the scope shadow and to turn a reused picture with the camera. Returns false (nothing bound) otherwise.
-bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix);
+// cleared, and `frame` is filled. `aimMatrix` is the camera matrix of the aim (16 floats; the main
+// view's without free aim), used for the scope shadow and to turn a reused picture with the aim.
+// Returns false (nothing bound) otherwise.
+bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* aimMatrix,
+                   const PipScopePlace& place);
 
-// Rebinds the saved render target and depth surface and draws the scope target as a disc at the
-// screen centre (or leaves it for pipScopeCompositeOverWeapon). Only after a successful
+// Rebinds the saved render target and depth surface and draws the scope target as a disc at its
+// place on the screen (or leaves it for pipScopeCompositeOverWeapon). Only after a successful
 // pipScopeBegin.
 void pipScopeEndAndComposite();
 

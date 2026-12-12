@@ -32,6 +32,15 @@
 //                                       0 = none (default)
 //   openbf2.renderer.pipScopeOuterBlur  blur of the world outside the lens, 0..1 (0 = off)
 //   openbf2.renderer.pipScopeOuterBlurSize width of that blur, 1..3 (2)
+//   openbf2.renderer.pipScopeFollowAim  1 = with free aim the lens sits where the aim is and shows
+//                                       what the aim points at (default), 0 = screen centre
+//   openbf2.renderer.pipScopeFollowModel 1 = the lens moves with the scope in the weapon's
+//                                       animations, such as firing (default), 0 = it stays on the aim
+//   openbf2.renderer.pipScopeFollowDistance metres from the eye to the scope's eyepiece, 0.03..0.5
+//                                       (0.1); smaller moves the lens more for the same animation
+//   openbf2.renderer.pipScopeHoldBreathZoom extra zoom of a held breath (sway.holdZoomFactor):
+//                                       0 = none, 1 = only the picture in the lens (default),
+//                                       2 = the whole view: world, weapon and lens grow alike
 //   openbf2.renderer.pipScopeLog        [TEMP] 1 = enter/leave and scope-pass time lines in the
 //                                       RendDX9 log (default 1 while the prototype is tested)
 //   openbf2.renderer.pipScopeZoomFov    written by BF2.exe: the zoomed vertical FOV in radians,
@@ -102,12 +111,17 @@ struct PipScopeSettings
     bool  cheapGrass;     // openbf2.renderer.pipScopeCheapMainGrass
     float outerBlur;      // openbf2.renderer.pipScopeOuterBlur
     int   outerBlurSize;  // openbf2.renderer.pipScopeOuterBlurSize
+    bool  followAim;      // openbf2.renderer.pipScopeFollowAim
+    int   followModel;    // openbf2.renderer.pipScopeFollowModel (read by BF2.exe)
+    float followDistance; // openbf2.renderer.pipScopeFollowDistance (read by BF2.exe)
+    int   holdBreathZoom; // openbf2.renderer.pipScopeHoldBreathZoom (read by BF2.exe)
     float zoomFov;        // openbf2.renderer.pipScopeZoomFov (published by BF2.exe)
     float lensRadius;     // openbf2.renderer.pipScopeLensRadius (published by BF2.exe)
 };
 
 PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
-                               0.35f, 0.2f, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 0.0f };
+                               0.35f, 0.2f, 1, false, 0.5f, false, 0.0f, 2, true, 1, 0.1f, 1,
+                               0.0f, 0.0f };
 
 // Picture size relative to the lens while pictures are reused (openbf2.renderer.pipScopeInterval).
 const float kReuseMargin = 1.15f;
@@ -177,7 +191,7 @@ public:
           m_format(D3DFMT_UNKNOWN), m_target(0), m_targetSurface(0), m_depth(0),
           m_stateBlock(0), m_savedTarget(0), m_savedDepth(0), m_savedTempBackBuffer(0),
           m_depthWidth(0), m_depthHeight(0), m_screenWidth(0),
-          m_screenHeight(0), m_lensRadius(0.18f), m_loggedCreateFailure(false), m_overlayPending(false),
+          m_screenHeight(0), m_lensRadius(0.18f), m_lensX(0.0f), m_lensY(0.0f), m_loggedCreateFailure(false), m_overlayPending(false),
           m_timeSum(0.0), m_timeMax(0.0), m_timeCount(0), m_timeWindowStart(0),
           m_haveLastView(false), m_lastViewTime(0), m_shadowX(0.0f), m_shadowY(0.0f),
           m_walkPhase(0.0f), m_walkSpeed(0.0f),
@@ -199,7 +213,8 @@ public:
     virtual void onDeviceReset()   {}
     virtual void onDeviceDestroy() { releaseAll(); m_registered = false; }
 
-    bool begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix);
+    bool begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix,
+               const PipScopePlace& place);
     void endAndComposite();
     void compositeOverWeapon();
     void reportPassTime(double milliseconds);
@@ -245,7 +260,9 @@ private:
     unsigned int m_depthHeight;
     unsigned int m_screenWidth;
     unsigned int m_screenHeight;
-    float m_lensRadius;                    // this frame's lens radius (fraction of screen height)
+    float m_lensRadius;                    // this frame's drawn lens radius (fraction of screen height)
+    float m_lensX;                         // this frame's lens centre, -1..1 (PipScopePlace)
+    float m_lensY;
     bool m_loggedCreateFailure;
     bool m_overlayPending;                 // the lens waits for compositeOverWeapon
     // [TEMP] scope-pass CPU time, averaged over about two seconds while the lens is shown.
@@ -424,7 +441,8 @@ void PipScopePass::reportPassTime(double milliseconds)
         flushTimeLog();
 }
 
-bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix)
+bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix,
+                         const PipScopePlace& place)
 {
     m_active = false;
     m_reuse = false;
@@ -471,7 +489,11 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
 
     const float radius = g_settings.lensRadius > 0.0f ? clampRadius(g_settings.lensRadius)
                                                       : g_settings.radius;
-    m_lensRadius = radius;
+    // The target keeps the size of the lens at rest, so that a growing lens does not make a new
+    // target every frame; the disc is drawn larger instead.
+    m_lensRadius = radius * place.viewScale * place.modelScale;
+    m_lensX = place.x;
+    m_lensY = place.y;
     const float margin = g_settings.interval > 1 ? kReuseMargin : 1.0f;
     unsigned int size = static_cast<unsigned int>(2.0f * radius * margin
                                                   * static_cast<float>(desc.Height) + 0.5f);
@@ -493,7 +515,7 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     frame.targetSize = size;
     frame.zoomFov = zoomFov;
     frame.lensRadius = radius;
-    m_lensTan = std::tan(0.5f * zoomFov) * 2.0f * radius;
+    m_lensTan = std::tan(0.5f * zoomFov) * 2.0f * radius * place.viewScale;
     frame.scopeFov = 2.0f * std::atan(m_lensTan * margin);
     // The zoom RenderView::setFov would give the vanilla zoomed view: cot(zoom/2) / cot(ref/2).
     const float zoomTan = std::tan(0.5f * zoomFov);
@@ -729,8 +751,8 @@ void PipScopePass::drawOuterBlur(IDirect3DDevice9* dev)
 
 void PipScopePass::drawDisc(IDirect3DDevice9* dev)
 {
-    const float cx = 0.5f * static_cast<float>(m_screenWidth) - 0.5f;
-    const float cy = 0.5f * static_cast<float>(m_screenHeight) - 0.5f;
+    const float cx = 0.5f * (1.0f + m_lensX) * static_cast<float>(m_screenWidth) - 0.5f;
+    const float cy = 0.5f * (1.0f - m_lensY) * static_cast<float>(m_screenHeight) - 0.5f;
     const float r = m_lensRadius * static_cast<float>(m_screenHeight);
 
     DiscVertex fan[kDiscSegments + 2];
@@ -1014,6 +1036,14 @@ float getOuterBlur()            { return g_settings.outerBlur; }
 void  setOuterBlur(float v)     { g_settings.outerBlur = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 int   getOuterBlurSize()        { return g_settings.outerBlurSize; }
 void  setOuterBlurSize(int v)   { g_settings.outerBlurSize = v < 1 ? 1 : (v > 3 ? 3 : v); }
+bool  getFollowAim()            { return g_settings.followAim; }
+void  setFollowAim(bool v)      { g_settings.followAim = v; }
+int   getFollowModel()          { return g_settings.followModel; }
+void  setFollowModel(int v)     { g_settings.followModel = v != 0 ? 1 : 0; }
+float getFollowDistance()       { return g_settings.followDistance; }
+void  setFollowDistance(float v) { g_settings.followDistance = v < 0.03f ? 0.03f : (v > 0.5f ? 0.5f : v); }
+int   getHoldBreathZoom()       { return g_settings.holdBreathZoom; }
+void  setHoldBreathZoom(int v)  { g_settings.holdBreathZoom = v < 0 ? 0 : (v > 2 ? 2 : v); }
 std::string getWeapons()        { return g_weapons; }
 void  setWeapons(const std::string& v) { g_weapons = v; }
 float getZoomFov()              { return g_settings.zoomFov; }
@@ -1060,6 +1090,14 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOuterBlur", float, true, getOute
                               setOuterBlur, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOuterBlurSize", int, true, getOuterBlurSize(),
                               setOuterBlurSize, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeFollowAim", bool, true, getFollowAim(),
+                              setFollowAim, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeFollowModel", int, true, getFollowModel(),
+                              setFollowModel, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeFollowDistance", float, true, getFollowDistance(),
+                              setFollowDistance, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeHoldBreathZoom", int, true, getHoldBreathZoom(),
+                              setHoldBreathZoom, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOverWeapon", bool, true, getOverWeapon(),
                               setOverWeapon, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLog", bool, true, getLog(), setLog,
@@ -1071,9 +1109,15 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLensRadius", float, true, getLen
 
 } // anonymous namespace
 
-bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix)
+bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* aimMatrix,
+                   const PipScopePlace& place)
 {
-    return g_pass.begin(frame, referenceFov, viewMatrix);
+    return g_pass.begin(frame, referenceFov, aimMatrix, place);
+}
+
+bool pipScopeGetFollowAim()
+{
+    return g_settings.followAim;
 }
 
 void pipScopeEndAndComposite()

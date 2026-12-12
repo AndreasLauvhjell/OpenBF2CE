@@ -40,6 +40,7 @@
 #include "../../../Sound/SoldierSound.h"                       // jump / trigger1PLanding
 #include "../../Utility/Vars.h"                                // the cvar handles below
 #include "../IAnimatedBundle.h"
+#include "../../Main/PipScopeLink.h"        // [CHOSEN, not recovered] PiP scope (client)
 #include "../ICameraObject.h"
 #include "../IWeaponObject.h"
 #include "../Weapons/BipodComponents/DefaultBipodComp.h"       // [CHOSEN, not recovered] 3P body
@@ -885,6 +886,27 @@ void Soldier::applyAnimationsOnSkeleton(float dt, bool updateGeometry)
                     ? static_cast<IWeaponObject*>(
                           weaponObject->queryInterface(IID_IWeaponObject))
                     : 0;
+#if !DEDICATED
+                // [CHOSEN, not recovered] PiP scope (Game/Main/PipScopeLink.h): where this pose puts
+                // the weapon, against the eye as applyCameraAnimation places it. Both relative to
+                // the soldier, so no precision is lost far from the map's origin.
+                if (m_characterMode == 0 && pipScopeFollowsModel())
+                {
+                    IObject* const cameraObject =
+                        static_cast<IObject*>(getSoldierCamera()->queryInterface(IID_IObject));
+                    Mat4 eye = cameraObject->getRelativeTransformation();
+                    if (*anim_playCameraAnimations)
+                    {
+                        Mat4 animatedRoot = Mat4::getIdentity();
+                        animatedRoot.mult(skeleton->m_bones[0].m_transform,
+                                          m_soldierTemplate->m_bone0InverseTransform);
+                        const Mat4 camera = eye;
+                        eye.mult(animatedRoot, camera);
+                    }
+                    pipScopeOnWeaponPosed(getOccupingPlayer(), weapon && weapon->isFiring(),
+                                          item->getRelativeTransformation(), eye);
+                }
+#endif
                 // Requires the active weapon to expose IWeaponObject.
                 void* const weaponGeometry = weapon->getActiveWeaponGeometry();   // +0x160
                 if (weaponGeometry)
