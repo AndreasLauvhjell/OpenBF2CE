@@ -1149,6 +1149,21 @@ ShaderParameter* effectGetShaderParameterBorrowedTyped(Effect* self,
     return static_cast<ShaderParameter*>(self->getShaderParameter(name));
 }
 
+// [CHOSEN, not recovered] Sets a float effect variable by its HLSL name. The engine's parameter
+// registry (getShaderParameter, populateParameters, rebindParameters) knows only parameters with a
+// semantic, so a variable without one cannot be reached through it. Returns false, and changes
+// nothing, when the effect is null or unbound, or has no parameter of that name.
+bool effectSetFloatByName(Effect* self, const char* name, float value)
+{
+    if (!self || !self->d3dxEffect())
+        return false;
+    ID3DXEffect* const fx = self->d3dxEffect();
+    const D3DXHANDLE handle = fx->GetParameterByName(0, name);
+    if (!handle)
+        return false;
+    return SUCCEEDED(fx->SetFloat(handle, value));
+}
+
 void effectAddRef(Effect* effect)
 {
     effect->addRef();

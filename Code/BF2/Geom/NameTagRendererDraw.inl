@@ -62,6 +62,7 @@ void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int cou
 bool  vertexBufferUnlock(void* wrapper);
 void  vertexBufferBindStream(void* wrapper, unsigned int stream);
 void  indexBufferBind(void* wrapper);
+void  shaderManagerCommitCurrentEffects();
 void  rendererDrawPrimitive(unsigned int primCount, unsigned int type,
                             unsigned int startVertex);
 // Named after the D3D call, NOT in the shipped push order - see StateManager.cpp.
@@ -278,6 +279,21 @@ const int kKitMedic    = 5;
 const float kHalfPi          = 1.5707964f;    // flt_10221D64 = 0x3FC90FDB (D3DX_PI / 2)
 const float kAmmoStatusScale = 0.06666667f;   // flt_10221DCC = 0x3D888889 (1/15: getAmmoStatus 0..15)
 
+// [CHOSEN, not recovered] Nametag.fx samples the icons with MipFilter NONE, so an upscaled icon
+// texture drawn smaller (texel scale above 1, or a followed HUD factor below 1) aliases. For such a
+// texture the icon and flash samplers (stages 0 and 1) use linear mip filtering; its .dds needs
+// mipmaps.
+// Commits the effect first so the draw's own commit does not undo it; NameTagRenderer::draw's
+// state-manager pop restores the shader's state. Retail textures (texel scale 1) are not touched.
+void ntIconMipFilter(int texelScale)
+{
+    if (texelScale <= 1 && !(nametagIconFollowHud() && nametagHudFactor() < 1.0f))
+        return;
+    dx9rend::shaderManagerCommitCurrentEffects();
+    dx9rend::stateManagerSetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+    dx9rend::stateManagerSetSamplerState(1, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+}
+
 } // anonymous namespace
 
 
@@ -292,8 +308,31 @@ void NameTagRenderer::draw()
         return;
 
     dx9rend::stateManagerPush();
+    // [CHOSEN, not recovered] SDF name tags: the row scale follows the screen height and the switch,
+    // so the bar quads are rewritten when it changed.
+    static float s_barRowScale = 1.0f;
+    if (nametagRowScale() != s_barRowScale)
+    {
+        s_barRowScale = nametagRowScale();
+        rescaleBars();
+    }
+    // [CHOSEN, not recovered] openbf2.hud.3d.iconFollowHud: the icon quads follow a resolution
+    // change too.
+    static float s_iconHudFactor = 1.0f;
+    const float iconHudFactor = nametagIconFollowHud() ? nametagHudFactor() : 1.0f;
+    if (iconHudFactor != s_iconHudFactor)
+    {
+        s_iconHudFactor = iconHudFactor;
+        rescaleIcons();
+    }
     uploadSlots();
-    drawNames();
+    if (nametagSdfActive())
+    {
+        drawNamesSdf();
+        uploadRetailParameters();     // the arrow, bar and icon passes read them from the retail effect
+    }
+    else
+        drawNames();
     if (!ntManager()->isDemoPlayback())                              // +0x68, `test al,al`
     {
         drawArrows();
@@ -356,17 +395,53 @@ void NameTagRenderer::drawNames()
 
     s_colorArray->setValue(ntManager()->getColors(m_type),
                            static_cast<unsigned int>(m_colorCount));             // +0x34
-    s_transformationArray->setValue(ntManager()->getTransformations(m_type),
+    // [CHOSEN, not recovered] max players: this renderer's 64-slot window of the manager's
+    // transformation and alpha arrays (m_slotBase is 0 for every retail renderer).
+    s_transformationArray->setValue(static_cast<float*>(ntManager()->getTransformations(m_type)) + m_slotBase * 4,
                                     static_cast<unsigned int>(m_slotCount));     // +0x38
     s_texLayer0->setValue(m_nameTexture, 0);
-    s_alphaArray->setValue(ntManager()->getAlphaArray(m_type),
+    s_alphaArray->setValue(static_cast<float*>(ntManager()->getAlphaArray(m_type)) + m_slotBase,
                            static_cast<unsigned int>(m_slotCount));              // +0x3C
 
     dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
     dx9rend::indexBufferBind(m_indexBuffer);
+    // [CHOSEN, not recovered] Nametag.fx point-samples the names, which gives uneven strokes at a
+    // scale like 1.8. Commit the effect first so the draw's own commit does not undo the filter.
+    if (nametagTextScale() != 1.0f)
+    {
+        dx9rend::shaderManagerCommitCurrentEffects();
+        dx9rend::stateManagerSetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+        dx9rend::stateManagerSetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+    }
     dx9rend::rendererDrawIndexedPrimitive(static_cast<unsigned int>(m_slotCount * 4),
                                           D3DPT_TRIANGLELIST, 0, 0u,
                                           static_cast<unsigned int>(m_slotCount * 8), 0u);
+    dx9rend::effectEnd(s_effect);
+}
+
+
+// [CHOSEN, not recovered] SDF name tags: drawNames loads the colour, anchor and alpha arrays into the
+// retail effect, and the arrow, bar and icon passes read them from there. drawNamesSdf loads its own
+// effect instead, so this does the retail effect's part of drawNames without drawing the names.
+void NameTagRenderer::uploadRetailParameters()
+{
+    dx9rend::effectSetTechniqueByName(s_effect, std::string("nametag"));
+    dx9rend::effectBegin(s_effect);
+    dx9rend::effectBeginPass(s_effect, 0);
+
+    float fadeOut[2];
+    fadeOut[0] = 0.001f;
+    fadeOut[1] = -2.0f;
+    dx9rend::effectGetShaderParameterBorrowedTyped(s_effect, std::string("FadeOut"))
+        ->setValue(fadeOut, 0);
+    dx9rend::effectGetShaderParameterBorrowedTyped(s_effect, std::string("CrossFadeValue"))
+        ->setValue(&NametagManager::s_pulse, 0);
+    s_colorArray->setValue(ntManager()->getColors(m_type), static_cast<unsigned int>(m_colorCount));
+    s_transformationArray->setValue(static_cast<float*>(ntManager()->getTransformations(m_type)) + m_slotBase * 4,
+                                    static_cast<unsigned int>(m_slotCount));
+    s_alphaArray->setValue(static_cast<float*>(ntManager()->getAlphaArray(m_type)) + m_slotBase,
+                           static_cast<unsigned int>(m_slotCount));
+
     dx9rend::effectEnd(s_effect);
 }
 
@@ -402,6 +477,8 @@ void NameTagRenderer::drawArrows()
         NametagItem& item = *it->second;
         if (item.m_type != m_type || !item.m_arrowMode)
             continue;
+        if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
+            continue;
 
         const Vec4* const forY = ntTransformations(m_type);
         const Vec4* const forX = ntTransformations(m_type);
@@ -428,7 +505,7 @@ void NameTagRenderer::drawArrows()
             // The item is re-read for every vertex, as the image does.
             for (int i = 0; i < 6; ++i)
             {
-                vertices[i].slot        = static_cast<short>(item.m_slot);
+                vertices[i].slot        = static_cast<short>(localSlot(item.m_slot));
                 vertices[i].colorIndex1 = static_cast<short>(item.m_colorIndex);
                 vertices[i].colorIndex2 = static_cast<short>(item.m_flashColorIndex != -1
                                                              ? item.m_flashColorIndex
@@ -493,6 +570,8 @@ void NameTagRenderer::drawHealthBars()
         NametagItem& item = *touchItem;
         if (item.m_type != 0)
             continue;
+        if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
+            continue;
         if (item.m_team != viewer->getTeam())                        // PE +0xE4
             continue;
         if (!item.m_inView)
@@ -517,7 +596,7 @@ void NameTagRenderer::drawHealthBars()
             1.0f / (ntRenderer()->getRenderView()->getViewport()[3] * 0.5f);     // +0x48, +0x14
         const int fillStart = bar->second.fillStart;
         const int fillRange = bar->second.fillEnd - fillStart;
-        translation.y = translation.y - invHalfHeight * 16.0f;
+        translation.y = translation.y - invHalfHeight * (16.0f * nametagRowScale());    // [CHOSEN]
         float healthValue = (fillRange * health + fillStart) / bar->second.width;
         dx9rend::effectGetShaderParameterBorrowedTyped(s_effect, std::string("HealthValue"))
             ->setValue(&healthValue, 0);
@@ -533,7 +612,7 @@ void NameTagRenderer::drawHealthBars()
         {
             for (int i = 0; i < 6; ++i)
             {
-                vertices[i].slot        = static_cast<short>(item.m_slot);
+                vertices[i].slot        = static_cast<short>(localSlot(item.m_slot));
                 vertices[i].colorIndex1 = static_cast<short>(item.m_colorIndex);
                 vertices[i].colorIndex2 = static_cast<short>(item.m_colorIndex);
             }
@@ -599,6 +678,8 @@ void NameTagRenderer::drawAmmoBars()
         NametagItem& item = *touchItem;
         if (item.m_type != 0)
             continue;
+        if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
+            continue;
         if (item.m_team != viewer->getTeam())
             continue;
         if (item.m_arrowMode)
@@ -627,7 +708,8 @@ void NameTagRenderer::drawAmmoBars()
         Vec4 translation = ntTransformations(m_type)[item.m_slot];
         const float invHalfHeight =
             1.0f / (ntRenderer()->getRenderView()->getViewport()[3] * 0.5f);
-        translation.y = translation.y - invHalfHeight * 10.0f;       // flt_101E2B00
+        // flt_101E2B00; [CHOSEN, not recovered] follows the row scale (nametagRowScale).
+        translation.y = translation.y - invHalfHeight * (10.0f * nametagRowScale());
         dx9rend::effectGetShaderParameterBorrowedTyped(s_effect, std::string("HealthBarTrans"))
             ->setValue(&translation, 0);
 
@@ -644,7 +726,7 @@ void NameTagRenderer::drawAmmoBars()
         {
             for (int i = 0; i < 6; ++i)
             {
-                vertices[i].slot        = static_cast<short>(item.m_slot);
+                vertices[i].slot        = static_cast<short>(localSlot(item.m_slot));
                 vertices[i].colorIndex1 = static_cast<short>(item.m_colorIndex);
                 vertices[i].colorIndex2 = static_cast<short>(item.m_flashColorIndex != -1
                                                              ? item.m_flashColorIndex
@@ -669,6 +751,18 @@ void NameTagRenderer::drawIcons()
     if (items.size() == 0)
         return;
 
+    // [CHOSEN, not recovered] vsNametag_vehicleIcons in Nametag.fx divides the clip-space quad's y
+    // by fAspectComp, rotates it by IconRotation and multiplies y back, which is a true rotation in
+    // pixels only when fAspectComp is the viewport's width / height. Retail never sets it, so the
+    // shader's 4.0/3.0 stretches rotated icons on every other viewport shape. Set it to the real
+    // aspect before the technique begins; at 4:3 it is the shader's own value. An effect without
+    // the variable is left as it is. Retail fix: "Rotated nametag icons keep their shape on
+    // viewports that are not 4:3" (docs/retail-fixes.md).
+    {
+        const float* const viewport = ntRenderer()->getRenderView()->getViewport();
+        dx9rend::effectSetFloatByName(s_effect, "fAspectComp", viewport[2] / viewport[3]);
+    }
+
     dx9rend::effectSetTechniqueByName(s_effect, std::string("nametag_vehicleIcons"));
     dx9rend::effectBegin(s_effect);
     dx9rend::effectBeginPass(s_effect, 0);
@@ -677,6 +771,8 @@ void NameTagRenderer::drawIcons()
     {
         NametagItem& item = *it->second;
         if (item.m_type != m_type)
+            continue;
+        if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
             continue;
         if (!ntFlag(item, 4))
             continue;
@@ -716,8 +812,14 @@ void NameTagRenderer::drawIcons()
             1.0f / (ntRenderer()->getRenderView()->getViewport()[3] * 0.5f);
         const unsigned int iconWidth  = dx9rend::textureDims(icon->second.texture)[0];
         const unsigned int iconHeight = dx9rend::textureDims(icon->second.texture)[1];
+        // [CHOSEN, not recovered] The lift is the texture height in layout pixels (texel scale k
+        // removed) times the icon scale; retail lifts by the raw texture height (k = 1, scale 1).
+        const int iconTexelScale = nametagTexelScale(icon->second.texture);
         if (!item.m_arrowMode || ntFlag(item, 3))
-            translation.y = static_cast<float>(iconHeight) * invHalfHeight + translation.y;
+            translation.y = (static_cast<float>(iconHeight / iconTexelScale) * iconScreenScaleForKey(item.m_icon)
+                             // [CHOSEN, not recovered] and the extra half height of a larger name
+                             + (nametagRowScale() > 1.0f ? 8.0f * (nametagRowScale() - 1.0f) : 0.0f))
+                            * invHalfHeight + translation.y;
         dx9rend::effectGetShaderParameterBorrowedTyped(s_effect, std::string("HealthBarTrans"))
             ->setValue(&translation, 0);
 
@@ -757,8 +859,12 @@ void NameTagRenderer::drawIcons()
             const float flashInvHeight =
                 1.0f / static_cast<float>(dx9rend::textureDims(flash->texture)[1]);
             float flashScaleOffset[4];
-            flashScaleOffset[0] = flashInvWidth / iconInvWidth;
-            flashScaleOffset[1] = flashInvHeight / iconInvHeight;
+            // [CHOSEN, not recovered] Corrected for different texel scales of the two textures;
+            // equal (retail: both 1) leaves the retail ratio.
+            const float texelRatio =
+                static_cast<float>(nametagTexelScale(flash->texture)) / static_cast<float>(iconTexelScale);
+            flashScaleOffset[0] = flashInvWidth / iconInvWidth * texelRatio;
+            flashScaleOffset[1] = flashInvHeight / iconInvHeight * texelRatio;
             flashScaleOffset[2] = flash->left * flashInvWidth;
             flashScaleOffset[3] = flash->top * flashInvHeight;
             dx9rend::effectGetShaderParameterBorrowedTyped(s_effect,
@@ -779,6 +885,7 @@ void NameTagRenderer::drawIcons()
             dx9rend::effectGetShaderParameterBorrowedTyped(s_effect, std::string("ColorIndex2"))
                 ->setInt(0);
 
+        ntIconMipFilter(iconTexelScale);           // [CHOSEN, not recovered]
         dx9rend::vertexBufferBindStream(icon->second.vertexBuffer, 0);
         dx9rend::rendererDrawPrimitive(2, D3DPT_TRIANGLELIST, 0);
         if (second)
@@ -829,6 +936,8 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
             NametagItem& item = *touchItem;
             if (item.m_type != 0)
                 continue;
+            if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
+                continue;
             if (item.m_team != viewer->getTeam())
                 continue;
             if (!item.m_inView)
@@ -855,7 +964,7 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
                 1.0f / (ntRenderer()->getRenderView()->getViewport()[3] * 0.5f);
             const int fillStart = bar->second.fillStart;
             const int fillRange = bar->second.fillEnd - fillStart;
-            translation.y = translation.y - invHalfHeight * 16.0f;
+            translation.y = translation.y - invHalfHeight * (16.0f * nametagRowScale());    // [CHOSEN]
             float armourValue = (fillRange * armour + fillStart) / bar->second.width;
             dx9rend::effectGetShaderParameterBorrowedTyped(s_effect, std::string("HealthValue"))
                 ->setValue(&armourValue, 0);
@@ -886,6 +995,8 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
         NametagItem* const touchItem = it->second;
         NametagItem& item = *touchItem;
         if (item.m_type != 0)
+            continue;
+        if (!ownsSlot(item.m_slot))               // [CHOSEN, not recovered] max players
             continue;
         if (!item.m_inView)
             continue;
@@ -963,13 +1074,20 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
             const float invHalfHeight =
                 1.0f / (ntRenderer()->getRenderView()->getViewport()[3] * 0.5f);
             const unsigned int iconWidth = dx9rend::textureDims(icon->second.texture)[0];
-            translation.y = translation.y - invHalfHeight * 32.0f;  // flt_10221E4C
+            // [CHOSEN, not recovered] The 32/16 px offsets grow with openbf2.hud.3d.miscicons.kitScale
+            // (1 = retail) so the bigger icons do not overlap, and with openbf2.hud.3d.iconFollowHud
+            // by the HUD factor like the icons. The drop takes the larger of this and the row scale,
+            // so the factor is applied once.
+            const float offsetScale = iconScreenScaleForKey(kICVehicleMedic);
+            // flt_10221E4C; the drop also clears a larger name tag and its bars.
+            const float dropScale = offsetScale > nametagRowScale() ? offsetScale : nametagRowScale();
+            translation.y = translation.y - invHalfHeight * (32.0f * dropScale);
             if (medic)
-                translation.x = translation.x - invHalfHeight * 16.0f;
+                translation.x = translation.x - invHalfHeight * (16.0f * offsetScale);
             else if (repair)
                 translation.x = invHalfHeight * 0.0f + translation.x;   // adds zero
             else if (ammo)
-                translation.x = invHalfHeight * 16.0f + translation.x;
+                translation.x = invHalfHeight * (16.0f * offsetScale) + translation.x;
             dx9rend::effectGetShaderParameterBorrowedTyped(s_effect, std::string("HealthBarTrans"))
                 ->setValue(&translation, 0);
 
@@ -998,6 +1116,7 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
             dx9rend::effectGetShaderParameterBorrowedTyped(s_effect, std::string("IconTexOffset"))
                 ->setValue(iconTexOffset, 0);
 
+            ntIconMipFilter(nametagTexelScale(icon->second.texture));   // [CHOSEN, not recovered]
             dx9rend::vertexBufferBindStream(icon->second.vertexBuffer, 0);
             dx9rend::rendererDrawPrimitive(2, D3DPT_TRIANGLELIST, 0);
         }

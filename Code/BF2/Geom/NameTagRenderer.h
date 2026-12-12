@@ -80,6 +80,79 @@ struct NametagIcon
     int                     bottom;         // +0x14
 };
 
+// [CHOSEN, not recovered] Upscaled nametag icon textures and an icon size option.
+// Retail uses one rectangle from nametags.con (or the hardcoded 16x16 control-point flags) both as
+// the on-screen size in pixels and as the texel rectangle, so a texture upscaled N times shows only
+// its top-left 1/N. setTexture now derives an integer texel scale per texture,
+// round(textureHeight / (y + height)), which is 1 for every retail texture (identical to retail)
+// and N for an N-times upscale, and reads the texels scaled by it; the screen size stays the .con
+// size times nametagIconScale() (openbf2.hud.3d.iconScale, default 1). The rank and target keys
+// (texel copies into the name texture) always keep texel scale 1.
+// nametagIconScale sets all three groups at once and reads back their common scale (0 when they
+// differ). Every setter rescales the registered icons at once.
+float nametagIconScale();
+void  setNametagIconScale(float scale);
+// The control-point flags (openbf2.hud.3d.flag.scale, default 1).
+float flagIconScale();
+void  setFlagIconScale(float scale);
+// Medic, ammo, repair and revive icons over soldiers and vehicles (openbf2.hud.3d.miscicons.kitScale).
+float kitIconScale();
+void  setKitIconScale(float scale);
+// Every other icon: object, squad and commander order markers, vehicle drop
+// (openbf2.hud.3d.miscicons.markerScale).
+float markerIconScale();
+void  setMarkerIconScale(float scale);
+float iconScaleForKey(int key);                // the scale that applies to an icon key
+// [CHOSEN, not recovered] Screen pixels per HUD layout unit, the rule of the widescreen HUD canvas
+// (Ref2System.cpp in the test build): min(W / 1280, H / 720), and min(W / 800, H / 600) on 4:3 or
+// narrower screens. 1 at 1280x720, 1.5 at 1080p, 2 at 1440p, 3 at 4K; 1 without a render view.
+// The SDF name tags (nametagRowScale) and the HUD-following icons share it.
+float nametagHudFactor();
+// [CHOSEN, not recovered] openbf2.hud.3d.iconFollowHud: 0 (default) keeps the retail meaning of
+// an icon size (screen pixels); 1 reads it as HUD layout units, so a .con 16x16 icon is 16 px at
+// 720p, 24 at 1080p, 32 at 1440p and 48 at 4K (times the group scale above). The icons are
+// rewritten at once when the switch or the resolution changes.
+bool  nametagIconFollowHud();
+void  setNametagIconFollowHud(bool enabled);
+float iconScreenScaleForKey(int key);          // iconScaleForKey, times the HUD factor when following
+// [CHOSEN, not recovered] Size multiplier for the name tags themselves (openbf2.hud.3d.nametag.textScale,
+// 1 = retail): the name text with its rank icon, and the health, armour and ammo bars with their
+// offsets from the name. Name rows take a new value when they are rebuffered (the console setter
+// does that); bar quads are rewritten at once.
+float nametagTextScale();
+void  setNametagTextScale(float scale);
+int   nametagTexelScale(const dx9rend::EngineTexture* texture);   // 1 when unknown
+
+// [CHOSEN, not recovered] SDF name tags (NameTagRendererSdf.inl): the name text is drawn as glyph
+// quads from a signed distance field .dif font and the rank icon as a quad of its own, instead of
+// the retail 512x1024 name texture. openbf2.hud.3d.nametag.sdf (1 by default; 0 is the retail path) and
+// openbf2.hud.3d.nametag.sdfFont. The text has the chat's size: font units of a 720 high screen, times
+// openbf2.hud.3d.nametag.textScale. Without the font or the shader the retail path is used.
+bool  nametagSdfEnabled();
+void  setNametagSdfEnabled(bool enabled);
+const std::string& nametagSdfFont();
+void  setNametagSdfFont(const std::string& path);   // a font that cannot load keeps the last one
+// openbf2.hud.3d.nametag.fontSize 8, 12 (default) or 16: Fonts/ingameChatFontSdf_<size>.dif.
+int   nametagSdfFontSize();              // the digits in the font file name (12 without them)
+void  setNametagSdfFontSize(int size);
+// openbf2.hud.3d.nametag.rankIconSize: the rank icon's side in row units; 0 (default) follows the
+// font: 12, 16 and 24 for the fonts of size 8, 12 and 16.
+float nametagRankIconSize();
+void  setNametagRankIconSize(float units);
+// openbf2.hud.3d.nametag.rankIconSquadColor: 1 (default) tints the rank icon of a squad member like
+// the retail row (colour index 3); 0 gives it the colour of every other rank icon. Both name paths.
+bool  nametagRankIconSquadColor();
+void  setNametagRankIconSquadColor(bool enabled);
+float nametagFontRankUnits();            // the icon side the font asks for; lanes scale with it
+float nametagRankUnits();                // the side in use
+// openbf2.hud.3d.flag.distanceFontSize (0 = the name tag font size) and distanceCenter (SDF only).
+float flagDistanceFontSize();
+void  setFlagDistanceFontSize(float size);
+bool  flagDistanceCenter();
+void  setFlagDistanceCenter(bool center);
+bool  nametagSdfActive();                // enabled, and font and shader are loaded (loads them once)
+float nametagRowScale();                 // screen pixels per retail row pixel: rows, bars, offsets
+
 // s_bars' value, 60 bytes (node 0x50: 12 + key 4 + this + 4). Both halves share ONE vertex buffer.
 struct NametagBar
 {
@@ -203,11 +276,39 @@ public:
     // The manager's init helper (0x1012D7A2) reads s_icons' size word (dword_102670AC) directly to
     // check that its five control-point registrations took (`size == before + 5`).
     static unsigned int iconCount();
+    // [CHOSEN, not recovered] Rewrites the quad positions of every registered icon for the current
+    // nametagIconScale(), so openbf2.hud.3d.iconScale applies at once. Rank and target icons
+    // (texel copies) keep their size. Non-virtual; the retail layout is unchanged.
+    static void rescaleIcons();
+    // [CHOSEN, not recovered] Rewrites the quad positions of every bar for nametagTextScale().
+    static void rescaleBars();
 
     // 0x101B0570 - `m_byte384A = 1`. NO caller in the image. [UNRESOLVED] meaning.
     void setByte384A();
 
+    // [CHOSEN, not recovered] max players: retail has one 64-slot player renderer, so the 65th
+    // player gets no nametag. NametagManager spreads player slots over several renderers; each
+    // owns manager slots [base, base + SlotCapacity) and uses slot - base for its texture row, its
+    // vertex records and the shader arrays. A base of 0 (the default) is the retail behaviour.
+    void setSlotBase(int base)       { m_slotBase = base; }
+    int  slotBase() const            { return m_slotBase; }
+    bool ownsSlot(int slot) const    { return slot >= m_slotBase && slot < m_slotBase + SlotCapacity; }
+    int  localSlot(int slot) const   { return slot - m_slotBase; }
+
+    // [CHOSEN, not recovered] Half the width in pixels of a manager slot's name row, as last
+    // buffered; 0 when it was never buffered. The name tag lanes use it.
+    float rowHalfWidth(int slot) const { return ownsSlot(slot) ? m_rowHalfWidth[localSlot(slot)] : 0.0f; }
+
+    // [CHOSEN, not recovered] Releases the font, shader and rank texture all renderers share.
+    static void releaseSdfShared();
+
 private:
+    struct SdfBlock;                                   // NameTagRendererSdf.inl
+    SdfBlock* sdfBlock();                              // created on first use
+    void      bufferItemSdf(NametagItem& item, bool rebuildText);
+    void      drawNamesSdf();
+    void uploadRetailParameters();   // [CHOSEN, not recovered] colours, anchors, alphas for the retail passes
+    void      destroySdfBlock();
     NameTagRenderer(const NameTagRenderer&);
     NameTagRenderer& operator=(const NameTagRenderer&);
 
@@ -236,6 +337,12 @@ private:
     int                     m_type;                 // +0x3854  not initialised by the ctor
     float                   m_fadeStart;            // +0x3858  ctor: 0
     float                   m_fadeEnd;              // +0x385C  ctor: 0
+    // [CHOSEN, not recovered] max players: the first manager slot this renderer draws (0 for every
+    // retail renderer). Appended after the shipped members; see setSlotBase.
+    int                     m_slotBase;
+    // [CHOSEN, not recovered] SDF name tags: this renderer's glyph and rank quads. Null until used.
+    SdfBlock*               m_sdf;
+    float                   m_rowHalfWidth[SlotCapacity];   // [CHOSEN, not recovered] rowHalfWidth
 
     // the shared static state (see the header comment for the image addresses)
     static IBase*                    s_font;                  // dword_10266D78  Font::Ported

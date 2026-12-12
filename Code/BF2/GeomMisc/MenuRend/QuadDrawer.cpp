@@ -803,6 +803,18 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
     }
 }
 
+// [CHOSEN, not recovered] The tuned SDF text values at a screen scale (screen height / 720). Shared
+// with the SDF name tags (NameTagRendererSdf.inl).
+void sdfTuningValues(float scale, float& outline, float& fill)
+{
+    outline = g_sdfTuning[0] + (g_sdfTuning[1] - g_sdfTuning[0]) * (scale - 2.0f);
+    fill = g_sdfTuning[2] + (g_sdfTuning[3] - g_sdfTuning[2]) * (scale - 2.0f);
+    if (outline < 0.0f) outline = 0.0f;
+    if (outline > 1.0f) outline = 1.0f;     // the distance field holds 2 units
+    if (fill < 0.0f) fill = 0.0f;
+    if (fill > 0.5f) fill = 0.5f;
+}
+
 namespace {
 
 // sub_1008AF80 - the engine blend enum -> D3DBLEND. The default arm is one (2).
@@ -879,12 +891,9 @@ void uploadSdfTuning(void* effect)
     if (base && base->modeHeight)
         scale = static_cast<float>(base->modeHeight) / 720.0f;
 
-    float outline = g_sdfTuning[0] + (g_sdfTuning[1] - g_sdfTuning[0]) * (scale - 2.0f);
-    float fill = g_sdfTuning[2] + (g_sdfTuning[3] - g_sdfTuning[2]) * (scale - 2.0f);
-    if (outline < 0.0f) outline = 0.0f;
-    if (outline > 1.0f) outline = 1.0f;     // the distance field holds 2 units
-    if (fill < 0.0f) fill = 0.0f;
-    if (fill > 0.5f) fill = 0.5f;
+    float outline = 0.0f;
+    float fill = 0.0f;
+    sdfTuningValues(scale, outline, fill);
 
     if (g_sdfParamOutline)
         static_cast< ::dice::hfe::dx9rend::ShaderParameter*>(g_sdfParamOutline)->setFloat(outline);

@@ -589,6 +589,25 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
   `Code/Tests/mod_restart_policy.cpp`
 
+### Rotated nametag icons keep their shape on viewports that are not 4:3
+
+- **Retail:** `NameTagRenderer::drawIcons` (`RendDX9.dll` `0x101B1BB0`) sends the rotation of a
+  nametag icon (the player's soldier or vehicle icon, flag bit 9) as `IconRotation`. The quad is in
+  clip space, and `vsNametag_vehicleIcons` in the shipped `Nametag.fx` removes and re-applies the
+  aspect ratio around the rotation with its variable `fAspectComp = 4.0/3.0`. RendDX9 never sets
+  it: the image has no `fAspectComp` string, and its parameter registry only knows parameters with
+  a semantic (`0x1001E440` skips the others, `0x1001DD50` binds by `GetParameterBySemantic`), which
+  `fAspectComp` lacks. On any other viewport, including the 5:4 and 16:10 modes retail offers, a
+  rotated icon is stretched: at 16:9 and 90 degrees it is 1.33 times too wide and 0.75 times too
+  high. Reproduce with a 16:9 window and the 3D map icon of a soldier facing left or right.
+- **OpenBF2:** before the `nametag_vehicleIcons` technique begins, `drawIcons` sets `fAspectComp`
+  to the viewport's width / height through a new by-name setter, so the shipped shader rotates in
+  true pixels. At 4:3 the value equals the shader's own, so the result is the retail one. An effect
+  without the variable (another mod's shader) is left unchanged.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Geom/NameTagRendererDraw.inl`, `Code/BF2/RendDX9/Effect.cpp`,
+  `Code/BF2/RendDX9/RendDX9Base.h`
+
 ## Server
 
 ### AI radio messages consume one allowance

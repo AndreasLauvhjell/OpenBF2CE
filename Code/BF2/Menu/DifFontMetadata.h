@@ -21,6 +21,12 @@ class DifFontMetadata
 {
 public:
     explicit DifFontMetadata(const std::string&);
+    // [CHOSEN, not recovered] An empty table to be filled by parse (the SDF name tags in RendDX9,
+    // which has no meme::FileIStream and reads the .dif file itself).
+    DifFontMetadata();
+    // [CHOSEN, not recovered] Reads the text of a .dif file at its 1x metrics. Answers whether it
+    // held a texture size and at least one glyph. Call once on an empty table.
+    bool parse(const char* bytes, unsigned int size);
     ~DifFontMetadata();
     DifGlyph* findGlyph(int);                      // 7D5D20, low16 key
     float getKerning(int, int);                    // 7D5D60, packed unsigned key

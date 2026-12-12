@@ -66,6 +66,7 @@
 #include "../RendMisc/IRenderer.h"                   // nt_update: Renderer +0xB0
 #include "../RendMisc/IRenderView.h"                 // nt_update: +0x14/+0x64/+0x68/+0x6C/+0x74
 
+#include <algorithm>                                 // [CHOSEN, not recovered] name tag lanes
 #include <cmath>                                     // nt_update
 #include <cstdarg>
 #include <cstdio>
@@ -119,7 +120,8 @@ bool   NametagManager::s_useVisualRadiusForVehicles = false;
 float  NametagManager::s_transformations1[2][4];
 float  NametagManager::s_colors0[5][4];
 float  NametagManager::s_colors1[1][4];
-float  NametagManager::s_transformations0[64][4];
+float  NametagManager::s_transformations0[PlayerNametagSlots][4];   // retail [64][4]; [CHOSEN, not recovered]
+float  NametagManager::s_playerAlpha[PlayerNametagSlots];        // [CHOSEN, not recovered] max players
 // the TU's dynamic initialiser: `fld A10; fdiv A10; fmul 2pi; fstp C9B8`. The same
 // global read twice, so the rate is always 2pi (as a float) whatever the call icon time is.
 float  NametagManager::s_pulseRate = NametagManager::s_callIconTime / NametagManager::s_callIconTime
@@ -774,6 +776,7 @@ NametagManager::NametagManager()
     , m_targetRoot(0)
     , m_frustum()
     , m_isDemoPlayback(false)
+    , m_extraPlayerRenderers(0)                // [CHOSEN, not recovered] max players
 {
     // the IEventListener subobject (this + 4), categories 2 then 1,
     // priority 0. g_EventManager is dereferenced with no null test, as shipped.
@@ -815,6 +818,16 @@ NametagManager::NametagManager()
     m_transformations[TTObject] = &s_transformations2[0][0];
     m_colors[TTObject] = &s_colors0[0][0];     // shared with the player renderer's colours
 
+    // [CHOSEN, not recovered] max players: renderers for player slots 64 and up, set up like
+    // renderer 0; each draws its own 64-slot window of the player arrays.
+    m_extraPlayerRenderers = new (std::nothrow) NameTagRenderer[PlayerNametagGroups - 1];
+    for (int group = 1; m_extraPlayerRenderers && group < PlayerNametagGroups; ++group)
+    {
+        NameTagRenderer& renderer = m_extraPlayerRenderers[group - 1];
+        renderer.initialize(TTPlayer, 64, 4, s_cullDistances[TTPlayer]);
+        renderer.setSlotBase(group * 64);
+    }
+
     // 0x1012FB10..0x1012FB3E: `lea edi, [esi+38h]` is inside the loop, so all three passes clear
     // from the first alpha array (64, 2 and 64 dwords). Arrays 1 and 2 keep whatever operator new
     // returned. Shipped.
@@ -841,6 +854,7 @@ NametagManager::~NametagManager()
     dx9rend::unregisterDeviceLostResetListener(static_cast<dx9rend::DeviceLostResetListener*>(this));
 
     delete[] m_renderers;                      // 0x101B2FE0 x3 in reverse, then sub_1005F370
+    delete[] m_extraPlayerRenderers;           // [CHOSEN, not recovered] max players
 
     removeAllItems();                          // a direct call
 }
@@ -938,6 +952,11 @@ void NametagManager::draw()
     update();                                  // slot +0x14 - a virtual call
     for (int type = TTObject; type >= TTPlayer; --type)   // 0x70C0, 0x3860, 0 - renderers 2, 1, 0
         m_renderers[type].draw();
+    // [CHOSEN, not recovered] max players: the further player blocks, only while one of their slots
+    // is in use, so a game with 64 or fewer players draws exactly what retail draws.
+    for (int group = 1; m_extraPlayerRenderers && group < PlayerNametagGroups; ++group)
+        if (playerSlotBlockInUse(group * 64))
+            m_extraPlayerRenderers[group - 1].draw();
     dx9rend::QueueProfiler::end();
 }
 
@@ -1278,6 +1297,8 @@ float* NametagManager::getTransformations(int type)
 // PE 0x1012C820
 float* NametagManager::getAlphaArray(int type)        // this + 0x38 + type * 0x100
 {
+    if (type == TTPlayer)                      // [CHOSEN, not recovered] max players: s_playerAlpha
+        return s_playerAlpha;
     return m_alphaArrays[type];
 }
 
@@ -1289,7 +1310,7 @@ float* NametagManager::getAlphaArray(int type)        // this + 0x38 + type * 0x
 void NametagManager::rebufferAll()
 {
     for (NametagItemMap::iterator it = m_items.begin(); it != m_items.end(); ++it)
-        m_renderers[it->second->m_type].bufferItem(it->second, true);
+        rendererFor(it->second).bufferItem(it->second, true);   // [CHOSEN] was m_renderers[type]
 }
 
 // 0x1012EDC0, 106 B - the renderer's ECCore CEPostLoad arm calls it: mark every item dirty and
@@ -1307,7 +1328,7 @@ void NametagManager::clearAll()
 {
     for (int type = TTPlayer; type <= TTObject; ++type)
     {
-        for (int slot = 0; slot < maxSlotCount(type); ++slot)
+        for (int slot = 0; slot < slotCountFor(type); ++slot)   // [CHOSEN] retail maxSlotCount
             m_freeSlots[type].insert(slot);
         m_slotMaps[type].clear();
     }
@@ -1916,6 +1937,33 @@ visibility:
     return changed;
 }
 
+// [CHOSEN, not recovered] max players: the slot count clearAll hands out per type. Players get
+// PlayerNametagSlots; maxSlotCount keeps the retail 64 because the constructor's alpha-array clear
+// (m_alphaArrays[0], 64 floats) still uses it.
+int NametagManager::slotCountFor(int type)
+{
+    return type == TTPlayer ? static_cast<int>(PlayerNametagSlots) : maxSlotCount(type);
+}
+
+// [CHOSEN, not recovered] max players: player slots 64 and up belong to the extra renderers.
+NameTagRenderer& NametagManager::rendererFor(const NametagItem* item)
+{
+    if (item->m_type == TTPlayer && item->m_slot >= 64 && m_extraPlayerRenderers
+        && item->m_slot < PlayerNametagSlots)
+        return m_extraPlayerRenderers[item->m_slot / 64 - 1];
+    return m_renderers[item->m_type];
+}
+
+// [CHOSEN, not recovered] max players: true when a player item holds a slot in [base, base + 64).
+bool NametagManager::playerSlotBlockInUse(int base)
+{
+    const NametagSlotMap& slots = m_slotMaps[TTPlayer];
+    for (NametagSlotMap::const_iterator it = slots.begin(); it != slots.end(); ++it)
+        if (it->second >= base && it->second < base + 64)
+            return true;
+    return false;
+}
+
 // PE 0x1012C840: no caller in the image; the constructor and clearAll inline the same switch.
 int NametagManager::maxSlotCount(int type)
 {
@@ -2089,6 +2137,8 @@ void NametagManager::onDeviceLost()            // renderers 0, 1, 2
 {
     for (int type = TTPlayer; type <= TTObject; ++type)
         m_renderers[type].onDeviceLost();
+    for (int group = 1; m_extraPlayerRenderers && group < PlayerNametagGroups; ++group)   // [CHOSEN]
+        m_extraPlayerRenderers[group - 1].onDeviceLost();
 }
 
 // PE 0x1012CA90.
@@ -2096,6 +2146,8 @@ void NametagManager::onDeviceReset()
 {
     for (int type = TTPlayer; type <= TTObject; ++type)
         m_renderers[type].onDeviceReset();
+    for (int group = 1; m_extraPlayerRenderers && group < PlayerNametagGroups; ++group)   // [CHOSEN]
+        m_extraPlayerRenderers[group - 1].onDeviceReset();
     rebufferAll();                             // `jmp [eax+40h]` - a virtual tail call
 }
 
@@ -2104,6 +2156,8 @@ void NametagManager::onDeviceDestroy()
 {
     for (int type = TTPlayer; type <= TTObject; ++type)
         m_renderers[type].onDeviceDestroy();   // nullsub_67 (0x101B06F0)
+    for (int group = 1; m_extraPlayerRenderers && group < PlayerNametagGroups; ++group)   // [CHOSEN]
+        m_extraPlayerRenderers[group - 1].onDeviceDestroy();
 }
 
 
@@ -2242,6 +2296,7 @@ IBase* __fastcall createNametagManager(unsigned int iid, IBase* outer)
 // The per-frame update closure (0x10130360 and its callees) - inside the namespaces, so that it
 // uses this TU's anonymous-namespace host seams.
 #include "NametagManagerUpdate.inl"
+#include "NametagManagerLanes.inl"      // [CHOSEN, not recovered] name tag lanes
 
 } // namespace geom
 } // namespace hfe
