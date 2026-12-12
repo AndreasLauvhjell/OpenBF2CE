@@ -28,12 +28,13 @@ struct PipScopeFrame
     float        zoomFov;        // vertical FOV of the zoomed full-screen view it reproduces
     float        lensRadius;     // lens radius, fraction of the screen height
     float        lodZoom;        // RenderView zoom for LOD and culling (the zoomed view's), 0 = keep
+    bool         reuse;          // keep the last picture: nothing is bound, draw no scope pass
 };
 
 // Decides whether a scope pass runs this frame. When it does, the current render target 0 and
 // depth-stencil surface are saved, the scope target and its own depth surface are bound and
 // cleared, and `frame` is filled. `viewMatrix` is the main view's camera matrix (16 floats), used
-// for the scope shadow. Returns false (nothing bound) otherwise.
+// for the scope shadow and to turn a reused picture with the camera. Returns false (nothing bound) otherwise.
 bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix);
 
 // Rebinds the saved render target and depth surface and draws the scope target as a disc at the

@@ -22,6 +22,8 @@
 //   openbf2.renderer.pipScopeShadowHardness 0 = soft ramp over the whole band, 1 = hard edge (0.35)
 //   openbf2.renderer.pipScopeShadowWalk shift in lens radii at walking speed, 0..1 (0.2)
 //   openbf2.renderer.pipScopeShadowSway shift in lens radii per rad/s of camera turn, 0..2 (0.15)
+//   openbf2.renderer.pipScopeInterval   draw the lens picture every Nth frame, 1..4 (1 = every frame).
+//                                       In between the last picture is turned with the camera
 //   openbf2.renderer.pipScopeLog        [TEMP] 1 = enter/leave and scope-pass time lines in the
 //                                       RendDX9 log (default 1 while the prototype is tested)
 //   openbf2.renderer.pipScopeZoomFov    written by BF2.exe: the zoomed vertical FOV in radians,
@@ -34,6 +36,8 @@
 // 1:1 lens: the target side is the lens diameter in screen pixels (2 * radius * screen height,
 // capped), and the scope view's vertical FOV is chosen so one target pixel covers the same angle
 // as one screen pixel of the vanilla zoomed view: tan(scopeFov / 2) = tan(zoomFov / 2) * 2 * radius.
+// With pipScopeInterval above 1 the picture gets a kReuseMargin wider border, so it can be turned
+// with the camera for a few frames without an empty edge; the scale in the lens stays 1:1.
 // The scope view's LOD zoom is set to the vanilla zoomed view's zoom, not derived from scopeFov.
 //
 // Device state: the composite changes device state directly inside a D3D state-block bracket, so
@@ -83,12 +87,16 @@ struct PipScopeSettings
     float shadowSize;     // openbf2.renderer.pipScopeShadowSize: band width, lens radii
     float shadowHardness; // openbf2.renderer.pipScopeShadowHardness: 0 soft, 1 hard edge
     float shadowWalk;     // openbf2.renderer.pipScopeShadowWalk: lens radii at walking speed
+    int   interval;       // openbf2.renderer.pipScopeInterval
     float zoomFov;        // openbf2.renderer.pipScopeZoomFov (published by BF2.exe)
     float lensRadius;     // openbf2.renderer.pipScopeLensRadius (published by BF2.exe)
 };
 
 PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
-                               0.35f, 0.2f, 0.0f, 0.0f };
+                               0.35f, 0.2f, 1, 0.0f, 0.0f };
+
+// Picture size relative to the lens while pictures are reused (openbf2.renderer.pipScopeInterval).
+const float kReuseMargin = 1.15f;
 
 // Scope shadow: the dark band covers the outer shadowSize of the lens radius around the shifted
 // centre; the shift never exceeds kShadowMaxOffset lens radii and follows its target with the time
@@ -146,8 +154,14 @@ public:
           m_timeSum(0.0), m_timeMax(0.0), m_timeCount(0), m_timeWindowStart(0),
           m_haveLastView(false), m_lastViewTime(0), m_shadowX(0.0f), m_shadowY(0.0f),
           m_walkPhase(0.0f), m_walkSpeed(0.0f),
-          m_shadowLogMax(0.0f)
+          m_shadowLogMax(0.0f), m_reuse(false), m_haveImage(false), m_imageAge(0),
+          m_imageZoomFov(0.0f), m_imageRadius(0.0f), m_imageTan(1.0f), m_lensTan(1.0f)
     {
+        for (int i = 0; i < 9; ++i)
+        {
+            m_imageAxes[i] = i % 4 == 0 ? 1.0f : 0.0f;
+            m_lensToImage[i] = m_imageAxes[i];
+        }
     }
 
     virtual void onDeviceLost()    { releaseAll(); }
@@ -175,6 +189,9 @@ private:
     void flushTimeLog();
     void drawDisc(IDirect3DDevice9* dev);
     void updateShadow(const float* viewMatrix);
+    void aimPicture(const float* viewMatrix);
+    bool lensToPicture(float x, float y, float& u, float& v) const;
+    bool pictureCoversLens() const;
     void drawShadow(IDirect3DDevice9* dev, float cx, float cy, float radius);
 
     bool  m_registered;
@@ -212,6 +229,16 @@ private:
     float m_walkPhase;         // radians within the step cycle
     float m_walkSpeed;         // smoothed ground speed, m/s
     float m_shadowLogMax;   // [TEMP] largest shadow shift in the current log window
+    // The lens picture and the camera it was drawn with (openbf2.renderer.pipScopeInterval).
+    bool  m_reuse;             // begin() kept the last picture this frame
+    bool  m_haveImage;         // m_target holds a finished picture
+    int   m_imageAge;          // frames shown since it was drawn
+    float m_imageZoomFov;
+    float m_imageRadius;
+    float m_imageTan;          // tangent of the picture's half FOV
+    float m_imageAxes[9];      // its camera's right, up and forward axes
+    float m_lensTan;           // tangent of the lens's half FOV this frame
+    float m_lensToImage[9];    // rotation from this frame's camera axes to the picture's
 };
 
 PipScopePass g_pass;
@@ -232,6 +259,9 @@ void PipScopePass::releaseAll()
     m_size = 0;
     m_format = D3DFMT_UNKNOWN;
     m_active = false;
+    m_reuse = false;
+    m_haveImage = false;
+    m_overlayPending = false;
 }
 
 bool PipScopePass::ensureTarget(IDirect3DDevice9* dev, unsigned int size, D3DFORMAT format,
@@ -246,6 +276,7 @@ bool PipScopePass::ensureTarget(IDirect3DDevice9* dev, unsigned int size, D3DFOR
     safeRelease(m_target);
     m_size = 0;
     m_format = D3DFMT_UNKNOWN;
+    m_haveImage = false;
 
     const bool ok =
         SUCCEEDED(dev->CreateTexture(size, size, 1, D3DUSAGE_RENDERTARGET, format,
@@ -339,10 +370,13 @@ void PipScopePass::reportPassTime(double milliseconds)
 bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix)
 {
     m_active = false;
+    m_reuse = false;
+    frame.reuse = false;
     const float zoomFov = g_settings.zoomFov;
     if (!g_settings.enabled || !(zoomFov > 0.0f) || !(zoomFov < kPi))
     {
         m_haveLastView = false;
+        m_haveImage = false;
         m_shadowX = 0.0f;
         m_shadowY = 0.0f;
         m_walkSpeed = 0.0f;
@@ -381,8 +415,9 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     const float radius = g_settings.lensRadius > 0.0f ? clampRadius(g_settings.lensRadius)
                                                       : g_settings.radius;
     m_lensRadius = radius;
-    unsigned int size = static_cast<unsigned int>(2.0f * radius * static_cast<float>(desc.Height)
-                                                  + 0.5f);
+    const float margin = g_settings.interval > 1 ? kReuseMargin : 1.0f;
+    unsigned int size = static_cast<unsigned int>(2.0f * radius * margin
+                                                  * static_cast<float>(desc.Height) + 0.5f);
     if (size > static_cast<unsigned int>(g_settings.maxSize))
         size = static_cast<unsigned int>(g_settings.maxSize);
     if (size < 16u)
@@ -401,11 +436,37 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     frame.targetSize = size;
     frame.zoomFov = zoomFov;
     frame.lensRadius = radius;
-    frame.scopeFov = 2.0f * std::atan(std::tan(0.5f * zoomFov) * 2.0f * radius);
+    m_lensTan = std::tan(0.5f * zoomFov) * 2.0f * radius;
+    frame.scopeFov = 2.0f * std::atan(m_lensTan * margin);
     // The zoom RenderView::setFov would give the vanilla zoomed view: cot(zoom/2) / cot(ref/2).
     const float zoomTan = std::tan(0.5f * zoomFov);
     frame.lodZoom = (referenceFov > 0.0f && zoomTan > 0.0f)
         ? std::tan(0.5f * referenceFov) / zoomTan : 0.0f;
+
+    updateShadow(viewMatrix);
+
+    // Keep the last picture when it is young enough, shows the same zoom and still covers the whole
+    // lens after the camera's turn.
+    if (m_haveImage && m_imageAge + 1 < g_settings.interval && m_imageZoomFov == zoomFov
+        && m_imageRadius == radius)
+    {
+        aimPicture(viewMatrix);
+        if (pictureCoversLens())
+        {
+            ++m_imageAge;
+            m_reuse = true;
+            frame.reuse = true;
+            return true;
+        }
+    }
+    m_imageAge = 0;
+    m_imageZoomFov = zoomFov;
+    m_imageRadius = radius;
+    m_imageTan = m_lensTan * margin;
+    for (int axis = 0; axis < 3; ++axis)
+        for (int i = 0; i < 3; ++i)
+            m_imageAxes[axis * 3 + i] = viewMatrix[axis * 4 + i];
+    aimPicture(viewMatrix);
 
     // The scope target goes in as the base's temporary back buffer (+0xF4), as the env-map face
     // render (PE 0x10028B00) does: passes that borrow render target 0 inside the world pass (the
@@ -417,9 +478,50 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     stateManagerSetDepthStencilSurface(m_depth);
     stateManagerClear(D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 1.0f, 0);
 
-    updateShadow(viewMatrix);
     logTransition(true, &frame);
     m_active = true;
+    return true;
+}
+
+// Sets the rotation from this frame's camera axes to those the picture was drawn with.
+void PipScopePass::aimPicture(const float* viewMatrix)
+{
+    for (int to = 0; to < 3; ++to)
+        for (int from = 0; from < 3; ++from)
+            m_lensToImage[to * 3 + from] = m_imageAxes[to * 3] * viewMatrix[from * 4]
+                + m_imageAxes[to * 3 + 1] * viewMatrix[from * 4 + 1]
+                + m_imageAxes[to * 3 + 2] * viewMatrix[from * 4 + 2];
+}
+
+// Where the lens point (x right, y up, -1..1 at the rim) is in the picture. False when it lies
+// behind the picture's camera or outside its border.
+bool PipScopePass::lensToPicture(float x, float y, float& u, float& v) const
+{
+    const float rx = x * m_lensTan;
+    const float ry = y * m_lensTan;
+    const float* const m = m_lensToImage;
+    const float depth = m[6] * rx + m[7] * ry + m[8];
+    if (!(depth > 0.01f))
+    {
+        u = 0.5f;
+        v = 0.5f;
+        return false;
+    }
+    u = 0.5f + 0.5f * (m[0] * rx + m[1] * ry + m[2]) / (depth * m_imageTan);
+    v = 0.5f - 0.5f * (m[3] * rx + m[4] * ry + m[5]) / (depth * m_imageTan);
+    return u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f;
+}
+
+bool PipScopePass::pictureCoversLens() const
+{
+    for (int i = 0; i < 16; ++i)
+    {
+        const float angle = 2.0f * kPi * static_cast<float>(i) / 16.0f;
+        float u;
+        float v;
+        if (!lensToPicture(std::cos(angle), std::sin(angle), u, v))
+            return false;
+    }
     return true;
 }
 
@@ -434,8 +536,7 @@ void PipScopePass::drawDisc(IDirect3DDevice9* dev)
     fan[0].y = cy;
     fan[0].z = 0.0f;
     fan[0].rhw = 1.0f;
-    fan[0].u = 0.5f;
-    fan[0].v = 0.5f;
+    lensToPicture(0.0f, 0.0f, fan[0].u, fan[0].v);
     for (unsigned int i = 0; i <= kDiscSegments; ++i)
     {
         const float a = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(kDiscSegments);
@@ -446,8 +547,7 @@ void PipScopePass::drawDisc(IDirect3DDevice9* dev)
         v.y = cy + s * r;
         v.z = 0.0f;
         v.rhw = 1.0f;
-        v.u = 0.5f + 0.5f * c;
-        v.v = 0.5f + 0.5f * s;
+        lensToPicture(c, -s, v.u, v.v);
     }
 
     m_stateBlock->Capture();
@@ -673,15 +773,20 @@ void PipScopePass::drawShadow(IDirect3DDevice9* dev, float cx, float cy, float r
 
 void PipScopePass::endAndComposite()
 {
-    if (!m_active)
+    if (!m_active && !m_reuse)
         return;
-    m_active = false;
 
     IDirect3DDevice9* const dev = device();
-    static_cast<RendDX9Base*>(g_rendererBase)->tempBackBuffer = m_savedTempBackBuffer;
-    m_savedTempBackBuffer = 0;
-    stateManagerSetRenderTarget(0, m_savedTarget);
-    stateManagerSetDepthStencilSurface(m_savedDepth);
+    if (m_active)
+    {
+        static_cast<RendDX9Base*>(g_rendererBase)->tempBackBuffer = m_savedTempBackBuffer;
+        m_savedTempBackBuffer = 0;
+        stateManagerSetRenderTarget(0, m_savedTarget);
+        stateManagerSetDepthStencilSurface(m_savedDepth);
+        m_haveImage = true;
+    }
+    m_active = false;
+    m_reuse = false;
     flushRenderTargetsSeam();
     if (g_settings.overWeapon)
         m_overlayPending = true;
@@ -727,6 +832,8 @@ bool  getOverWeapon()           { return g_settings.overWeapon; }
 void  setOverWeapon(bool v)     { g_settings.overWeapon = v; }
 bool  getLog()                  { return g_settings.log; }
 void  setLog(bool v)            { g_settings.log = v; }
+int   getInterval()             { return g_settings.interval; }
+void  setInterval(int v)        { g_settings.interval = v < 1 ? 1 : (v > 4 ? 4 : v); }
 std::string getWeapons()        { return g_weapons; }
 void  setWeapons(const std::string& v) { g_weapons = v; }
 float getZoomFov()              { return g_settings.zoomFov; }
@@ -761,6 +868,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowHardness", float, true, ge
                               setShadowHardness, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowWalk", float, true, getShadowWalk(),
                               setShadowWalk, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeInterval", int, true, getInterval(), setInterval,
+                              kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOverWeapon", bool, true, getOverWeapon(),
                               setOverWeapon, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLog", bool, true, getLog(), setLog,

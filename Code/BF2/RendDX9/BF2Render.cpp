@@ -4517,6 +4517,11 @@ void Renderer::renderPipScope()
     if (!pipScopeBegin(frame, savedPrimary->getReferenceFov(),                         // +0x24
                        savedPrimary->getViewMatrixPtr()->m))                        // +0x64
         return;
+    if (frame.reuse)
+    {
+        pipScopeEndAndComposite();
+        return;
+    }
     LARGE_INTEGER passStart;                                                // [TEMP] pass time
     QueryPerformanceCounter(&passStart);
 
