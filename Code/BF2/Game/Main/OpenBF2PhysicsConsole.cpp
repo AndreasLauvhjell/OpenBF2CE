@@ -12,11 +12,12 @@ namespace {
 const char* const kOpenBf2PhysicsConsoleTag = "openbf2.physics.console";
 } // anonymous namespace
 
-// openbf2.physics.vehicleDistance <metres> - 25 (default) = retail, 0 = no limit
+// openbf2.physics.vehicleDistanceScale <factor> - 1 (default) = retail, 0 = no limit
 // (Physics/CollisionCullSettings.h).
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
-BF2_CONSOLE_PROPERTY_FN_NAMED("physics.vehicleDistance", int, true, collision_cull_settings::vehicleDistance(),
-                              collision_cull_settings::setVehicleDistance, kOpenBf2PhysicsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("physics.vehicleDistanceScale", float, true,
+                              collision_cull_settings::vehicleDistanceScale(),
+                              collision_cull_settings::setVehicleDistanceScale, kOpenBf2PhysicsConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp), client images only.
 ConsoleObjectList& openBf2PhysicsConsoleObjects()
