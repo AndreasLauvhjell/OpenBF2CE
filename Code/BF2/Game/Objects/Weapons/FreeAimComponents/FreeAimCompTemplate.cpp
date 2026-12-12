@@ -76,6 +76,12 @@ FreeAimCompTemplate::FreeAimCompTemplate()
     , rose(1)
     , hitIndicator(1)
     , hideSights(1)
+    , swayOnWeapon(0.0f)
+    , recoilOnWeapon(0.0f)
+    , adsSwayOnWeapon(1.0f)
+    , adsRecoilOnWeapon(1.0f)
+    , recoilCounter(1.0f)
+    , bipod(0)
     , m_refCount(1)
 {
 }
@@ -150,6 +156,12 @@ bool FreeAimCompTemplate::makeScript(io::IStream* stream)
     writeSetting(script, "rose", static_cast<float>(rose), 1.0f);
     writeSetting(script, "hitIndicator", static_cast<float>(hitIndicator), 1.0f);
     writeSetting(script, "hideSights", static_cast<float>(hideSights), 1.0f);
+    writeSetting(script, "swayOnWeapon", swayOnWeapon, 0.0f);
+    writeSetting(script, "recoilOnWeapon", recoilOnWeapon, 0.0f);
+    writeSetting(script, "adsSwayOnWeapon", adsSwayOnWeapon, 1.0f);
+    writeSetting(script, "adsRecoilOnWeapon", adsRecoilOnWeapon, 1.0f);
+    writeSetting(script, "recoilCounter", recoilCounter, 1.0f);
+    writeSetting(script, "bipod", static_cast<float>(bipod), 0.0f);
 
     const std::string text = script.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.length())) == text.length();

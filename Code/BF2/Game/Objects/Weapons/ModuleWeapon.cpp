@@ -983,6 +983,12 @@ BF2_FREEAIM_PROPERTY(freeAim.crosshair, int,         crosshair)
 BF2_FREEAIM_PROPERTY(freeAim.rose, int,         rose)
 BF2_FREEAIM_PROPERTY(freeAim.hitIndicator, int,         hitIndicator)
 BF2_FREEAIM_PROPERTY(freeAim.hideSights, int,         hideSights)
+BF2_FREEAIM_PROPERTY(freeAim.swayOnWeapon, float,        swayOnWeapon)
+BF2_FREEAIM_PROPERTY(freeAim.recoilOnWeapon, float,        recoilOnWeapon)
+BF2_FREEAIM_PROPERTY(freeAim.adsSwayOnWeapon, float,        adsSwayOnWeapon)
+BF2_FREEAIM_PROPERTY(freeAim.adsRecoilOnWeapon, float,        adsRecoilOnWeapon)
+BF2_FREEAIM_PROPERTY(freeAim.recoilCounter, float,        recoilCounter)
+BF2_FREEAIM_PROPERTY(freeAim.bipod, int,          bipod)
 #undef BF2_FREEAIM_PROPERTY
 
 // Class-gated firearm properties for equipment type, deployment and HUD behavior.

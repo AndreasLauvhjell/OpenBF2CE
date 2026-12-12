@@ -61,6 +61,12 @@ struct Tuning
     int   Rose;           // 0/1: comm roses open around the aim
     int   HitIndicator;   // 0/1: the hit indicator follows the aim
     int   HideSights;     // 0/1: fixed sight pieces are hidden at the hip
+    float SwayOnWeapon;      // 0..1: hip sway kept on the weapon; below 0 the weapon's value
+    float RecoilOnWeapon;    // 0..1: hip recoil kept on the weapon; below 0 the weapon's value
+    float AdsSwayOnWeapon;   // the same, zoomed
+    float AdsRecoilOnWeapon; // the same, zoomed
+    float RecoilCounter;     // 0..1: mouse against recoil moves the weapon only; below 0 weapon
+    int   Bipod;             // 1: free aim stays with a deployed bipod; below 0 the weapon's value
 };
 Tuning& tuning();
 

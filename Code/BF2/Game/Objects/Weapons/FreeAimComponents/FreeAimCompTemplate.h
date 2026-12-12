@@ -71,6 +71,15 @@ public:
     int rose;               // freeAim.rose: 1 comm roses open around the aim
     int hitIndicator;       // freeAim.hitIndicator: 1 the hit indicator follows the aim
     int hideSights;         // freeAim.hideSights: 1 fixed sight pieces are hidden at the hip
+    // Where sway and recoil go, 0..1: 0 they are split like mouse movement (cameraShare), 1 they
+    // stay on the weapon and the view does not follow them inside the outline.
+    float swayOnWeapon;     // freeAim.swayOnWeapon: at the hip
+    float recoilOnWeapon;   // freeAim.recoilOnWeapon: at the hip
+    float adsSwayOnWeapon;  // freeAim.adsSwayOnWeapon: zoomed
+    float adsRecoilOnWeapon;// freeAim.adsRecoilOnWeapon: zoomed
+    float recoilCounter;    // freeAim.recoilCounter: 0..1, part of a mouse movement against the
+                            // recoil left on the weapon that moves the weapon only
+    int bipod;              // freeAim.bipod: 1 free aim stays while the bipod is deployed
 
 private:
     int m_refCount;

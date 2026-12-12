@@ -40,6 +40,12 @@ BF2_FREEAIM_TUNING(float, AdsPitch)
 BF2_FREEAIM_TUNING(float, AdsShare)
 BF2_FREEAIM_TUNING(float, AdsMinFov)
 BF2_FREEAIM_TUNING(float, AdsZoomTime)
+BF2_FREEAIM_TUNING(float, SwayOnWeapon)
+BF2_FREEAIM_TUNING(float, RecoilOnWeapon)
+BF2_FREEAIM_TUNING(float, AdsSwayOnWeapon)
+BF2_FREEAIM_TUNING(float, AdsRecoilOnWeapon)
+BF2_FREEAIM_TUNING(float, RecoilCounter)
+BF2_FREEAIM_TUNING(int, Bipod)
 BF2_FREEAIM_TUNING(float, YawLimit)
 BF2_FREEAIM_TUNING(float, PitchLimit)
 BF2_FREEAIM_TUNING(float, CameraShare)
@@ -94,6 +100,18 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsMinFov", float, true, freeAimG
                               freeAimSetAdsMinFov, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsZoomTime", float, true, freeAimGetAdsZoomTime(),
                               freeAimSetAdsZoomTime, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimSwayOnWeapon", float, true, freeAimGetSwayOnWeapon(),
+                              freeAimSetSwayOnWeapon, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimRecoilOnWeapon", float, true, freeAimGetRecoilOnWeapon(),
+                              freeAimSetRecoilOnWeapon, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsSwayOnWeapon", float, true, freeAimGetAdsSwayOnWeapon(),
+                              freeAimSetAdsSwayOnWeapon, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsRecoilOnWeapon", float, true, freeAimGetAdsRecoilOnWeapon(),
+                              freeAimSetAdsRecoilOnWeapon, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimRecoilCounter", float, true, freeAimGetRecoilCounter(),
+                              freeAimSetRecoilCounter, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimBipod", int, true, freeAimGetBipod(),
+                              freeAimSetBipod, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimYawLimit", float, true, freeAimGetYawLimit(),
                               freeAimSetYawLimit, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimPitchLimit", float, true, freeAimGetPitchLimit(),

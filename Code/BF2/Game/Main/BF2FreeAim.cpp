@@ -14,6 +14,7 @@
 #include <string>
 
 #include "../../../RendDX9Abi/FreeAimAbi.h"
+#include "../../Core/FreeAimSources.h"
 #include "../../Core/Ids.h"
 #include "../../Core/SettingsRepostitory.h"
 #include "../../RendMisc/IRenderer.h"
@@ -26,6 +27,11 @@
 #include "../Objects/IWeaponObject.h"
 #include "../Objects/Weapons/FreeAimComponents/FreeAimCompTemplate.h"
 #include "../TempFreeAimLog.h"                       // [TEMP] free aim log
+// The bipod feature has its own branch; without it no weapon counts as deployed.
+#if __has_include("../Objects/Weapons/BipodComponents/DefaultBipodComp.h")
+#include "../Objects/Weapons/BipodComponents/DefaultBipodComp.h"
+#define BF2_FREEAIM_HAS_BIPOD 1
+#endif
 
 namespace dice {
 namespace hfe {
@@ -66,6 +72,12 @@ struct Limits
     int   rose;                      // 0/1
     int   hitIndicator;              // 0/1
     int   hideSights;                // 0/1
+    float swayOnWeapon;              // 0..1
+    float recoilOnWeapon;            // 0..1
+    float adsSwayOnWeapon;           // 0..1
+    float adsRecoilOnWeapon;         // 0..1
+    float recoilCounter;             // 0..1
+    int   bipod;                     // 0/1
 };
 
 struct Angles
@@ -85,6 +97,7 @@ struct Glide
 struct State
 {
     Angles      held;                // the part of the offset the shape keeps
+    Angles      recoil;              // how far recoil has pushed the weapon from where it was
     Glide       glide;               // the part of the offset that is gliding away
     Limits      limits;              // the weapon values of the last frame
     float       right[3];            // the aim axes of the last frame
@@ -149,7 +162,8 @@ const char* shapeName(world::FreeAimShape shape)
 Limits limitsFor(const world::IObject* weapon)
 {
     Limits limits = { world::FreeAimShape_Box, 0.0f, 0.0f, kBareZoomTime, 0.0f, kBareSprintTime,
-                      0, 0.0f, 0.0f, 0.0f, -1.0f, 1, 0, 1, 1, 1 };
+                      0, 0.0f, 0.0f, 0.0f, -1.0f, 1, 0, 1, 1, 1,
+                      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
     if (!weapon || !weapon->getTemplate())
         return limits;
     world::IObjectTemplateComponent* const held =
@@ -176,6 +190,12 @@ Limits limitsFor(const world::IObject* weapon)
     limits.rose = comp->rose;
     limits.hitIndicator = comp->hitIndicator;
     limits.hideSights = comp->hideSights;
+    limits.swayOnWeapon = atMost(comp->swayOnWeapon, 1.0f);
+    limits.recoilOnWeapon = atMost(comp->recoilOnWeapon, 1.0f);
+    limits.adsSwayOnWeapon = atMost(comp->adsSwayOnWeapon, 1.0f);
+    limits.adsRecoilOnWeapon = atMost(comp->adsRecoilOnWeapon, 1.0f);
+    limits.recoilCounter = atMost(comp->recoilCounter, 1.0f);
+    limits.bipod = comp->bipod;
     return limits;
 }
 
@@ -208,6 +228,18 @@ void applyTuning(Limits& limits)
         limits.adsZoomTime = atMost(t.AdsZoomTime, kMaxZoomTime);
     if (t.SprintCenter >= 0)
         limits.sprintCenter = t.SprintCenter;
+    if (t.SwayOnWeapon >= 0.0f)
+        limits.swayOnWeapon = atMost(t.SwayOnWeapon, 1.0f);
+    if (t.RecoilOnWeapon >= 0.0f)
+        limits.recoilOnWeapon = atMost(t.RecoilOnWeapon, 1.0f);
+    if (t.AdsSwayOnWeapon >= 0.0f)
+        limits.adsSwayOnWeapon = atMost(t.AdsSwayOnWeapon, 1.0f);
+    if (t.AdsRecoilOnWeapon >= 0.0f)
+        limits.adsRecoilOnWeapon = atMost(t.AdsRecoilOnWeapon, 1.0f);
+    if (t.RecoilCounter >= 0.0f)
+        limits.recoilCounter = atMost(t.RecoilCounter, 1.0f);
+    if (t.Bipod >= 0)
+        limits.bipod = t.Bipod;
 }
 
 // A box side given at the hip field of view, as the angle that covers the same part of the screen
@@ -318,6 +350,33 @@ void publish(float tanX, float tanY)
 }
 
 // Why the view must be the aim at once; null when the player is on foot in first person.
+// Adds one axis of this frame's aim movement to the weapon's offset. turn is the whole movement, sway
+// and recoil the parts of it that did not come from the mouse; all in radians, offset sense. recoiled
+// is how far recoil has pushed the weapon: a mouse movement back against it moves the weapon only, to
+// the part counter says, so pulling down does not drag the view down as well.
+void splitAxis(float turn, float sway, float recoil, float share, float swayKept, float recoilKept,
+               float counter, float& held, float& recoiled)
+{
+    const float onScreen = 1.0f - share;
+    const float mouse = turn - sway - recoil;
+    held += onScreen * turn + share * (swayKept * sway + recoilKept * recoil);
+
+    const float back = onScreen + counter * share;
+    if (counter > 0.0f && back > 0.0f && mouse * recoiled < 0.0f)
+    {
+        const float most = std::fabs(recoiled) / back;
+        const float used = std::fabs(mouse) < most ? mouse : (mouse < 0.0f ? -most : most);
+        held += counter * share * used;
+        recoiled += back * used;
+    }
+    recoiled += (onScreen + share * recoilKept) * recoil;
+
+    // Never more than the weapon is off in that direction.
+    const float off = held > 0.0f ? held : 0.0f;
+    const float under = held < 0.0f ? held : 0.0f;
+    recoiled = recoiled > off ? off : (recoiled < under ? under : recoiled);
+}
+
 const char* blockedBy(world::IPlayer& player)
 {
     if (!g_enabled)
@@ -393,7 +452,8 @@ Tuning& tuning()
 {
     static Tuning values = { 1, -1.0f, -1.0f, -1.0f, 0.5f, -1.0f,        // zoomed free aim
                              -1.0f, -1.0f, -1.0f, -1, -1.0f, -1.0f,      // hip values
-                             -1, -1, -1, -1 };                           // feature switches
+                             -1, -1, -1, -1,                             // feature switches
+                             -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1 };    // sway, recoil, bipod
     return values;
 }
 
@@ -420,6 +480,8 @@ void reset()
     State& s = state();
     s.held.yaw = 0.0f;
     s.held.pitch = 0.0f;
+    s.recoil.yaw = 0.0f;
+    s.recoil.pitch = 0.0f;
     stopGlide(s.glide);
     s.hasLast = false;
     s.active = false;
@@ -432,6 +494,8 @@ void reset()
 void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, float dt)
 {
     State& s = state();
+    // Taken every frame, so nothing piles up while free aim is off.
+    const freeaim_sources::Turn turned = freeaim_sources::take();
     if (const char* const reason = blockedBy(player))
     {
         tempfreeaim::off(reason);                                        // [TEMP] free aim log
@@ -454,7 +518,14 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
     const bool ads = tuning().Ads != 0 && !centredBySprint && factor > 0.0f
         && limits.ads != 0 && (limits.ads > 0 || byZoomStep)
         && (limits.yawLimit > 0.0f || limits.pitchLimit > 0.0f);
-    const Mode mode = centredBySprint ? Mode_Centred
+    // [CHOSEN, not recovered] A deployed weapon rests on its bipod: the first-person view turns round
+    // the eye, not the bipod foot, so free aim is off unless freeAim.bipod says otherwise.
+#if defined(BF2_FREEAIM_HAS_BIPOD)
+    const bool centredByBipod = limits.bipod == 0 && world::findDeployedBipodComp(weapon) != 0;
+#else
+    const bool centredByBipod = false;
+#endif
+    const Mode mode = centredBySprint || centredByBipod ? Mode_Centred
         : (zoom == 0 ? Mode_Hip : (ads ? Mode_Ads : Mode_Centred));
     const float scale = ads ? viewScale(player) : 1.0f;
     const Limits hipLimits = limits;
@@ -483,9 +554,17 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
         {
             // The view takes its share of the aim movement, the aim moves on the screen by the
             // rest. What the outline cuts off below goes to the view as well.
-            const float onScreen = 1.0f - limits.cameraShare;
-            s.held.yaw += onScreen * std::atan2(x, z);
-            s.held.pitch += onScreen * std::atan2(y, std::sqrt(x * x + z * z));
+            // Sway and recoil are part of that movement; what is kept on the weapon of them moves
+            // on the screen in full. Soldier pitch is positive downwards, the offset upwards.
+            const float share = limits.cameraShare;
+            const float swayKept = mode == Mode_Ads ? limits.adsSwayOnWeapon : limits.swayOnWeapon;
+            const float recoilKept = mode == Mode_Ads ? limits.adsRecoilOnWeapon : limits.recoilOnWeapon;
+            const float counter = recoilKept > 0.0f ? limits.recoilCounter : 0.0f;
+            splitAxis(std::atan2(x, z), turned.swayYaw * kDegToRad, turned.recoilYaw * kDegToRad,
+                      share, swayKept, recoilKept, counter, s.held.yaw, s.recoil.yaw);
+            splitAxis(std::atan2(y, std::sqrt(x * x + z * z)), -turned.swayPitch * kDegToRad,
+                      -turned.recoilPitch * kDegToRad, share, swayKept, recoilKept, counter,
+                      s.held.pitch, s.recoil.pitch);
         }
     }
     if (!held || (s.hasLast && s.mode != mode))
@@ -493,6 +572,7 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
         // Zooming in or out, or sprinting: the view glides to the weapon, and a new box starts from
         // the middle.
         const Angles none = { 0.0f, 0.0f };
+        s.recoil = none;
         const float zoomSeconds = (mode == Mode_Ads || s.mode == Mode_Ads) && limits.adsZoomTime >= 0.0f
             ? limits.adsZoomTime : limits.zoomTime;
         releaseOffset(s, none, sprinting ? limits.sprintTime : zoomSeconds);
