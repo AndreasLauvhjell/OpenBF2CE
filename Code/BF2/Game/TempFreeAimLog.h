@@ -86,6 +86,24 @@ inline std::FILE* file()
     return handle;
 }
 
+// The weapon of the last profile line, for the lines that have none of their own.
+inline std::string& lastWeapon()
+{
+    static std::string name = "-";
+    return name;
+}
+
+// Local time of day, to set a line beside the chat.
+inline const char* timeNow()
+{
+    static char text[16];
+    const std::time_t now = std::time(0);
+    const std::tm* const local = std::localtime(&now);
+    if (!local || std::strftime(text, sizeof(text), "%H:%M:%S", local) == 0)
+        text[0] = 0;
+    return text;
+}
+
 // The reason last logged; null while free aim is on.
 inline const char*& lastReason()
 {
@@ -116,6 +134,7 @@ inline void profile(const char* weapon, const char* shape, float yawLimit, float
                   "[TEMP freeaim] profile weapon=%.96s shape=%s limit=%.2f,%.2f zoomTime=%.3f "
                   "cameraShare=%.3f sprintTime=%.3f",
                   weapon, shape, yawLimit, pitchLimit, zoomTime, cameraShare, sprintTime);
+    lastWeapon() = weapon;
     static std::string last;
     if (last == line)
         return;
@@ -250,6 +269,24 @@ inline void ads(bool on, int zoom, float factor, float fov, float scale, float y
                  offsetYaw * kRadToDeg, offsetPitch * kRadToDeg, 10);
 }
 
+// Logs where the sight pieces and the shotgun centre dot are, once per change of weapon, switch or
+// state. state is what the centre dot does; dot is the place written to it then (HUD units).
+inline void sights(int hideSights, int crosshair, const char* state, float x, float y)
+{
+    static std::string last;
+    char key[192];
+    std::snprintf(key, sizeof(key), "weapon=%.96s hideSights=%d crosshair=%d state=%s",
+                  lastWeapon().c_str(), hideSights, crosshair, state);
+    if (last == key)
+        return;
+    std::FILE* const out = file();
+    if (!out)
+        return;
+    last = key;
+    std::fprintf(out, "[TEMP freeaim] sights time=%s %s dot=%.1f,%.1f%c", timeNow(), key, x, y, 10);
+    std::fflush(out);
+}
+
 // Logs the live console values, once per change.
 inline void settings(const char* line)
 {
@@ -260,7 +297,8 @@ inline void settings(const char* line)
     if (!out)
         return;
     last = line;
-    std::fprintf(out, "[TEMP freeaim] settings %s%c", line, 10);
+    std::fprintf(out, "[TEMP freeaim] settings time=%s weapon=%s %s%c", timeNow(), lastWeapon().c_str(),
+                 line, 10);
 }
 
 } // namespace tempfreeaim

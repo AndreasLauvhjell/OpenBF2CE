@@ -497,6 +497,9 @@ void moveFreeAimNodes(meme::System* system, float dx, float dy)
             y = kOffScreen;
         }
         node->setPositionForHud(x, y);
+        if (kind == FreeAimNode_CentreDot && freeaim::getEnabled())      // [TEMP] free aim log
+            tempfreeaim::sights(hideSights ? 1 : 0, crosshair ? 1 : 0,
+                                follows ? "follow" : (hidden ? "hidden" : "middle"), x, y);
     }
     anyMoved = freeaim::getEnabled() != 0;
 }

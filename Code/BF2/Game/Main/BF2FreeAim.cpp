@@ -544,10 +544,10 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
         const Tuning& t = tuning();
         char line[256];
         std::snprintf(line, sizeof(line),
-                      "ads=%d adsBox=%.2f,%.2f adsShare=%.3f adsMinFov=%.3f limit=%.2f,%.2f "
+                      "ads=%d adsBox=%.2f,%.2f adsShare=%.3f adsMinFov=%.3f adsZoomTime=%.3f limit=%.2f,%.2f "
                       "share=%.3f shape=%d zoomTime=%.3f sprintTime=%.3f sprintCenter=%d rose=%d "
                       "hit=%d hideSights=%d",
-                      t.Ads, t.AdsYaw, t.AdsPitch, t.AdsShare, t.AdsMinFov, t.YawLimit, t.PitchLimit,
+                      t.Ads, t.AdsYaw, t.AdsPitch, t.AdsShare, t.AdsMinFov, t.AdsZoomTime, t.YawLimit, t.PitchLimit,
                       t.CameraShare, t.Shape, t.ZoomTime, t.SprintTime, t.SprintCenter, t.Rose,
                       t.HitIndicator, t.HideSights);
         tempfreeaim::settings(line);
