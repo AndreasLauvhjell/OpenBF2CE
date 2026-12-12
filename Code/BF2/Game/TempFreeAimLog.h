@@ -287,6 +287,49 @@ inline void sights(int hideSights, int crosshair, const char* state, float x, fl
     std::fflush(out);
 }
 
+// Logs where the aim movement came from, summed over eight frames with sway or recoil in them, in
+// degrees (pitch positive upwards): turn is what the aim camera did, sway and recoil the parts not from
+// the mouse, held the weapon's offset after them and recoiled what a counter movement may still take.
+inline void sources(float turnYaw, float turnPitch, float swayYaw, float swayPitch, float recoilYaw,
+                    float recoilPitch, float heldYaw, float heldPitch, float recoiledYaw,
+                    float recoiledPitch)
+{
+    static float sum[6] = {};
+    static int frames = 0;
+    if (frames == 0 && swayYaw == 0.0f && swayPitch == 0.0f && recoilYaw == 0.0f && recoilPitch == 0.0f
+        && recoiledYaw == 0.0f && recoiledPitch == 0.0f)
+        return;
+    const float now[6] = { turnYaw, turnPitch, swayYaw, swayPitch, recoilYaw, recoilPitch };
+    for (int i = 0; i < 6; ++i)
+        sum[i] += now[i];
+    if (++frames < 8)
+        return;
+    if (std::FILE* const out = file())
+        std::fprintf(out,
+                     "[TEMP freeaim] src time=%s turn=%.3f,%.3f sway=%.3f,%.3f recoil=%.3f,%.3f "
+                     "held=%.3f,%.3f recoiled=%.3f,%.3f%c",
+                     timeNow(), sum[0], sum[1], sum[2], sum[3], sum[4], sum[5], heldYaw, heldPitch,
+                     recoiledYaw, recoiledPitch, 10);
+    for (int i = 0; i < 6; ++i)
+        sum[i] = 0.0f;
+    frames = 0;
+}
+
+// Logs whether a deployed bipod has turned free aim off, once per change.
+inline void bipod(bool off)
+{
+    static bool last = false;
+    if (off == last)
+        return;
+    std::FILE* const out = file();
+    if (!out)
+        return;
+    last = off;
+    std::fprintf(out, "[TEMP freeaim] bipod time=%s weapon=%s freeAim=%s%c", timeNow(),
+                 lastWeapon().c_str(), off ? "off" : "on", 10);
+    std::fflush(out);
+}
+
 // Logs the live console values, once per change.
 inline void settings(const char* line)
 {

@@ -565,6 +565,11 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
             splitAxis(std::atan2(y, std::sqrt(x * x + z * z)), -turned.swayPitch * kDegToRad,
                       -turned.recoilPitch * kDegToRad, share, swayKept, recoilKept, counter,
                       s.held.pitch, s.recoil.pitch);
+            tempfreeaim::sources(std::atan2(x, z) / kDegToRad,           // [TEMP] free aim log
+                                 std::atan2(y, std::sqrt(x * x + z * z)) / kDegToRad,
+                                 turned.swayYaw, -turned.swayPitch, turned.recoilYaw,
+                                 -turned.recoilPitch, s.held.yaw / kDegToRad, s.held.pitch / kDegToRad,
+                                 s.recoil.yaw / kDegToRad, s.recoil.pitch / kDegToRad);
         }
     }
     if (!held || (s.hasLast && s.mode != mode))
@@ -622,15 +627,18 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
                      limits.yawLimit, limits.pitchLimit, limits.cameraShare, yaw, pitch);
     {                                                                    // [TEMP] free aim log
         const Tuning& t = tuning();
-        char line[256];
+        char line[384];
         std::snprintf(line, sizeof(line),
                       "ads=%d adsBox=%.2f,%.2f adsShare=%.3f adsMinFov=%.3f adsZoomTime=%.3f limit=%.2f,%.2f "
                       "share=%.3f shape=%d zoomTime=%.3f sprintTime=%.3f sprintCenter=%d rose=%d "
-                      "hit=%d hideSights=%d",
+                      "hit=%d hideSights=%d swayOnWeapon=%.2f,%.2f recoilOnWeapon=%.2f,%.2f "
+                      "recoilCounter=%.2f bipod=%d",
                       t.Ads, t.AdsYaw, t.AdsPitch, t.AdsShare, t.AdsMinFov, t.AdsZoomTime, t.YawLimit, t.PitchLimit,
                       t.CameraShare, t.Shape, t.ZoomTime, t.SprintTime, t.SprintCenter, t.Rose,
-                      t.HitIndicator, t.HideSights);
+                      t.HitIndicator, t.HideSights, t.SwayOnWeapon, t.AdsSwayOnWeapon,
+                      t.RecoilOnWeapon, t.AdsRecoilOnWeapon, t.RecoilCounter, t.Bipod);
         tempfreeaim::settings(line);
+        tempfreeaim::bipod(centredByBipod);
     }
     tempfreeaim::frame(renderer, camera, zoom, dt, yaw, pitch,           // [TEMP] free aim log
                        gliding.yaw, gliding.pitch, sprinting, s.screenX, s.screenY);
