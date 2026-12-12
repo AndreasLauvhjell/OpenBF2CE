@@ -1,3 +1,11 @@
+## Squad leader speaker marker (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. When a player talks, the minimap and the spawn map show a speaker marker with that player's role icon. The marker kept the icon from the moment it was made for 12 seconds. After a squad leader takeover the old leader still showed the leader icon. On this branch the role part of the icon follows the live squad leader flag. Only the client needs it, and it works on retail servers.
+
+### How to use it
+
+There is no setting. Build the client.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
