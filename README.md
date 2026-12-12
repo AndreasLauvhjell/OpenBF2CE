@@ -9,11 +9,20 @@ of such a vehicle keep their last speed and direction, also when it stops or rev
 CPU time, because more vehicles are simulated. One machine measured about 118 fps at 25 m, 109 fps at 50 m and
 62 fps with no limit (not the same places on the map).
 
-**Console:** `openbf2.physics.vehicleDistanceScale 2`. Type it without a value to read it. Both print one line, for
-example `vehicleDistanceScale 2: retail limit 25 m, limit now 50 m`. Values meant for a graphics menu: 0.5, 1, 2, 4
-and 10. The value 0 removes the limit.
+### How to use it
 
-**Settings file:** in a build that loads `mods/<mod>/settings/openbf2-clientsettings.con`, add the same line there.
+Type the command in the client console. Without a value it reads the setting. Both print one line, for example
+`vehicleDistanceScale 2: retail limit 25 m, limit now 50 m`.
+
+| Command | What it does |
+|---|---|
+| `openbf2.physics.vehicleDistanceScale 1` | Vanilla limit (default). |
+| `openbf2.physics.vehicleDistanceScale 2` | Twice the limit. |
+| `openbf2.physics.vehicleDistanceScale 4` | Four times the limit. |
+| `openbf2.physics.vehicleDistanceScale 0` | No limit. Costs the most CPU time. |
+
+Values meant for a graphics menu are 0.5, 1, 2, 4 and 10. A build that loads
+`mods/<mod>/settings/openbf2-clientsettings.con` also takes the same line there.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
