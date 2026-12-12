@@ -183,6 +183,7 @@ public:
           m_walkPhase(0.0f), m_walkSpeed(0.0f),
           m_shadowLogMax(0.0f), m_reuse(false), m_haveImage(false), m_imageAge(0),
           m_imageZoomFov(0.0f), m_imageRadius(0.0f), m_imageTan(1.0f), m_lensTan(1.0f),
+          m_logReused(0), m_logTurned(0),
           m_blurSteps(0), m_blurFormat(D3DFMT_UNKNOWN), m_blurFailed(false)
     {
         for (int i = 0; i < 9; ++i)
@@ -273,6 +274,8 @@ private:
     float m_imageAxes[9];      // its camera's right, up and forward axes
     float m_lensTan;           // tangent of the lens's half FOV this frame
     float m_lensToImage[9];    // rotation from this frame's camera axes to the picture's
+    unsigned int m_logReused;  // [TEMP] frames that kept the picture in the current log window
+    unsigned int m_logTurned;  // [TEMP] pictures redrawn early because the camera turned too far
     // Outer blur: the full-size copy (which also resolves multisampling), its halvings, and the
     // smoothed result one step larger than the smallest.
     BlurLevel m_blurDown[kBlurSteps + 1];
@@ -391,6 +394,17 @@ void PipScopePass::flushTimeLog()
                            g_settings.shadowStrength, g_settings.shadowSize,
                            g_settings.shadowHardness, g_settings.shadowSway, g_settings.shadowWalk,
                            m_shadowLogMax, m_shadowX, m_shadowY, m_walkSpeed);
+    // [TEMP] the frame-rate switches over the same window.
+    if (m_timeCount != 0 && g_settings.log)
+        ::renddx9abi::logf("[TEMP pipScope] interval %d: %u pictures drawn, %u frames reused one, %u "
+                           "drawn early by a turn; cheap main %u (detail %.2f, grass %u), outer blur "
+                           "%.2f size %d%s",
+                           g_settings.interval, m_timeCount, m_logReused, m_logTurned,
+                           g_settings.cheapMain ? 1u : 0u, g_settings.cheapDetail,
+                           g_settings.cheapGrass ? 1u : 0u, g_settings.outerBlur,
+                           g_settings.outerBlurSize, m_blurFailed ? " (failed)" : "");
+    m_logReused = 0;
+    m_logTurned = 0;
     m_shadowLogMax = 0.0f;
     m_timeSum = 0.0;
     m_timeMax = 0.0;
@@ -497,10 +511,12 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
         if (pictureCoversLens())
         {
             ++m_imageAge;
+            ++m_logReused;   // [TEMP]
             m_reuse = true;
             frame.reuse = true;
             return true;
         }
+        ++m_logTurned;   // [TEMP]
     }
     m_imageAge = 0;
     m_imageZoomFov = zoomFov;
