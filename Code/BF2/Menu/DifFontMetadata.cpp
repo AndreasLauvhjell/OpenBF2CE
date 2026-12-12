@@ -5,7 +5,29 @@
 #include <cmath>
 #include <cstring>
 #include <istream>
+#include <sstream>
+#include <string>
 namespace dice { namespace hfe { namespace menu {
+DifFontMetadata::DifFontMetadata()
+    : m_scale(1.0f), m_resolutionIndex(2), m_field20(0), m_version(0),
+      m_textureWidth(0), m_textureHeight(0), m_lineHeight(0.0f)
+{
+}
+bool DifFontMetadata::parse(const char* bytes, unsigned int size)
+{
+    std::istringstream stream(std::string(bytes, size));
+    while (!stream.eof())
+    {
+        std::string token;
+        stream >> token;
+        if (token == "") break;
+        if (token == "header") readHeader(stream);
+        else if (token == "kerning") readKerning(stream);
+        else if (token == "glyphs") readGlyphs(stream);
+    }
+    buildScaledGlyphs(m_resolutionIndex);       // index 2: the file's own metrics
+    return m_textureWidth && m_textureHeight && !m_scaled.empty();
+}
 // BF2.exe 0x007D6930
 DifFontMetadata::~DifFontMetadata()
 {
