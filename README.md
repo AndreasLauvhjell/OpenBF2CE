@@ -1,3 +1,14 @@
+## Ground blood (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. Hits on soldiers leave blood stains on the terrain. A dead body gets a slowly growing blood pool. The pool stops growing when the body despawns or is revived. Only the client needs it, so it works on vanilla servers.
+
+### How to use it
+
+| Command | Where | What it does |
+|---|---|---|
+| `openbf2.effects.groundblood 0/1/2` | client console | Off, stains only, or stains and pools. |
+| `openbf2.effects.groundblood.*` | client console | Tunes size, growth and lifetime. |
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
