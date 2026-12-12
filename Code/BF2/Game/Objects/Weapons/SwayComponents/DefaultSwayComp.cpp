@@ -10,6 +10,7 @@
 #include <string>
 
 #include "SwayHoldZoom.h"
+#include "../../../Common/Suppression.h"                 // [CHOSEN, not recovered] suppression sway
 #include "../BipodComponents/DefaultBipodComp.h"           // [CHOSEN, not recovered] bipod deploy
 #include "../DeviationComponents/DeviationCompTemplate.h"   // SoldierDeviationCompTemplate
 #include "../../Game/Soldier.h"
@@ -509,7 +510,28 @@ void DefaultSwayComp::deliver(io::PlayerInput& input, int look, float units, flo
 
 namespace {
 float g_swayScale = 1.0f;    // openbf2.sway.scale
+bool  g_suppressionSway = true;          // openbf2.sway.suppression
+float g_suppressionSwayScale = 1.0f;     // openbf2.sway.suppressionScale
 } // namespace
+
+bool suppressionSway() { return g_suppressionSway; }
+void setSuppressionSway(bool enabled) { g_suppressionSway = enabled; }
+float suppressionSwayScale() { return g_suppressionSwayScale; }
+
+void setSuppressionSwayScale(float scale)
+{
+    // NaN and negative values become 0.
+    g_suppressionSwayScale = scale > 10.0f ? 10.0f : (scale > 0.0f ? scale : 0.0f);
+}
+
+float suppressionSwayFactor()
+{
+#if !DEDICATED
+    if (g_suppressionSway)
+        return 1.0f + suppression::clientLevelFraction() * g_suppressionSwayScale;
+#endif
+    return 1.0f;
+}
 
 float swayScale() { return g_swayScale; }
 void setSwayScale(float scale)
@@ -591,7 +613,9 @@ void DefaultSwayComp::updateSway(io::PlayerInput& input, float dt)
     }
 
     // Where the sway wants the view, in degrees; this tick moves it by the difference.
-    const float scale = m_fade * m_holdScale * m_poseScale * m_bipodScale * swayScale();
+    // The sway owns this product: everything that changes the sway size is one factor here.
+    const float scale = m_fade * m_holdScale * m_poseScale * m_bipodScale * swayScale()
+                      * suppressionSwayFactor();
     const float offsetX = wantedX * scale;
     const float offsetY = wantedY * scale;
     const float moveX = offsetX - m_offsetX;

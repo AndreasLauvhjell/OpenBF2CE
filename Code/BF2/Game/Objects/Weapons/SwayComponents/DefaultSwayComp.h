@@ -71,6 +71,15 @@ void endSwayTick();
 float swayScale();
 void setSwayScale(float scale);
 
+// Suppression makes the sway stronger, linearly: factor = 1 + meter (0..1) * scale, so a full meter
+// doubles it at the default scale 1. Client only; a dedicated server always gets 1.
+// Console: openbf2.sway.suppression (0 off) and openbf2.sway.suppressionScale (0..10).
+bool suppressionSway();
+void setSuppressionSway(bool enabled);
+float suppressionSwayScale();
+void setSuppressionSwayScale(float scale);
+float suppressionSwayFactor();
+
 class DefaultSwayComp : public WeaponComp, public IWeaponSwayComp
 {
 public:
