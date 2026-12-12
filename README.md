@@ -1,3 +1,19 @@
+## Admin third person (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. Retail ignores the camera keys while a player is on foot. On this branch a server operator can name players who may use them on foot. A listed player gets the chase camera and the other external views with the normal keys. The server does the check, so a player who is not on the list keeps retail behaviour. Both lists are empty by default, which also keeps retail behaviour. It is meant as a debugging tool, not as a way to play.
+
+### How to use it
+
+| Command | Where | What it does |
+|---|---|---|
+| `openbf2.sv.admins "Name1;Name2"` | dedicated server console or settings (for example `mods/<mod>/openbf2.con`) | Shared admin list for every admin feature. Separate the names with `;`. |
+| `openbf2.sv.adminThirdPerson "Name1;Name2"` | dedicated server console or settings | Adds names for this feature only. Older settings keep working. |
+| `sv.allowExternalViews 1` | dedicated server | Must be on. It is the default. |
+| `openbf2.thirdperson` | client console | Switches between first person and the chase camera. |
+| C, F9-F12 | in game, on foot | The normal camera keys. |
+
+Both the server and the client need this branch.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
@@ -11,19 +27,6 @@ Windows packages ship the x64 client only, so they cannot join PunkBuster server
 The plain `openbf2-windows.zip` also contains the x86 server and editor, but omits
 64-bit `d3dx9_25.dll`, which the client needs to start. Use the Windows installer
 to supply it, or provide the DLL separately. See [packages and setup](docs/ci-releases.md#release-assets).
-
-## This branch: admin third person
-
-`ce/feature/admin-third-person` (an OpenBF2 extension, not retail behaviour). Retail ignores the
-camera keys while a player is on foot. On this branch a server operator can allow named players:
-
-- Server (dedicated, for example in `mods/<mod>/openbf2.con`):
-  `openbf2.sv.admins "Name1;Name2"` and `sv.allowExternalViews 1` (the default). The older
-  `openbf2.sv.adminThirdPerson "Name1;Name2"` still works and adds names for this feature only.
-  Both empty (the default) keeps retail behaviour. `openbf2.sv.admins` is meant for every admin
-  feature; admin free camera needs one extra call where it is present.
-- Listed players use the normal camera keys (C, F9-F12) on foot. The client console command
-  `openbf2.thirdperson` switches between first person and the chase camera.
 
 ## Start here
 
