@@ -40,6 +40,16 @@ inline void setVehicleDistanceScale(float scale)
         : scale > kMaxVehicleDistanceScale ? kMaxVehicleDistanceScale : scale;
 }
 
+#if !DEDICATED
+// The limits in metres, for the console report. Defined in ResponsePhysicsManager.cpp, next to the
+// culler that uses them.
+constexpr float kRetailMinimumLimit = 25.0f;           // retail s_cullMinRadius
+// The retail limit for the current camera (view distance and zoom); negative without a renderer.
+float retailLimitMetres();
+// False when this process is the server: the culler is then off.
+bool limitActive();
+#endif
+
 } // namespace collision_cull_settings
 } // namespace hfe
 } // namespace dice
