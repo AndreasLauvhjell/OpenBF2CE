@@ -287,11 +287,19 @@ void PipScopePass::logTransition(bool active, const PipScopeFrame* frame)
     if (!g_settings.log)
         return;
     if (active && frame)
+    {
         ::renddx9abi::logf("[TEMP pipScope] enter - target %ux%u, screen %ux%u, lens radius %.3f, "
                            "zoom FOV %.2f deg, scope FOV %.2f deg, LOD zoom %.2f",
                            frame->targetSize, frame->targetSize, m_screenWidth, m_screenHeight,
                            frame->lensRadius, frame->zoomFov * 180.0f / kPi,
                            frame->scopeFov * 180.0f / kPi, frame->lodZoom);
+        const RendDX9Base* const base = static_cast<const RendDX9Base*>(g_rendererBase);
+        ::renddx9abi::logf("[TEMP pipScope] multisampling %s (forced on %u, forced off %u, alpha to "
+                           "coverage %u)", multiSampleListActive(base) ? "on" : "off",
+                           static_cast<unsigned int>(base->forceMultisample),
+                           static_cast<unsigned int>(base->disableMultisample),
+                           static_cast<unsigned int>(base->hasAlphaToCoverage));
+    }
     else
         ::renddx9abi::logf("[TEMP pipScope] leave");
 }
@@ -304,9 +312,11 @@ void PipScopePass::flushTimeLog()
                            m_timeCount, m_timeSum / m_timeCount, m_timeMax);
     // [TEMP] the scope shadow over the same window (openbf2.renderer.pipScopeShadow).
     if (m_timeCount != 0 && g_settings.log && g_settings.shadow)
-        ::renddx9abi::logf("[TEMP pipScope] shadow strength %.2f, sway %.2f, max shift %.3f lens radii, "
-                           "now %.3f / %.3f", g_settings.shadowStrength, g_settings.shadowSway,
-                           m_shadowLogMax, m_shadowX, m_shadowY);
+        ::renddx9abi::logf("[TEMP pipScope] shadow strength %.2f, size %.2f, hardness %.2f, sway %.2f, "
+                           "walk %.2f, max shift %.3f lens radii, now %.3f / %.3f, ground speed %.2f m/s",
+                           g_settings.shadowStrength, g_settings.shadowSize,
+                           g_settings.shadowHardness, g_settings.shadowSway, g_settings.shadowWalk,
+                           m_shadowLogMax, m_shadowX, m_shadowY, m_walkSpeed);
     m_shadowLogMax = 0.0f;
     m_timeSum = 0.0;
     m_timeMax = 0.0;
