@@ -3,6 +3,7 @@
 // sends the request and keeps the HUD from opening the spawn menu.
 
 #include "AdminFreeCamera.h"
+#include "AdminNames.h"
 
 #include <cstdio>
 #include <map>
@@ -113,6 +114,10 @@ void setAdminList(const std::string& names)
 
 bool isAdminName(const std::string& name)
 {
+    // [CHOSEN, not recovered] openbf2.sv.admins counts for every admin feature (AdminNames.h).
+    if (admin_names::isSharedAdmin(name))
+        return true;
+
     const std::string wanted = trimmed(name);
     if (wanted.empty())
         return false;
