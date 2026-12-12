@@ -70,7 +70,8 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   `settings/openbf2-blood.con`.
 - **Ground blood**: Hits on soldiers leave blood stains on the terrain, and dead bodies get a slowly
   growing blood pool. `openbf2.effects.groundblood 0/1/2` turns it off, shows stains only, or stains and
-  pools; `openbf2.effects.groundblood.*` tunes it. Only the client needs it, so it works on vanilla
+  pools; `openbf2.effects.groundblood.*` tunes it. A pool stops growing when the body
+  despawns or is revived. Only the client needs it, so it works on vanilla
   servers.
 - **Client frame cap**: The client runs at 120 fps by default, or at the refresh rate of the chosen
   video mode when that is higher, instead of the retail 100. A value set with `game.lockFps` is kept,
@@ -129,7 +130,7 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   strategic AI keeps commanding through it; its orders go out as radio messages in the bot's name. A human
   who applies for commander or starts a mutiny takes the seat at once. It is off by default:
   `openbf2.sv.ai.botCommander 1` (or `.t1` / `.t2` for one team) turns it on, and
-  `openbf2.sv.ai.botCommander.*` tunes which bots want the seat. Only the server needs it.
+  `openbf2.sv.ai.botCommander.*` tunes which bots want the seat: by default one weighted draw decides among the bots. Only the server needs it.
 - **Flyby radius**: The server decides how many metres from a soldier a passing bullet plays the flyby
   sound (`openbf2.sv.flyBy.radius`, default 2, 0 turns it off) and sends it to OpenBF2 clients on the OpenBF2
   channel. `openbf2.flyBy.fromHead 1` on the client measures from the camera instead of the soldier origin.
@@ -142,6 +143,23 @@ BF2CE is a combo mod based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2)
   blurred tunnel view and a sound that grow with it. Both the server and the client need it, plus suppression
   values on the weapons in the mod data (`mods/lauvhjells`); it uses OpenBF2 channel 7, message 8. Tune it with
   `openbf2.sv.suppression.fillScale` and `openbf2.suppression.*` ([guide](docs/suppression.md)).
+- **Gunner hitbox**: On a server, soldiers in seats without their own collision part (for example the DPV .50 cal and the
+  Nanjing cupola) can now be hit; retail lets bullets pass through them. `openbf2.sv.gunner.seatchainfix 0`
+  gives the retail behaviour, and `openbf2.sv.gunner.spawnprotection 0` removes spawn protection for seated
+  soldiers. Only the server needs it.
+- **Ricochets**: A bouncing round loses speed and damage, and bullets get a chance to bounce per surface material. The
+  server sets it with `openbf2.sv.ricochet.*` and sends the values to OpenBF2 clients on the OpenBF2 channel.
+  A retail fix also stops a ricochet from leaving into the surface it bounced off.
+- **Flag icon height**: The control point icon now stands above the highest point of the flag, so a raised flag no longer covers
+  it. Client only.
+- **Chat font size**: `openbf2.hud.chatFontSize 8/12/16` changes the size of the chat and kill feed text; rows, the Say box and
+  rank icons follow. It needs the matching `_8` and `_16` font files in the mod and only the client needs
+  it. 12, the default, is retail.
+- **Prone get-up fix**: Getting up from prone no longer flashes the new pose for a moment before the animation starts.
+  `openbf2.anim.proneTransitionFix 0` (client) or `openbf2.sv.anim.proneTransitionFix 0` (server) gives the
+  retail behaviour.
+- **Squad leader speaker marker**: After a squad leader takeover, the speaker marker on the minimap and spawn map no longer keeps the leader
+  icon on the old leader. Client only.
 
 # OpenBF2
 
