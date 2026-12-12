@@ -1,3 +1,14 @@
+## Gunner hitbox (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. On a server, a soldier in a seat whose part has no collision mesh is never tested by bullets, so they pass through him. Examples are the DPV .50 cal seat and the Nanjing cupola. This branch marks the vehicle's test list for a rebuild after such a soldier sits down, so he can be hit. The server decides hits, so retail clients can join. A second switch removes spawn protection for seated soldiers only. The fix is listed in [docs/retail-fixes.md](docs/retail-fixes.md).
+
+### How to use it
+
+| Command | Where | What it does |
+|---|---|---|
+| `openbf2.sv.gunner.seatchainfix 0/1` | dedicated server | 1 (default) is the fix, 0 is retail. Applies from the next time a soldier is seated. |
+| `openbf2.sv.gunner.spawnprotection 0/1` | dedicated server | 1 (default) is retail, 0 gives seated soldiers no spawn protection. |
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
