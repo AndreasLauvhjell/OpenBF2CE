@@ -3,14 +3,17 @@
 ## Branch: vehicle physics distance (client)
 
 This branch is based on kr4uzi's fork. Retail Battlefield 2 stops collision and friction on the client for
-vehicles far from the camera: beyond about 25 m, more with a long view distance or with zoom. The wheels of such
-a vehicle keep their last speed and direction, also when it stops or reverses. The new client setting
-`openbf2.physics.vehicleDistanceScale` multiplies that limit. The default is 1, which behaves as retail. The
-value 0 removes the limit. A larger value costs more client CPU time, because more vehicles are simulated.
+vehicles far from the camera. The limit is about 25 m, and more with a long view distance or with zoom. The wheels
+of such a vehicle keep their last speed and direction, also when it stops or reverses. The new client setting
+`openbf2.physics.vehicleDistanceScale` multiplies that limit. The default 1 is vanilla. A higher value costs client
+CPU time, because more vehicles are simulated. One machine measured about 118 fps at 25 m, 109 fps at 50 m and
+62 fps with no limit (not the same places on the map).
 
-Console: `openbf2.physics.vehicleDistanceScale 2` (type it without a value to read it). Steps meant for a graphics
-menu: 0.5, 1, 2, 4 and 10. Settings file, where the build loads it: add the same line to
-`mods/<mod>/settings/openbf2-clientsettings.con`.
+**Console:** `openbf2.physics.vehicleDistanceScale 2`. Type it without a value to read it. Both print one line, for
+example `vehicleDistanceScale 2: retail limit 25 m, limit now 50 m`. Values meant for a graphics menu: 0.5, 1, 2, 4
+and 10. The value 0 removes the limit.
+
+**Settings file:** in a build that loads `mods/<mod>/settings/openbf2-clientsettings.con`, add the same line there.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
