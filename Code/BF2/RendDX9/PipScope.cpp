@@ -197,7 +197,7 @@ public:
           m_walkPhase(0.0f), m_walkSpeed(0.0f),
           m_shadowLogMax(0.0f), m_reuse(false), m_haveImage(false), m_imageAge(0),
           m_imageZoomFov(0.0f), m_imageRadius(0.0f), m_imageTan(1.0f), m_lensTan(1.0f),
-          m_logReused(0), m_logTurned(0),
+          m_logReused(0), m_logPlace(), m_logTurned(0),
           m_blurSteps(0), m_blurFormat(D3DFMT_UNKNOWN), m_blurFailed(false)
     {
         for (int i = 0; i < 9; ++i)
@@ -292,6 +292,7 @@ private:
     float m_lensTan;           // tangent of the lens's half FOV this frame
     float m_lensToImage[9];    // rotation from this frame's camera axes to the picture's
     unsigned int m_logReused;  // [TEMP] frames that kept the picture in the current log window
+    PipScopePlace m_logPlace;    // [TEMP] the largest of each part of the lens placement in the log window
     unsigned int m_logTurned;  // [TEMP] pictures redrawn early because the camera turned too far
     // Outer blur: the full-size copy (which also resolves multisampling), its halvings, and the
     // smoothed result one step larger than the smallest.
@@ -420,6 +421,16 @@ void PipScopePass::flushTimeLog()
                            g_settings.cheapMain ? 1u : 0u, g_settings.cheapDetail,
                            g_settings.cheapGrass ? 1u : 0u, g_settings.outerBlur,
                            g_settings.outerBlurSize, m_blurFailed ? " (failed)" : "");
+    // [TEMP] where the lens was over the same window (screen halves; 0, 0 is the middle).
+    if (m_timeCount != 0 && g_settings.log)
+        ::renddx9abi::logf("[TEMP pipScope] place: follow aim %u, follow model %d (%.2f m), hold breath "
+                           "zoom %d; max off centre %.3f / %.3f, now %.3f / %.3f, max view scale %.3f, "
+                           "max scope size change %.3f, zoom FOV now %.2f deg",
+                           g_settings.followAim ? 1u : 0u, g_settings.followModel,
+                           g_settings.followDistance, g_settings.holdBreathZoom,
+                           m_logPlace.x, m_logPlace.y, m_lensX, m_lensY, m_logPlace.viewScale,
+                           m_logPlace.modelScale, g_settings.zoomFov * 180.0f / kPi);
+    m_logPlace = PipScopePlace();
     m_logReused = 0;
     m_logTurned = 0;
     m_shadowLogMax = 0.0f;
@@ -494,6 +505,12 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     m_lensRadius = radius * place.viewScale * place.modelScale;
     m_lensX = place.x;
     m_lensY = place.y;
+    // [TEMP] for the placement log line.
+    if (std::fabs(place.x) > m_logPlace.x) m_logPlace.x = std::fabs(place.x);
+    if (std::fabs(place.y) > m_logPlace.y) m_logPlace.y = std::fabs(place.y);
+    if (place.viewScale > m_logPlace.viewScale) m_logPlace.viewScale = place.viewScale;
+    if (std::fabs(place.modelScale - 1.0f) > m_logPlace.modelScale)
+        m_logPlace.modelScale = std::fabs(place.modelScale - 1.0f);
     const float margin = g_settings.interval > 1 ? kReuseMargin : 1.0f;
     unsigned int size = static_cast<unsigned int>(2.0f * radius * margin
                                                   * static_cast<float>(desc.Height) + 0.5f);
