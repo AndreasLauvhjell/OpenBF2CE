@@ -96,7 +96,7 @@ void open(menu::Ref2System* system)
     s_shiftX = 0.0f;
     s_shiftY = 0.0f;
     auto* const view = static_cast<dx9rend::IRenderView*>(system->getRenderView());
-    if (view && freeaim::tuning().Rose != 0) {
+    if (view && freeaim::roseFollows()) {
         float x = 0.0f;
         float y = 0.0f;
         freeaim::aimOnScreen(x, y);

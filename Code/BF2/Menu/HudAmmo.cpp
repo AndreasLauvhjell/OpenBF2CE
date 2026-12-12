@@ -388,6 +388,7 @@ namespace {
 enum FreeAimNodeKind
 {
     FreeAimNode_HitIndicator,   // always at the aim
+    FreeAimNode_CentreDot,
     FreeAimNode_SightPiece,     // fixed part of a hip sight: hidden, or at the aim with the crosshair on
     FreeAimNode_CrosshairLine   // deviation line: one axis is bound to a Crosshair*Pos variable
 };
@@ -403,7 +404,7 @@ const FreeAimNode kFreeAimNodes[] = {
     { "M4HitIndication",           FreeAimNode_HitIndicator },
     { "JackHammerHitIndication",   FreeAimNode_HitIndicator },
     { "HitIndication",             FreeAimNode_HitIndicator },   // ATS and Predator
-    { "JackHammerCrosshairMiddle", FreeAimNode_SightPiece },     // shotgun centre dot
+    { "JackHammerCrosshairMiddle", FreeAimNode_CentreDot },      // shotgun dot, stays in the middle
     { "M203CrosshairLeft",         FreeAimNode_SightPiece },     // grenade launcher ladder sight
     { "M203CrosshairRight",        FreeAimNode_SightPiece },
     { "GenericCrosshairUp",        FreeAimNode_CrosshairLine },
@@ -450,7 +451,7 @@ void freeAimShift(meme::System* system, float& dx, float& dy)
         return;
     if (freeaim::getEnabled())                                          // [TEMP] free aim log
         tempfreeaim::hud(static_cast<float>(view->getOrthoWidth()),
-                         static_cast<float>(view->getOrthoHeight()), freeaim::getCrosshair());
+                         static_cast<float>(view->getOrthoHeight()), freeaim::crosshairFollows() ? 1 : 0);
     float x = 0.0f;
     float y = 0.0f;
     freeaim::aimOnScreen(x, y);
@@ -467,10 +468,10 @@ void moveFreeAimNodes(meme::System* system, float dx, float dy)
     if (!system || (!freeaim::getEnabled() && !anyMoved))
         return;
     const bool active = freeaim::isActive();
-    const bool crosshair = freeaim::getCrosshair() != 0;
+    const bool crosshair = freeaim::crosshairFollows();
     const bool aiming = freeaim::isAiming();
-    const bool hitFollows = freeaim::tuning().HitIndicator != 0;
-    const bool hideSights = freeaim::tuning().HideSights != 0;
+    const bool hitFollows = freeaim::hitFollows();
+    const bool hideSights = freeaim::hidesSights();
     for (int i = 0; i < kFreeAimNodeCount; ++i) {
         meme::Bf2TransformNode* const node =
             asTransformNode(system->findNamedObject(kFreeAimNodes[i].name));
@@ -482,13 +483,16 @@ void moveFreeAimNodes(meme::System* system, float dx, float dy)
         }
         float x = moved[i].authored.x;
         float y = moved[i].authored.y;
-        const bool sight = kFreeAimNodes[i].kind == FreeAimNode_SightPiece;
-        const bool follows = kFreeAimNodes[i].kind == FreeAimNode_HitIndicator
-            ? hitFollows : ((active && crosshair) || aiming);   // what a zoomed weapon shows moves too
+        const FreeAimNodeKind kind = kFreeAimNodes[i].kind;
+        // The centre dot is no part of the moving crosshair: it only moves as a zoomed sight.
+        const bool follows = kind == FreeAimNode_HitIndicator ? hitFollows
+            : (aiming || (active && crosshair && kind != FreeAimNode_CentreDot));
+        const bool hidden = !follows && active && hideSights
+            && (kind == FreeAimNode_SightPiece || (kind == FreeAimNode_CentreDot && !crosshair));
         if (follows) {
             x += dx;
             y += dy;
-        } else if (active && sight && hideSights) {
+        } else if (hidden) {
             x = kOffScreen;
             y = kOffScreen;
         }
@@ -534,7 +538,7 @@ void HudAmmo::updateCrosshairPositions(world::IWeaponObject* weapon)
     float shiftY = 0.0f;
     freeAimShift(m_system, shiftX, shiftY);
     if (freeaim::isActive() || freeaim::isAiming()) {
-        if (freeaim::getCrosshair() || freeaim::isAiming()) {
+        if (freeaim::crosshairFollows() || freeaim::isAiming()) {
             const int stepX = static_cast<int>(std::floor(shiftX + 0.5f));
             const int stepY = static_cast<int>(std::floor(shiftY + 0.5f));
             m_field10c += stepY;

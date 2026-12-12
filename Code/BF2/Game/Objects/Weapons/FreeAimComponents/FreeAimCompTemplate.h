@@ -59,6 +59,18 @@ public:
                             // aim is inside the outline, 0..1. 0 keeps the view still until the edge.
     float sprintTime;       // freeAim.sprintTime: seconds the view takes to reach the aim when a
                             // sprint starts; the aim stays in the middle while the sprint lasts.
+    int ads;                // freeAim.ads: free aim while zoomed. -1 by zoom step (not through
+                            // scopes or fixed sight pictures), 0 never, 1 always
+    float adsYawLimit;      // freeAim.adsYawLimit: zoomed half width, degrees as seen at hip view
+    float adsPitchLimit;    // freeAim.adsPitchLimit: zoomed half height, the same way
+    float adsCameraShare;   // freeAim.adsCameraShare: camera share while zoomed, 0..1
+    float adsZoomTime;      // freeAim.adsZoomTime: seconds for the view to reach the aim when this
+                            // weapon zooms with free aim; below 0 it uses zoomTime
+    int sprintCenter;       // freeAim.sprintCenter: 1 a sprint centres the aim
+    int crosshair;          // freeAim.crosshair: 1 the hip crosshair follows the aim, 0 it is hidden
+    int rose;               // freeAim.rose: 1 comm roses open around the aim
+    int hitIndicator;       // freeAim.hitIndicator: 1 the hit indicator follows the aim
+    int hideSights;         // freeAim.hideSights: 1 fixed sight pieces are hidden at the hip
 
 private:
     int m_refCount;

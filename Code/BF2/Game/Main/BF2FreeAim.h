@@ -4,7 +4,8 @@
 // held weapon's FreeAimComp sets the outline (box or ellipse) the aim is kept in, and cameraShare,
 // the part of the mouse movement the view takes while the aim is inside it. At the outline the view
 // takes all of it. A weapon without the component has no free aim. Off while sprinting, in vehicles,
-// outside first person and when not alive. Zoomed, it is off unless openbf2.renderer.freeAimAds is 1.
+// outside first person and when not alive. Zoomed, the weapon's freeAim.ads and ads* values apply
+// (openbf2.renderer.freeAimAds 0 turns zoomed free aim off for every weapon).
 
 #ifndef GAME_MAIN_BF2FREEAIM_H
 #define GAME_MAIN_BF2FREEAIM_H
@@ -34,20 +35,22 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
 // Drops the offset: for frames that do not render the local player's camera.
 void reset();
 
-// The client's crosshair choice, off by default. Console: openbf2.hud.freeAimCrosshair. 1: the hip
-// crosshair of a free aim weapon follows the aim; 0: it is hidden.
+// The client's crosshair choice. Console: openbf2.hud.freeAimCrosshair. 1: the hip crosshair of a
+// free aim weapon follows the aim; 0: it is hidden; -1 (default): the weapon's freeAim.crosshair.
 void setCrosshair(int enabled);
 int  getCrosshair();
 
 // Live client values, each its own console command (openbf2.renderer.freeAim<Name>, or
-// openbf2.hud.freeAim<Name> for the HUD ones). Values out of range are clamped where they are used.
+// openbf2.hud.freeAim<Name> for the HUD ones). Below 0 (the default of all but Ads and AdsMinFov)
+// the weapon's FreeAimComp value counts. Values out of range are clamped where they are used.
 struct Tuning
 {
-    int   Ads;            // 0/1: free aim while zoomed
-    float AdsYaw;         // degrees, 0..30: half width of the zoomed box, as it would be at hip FOV
-    float AdsPitch;       // degrees, 0..30: half height of the zoomed box, as it would be at hip FOV
-    float AdsShare;       // 0..1: camera share while zoomed
+    int   Ads;            // 1 (default): zoomed free aim as each weapon says; 0: off for all
+    float AdsYaw;         // degrees, 0..30: zoomed half width as seen at hip view; below 0 weapon
+    float AdsPitch;       // degrees, 0..30: zoomed half height, the same way; below 0 weapon
+    float AdsShare;       // 0..1: camera share while zoomed; below 0 the weapon's value
     float AdsMinFov;      // radians: zoom steps with a narrower view (scopes) keep the aim centred
+    float AdsZoomTime;    // seconds for the view to reach the aim on a free aim zoom; below 0 weapon
     float YawLimit;       // degrees; below 0 the weapon's value
     float PitchLimit;     // degrees; below 0 the weapon's value
     float CameraShare;    // 0..1; below 0 the weapon's value
@@ -66,6 +69,12 @@ bool isActive();
 
 // True while the weapon is zoomed with free aim.
 bool isAiming();
+
+// The HUD choices for the weapon of this frame: the console's value, or the weapon's below 0.
+bool crosshairFollows();
+bool roseFollows();
+bool hitFollows();
+bool hidesSights();
 
 // Where the aim is on the screen in this frame: x from -1 (left edge) to 1 (right edge), y from -1
 // (bottom) to 1 (top); 0, 0 is the middle, and so is every frame without free aim.

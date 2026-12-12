@@ -39,6 +39,7 @@ BF2_FREEAIM_TUNING(float, AdsYaw)
 BF2_FREEAIM_TUNING(float, AdsPitch)
 BF2_FREEAIM_TUNING(float, AdsShare)
 BF2_FREEAIM_TUNING(float, AdsMinFov)
+BF2_FREEAIM_TUNING(float, AdsZoomTime)
 BF2_FREEAIM_TUNING(float, YawLimit)
 BF2_FREEAIM_TUNING(float, PitchLimit)
 BF2_FREEAIM_TUNING(float, CameraShare)
@@ -91,6 +92,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsShare", float, true, freeAimGe
                               freeAimSetAdsShare, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsMinFov", float, true, freeAimGetAdsMinFov(),
                               freeAimSetAdsMinFov, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsZoomTime", float, true, freeAimGetAdsZoomTime(),
+                              freeAimSetAdsZoomTime, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimYawLimit", float, true, freeAimGetYawLimit(),
                               freeAimSetYawLimit, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimPitchLimit", float, true, freeAimGetPitchLimit(),
@@ -111,7 +114,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("hud.freeAimHitIndicator", int, true, freeAimGetHi
                               freeAimSetHitIndicator, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.freeAimHideSights", int, true, freeAimGetHideSights(),
                               freeAimSetHideSights, kBF2RenderConsoleTag)
-// openbf2.hud.freeAimCrosshair 0/1 (default 0): the hip crosshair follows the free aim weapon.
+// openbf2.hud.freeAimCrosshair -1/0/1 (default -1, the weapon's): the hip crosshair follows the free aim weapon.
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.freeAimCrosshair", int, true, ::dice::hfe::freeaim::getCrosshair(),
                               ::dice::hfe::freeaim::setCrosshair, kBF2RenderConsoleTag)
 

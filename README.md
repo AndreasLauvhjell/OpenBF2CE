@@ -10,7 +10,8 @@
 > hip values: 11 x 8.2 degrees and 0.741. The client turns free aim on with `openbf2.renderer.freeAim 1`;
 > it is off by default.
 > `openbf2.hud.freeAimCrosshair 1` shows a crosshair that follows the weapon.
-> `openbf2.renderer.freeAimAds 1` keeps free aim while zoomed (not through scopes). Further
+> Free aim stays while zoomed (not through scopes), with the Red Orchestra 2 iron sight values;
+> `openbf2.renderer.freeAimAds 0` turns that off. Every value is a `freeAim.*` tweak line. Further
 > `openbf2.renderer.freeAim*` and `openbf2.hud.freeAim*` commands change the values live. The view is changed on the client only. This is a new feature, not recovered
 > Battlefield 2 behaviour. A retail game skips the lines.
 

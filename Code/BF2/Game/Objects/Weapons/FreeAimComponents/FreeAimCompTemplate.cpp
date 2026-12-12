@@ -27,6 +27,14 @@ const float kDefaultZoomTime    = 0.08f;
 const float kDefaultCameraShare = 0.741f;
 const float kDefaultSprintTime  = 0.2f;
 
+// The Red Orchestra 2 iron sight values: limits 2.75 x 1.9 degrees and aim scale 0.4
+// (cameraShare 1 / 1.4), see META/notes/gameplay/free-aim-ro2-research.md. The limits are given here
+// as seen at hip view (BF2FreeAim scales them by the zoom): 4.6 x 3.2 is 2.75 x 1.9 on a rifle sight.
+const float kDefaultAdsYawLimit    = 4.6f;
+const float kDefaultAdsPitchLimit  = 3.2f;
+const float kDefaultAdsCameraShare = 0.714f;
+const float kDefaultAdsZoomTime    = -1.0f;   // as zoomTime
+
 void writeSetting(std::ostream& script, const char* name, float value, float defaultValue)
 {
     if (value != defaultValue)
@@ -58,6 +66,16 @@ FreeAimCompTemplate::FreeAimCompTemplate()
     , zoomTime(kDefaultZoomTime)
     , cameraShare(kDefaultCameraShare)
     , sprintTime(kDefaultSprintTime)
+    , ads(-1)
+    , adsYawLimit(kDefaultAdsYawLimit)
+    , adsPitchLimit(kDefaultAdsPitchLimit)
+    , adsCameraShare(kDefaultAdsCameraShare)
+    , adsZoomTime(kDefaultAdsZoomTime)
+    , sprintCenter(1)
+    , crosshair(0)
+    , rose(1)
+    , hitIndicator(1)
+    , hideSights(1)
     , m_refCount(1)
 {
 }
@@ -122,6 +140,16 @@ bool FreeAimCompTemplate::makeScript(io::IStream* stream)
     writeSetting(script, "zoomTime", zoomTime, kDefaultZoomTime);
     writeSetting(script, "cameraShare", cameraShare, kDefaultCameraShare);
     writeSetting(script, "sprintTime", sprintTime, kDefaultSprintTime);
+    writeSetting(script, "ads", static_cast<float>(ads), -1.0f);
+    writeSetting(script, "adsYawLimit", adsYawLimit, kDefaultAdsYawLimit);
+    writeSetting(script, "adsPitchLimit", adsPitchLimit, kDefaultAdsPitchLimit);
+    writeSetting(script, "adsCameraShare", adsCameraShare, kDefaultAdsCameraShare);
+    writeSetting(script, "adsZoomTime", adsZoomTime, kDefaultAdsZoomTime);
+    writeSetting(script, "sprintCenter", static_cast<float>(sprintCenter), 1.0f);
+    writeSetting(script, "crosshair", static_cast<float>(crosshair), 0.0f);
+    writeSetting(script, "rose", static_cast<float>(rose), 1.0f);
+    writeSetting(script, "hitIndicator", static_cast<float>(hitIndicator), 1.0f);
+    writeSetting(script, "hideSights", static_cast<float>(hideSights), 1.0f);
 
     const std::string text = script.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.length())) == text.length();
