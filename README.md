@@ -1,3 +1,11 @@
+## Flag icon height (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. Retail puts the control point icon one metre above the pole height and reads that height once. A flag that is hoisted above the pole then covers the icon. This branch uses the hoist limit of the flag template and reads it again on every update. The change only moves the icon on the client. Nothing changes on the network, so retail servers still work.
+
+### How to use it
+
+There is no setting. Build the client.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
