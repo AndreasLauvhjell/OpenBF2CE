@@ -33,6 +33,7 @@
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/TempLog.h"   // [TEMP] openbf2.sv.debug.log
+#include "../../Core/TickWindowSettings.h"   // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes
 #include "../../Core/VehicleAbilitySettings.h"   // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.*
 
 #if DEDICATED
@@ -287,6 +288,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.debug.log", bool, true, ::dice::hfe::templog::
 // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, vehicle_ability_settings::tickScale(),
                               vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
+
+// [CHOSEN, not recovered] openbf2.sv.tickrate.fixes (Core/TickWindowSettings.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickrate.fixes", bool, true, tick_window_settings::fixes(),
+                              tick_window_settings::setFixes, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

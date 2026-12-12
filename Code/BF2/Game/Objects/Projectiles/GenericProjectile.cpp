@@ -12,6 +12,7 @@
 #include "../../../Geom/NativeGeometrySlots.h"
 #endif
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] stopped-projectile threshold
+#include "../../../Core/TickWindowSettings.h"   // [CHOSEN] openbf2.sv.tickrate.fixes
 
 #include <cfloat>                                   // FLT_EPSILON
 #include <cmath>
@@ -815,7 +816,7 @@ void GenericProjectile::handleMessage(TemplateMessage message, IPlayer* player, 
                 const float speedMagnitude = static_cast<float>(std::sqrt(
                     speed.x * speed.x + speed.y * speed.y + speed.z * speed.z));
                 if (speedMagnitude > 1.0f
-                    && m_tick1C8 + 10 < static_cast<int>(WorldPref::getTickCount()))
+                    && m_tick1C8 + tick_window_settings::window(10) < static_cast<int>(WorldPref::getTickCount()))
                 {
                     m_dword1C4 = 0;
                     const float* const transform = getAbsoluteTransformation().m;

@@ -85,6 +85,7 @@
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../../../Core/TickWindowSettings.h"   // [CHOSEN] openbf2.sv.tickrate.fixes
 #include "../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
 #include "../../../Core/TempRecoilKickLog.h"    // [TEMP] BF2_LOG_RECOILKICK
 
@@ -1594,7 +1595,7 @@ void Soldier::setHitByVehicleSpeed(const Vec3& speed)
     m_hitByVehicleSpeed.x = speed.x;
     m_hitByVehicleSpeed.y = speed.y;
     m_hitByVehicleSpeed.z = speed.z;
-    m_hitByVehicleSpeedTicks = WorldPref::getTickCount() + 16;
+    m_hitByVehicleSpeedTicks = WorldPref::getTickCount() + tick_window_settings::window(16);
 }
 
 // BF2.exe 0x61D210..0x61D3EC. Dedicated PE 0x5BC660 / ELF 0x81B6E60 only clear the timer.
@@ -2398,7 +2399,8 @@ bool Soldier::handleCollision(IObject* object, const Vec3& speed, const Vec3& no
                 up.y = 1.0f;
                 up.z = 0.0f;
                 Vec3 at = getAbsolutePosition();                                  // slot 27
-                gameLogic->giveDamage(this, 0.5f, 0, 0, 0, -1, 0, 0, at, up, -1,
+                // [CHOSEN, not recovered] 0.5 per 30 Hz tick, not per tick (TickWindowSettings.h).
+                gameLogic->giveDamage(this, 0.5f * tick_window_settings::amountFactor(), 0, 0, 0, -1, 0, 0, at, up, -1,
                                       false, true, false);                        // IGameLogic +0xE4
             }
             result = false;
