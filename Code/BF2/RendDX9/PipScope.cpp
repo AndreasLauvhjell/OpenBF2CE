@@ -19,7 +19,7 @@
 //   openbf2.renderer.pipScopeShadowStrength darkness of the band at the rim, 0..1 (1)
 //   openbf2.renderer.pipScopeShadowSize how far the band reaches in from the rim, lens radii, 0.05..1
 //                                       (0.5)
-//   openbf2.renderer.pipScopeShadowHardness 0 = soft ramp over the whole band, 1 = hard edge (0.35)
+//   openbf2.renderer.pipScopeShadowHardness 0 = soft ramp over the whole band, 1 = hard edge (0.5)
 //   openbf2.renderer.pipScopeShadowWalk shift in lens radii at walking speed, 0..1 (0.2)
 //   openbf2.renderer.pipScopeShadowSway shift in lens radii per rad/s of camera turn, 0..2 (0.15)
 //   openbf2.renderer.pipScopeInterval   draw the lens picture every Nth frame, 1..4 (1 = every frame).
@@ -134,7 +134,7 @@ struct PipScopeSettings
 };
 
 PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
-                               0.35f, 0.2f, 1, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 1.0f, true, 1,
+                               0.5f, 0.2f, 1, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 1.0f, true, 1,
                                0.1f, 1, 0.0f, 0.0f };
 
 // Picture size relative to the lens while pictures are reused (openbf2.renderer.pipScopeInterval).
@@ -173,7 +173,7 @@ struct ShadeVertex
     D3DCOLOR colour;
 };
 const DWORD kShadeFvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
-std::string g_weapons("sasrif_fn2000=0.24");     // openbf2.renderer.pipScopeWeapons
+std::string g_weapons("sasrif_fn2000=0.3");     // openbf2.renderer.pipScopeWeapons
 
 struct DiscVertex
 {
