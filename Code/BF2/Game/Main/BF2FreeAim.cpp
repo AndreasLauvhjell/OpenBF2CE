@@ -78,6 +78,8 @@ struct Limits
     float adsRecoilOnWeapon;         // 0..1
     float recoilCounter;             // 0..1
     int   bipod;                     // 0/1
+    float adsRecoilLimit;            // degrees as seen at hip view
+    float recoilLimit;               // degrees of this frame's view; 0 the box only
 };
 
 struct Angles
@@ -163,7 +165,7 @@ Limits limitsFor(const world::IObject* weapon)
 {
     Limits limits = { world::FreeAimShape_Box, 0.0f, 0.0f, kBareZoomTime, 0.0f, kBareSprintTime,
                       0, 0.0f, 0.0f, 0.0f, -1.0f, 1, 0, 1, 1, 1,
-                      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0 };
+                      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 0.0f };
     if (!weapon || !weapon->getTemplate())
         return limits;
     world::IObjectTemplateComponent* const held =
@@ -196,6 +198,7 @@ Limits limitsFor(const world::IObject* weapon)
     limits.adsRecoilOnWeapon = atMost(comp->adsRecoilOnWeapon, 1.0f);
     limits.recoilCounter = atMost(comp->recoilCounter, 1.0f);
     limits.bipod = comp->bipod;
+    limits.adsRecoilLimit = atMost(comp->adsRecoilLimit, kMaxLimitDegrees);
     return limits;
 }
 
@@ -240,6 +243,8 @@ void applyTuning(Limits& limits)
         limits.recoilCounter = atMost(t.RecoilCounter, 1.0f);
     if (t.Bipod >= 0)
         limits.bipod = t.Bipod;
+    if (t.AdsRecoilLimit >= 0.0f)
+        limits.adsRecoilLimit = atMost(t.AdsRecoilLimit, kMaxLimitDegrees);
 }
 
 // A box side given at the hip field of view, as the angle that covers the same part of the screen
@@ -262,15 +267,28 @@ float viewScale(world::IPlayer& player)
 
 bool sameOutline(const Limits& a, const Limits& b)
 {
-    return a.shape == b.shape && a.yawLimit == b.yawLimit && a.pitchLimit == b.pitchLimit;
+    return a.shape == b.shape && a.yawLimit == b.yawLimit && a.pitchLimit == b.pitchLimit
+        && a.recoilLimit == b.recoilLimit;
+}
+
+// How far one side of an axis reaches: the box, and past it by what recoil has pushed the weapon
+// that way, up to the recoil limit. All in radians.
+float reach(float box, float limit, float recoiled)
+{
+    if (!(limit > box) || !(recoiled > 0.0f))
+        return box;
+    return box + recoiled < limit ? box + recoiled : limit;
 }
 
 // The nearest offset inside the weapon's shape. An ellipse pulls a point outside it toward the
 // middle, so an aim pushed along the edge slides around it.
-Angles keepInside(const Limits& comp, Angles offset)
+Angles keepInside(const Limits& comp, Angles offset, Angles recoiled)
 {
-    const float yaw = comp.yawLimit * kDegToRad;
-    const float pitch = comp.pitchLimit * kDegToRad;
+    const float limit = comp.recoilLimit * kDegToRad;
+    const float yaw = reach(comp.yawLimit * kDegToRad, limit,
+                            offset.yaw < 0.0f ? -recoiled.yaw : recoiled.yaw);
+    const float pitch = reach(comp.pitchLimit * kDegToRad, limit,
+                              offset.pitch < 0.0f ? -recoiled.pitch : recoiled.pitch);
     if (comp.shape == world::FreeAimShape_Ellipse && yaw > 0.0f && pitch > 0.0f)
     {
         const float x = offset.yaw / yaw;
@@ -453,7 +471,8 @@ Tuning& tuning()
     static Tuning values = { 1, -1.0f, -1.0f, -1.0f, 0.5f, -1.0f,        // zoomed free aim
                              -1.0f, -1.0f, -1.0f, -1, -1.0f, -1.0f,      // hip values
                              -1, -1, -1, -1,                             // feature switches
-                             -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1 };    // sway, recoil, bipod
+                             -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1,      // sway, recoil, bipod
+                             -1.0f };                                    // recoil limit
     return values;
 }
 
@@ -534,6 +553,9 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
         limits.yawLimit = scaledLimit(limits.adsYawLimit, scale);
         limits.pitchLimit = scaledLimit(limits.adsPitchLimit, scale);
         limits.cameraShare = limits.adsCameraShare;
+        // [CHOSEN, not recovered] Recoil kept on the weapon may climb past the box.
+        limits.recoilLimit = limits.adsRecoilOnWeapon > 0.0f
+            ? scaledLimit(limits.adsRecoilLimit, scale) : 0.0f;
     }
     const bool held = mode != Mode_Centred;
 
@@ -585,11 +607,11 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
     else if (s.hasLast && !sameOutline(limits, s.limits))
     {
         // Another weapon or a changed setting: an aim now outside the shape glides back into it.
-        releaseOffset(s, keepInside(limits, s.held), limits.zoomTime);
+        releaseOffset(s, keepInside(limits, s.held, s.recoil), limits.zoomTime);
     }
     else
     {
-        s.held = keepInside(limits, s.held);
+        s.held = keepInside(limits, s.held, s.recoil);
     }
 
     for (int i = 0; i < 3; ++i)

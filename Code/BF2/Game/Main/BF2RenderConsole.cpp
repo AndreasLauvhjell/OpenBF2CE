@@ -46,6 +46,7 @@ BF2_FREEAIM_TUNING(float, AdsSwayOnWeapon)
 BF2_FREEAIM_TUNING(float, AdsRecoilOnWeapon)
 BF2_FREEAIM_TUNING(float, RecoilCounter)
 BF2_FREEAIM_TUNING(int, Bipod)
+BF2_FREEAIM_TUNING(float, AdsRecoilLimit)
 BF2_FREEAIM_TUNING(float, YawLimit)
 BF2_FREEAIM_TUNING(float, PitchLimit)
 BF2_FREEAIM_TUNING(float, CameraShare)
@@ -110,6 +111,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsRecoilOnWeapon", float, true, 
                               freeAimSetAdsRecoilOnWeapon, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimRecoilCounter", float, true, freeAimGetRecoilCounter(),
                               freeAimSetRecoilCounter, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsRecoilLimit", float, true, freeAimGetAdsRecoilLimit(),
+                              freeAimSetAdsRecoilLimit, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimBipod", int, true, freeAimGetBipod(),
                               freeAimSetBipod, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimYawLimit", float, true, freeAimGetYawLimit(),

@@ -66,6 +66,8 @@ public:
     float adsCameraShare;   // freeAim.adsCameraShare: camera share while zoomed, 0..1
     float adsZoomTime;      // freeAim.adsZoomTime: seconds for the view to reach the aim when this
                             // weapon zooms with free aim; below 0 it uses zoomTime
+    float adsRecoilLimit;   // freeAim.adsRecoilLimit: how far recoil kept on the weapon may take
+                            // it past the zoomed box, degrees as seen at hip view; 0 the box only
     int sprintCenter;       // freeAim.sprintCenter: 1 a sprint centres the aim
     int crosshair;          // freeAim.crosshair: 1 the hip crosshair follows the aim, 0 it is hidden
     int rose;               // freeAim.rose: 1 comm roses open around the aim

@@ -33,7 +33,10 @@ const float kDefaultSprintTime  = 0.2f;
 const float kDefaultAdsYawLimit    = 4.6f;
 const float kDefaultAdsPitchLimit  = 3.2f;
 const float kDefaultAdsCameraShare = 0.714f;
-const float kDefaultAdsZoomTime    = -1.0f;   // as zoomTime
+const float kDefaultAdsZoomTime    = 0.2f;    // Andreas' choice in test round FX5
+// [CHOSEN, not recovered] How far recoil may take the weapon past the zoomed box, as seen at hip
+// view (about 7 degrees on a rifle sight): far enough for a long burst, well inside the screen.
+const float kDefaultAdsRecoilLimit = 12.0f;
 
 void writeSetting(std::ostream& script, const char* name, float value, float defaultValue)
 {
@@ -71,6 +74,7 @@ FreeAimCompTemplate::FreeAimCompTemplate()
     , adsPitchLimit(kDefaultAdsPitchLimit)
     , adsCameraShare(kDefaultAdsCameraShare)
     , adsZoomTime(kDefaultAdsZoomTime)
+    , adsRecoilLimit(kDefaultAdsRecoilLimit)
     , sprintCenter(1)
     , crosshair(0)
     , rose(1)
@@ -151,6 +155,7 @@ bool FreeAimCompTemplate::makeScript(io::IStream* stream)
     writeSetting(script, "adsPitchLimit", adsPitchLimit, kDefaultAdsPitchLimit);
     writeSetting(script, "adsCameraShare", adsCameraShare, kDefaultAdsCameraShare);
     writeSetting(script, "adsZoomTime", adsZoomTime, kDefaultAdsZoomTime);
+    writeSetting(script, "adsRecoilLimit", adsRecoilLimit, kDefaultAdsRecoilLimit);
     writeSetting(script, "sprintCenter", static_cast<float>(sprintCenter), 1.0f);
     writeSetting(script, "crosshair", static_cast<float>(crosshair), 0.0f);
     writeSetting(script, "rose", static_cast<float>(rose), 1.0f);

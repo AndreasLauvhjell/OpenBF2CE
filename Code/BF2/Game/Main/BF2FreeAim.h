@@ -67,6 +67,7 @@ struct Tuning
     float AdsRecoilOnWeapon; // the same, zoomed
     float RecoilCounter;     // 0..1: mouse against recoil moves the weapon only; below 0 weapon
     int   Bipod;             // 1: free aim stays with a deployed bipod; below 0 the weapon's value
+    float AdsRecoilLimit;    // degrees, 0..30: how far recoil may pass the zoomed box; below 0 weapon
 };
 Tuning& tuning();
 
