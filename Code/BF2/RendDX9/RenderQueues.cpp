@@ -2470,6 +2470,18 @@ void renderQueuesFlushWorldPass()
     static_cast<RenderQueueTable*>(g_renderQueues)->flushWorldPass();
 }
 
+// [CHOSEN, not recovered] OpenBF2 PiP scope prototype: empties the queues flushWorldPass draws.
+void renderQueuesDropWorldPass()
+{
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    for (std::size_t i = 0; i < table->worldQueues.size(); ++i)
+        static_cast<RenderQueue*>(table->worldQueues[i])->flushWithArg(0);
+    for (std::size_t i = 0; i < table->pointLightQueues.size(); ++i)
+        static_cast<RenderQueue*>(table->pointLightQueues[i])->flushWithArg(0);
+    if (table->defaultShader)
+        static_cast<RenderQueue*>(table->defaultShader->queue())->flushWithArg(0);
+}
+
 namespace {
 
 // One Ra shader of the table's map: unbuild it, drop its effect and empty its technique map.

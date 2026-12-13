@@ -77,6 +77,19 @@ void pipScopeReportPassTime(double milliseconds);
 void renderQueuesStashFirstPerson();
 void renderQueuesRestoreFirstPerson();
 
+// RenderQueues.cpp: empty the queues renderQueuesFlushWorldPass draws, without drawing them.
+void renderQueuesDropWorldPass();
+
+// openbf2.renderer.pipScopeMainInterval: the world outside the lens is drawn every Nth frame.
+// Asked once per frame, with the main view's camera and projection matrices (16 floats each): true
+// when this frame must not draw the world, because pipScopeWorldPicture(true) shows the last one.
+bool pipScopeHoldsWorld(const float* viewMatrix, const float* projection);
+
+// Call when the world is finished, before the lens and the first-person queues. `held` is this
+// frame's pipScopeHoldsWorld answer: draws the last world picture, turned with the camera, or keeps
+// a copy of the one just drawn.
+void pipScopeWorldPicture(bool held);
+
 } // namespace dx9rend
 } // namespace hfe
 } // namespace dice

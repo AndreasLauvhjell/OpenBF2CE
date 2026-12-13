@@ -536,6 +536,7 @@ private:
     bool xpLightBlendTick();                  // sub_1002B8E0 - renderFrame's xpack light step
     // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (RendDX9/PipScope.h); not in retail.
     void renderPipScope();
+    void dropWorldQueues();
 
 public:
     // The data members are public inside this translation unit: the hand-built listener thunks
@@ -2506,6 +2507,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
         // [CHOSEN, not recovered] OpenBF2 PiP scope prototype, off by default; lasts for this view.
         const PipScopeCheapMain cheapMain(getRenderView(), getRenderViewDup());
+        // [CHOSEN, not recovered] PiP scope (openbf2.renderer.pipScopeMainInterval): this frame shows
+        // the last world picture, so the queued world is dropped instead of drawn.
+        const bool worldHeld = !movie
+            && pipScopeHoldsWorld(getRenderViewDup()->getViewMatrixPtr()->m,
+                                  getRenderView()->getProjectionMatrixPtr()->m);
 
         // PE 0x1002FBD2..0x1002FBED: the xpack light arm - step the blend, and when it moved,
         // sub_100F2740 on the LightManager.
@@ -2702,6 +2708,12 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     m_objectDrawer, timeF);
             }
 
+            // [CHOSEN, not recovered] PiP scope: nothing down to the post-production step may reach
+            // the back buffer while the world is held. The body keeps its indentation.
+            if (worldHeld)
+                dropWorldQueues();
+            else
+            {
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
 
             // Terrain is available after the level's terrain.create command.
@@ -2874,6 +2886,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
                     geom::g_SkyDome, 1);
             }
+            }   // !worldHeld
+            pipScopeWorldPicture(worldHeld);                 // [CHOSEN, not recovered] PiP scope
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (!m_postProductionNeedsActive || postProductionActive()))
             {
@@ -4510,6 +4524,7 @@ namespace {
 // Render queue table offsets (RendDX9/RenderQueues.cpp slot names), as renderQueueFlush takes them.
 const unsigned int kQueueTransparency      = 0x08;   // RSMTTransparency
 const unsigned int kQueueDeltaTransparency = 0x18;   // RSMTDeltaTransparency
+const unsigned int kQueueRoad              = 0x24;   // RSMTRoad
 const unsigned int kQueueWater             = 0x28;   // RSMTWater
 const unsigned int kQueueAdditive          = 0x2C;   // RSMTAdditive
 const unsigned int kQueueZOnly             = 0x30;   // RSMTZOnly
@@ -4556,6 +4571,24 @@ void pipScopeFlushTransparency()
 }
 
 } // anonymous namespace
+
+// The world part of renderFrame without its drawing (openbf2.renderer.pipScopeMainInterval): every
+// queue it would flush is emptied, so that the lens pass starts with empty queues as after a drawn
+// world. The road pass still runs, with its queue empty, because it also advances GlobalTime.
+void Renderer::dropWorldQueues()
+{
+    static const unsigned int kWorldQueues[] =
+    {
+        kQueueZOnly, kQueueRoad, kQueueFogPass, kQueueTransparency, kQueueAux0Transparency,
+        kQueueDeltaTransparency, kQueueAux1Transparency, kQueueAdditive, kQueueWater,
+        kQueueFogTransparent
+    };
+    for (unsigned int i = 0; i < sizeof(kWorldQueues) / sizeof(kWorldQueues[0]); ++i)
+        renderQueueFlush(kWorldQueues[i], 0);
+    renderQueuesDropWorldPass();
+    if (sw(1700))
+        roadQueuePass();
+}
 
 void Renderer::renderPipScope()
 {

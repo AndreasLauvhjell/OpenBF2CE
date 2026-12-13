@@ -24,6 +24,9 @@
 //   openbf2.renderer.pipScopeShadowSway shift in lens radii per rad/s of camera turn, 0..2 (0.15)
 //   openbf2.renderer.pipScopeInterval   draw the lens picture every Nth frame, 1..4 (1 = every frame).
 //                                       In between the last picture is turned with the camera
+//   openbf2.renderer.pipScopeMainInterval draw the world outside the lens every Nth frame, 1..4 (1 =
+//                                       every frame). In between the last one is turned with the
+//                                       camera; lens, weapon and HUD are always drawn
 //   openbf2.renderer.pipScopeCheapMain  1 = draw less of the world outside the lens while it shows,
 //                                       0 = off (default). The lens keeps full detail
 //   openbf2.renderer.pipScopeCheapMainDetail with pipScopeCheapMain: detail and object draw distance
@@ -114,6 +117,7 @@ struct PipScopeSettings
     float shadowHardness; // openbf2.renderer.pipScopeShadowHardness: 0 soft, 1 hard edge
     float shadowWalk;     // openbf2.renderer.pipScopeShadowWalk: lens radii at walking speed
     int   interval;       // openbf2.renderer.pipScopeInterval
+    int   mainInterval;   // openbf2.renderer.pipScopeMainInterval
     bool  cheapMain;      // openbf2.renderer.pipScopeCheapMain
     float cheapDetail;    // openbf2.renderer.pipScopeCheapMainDetail
     bool  cheapGrass;     // openbf2.renderer.pipScopeCheapMainGrass
@@ -130,11 +134,17 @@ struct PipScopeSettings
 };
 
 PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
-                               0.35f, 0.2f, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 1.0f, true, 1,
+                               0.35f, 0.2f, 1, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 1.0f, true, 1,
                                0.1f, 1, 0.0f, 0.0f };
 
 // Picture size relative to the lens while pictures are reused (openbf2.renderer.pipScopeInterval).
 const float kReuseMargin = 1.15f;
+
+// A held world picture (openbf2.renderer.pipScopeMainInterval) has no border: a turn may uncover at
+// most kWorldEdge of its width or height, filled with its edge pixels, and the camera may move
+// kWorldMove metres (more is a vehicle or a respawn). Beyond that the world is drawn.
+const float kWorldEdge = 0.04f;
+const float kWorldMove = 0.5f;
 
 // Blur steps: each halves the picture once more. openbf2.renderer.pipScopeOuterBlurSize 1..3 uses
 // the first size + 1 of them.
@@ -240,8 +250,14 @@ public:
           m_shadowLogMax(0.0f), m_reuse(false), m_haveImage(false), m_imageAge(0),
           m_imageZoomFov(0.0f), m_imageRadius(0.0f), m_imageTan(1.0f), m_lensTan(1.0f),
           m_logReused(0), m_logPlace(), m_logTurned(0),
-          m_blurSteps(0), m_blurFormat(D3DFMT_UNKNOWN), m_blurFailed(false)
+          m_blurSteps(0), m_blurFormat(D3DFMT_UNKNOWN), m_blurFailed(false),
+          m_haveWorld(false), m_worldFailed(false), m_worldFormat(D3DFMT_UNKNOWN), m_worldAge(0),
+          m_worldProjX(1.0f), m_worldProjY(1.0f)
     {
+        std::memset(&m_world, 0, sizeof(m_world));
+        std::memset(m_worldView, 0, sizeof(m_worldView));
+        std::memset(m_frameView, 0, sizeof(m_frameView));
+        std::memset(m_worldCorner, 0, sizeof(m_worldCorner));
         for (int i = 0; i < 9; ++i)
         {
             m_imageAxes[i] = i % 4 == 0 ? 1.0f : 0.0f;
@@ -260,6 +276,8 @@ public:
     void endAndComposite();
     void compositeOverWeapon();
     void reportPassTime(double milliseconds);
+    bool holdsWorld(const float* viewMatrix, const float* projection);
+    void worldPicture(bool held);
     IDirect3DSurface9* activeTarget() const { return m_active ? m_targetSurface : 0; }
 
 private:
@@ -346,6 +364,19 @@ private:
     int       m_blurSteps;     // halvings the targets were made for, 0 = none
     D3DFORMAT m_blurFormat;
     bool      m_blurFailed;    // creating or copying failed; off until the device is reset
+    // The world outside the lens (openbf2.renderer.pipScopeMainInterval).
+    void releaseWorld();
+    BlurLevel m_world;         // the finished world without multisampling
+    bool      m_haveWorld;
+    bool      m_worldFailed;   // creating or copying failed; off until the device is reset
+    D3DFORMAT m_worldFormat;
+    int       m_worldAge;      // frames shown since it was drawn
+    float     m_worldProjX;    // its projection's x and y scale
+    float     m_worldProjY;
+    float     m_worldView[16]; // its camera
+    float     m_frameView[16]; // this frame's camera
+    struct WorldCorner { float u, v, depth; };
+    WorldCorner m_worldCorner[4];   // where this frame's screen corners are in the picture
 };
 
 PipScopePass g_pass;
@@ -361,6 +392,8 @@ void PipScopePass::releaseAll()
     releaseSaved();
     releaseBlur();
     m_blurFailed = false;
+    releaseWorld();
+    m_worldFailed = false;
     safeRelease(m_stateBlock);
     safeRelease(m_depth);
     safeRelease(m_targetSurface);
@@ -682,6 +715,135 @@ bool PipScopePass::pictureCoversLens() const
             return false;
     }
     return true;
+}
+
+void PipScopePass::releaseWorld()
+{
+    safeRelease(m_world.surface);
+    safeRelease(m_world.texture);
+    m_world.width = 0;
+    m_world.height = 0;
+    m_worldFormat = D3DFMT_UNKNOWN;
+    m_haveWorld = false;
+}
+
+// Decides whether the last world picture can stand in for this frame's world, and where its parts go.
+bool PipScopePass::holdsWorld(const float* viewMatrix, const float* projection)
+{
+    const bool wanted = g_settings.enabled && g_settings.mainInterval > 1
+        && g_settings.zoomFov > 0.0f && g_settings.zoomFov < kPi;
+    if (!wanted)
+    {
+        m_haveWorld = false;
+        return false;
+    }
+    std::memcpy(m_frameView, viewMatrix, sizeof(m_frameView));
+    const float projX = projection[0];
+    const float projY = projection[5];
+    const bool sameLens = m_worldProjX == projX && m_worldProjY == projY;
+    m_worldProjX = projX;
+    m_worldProjY = projY;
+    if (!m_haveWorld || !sameLens || !m_stateBlock || m_worldAge + 1 >= g_settings.mainInterval)
+        return false;
+
+    const float moveX = viewMatrix[12] - m_worldView[12];
+    const float moveY = viewMatrix[13] - m_worldView[13];
+    const float moveZ = viewMatrix[14] - m_worldView[14];
+    if (moveX * moveX + moveY * moveY + moveZ * moveZ > kWorldMove * kWorldMove)
+        return false;
+
+    // The screen corners, clockwise from the upper left, as rays of the picture's camera.
+    static const float kCorners[4][2] = { { -1.0f, 1.0f }, { 1.0f, 1.0f }, { 1.0f, -1.0f }, { -1.0f, -1.0f } };
+    for (int corner = 0; corner < 4; ++corner)
+    {
+        const float ray[3] = { kCorners[corner][0] / projX, kCorners[corner][1] / projY, 1.0f };
+        float seen[3] = { 0.0f, 0.0f, 0.0f };
+        for (int axis = 0; axis < 3; ++axis)
+            for (int i = 0; i < 3; ++i)
+            {
+                const float world = ray[0] * viewMatrix[i] + ray[1] * viewMatrix[4 + i]
+                                  + ray[2] * viewMatrix[8 + i];
+                seen[axis] += world * m_worldView[axis * 4 + i];
+            }
+        if (!(seen[2] > 0.1f))
+            return false;
+        WorldCorner& c = m_worldCorner[corner];
+        c.u = 0.5f + 0.5f * projX * seen[0] / seen[2];
+        c.v = 0.5f - 0.5f * projY * seen[1] / seen[2];
+        c.depth = seen[2];
+        if (!(c.u >= -kWorldEdge && c.u <= 1.0f + kWorldEdge && c.v >= -kWorldEdge
+              && c.v <= 1.0f + kWorldEdge))
+            return false;
+    }
+    return true;
+}
+
+// The world of this frame is finished: draw the held picture into the main target, or copy the
+// target. The copy also resolves multisampling, as the first copy of the outer blur.
+void PipScopePass::worldPicture(bool held)
+{
+    const bool wanted = g_settings.enabled && g_settings.mainInterval > 1
+        && g_settings.zoomFov > 0.0f && g_settings.zoomFov < kPi;
+    IDirect3DDevice9* const dev = device();
+    if (!dev || (!held && (!wanted || m_worldFailed)))
+        return;
+    flushRenderTargetsSeam();
+    if (held)
+    {
+        ++m_worldAge;
+        const float right = static_cast<float>(m_world.width) - 0.5f;
+        const float bottom = static_cast<float>(m_world.height) - 0.5f;
+        const float x[4] = { -0.5f, right, right, -0.5f };
+        const float y[4] = { -0.5f, -0.5f, bottom, bottom };
+        DiscVertex quad[4];
+        for (int i = 0; i < 4; ++i)
+        {
+            // With the depth as rhw the rasterizer's perspective correction gives the exact turn.
+            quad[i].x = x[i];
+            quad[i].y = y[i];
+            quad[i].z = 0.0f;
+            quad[i].rhw = m_worldCorner[i].depth;
+            quad[i].u = m_worldCorner[i].u;
+            quad[i].v = m_worldCorner[i].v;
+        }
+        m_stateBlock->Capture();
+        m_screenWidth = m_world.width;
+        m_screenHeight = m_world.height;
+        setOverlayStates(dev, m_world.texture);
+        dev->SetRenderState(D3DRS_COLORWRITEENABLE, 0x07);
+        dev->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, quad, sizeof(DiscVertex));
+        m_stateBlock->Apply();
+        return;
+    }
+
+    m_haveWorld = false;
+    IDirect3DSurface9* target = 0;
+    D3DSURFACE_DESC desc;
+    bool ok = SUCCEEDED(dev->GetRenderTarget(0, &target)) && target && SUCCEEDED(target->GetDesc(&desc));
+    if (ok && (!m_world.texture || m_world.width != desc.Width || m_world.height != desc.Height
+               || m_worldFormat != desc.Format))
+    {
+        releaseWorld();
+        ok = SUCCEEDED(dev->CreateTexture(desc.Width, desc.Height, 1, D3DUSAGE_RENDERTARGET, desc.Format,
+                                          D3DPOOL_DEFAULT, &m_world.texture, 0))
+          && SUCCEEDED(m_world.texture->GetSurfaceLevel(0, &m_world.surface));
+        m_world.width = desc.Width;
+        m_world.height = desc.Height;
+        m_worldFormat = desc.Format;
+    }
+    ok = ok && SUCCEEDED(dev->StretchRect(target, 0, m_world.surface, 0, D3DTEXF_NONE));
+    safeRelease(target);
+    if (!ok)
+    {
+        ::renddx9abi::logf("pipScope: copying the world outside the lens failed; it is drawn every "
+                           "frame until the device is reset");
+        releaseWorld();
+        m_worldFailed = true;
+        return;
+    }
+    std::memcpy(m_worldView, m_frameView, sizeof(m_worldView));
+    m_worldAge = 0;
+    m_haveWorld = true;
 }
 
 // Plain textured screen-space drawing over the whole target. Inside a state-block bracket only.
@@ -1143,6 +1305,8 @@ bool  getLog()                  { return g_settings.log; }
 void  setLog(bool v)            { g_settings.log = v; }
 int   getInterval()             { return g_settings.interval; }
 void  setInterval(int v)        { g_settings.interval = v < 1 ? 1 : (v > 4 ? 4 : v); }
+int   getMainInterval()         { return g_settings.mainInterval; }
+void  setMainInterval(int v)    { g_settings.mainInterval = v < 1 ? 1 : (v > 4 ? 4 : v); }
 bool  getCheapMain()            { return g_settings.cheapMain; }
 void  setCheapMain(bool v)      { g_settings.cheapMain = v; }
 float getCheapDetail()          { return g_settings.cheapDetail; }
@@ -1201,6 +1365,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeShadowWalk", float, true, getSha
                               setShadowWalk, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeInterval", int, true, getInterval(), setInterval,
                               kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeMainInterval", int, true, getMainInterval(),
+                              setMainInterval, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeCheapMain", bool, true, getCheapMain(),
                               setCheapMain, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeCheapMainDetail", float, true, getCheapDetail(),
@@ -1243,6 +1409,16 @@ bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* aimMat
 bool pipScopeGetFollowAim()
 {
     return g_settings.followAim;
+}
+
+bool pipScopeHoldsWorld(const float* viewMatrix, const float* projection)
+{
+    return g_pass.holdsWorld(viewMatrix, projection);
+}
+
+void pipScopeWorldPicture(bool held)
+{
+    g_pass.worldPicture(held);
 }
 
 void pipScopeEndAndComposite()
