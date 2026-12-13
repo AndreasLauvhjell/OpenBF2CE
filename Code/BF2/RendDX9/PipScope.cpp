@@ -32,6 +32,11 @@
 //                                       0 = none (default)
 //   openbf2.renderer.pipScopeOuterBlur  blur of the world outside the lens, 0..1 (0 = off)
 //   openbf2.renderer.pipScopeOuterBlurSize width of that blur, 1..3 (2)
+//   openbf2.renderer.pipScopeOuterDark  darkness of the world outside the lens, 0..1 (0 = none)
+//   openbf2.renderer.pipScopeSuppression how much being suppressed shows on top of the above while a
+//                                       lens shows, 0..1 (1): the world outside gets darker and, with
+//                                       pipScopeOuterBlur, more blurred, and the dark band closes in
+//                                       on the picture in the lens, also with pipScopeShadow 0
 //   openbf2.renderer.pipScopeFollowAim  1 = with free aim the lens sits where the aim is and shows
 //                                       what the aim points at (default), 0 = screen centre
 //   openbf2.renderer.pipScopeFollowModel 1 = the lens moves with the scope in the weapon's
@@ -73,6 +78,9 @@
 #include "RendDX9Base.h"
 #include "PipScope.h"
 #include "PostProductionFrameWork.h"     // rendererPostSelectBackBuffer
+#include "../Core/EventManager.h"
+#include "../Game/Common/Suppression.h"
+#include "../Game/IEventListener.h"
 
 #include <cmath>
 #include <cstring>
@@ -111,6 +119,8 @@ struct PipScopeSettings
     bool  cheapGrass;     // openbf2.renderer.pipScopeCheapMainGrass
     float outerBlur;      // openbf2.renderer.pipScopeOuterBlur
     int   outerBlurSize;  // openbf2.renderer.pipScopeOuterBlurSize
+    float outerDark;      // openbf2.renderer.pipScopeOuterDark
+    float suppression;    // openbf2.renderer.pipScopeSuppression
     bool  followAim;      // openbf2.renderer.pipScopeFollowAim
     int   followModel;    // openbf2.renderer.pipScopeFollowModel (read by BF2.exe)
     float followDistance; // openbf2.renderer.pipScopeFollowDistance (read by BF2.exe)
@@ -120,8 +130,8 @@ struct PipScopeSettings
 };
 
 PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
-                               0.35f, 0.2f, 1, false, 0.5f, false, 0.0f, 2, true, 1, 0.1f, 1,
-                               0.0f, 0.0f };
+                               0.35f, 0.2f, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 1.0f, true, 1,
+                               0.1f, 1, 0.0f, 0.0f };
 
 // Picture size relative to the lens while pictures are reused (openbf2.renderer.pipScopeInterval).
 const float kReuseMargin = 1.15f;
@@ -141,6 +151,11 @@ const float kWalkMaxSpeed = 12.0f;      // m/s
 const float kShadowMaxOffset = 0.6f;
 const float kShadowSmoothSeconds = 0.1f;
 const unsigned int kShadowSegments = 64;
+
+// Full suppression: this much of the world's light outside the lens is gone, and the dark band in
+// the lens covers at least kSuppressedBand of the lens radius.
+const float kSuppressedDark = 0.6f;
+const float kSuppressedBand = 0.8f;
 
 struct ShadeVertex
 {
@@ -165,6 +180,33 @@ void safeRelease(T*& p)
         p->Release();
         p = 0;
     }
+}
+
+// The suppression the game last sent, 0..1, with openbf2.suppression.effectScale in it: the same
+// event and the same product as the suppression effect itself (PostProductionFrameWork.cpp).
+class SuppressionListener : public IEventListener
+{
+public:
+    SuppressionListener() : shown(0.0f) {}
+    virtual void handleEvent(EventCategory category, unsigned int id, EventNode*, void* userData)
+    {
+        if (category != ECGameLogic || id != suppression::kScreenStrengthEventId || !userData)
+            return;
+        const float* const sent = static_cast<const float*>(userData);   // strength, scale
+        const float strength = sent[0] * sent[1];
+        shown = strength > 0.0f ? (strength > 1.0f ? 1.0f : strength) : 0.0f;
+    }
+
+    float shown;
+};
+SuppressionListener g_suppressionListener;
+
+// How much suppression adds to the picture around and in the lens now, 0..1. The suppression
+// effect itself is a blur of the last frames over the finished picture, which hardly shows on a
+// world that is already blurred; darkness still does.
+float suppressionShare()
+{
+    return g_settings.suppression * g_suppressionListener.shown;
 }
 
 float clampRadius(float v)
@@ -211,7 +253,7 @@ public:
 
     virtual void onDeviceLost()    { releaseAll(); }
     virtual void onDeviceReset()   {}
-    virtual void onDeviceDestroy() { releaseAll(); m_registered = false; }
+    virtual void onDeviceDestroy();
 
     bool begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix,
                const PipScopePlace& place);
@@ -227,6 +269,7 @@ private:
         return base ? base->device : 0;
     }
 
+    void registerListeners();
     bool ensureTarget(IDirect3DDevice9* dev, unsigned int size, D3DFORMAT format,
                       unsigned int depthWidth, unsigned int depthHeight);
     void releaseAll();
@@ -239,6 +282,8 @@ private:
     bool ensureBlur(IDirect3DDevice9* dev, const D3DSURFACE_DESC& desc, int steps);
     void releaseBlur();
     void drawOuterBlur(IDirect3DDevice9* dev);
+    void drawOuterDark(IDirect3DDevice9* dev);
+    void setShadeStates(IDirect3DDevice9* dev);
     void setOverlayStates(IDirect3DDevice9* dev, IDirect3DTexture9* texture);
     bool lensToPicture(float x, float y, float& u, float& v) const;
     bool pictureCoversLens() const;
@@ -326,6 +371,26 @@ void PipScopePass::releaseAll()
     m_reuse = false;
     m_haveImage = false;
     m_overlayPending = false;
+}
+
+// Every frame, also without a lens, so that the suppression level is known when one appears.
+void PipScopePass::registerListeners()
+{
+    if (m_registered || !device())
+        return;
+    registerDeviceLostResetListener(static_cast<DeviceLostResetListener*>(this), 3);
+    if (eventManager)
+        eventManager->registerEventHandler(ECGameLogic, &g_suppressionListener, 0);
+    m_registered = true;
+}
+
+// The renderer shuts down: nothing may point into it any more.
+void PipScopePass::onDeviceDestroy()
+{
+    releaseAll();
+    if (m_registered && eventManager)
+        eventManager->unregisterEventHandler(ECGameLogic, &g_suppressionListener);
+    m_registered = false;
 }
 
 bool PipScopePass::ensureTarget(IDirect3DDevice9* dev, unsigned int size, D3DFORMAT format,
@@ -455,6 +520,7 @@ void PipScopePass::reportPassTime(double milliseconds)
 bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix,
                          const PipScopePlace& place)
 {
+    registerListeners();
     m_active = false;
     m_reuse = false;
     frame.reuse = false;
@@ -473,11 +539,6 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     IDirect3DDevice9* const dev = device();
     if (!dev)
         return false;
-    if (!m_registered)
-    {
-        registerDeviceLostResetListener(static_cast<DeviceLostResetListener*>(this), 3);
-        m_registered = true;
-    }
 
     // Commit the StateManager's pending targets, then hold the ones the main pass draws into.
     flushRenderTargetsSeam();
@@ -750,7 +811,8 @@ void PipScopePass::drawOuterBlur(IDirect3DDevice9* dev)
         { right, bottom, 0.0f, 1.0f, 1.0f, 1.0f },
         { left,  bottom, 0.0f, 1.0f, 0.0f, 1.0f },
     };
-    const unsigned int alpha = static_cast<unsigned int>(g_settings.outerBlur * 255.0f + 0.5f);
+    const float share = g_settings.outerBlur + (1.0f - g_settings.outerBlur) * suppressionShare();
+    const unsigned int alpha = static_cast<unsigned int>(share * 255.0f + 0.5f);
 
     m_stateBlock->Capture();
     setOverlayStates(dev, m_blurUp.texture);
@@ -763,6 +825,31 @@ void PipScopePass::drawOuterBlur(IDirect3DDevice9* dev)
     dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
     dev->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
     dev->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, quad, sizeof(DiscVertex));
+    m_stateBlock->Apply();
+}
+
+// Darkens everything drawn so far, as drawOuterBlur: the setting and suppression each take their
+// share of the light that is left. The main target must be bound and committed.
+void PipScopePass::drawOuterDark(IDirect3DDevice9* dev)
+{
+    const float light = (1.0f - g_settings.outerDark) * (1.0f - kSuppressedDark * suppressionShare());
+    const unsigned int alpha = static_cast<unsigned int>((1.0f - light) * 255.0f + 0.5f);
+    if (alpha == 0 || !m_stateBlock)
+        return;
+    const float right = static_cast<float>(m_screenWidth) - 0.5f;
+    const float bottom = static_cast<float>(m_screenHeight) - 0.5f;
+    const D3DCOLOR colour = D3DCOLOR_ARGB(alpha, 0, 0, 0);
+    const ShadeVertex quad[4] =
+    {
+        { -0.5f, -0.5f,  0.0f, 1.0f, colour },
+        { right, -0.5f,  0.0f, 1.0f, colour },
+        { right, bottom, 0.0f, 1.0f, colour },
+        { -0.5f, bottom, 0.0f, 1.0f, colour },
+    };
+    m_stateBlock->Capture();
+    setOverlayStates(dev, 0);
+    setShadeStates(dev);
+    dev->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 2, quad, sizeof(ShadeVertex));
     m_stateBlock->Apply();
 }
 
@@ -796,7 +883,7 @@ void PipScopePass::drawDisc(IDirect3DDevice9* dev)
     setOverlayStates(dev, m_target);
 
     dev->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, kDiscSegments, fan, sizeof(DiscVertex));
-    if (g_settings.shadow)
+    if (g_settings.shadow || suppressionShare() > 0.0f)
         drawShadow(dev, cx, cy, r);
 
     m_stateBlock->Apply();
@@ -882,20 +969,24 @@ void PipScopePass::updateShadow(const float* viewMatrix)
 
 // Darkens the lens towards its rim around the shifted centre: clear inside (1 - shadowSize) of
 // the radius, then a ramp to shadowStrength that shadowHardness shortens, and shadowStrength from
-// there to the lens rim.
+// there to the lens rim. Suppression widens the band; without pipScopeShadow it also fades it in.
 // Called inside drawDisc's state-block bracket, after the lens itself.
 void PipScopePass::drawShadow(IDirect3DDevice9* dev, float cx, float cy, float radius)
 {
-    const float strength = g_settings.shadowStrength;
+    const float suppressed = suppressionShare();
+    const float strength = g_settings.shadowStrength * (g_settings.shadow ? 1.0f : suppressed);
+    float size = g_settings.shadowSize;
+    if (size < kSuppressedBand)
+        size += (kSuppressedBand - size) * suppressed;
     if (!(strength > 0.0f) || !(radius > 1.0f))
         return;
     const float sx = cx + m_shadowX * radius;
     const float sy = cy + m_shadowY * radius;
     const float wx = sx - cx;
     const float wy = sy - cy;
-    const float inner = radius * (1.0f - g_settings.shadowSize);
+    const float inner = radius * (1.0f - size);
     // At least a pixel of ramp, so a hard edge stays a valid division below.
-    float ramp = radius * g_settings.shadowSize * (1.0f - g_settings.shadowHardness);
+    float ramp = radius * size * (1.0f - g_settings.shadowHardness);
     if (ramp < 1.0f)
         ramp = 1.0f;
     const float outer = inner + ramp;
@@ -965,6 +1056,13 @@ void PipScopePass::drawShadow(IDirect3DDevice9* dev, float cx, float cy, float r
         }
     }
 
+    setShadeStates(dev);
+    dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, count / 3, vertices, sizeof(ShadeVertex));
+}
+
+// Untextured, alpha-blended vertex colours. After setOverlayStates, inside its state-block bracket.
+void PipScopePass::setShadeStates(IDirect3DDevice9* dev)
+{
     dev->SetFVF(kShadeFvf);
     dev->SetTexture(0, 0);
     dev->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
@@ -975,7 +1073,6 @@ void PipScopePass::drawShadow(IDirect3DDevice9* dev, float cx, float cy, float r
     dev->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
     dev->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
     dev->SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
-    dev->DrawPrimitiveUP(D3DPT_TRIANGLELIST, count / 3, vertices, sizeof(ShadeVertex));
 }
 
 void PipScopePass::endAndComposite()
@@ -996,7 +1093,10 @@ void PipScopePass::endAndComposite()
     m_reuse = false;
     flushRenderTargetsSeam();
     if (dev)
+    {
         drawOuterBlur(dev);
+        drawOuterDark(dev);
+    }
     if (g_settings.overWeapon)
         m_overlayPending = true;
     else if (dev)
@@ -1053,6 +1153,10 @@ float getOuterBlur()            { return g_settings.outerBlur; }
 void  setOuterBlur(float v)     { g_settings.outerBlur = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 int   getOuterBlurSize()        { return g_settings.outerBlurSize; }
 void  setOuterBlurSize(int v)   { g_settings.outerBlurSize = v < 1 ? 1 : (v > 3 ? 3 : v); }
+float getOuterDark()            { return g_settings.outerDark; }
+void  setOuterDark(float v)     { g_settings.outerDark = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+float getSuppression()          { return g_settings.suppression; }
+void  setSuppression(float v)   { g_settings.suppression = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 bool  getFollowAim()            { return g_settings.followAim; }
 void  setFollowAim(bool v)      { g_settings.followAim = v; }
 int   getFollowModel()          { return g_settings.followModel; }
@@ -1107,6 +1211,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOuterBlur", float, true, getOute
                               setOuterBlur, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOuterBlurSize", int, true, getOuterBlurSize(),
                               setOuterBlurSize, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOuterDark", float, true, getOuterDark(),
+                              setOuterDark, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeSuppression", float, true, getSuppression(),
+                              setSuppression, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeFollowAim", bool, true, getFollowAim(),
                               setFollowAim, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeFollowModel", int, true, getFollowModel(),
