@@ -612,6 +612,10 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
     else
     {
         s.held = keepInside(limits, s.held, s.recoil);
+        if (mode == Mode_Ads)                                            // [TEMP] free aim log
+            tempfreeaim::recoilLimit(limits.recoilLimit, limits.yawLimit, limits.pitchLimit,
+                                     s.held.yaw / kDegToRad, s.held.pitch / kDegToRad,
+                                     s.recoil.yaw / kDegToRad, s.recoil.pitch / kDegToRad);
     }
 
     for (int i = 0; i < 3; ++i)
@@ -649,16 +653,17 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
                      limits.yawLimit, limits.pitchLimit, limits.cameraShare, yaw, pitch);
     {                                                                    // [TEMP] free aim log
         const Tuning& t = tuning();
-        char line[384];
+        char line[448];
         std::snprintf(line, sizeof(line),
                       "ads=%d adsBox=%.2f,%.2f adsShare=%.3f adsMinFov=%.3f adsZoomTime=%.3f limit=%.2f,%.2f "
                       "share=%.3f shape=%d zoomTime=%.3f sprintTime=%.3f sprintCenter=%d rose=%d "
                       "hit=%d hideSights=%d swayOnWeapon=%.2f,%.2f recoilOnWeapon=%.2f,%.2f "
-                      "recoilCounter=%.2f bipod=%d",
+                      "recoilCounter=%.2f bipod=%d adsRecoilLimit=%.2f",
                       t.Ads, t.AdsYaw, t.AdsPitch, t.AdsShare, t.AdsMinFov, t.AdsZoomTime, t.YawLimit, t.PitchLimit,
                       t.CameraShare, t.Shape, t.ZoomTime, t.SprintTime, t.SprintCenter, t.Rose,
                       t.HitIndicator, t.HideSights, t.SwayOnWeapon, t.AdsSwayOnWeapon,
-                      t.RecoilOnWeapon, t.AdsRecoilOnWeapon, t.RecoilCounter, t.Bipod);
+                      t.RecoilOnWeapon, t.AdsRecoilOnWeapon, t.RecoilCounter, t.Bipod,
+                      t.AdsRecoilLimit);
         tempfreeaim::settings(line);
         tempfreeaim::bipod(centredByBipod);
     }

@@ -271,12 +271,14 @@ inline void ads(bool on, int zoom, float factor, float fov, float scale, float y
 
 // Logs where the sight pieces and the shotgun centre dot are, once per change of weapon, switch or
 // state. state is what the centre dot does; dot is the place written to it then (HUD units).
-inline void sights(int hideSights, int crosshair, const char* state, float x, float y)
+inline void sights(int hideSights, int crosshair, int active, int aiming, const char* state,
+                   float x, float y)
 {
     static std::string last;
     char key[192];
-    std::snprintf(key, sizeof(key), "weapon=%.96s hideSights=%d crosshair=%d state=%s",
-                  lastWeapon().c_str(), hideSights, crosshair, state);
+    std::snprintf(key, sizeof(key),
+                  "weapon=%.96s hideSights=%d crosshair=%d active=%d aiming=%d state=%s",
+                  lastWeapon().c_str(), hideSights, crosshair, active, aiming, state);
     if (last == key)
         return;
     std::FILE* const out = file();
@@ -313,6 +315,33 @@ inline void sources(float turnYaw, float turnPitch, float swayYaw, float swayPit
     for (int i = 0; i < 6; ++i)
         sum[i] = 0.0f;
     frames = 0;
+}
+
+// Logs where the zoomed weapon is against its box and recoil limit, once per change, in degrees:
+// state box (inside the box), past (kept on the weapon past it) or limit (at the recoil limit, the
+// rest goes to the view).
+inline void recoilLimit(float limit, float boxYaw, float boxPitch, float heldYaw, float heldPitch,
+                        float recoiledYaw, float recoiledPitch)
+{
+    static int last = -1;
+    static float lastLimit = -1.0f;
+    const float yaw = std::fabs(heldYaw);
+    const float pitch = std::fabs(heldPitch);
+    const bool past = yaw > boxYaw + 0.01f || pitch > boxPitch + 0.01f;
+    const bool full = limit > 0.0f && (yaw > limit - 0.01f || pitch > limit - 0.01f);
+    const int now = full ? 2 : (past ? 1 : 0);
+    if (now == last && std::fabs(limit - lastLimit) < 0.05f)
+        return;
+    std::FILE* const out = file();
+    if (!out)
+        return;
+    last = now;
+    lastLimit = limit;
+    std::fprintf(out,
+                 "[TEMP freeaim] recoillimit time=%s weapon=%s state=%s limit=%.2f box=%.2f,%.2f "
+                 "held=%.2f,%.2f recoiled=%.2f,%.2f%c",
+                 timeNow(), lastWeapon().c_str(), now == 2 ? "limit" : (now == 1 ? "past" : "box"),
+                 limit, boxYaw, boxPitch, heldYaw, heldPitch, recoiledYaw, recoiledPitch, 10);
 }
 
 // Logs whether a deployed bipod has turned free aim off, once per change.
