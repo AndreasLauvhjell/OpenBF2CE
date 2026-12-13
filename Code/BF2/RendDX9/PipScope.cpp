@@ -252,7 +252,8 @@ public:
           m_logReused(0), m_logPlace(), m_logTurned(0),
           m_blurSteps(0), m_blurFormat(D3DFMT_UNKNOWN), m_blurFailed(false),
           m_haveWorld(false), m_worldFailed(false), m_worldFormat(D3DFMT_UNKNOWN), m_worldAge(0),
-          m_worldProjX(1.0f), m_worldProjY(1.0f)
+          m_worldProjX(1.0f), m_worldProjY(1.0f), m_logWorldDrawn(0), m_logWorldHeld(0),
+          m_logWorldTurned(0), m_logWorldMoved(0), m_logSuppression(0.0f)
     {
         std::memset(&m_world, 0, sizeof(m_world));
         std::memset(m_worldView, 0, sizeof(m_worldView));
@@ -377,6 +378,13 @@ private:
     float     m_frameView[16]; // this frame's camera
     struct WorldCorner { float u, v, depth; };
     WorldCorner m_worldCorner[4];   // where this frame's screen corners are in the picture
+    // [TEMP] the same over the current log window: worlds drawn, shown again, and drawn early by a
+    // turn or a move; the largest suppression.
+    unsigned int m_logWorldDrawn;
+    unsigned int m_logWorldHeld;
+    unsigned int m_logWorldTurned;
+    unsigned int m_logWorldMoved;
+    float        m_logSuppression;
 };
 
 PipScopePass g_pass;
@@ -528,6 +536,19 @@ void PipScopePass::flushTimeLog()
                            g_settings.followDistance, g_settings.holdBreathZoom,
                            m_logPlace.x, m_logPlace.y, m_lensX, m_lensY, m_logPlace.viewScale,
                            m_logPlace.modelScale, g_settings.zoomFov * 180.0f / kPi);
+    // [TEMP] the world outside the lens over the same window.
+    if (m_timeCount != 0 && g_settings.log)
+        ::renddx9abi::logf("[TEMP pipScope] main interval %d: world drawn %u times, shown again %u "
+                           "times, drawn early %u by a turn and %u by a move%s; outer dark %.2f, "
+                           "suppression setting %.2f, highest level %.2f",
+                           g_settings.mainInterval, m_logWorldDrawn, m_logWorldHeld,
+                           m_logWorldTurned, m_logWorldMoved, m_worldFailed ? " (failed)" : "",
+                           g_settings.outerDark, g_settings.suppression, m_logSuppression);
+    m_logWorldDrawn = 0;
+    m_logWorldHeld = 0;
+    m_logWorldTurned = 0;
+    m_logWorldMoved = 0;
+    m_logSuppression = 0.0f;
     m_logPlace = PipScopePlace();
     m_logReused = 0;
     m_logTurned = 0;
@@ -634,6 +655,8 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
         ? std::tan(0.5f * referenceFov) / zoomTan : 0.0f;
 
     updateShadow(viewMatrix);
+    if (g_suppressionListener.shown > m_logSuppression)   // [TEMP]
+        m_logSuppression = g_suppressionListener.shown;
 
     // Keep the last picture when it is young enough, shows the same zoom and still covers the whole
     // lens after the camera's turn.
@@ -750,7 +773,10 @@ bool PipScopePass::holdsWorld(const float* viewMatrix, const float* projection)
     const float moveY = viewMatrix[13] - m_worldView[13];
     const float moveZ = viewMatrix[14] - m_worldView[14];
     if (moveX * moveX + moveY * moveY + moveZ * moveZ > kWorldMove * kWorldMove)
+    {
+        ++m_logWorldMoved;   // [TEMP]
         return false;
+    }
 
     // The screen corners, clockwise from the upper left, as rays of the picture's camera.
     static const float kCorners[4][2] = { { -1.0f, 1.0f }, { 1.0f, 1.0f }, { 1.0f, -1.0f }, { -1.0f, -1.0f } };
@@ -773,7 +799,10 @@ bool PipScopePass::holdsWorld(const float* viewMatrix, const float* projection)
         c.depth = seen[2];
         if (!(c.u >= -kWorldEdge && c.u <= 1.0f + kWorldEdge && c.v >= -kWorldEdge
               && c.v <= 1.0f + kWorldEdge))
+        {
+            ++m_logWorldTurned;   // [TEMP]
             return false;
+        }
     }
     return true;
 }
@@ -791,6 +820,7 @@ void PipScopePass::worldPicture(bool held)
     if (held)
     {
         ++m_worldAge;
+        ++m_logWorldHeld;   // [TEMP]
         const float right = static_cast<float>(m_world.width) - 0.5f;
         const float bottom = static_cast<float>(m_world.height) - 0.5f;
         const float x[4] = { -0.5f, right, right, -0.5f };
@@ -843,6 +873,7 @@ void PipScopePass::worldPicture(bool held)
     }
     std::memcpy(m_worldView, m_frameView, sizeof(m_worldView));
     m_worldAge = 0;
+    ++m_logWorldDrawn;   // [TEMP]
     m_haveWorld = true;
 }
 
