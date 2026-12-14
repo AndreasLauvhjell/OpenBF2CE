@@ -1,6 +1,6 @@
 # OpenBF2
 
-## Branch: vehicle physics distance (client)
+## Vehicle physics distance (BF2CE branch)
 
 This branch is based on kr4uzi's fork. Retail Battlefield 2 stops collision and friction on the client for
 vehicles far from the camera. The limit is about 25 m, and more with a long view distance or with zoom. The wheels
