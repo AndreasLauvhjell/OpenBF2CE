@@ -1,5 +1,6 @@
 // World-object HUD marker selection and rendering. [INFERRED] Source placement.
 #include "Bf2ObjectMarkerNode.h"
+#include "../Core/PerfCache.h"                  // [TEMP] 004C
 #if !DEDICATED
 #include "Bf2TransformNode.h"
 #include "BF2HudManager.h"                    // worldToScreen +0x2FC
@@ -24,8 +25,10 @@
 #include "../Scene/Object/ObjectPredicator.h" // ProjectileVsTargetPredicator (vtable 8AB3DC)
 #include "../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h" // getPcos +0x60, getActiveWeapon +0x74
 #include "../Scene/Object/PlayerManager.h"    // world::playerManager (ds:A08F60)
+#include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -36,6 +39,47 @@ extern IBase* heightmapCluster;       // Core/Globals.cpp, ELF ds:0x8ABAF24
 } } }
 namespace dice { namespace meme {
 namespace {
+// [CHOSEN, not recovered] 004C openbf2.perf.cache.markerrays (default 0): retail casts a terrain ray and a world
+// ray to every candidate target on every frame. With the switch on, the answer is kept for 0.1 s per node and
+// target, so a marker can appear or vanish that much later.
+struct MarkerRayAnswer
+{
+    double      time;
+    const void* vehicle;
+    bool        blocked;
+};
+
+template <typename Blocked>
+bool markerBlocked(const void* node, unsigned int objectId, const void* vehicle, Blocked blocked)
+{
+    namespace pc = ::dice::hfe::perfcache;
+    if (!pc::on(pc::MarkerRays))
+    {
+        pc::done(pc::MarkerRays);
+        return blocked();
+    }
+    static std::map<std::pair<const void*, unsigned int>, MarkerRayAnswer> answers;
+    const double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    if (answers.size() > 512)
+        answers.clear();
+    MarkerRayAnswer& answer = answers[std::make_pair(node, objectId)];
+    if (answer.vehicle == vehicle && now - answer.time < 0.1)
+    {
+        pc::skipped(pc::MarkerRays);
+        if (!pc::verify())
+            return answer.blocked;
+        const bool fresh = blocked();
+        if (fresh != answer.blocked)
+            pc::mismatch(pc::MarkerRays);
+        return fresh;
+    }
+    pc::done(pc::MarkerRays);
+    answer.time = now;
+    answer.vehicle = vehicle;
+    answer.blocked = blocked();
+    return answer.blocked;
+}
+
 // [INFERRED] descriptor class name. Counter A23388 has only the add/sub/get
 // references below; construction and destruction do not adjust it.
 int bf2ObjectMarkerNodeInstances;
@@ -320,8 +364,10 @@ void Bf2ObjectMarkerNode::collectMarkers(int, System* system, const Rect* bounds
                     hfe::world::IObject* const vehicleRoot =
                         hfe::world::getRootParent(player->getVehicle());           // asked first
                     if (hfe::world::getRootParent(object) != vehicleRoot
-                        && !isObstructedByTerrain(vehicle, object)
-                        && !isObstructedByObject(vehicle, object))
+                        && !markerBlocked(this, objectId, vehicle, [&]() {
+                               return isObstructedByTerrain(vehicle, object)
+                                   || isObstructedByObject(vehicle, object);
+                           }))
                         accepted = true;
                 }
             }
@@ -493,7 +539,15 @@ int Bf2ObjectMarkerNode::selectMarkerTexture(unsigned int objectId, hfe::world::
     if (object) {
         if (hfe::world::IPlayerControlObject* const control =
                 hfe::world::findOwningPlayerControlObject(object)) {
-            const std::map<int, hfe::world::IPlayerControlObject*> seats(*control->getPcos());
+            // [CHOSEN, not recovered] 004C openbf2.perf.cache.markerlabels: walk the host's seat map, no copy.
+            namespace pc = ::dice::hfe::perfcache;
+            std::map<int, hfe::world::IPlayerControlObject*> copy;
+            const std::map<int, hfe::world::IPlayerControlObject*>* source = control->getPcos();
+            if (!pc::on(pc::MarkerLabels) || pc::verify()) {
+                copy = *source;
+                source = &copy;
+            }
+            const std::map<int, hfe::world::IPlayerControlObject*>& seats = *source;
             for (std::map<int, hfe::world::IPlayerControlObject*>::const_iterator it = seats.begin();
                  it != seats.end(); ++it) {
                 hfe::world::IPlayer* const occupant = it->second->getOccupingPlayer();
@@ -562,8 +616,19 @@ void Bf2ObjectMarkerNode::updateMarkerLabels(const Rect*)
                 continue;
             const double distance =
                 markerDistance(vehiclePosition, it->object->getAbsolutePosition());
-            m_names[slot] = cloneMarkerName(
-                hfe::formatString("%i", static_cast<int>(std::ceil(distance))).c_str());
+            // [CHOSEN, not recovered] 004C openbf2.perf.cache.markerlabels: retail clones the text every frame and
+            // never frees the old clone. A slot that already shows the same number keeps its string.
+            char text[16];
+            std::snprintf(text, sizeof(text), "%i", static_cast<int>(std::ceil(distance)));
+            namespace pc = ::dice::hfe::perfcache;
+            if (pc::on(pc::MarkerLabels) && m_names[slot] != defaultMarkerName
+                && std::strcmp(m_names[slot], text) == 0) {
+                pc::skipped(pc::MarkerLabels);
+                if (!pc::verify())
+                    continue;
+            }
+            pc::done(pc::MarkerLabels);
+            m_names[slot] = cloneMarkerName(text);
         }
         if (slot >= MarkerSlotCount)
             return;
