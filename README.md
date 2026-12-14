@@ -1,3 +1,11 @@
+## Tank wheel speed (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. On a client, the wheels and tank tracks of a vehicle can spin faster than the vehicle moves. The client replays old ticks after a server correction, and every replay turned the wheels again. At 30 Hz this is about 1.5 times too fast, and more with a high ping. On this branch the wheels turn only on the real tick. Only the drawn wheel changes, so nothing is sent over the network. The fix is listed in [docs/retail-fixes.md](docs/retail-fixes.md).
+
+### How to use it
+
+There is no setting. Build the client. It was tested at 120 Hz, not yet at 30 Hz.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
