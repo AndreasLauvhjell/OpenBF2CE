@@ -75,6 +75,14 @@ void geometryRendererMatrixProduct(Mat4&, const Mat4&, const Mat4&);
 
 namespace {
 
+// [CHOSEN, not recovered] 004F: retail builds these two names each time it selects a technique.
+const std::string& terrainTechniqueName(bool high)
+{
+    static const std::string hi("Hi_Terrain");
+    static const std::string low("Low_Terrain");
+    return high ? hi : low;
+}
+
 inline dx9rend::ShaderParameter* param(void* handle)
 {
     return static_cast<dx9rend::ShaderParameter*>(handle);
@@ -847,7 +855,7 @@ void Terrain::drawTechniquePass(Frustum* source, int pass, int preserveColorMask
         list = m_culler->visiblePatches();
 
     const bool high = dx9rend::effectHasTechnique(m_effect, std::string("Hi_Terrain"));
-    dx9rend::effectSetTechniqueByName(m_effect, std::string(high ? "Hi_Terrain" : "Low_Terrain"));
+    dx9rend::effectSetTechniqueByName(m_effect, terrainTechniqueName(high));
     dx9rend::effectBegin(m_effect);
     dx9rend::vertexBufferBindStream(m_baseGridVertexBuffer, 0);
     dx9rend::vertexDeclarationBind(m_vertexDeclaration);
@@ -954,7 +962,8 @@ void Terrain::drawMain()
     }
     else
         technique = "Low_Terrain";
-    dx9rend::effectSetTechniqueByName(m_effect, std::string(technique));
+    // [CHOSEN, not recovered] 004F: the two possible names are built once (technique is one of them).
+    dx9rend::effectSetTechniqueByName(m_effect, terrainTechniqueName(technique[0] == 'H'));
     dx9rend::effectBegin(m_effect);
 
     if (g_LightManager->getDynamicShadowsEnabled())                       // +0xF0
@@ -1486,7 +1495,7 @@ void Terrain::drawFinal()
     if (m_compactVertices)
         dx9rend::vertexBufferBindStream(m_baseGridVertexBuffer, 0);
     dx9rend::vertexDeclarationBind(m_vertexDeclaration);
-    dx9rend::effectSetTechniqueByName(m_effect, std::string(m_lowQuality ? "Low_Terrain" : "Hi_Terrain"));
+    dx9rend::effectSetTechniqueByName(m_effect, terrainTechniqueName(!m_lowQuality));
     dx9rend::effectBegin(m_effect);
     if (m_flag35B)
     {
