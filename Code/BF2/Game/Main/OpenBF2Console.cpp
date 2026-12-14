@@ -34,6 +34,7 @@
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../../Core/TempLog.h"   // [TEMP] openbf2.debug.log
+#include "../../Core/PerfCache.h"   // [TEMP] 004C openbf2.perf.cache.*
 
 #if DEDICATED
 
@@ -315,6 +316,31 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 // [RETIRE-WHEN: vehicle-tickrate-verified]
 BF2_CONSOLE_PROPERTY_FN_NAMED("debug.log", bool, true, ::dice::hfe::templog::enabled(),
                               ::dice::hfe::templog::setEnabled, kOpenBf2ConsoleTag)
+
+// [TEMP] 004C: one switch per per-frame cache (Core/PerfCache.h) and the cross-check mode.
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.constants", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::Constants>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::Constants>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.nametags", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::NameTags>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::NameTags>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.markerlabels", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::MarkerLabels>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::MarkerLabels>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.markerrays", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::MarkerRays>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::MarkerRays>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.maplabels", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::MapLabels>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::MapLabels>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.vegshadow", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::VegShadow>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::VegShadow>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.hudtext", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::HudText>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::HudText>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.verify", bool, true, ::dice::hfe::perfcache::getVerify(),
+                              ::dice::hfe::perfcache::setVerify, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
