@@ -1699,12 +1699,23 @@ float Bf2MenuMapNode::getZoomExponent(int level)
     return m_zoomExponents[m_expandedMap ? 1 : 0][level];
 }
 
+namespace {
+struct TempIconScope                                   // [TEMP] 004J
+{
+    ::dice::hfe::measure::Lap lap;
+    ::dice::hfe::measure::Timer timer;
+    explicit TempIconScope(::dice::hfe::measure::Timer t) : timer(t) {}
+    ~TempIconScope() { lap.add(timer); }
+};
+}
+
 // Both axes deliberately repeat getZoomExponent (and therefore the
 // HUD callback). The negated comparisons preserve the shipped x87 unordered
 // behaviour: a NaN exponent or scaled size takes the write arm.
 // BF2.exe 0x0077D450
 void Bf2MenuMapNode::addMapIcon(unsigned int type, MapIconRecord& icon)
 {
+    TempIconScope tempScope(::dice::hfe::measure::IcAdd);   // [TEMP] 004J
     if (!isMapFilterEnabled(type)) return;
     if (shouldScaleMapIcon(type)) {
         if (m_iconScales[type].x >= 0.0f
@@ -1758,6 +1769,7 @@ void Bf2MenuMapNode::clampProjectedPosition(hfe::Vec2, MapIconRecord* icon)
 void Bf2MenuMapNode::projectWorldPosition(hfe::Vec3 position,
                                           MapIconRecord* output)
 {
+    TempIconScope tempScope(::dice::hfe::measure::IcProject);   // [TEMP] 004J
     if (!output) return;
     if (!m_overheadZoomActive) {
         output->position.x = ((1.0f / m_worldToMapScale) * 0.5f + position.x)
@@ -1780,6 +1792,7 @@ void Bf2MenuMapNode::projectWorldPosition(hfe::Vec3 position,
 void Bf2MenuMapNode::projectWorldPosition(hfe::Vec3 position,
                                           hfe::Vec2* output)
 {
+    TempIconScope tempScope(::dice::hfe::measure::IcProject);   // [TEMP] 004J
     if (!output) return;
     if (!m_overheadZoomActive) {
         output->x = ((1.0f / m_worldToMapScale) * 0.5f + position.x)
@@ -2219,31 +2232,43 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     drawMapBorder(&m_fieldb5c, bounds, system, context);
     tempHud.add(::dice::hfe::measure::HudMapTextures);   // [TEMP] 004I
     clearMapIcons();
+    ::dice::hfe::measure::Lap tempIcons;             // [TEMP] 004J
 
     if (m_field708[2] > 0.01f && isMapFilterEnabled(4)
             && gameMode.find("sl", 0, 2) != std::string::npos)
         collectSupplyLineIcons(bounds);
+    tempIcons.add(::dice::hfe::measure::IcOther);   // [TEMP] 004J
     if (isMapFilterEnabled(17) || isMapFilterEnabled(18)
             || isMapFilterEnabled(15) || isMapFilterEnabled(36)
             || isMapFilterEnabled(39))
         collectIconFamily783F90();
+    tempIcons.add(::dice::hfe::measure::IcObjects);   // [TEMP] 004J
     if (isMapFilterEnabled(10)) {
         const bool supplyLine = gameMode.find("sl", 0, 2) != std::string::npos
             && isMapFilterEnabled(3);
         collectControlPointIcons(supplyLine);
     }
+    tempIcons.add(::dice::hfe::measure::IcFlags);   // [TEMP] 004J
     if (isMapFilterEnabled(20)) collectSquadOrderIcons(bounds);
     if (isMapFilterEnabled(21)) collectCommanderOrderIcons(bounds);
     if (isMapFilterEnabled(19)) collectRequestIcons(bounds);
+    tempIcons.add(::dice::hfe::measure::IcOrders);   // [TEMP] 004J
     if (isMapFilterEnabled(22) || isMapFilterEnabled(23)
             || isMapFilterEnabled(37) || isMapFilterEnabled(39))
         collectIconFamily783440();
+    tempIcons.add(::dice::hfe::measure::IcPlayers);   // [TEMP] 004J
     if (local->getIsAlive() && isMapFilterEnabled(6)) collectLocalPlayerIcon();
+    tempIcons.add(::dice::hfe::measure::IcOther);   // [TEMP] 004J
     if (isMapFilterEnabled(38)) collectSquadRequestIcons();
+    tempIcons.add(::dice::hfe::measure::IcOrders);   // [TEMP] 004J
     if (isMapFilterEnabled(16)) collectIconFamily77E500();
+    tempIcons.add(::dice::hfe::measure::IcStrategic);   // [TEMP] 004J
     if (isMapFilterEnabled(31) && m_field708[0] > 0.01) collectSpawnGroupIcons();
+    tempIcons.add(::dice::hfe::measure::IcOther);   // [TEMP] 004J
     if (isMapFilterEnabled(30)) collectIconFamily7820E0();
+    tempIcons.add(::dice::hfe::measure::IcMarkers);   // [TEMP] 004J
     if (isMapFilterEnabled(32)) collectIconFamily77FC30();
+    tempIcons.add(::dice::hfe::measure::IcRadar);   // [TEMP] 004J
     if (isMapFilterEnabled(33) && m_airstrikeActive) collectAirstrikeIcon();
     if (isMapFilterEnabled(34) && m_suppliesActive) collectSuppliesIcon();
     if (isMapFilterEnabled(35)) {
@@ -2251,6 +2276,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
              it != m_vehicleDrops.end(); ++it)
             if (it->active) collectVehicleDropIcon(&*it);
     }
+    tempIcons.add(::dice::hfe::measure::IcOther);   // [TEMP] 004J
 
     tempHud.add(::dice::hfe::measure::HudMapCollect);    // [TEMP] 004I
     paintMapIcons(system, &m_fieldb5c, bounds, context);
@@ -2556,6 +2582,7 @@ double controlPointDistance(const hfe::Vec3& left, const hfe::Vec3& right)
 int __stdcall classifyObjectForMap(hfe::world::IObject* object,
                                    hfe::world::IPlayer** ownerOut)
 {
+    TempIconScope tempScope(::dice::hfe::measure::IcClassify);   // [TEMP] 004J
     hfe::world::IPlayer* const local =
         hfe::world::playerManager->getLocalHumanPlayer();
     hfe::world::IPlayer* owner = nullptr;

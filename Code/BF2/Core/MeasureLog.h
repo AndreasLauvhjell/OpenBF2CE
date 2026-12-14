@@ -36,6 +36,8 @@ enum Timer
     OdQuery, OdSort, OdVisual,
     // 004I HUD timing (client).
     HudMapTextures, HudMapCollect, HudMapIcons, HudMapLabels, HudList,
+    // 004J: parts of hud.mapCollect by icon family; ic.add/project/classify are inside those.
+    IcFlags, IcPlayers, IcObjects, IcStrategic, IcMarkers, IcRadar, IcOrders, IcOther, IcAdd, IcProject, IcClassify,
     TimerCount
 };
 
@@ -133,7 +135,9 @@ inline void frameEnd(double nowSeconds)
         "terr.patches", "terr.detail", "terr.mainTotal", "terr.water", "terr.endPass",
         "sm.distance", "sm.lod", "sm.setup", "sm.lights", "sm.sun", "sm.boxCull", "sm.entry",
         "od.query", "od.sort", "od.visualUpdate",
-        "hud.mapTextures", "hud.mapCollect", "hud.mapIcons", "hud.mapLabels", "hud.listBox" };
+        "hud.mapTextures", "hud.mapCollect", "hud.mapIcons", "hud.mapLabels", "hud.listBox",
+        "ic.flags", "ic.players", "ic.objects", "ic.strategic", "ic.markers", "ic.radar", "ic.orders", "ic.other",
+        "ic.add", "ic.project", "ic.classify" };
     static const char* const counts[CountCount] = {
         "terr.patches", "terr.shadowPatches",
         "sm.meshes", "sm.lodChanged", "sm.lit", "sm.materials", "sm.materialsOutside",
