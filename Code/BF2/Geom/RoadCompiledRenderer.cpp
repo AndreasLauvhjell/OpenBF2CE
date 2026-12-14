@@ -15,6 +15,7 @@
 #include "QuadPatch.h"                          // TerrainCuller
 #include "TerrainArithmetic.h"
 #include "Terrain.h"                            // Terrain, terrainOriginScratch
+#include "../Core/PerfCache.h"                  // [TEMP] 004F
 #include "XpLightManager.h"                     // lightManagerSetRenderTargetTexture (sub_10005920)
 #include "HemiMapManager/HemiMapDependencies.h"
 
@@ -33,6 +34,7 @@
 #include <string>
 
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <new>
 #include "../GeomMisc/FSQuadDrawer.h"   // textureHalfTexelSize, PE 0x100846A0
@@ -524,6 +526,51 @@ void RoadCompiledRenderer::onRenderPathNotification()
 }
 
 
+namespace {
+
+// [CHOSEN, not recovered] 004F "roadinverse": retail inverts every road's matrix every frame. The result is kept
+// per road and used only while the source matrix is bit for bit the same, so it equals a fresh inversion.
+void roadInverseTransform(const void* road, const Mat4& transform, Mat4& inverse)
+{
+    struct Kept
+    {
+        const void* road;
+        Mat4        transform;
+        Mat4        inverse;
+    };
+    static Kept kept[256];
+    Kept& entry = kept[(reinterpret_cast<std::uintptr_t>(road) >> 4) & 255u];
+    const bool use = ::dice::hfe::perfcache::on(::dice::hfe::perfcache::RoadInverse);
+    const bool same = use && entry.road == road && std::memcmp(&entry.transform, &transform, sizeof(Mat4)) == 0;
+    if (same && !::dice::hfe::perfcache::verify())
+    {
+        inverse = entry.inverse;
+        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::RoadInverse);
+        return;
+    }
+    inverse = transform;
+    {
+        const Mat4 copy(inverse);
+        fullInvert(copy, inverse);
+    }
+    if (same)
+    {
+        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::RoadInverse);
+        if (std::memcmp(&entry.inverse, &inverse, sizeof(Mat4)) != 0)
+            ::dice::hfe::perfcache::mismatch(::dice::hfe::perfcache::RoadInverse);
+    }
+    else
+        ::dice::hfe::perfcache::done(::dice::hfe::perfcache::RoadInverse);
+    if (use)
+    {
+        entry.road = road;
+        entry.transform = transform;
+        entry.inverse = inverse;
+    }
+}
+
+} // anonymous namespace
+
 // Draws queued roads with the duplicate render view, then clears the queue.
 // Without terrain, returns before clearing. Distance culling uses the file-space origin;
 // template changes update blending even when both templates use the same textures.
@@ -607,11 +654,8 @@ void RoadCompiledRenderer::drawAll()
         worldViewProjection.fullMult(road->m_transform, viewProjection);
         m_paramWorldViewProjection->setValue(&worldViewProjection, 0);
 
-        Mat4 inverseTransform = road->m_transform;
-        {
-            const Mat4 copy(inverseTransform);
-            fullInvert(copy, inverseTransform);
-        }
+        Mat4 inverseTransform;
+        roadInverseTransform(road, road->m_transform, inverseTransform);
 
         float eye[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
         transformVec4(cameraWorld, eye, eye);
