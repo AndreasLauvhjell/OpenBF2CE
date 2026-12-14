@@ -26,6 +26,7 @@
 #include "TerrainArithmetic.h"
 #include "TerrainCullFast.h"          // [CHOSEN, not recovered] 004H
 #include "../Core/PerfCache.h"        // [TEMP] openbf2.perf.cache.cullcorners
+#include "TerrainCullStill.h"         // [CHOSEN, not recovered] 004H
 #include "XpLightManager.h"
 #include "UndergrowthSystem.h"
 #include "SkyDome.h"
@@ -1052,6 +1053,7 @@ TerrainCullerNode::~TerrainCullerNode()
 // PE 0x100E6800
 TerrainCuller::~TerrainCuller()
 {
+    cullstill::forget();                                                          // 004H
     Terrain* const t = terrain;
     if (t->m_rawHasVersion && t->m_rawVersion >= 0x18u)
     {
@@ -1141,6 +1143,7 @@ void TerrainCuller::loadNode(TerrainRawReader& reader, TerrainCullerNode* node)
 // PE 0x100E3FF0
 void TerrainCuller::load(TerrainRawReader& reader)
 {
+    cullstill::forget();                                                          // 004H
     Terrain* const t = terrain;
     if (t->m_rawHasVersion && t->m_rawVersion >= 0x1Au)
         versionFlag78 = 1;
@@ -1226,6 +1229,7 @@ void TerrainCuller::load(TerrainRawReader& reader)
 // PE 0x100E3D60. [INFERRED] Placement with the existing TerrainCuller implementation.
 void TerrainCuller::reloadDetailLayers()
 {
+    cullstill::forget();                                                          // 004H
     for (int index = 0; index < nodeCount; ++index)
     {
         TerrainCullerNode& node = nodes[index];
@@ -1337,10 +1341,13 @@ void TerrainCuller::update()
         terrain->m_lightingDirty = 1;
         lastLodDistance = lodDistance;
     }
+    const float heightAbove = terrain->m_cameraHeightAboveTerrain;                  // 004H
+    if (cullstill::reuse(*this, heightAbove))
         return;
     walkRoot(nodes);
     if (flag70)
         fixCracks();
+    cullstill::keep(*this, heightAbove);
 }
 
 // the root: the bounding sphere against the frustum, the camera's xz against the box
