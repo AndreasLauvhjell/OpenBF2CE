@@ -24,6 +24,8 @@
 #include "MeshTemplate.h"
 #include "Terrain.h"
 #include "TerrainArithmetic.h"
+#include "TerrainCullFast.h"          // [CHOSEN, not recovered] 004H
+#include "../Core/PerfCache.h"        // [TEMP] openbf2.perf.cache.cullcorners
 #include "XpLightManager.h"
 #include "UndergrowthSystem.h"
 #include "SkyDome.h"
@@ -112,6 +114,30 @@ inline int cornersInFront(const TerrainAabb& b, const float* p)
             (corner & 2) ? b.max.y : b.min.y,
             (corner & 1) ? b.max.z : b.min.z, p, corner), 0.0f);
     return n;
+}
+
+// The mode-3 walk only asks whether 0, 8 or some corners are in front (Geom/TerrainCullFast.h).
+inline int cornersInFrontSwitched(const TerrainAabb& b, const float* p)
+{
+    namespace pc = ::dice::hfe::perfcache;
+    static pc::Table& t = pc::table();             // one lookup: this runs for every node and plane
+    if (!t.on[pc::CullCorners])
+        return cornersInFront(b, p);
+    const int fast = terraincull::classify(b, p);
+    if (fast < 0)
+    {
+        ++t.done[pc::CullCorners];
+        return cornersInFront(b, p);
+    }
+    ++t.skipped[pc::CullCorners];
+    if (t.verify)
+    {
+        const int full = cornersInFront(b, p);
+        if ((full == 8) != (fast == 8) || (full == 0) != (fast == 0))
+            ++t.mismatches[pc::CullCorners];
+        return full;
+    }
+    return fast;
 }
 
 // The LOD-table lookup every patch draw makes: the 400-byte record's rows of 16 masks, starts in
@@ -1311,6 +1337,7 @@ void TerrainCuller::update()
         terrain->m_lightingDirty = 1;
         lastLodDistance = lodDistance;
     }
+        return;
     walkRoot(nodes);
     if (flag70)
         fixCracks();
@@ -1444,7 +1471,7 @@ void TerrainCuller::walkMode3(TerrainCullerNode* parent)
             bool decided = false;
             for (int i = 0; i < 6; ++i, plane += 4)
             {
-                const int n = cornersInFront(box, plane);
+                const int n = cornersInFrontSwitched(box, plane);
                 if (n == 8)
                 {
                     child->visible = 0;
