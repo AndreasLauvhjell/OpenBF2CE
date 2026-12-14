@@ -53,6 +53,7 @@
 #include <new>
 #include <unordered_map>                        // [TEMP] mesh draw probe
 #include "../Core/PerfCache.h"              // [TEMP] 004F
+#include "StaticBoxCache.h"               // [CHOSEN, not recovered] 004H
 #include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
 #include "../Core/MeasureLog.h"    // [TEMP] 004D
 
@@ -2342,7 +2343,10 @@ void StaticMesh::drawVanilla()
 
             if (smr->m_flags60[0])
             {
-                StaticMeshBoundsCorners corners(material->m_bounds, *m_transform);   // +0x198
+                BoxCorners scratch;
+                const BoxCorners& corners = staticboxcache::corners(this, i,        // 004H
+                    reinterpret_cast<const LocalBoundingBox&>(material->m_bounds),
+                    *m_transform, scratch);                                       // +0x198
                 const Frustum* const frustum =
                     dx9rend::rendererGetRenderViewDup()->getFrustumPtr();        // +0x50, +0x74
                 if (corners.outside(*frustum))
