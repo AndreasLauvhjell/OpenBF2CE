@@ -20,6 +20,7 @@
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
 #include "../../RendMisc/IRenderView.h"
 #include "../../Core/FrameTiming.h"            // [TEMP] HUD cost probe
+#include "../../Core/PerfCache.h"              // [TEMP] 004F
 #if !defined(_MSC_VER)
 #include "../../Platform/X87Compat.h"
 #endif
@@ -37,6 +38,7 @@ void* shaderManagerGetEffect(void*, const char*);   // sub_10022EF0
 void  effectBeginTechniqueStates(void*, const std::string&);
 void  effectEndTechniqueStates(void*, const std::string&);
 class Effect;
+void* effectD3dxHandle(void* effect);           // [CHOSEN, not recovered] 004F
 void* effectGetShaderParameter(Effect*, const std::string&);   // sub_1001E420
 int   bufferManagerSwapPool(int value);             // sub_100113B0 - BufferManager+0x08
 void* bufferManagerCreateVertexBuffer(unsigned int count, unsigned int stride,
@@ -211,6 +213,8 @@ static_assert(sizeof(QuadDrawer) == 0x108098,
 #endif
 
 namespace {
+
+void forgetUploadedParams();                  // 004F, defined before uploadStateParams
 
 void RD9_THUNK qd_addRef(void* s RD9_THUNK_EDX) { static_cast<QuadDrawer*>(s)->addRef(); }
 int  RD9_THUNK qd_getRef(void* s RD9_THUNK_EDX) { return static_cast<QuadDrawer*>(s)->getRef(); }
@@ -505,6 +509,7 @@ void QuadDrawer::handleECCoreEvent(int category, unsigned int id, unsigned char*
 // technique map, not ShaderManager's effect cache. No null-effect guard exists.
 void QuadDrawer::beginFrame()
 {
+    forgetUploadedParams();                                             // 004F: every frame starts from nothing
     ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
     m_basePos = 0;
 }
@@ -1047,6 +1052,81 @@ void paramSetInt(void* handle, int value)
     static_cast<dx9rend::ShaderParameter*>(handle)->setInt(value);
 }
 
+// [CHOSEN, not recovered] 004F "hudflush": retail writes every state parameter of PortedMenuShader on each
+// flush. A value equal to the one already written this frame is not written again. Only this drawer writes these
+// twelve parameters (QuadOutputCache shares the effect but writes TEXLAYER0 alone, which is not filtered here).
+struct UploadedParams
+{
+    const void* effect;             // the D3DX effect the values went to
+    unsigned int known;             // bit per parameter index
+    int          values[12];
+    float        matrices[3][16];
+};
+UploadedParams g_uploaded;
+
+void forgetUploadedParams()
+{
+    g_uploaded.known = 0;
+}
+
+void forgetUploadedParamsAfterReload(const void* effect)
+{
+    if (g_uploaded.effect != effect)
+    {
+        g_uploaded.effect = effect;
+        g_uploaded.known = 0;
+    }
+}
+
+bool sameAsUploaded(bool same)
+{
+    if (same && ::dice::hfe::perfcache::on(::dice::hfe::perfcache::HudFlush)
+        && !::dice::hfe::perfcache::verify())
+    {
+        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::HudFlush);
+        return true;
+    }
+    ::dice::hfe::perfcache::done(::dice::hfe::perfcache::HudFlush);
+    return false;
+}
+
+void uploadInt(void* const* params, int index, int value)
+{
+    const bool same = (g_uploaded.known & (1u << index)) != 0 && g_uploaded.values[index] == value;
+    if (sameAsUploaded(same))
+        return;
+    paramSetInt(params[index], value);
+    g_uploaded.values[index] = value;
+    g_uploaded.known |= 1u << index;
+}
+
+void uploadBool(void* const* params, int index, unsigned char value)
+{
+    const bool same = (g_uploaded.known & (1u << index)) != 0 && g_uploaded.values[index] == value;
+    if (sameAsUploaded(same))
+        return;
+    paramSetBool(params[index], value);
+    g_uploaded.values[index] = value;
+    g_uploaded.known |= 1u << index;
+}
+
+void uploadMatrix(void* const* params, int index, const float* value)       // index 0..2
+{
+    const bool same = (g_uploaded.known & (1u << index)) != 0
+        && ::memcmp(g_uploaded.matrices[index], value, sizeof(g_uploaded.matrices[index])) == 0;
+    if (sameAsUploaded(same))
+        return;
+    paramSetValue(params[index], value, 0);
+    ::memcpy(g_uploaded.matrices[index], value, sizeof(g_uploaded.matrices[index]));
+    g_uploaded.known |= 1u << index;
+}
+
+const std::string& quadTechniqueName()
+{
+    static const std::string name("QuadWithTexture");
+    return name;
+}
+
 } // anonymous namespace
 
 
@@ -1055,6 +1135,8 @@ void paramSetInt(void* handle, int value)
 
 void QuadDrawer::uploadStateParams()
 {
+    forgetUploadedParamsAfterReload(::dice::hfe::dx9rend::effectD3dxHandle(m_effect));
+
     void* engineTex = 0;
     if (m_cachedTexture)
         engineTex = memeTextureEngineTexture(m_cachedTexture);          // +0x2C
@@ -1078,30 +1160,30 @@ void QuadDrawer::uploadStateParams()
         m_passIndex = 0;
     }
 
-    paramSetBool(m_params[3], m_cachedBlend);                           // alphablend
+    uploadBool(m_params, 3, m_cachedBlend);                             // alphablend
     if (m_cachedBlend)
     {
-        paramSetInt(m_params[4], static_cast<int>(mapBlendEnum(m_cachedDw08)));   // srcblend
-        paramSetInt(m_params[5], static_cast<int>(mapBlendEnum(m_cachedDw0C)));   // destblend
+        uploadInt(m_params, 4, static_cast<int>(mapBlendEnum(m_cachedDw08)));     // srcblend
+        uploadInt(m_params, 5, static_cast<int>(mapBlendEnum(m_cachedDw0C)));     // destblend
     }
 
     if (m_cachedDw10 != 0xFFFFFFFFu)
     {
-        paramSetBool(m_params[6], 1);                                   // alphatest
-        paramSetInt(m_params[7], static_cast<int>(mapCmpEnum(m_cachedDw10)));     // alphafunc
-        paramSetInt(m_params[8], static_cast<int>(m_cachedByte18));     // alpharef
+        uploadBool(m_params, 6, 1);                                     // alphatest
+        uploadInt(m_params, 7, static_cast<int>(mapCmpEnum(m_cachedDw10)));       // alphafunc
+        uploadInt(m_params, 8, static_cast<int>(m_cachedByte18));       // alpharef
     }
 
     if (m_cachedDw14 == 0xFFFFFFFFu)
     {
-        paramSetInt(m_params[10], 8);                                   // zfunc = always
-        paramSetBool(m_params[11], 0);                                  // zwriteenable off
+        uploadInt(m_params, 10, 8);                                     // zfunc = always
+        uploadBool(m_params, 11, 0);                                    // zwriteenable off
     }
     else
     {
-        paramSetBool(m_params[9], 1);                                   // zmode
-        paramSetInt(m_params[10], static_cast<int>(mapCmpEnum(m_cachedDw14)));    // zfunc
-        paramSetBool(m_params[11], 1);                                  // zwriteenable
+        uploadBool(m_params, 9, 1);                                     // zmode
+        uploadInt(m_params, 10, static_cast<int>(mapCmpEnum(m_cachedDw14)));      // zfunc
+        uploadBool(m_params, 11, 1);                                    // zwriteenable
     }
 
     // sub_100791E0's shared identity - built once behind a flag in the original; a local static
@@ -1116,10 +1198,10 @@ void QuadDrawer::uploadStateParams()
 
     dx9rend::IRenderView* const view = ::dice::hfe::dx9rend::rendererGetRenderView();
     float* const viewMatrix = view->getViewMatrixPtr()->m;
-    paramSetValue(m_params[0], viewMatrix, 0);                          // matWORLD
-    paramSetValue(m_params[1], kIdentity, 0);                           // matVIEW
+    uploadMatrix(m_params, 0, viewMatrix);                              // matWORLD
+    uploadMatrix(m_params, 1, kIdentity);                               // matVIEW
     float* const projMatrix = view->getProjectionMatrixPtr()->m;
-    paramSetValue(m_params[2], projMatrix, 0);                          // matPROJ
+    uploadMatrix(m_params, 2, projMatrix);                              // matPROJ
 }
 
 
@@ -1184,7 +1266,7 @@ void QuadDrawer::flush()
 
     ::dice::hfe::dx9rend::stateManagerPush();
 
-    ::dice::hfe::dx9rend::effectSetTechniqueByName(m_effect, std::string("QuadWithTexture"));
+    ::dice::hfe::dx9rend::effectSetTechniqueByName(m_effect, quadTechniqueName());
     uploadStateParams();
     ::dice::hfe::dx9rend::effectBegin(m_effect);
     ::dice::hfe::dx9rend::effectBeginPass(m_effect, m_passIndex);
