@@ -105,16 +105,30 @@ public:
 
 
 // Iterates a by-value copy of the host's seat map (the std::map getPcos() answers) in key order.
+// [CHOSEN, not recovered] 004C openbf2.perf.cache.nametags: the walk only reads, so it uses the host's map
+// in place instead of allocating a copy for every player tag.
 
 class NametagSeatCopy
 {
 public:
     explicit NametagSeatCopy(world::IPlayerControlObject* pco)
-        : m_seats(*pco->getPcos())                                             // +0x60
-        , m_it(m_seats.begin())
+        : m_seats(0)
     {
+        namespace pc = ::dice::hfe::perfcache;
+        if (pc::on(pc::NameTags) && !pc::verify())
+        {
+            pc::skipped(pc::NameTags);
+            m_seats = pco->getPcos();                                          // +0x60
+        }
+        else
+        {
+            pc::done(pc::NameTags);
+            m_copy.reset(new SeatMap(*pco->getPcos()));
+            m_seats = m_copy.get();
+        }
+        m_it = m_seats->begin();
     }
-    bool atEnd() const { return m_it == m_seats.end(); }
+    bool atEnd() const { return m_it == m_seats->end(); }
     world::IPlayerControlObject* seat() const { return m_it->second; }
     void next() { ++m_it; }
 
@@ -123,7 +137,8 @@ private:
     NametagSeatCopy& operator=(const NametagSeatCopy&);
 
     typedef std::map<int, world::IPlayerControlObject*> SeatMap;
-    SeatMap                 m_seats;
+    std::unique_ptr<SeatMap> m_copy;
+    const SeatMap*          m_seats;
     SeatMap::const_iterator m_it;
 };
 

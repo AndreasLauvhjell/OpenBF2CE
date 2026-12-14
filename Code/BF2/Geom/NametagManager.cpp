@@ -17,6 +17,8 @@
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0
 #include "LcgRandom.h"                        // lcgrandStep - sub_1009EF30
 #include "../Core/FrameTiming.h"              // [TEMP] split probe 2
+#include "../Core/PerfCache.h"     // [TEMP] 004C
+#include <memory>
 
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
