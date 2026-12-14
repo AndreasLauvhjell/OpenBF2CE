@@ -14,6 +14,9 @@ public:
     const char* getName() override;
     bool setName(const char*) override;
     bool slot_0x24() override;
+    // [CHOSEN, not recovered] The base painter with its quads recorded while nothing changes.
+    void paintSelf(System*, const NodeState*, const Rect* bounds,
+                   const Rect* clip, RenderContext*) override;
     static TypeDescriptor* getClassType();                // 7C25C0, metadata93619C
 
     // [CHOSEN, not recovered] Native text-node properties used by the builder.

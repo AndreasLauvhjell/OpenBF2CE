@@ -145,6 +145,7 @@ public:
     void  endRecording();
     bool  replayRecording(int id);
     bool  replayRecordingMoved(int id, float dx, float dy);       // 004H
+    bool  isRecording() const;
     void  handleECCoreEvent(int category, unsigned int id, unsigned char* payload);
     void  onDeviceLost()  { m_suspended = 1; }
     void  onDeviceReset() { m_basePos = 0; m_suspended = 0; }
@@ -239,6 +240,7 @@ void RD9_THUNK qd_endRecording(void* s RD9_THUNK_EDX)             { static_cast<
 bool RD9_THUNK qd_replayRecording(void* s RD9_THUNK_EDX, int id)  { return static_cast<QuadDrawer*>(s)->replayRecording(id); }
 bool RD9_THUNK qd_replayRecordingMoved(void* s RD9_THUNK_EDX, int id, float dx, float dy)
 { return static_cast<QuadDrawer*>(s)->replayRecordingMoved(id, dx, dy); }
+bool RD9_THUNK qd_isRecording(void* s RD9_THUNK_EDX) { return static_cast<QuadDrawer*>(s)->isRecording(); }
 
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Match the shared consumer interface under the native ABI.
@@ -258,9 +260,10 @@ void* const kQuadDrawerVtable[] =
     BF2_NATIVE_SLOT(::dice::hfe::geom::IQuadDrawer, endRecording, qd_endRecording),
     BF2_NATIVE_SLOT(::dice::hfe::geom::IQuadDrawer, replayRecording, qd_replayRecording),
     BF2_NATIVE_SLOT(::dice::hfe::geom::IQuadDrawer, replayRecordingMoved, qd_replayRecordingMoved),
+    BF2_NATIVE_SLOT(::dice::hfe::geom::IQuadDrawer, isRecording, qd_isRecording),
 };
 #else
-void* const kQuadDrawerVtable[14] =
+void* const kQuadDrawerVtable[15] =
 {
     reinterpret_cast<void*>(&qd_addRef),          // +0x00  0x10132630  ICF_incrementDwordAt0xC
     reinterpret_cast<void*>(&qd_getRef),          // +0x04  0x10051710  ICF_getDwordAt0xC
@@ -276,7 +279,8 @@ void* const kQuadDrawerVtable[14] =
     reinterpret_cast<void*>(&qd_beginRecording),  // +0x28
     reinterpret_cast<void*>(&qd_endRecording),    // +0x2C
     reinterpret_cast<void*>(&qd_replayRecording), // +0x30
-    reinterpret_cast<void*>(&qd_replayRecordingMoved) // +0x34 (004H)
+    reinterpret_cast<void*>(&qd_replayRecordingMoved),// +0x34 (004H)
+    reinterpret_cast<void*>(&qd_isRecording)      // +0x38 (004J)
 };
 #endif
 
@@ -972,6 +976,11 @@ void QuadDrawer::recordAppended(unsigned int firstVertex)
 }
 
 // [CHOSEN, not recovered] 004H.
+bool QuadDrawer::isRecording() const
+{
+    return g_activeRecording >= 0;
+}
+
 bool QuadDrawer::replayRecordingMoved(int id, float dx, float dy)
 {
     if (!recordingIsValid(id))

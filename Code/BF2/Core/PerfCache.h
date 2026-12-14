@@ -54,6 +54,7 @@ enum Item
     LabelMove,          // minimap control point name quads replayed at a new place
     CullStill,          // terrain culler walk while the view is bit-identical
     NoLights,           // light gather while no light is visible
+    TextNodes,          // HUD text node quads replayed while text, place, style and colour stay the same
     ItemCount
 };
 
@@ -64,7 +65,8 @@ inline const char* itemName(int item)
                                                   "preload", "pointatlas", "roadinverse", "lookups",
                                                   "labelquads", "queuegroup", "hudflush", "cullcorners",
                                                   "boxcorners", "shaderbits",
-                                                  "labelmove", "cullstill", "nolights" };
+                                                  "labelmove", "cullstill", "nolights",
+                                                  "textnodes" };
     return names[item];
 }
 

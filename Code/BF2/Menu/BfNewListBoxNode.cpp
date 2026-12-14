@@ -24,6 +24,7 @@
 #include "../External/BFMeme/ColorEffect.h"       // [CHOSEN, not recovered] paint cache
 #include "../Core/ClassManager.h"                 // [CHOSEN, not recovered] paint cache
 #include "../GeomMisc/MenuRend/IQuadDrawer.h"     // [CHOSEN, not recovered] paint cache
+#include "PaintKey.h"                             // [CHOSEN, not recovered] paint cache
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -120,28 +121,6 @@ hfe::geom::IQuadDrawer* listBoxQuadDrawer()
             hfe::classManager->getSingleton(std::string("QuadDrawer")));
     return drawer;
 }
-// FNV-1a over raw bytes.
-struct PaintKeyHash
-{
-    unsigned long long value;
-    PaintKeyHash() : value(1469598103934665603ULL) {}
-    void bytes(const void* data, std::size_t size)
-    {
-        const unsigned char* p = static_cast<const unsigned char*>(data);
-        for (std::size_t i = 0; i < size; ++i)
-        {
-            value ^= p[i];
-            value *= 1099511628211ULL;
-        }
-    }
-    template<class T> void add(const T& item) { bytes(&item, sizeof(item)); }
-    void add(const std::string& text) { add(text.size()); bytes(text.data(), text.size()); }
-    void add(const std::wstring& text)
-    {
-        add(text.size());
-        bytes(text.data(), text.size() * sizeof(wchar_t));
-    }
-};
 }
 
 // BF2.exe 0x007C54F0
@@ -496,33 +475,7 @@ unsigned long long BfNewListBoxNode::paintCacheKey(System* system, const Rect* b
     hash.add(*bounds);
     hash.add(clip != nullptr);
     if (clip) hash.add(*clip);
-    for (const RenderContext* level = context; level; level = level->parent)
-    {
-        hash.add(level->effect);
-        hash.add(level->field08); hash.add(level->field0c); hash.add(level->field10);
-        hash.add(level->field14); hash.add(level->field18);
-        Effect* const effect = level->effect;
-        if (!effect) continue;
-        // Only effects whose output follows from what is hashed here are cacheable: the plain
-        // ones read their own fields and the context, Bf2ColorEffect also its bound values.
-        // Anything else (VariableColorEffect reads Data values, MoveEffect animates) keeps the
-        // retail per-frame paint; 0 means "do not cache".
-        TypeDescriptor* const type = effect->getType();
-        if (type == Bf2ColorEffect::getClassType())
-        {
-            float bound[4];
-            static_cast<Bf2ColorEffect*>(effect)->sampleBindings(bound);
-            hash.bytes(bound, sizeof(bound));
-        }
-        else if (type != Effect::getClassType() && type != ColorEffect::getClassType()
-                 && type != AlphaFadeEffect::getClassType()
-                 && type != BlendFuncEffect::getClassType())
-        {
-            return 0;
-        }
-        if (const Color* const color = effect->getColor()) hash.add(*color);
-        hash.bytes(effect, effect->getObjectSize());
-    }
+    if (!hashRenderContext(hash, context)) return 0;
 
     hash.add(m_firstRow); hash.add(m_visibleRows); hash.add(m_data);
     hash.add(m_rowHeight); hash.add(m_spacing); hash.add(m_borderWidth); hash.add(m_scrollWidth);
