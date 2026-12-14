@@ -44,6 +44,7 @@
 #include "../GeomMisc/DebugRenderer.h"
 #include "../GeomMisc/Debug.h"
 #include "../Core/FrameTiming.h"              // [TEMP] split probe 2
+#include "../Core/PerfCache.h"                // [TEMP] 004F
 #include "../Platform/X87Compat.h"
 #include "../RendMisc/IRenderView.h"
 #include "../Game/Main/IVideoOptions.h"
@@ -6783,7 +6784,16 @@ void RD9_THUNK lm_renderShadowMaps(void* self RD9_THUNK_EDX)
     g_shadowRecordOrdinal = 0;
 
     long long tempProbe = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 2
-    bindAndClearShadowTarget(self);
+    // [CHOSEN, not recovered] 004F "pointatlas": with no point or spot light in the frame nothing is drawn into
+    // the atlas and nothing samples it, so it is not bound and cleared. The next frame with a light clears it first.
+    if (::dice::hfe::perfcache::on(::dice::hfe::perfcache::PointAtlas) && g_xpCoordinator.dynamicFrame.empty()
+        && g_xpCoordinator.staticFrame.empty())
+        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::PointAtlas);
+    else
+    {
+        bindAndClearShadowTarget(self);
+        ::dice::hfe::perfcache::done(::dice::hfe::perfcache::PointAtlas);
+    }
     renderPointShadowMaps(self);
     tempProbe = ::dice::hfe::frametiming::probeSince(
         ::dice::hfe::frametiming::PrShPoint, tempProbe);   // [TEMP]
