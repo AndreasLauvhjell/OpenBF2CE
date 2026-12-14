@@ -52,6 +52,7 @@
 #include <cstring>
 #include <new>
 #include <unordered_map>                        // [TEMP] mesh draw probe
+#include "../Core/PerfCache.h"              // [TEMP] 004F
 #include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
 
 namespace dice {
@@ -894,6 +895,44 @@ struct StaticMeshBoundsCorners : BoxCorners
     }
 };
 
+
+// [CHOSEN, not recovered] 004F "lookups": retail asks the class manager for the wind manager by name for every
+// vegetation entry. With the switch on it asks once per frame.
+world::WindManager* staticMeshWindManager()
+{
+    static world::WindManager* kept = 0;
+    static unsigned int keptFrame = 0;
+    const unsigned int frame = static_cast<unsigned int>(dx9rend::rendererFrameOrdinal());
+    const bool use = ::dice::hfe::perfcache::on(::dice::hfe::perfcache::Lookups);
+    if (use && kept && keptFrame == frame && !::dice::hfe::perfcache::verify())
+    {
+        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::Lookups);
+        return kept;
+    }
+    IBase* const found = classManager->getSingleton(renddx9abi::HostString("WindManager"));
+    world::WindManager* const wind = static_cast<world::WindManager*>(static_cast<void*>(found));
+    if (use && kept && keptFrame == frame && kept != wind)
+        ::dice::hfe::perfcache::mismatch(::dice::hfe::perfcache::Lookups);
+    ::dice::hfe::perfcache::done(::dice::hfe::perfcache::Lookups);
+    kept = wind;
+    keptFrame = frame;
+    return wind;
+}
+
+// [CHOSEN, not recovered] 004F "lookups": the two fixed technique names are hashed once.
+unsigned int staticMeshGlowingKey()
+{
+    static const unsigned int kept = dx9rend::raHashString(std::string("Glowing"));
+    return ::dice::hfe::perfcache::on(::dice::hfe::perfcache::Lookups)
+        ? kept : dx9rend::raHashString(std::string("Glowing"));
+}
+
+unsigned int staticMeshLightConeKey()
+{
+    static const unsigned int kept = dx9rend::raHashString(std::string("LightCone"));
+    return ::dice::hfe::perfcache::on(::dice::hfe::perfcache::Lookups)
+        ? kept : dx9rend::raHashString(std::string("LightCone"));
+}
 
 // The StaticMeshRenderer the three name builders look up BY name on every call, as shipped.
 StaticMeshRenderer* staticMeshRendererByName()
@@ -2418,10 +2457,7 @@ void StaticMesh::drawVanilla()
                     entry->lighting.overGrowthAmbient.value[2] = packed[2];
                     entry->lighting.overGrowthAmbient.value[3] = packed[3];
 
-                    IBase* const found =
-                        classManager->getSingleton(renddx9abi::HostString("WindManager"));
-                    world::WindManager* const wind =
-                        static_cast<world::WindManager*>(static_cast<void*>(found));
+                    world::WindManager* const wind = staticMeshWindManager();
                     op.windSpeed.value = wind->getWindSpeed(
                         *reinterpret_cast<const Vec3*>(&m_transform->m[12]));     // +0x30
                     std::memcpy(op.world.value, m_transform->m, sizeof(op.world.value));
@@ -3081,7 +3117,7 @@ void staticMeshDrawExpansion(void* self)
                             fade = !(fade >= 0.0f) ? 0.0f : fade;
                             op.transparency.value = fade;
                             entry->shader = staticMeshMaterialShader(material);
-                            entry->techniqueKey = dx9rend::raHashString(std::string("Glowing"));
+                            entry->techniqueKey = staticMeshGlowingKey();
                             dx9rend::renderQueueAddToSlot(31, entry);
                         }
                         continue;
@@ -3090,7 +3126,7 @@ void staticMeshDrawExpansion(void* self)
                     {
                         // PE 0x100FB200.
                         entry->shader = staticMeshMaterialShader(material);
-                        entry->techniqueKey = dx9rend::raHashString(std::string("LightCone"));
+                        entry->techniqueKey = staticMeshLightConeKey();
                         dx9rend::renderQueueAddToSlot(10, entry);
                         continue;
                     }
@@ -3217,8 +3253,7 @@ void staticMeshDrawExpansion(void* self)
                         };
                         std::memcpy(entry->lighting.overGrowthAmbient.value, staticMeshPackVec4(scaled,1.0f),
                                     sizeof(entry->lighting.overGrowthAmbient.value));
-                        IBase* const found = classManager->getSingleton(renddx9abi::HostString("WindManager"));
-                        op.windSpeed.value = static_cast<world::WindManager*>(static_cast<void*>(found))
+                        op.windSpeed.value = staticMeshWindManager()
                             ->getWindSpeed(*reinterpret_cast<const Vec3*>(&mesh.m_transform->m[12]));
                         std::memcpy(op.world.value, mesh.m_transform->m, sizeof(op.world.value));
                     }
