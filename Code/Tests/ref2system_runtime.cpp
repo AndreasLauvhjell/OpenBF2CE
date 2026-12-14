@@ -81,6 +81,7 @@ struct QuadProbe : dice::hfe::geom::IQuadDrawer
     void beginRecording(int) override {}
     void endRecording() override {}
     bool replayRecording(int) override { return false; }
+    bool replayRecordingMoved(int, float, float) override { return false; }
 };
 static QuadProbe quadDrawer;
 struct ClassProbe : dice::hfe::ClassManager

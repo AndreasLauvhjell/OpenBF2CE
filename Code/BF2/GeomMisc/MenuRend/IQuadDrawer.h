@@ -24,6 +24,8 @@ public:
     virtual void beginRecording(int id) = 0;           // clears the recording, starts capturing
     virtual void endRecording() = 0;
     virtual bool replayRecording(int id) = 0;          // false when the id holds nothing usable
+    // 004H: the same, moved by (dx, dy). False when the moved quads would not be what a new paint gives.
+    virtual bool replayRecordingMoved(int id, float dx, float dy) = 0;
 };
 } } }
 #endif

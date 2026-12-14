@@ -3,6 +3,7 @@
 #include "../Core/PerfCache.h"   // [TEMP] 004C
 #include "../GeomMisc/MenuRend/IQuadDrawer.h"   // [CHOSEN, not recovered] 004F label quads
 #include "HudWidescreen.h"
+#include "LabelMove.h"                        // [CHOSEN, not recovered] 004H
 #include <list>
 #if !DEDICATED
 #include "../Game/IGameLogic.h"
@@ -4916,6 +4917,10 @@ struct LabelPaintCache
     int                recording;
     unsigned long long seen;        // key of the previous frame
     unsigned long long recorded;    // key the recording was made with, 0 = none
+    // 004H labelmove: where the recording was made.
+    float x, y;                     // label position
+    float half, textX;              // centred text origin (LabelMove.h)
+    bool  movable;
 };
 
 struct LabelKeyHash
@@ -5084,7 +5089,10 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
         hash.add(system->getHeight());
         if (state) hash.add(*state);
         if (bounds) hash.add(*bounds);
-        hash.add(position);
+        // 004H labelmove: the position is not part of the key, a moved replay handles it.
+        const bool move = hfe::perfcache::on(hfe::perfcache::LabelMove);
+        if (!move) hash.add(position);
+        hash.add(move);
         hash.add(m_fieldc64);
         hash.add(m_fieldc68);
         hash.add(shouldUseSecondaryIconTexture());
@@ -5100,17 +5108,38 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
         }
         std::map<const void*, LabelPaintCache>::iterator found = g_labelPaintCaches.find(object);
         if (found == g_labelPaintCaches.end()) {
-            const LabelPaintCache fresh = {drawer->createRecording(), 0, 0};
+            const LabelPaintCache fresh = {drawer->createRecording(), 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, false};
             found = g_labelPaintCaches.insert(std::make_pair(static_cast<const void*>(object), fresh)).first;
         }
         LabelPaintCache& cache = found->second;
-        if (cache.recorded == key && drawer->replayRecording(cache.recording)) {
+        bool replayed = false;
+        if (cache.recorded == key) {
+            if (!move || (position.x == cache.x && position.y == cache.y)) {
+                replayed = drawer->replayRecording(cache.recording);
+            } else if (cache.movable && !hfe::perfcache::verify()) {
+                // Retail: text x = ceil(half + box x), box x = labelBounds.x + position.x; y is not rounded.
+                const float textX = labelBounds.x + position.x;
+                const float dx = std::ceil(cache.half + textX) - std::ceil(cache.half + cache.textX);
+                const float dy = (labelBounds.y + position.y) - (labelBounds.y + cache.y);
+                replayed = drawer->replayRecordingMoved(cache.recording, dx, dy);
+                if (replayed) hfe::perfcache::skipped(hfe::perfcache::LabelMove);
+                else hfe::perfcache::done(hfe::perfcache::LabelMove);
+            }
+        }
+        if (replayed) {
             hfe::perfcache::skipped(hfe::perfcache::LabelQuads);
         } else if (cache.seen == key) {
+            ::dice::labelmove::begin();
             drawer->beginRecording(cache.recording);
             transform.paint(system, state, &labelBounds, bounds, context);
             drawer->endRecording();
             cache.recorded = key;
+            cache.x = position.x;
+            cache.y = position.y;
+            const ::dice::labelmove::Origin& origin = ::dice::labelmove::origin();
+            cache.half = origin.half;
+            cache.textX = origin.x;
+            cache.movable = origin.lines == 1 && origin.x == labelBounds.x + position.x;
             hfe::perfcache::done(hfe::perfcache::LabelQuads);
         } else {
             transform.paint(system, state, &labelBounds, bounds, context);

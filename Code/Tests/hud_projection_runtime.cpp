@@ -155,6 +155,7 @@ struct PaintDrawer : geom::IQuadDrawer {
     void beginRecording(int) override {actionUnsupported("drawer beginRecording");}
     void endRecording() override {actionUnsupported("drawer endRecording");}
     bool replayRecording(int) override {actionUnsupported("drawer replayRecording");}
+    bool replayRecordingMoved(int, float, float) override { return false; }
 };
 struct PaintClasses : ClassManager {
     PaintDrawer drawer;

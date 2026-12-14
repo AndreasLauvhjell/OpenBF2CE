@@ -21,6 +21,7 @@
 #include "../../RendMisc/IRenderView.h"
 #include "../../Core/FrameTiming.h"            // [TEMP] HUD cost probe
 #include "../../Core/PerfCache.h"              // [TEMP] 004F
+#include "QuadRecordMove.h"                     // [CHOSEN, not recovered] 004H
 #if !defined(_MSC_VER)
 #include "../../Platform/X87Compat.h"
 #endif
@@ -143,6 +144,7 @@ public:
     void  beginRecording(int id);
     void  endRecording();
     bool  replayRecording(int id);
+    bool  replayRecordingMoved(int id, float dx, float dy);       // 004H
     void  handleECCoreEvent(int category, unsigned int id, unsigned char* payload);
     void  onDeviceLost()  { m_suspended = 1; }
     void  onDeviceReset() { m_basePos = 0; m_suspended = 0; }
@@ -235,6 +237,8 @@ void RD9_THUNK qd_releaseRecording(void* s RD9_THUNK_EDX, int id) { static_cast<
 void RD9_THUNK qd_beginRecording(void* s RD9_THUNK_EDX, int id)   { static_cast<QuadDrawer*>(s)->beginRecording(id); }
 void RD9_THUNK qd_endRecording(void* s RD9_THUNK_EDX)             { static_cast<QuadDrawer*>(s)->endRecording(); }
 bool RD9_THUNK qd_replayRecording(void* s RD9_THUNK_EDX, int id)  { return static_cast<QuadDrawer*>(s)->replayRecording(id); }
+bool RD9_THUNK qd_replayRecordingMoved(void* s RD9_THUNK_EDX, int id, float dx, float dy)
+{ return static_cast<QuadDrawer*>(s)->replayRecordingMoved(id, dx, dy); }
 
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Match the shared consumer interface under the native ABI.
@@ -253,9 +257,10 @@ void* const kQuadDrawerVtable[] =
     BF2_NATIVE_SLOT(::dice::hfe::geom::IQuadDrawer, beginRecording, qd_beginRecording),
     BF2_NATIVE_SLOT(::dice::hfe::geom::IQuadDrawer, endRecording, qd_endRecording),
     BF2_NATIVE_SLOT(::dice::hfe::geom::IQuadDrawer, replayRecording, qd_replayRecording),
+    BF2_NATIVE_SLOT(::dice::hfe::geom::IQuadDrawer, replayRecordingMoved, qd_replayRecordingMoved),
 };
 #else
-void* const kQuadDrawerVtable[13] =
+void* const kQuadDrawerVtable[14] =
 {
     reinterpret_cast<void*>(&qd_addRef),          // +0x00  0x10132630  ICF_incrementDwordAt0xC
     reinterpret_cast<void*>(&qd_getRef),          // +0x04  0x10051710  ICF_getDwordAt0xC
@@ -270,7 +275,8 @@ void* const kQuadDrawerVtable[13] =
     reinterpret_cast<void*>(&qd_releaseRecording),// +0x24
     reinterpret_cast<void*>(&qd_beginRecording),  // +0x28
     reinterpret_cast<void*>(&qd_endRecording),    // +0x2C
-    reinterpret_cast<void*>(&qd_replayRecording)  // +0x30
+    reinterpret_cast<void*>(&qd_replayRecording), // +0x30
+    reinterpret_cast<void*>(&qd_replayRecordingMoved) // +0x34 (004H)
 };
 #endif
 
@@ -597,6 +603,14 @@ void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
 // [TEMP] HUD cost probe: set while submit's own state-change flush runs.
 static bool s_tempFlushFromSubmit = false;
 
+// [CHOSEN, not recovered] 004H moved replay: collected while a recording is open.
+static bool             s_moveRecording = false;
+static quadmove::Bounds s_moveBounds;
+static float            s_replayDx = 0.0f;
+static float            s_replayDy = 0.0f;
+static float            s_replayDu = 0.0f;   // second texture layer
+static float            s_replayDv = 0.0f;
+
 void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
                         float u0, float v0, float u1, float v1)
 {
@@ -607,6 +621,16 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
     {
         req->corner[c].x -= 0.5f;
         req->corner[c].y -= 0.5f;
+    }
+
+    if (s_moveRecording)                                   // 004H
+    {
+        if (req->texture2 && !req->clipRect)               // its second uv is not written without a clip rect
+            s_moveBounds.blocked = true;
+        for (int c = 0; c < 4; ++c)
+            s_moveBounds.note(req->corner[c].x, req->corner[c].y);
+        if (req->clipRect)
+            s_moveBounds.noteClip(req->clipRect);
     }
 
     if (m_captureMode)
@@ -795,6 +819,8 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
         const float vOff = reinterpret_cast<GetF>(vtbl[0x50 / 4])(t2);
         const float uW   = reinterpret_cast<GetF>(vtbl[0x54 / 4])(t2);
         const float uH   = reinterpret_cast<GetF>(vtbl[0x58 / 4])(t2);
+        if (s_moveRecording)                               // 004H
+            s_moveBounds.noteSecond(uW / req->clipRect[2], uH / req->clipRect[3]);
         for (int i = 0; i < count; ++i)
         {
             fan[i][9]  = uOff + uW * ((fan[i][0] - req->clipRect[0]) / req->clipRect[2]);
@@ -842,6 +868,7 @@ struct Recording
     bool used;
     bool complete;
     std::vector<RecordedBatch> batches;
+    quadmove::Bounds move;                                 // 004H
 };
 
 std::vector<Recording> g_recordings;
@@ -878,7 +905,10 @@ void QuadDrawer::releaseRecording(int id)
     if (!recordingIsValid(id))
         return;
     if (g_activeRecording == id)
+    {
         g_activeRecording = -1;
+        s_moveRecording = false;
+    }
     g_recordings[id].used = false;
     g_recordings[id].complete = false;
     std::vector<RecordedBatch>().swap(g_recordings[id].batches);
@@ -891,13 +921,19 @@ void QuadDrawer::beginRecording(int id)
     g_recordings[id].batches.clear();
     g_recordings[id].complete = false;
     g_activeRecording = id;
+    s_moveRecording = true;                                // 004H
+    s_moveBounds.reset();
 }
 
 void QuadDrawer::endRecording()
 {
     if (g_activeRecording >= 0)
+    {
         g_recordings[g_activeRecording].complete = true;
+        g_recordings[g_activeRecording].move = s_moveBounds;   // 004H
+    }
     g_activeRecording = -1;
+    s_moveRecording = false;
 }
 
 // Copies the vertices submit just appended (from firstVertex) into the active recording, starting
@@ -931,6 +967,23 @@ void QuadDrawer::recordAppended(unsigned int firstVertex)
     }
     std::vector<QuadVertex>& vertices = batches.back().vertices;
     vertices.insert(vertices.end(), &m_vertices[firstVertex], &m_vertices[m_vertexCount]);
+}
+
+// [CHOSEN, not recovered] 004H.
+bool QuadDrawer::replayRecordingMoved(int id, float dx, float dy)
+{
+    if (!recordingIsValid(id) || !g_recordings[id].move.fits(dx, dy))
+        return false;
+    s_replayDx = dx;
+    s_replayDy = dy;
+    s_replayDu = g_recordings[id].move.ku * dx;
+    s_replayDv = g_recordings[id].move.kv * dy;
+    const bool drawn = replayRecording(id);
+    s_replayDx = 0.0f;
+    s_replayDy = 0.0f;
+    s_replayDu = 0.0f;
+    s_replayDv = 0.0f;
+    return drawn;
 }
 
 // Appends a complete recording. Each batch goes through submit's state comparison (textures by
@@ -993,6 +1046,14 @@ bool QuadDrawer::replayRecording(int id)
             if (!count)
                 count = remaining < 3 ? remaining : 3;
             ::memcpy(&m_vertices[m_vertexCount], source, count * sizeof(QuadVertex));
+            if (s_replayDx != 0.0f || s_replayDy != 0.0f)          // 004H
+                for (unsigned int k = 0; k < count; ++k)
+                {
+                    m_vertices[m_vertexCount + k].x = source[k].x + s_replayDx;
+                    m_vertices[m_vertexCount + k].y = source[k].y + s_replayDy;
+                    m_vertices[m_vertexCount + k].u2 = source[k].u2 + s_replayDu;
+                    m_vertices[m_vertexCount + k].v2 = source[k].v2 + s_replayDv;
+                }
             m_vertexCount += count;
             source += count;
             remaining -= count;

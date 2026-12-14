@@ -1,5 +1,6 @@
 // BF2 menu text styles with left, right and centered alignment. [INFERRED] Source placement.
 #include "Bf2Style.h"
+#include "LabelMove.h"                        // [CHOSEN, not recovered] 004H
 #if !DEDICATED
 #include "../External/BFMeme/Data.h"
 #include "../External/BFMeme/Effect.h"
@@ -379,6 +380,7 @@ void Bf2CenterAlignedStyle::drawText(System* system, Data* data, int elementInde
             lineWidth += metrics.rightBearing + metrics.width + metrics.leftBearing;
         }
         float penX = std::ceil((bounds->width - lineWidth) * 0.5f + bounds->x);
+        ::dice::labelmove::note((bounds->width - lineWidth) * 0.5f, bounds->x);   // [CHOSEN, not recovered] 004H
         for (int index = lineStart; index < scan; ++index) {
             const int glyph = data->getCharacterElement(system, elementIndex, index);
             if (glyph == '\r' || glyph == '\n') continue;

@@ -120,6 +120,7 @@ struct DrawerRecorder : dice::hfe::geom::IQuadDrawer
     void beginRecording(int) override {}
     void endRecording() override {}
     bool replayRecording(int) override { return false; }
+    bool replayRecordingMoved(int, float, float) override { return false; }
 };
 }
 namespace dice { namespace hfe { namespace dx9rend {
