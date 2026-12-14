@@ -3,6 +3,7 @@
 #include "../../Core/IBase.h"
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed +0x70 dispatch
+#include "../GameServer/AiBotCommander.h"        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "../Objects/Game/SupplyDropManager.h"
 
 namespace dice {
@@ -47,7 +48,10 @@ bool SupplyDropEvent::executeServer(int connectionId)
 
     const int team = static_cast<unsigned char>(m_team);              // byte of a 32-bit field
 
-    if (squadManagerIface()->getCommander(team)                       // +0x70
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: the server's own post passes for a free
+    // or bot-held seat. Network connections keep the retail check.
+    if (!botcommander::allowsAiCommanderPost(team, connectionId)
+        && squadManagerIface()->getCommander(team)                    // +0x70
             != static_cast<unsigned char>(connectionId))              // byte-truncated
         return true;
 

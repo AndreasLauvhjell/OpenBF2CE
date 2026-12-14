@@ -13,6 +13,7 @@ AI/AIDLL/AI/AIBot/CoverDetection.cpp
 AI/AIDLL/AI/AIBot/BotSubObjects.cpp
 AI/AIDLL/AI/AIBot/RandomSquareMerger.cpp
 AI/AIDLL/AI/AIBot/SensedObject.cpp
+AI/AIDLL/AI/AIBot/OpenBF2BotCommanderSquad.cpp
 AI/AIDLL/AI/AIBot/SquadCoordinator.cpp
 AI/AIDLL/AI/AIBot/SquadFormation.cpp
 AI/AIDLL/AI/AIBot/SquadManager.cpp
