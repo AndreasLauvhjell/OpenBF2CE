@@ -10,6 +10,7 @@
 #include "../External/BFMeme/DataFormatting.h"
 #include "../IO/Localization/ExcelLexicon.h"
 #include "../Platform/X87Compat.h"
+#include "../Core/PerfCache.h"   // [TEMP] 004C
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -166,10 +167,24 @@ int BfLocaleStringData::getCharacter(System* system, int character)
     }
     if (m_text.empty() || static_cast<int>(m_text.size()) <= character) return 0;
     const wchar_t* const text = m_text.c_str();
-    char pair[8];
-    std::sprintf(pair, "%c%c", static_cast<unsigned short>(text[character]),
-                 static_cast<unsigned short>(text[character + 1]));
-    if (std::strcmp(pair, "\\n") == 0) {
+    // [CHOSEN, not recovered] 004C openbf2.perf.cache.hudtext: retail formats both characters with "%c%c" and
+    // compares the result with "\n". %c keeps the low byte of each, so the two bytes can be tested directly.
+    namespace pc = ::dice::hfe::perfcache;
+    const bool direct = static_cast<unsigned char>(text[character]) == '\\'
+        && static_cast<unsigned char>(text[character + 1]) == 'n';
+    bool newline = direct;
+    if (!pc::on(pc::HudText) || pc::verify()) {
+        char pair[8];
+        std::sprintf(pair, "%c%c", static_cast<unsigned short>(text[character]),
+                     static_cast<unsigned short>(text[character + 1]));
+        newline = std::strcmp(pair, "\\n") == 0;
+        if (pc::on(pc::HudText) && newline != direct)
+            pc::mismatch(pc::HudText);
+        pc::done(pc::HudText);
+    } else {
+        pc::skipped(pc::HudText);
+    }
+    if (newline) {
         m_newline = true;
         return 10;
     }
