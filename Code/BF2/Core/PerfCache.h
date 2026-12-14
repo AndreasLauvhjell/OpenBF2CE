@@ -47,6 +47,13 @@ enum Item
     LabelQuads,         // minimap control point name quads replayed while nothing about the label changes
     QueueGroup,         // night maps: opaque shader queues grouped by technique and material in distance bands
     HudFlush,           // HUD quad effect parameters equal to what the effect already holds
+    // 004H.
+    CullCorners,        // terrain culling tests 2 box corners per plane instead of 8
+    BoxCornersKept,     // static mesh material box corners while matrix and box are unchanged
+    ShaderBitsKept,     // static mesh technique lookup by shader bits
+    LabelMove,          // minimap control point name quads replayed at a new place
+    CullStill,          // terrain culler walk while the view is bit-identical
+    NoLights,           // light gather while no light is visible
     ItemCount
 };
 
@@ -55,7 +62,9 @@ inline const char* itemName(int item)
     static const char* const names[ItemCount] = { "constants", "nametags", "markerlabels", "markerrays",
                                                   "maplabels", "vegshadow", "hudtext",
                                                   "preload", "pointatlas", "roadinverse", "lookups",
-                                                  "labelquads", "queuegroup", "hudflush" };
+                                                  "labelquads", "queuegroup", "hudflush", "cullcorners",
+                                                  "boxcorners", "shaderbits",
+                                                  "labelmove", "cullstill", "nolights" };
     return names[item];
 }
 
@@ -82,7 +91,7 @@ inline void initialise(Table& t)
     // BF2_PERF_F: 0 or 1 forces the 004F items only. BF2_PERF_OFF: names to switch off, comma separated.
     const char* const added = std::getenv("BF2_PERF_F");
     if (added && (added[0] == '0' || added[0] == '1'))
-        for (int i = Preload; i < ItemCount; ++i)
+        for (int i = Preload; i < CullCorners; ++i)
             t.on[i] = added[0] - '0';
     if (const char* const off = std::getenv("BF2_PERF_OFF"))
         for (int i = 0; i < ItemCount; ++i)
@@ -140,7 +149,7 @@ inline void setVerify(bool value)          { table().verify = value ? 1 : 0; }
 inline double assumedMicroseconds(int item)
 {
     static const double cost[ItemCount] = { 0.1, 0.2, 0.3, 4.0, 1.0, 0.05, 0.1,
-                                            80.0, 10.0, 0.5, 0.1, 15.0, 0.5, 0.1 };
+                                            80.0, 10.0, 0.5, 0.1, 15.0, 0.5, 0.1, 0.3, 0.2, 0.2, 60.0, 250.0, 0.3 };
     return cost[item];
 }
 

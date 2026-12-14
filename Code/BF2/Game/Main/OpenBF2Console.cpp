@@ -360,6 +360,24 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.queuegroup", bool, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.hudflush", bool, true,
                               ::dice::hfe::perfcache::get<::dice::hfe::perfcache::HudFlush>(),
                               ::dice::hfe::perfcache::set<::dice::hfe::perfcache::HudFlush>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.cullcorners", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::CullCorners>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::CullCorners>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.boxcorners", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::BoxCornersKept>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::BoxCornersKept>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.shaderbits", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::ShaderBitsKept>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::ShaderBitsKept>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.labelmove", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::LabelMove>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::LabelMove>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.cullstill", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::CullStill>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::CullStill>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.nolights", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::NoLights>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::NoLights>, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.verify", bool, true, ::dice::hfe::perfcache::getVerify(),
                               ::dice::hfe::perfcache::setVerify, kOpenBf2ConsoleTag)
 
