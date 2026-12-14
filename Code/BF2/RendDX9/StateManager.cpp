@@ -8,6 +8,7 @@
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "../Core/DetailLog.h"    // [TEMP] 004
+#include "../Core/PerfCache.h"    // [TEMP] 004C
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -600,9 +601,40 @@ void resetToDefaults(StateManager* self)
 // sub_10027540 flushes). One body each, parameterized by the file the caller names.
 
 // PE 0x10027370, 0x100274C0
-void constFileWrite(float (*data)[4], unsigned char* dirty, unsigned int* minReg,
-                    unsigned int* maxReg, unsigned int reg, const void* src, unsigned int count)
+// [CHOSEN, not recovered] 004C openbf2.perf.cache.constants: which registers have been sent to the device since
+// it was created or reset. Retail (PE 0x10027370) sends every written register again, changed or not. The
+// cache relies on every constant write passing through this state manager; a direct device write would be
+// missed (the only one in the tree is the editor's RoadEditable).
+unsigned char s_vsConstSent[256];
+unsigned char s_psConstSent[224];
+
+void forgetSentConstants()
 {
+    ::memset(s_vsConstSent, 0, sizeof(s_vsConstSent));
+    ::memset(s_psConstSent, 0, sizeof(s_psConstSent));
+}
+
+/// True when the whole write equals the mirror and each register is either sent or waiting to be sent.
+bool constWriteIsRedundant(float (*data)[4], const unsigned char* dirty, const unsigned char* sent,
+                           unsigned int reg, const void* src, unsigned int count)
+{
+    for (unsigned int r = reg; r < reg + count; ++r)
+        if (!dirty[r] && !sent[r])
+            return false;
+    return ::memcmp(data[reg], src, 16u * count) == 0;
+}
+
+void constFileWrite(float (*data)[4], unsigned char* dirty, unsigned int* minReg,
+                    unsigned int* maxReg, unsigned int reg, const void* src, unsigned int count,
+                    const unsigned char* sent)
+{
+    namespace pc = ::dice::hfe::perfcache;
+    if (pc::on(pc::Constants) && !pc::verify() && constWriteIsRedundant(data, dirty, sent, reg, src, count))
+    {
+        pc::skipped(pc::Constants, count);
+        return;                                  // any pending registers stay marked dirty
+    }
+    pc::done(pc::Constants, count);
     ::memcpy(data[reg], src, 16u * count);
     ::memset(dirty + reg, 0xFF, count);
     if (*minReg >= reg)          // unsigned: the initial -1 adopts the first register written
@@ -639,7 +671,10 @@ void constFileFlush(StateManager* self, float (*data)[4], unsigned char* dirty,
                 ++cursor;
             const unsigned int runStart = cursor;
             while (cursor < *maxReg && dirty[cursor])
+            {
+                (pixel ? s_psConstSent : s_vsConstSent)[cursor] = 1;
                 dirty[cursor++] = 0;
+            }
             (pixel ? self->psConstIssueFn : self->vsConstIssueFn)(
                 rendererDevice(), runStart, data[runStart], cursor - runStart);
             ++*outCalls;
@@ -781,7 +816,7 @@ int __stdcall smSetVertexShaderConstantF(StateManager* self, unsigned int reg, c
 {
     ::dice::hfe::frametiming::countState();   // [TEMP] 004
     constFileWrite(self->vsConst, self->vsConstDirty, &self->vsConstMin, &self->vsConstMax,
-                   reg, data, count);
+                   reg, data, count, s_vsConstSent);
     return 0;
 }
 // PE 0x10026A80.
@@ -790,7 +825,7 @@ int __stdcall smSetPixelShaderConstantF(StateManager* self, unsigned int reg, co
 {
     ::dice::hfe::frametiming::countState();   // [TEMP] 004
     constFileWrite(self->psConst, self->psConstDirty, &self->psConstMin, &self->psConstMax,
-                   reg, data, count);
+                   reg, data, count, s_psConstSent);
     return 0;
 }
 
@@ -1081,6 +1116,7 @@ void dropTextureBlockRefs(TextureBlock* block)
 void RD9_THUNK listenerOnDeviceLost(void* listener RD9_THUNK_EDX)
 {
     StateManager* self = fromListener(listener);
+    forgetSentConstants();
     dropTextureBlockRefs(&self->textures);
     if (self->renderTarget)
         self->renderTarget->Release();
@@ -1105,6 +1141,7 @@ void RD9_THUNK listenerOnDeviceLost(void* listener RD9_THUNK_EDX)
 void RD9_THUNK listenerOnDeviceReset(void* listener RD9_THUNK_EDX)
 {
     StateManager* self = fromListener(listener);
+    forgetSentConstants();
     blockReissueSeeded(&self->renderStates);
     blockReissueSeeded(&self->textures);
     for (unsigned int stage = 0; stage < 8; ++stage)
@@ -1220,6 +1257,7 @@ bool createStateManager(void* device)
     self->psConstMax = 0;
     self->psConstIssueFn = &issuePixelConstants;
     ::memset(self->psConstDirty, 0, sizeof(self->psConstDirty));
+    forgetSentConstants();
 
     self->device->AddRef();
     for (unsigned int stage = 0; stage < 8; ++stage)
