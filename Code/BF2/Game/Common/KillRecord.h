@@ -22,6 +22,8 @@ struct KillRecord
     Vec3        shotPosition;      // where the projectile started (muzzle, throw or launch point)
     float       metres;            // from shotPosition to the victim's root object
     Vec3        victimPosition;    // the victim's root object (soldier or vehicle) at the kill
+    bool        wallbang;          // [CHOSEN, not recovered] the bullet went through a wall first (GameLogicDamage.h)
+    bool        ricochet;          // [CHOSEN, not recovered] the bullet ricocheted first
 };
 
 } // namespace hfe
