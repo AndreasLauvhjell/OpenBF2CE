@@ -6257,6 +6257,17 @@ void RD9_THUNK lm_gatherLights(void* self RD9_THUNK_EDX, const Vec3* position, f
 
     (void)dx9rend::rendererGetRenderView()->getViewMatrixPtr();
 
+    // [CHOSEN, not recovered] 004H "nolights": with no visible light nothing can be appended.
+    if (::dice::hfe::perfcache::on(::dice::hfe::perfcache::NoLights))
+    {
+        if (lm(self).visibleLights.empty())
+        {
+            ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::NoLights);
+            return;
+        }
+        ::dice::hfe::perfcache::done(::dice::hfe::perfcache::NoLights);
+    }
+
     std::vector<std::pair<float, world::LightSource*> > candidates;
     std::vector<world::LightSource*>& scratch = lm(self).visibleLights;
     world::LightSource** const first = scratch.data();
