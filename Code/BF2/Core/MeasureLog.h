@@ -34,6 +34,8 @@ enum Timer
     TerrMainTotal, TerrWater, TerrEnd,
     SmDistance, SmLod, SmSetup, SmLights, SmSun, SmCull, SmEntry,
     OdQuery, OdSort, OdVisual,
+    // 004I HUD timing (client).
+    HudMapTextures, HudMapCollect, HudMapIcons, HudMapLabels, HudList,
     TimerCount
 };
 
@@ -130,7 +132,8 @@ inline void frameEnd(double nowSeconds)
         "terr.culler", "terr.waterConst", "terr.frameConst", "terr.shadowGather", "terr.shadowDraw",
         "terr.patches", "terr.detail", "terr.mainTotal", "terr.water", "terr.endPass",
         "sm.distance", "sm.lod", "sm.setup", "sm.lights", "sm.sun", "sm.boxCull", "sm.entry",
-        "od.query", "od.sort", "od.visualUpdate" };
+        "od.query", "od.sort", "od.visualUpdate",
+        "hud.mapTextures", "hud.mapCollect", "hud.mapIcons", "hud.mapLabels", "hud.listBox" };
     static const char* const counts[CountCount] = {
         "terr.patches", "terr.shadowPatches",
         "sm.meshes", "sm.lodChanged", "sm.lit", "sm.materials", "sm.materialsOutside",

@@ -1,6 +1,7 @@
 // HUD map rendering, interaction and event handling.
 #include "Bf2MenuMapNode.h"
 #include "../Core/PerfCache.h"   // [TEMP] 004C
+#include "../Core/MeasureLog.h"  // [TEMP] 004I HUD timing
 #include "../GeomMisc/MenuRend/IQuadDrawer.h"   // [CHOSEN, not recovered] 004F label quads
 #include "HudWidescreen.h"
 #include "LabelMove.h"                        // [CHOSEN, not recovered] 004H
@@ -2149,6 +2150,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                                const Rect* bounds, const Rect* clip,
                                RenderContext* context)
 {
+    ::dice::hfe::measure::Lap tempHud;               // [TEMP] 004I
     int defaultWorldZ = 0;
     int defaultWorldX = 0;
     {
@@ -2215,6 +2217,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
         drawCombatAreaTexture(m_field93c[2], &m_fieldb5c, bounds, system, context);
 
     drawMapBorder(&m_fieldb5c, bounds, system, context);
+    tempHud.add(::dice::hfe::measure::HudMapTextures);   // [TEMP] 004I
     clearMapIcons();
 
     if (m_field708[2] > 0.01f && isMapFilterEnabled(4)
@@ -2249,7 +2252,9 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             if (it->active) collectVehicleDropIcon(&*it);
     }
 
+    tempHud.add(::dice::hfe::measure::HudMapCollect);    // [TEMP] 004I
     paintMapIcons(system, &m_fieldb5c, bounds, context);
+    tempHud.add(::dice::hfe::measure::HudMapIcons);      // [TEMP] 004I
     if (m_satelliteActive) drawSatellite(system, bounds, context);
     if (isMapFilterEnabled(41)
             && ((!m_field68d && !m_field68c && !m_expandedMap)
@@ -2259,8 +2264,10 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             && ((!m_field68d && !m_field68c && m_field774 && !m_expandedMap)
                 || m_field694 < m_field67c))
         drawMapFrame(m_field928[3], bounds, system, context);
+    tempHud.add(::dice::hfe::measure::HudMapTextures);   // [TEMP] 004I
     if (isMapFilterEnabled(40))
         drawControlPointLabels(system, state, bounds, clip, context);
+    tempHud.add(::dice::hfe::measure::HudMapLabels);     // [TEMP] 004I
 
     m_field07c = false;
     m_field07d = false;

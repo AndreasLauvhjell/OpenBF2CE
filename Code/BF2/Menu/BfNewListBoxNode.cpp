@@ -8,6 +8,7 @@
 #endif
 #if !DEDICATED
 #include "BfListBoxData.h"
+#include "../Core/MeasureLog.h"  // [TEMP] 004I HUD timing
 #include "DifFontMetadata.h"
 #include "Font.h"
 #include "../External/BFMeme/Action.h"
@@ -581,6 +582,11 @@ unsigned long long BfNewListBoxNode::paintCacheKey(System* system, const Rect* b
 void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const Rect* bounds,
                                  const Rect* clip, RenderContext* context)
 {
+    struct TempHudTime                                 // [TEMP] 004I
+    {
+        ::dice::hfe::measure::Lap lap;
+        ~TempHudTime() { lap.add(::dice::hfe::measure::HudList); }
+    } tempHud;
     hfe::geom::IQuadDrawer* const drawer =
         listBoxPaintCacheEnabled() ? listBoxQuadDrawer() : nullptr;
     if (!drawer)
