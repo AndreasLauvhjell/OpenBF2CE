@@ -104,6 +104,7 @@
 #include <math.h>
 #include <stddef.h>
 #include "../Core/FrameTiming.h"         // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
+#include "../Core/PerfCache.h"           // [TEMP] 004F
 
 namespace dice {
 namespace hfe {
@@ -2271,20 +2272,58 @@ bool Renderer::xpLightBlendTick()
 // an empty world the result vector comes back empty and the touch loop never runs; the touch arms
 // belong to the unbuilt mesh front and are a named frontier.
 
-namespace { void streamTouchGeometry(Renderer* renderer); }
+namespace {
+
+void streamTouchGeometry(Renderer* renderer);
+
+// [CHOSEN, not recovered] 004F "preload": retail scans every frame. The scan only loads ahead and refreshes use
+// stamps that are good for m_dword748 (10) frames, so it runs every 4th frame, and at once when the camera jumped
+// more than 5 m or turned more than about 10 degrees since the last scan.
+bool streamScanDue(const float* cameraMatrix)
+{
+    static int framesSince = 0;
+    static float position[3];
+    static float look[3];
+    if (!::dice::hfe::perfcache::on(::dice::hfe::perfcache::Preload))
+    {
+        framesSince = 4;                     // switching on starts with a scan
+        return true;
+    }
+    const float dx = cameraMatrix[12] - position[0];
+    const float dy = cameraMatrix[13] - position[1];
+    const float dz = cameraMatrix[14] - position[2];
+    const float facing = cameraMatrix[8] * look[0] + cameraMatrix[9] * look[1] + cameraMatrix[10] * look[2];
+    if (++framesSince < 4 && dx * dx + dy * dy + dz * dz < 25.0f && facing > 0.985f)
+    {
+        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::Preload);
+        return false;
+    }
+    framesSince = 0;
+    for (int i = 0; i < 3; ++i)
+    {
+        position[i] = cameraMatrix[12 + i];
+        look[i] = cameraMatrix[8 + i];
+    }
+    ::dice::hfe::perfcache::done(::dice::hfe::perfcache::Preload);
+    return true;
+}
+
+} // anonymous namespace
 
 void Renderer::geometryStreamTick()
 {
     if (m_streamBudget <= 0.00000011920929f)
         return;
 
-    m_dword74C = 0;
-    m_dword750 = 0;
-    m_streamObjects.clear();                 // resize the result vector to zero (first == last)
-
     void* view = getRenderViewDup();
     Frustum* const vf = static_cast<Frustum*>(viewGetFrustumPtr(view));
     const float* vfMatrix = vf->m_transformation.m;                         // frustum +0x174
+    if (!streamScanDue(vfMatrix))
+        return;
+
+    m_dword74C = 0;
+    m_dword750 = 0;
+    m_streamObjects.clear();                 // resize the result vector to zero (first == last)
 
     float m[16];
     for (int i = 0; i < 16; ++i)
