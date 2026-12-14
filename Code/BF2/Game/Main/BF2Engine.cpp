@@ -5,6 +5,7 @@
 #include "BF2Engine.h"
 #include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "../../Core/PerfCache.h"    // [TEMP] 004C
+#include "../../Core/MeasureLog.h"   // [TEMP] 004D
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "ModRestartPolicy.h"
 #if defined(_WIN32)
@@ -2650,6 +2651,7 @@ bool BF2Engine::mainLoop()
     ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecFrameEnd);   // [CHOSEN, not recovered] frame timing
     ::dice::hfe::detaillog::frameEnd();                                      // [TEMP] 004
     ::dice::hfe::perfcache::frameEnd(::dice::hfe::detaillog::seconds());    // [TEMP] 004C
+    ::dice::hfe::measure::frameEnd(::dice::hfe::detaillog::seconds());      // [TEMP] 004D
     ::dice::hfe::frametiming::endFrame();                                // [CHOSEN, not recovered] frame timing
     // A queued quit makes this the final frame.
     return !quitNextFrameFlag;

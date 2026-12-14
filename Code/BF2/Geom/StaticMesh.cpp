@@ -54,6 +54,7 @@
 #include <unordered_map>                        // [TEMP] mesh draw probe
 #include "../Core/PerfCache.h"              // [TEMP] 004F
 #include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
+#include "../Core/MeasureLog.h"    // [TEMP] 004D
 
 namespace dice {
 namespace hfe {
@@ -2132,6 +2133,8 @@ void StaticMesh::drawVanilla()
     long long tempProbeT = ::dice::hfe::frametiming::probeStart();
     const bool tempStill = tempProbeT && tempStaticMeshUnchanged(this, m_transform->m, 16, 0);
 
+    ::dice::hfe::measure::Lap tempLap;                                      // [TEMP] 004D
+    ::dice::hfe::measure::count(::dice::hfe::measure::SmMeshes);
     // 2. the camera distance
     dx9rend::IRenderView* const mainView = dx9rend::rendererGetRenderView();    // +0x48
     const Mat4* const camera = mainView->getViewMatrixPtr();                    // +0x64
@@ -2149,6 +2152,7 @@ void StaticMesh::drawVanilla()
     *reinterpret_cast<float*>(&m_dword288) = distance;
     *reinterpret_cast<float*>(&op.tail220)  = distance;
 
+    tempLap.add(::dice::hfe::measure::SmDistance);
     // 3. lod selection
     if (!m_byte357)
     {
@@ -2191,6 +2195,7 @@ void StaticMesh::drawVanilla()
 
         if (selected != static_cast<int>(m_dword318))
         {
+            ::dice::hfe::measure::count(::dice::hfe::measure::SmLodChanged);
             typedef void (__thiscall* SetLodFn)(void*, int);
             reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, selected);
             m_byte357 = 0;
@@ -2205,6 +2210,7 @@ void StaticMesh::drawVanilla()
 
     tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmLod, tempProbeT);   // [TEMP]
 
+    tempLap.add(::dice::hfe::measure::SmLod);
     // 4. the lightmap, the view, the parameters
     if (!m_dword26C && !m_byte35A)
         loadLightmap();
@@ -2214,6 +2220,7 @@ void StaticMesh::drawVanilla()
 
     const bool transparent = op.transparency.value < 1.0f;
 
+    tempLap.add(::dice::hfe::measure::SmSetup);
     // 5. the point-light gather
     m_vector2D0.clear();                                                  // sub_100E1C20(0, 0)
     if (!transparent)
@@ -2265,6 +2272,9 @@ void StaticMesh::drawVanilla()
         }
     }
 
+    tempLap.add(::dice::hfe::measure::SmLights);
+    if (hasLights)
+        ::dice::hfe::measure::count(::dice::hfe::measure::SmLit);
     // [TEMP] mesh draw probe: light time and whether the gathered light list is unchanged.
     if (tempProbeT)
     {
@@ -2283,6 +2293,7 @@ void StaticMesh::drawVanilla()
         ~TempMaterialsLap() { ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmMaterials, start); }
     } tempMaterialsLap = { tempProbeT };
 
+    tempLap.start();    // [TEMP] 004D: the old probe's hashes are not counted
     // 6. the sun direction in object space
     float sunDirection[3] = { 0.0f, 0.0f, 0.0f };
     {
@@ -2297,6 +2308,7 @@ void StaticMesh::drawVanilla()
         }
     }
 
+    tempLap.add(::dice::hfe::measure::SmSun);
     // 7. the materials
     if (!m_byte356)
     {
@@ -2323,6 +2335,8 @@ void StaticMesh::drawVanilla()
         for (unsigned int i = 0; i < materialCount; ++i)
         {
             m_dword31C = i;
+            tempLap.start();
+            ::dice::hfe::measure::count(::dice::hfe::measure::SmMaterials);
             StaticMeshMaterial* const material =
                 m_dword310->data() + i;
 
@@ -2334,10 +2348,13 @@ void StaticMesh::drawVanilla()
                 if (corners.outside(*frustum))
                 {
                     ++smr->m_culledMaterials;
+                    tempLap.add(::dice::hfe::measure::SmCull);
+                    ::dice::hfe::measure::count(::dice::hfe::measure::SmMaterialsOutside);
                     continue;
                 }
             }
 
+            tempLap.add(::dice::hfe::measure::SmCull);
             dx9rend::RenderQueueEntry* const entry = dx9rend::renderEntryPoolAcquire();
             entry->materialParameters = material->m_parameters;              // +0x2C
             entry->material           = material;
@@ -2540,6 +2557,7 @@ void StaticMesh::drawVanilla()
                     }
                 }
             }
+            tempLap.add(::dice::hfe::measure::SmEntry);    // [TEMP] 004D
         }
     }
 

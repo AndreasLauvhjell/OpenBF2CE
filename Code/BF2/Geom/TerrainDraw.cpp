@@ -21,6 +21,7 @@
 #include "QuadPatch.h"
 #include "XpLightManager.h"
 #include "StaticMesh.h"
+#include "../Core/MeasureLog.h"    // [TEMP] 004D
 #include "../Game/Objects/Visual/LightSource.h"   // the mask-light pass's lights
 #include "../Math/Frustum.h"
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
@@ -216,8 +217,11 @@ const float* terrainSkyLightColor(world::LightSource* light)
 // the culler's per-frame step, then the water constants.
 void Terrain::update()
 {
+    ::dice::hfe::measure::Lap tempLap;                                      // [TEMP] 004D
     m_culler->update();
+    tempLap.add(::dice::hfe::measure::TerrCuller);
     updateWaterConstants();                                               // vslot +0xE0
+    tempLap.add(::dice::hfe::measure::TerrWaterConst);
 }
 
 // Draws the main terrain and water before world objects (PE 0x100E0E50).
@@ -225,23 +229,29 @@ void Terrain::renderWorldPassBegin()
 {
     dx9rend::stateManagerPush();
     update();                                                             // vslot +0x28
+    ::dice::hfe::measure::Lap tempLap;                                      // [TEMP] 004D
     applyFrameConstants();
+    tempLap.add(::dice::hfe::measure::TerrFrameConst);
     if (m_drawMain)
         drawMain();
+    tempLap.add(::dice::hfe::measure::TerrMainTotal);
     if (m_flag35A)
         drawWater();                                                      // vslot +0xD8
+    tempLap.add(::dice::hfe::measure::TerrWater);
     dx9rend::stateManagerPop();
 }
 
 // Draws the terrain colour passes and surrounding ring after world objects (PE 0x100E10C0).
 void Terrain::renderWorldPassEnd()
 {
+    ::dice::hfe::measure::Lap tempLap;                                      // [TEMP] 004D
     dx9rend::stateManagerPush();
     if (m_drawMain)
         drawFinal();
     if (m_flag359 && m_surroundingBuilt)
         drawSurrounding();
     dx9rend::stateManagerPop();
+    tempLap.add(::dice::hfe::measure::TerrEnd);
 }
 
 
@@ -888,6 +898,7 @@ void Terrain::drawMain()
     m_shadowPatches.clear();                                              // sub_100E1C20(0, 0)
     QuadPatch* previous = 0;
     m_shadowRanges.clear();                                               // sub_100E2430(0, ...)
+    ::dice::hfe::measure::Lap tempLap;                                      // [TEMP] 004D
 
     if (terrainShadowRecordCount() != 0u                                  // the LightManager's +0x79C records
         && g_LightManager->getShadowUpdatesEnabled()                      // +0x128
@@ -921,6 +932,8 @@ void Terrain::drawMain()
             m_indexBufferLocked = 0;
         }
     }
+
+    tempLap.add(::dice::hfe::measure::TerrGather);
 
     if (!isMultisampleActive())
     {
@@ -966,6 +979,7 @@ void Terrain::drawMain()
     dx9rend::effectSetTechniqueByName(m_effect, terrainTechniqueName(technique[0] == 'H'));
     dx9rend::effectBegin(m_effect);
 
+    tempLap.start();
     if (g_LightManager->getDynamicShadowsEnabled())                       // +0xF0
     {
         const unsigned int count = static_cast<unsigned int>(m_shadowRanges.size());
@@ -979,6 +993,7 @@ void Terrain::drawMain()
                 (*p)->drawShadow();
         }
     }
+    tempLap.add(::dice::hfe::measure::TerrShadowDraw);
     dx9rend::indexBufferBind(m_lodIndexBuffer);
     dx9rend::effectBeginPass(m_effect, 0u);
     it = list->data();
@@ -988,6 +1003,9 @@ void Terrain::drawMain()
         (*it)->patch->draw(it);                                           // sub_1018BE20, advances `it`
         ++terrainRendererStat(612);
     }
+    tempLap.add(::dice::hfe::measure::TerrPatches);
+    ::dice::hfe::measure::count(::dice::hfe::measure::TerrVisiblePatches, list->size());
+    ::dice::hfe::measure::count(::dice::hfe::measure::TerrShadowPatches, m_shadowPatches.size());
     if (dx9rend::rendererGetHemiRenderMode() != 4)                        // sub_10009F00, base +0x20
     {
         if (m_effect && *dx9rend::effectShaderVersion(m_effect) == 1)
@@ -995,6 +1013,7 @@ void Terrain::drawMain()
         else
             drawMaskLights();
     }
+    tempLap.add(::dice::hfe::measure::TerrDetail);
     if (isMultisampleActive())
     {
         IDirect3DSurface9* const surface = dx9rend::textureGetLevelSurface(
