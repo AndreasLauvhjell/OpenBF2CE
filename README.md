@@ -1,5 +1,5 @@
 > **Branch `improvement/openal-soft-hrtf`:** an OpenAL Soft / HRTF audio improvement based on
-> [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) at `2445d0c0`. Music and 2D sounds go straight
+> [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) at `9272170c`. Music and 2D sounds go straight
 > to the headphones instead of being virtualised by HRTF, and a
 > [setup guide](docs/openal-soft-hrtf.md) covers HRTF, Ultra High sound quality and the x64 client.
 
