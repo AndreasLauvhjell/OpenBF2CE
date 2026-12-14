@@ -59,6 +59,12 @@ const unsigned char kHandshakeVersion = 1;
 const double kWelcomeTimeoutSeconds = 5.0;
 // MSG_KILL_DISTANCE layout version.
 const unsigned char kKillDistanceVersion = 1;
+// [CHOSEN, not recovered] KillDistance::flags bits (META/notes/net/channel-registry.md). A v1 client that does
+// not know a bit ignores it. Set only for a bullet (projectile material Bullet_small_arms 38 or
+// Bullet_50caliber 39, Common/Material/materialManagerDefine.con).
+const unsigned char kKillDistanceWallbang        = 1u << 0;   // the bullet went through a wall (no armor, no water)
+const unsigned char kKillDistanceNoScopeReserved = 1u << 1;   // reserved for a no-scope kill; never set
+const unsigned char kKillDistanceRicochet        = 1u << 2;   // the bullet ricocheted before the kill
 // A stored kill distance older than this is dropped unread (its KilledByEvent never came).
 const double kKillDistanceMaxAgeSeconds = 2.0;
 // MSG_KILL_VEHICLE layout version.
@@ -97,7 +103,7 @@ struct KillDistance
     unsigned char version;          // kKillDistanceVersion
     unsigned char victimPlayerId;   // KilledByData::victimPlayerId of the same kill
     unsigned char killerPlayerId;   // KilledByData::killerPlayerId of the same kill
-    unsigned char flags;            // 0; reserved
+    unsigned char flags;            // kKillDistanceWallbang | kKillDistanceRicochet; other bits 0
     float         metres;           // 3D shot distance in metres
 };
 
@@ -205,6 +211,9 @@ void clientHandleKillDistance(const void* payload);
 // The distance the server sent for this kill (matched by victim and killer id), consumed by the HUD's
 // kill handler. False when none is stored: vanilla server, no projectile, or the server setting off.
 bool clientTakeKillDistance(unsigned int victimPlayerId, unsigned int killerPlayerId, float& metres);
+// The same, also handing back KillDistance::flags (0 when none is stored).
+bool clientTakeKillDistance(unsigned int victimPlayerId, unsigned int killerPlayerId, float& metres,
+                            unsigned char& flags);
 
 // A destroyed-vehicle kill arrived. payload is the 52-byte buffer.
 void clientHandleKillVehicle(const void* payload);

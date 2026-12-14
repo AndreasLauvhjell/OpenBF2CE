@@ -377,9 +377,10 @@ namespace {
 // before the kill event in the same queue, so an entry normally lives for one event dispatch.
 struct StoredKillDistance
 {
-    unsigned int killerPlayerId;
-    float        metres;
-    double       time;
+    unsigned int  killerPlayerId;
+    float         metres;
+    double        time;
+    unsigned char flags;            // [CHOSEN, not recovered] KillDistance::flags
 };
 
 std::map<unsigned int, StoredKillDistance>& storedKillDistances()
@@ -410,11 +411,20 @@ void clientHandleKillDistance(const void* payload)
     entry.killerPlayerId = message.killerPlayerId;
     entry.metres         = message.metres;
     entry.time           = now;
+    entry.flags          = message.flags;
     store[message.victimPlayerId] = entry;
 }
 
 bool clientTakeKillDistance(unsigned int victimPlayerId, unsigned int killerPlayerId, float& metres)
 {
+    unsigned char flags = 0;
+    return clientTakeKillDistance(victimPlayerId, killerPlayerId, metres, flags);
+}
+
+bool clientTakeKillDistance(unsigned int victimPlayerId, unsigned int killerPlayerId, float& metres,
+                            unsigned char& flags)
+{
+    flags = 0;
     std::map<unsigned int, StoredKillDistance>& store = storedKillDistances();
     std::map<unsigned int, StoredKillDistance>::iterator it = store.find(victimPlayerId);
     if (it == store.end())
@@ -424,6 +434,7 @@ bool clientTakeKillDistance(unsigned int victimPlayerId, unsigned int killerPlay
     if (entry.killerPlayerId != killerPlayerId || clientNow() - entry.time > kKillDistanceMaxAgeSeconds)
         return false;
     metres = entry.metres;
+    flags = entry.flags;
     return true;
 }
 

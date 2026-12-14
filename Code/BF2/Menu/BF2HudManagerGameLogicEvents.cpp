@@ -33,6 +33,7 @@
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Sound/BfSound.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -108,6 +109,8 @@ struct KillDetail
     bool  vehicleDestroyed;         // the kill destroyed the victim's vehicle (openbf2.hud.killfeed.destroyedvehicle.show on)
     bool  vehicleHit;               // the server said the kill destroyed the victim's vehicle, whatever the display
     unsigned int vehicleTemplateId; // that vehicle's template
+    bool  wallbang;      // [CHOSEN, not recovered] the server marked a bullet through a wall (openbf2.hud.killfeed.wallbang.show on)
+    bool  ricochet;      // [CHOSEN, not recovered] the server marked a ricocheted bullet (openbf2.hud.killfeed.ricochet.show on)
 };
 
 // [CHOSEN, not recovered] openbf2.hud.killfeed.destroyedvehicle.show: the lexicon key of a destroyed vehicle's name, the
@@ -136,11 +139,18 @@ KillDetail readKillDetail(const void* data)
     detail.vehicleDestroyed = false;
     detail.vehicleHit = false;
     detail.vehicleTemplateId = 0;
-    const bool sent = openbf2_channel::clientTakeKillDistance(victimId, killerId, detail.metres);
+    unsigned char shotFlags = 0;
+    const bool sent = openbf2_channel::clientTakeKillDistance(victimId, killerId, detail.metres, shotFlags);
+    detail.wallbang = (shotFlags & openbf2_channel::kKillDistanceWallbang) && killfeed_settings::killfeedWallbang();
+    detail.ricochet = (shotFlags & openbf2_channel::kKillDistanceRicochet) && killfeed_settings::killfeedRicochet();
     const bool head = isHeadMaterial(material);
     detail.headHit = head;
     detail.headshot = head && killfeed_settings::killfeedHeadshot();
-    detail.hasDistance = sent && killfeed_settings::killfeedDistance();
+    // [CHOSEN, not recovered] A commander's kill is an artillery kill: the shell starts far from the victim, so
+    // its distance is not a shot distance and is never shown (killfeed-artillery-kill-rule.md).
+    world::IPlayer* const shooter = world::playerManager->getPlayerFromId(static_cast<int>(killerId));
+    const bool commanderKill = shooter && shooter->getIsCommander();
+    detail.hasDistance = sent && !commanderKill && killfeed_settings::killfeedDistance();
     unsigned int vehicleTemplateId = 0;
     const bool destroyed = openbf2_channel::clientTakeKillVehicle(victimId, killerId, vehicleTemplateId);
     detail.vehicleDestroyed = destroyed && killfeed_settings::killfeedVehicle();
@@ -200,6 +210,8 @@ std::wstring localizedOr(BF2HudManager* hud, const std::string& key, const wchar
 struct KillTexts
 {
     std::wstring headshot;
+    std::wstring wallbang;   // [CHOSEN, not recovered] #WALLBANG#
+    std::wstring ricochet;   // [CHOSEN, not recovered] #RICOCHET#
     std::wstring vehicle;
     std::wstring distance;
 };
@@ -258,6 +270,21 @@ KillTexts buildKillTexts(BF2HudManager* hud, const KillDetail& detail, dice::mem
         if (texts.headshot.empty())
             texts.headshot = L"HEADSHOT";
     }
+    // [CHOSEN, not recovered] #WALLBANG# / #RICOCHET#: the icon (openbf2.hud.killfeed.icon.wallbang / .ricochet) while
+    // killfeedIcons is not 0 and the texture loads, else the optional lexicon line or the English word. The server
+    // already left the bit out when openbf2.sv.killfeed.wallbang.show / .ricochet.show is 0.
+    if (detail.wallbang) {
+        if (killfeed_settings::killfeedIcons() != 0)
+            texts.wallbang = inlineIconText(system, killfeed_settings::killfeedWallbangIcon());
+        if (texts.wallbang.empty())
+            texts.wallbang = localizedOr(hud, "HUD_TEXT_KILLFEED_WALLBANG", L"WALLBANG");
+    }
+    if (detail.ricochet) {
+        if (killfeed_settings::killfeedIcons() != 0)
+            texts.ricochet = inlineIconText(system, killfeed_settings::killfeedRicochetIcon());
+        if (texts.ricochet.empty())
+            texts.ricochet = localizedOr(hud, "HUD_TEXT_KILLFEED_RICOCHET", L"RICOCHET");
+    }
     if (detail.vehicleDestroyed && serverAllows(limits, openbf2_channel::kPolicyVehicleShow, personal)) {
         const std::string nameKey = destroyedVehicleNameKey(detail.vehicleTemplateId);
         const std::wstring name = nameKey.empty() ? std::wstring(L"VEHICLE") : hud->getLocalizedString(nameKey);
@@ -285,8 +312,10 @@ KillTexts buildKillTexts(BF2HudManager* hud, const KillDetail& detail, dice::mem
 // token, so "NAME #HEADSHOT# #DISTANCE#" never leaves double spaces.
 std::wstring applyKillTokens(std::wstring text, const KillTexts& texts)
 {
-    const std::pair<const wchar_t*, const std::wstring*> pieces[3] = {
+    const std::pair<const wchar_t*, const std::wstring*> pieces[5] = {
         std::make_pair(L"#HEADSHOT#", &texts.headshot),
+        std::make_pair(L"#WALLBANG#", &texts.wallbang),
+        std::make_pair(L"#RICOCHET#", &texts.ricochet),
         std::make_pair(L"#VEHICLE#", &texts.vehicle),
         std::make_pair(L"#DISTANCE#", &texts.distance)};
     for (const auto& piece : pieces) {
@@ -373,7 +402,7 @@ ISound* headshotModSound(world::IObjectTemplate* weapon, world::IPlayer* victim)
 struct PendingKillLine
 {
     std::wstring text;
-    world::IPlayer* killer;
+    int killerId;            // looked up at flush time; a pointer could outlive its player (disconnect, rejoin)
     int team;
     std::vector<std::pair<std::string, std::string> > victims;   // name, colour digits
 };
@@ -382,18 +411,18 @@ std::vector<PendingKillLine>& pendingKillLines()
     static std::vector<PendingKillLine> lines;
     return lines;
 }
-void queueKillLine(std::wstring text, world::IPlayer* killer, int team, const std::string& victimName,
+void queueKillLine(std::wstring text, int killerId, int team, const std::string& victimName,
                    const std::string& victimColor)
 {
     std::vector<PendingKillLine>& lines = pendingKillLines();
     for (PendingKillLine& line : lines)
-        if (line.killer == killer && line.team == team && line.text == text) {
+        if (line.killerId == killerId && line.team == team && line.text == text) {
             line.victims.push_back(std::make_pair(victimName, victimColor));
             return;
         }
     PendingKillLine entry;
     entry.text = std::move(text);
-    entry.killer = killer;
+    entry.killerId = killerId;
     entry.team = team;
     entry.victims.push_back(std::make_pair(victimName, victimColor));
     lines.push_back(std::move(entry));
@@ -476,16 +505,74 @@ void BF2HudManager::showDestroyedVehicleLines()
     }
 }
 
+// [CHOSEN, not recovered] A section-sign colour escape is a toggle (Bf2Style.cpp: highlight = !highlight):
+// every "\xA7C" switches the highlight on or off, and the payload is read only when it switches on. A
+// localization text that puts a colour span (say "\xA7CFFFFVodnik DESTROYED\xA71001") inside a template span that
+// is already on therefore switches the template span off, and the colours of the rest of the line invert.
+// This rewrites the line so the spans nest the way they read: a colour escape that opens inside an open span first
+// closes the outer one; when the inner span closes, the outer colour is opened again. No colour is chosen here:
+// every span keeps the payload the localization or the code gave it. A payload that is not a colour (the retail
+// "1001") opens a span when none is open and closes the innermost one otherwise. "\xA7I" icons carry four
+// payload characters and other escapes (\xA70-3, \xA7L) two characters; both pass through unchanged.
+std::wstring nestColorSpans(const std::wstring& text)
+{
+    const wchar_t sign = static_cast<wchar_t>(0xA7);
+    const std::wstring close = std::wstring(1, sign) + L"C1001";
+    auto isColor = [](const std::wstring& payload) {
+        if (payload.size() != 4 || payload == L"1001") return false;
+        for (wchar_t c : payload)
+            if (!((c >= L'0' && c <= L'9') || (c >= L'A' && c <= L'F') || (c >= L'a' && c <= L'f'))) return false;
+        return true;
+    };
+    std::vector<std::wstring> open;      // payloads of the spans that are open, outermost first
+    std::wstring out;
+    out.reserve(text.size() + 16);
+    for (size_t i = 0; i < text.size();) {
+        if (text[i] != sign || i + 1 >= text.size()) { out += text[i++]; continue; }
+        const wchar_t kind = text[i + 1];
+        if (kind == L'C' || kind == L'c') {
+            const std::wstring payload = text.substr(i + 2, 4);
+            if (payload.size() < 4) { out.append(text, i, std::wstring::npos); break; }   // cut short: leave it
+            i += 6;
+            if (isColor(payload)) {
+                if (!open.empty()) out += close;
+                open.push_back(payload);
+                out += std::wstring(1, sign) + L"C" + payload;
+            } else if (open.empty()) {
+                open.push_back(payload);
+                out += std::wstring(1, sign) + L"C" + payload;
+            } else {
+                open.pop_back();
+                out += close;
+                if (!open.empty()) out += std::wstring(1, sign) + L"C" + open.back();
+            }
+        } else if (kind == L'I') {
+            const size_t length = std::min<size_t>(6, text.size() - i);
+            out.append(text, i, length);
+            i += length;
+        } else {
+            out.append(text, i, 2);
+            i += 2;
+        }
+    }
+    if (!open.empty()) out += close;
+    return out;
+}
+
 // [CHOSEN, not recovered] openbf2.hud.killfeed.groupkills: shows the kill lines queued during this frame, one
 // line per killer, weapon and kill detail. The victims follow each other separated by commas, in their own
-// colours; at most openbf2.hud.killfeed.groupkills.maxnames of them, fewer when the line would not fit one
-// row, the rest as " +n". One victim gives exactly the line the retail path builds.
+// colours; no width limit: all of them (at most openbf2.hud.killfeed.groupkills.maxnames, default 64, the rest
+// as " +n"); HudChat::wrapMessage wraps a long line onto more rows. The colour spans are nested
+// by nestColorSpans, so the tail keeps the colour the localization gives it.
 void BF2HudManager::flushGroupedKillLines()
 {
     std::vector<PendingKillLine> lines;
     lines.swap(pendingKillLines());
     if (lines.empty()) return;
-    const std::wstring separator = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF, " L"\xA7" L"C";
+    if (!world::playerManager || !world::playerManager->getLocalHumanPlayer()) return;   // no session: drop
+    // Each extra victim closes the previous name's span, writes the white ", " as its own span and opens its own
+    // colour, so the toggles stay paired and every victim keeps its colour (nestColorSpans repairs the rest).
+    const std::wstring separator = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF, " L"\xA7" L"C1001" L"\xA7" L"C";
     const std::wstring rest = L"\xA7" L"C1001" L"\xA7" L"0" L"\xA7" L"CFFFF +";
     const size_t limit = static_cast<size_t>(killfeed_settings::killfeedGroupKillsMaxNames());
     for (PendingKillLine& line : lines) {
@@ -496,15 +583,14 @@ void BF2HudManager::flushGroupedKillLines()
                 names += separator + wideName(this, line.victims[i].second) + wideName(this, line.victims[i].first);
             if (shown < total) names += rest + std::to_wstring(total - shown);
             std::wstring text = replaceWideToken(line.text, "#PLAYERCOLOR2#", wideName(this, line.victims[0].second));
-            return replaceWideToken(std::move(text), "#PLAYERNAME2#", std::move(names));
+            return nestColorSpans(replaceWideToken(std::move(text), "#PLAYERNAME2#", std::move(names)));
         };
-        size_t shown = total < limit ? total : limit;
+        // HudChat::wrapMessage breaks a line wider than a row onto the next rows, so no width or length cut here.
+        const size_t shown = total < limit ? total : limit;
         std::wstring text = build(shown);
-        while (shown > 1 && hudChat && !hudChat->fitsOnOneRow(text)) {
-            --shown;
-            text = build(shown);
-        }
-        addTeamChat(std::move(text), line.killer, line.team);
+        // A killer that left meanwhile gives a null player, which addTeamChat accepts (retail passes null too).
+        world::IPlayer* const killer = world::playerManager ? world::playerManager->getPlayerFromId(line.killerId) : nullptr;
+        addTeamChat(std::move(text), killer, line.team);
     }
 }
 
@@ -700,7 +786,7 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
                                               playerColorDigits(local, killer, team));
             if (id == 3 && killfeed_settings::killfeedGroupKills()) {
                 // [CHOSEN, not recovered] shown at the end of the frame, see flushGroupedKillLines.
-                queueKillLine(std::move(text), killer, team, copiedVictimName,
+                queueKillLine(std::move(text), killer->getId(), team, copiedVictimName,
                               playerColorDigits(local, victim, victimTeam));
             } else {
                 text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME2#", std::move(copiedVictimName));

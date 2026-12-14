@@ -28,6 +28,8 @@
 #include "../Objects/Game/TargetObject.h"                  // designated-target player id (+0x14C)
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
 #include "../Objects/Projectiles/GenericProjectile.h"      // typed IProjectileObject -> only implementor
+#include "../Objects/Base/SimpleObjectTemplate.h"          // [CHOSEN, not recovered] the projectile's material
+#include "../../Core/System.h"                             // [CHOSEN, not recovered] WorldPref::getWorldTime
 #include "../Python/PythonHost.h"                         // buildArgs, pythonHost()->handleEvent
 #include "../Python/PyRef.h"
 #include "../../Math/Mat4.h"                              // calcLookAtMatrix
@@ -84,6 +86,13 @@ int designatedTargetGetPlayerId(IObject* target)
     return static_cast<TargetObject*>(target)->getTargetPlayerId();
 }
 
+// [CHOSEN, not recovered] A commander's shot is an artillery shot (killfeed-artillery-kill-rule.md): the shell
+// starts far from the target, so its launch-to-target distance is no shot distance and is never reported.
+bool isArtilleryAttacker(IPlayer* attacker)
+{
+    return attacker && attacker->getIsCommander();
+}
+
 // [CHOSEN, not recovered] The shot distance to a target's root object. Only damage that came from a
 // projectile has one: retail hands serverGiveDamage the projectile itself as the source object (bullets
 // from serverHandleCollisionForProjectile, which also passes getStartPos() as the position - Linux bf2
@@ -110,21 +119,110 @@ bool shotDistance(IObject* sourceObject, IObject* targetRoot, Vec3& shotPosition
     return true;
 }
 
+// [CHOSEN, not recovered] Kill feed shot flags: what one projectile did before it hit (see the header).
+struct ShotMarks
+{
+    float  launchTime;     // GenericProjectile::getWorldLaunchTime, guards against a reused object address
+    double noted;          // world time of the last mark, for expiry
+    bool   wallbang;
+    bool   ricochet;
+};
+const double kShotMarkLifetimeSeconds = 30.0;   // longer than any bullet's time to live
+
+std::map<const IObject*, ShotMarks>& shotMarks()
+{
+    static std::map<const IObject*, ShotMarks> marks;
+    return marks;
+}
+
+GenericProjectile* projectileOf(IObject* object)
+{
+    IObject* const root = object ? getRootParent(object) : 0;
+    void* const face = root ? root->queryInterface(IID_IProjectileObject) : 0;
+    return face ? static_cast<GenericProjectile*>(static_cast<IProjectileObject*>(face)) : 0;
+}
+
+// The marks of `projectile`, created on first use; stale entries go first.
+ShotMarks& marksFor(IObject* root, GenericProjectile* projectile)
+{
+    const double now = WorldPref::getWorldTime();
+    std::map<const IObject*, ShotMarks>& marks = shotMarks();
+    static double lastPrune = 0.0;
+    if (now - lastPrune > 1.0 || now < lastPrune)   // at most once a second; a new round resets world time
+    {
+        lastPrune = now;
+        for (std::map<const IObject*, ShotMarks>::iterator it = marks.begin(); it != marks.end();)
+        {
+            if (now - it->second.noted > kShotMarkLifetimeSeconds || now < it->second.noted)
+                marks.erase(it++);
+            else
+                ++it;
+        }
+    }
+    ShotMarks& entry = marks[root];
+    if (entry.noted == 0.0 || entry.launchTime != projectile->getWorldLaunchTime())
+    {
+        entry.launchTime = projectile->getWorldLaunchTime();
+        entry.wallbang = false;
+        entry.ricochet = false;
+    }
+    entry.noted = now;
+    return entry;
+}
+
+// Andreas' rule: only bullets carry the flags - projectiles whose material is Bullet_small_arms (38) or
+// Bullet_50caliber (39) in Common/Material/materialManagerDefine.con.
+bool isBulletProjectile(IObject* root)
+{
+    // queryImplementation is not const; the template is only read.
+    IObjectTemplate* const objectTemplate = root ? const_cast<IObjectTemplate*>(root->getTemplate()) : 0;
+    SimpleObjectTemplate* const simple = objectTemplate ? static_cast<SimpleObjectTemplate*>(
+        objectTemplate->queryImplementation(CID_SimpleObjectTemplate)) : 0;
+    const int material = simple ? simple->getMaterial() : -1;
+    return material == 38 || material == 39;
+}
+
+// KillDistance::flags for a kill by sourceObject; 0 for anything but a marked bullet.
+// The marks of the bullet behind a kill, whatever the kill feed policy (statistics use these); empty for
+// anything but a marked bullet.
+ShotMarks recordedMarksFor(IObject* sourceObject)
+{
+    ShotMarks none = {0.0f, 0.0, false, false};
+    GenericProjectile* const projectile = projectileOf(sourceObject);
+    IObject* const root = projectile ? getRootParent(sourceObject) : 0;
+    if (!root || !isBulletProjectile(root))
+        return none;
+    std::map<const IObject*, ShotMarks>::const_iterator it = shotMarks().find(root);
+    if (it == shotMarks().end() || it->second.launchTime != projectile->getWorldLaunchTime())
+        return none;
+    return it->second;
+}
+
+unsigned char shotFlagsFor(IObject* sourceObject)
+{
+    const ShotMarks marks = recordedMarksFor(sourceObject);
+    const killfeed_policy::KillfeedPolicy& policy = killfeed_policy::killfeedPolicy();
+    unsigned char flags = 0;
+    if (marks.wallbang && policy.wallbangShow) flags |= openbf2_channel::kKillDistanceWallbang;
+    if (marks.ricochet && policy.ricochetShow) flags |= openbf2_channel::kKillDistanceRicochet;
+    return flags;
+}
+
 // [CHOSEN, not recovered] openbf2.sv.killfeed.distance.show: the shot distance of a kill, sent over the OpenBF2
 // extension channel (Game/Common/OpenBF2Channel.h) to every client that announced CAP_KILL_DISTANCE,
 // just before the retail KilledByEvent of the same kill.
-void sendKillDistanceFor(const KilledByData& data, IObject* sourceObject, IObject* victimRoot)
+void sendKillDistanceFor(IPlayer* attacker, const KilledByData& data, IObject* sourceObject, IObject* victimRoot)
 {
     Vec3 shotPosition;
     float metres = 0.0f;
-    if (data.killerPlayerId == data.victimPlayerId
+    if (isArtilleryAttacker(attacker) || data.killerPlayerId == data.victimPlayerId
         || !shotDistance(sourceObject, victimRoot, shotPosition, metres))
         return;
     openbf2_channel::KillDistance message;
     message.version        = openbf2_channel::kKillDistanceVersion;
     message.victimPlayerId = data.victimPlayerId;
     message.killerPlayerId = data.killerPlayerId;
-    message.flags          = 0;
+    message.flags          = shotFlagsFor(sourceObject);   // [CHOSEN, not recovered] wallbang / ricochet
     message.metres         = metres;
     openbf2_channel::sendKillDistance(message);
 }
@@ -178,9 +276,12 @@ void raiseKillRecord(IPlayer* attacker, IPlayer* victim, IObject* sourceObject, 
     record.headshot        = isHeadMaterial(static_cast<unsigned short>(material));
     record.shotPosition    = Vec3();
     record.metres          = 0.0f;
-    record.hasShot         = attacker && attacker != victim
+    record.hasShot         = attacker && attacker != victim && !isArtilleryAttacker(attacker)
         && shotDistance(sourceObject, victimRoot, record.shotPosition, record.metres);
     record.victimPosition  = victimRoot->getAbsolutePosition();
+    const ShotMarks marks  = recordedMarksFor(sourceObject);   // [CHOSEN, not recovered] wallbang / ricochet
+    record.wallbang        = record.hasShot && marks.wallbang;
+    record.ricochet        = record.hasShot && marks.ricochet;
     python::raiseOpenBF2PlayerKilled(victim, attacker, record);
 }
 
@@ -209,7 +310,8 @@ void recordVehicleDestroyed(IPlayer* attacker, const std::list<IPlayer*>& occupa
     record.templateName    = vehicleRoot->getTemplate()->getName();
     record.shotPosition    = Vec3();
     record.metres          = 0.0f;
-    record.hasShot         = shotDistance(sourceObject, vehicleRoot, record.shotPosition, record.metres);
+    record.hasShot         = !isArtilleryAttacker(attacker)
+        && shotDistance(sourceObject, vehicleRoot, record.shotPosition, record.metres);
     record.vehiclePosition = vehicleRoot->getAbsolutePosition();
     record.enemiesInside   = enemiesInside;
     record.weaponTemplate  = killerWeapon ? recordTemplateName(killerWeapon->getTemplate()) : std::string();
@@ -228,6 +330,23 @@ void recordVehicleDestroyed(IPlayer* attacker, const std::list<IPlayer*>& occupa
     python::raiseOpenBF2VehicleDestroyed(attacker, vehicleRoot, record);
 }
 } // namespace
+
+// [CHOSEN, not recovered] Kill feed shot flags (see the header). Only bullets are tracked.
+void noteProjectileWallPenetration(IObject* projectile)
+{
+    GenericProjectile* const typed = projectileOf(projectile);
+    IObject* const root = typed ? getRootParent(projectile) : 0;
+    if (root && isBulletProjectile(root))
+        marksFor(root, typed).wallbang = true;
+}
+
+void noteProjectileRicochet(IObject* projectile)
+{
+    GenericProjectile* const typed = projectileOf(projectile);
+    IObject* const root = typed ? getRootParent(projectile) : 0;
+    if (root && isBulletProjectile(root))
+        marksFor(root, typed).ricochet = true;
+}
 
 void fillKilledByData(KilledByData& data, IPlayer* killer, IPlayer* victim, IObject* weapon,
                       IObject* vehicle, IArmorGLComp* armor, int material, bool vehicleKill)
@@ -622,7 +741,7 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
             // [CHOSEN, not recovered] openbf2.sv.killfeed.distance.show: the distance goes first, in the same
             // per-connection queue, so the client holds it when the kill event builds its line.
             if (attacker && killfeed_policy::killfeedSendsDistance())
-                sendKillDistanceFor(data, sourceObject, root);
+                sendKillDistanceFor(attacker, data, sourceObject, root);
             // [CHOSEN, not recovered] openbf2.sv.killfeed.destroyedvehicle.show: this damage hit the vehicle and took
             // its hit points to zero (retail's `dies` on a non-soldier owner), so the victim died with it.
             if (attacker && vehicleHit && dies && killfeed_policy::killfeedSendsVehicle())
