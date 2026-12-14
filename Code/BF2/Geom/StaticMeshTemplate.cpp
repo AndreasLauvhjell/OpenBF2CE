@@ -29,6 +29,7 @@
 #include <sstream>
 #include <string.h>
 #include <math.h>                        // loadOccluders' normalize (sub_100777A0)
+#include "StaticShaderCache.h"           // [CHOSEN, not recovered] 004H
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../Platform/X87Compat.h"
 #endif
@@ -278,6 +279,7 @@ bool staticMeshBuildTechniqueMasks(const std::string& mfxPath,
     // then the four header stores that relink it empty. That is map::clear() on 24-byte nodes; see
     // the note on g_staticMeshTechniques above for why this is no longer the 48-byte helper.
     techniqueMap.clear();
+    staticshadercache::forget();                                      // 004H
 
     // 0x10192204 - `mov ecx, dword_1023D954; push edx; call sub_10033D40`.
     ::dice::hfe::dx9rend::Ra::MetaFx* const fx =
@@ -1744,9 +1746,15 @@ void staticMeshShaderBitsToName(std::string& out, unsigned int bits)
 // PE 0x10116C20.
 ::dice::hfe::dx9rend::Ra::RaShader* staticMeshFindShaderBits(unsigned int bits)
 {
+    if (::dice::hfe::dx9rend::Ra::RaShader* const kept = staticshadercache::find(bits))   // 004H
+        return kept;
     StaticMeshTechniqueMap::const_iterator found = g_staticMeshTechniques.find(bits);
     if (found != g_staticMeshTechniques.end())
+    {
+        staticshadercache::check(bits, found->second);                                    // 004H
+        staticshadercache::keep(bits, found->second);
         return found->second;
+    }
 
     {
         std::string names("");
