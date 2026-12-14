@@ -14,6 +14,7 @@
 #include "../Terrain.h"                       // terrainFrustumIntersectsBox - sub_101C7980
 #include "../XpLightManager.h"                // g_LightManager's type
 #include "../BoxCorners.h"                   // the eight-corner object box (0x100CE120)
+#include "../../Core/PerfCache.h"             // [TEMP] 004C
 #include "../../Math/Frustum.h"
 #include "../../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "../../Math/LocalBoundingBox.h"
@@ -625,6 +626,60 @@ void OverGrowth::render(IRenderView* view, float time)
 }
 
 
+// [CHOSEN, not recovered] 004C openbf2.perf.cache.vegshadow: retail transforms eight corners for every plant on
+// every frame. The box depends only on the template bounds and the plant transform; both are kept with the box
+// and compared, so a plant that is replaced is rebuilt.
+namespace {
+struct ShadowBoxEntry
+{
+    float            corners[6];    // bounds minimum and maximum, the only part the box reads
+    Mat4             transform;
+    BoxCorners       box;
+    bool             valid;
+};
+
+const BoxCorners& shadowBoxCorners(std::size_t patch, unsigned int index, const LocalBoundingBox& bounds,
+                                   const Mat4& transform)
+{
+    namespace pc = ::dice::hfe::perfcache;
+    static std::vector<std::vector<ShadowBoxEntry>> cache;
+    static BoxCorners uncached;
+    if (!pc::on(pc::VegShadow))
+    {
+        pc::done(pc::VegShadow);
+        uncached = BoxCorners(bounds, transform);
+        return uncached;
+    }
+    if (patch >= cache.size())
+        cache.resize(patch + 1);
+    std::vector<ShadowBoxEntry>& entries = cache[patch];
+    if (index >= entries.size())
+        entries.resize(index + 1, ShadowBoxEntry());
+    ShadowBoxEntry& entry = entries[index];
+    if (entry.valid && std::memcmp(&entry.transform, &transform, sizeof(transform)) == 0
+        && std::memcmp(entry.corners, &bounds.m_min.x, sizeof(entry.corners)) == 0)
+    {
+        pc::skipped(pc::VegShadow);
+        if (pc::verify())
+        {
+            const BoxCorners fresh(bounds, transform);
+            if (std::memcmp(&fresh, &entry.box, sizeof(fresh)) != 0)
+            {
+                pc::mismatch(pc::VegShadow);
+                entry.box = fresh;
+            }
+        }
+        return entry.box;
+    }
+    pc::done(pc::VegShadow);
+    std::memcpy(entry.corners, &bounds.m_min.x, sizeof(entry.corners));
+    entry.transform = transform;
+    entry.box = BoxCorners(bounds, transform);
+    entry.valid = true;
+    return entry.box;
+}
+}
+
 // PE 0x100CB460.
 // Appends vegetation intersecting the directional shadow volumes and expands caster bounds.
 // Uses LOD geometry when available. Pool cursors are shared with drawing and reset only by
@@ -669,8 +724,9 @@ void OverGrowth::collectShadowGeometry(const std::vector<LightShadowRecord>* rec
                 OverGrowthGeometryPair* const type = m_geometries.data() + instance->geometryIndex;
                 const StaticMeshTemplate* const lodTemplate =
                     static_cast<const StaticMeshTemplate*>(type->lod.geometryTemplate);
-                const BoxCorners box(reinterpret_cast<const LocalBoundingBox&>(lodTemplate->m_bounds),
-                                     instance->transform);
+                const BoxCorners& box = shadowBoxCorners(
+                    static_cast<std::size_t>(x + z * patchesX), index,
+                    reinterpret_cast<const LocalBoundingBox&>(lodTemplate->m_bounds), instance->transform);
 
                 bool held = false;
                 for (const LightShadowRecord* record = shadowRecords.data();
