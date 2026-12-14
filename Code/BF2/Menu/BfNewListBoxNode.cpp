@@ -88,6 +88,7 @@ struct ListBoxPaintCache
     int recording;
     bool valid;
     unsigned long long key;
+    unsigned long long seen;            // key of the previous paint
 };
 std::map<const void*, ListBoxPaintCache>& listBoxPaintCaches()
 {
@@ -612,6 +613,7 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const R
         }
         cache.valid = false;
         cache.key = 0;
+        cache.seen = 0;
         found = caches.insert(std::make_pair(static_cast<const void*>(this), cache)).first;
     }
     ListBoxPaintCache& cache = found->second;
@@ -625,6 +627,16 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const R
     }
     if (cache.valid && cache.key == key && drawer->replayRecording(cache.recording))
         return;
+
+    // [CHOSEN, not recovered] Record only a list that stayed the same for one paint. A list that changes every
+    // paint (a fading line) would otherwise be copied into a recording that is never replayed.
+    if (cache.seen != key)
+    {
+        cache.seen = key;
+        cache.valid = false;
+        paintSelfUncached(system, state, bounds, clip, context);
+        return;
+    }
 
     drawer->beginRecording(cache.recording);
     paintSelfUncached(system, state, bounds, clip, context);
