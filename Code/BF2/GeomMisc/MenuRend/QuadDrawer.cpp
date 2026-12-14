@@ -631,6 +631,8 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
             s_moveBounds.note(req->corner[c].x, req->corner[c].y);
         if (req->clipRect)
             s_moveBounds.noteClip(req->clipRect);
+        else
+            s_moveBounds.unclipped = true;
     }
 
     if (m_captureMode)
@@ -972,7 +974,10 @@ void QuadDrawer::recordAppended(unsigned int firstVertex)
 // [CHOSEN, not recovered] 004H.
 bool QuadDrawer::replayRecordingMoved(int id, float dx, float dy)
 {
-    if (!recordingIsValid(id) || !g_recordings[id].move.fits(dx, dy))
+    if (!recordingIsValid(id))
+        return false;
+    const Recording& recording = g_recordings[id];
+    if (!recording.move.fits(dx, dy) && !(recording.batches.empty() && recording.move.outside(dx, dy)))
         return false;
     s_replayDx = dx;
     s_replayDy = dy;
@@ -995,8 +1000,10 @@ bool QuadDrawer::replayRecording(int id)
         return false;
 
     const std::vector<RecordedBatch>& batches = g_recordings[id].batches;
+    // An empty recording draws nothing again only when every quad of it was, and still is, outside the clip rect
+    // (a flag name outside the minimap). Otherwise it is painted again.
     if (batches.empty())
-        return false;
+        return g_recordings[id].move.outside(s_replayDx, s_replayDy);
     for (std::vector<RecordedBatch>::const_iterator batch = batches.begin(); batch != batches.end(); ++batch)
     {
         bool texChanged;

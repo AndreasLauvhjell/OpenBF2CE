@@ -19,6 +19,9 @@ struct Bounds
     bool  clipped;                          // some quad had a clip rect
     bool  second;                           // some quad had a second texture layer
     float ku, kv;                           // its uv change per pixel
+    bool  unclipped;                        // some quad had no clip rect
+    bool  mixedClip;                        // the clip rects differ
+    float first[4];                         // the first clip rect
     float x0, y0, x1, y1;                   // of the recorded quads
     float cx0, cy0, cx1, cy1;               // common part of their clip rects
 
@@ -30,6 +33,9 @@ struct Bounds
         clipped = false;
         second = false;
         ku = kv = 0.0f;
+        unclipped = false;
+        mixedClip = false;
+        first[0] = first[1] = first[2] = first[3] = 0.0f;
         x0 = y0 = 1.0e30f;
         x1 = y1 = -1.0e30f;
         cx0 = cy0 = -1.0e30f;
@@ -47,6 +53,13 @@ struct Bounds
     // clip = {x, y, width, height}
     void noteClip(const float* clip)
     {
+        for (int i = 0; i < 4; ++i)
+        {
+            if (!clipped)
+                first[i] = clip[i];
+            else if (first[i] != clip[i])
+                mixedClip = true;
+        }
         clipped = true;
         if (clip[0] > cx0) cx0 = clip[0];
         if (clip[1] > cy0) cy0 = clip[1];
@@ -67,6 +80,14 @@ struct Bounds
     {
         return !clipped || (x0 + dx > cx0 + kMargin && x1 + dx < cx1 - kMargin
                             && y0 + dy > cy0 + kMargin && y1 + dy < cy1 - kMargin);
+    }
+
+    // Every quad lies wholly beyond one edge of the clip rect, so none of them would add a vertex.
+    bool outside(float dx, float dy) const
+    {
+        return clipped && !unclipped && !mixedClip
+            && (x1 + dx < cx0 - kMargin || x0 + dx > cx1 + kMargin
+                || y1 + dy < cy0 - kMargin || y0 + dy > cy1 + kMargin);
     }
 
     // Both where it was recorded and where it goes, nothing may be cut.
