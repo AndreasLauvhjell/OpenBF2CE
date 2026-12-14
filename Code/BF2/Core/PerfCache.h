@@ -39,13 +39,23 @@ enum Item
     MapLabels,          // minimap control point names localised once
     VegShadow,          // vegetation shadow box corners per plant
     HudText,            // sprintf and strcmp per HUD character
+    // 004F low-risk items.
+    Preload,            // streaming preload scan every 4th frame, or at once after a camera jump or turn
+    PointAtlas,         // point/spot shadow atlas bind and clear while no point or spot light is in the frame
+    RoadInverse,        // inverse matrix of each road
+    Lookups,            // wind manager and technique name hashes per queued mesh entry
+    LabelQuads,         // minimap control point name quads replayed while nothing about the label changes
+    QueueGroup,         // night maps: opaque shader queues grouped by technique and material in distance bands
+    HudFlush,           // HUD quad effect parameters equal to what the effect already holds
     ItemCount
 };
 
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "constants", "nametags", "markerlabels", "markerrays",
-                                                  "maplabels", "vegshadow", "hudtext" };
+                                                  "maplabels", "vegshadow", "hudtext",
+                                                  "preload", "pointatlas", "roadinverse", "lookups",
+                                                  "labelquads", "queuegroup", "hudflush" };
     return names[item];
 }
 
@@ -63,10 +73,21 @@ inline void initialise(Table& t)
     std::memset(&t, 0, sizeof(t));
     // Default 1 only where the picture is the same by construction.
     t.on[NameTags] = t.on[MarkerLabels] = t.on[MapLabels] = t.on[VegShadow] = t.on[HudText] = 1;
+    for (int i = Preload; i < ItemCount; ++i)
+        t.on[i] = 1;
     const char* const forced = std::getenv("BF2_PERF_CACHE");
     if (forced && (forced[0] == '0' || forced[0] == '1'))
         for (int i = 0; i < ItemCount; ++i)
             t.on[i] = forced[0] - '0';
+    // BF2_PERF_F: 0 or 1 forces the 004F items only. BF2_PERF_OFF: names to switch off, comma separated.
+    const char* const added = std::getenv("BF2_PERF_F");
+    if (added && (added[0] == '0' || added[0] == '1'))
+        for (int i = Preload; i < ItemCount; ++i)
+            t.on[i] = added[0] - '0';
+    if (const char* const off = std::getenv("BF2_PERF_OFF"))
+        for (int i = 0; i < ItemCount; ++i)
+            if (std::strstr(off, itemName(i)))
+                t.on[i] = 0;
     const char* const check = std::getenv("BF2_PERF_VERIFY");
     t.verify = check && check[0] == '1';
 }
@@ -118,7 +139,8 @@ inline void setVerify(bool value)          { table().verify = value ? 1 : 0; }
 /// frame times with the switch on and off for the real gain.
 inline double assumedMicroseconds(int item)
 {
-    static const double cost[ItemCount] = { 0.1, 0.2, 0.3, 4.0, 1.0, 0.05, 0.1 };
+    static const double cost[ItemCount] = { 0.1, 0.2, 0.3, 4.0, 1.0, 0.05, 0.1,
+                                            80.0, 10.0, 0.5, 0.1, 15.0, 0.5, 0.1 };
     return cost[item];
 }
 

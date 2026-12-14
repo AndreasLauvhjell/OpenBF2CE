@@ -339,6 +339,27 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.vegshadow", bool, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.hudtext", bool, true,
                               ::dice::hfe::perfcache::get<::dice::hfe::perfcache::HudText>(),
                               ::dice::hfe::perfcache::set<::dice::hfe::perfcache::HudText>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.preload", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::Preload>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::Preload>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.pointatlas", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::PointAtlas>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::PointAtlas>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.roadinverse", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::RoadInverse>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::RoadInverse>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.lookups", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::Lookups>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::Lookups>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.labelquads", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::LabelQuads>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::LabelQuads>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.queuegroup", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::QueueGroup>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::QueueGroup>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.hudflush", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::HudFlush>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::HudFlush>, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.verify", bool, true, ::dice::hfe::perfcache::getVerify(),
                               ::dice::hfe::perfcache::setVerify, kOpenBf2ConsoleTag)
 
