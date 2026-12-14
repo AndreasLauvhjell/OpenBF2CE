@@ -1,3 +1,11 @@
+## AI bot commander (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. In co-op (`gpm_coop`) a bot takes a team's commander seat at round start. The strategic AI keeps commanding through that bot, and its orders go out as radio messages in the bot's name. A human who applies for commander, or starts a mutiny, takes the seat at once. By default one weighted draw decides which bot gets the seat. Only the server needs this branch.
+
+### How to use it
+
+The feature is off by default. Set `openbf2.sv.ai.botCommander 1` in the server console, or `openbf2.sv.ai.botCommander.t1` / `.t2` for one team. The other `openbf2.sv.ai.botCommander.*` settings tune which bots want the seat.
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
