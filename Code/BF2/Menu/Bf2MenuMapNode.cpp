@@ -1,6 +1,7 @@
 // HUD map rendering, interaction and event handling.
 #include "Bf2MenuMapNode.h"
 #include "../Core/PerfCache.h"   // [TEMP] 004C
+#include "../GeomMisc/MenuRend/IQuadDrawer.h"   // [CHOSEN, not recovered] 004F label quads
 #include "HudWidescreen.h"
 #include <list>
 #if !DEDICATED
@@ -11,6 +12,10 @@
 #include "../Core/SettingsRepostitory.h"
 #include "BF2HudManager.h"
 #include "Bf2ColorEffect.h"
+#include "../External/BFMeme/AlphaFadeEffect.h"   // [CHOSEN, not recovered] 004F label quads
+#include "../External/BFMeme/BlendFuncEffect.h"   // [CHOSEN, not recovered] 004F label quads
+#include "../External/BFMeme/ColorEffect.h"       // [CHOSEN, not recovered] 004F label quads
+#include "../External/BFMeme/TypeDescriptor.h"    // [CHOSEN, not recovered] 004F label quads
 #include "Bf2EffectNode.h"
 #include "Bf2Style.h"
 #include "Bf2TextNode.h"
@@ -4901,6 +4906,76 @@ std::wstring controlPointLabel(const std::string& name)
 }
 }
 
+namespace {
+
+// [CHOSEN, not recovered] 004F "labelquads": the quads of one control point name are recorded the second frame in
+// a row that everything about the label is the same, and replayed while it stays the same. On a map that scrolls
+// or turns the label moves every frame, so nothing is recorded and only this key is compared.
+struct LabelPaintCache
+{
+    int                recording;
+    unsigned long long seen;        // key of the previous frame
+    unsigned long long recorded;    // key the recording was made with, 0 = none
+};
+
+struct LabelKeyHash
+{
+    unsigned long long value;
+    LabelKeyHash() : value(1469598103934665603ULL) {}
+    void bytes(const void* data, std::size_t size)
+    {
+        const unsigned char* p = static_cast<const unsigned char*>(data);
+        for (std::size_t i = 0; i < size; ++i)
+        {
+            value ^= p[i];
+            value *= 1099511628211ULL;
+        }
+    }
+    template<class T> void add(const T& item) { bytes(&item, sizeof(item)); }
+};
+
+// Adds the effect chain above the label. False when an effect in it can change without its fields changing
+// (the same rule as the list box paint cache): such a label is painted every frame.
+bool addLabelContext(LabelKeyHash& hash, const RenderContext* context)
+{
+    for (const RenderContext* level = context; level; level = level->parent)
+    {
+        hash.add(level->effect);
+        hash.add(level->field08); hash.add(level->field0c); hash.add(level->field10);
+        hash.add(level->field14); hash.add(level->field18);
+        Effect* const effect = level->effect;
+        if (!effect)
+            continue;
+        TypeDescriptor* const type = effect->getType();
+        if (type == Bf2ColorEffect::getClassType())
+        {
+            float bound[4];
+            static_cast<Bf2ColorEffect*>(effect)->sampleBindings(bound);
+            hash.bytes(bound, sizeof(bound));
+        }
+        else if (type != Effect::getClassType() && type != ColorEffect::getClassType()
+                 && type != AlphaFadeEffect::getClassType() && type != BlendFuncEffect::getClassType())
+            return false;
+        if (const Color* const color = effect->getColor())
+            hash.add(*color);
+        hash.bytes(effect, effect->getObjectSize());
+    }
+    return true;
+}
+
+hfe::geom::IQuadDrawer* labelQuadDrawer()
+{
+    static hfe::geom::IQuadDrawer* drawer = nullptr;
+    if (!drawer && hfe::classManager)
+        drawer = static_cast<hfe::geom::IQuadDrawer*>(
+            hfe::classManager->getSingleton(std::string("QuadDrawer")));
+    return drawer;
+}
+
+std::map<const void*, LabelPaintCache> g_labelPaintCaches;
+
+} // namespace
+
 // The fourth argument is unused: retail clips every temporary text transform against the
 // map bounds passed as the third argument. The initial GameLogic/map query deliberately precedes
 // the zero-font return, and the later manager/data uses retain their shipped missing null guards.
@@ -4916,11 +4991,13 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
     Bf2ColorEffect colorEffect(m_fieldc68.r, m_fieldc68.g,
                                m_fieldc68.b, m_fieldc68.a);
     Bf2EffectNode effectNode(nullptr, &colorEffect);
+    float iconAlpha = 0.0f;                          // [CHOSEN, not recovered] 004F label key
     if (hfe::hudManager && hfe::hudManager->getInformationAdapter()) {
         Effect* const effect = effectNode.getEffectForHud();
         if (effect) {
             const float alpha = hfe::hudManager->getInformationAdapter()
                                     ->getFloat(std::string("MenuMapIconAlpha"));
+            iconAlpha = alpha;
             effect->setColor(m_fieldc68.r, m_fieldc68.g, m_fieldc68.b, alpha);
         }
     }
@@ -4963,10 +5040,8 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
                     hfe::world::IID_IControlPointTemplate));
         if (!pointTemplate) continue;
 
-        {
-            const std::wstring localized = controlPointLabel(pointTemplate->getControlPointName());
-            stringData->setWideString(m_system, localized.c_str());
-        }
+        const std::wstring localized = controlPointLabel(pointTemplate->getControlPointName());
+        stringData->setWideString(m_system, localized.c_str());
         (void)point->getTeam();
 
         hfe::Vec2 mapPosition{0.0f, 0.0f};
@@ -4996,7 +5071,53 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
         transform.setPositionForHud(position.x, position.y);
         transform.setSizeForHud(100.0f, 10.0f);
         const Rect labelBounds = {-400.0f, -300.0f, 800.0f, 600.0f, 0.0f};
-        transform.paint(system, state, &labelBounds, bounds, context);
+        hfe::geom::IQuadDrawer* const drawer =
+            hfe::perfcache::on(hfe::perfcache::LabelQuads) ? labelQuadDrawer() : nullptr;
+        LabelKeyHash hash;
+        if (!drawer || !addLabelContext(hash, context)) {
+            transform.paint(system, state, &labelBounds, bounds, context);
+            hfe::perfcache::done(hfe::perfcache::LabelQuads);
+            continue;
+        }
+        hash.add(system);
+        hash.add(system->getWidth());
+        hash.add(system->getHeight());
+        if (state) hash.add(*state);
+        if (bounds) hash.add(*bounds);
+        hash.add(position);
+        hash.add(m_fieldc64);
+        hash.add(m_fieldc68);
+        hash.add(shouldUseSecondaryIconTexture());
+        hash.add(iconAlpha);
+        hash.bytes(localized.data(), localized.size() * sizeof(wchar_t));
+        const unsigned long long key = hash.value ? hash.value : 1;
+
+        if (g_labelPaintCaches.size() > 64) {       // objects of earlier maps
+            for (std::map<const void*, LabelPaintCache>::iterator old = g_labelPaintCaches.begin();
+                 old != g_labelPaintCaches.end(); ++old)
+                drawer->releaseRecording(old->second.recording);
+            g_labelPaintCaches.clear();
+        }
+        std::map<const void*, LabelPaintCache>::iterator found = g_labelPaintCaches.find(object);
+        if (found == g_labelPaintCaches.end()) {
+            const LabelPaintCache fresh = {drawer->createRecording(), 0, 0};
+            found = g_labelPaintCaches.insert(std::make_pair(static_cast<const void*>(object), fresh)).first;
+        }
+        LabelPaintCache& cache = found->second;
+        if (cache.recorded == key && drawer->replayRecording(cache.recording)) {
+            hfe::perfcache::skipped(hfe::perfcache::LabelQuads);
+        } else if (cache.seen == key) {
+            drawer->beginRecording(cache.recording);
+            transform.paint(system, state, &labelBounds, bounds, context);
+            drawer->endRecording();
+            cache.recorded = key;
+            hfe::perfcache::done(hfe::perfcache::LabelQuads);
+        } else {
+            transform.paint(system, state, &labelBounds, bounds, context);
+            cache.recorded = 0;
+            hfe::perfcache::done(hfe::perfcache::LabelQuads);
+        }
+        cache.seen = key;
     }
 
     // Both allocations are dereferenced without guards in retail, including on the empty-map path.

@@ -942,6 +942,8 @@ bool QuadDrawer::replayRecording(int id)
         return false;
 
     const std::vector<RecordedBatch>& batches = g_recordings[id].batches;
+    if (batches.empty())
+        return false;
     for (std::vector<RecordedBatch>::const_iterator batch = batches.begin(); batch != batches.end(); ++batch)
     {
         bool texChanged;
