@@ -1,3 +1,11 @@
+## Suppression (BF2CE branch)
+
+This branch is based on [kr4uzi's fork](https://github.com/Kr4uzi/OpenBF2) of OpenBF2. Bullets that pass close to a soldier, and close explosions, fill a meter. The victim gets a blurred tunnel view and a sound that grow with that meter. Both the server and the client need this branch. The server sends the meter over OpenBF2 channel 7, message 8, and vanilla peers never see it.
+
+### How to use it
+
+The weapons need suppression values in the mod data. Tune the effect with `openbf2.sv.suppression.fillScale` on the server and `openbf2.suppression.*` on the client. See the [guide](docs/suppression.md).
+
 # OpenBF2
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
