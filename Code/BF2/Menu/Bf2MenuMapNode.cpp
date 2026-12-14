@@ -1,5 +1,6 @@
 // HUD map rendering, interaction and event handling.
 #include "Bf2MenuMapNode.h"
+#include "../Core/PerfCache.h"   // [TEMP] 004C
 #include "HudWidescreen.h"
 #include <list>
 #if !DEDICATED
@@ -4867,6 +4868,39 @@ void Bf2MenuMapNode::drawSatellite(System* system, const Rect* bounds,
     colorQuad(&quad, &hfe::hud::mapAlertColors[0]);
     drawContextTexture(context, system, m_fielda90, &quad);
 }
+// [CHOSEN, not recovered] 004C openbf2.perf.cache.maplabels: retail looks every flag name up in the lexicon on every
+// frame. The answer for a control point name is kept here instead.
+namespace {
+std::wstring controlPointLabel(const std::string& name)
+{
+    namespace pc = ::dice::hfe::perfcache;
+    static std::vector<std::pair<std::string, std::wstring>> labels;
+    if (pc::on(pc::MapLabels)) {
+        for (std::size_t i = 0; i < labels.size(); ++i) {
+            if (labels[i].first != name)
+                continue;
+            pc::skipped(pc::MapLabels);
+            if (pc::verify()) {
+                const std::wstring fresh = hfe::hudManager->getLocalizedString(name);
+                if (fresh != labels[i].second) {
+                    pc::mismatch(pc::MapLabels);
+                    labels[i].second = fresh;
+                }
+            }
+            return labels[i].second;
+        }
+    }
+    pc::done(pc::MapLabels);
+    const std::wstring localized = hfe::hudManager->getLocalizedString(name);
+    if (pc::on(pc::MapLabels)) {
+        if (labels.size() >= 64)
+            labels.clear();
+        labels.push_back(std::make_pair(name, localized));
+    }
+    return localized;
+}
+}
+
 // The fourth argument is unused: retail clips every temporary text transform against the
 // map bounds passed as the third argument. The initial GameLogic/map query deliberately precedes
 // the zero-font return, and the later manager/data uses retain their shipped missing null guards.
@@ -4930,8 +4964,7 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
         if (!pointTemplate) continue;
 
         {
-            const std::wstring localized = hfe::hudManager->getLocalizedString(
-                std::string(pointTemplate->getControlPointName()));
+            const std::wstring localized = controlPointLabel(pointTemplate->getControlPointName());
             stringData->setWideString(m_system, localized.c_str());
         }
         (void)point->getTeam();
