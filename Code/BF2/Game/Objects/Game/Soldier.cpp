@@ -12,6 +12,7 @@
 #include "../../../Physics/SoldierPlayerInputArithmetic.h"
 #include "../../../Physics/SoldierContactArithmetic.h"
 #include "../../../Physics/DragArithmetic.h"
+#include "../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 
 #include <cmath>
@@ -2873,6 +2874,8 @@ void Soldier::setActiveWeapon(IObject* weapon, int slot)
     if (!weaponFace)
         return;
     const int itemIndex = weaponFace->getItemIndex();               // +0x30
+    if (getActiveWeapon(0) != weapon)   // [TEMP]
+        ::dice::hfe::serverstats::note(::dice::hfe::serverstats::WeaponSwitch);
 
     if (itemIndex > 8 || !getActiveWeapon(0) || hasHandWeaponActive())
     {

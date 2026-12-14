@@ -48,6 +48,7 @@
 #include <map>
 #include <cstring>
 #include <vector>
+#include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
 
 namespace dice {
 namespace hfe {
@@ -1587,6 +1588,8 @@ void SkinnedMesh::updateHeightOverTerrain()
 // PE 0x101A7AF0: instance rendering, including the optional Xp light-association diagnostic.
 void SkinnedMesh::draw(void*, void*, void*)
 {
+    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrMeshSkinned);   // [TEMP] mesh draw probe
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrMeshSkinnedCount);       // [TEMP]
     // -- 1. the entry gate
     // both halves are shipped and both matter: a renderer flag AND the Ra block's Transparency
     // holder. Below 0.00001f the whole body is skipped, so a fully transparent soldier costs

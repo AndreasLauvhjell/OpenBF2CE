@@ -33,6 +33,7 @@
 #include "../../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/QueueProfiler.h"          // the draw wrappers' profiler scopes
+#include "../../Core/FrameTiming.h"               // [TEMP] split probe 2
 #include "ParticleTemplateResources.h"
 #include "ParticleRendererCallbacks.h"
 #include "MeshParticleMesh/MeshParticleMesh.h"          // G1: the mesh renderer draws through it
@@ -1086,16 +1087,31 @@ ParticleSystemInstanceList* RD9_THUNK psm_getInstances(void* self RD9_THUNK_EDX)
 // Queue draining, preparation and all ten bucket walks retain their shipped order.
 void RD9_THUNK psm_update(void* rawSelf RD9_THUNK_EDX, float dt)
 {
+    namespace ft = ::dice::hfe::frametiming;   // [TEMP] split probe 2
     ParticleSystemManager* const self = static_cast<ParticleSystemManager*>(rawSelf);
+    long long tempProbe = ft::probeStart();   // [TEMP]
     psmRemoveActive(self, false);
     psmDrainDestroy(self);
     psmReclassify(self);
+    tempProbe = ft::probeSince(ft::PrPsHousekeep, tempProbe);   // [TEMP]
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderViewDup();
     psmPrepareClassifiedVectors(self, view);
+    tempProbe = ft::probeSince(ft::PrPsPrepare, tempProbe);   // [TEMP]
     self->m_deltaTime = dt;
     const unsigned int order[10] = {7, 9, 8, 0, 1, 3, 5, 2, 4, 6};
-    for (unsigned int i = 0; i < 10; ++i) psmUpdateBucket(self->m_renderBuckets[order[i]], dt);
+    // [TEMP] buckets 0/8 NSA, 1/2/7 particles, 3/4/9 mesh particles, 5/6 trails.
+    static const ft::Probe tempBucketProbe[10] = {
+        ft::PrPsNsa, ft::PrPsParticles, ft::PrPsParticles, ft::PrPsMesh, ft::PrPsMesh,
+        ft::PrPsTrail, ft::PrPsTrail, ft::PrPsParticles, ft::PrPsNsa, ft::PrPsMesh };
+    for (unsigned int i = 0; i < 10; ++i)
+    {
+        ft::probeCount(ft::PrPsInstanceCount,
+            static_cast<long long>(self->m_renderBuckets[order[i]].size()));   // [TEMP]
+        psmUpdateBucket(self->m_renderBuckets[order[i]], dt);
+        tempProbe = ft::probeSince(tempBucketProbe[order[i]], tempProbe);   // [TEMP]
+    }
     psmRemoveActive(self, false);
+    ft::probeSince(ft::PrPsHousekeep, tempProbe);   // [TEMP]
 }
 
 #include "ParticleRendererDraw.inl"

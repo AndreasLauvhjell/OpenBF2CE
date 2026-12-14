@@ -43,6 +43,7 @@
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "../GeomMisc/DebugRenderer.h"
 #include "../GeomMisc/Debug.h"
+#include "../Core/FrameTiming.h"              // [TEMP] split probe 2
 #include "../Platform/X87Compat.h"
 #include "../RendMisc/IRenderView.h"
 #include "../Game/Main/IVideoOptions.h"
@@ -5272,7 +5273,11 @@ void buildDirectionalRecord(void* manager, world::IObject* object, Mat4& lightBa
     rendmath::frustumSetOrtho(record->frustum, 0.1f, 0.1f, 0.01f, 0.1f, lightBasis);
     fitShadowFrustumToAabb(record->frustum, bounds);
     finalizeShadowBounds(bounds);                                          // 0x101C5EB0, again
+    const long long tempChildren = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 3
     collectDirectionalChildren(manager, object, bounds);
+    ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrShChildren, tempChildren);   // [TEMP]
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShChildCount,
+        static_cast<long long>(lm(manager).directionalChildren.size()));   // [TEMP]
     fitShadowFrustumNearPlaneToAabb(record->frustum, bounds);
     record->matrices[1] = casterViewProjection;                            // +0x238
     record->matrices[2] = shadowMatrix;                                    // +0x278
@@ -5464,6 +5469,7 @@ void renderHighQualityShadowMap(void* manager, const Frustum& casterFrustum,
                 continue;
             if (geometryReflectionType(geometry) != kStaticMeshReflectionType)   // ds:1021AF04
                 continue;
+            ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShOccluderDraws);   // [TEMP]
             geometryDrawOccluderShadow(geometry, record, &view, &projection);
         }
     }
@@ -5491,6 +5497,7 @@ void renderDirectionalShadowMaps(void* manager)
 {
     // renderer +0x74, then VideoOptions +0x04 with 4 - asked once, kept in
     // [ebp-0xAC] for the four quality-three tests. Every test is unsigned (`jb`).
+    long long tempProbe = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 2
     const unsigned int shadowQuality =
         static_cast<unsigned int>(dx9rend::rendererGetVideoOptions()->getQuality(4));
 
@@ -5510,9 +5517,14 @@ void renderDirectionalShadowMaps(void* manager)
     // candidate, no pass - the classifier's two vectors are released on the way out.
     clearShadowRecordVector(lm(manager).directionalRecords);
     std::vector<world::IObject*>& candidates = lm(manager).shadowCandidates;
+    tempProbe = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShDirCandidates, tempProbe);   // [TEMP]
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShCandidateCount,
+        static_cast<long long>(candidates.size()));   // [TEMP]
     if (candidates.size() == 0)
         return;
 
+    long long tempSub = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 3
     bindDirectionalShadowTarget(manager);
 
     Frustum casterFrustum;                                                 // [ebp-0x4A0], 0x10030F30
@@ -5528,13 +5540,22 @@ void renderDirectionalShadowMaps(void* manager)
     }
     applyDirectionalCasterFrustumMode(manager, casterFrustum);             // dead, see above
     directionalCasterViewProjection(casterFrustum, casterViewProjection);
+    tempSub = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShSetup, tempSub);   // [TEMP] split probe 3
 
     // a record per candidate with a geometry; the end is re-read.
     for (world::IObject** it = candidates.data();
          it != candidates.data() + candidates.size(); ++it)
         buildDirectionalRecord(manager, *it, lightBasis, casterViewProjection, shadowMatrix);
+    tempSub = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShRecordLoop, tempSub);   // [TEMP] split probe 3
 
     submitDirectionalGeometry(manager);
+    ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrShSubmit, tempSub);   // [TEMP]
+    tempProbe = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShDirRecords, tempProbe);   // [TEMP]
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShRecordCount,
+        static_cast<long long>(lm(manager).directionalRecords.size()));   // [TEMP]
 
     // only with records - a null or empty vector resumes at 0x10166621.
     // So without records (every candidate lacked a geometry) the followers and the OverGrowth
@@ -5543,8 +5564,14 @@ void renderDirectionalShadowMaps(void* manager)
     if (records.size() != 0)
     {
         Frustum shifted(lm(manager).shadowFrustum);                 // [ebp-0x688], 0x100F58A0
+        long long tempFollow = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 3
         attachDirectionalFollowers(manager, shifted, casterFrustum, classifier);
+        tempFollow = ::dice::hfe::frametiming::probeSince(
+            ::dice::hfe::frametiming::PrShAttach, tempFollow);   // [TEMP]
+        ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShFollowerCount,
+            static_cast<long long>(lm(manager).staticShadowCasters.size()));   // [TEMP]
         collectHighQualityShadowCasters(manager, shifted, casterFrustum, shadowQuality);
+        ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrShOvergrowth, tempFollow);   // [TEMP]
     }
 
     // PE 0x1016662A: the grown caster frustum, in red.
@@ -5553,8 +5580,11 @@ void renderDirectionalShadowMaps(void* manager)
         static_cast<IDebugRenderer*>(g_DebugRenderer)->queueFrustum(casterFrustum, 0xFF0000u, 0);
     }
 
+    tempProbe = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShDirFollowers, tempProbe);   // [TEMP]
     setShadowViewportAndScissor(manager);
     renderHighQualityShadowMap(manager, casterFrustum, casterViewProjection, shadowQuality);
+    ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrShDirMap, tempProbe);   // [TEMP]
 }
 
 Mat4 shadowClipBias()
@@ -6752,14 +6782,20 @@ void RD9_THUNK lm_renderShadowMaps(void* self RD9_THUNK_EDX)
         renderDirectionalShadowMaps(self);
     g_shadowRecordOrdinal = 0;
 
+    long long tempProbe = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 2
     bindAndClearShadowTarget(self);
     renderPointShadowMaps(self);
+    tempProbe = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShPoint, tempProbe);   // [TEMP]
     renderSpotShadowMaps(self);
+    tempProbe = ::dice::hfe::frametiming::probeSince(
+        ::dice::hfe::frametiming::PrShSpot, tempProbe);   // [TEMP]
 
     setLightManagerDepthStencil(0);
     restoreRendererTarget0();
     dx9rend::stateManagerPop();
     finalizeShadowRecords(self);
+    ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrShFinalize, tempProbe);   // [TEMP]
 }
 
 // The stock Sky.con color surface.  Each setter is the same three-dword copy and each getter

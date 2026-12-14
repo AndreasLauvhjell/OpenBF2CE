@@ -34,6 +34,7 @@
 #include <strings.h>
 #endif
 #include <new>
+#include "../Core/FrameTiming.h"   // [TEMP] render probe
 
 namespace dice {
 namespace hfe {
@@ -1518,6 +1519,8 @@ struct RenderEntryFartherFirst
 // both walks dispatch it.
 inline bool materialApplyStreams(void* material, Ra::RaShader* shader)
 {
+    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrMatStreams);   // [TEMP]
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrMatStreamsCount);       // [TEMP]
     typedef unsigned char (__thiscall* ApplyStreamsFn)(void*, void*);
     return reinterpret_cast<ApplyStreamsFn>((*static_cast<void***>(material))[1])(
         material, shader) != 0;

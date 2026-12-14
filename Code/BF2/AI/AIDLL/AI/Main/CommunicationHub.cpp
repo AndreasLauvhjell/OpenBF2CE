@@ -3,6 +3,7 @@
 // static init: ELF 0x3E5BD0 (__tcf_0 0x3E5C30, _GLOBAL__I 0x3E5C60): <iostream>'s Init object only.
 #include <iostream>
 #include "../../../../Platform/X87Compat.h"
+#include "../../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 
 #include "CommunicationHub.h"
 #include "../AIUtils/DecisionArithmetic.h"
@@ -32,6 +33,7 @@
 #include "../../../AIInterface/Module/BFConsole.h"                // IBFModuleCourier, AIRadioMessageSettings
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
+#include "AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -189,6 +191,7 @@ void CommunicationHub::filterAndSendAIRadioMessage(BotMain*, int senderPlayerId,
                                                    unsigned char voice, int playerId, unsigned char side,
                                                    unsigned char argument)
 {
+    ::dice::hfe::serverstats::note(::dice::hfe::serverstats::RadioMessage, senderPlayerId);   // [TEMP]
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     if (type == 2)
     {
@@ -251,7 +254,12 @@ void CommunicationHub::filterAndReceiveAIRadioMessage(const AIRadioMessageSettin
         IAIPlayer* const sender = players->getPlayerFromId(senderPlayerId);
         if (sender && !sender->getIsAIPlayer())
         {
-            if (IAIObject* const primary = sender->getCurrentVehicle()->getPrimaryObject())
+            // [CHOSEN, not recovered] A sender without a current vehicle (dead, respawning) is
+            // skipped instead of called through null. Retail reads it unchecked.
+            IAIObject* const senderVehicle = sender->getCurrentVehicle();
+            if (!senderVehicle)
+                BF2_AI_GUARD("CommunicationHub radio vehicle request", "sender has no current vehicle", bot, senderPlayerId);
+            if (IAIObject* const primary = senderVehicle ? senderVehicle->getPrimaryObject() : 0)
                 primary->setIsAllowedByBots(type == 1);
         }
     }

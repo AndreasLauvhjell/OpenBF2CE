@@ -2,6 +2,8 @@
 
 #include "AerialHeightMap.h"
 
+#include <cmath>
+
 #include <algorithm>
 // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
 // 0x313C40, __tcf_0 0x313CA0, _GLOBAL__I 0x313CD0).
@@ -14,6 +16,7 @@
 #include "../../../../AIInterface/BFKnowledge/BFGame.h"             // IAIGame::getLevelPath
 #include "../../../../AIInterface/BFKnowledge/BFTerrain.h"          // IAITerrain, the world bounds
 #include "../../../../../IO/File/File.h"
+#include "../../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 
 namespace dice {
 namespace hfe {
@@ -89,6 +92,15 @@ float AerialHeightMap::getGroundHeight(float x, float z)
     if (!m_heights)
         return 9999.0f;
 
+    // [CHOSEN, not recovered] Crash guard from the V022 AIDLL patch (PE 0x10037190 -> 0x1018D100): a
+    // NaN or infinite position cannot be turned into a cell index; it answers 9999, this function's
+    // own "no height data" value. Retail converts it unchecked.
+    if (!std::isfinite(x) || !std::isfinite(z))
+    {
+        BF2_AI_GUARD("AerialHeightMap::getGroundHeight", "non-finite position", 0, -1);
+        return 9999.0f;
+    }
+
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 00313A12/00313A25: both quotients spill to float before CVTTSS2SI.
     const int column = bf2x87::toIntTruncate(bf2x87::wide(bf2x87::store(
@@ -100,7 +112,16 @@ float AerialHeightMap::getGroundHeight(float x, float z)
     const int row    = static_cast<int>((z - m_origin.y) / m_cellSize);
 #endif
 
-    return static_cast<float>(m_heights[column + m_width * row]);
+    // [CHOSEN, not recovered] Project Reality's guard (AIDLL_w32ded.dll call at PE 0x10086605 into
+    // the code cave at 0x1026A940): a cell index outside the width x height grid reads as height 0
+    // instead of past the array, e.g. for an aircraft beyond the map edge. Retail reads unchecked.
+    const int index = column + m_width * row;
+    if (index < 0 || index >= m_width * m_height)
+    {
+        BF2_AI_GUARD("AerialHeightMap::getGroundHeight", "cell index outside the grid", 0, index);
+        return 0.0f;
+    }
+    return static_cast<float>(m_heights[index]);
 }
 
 // ELF 0x313650. Loads the level's cached height grid. Missing cache data leaves the map empty.

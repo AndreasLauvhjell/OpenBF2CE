@@ -2,6 +2,7 @@
 // [RETIRE-WHEN: aidll-01-adapters] Remove when the corresponding implementation is complete and validated.
 
 #include "BFObjectEnvironment.h"
+#include "../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 
 
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
@@ -715,6 +716,7 @@ int BFObjectEnvironment::getNextPlayerId(int id) const
 // computes `to - from` into a local that nothing reads; it is left out.
 bool BFObjectEnvironment::collideLineWithWorld(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit)
 {
+    ::dice::hfe::serverstats::note(::dice::hfe::serverstats::LineTest);   // [TEMP]
     Vec3 terrainHit;
     terrainHit.x = 0.0f;
     terrainHit.y = 0.0f;
@@ -764,6 +766,7 @@ bool BFObjectEnvironment::collideLineWithWorld(const Vec3& from, const Vec3& to,
 // point's y. False when neither is hit (height untouched).
 bool BFObjectEnvironment::getMaxHeight(const Vec3& from, const Vec3& to, AIObjectPredicate* filter, float& height)
 {
+    ::dice::hfe::serverstats::note(::dice::hfe::serverstats::LineTest);   // [TEMP]
     AIPredWrapper wrapper(filter, true);
     Vec3 hitPoint;
     hitPoint.x = 0.0f;
@@ -1380,6 +1383,7 @@ void BFObjectEnvironment::pushAIObjects(std::vector<IAIObject*>& out, std::vecto
 
 int BFObjectEnvironment::collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool useSpheres, float sphereRadius, bool seeThroughStops, bool& hitBeyondSeeThrough)
 {
+    ::dice::hfe::serverstats::note(::dice::hfe::serverstats::LineTest);   // [TEMP]
     Vec3 hitPoint;
     hitPoint.x = 0.0f;
     hitPoint.y = 0.0f;

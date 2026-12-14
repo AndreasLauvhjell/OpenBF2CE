@@ -32,6 +32,7 @@
 #include <cstring>
 #include <new>
 #include <stdexcept>
+#include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
 
 namespace dice { namespace hfe {
 extern IBase* playerManager;
@@ -178,6 +179,8 @@ void geometryCopyLightingParameters(RaLightingParameters& destination, const RaL
 // PE 0x10104F70: the draw. Its three stack arguments are unused (`retn 0xC`).
 void BundledMesh::draw(void*,void*,void*)
 {
+    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrMeshBundled);   // [TEMP] mesh draw probe
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrMeshBundledCount);       // [TEMP]
     if(!g_bundledMeshStateManager->getEnabled())return;
     if(!m_template->m_loaded)return;
     if(!m_partTransforms)return;

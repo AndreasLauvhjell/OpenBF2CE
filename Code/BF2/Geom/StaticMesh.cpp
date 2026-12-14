@@ -51,6 +51,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <unordered_map>                        // [TEMP] mesh draw probe
+#include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
 
 namespace dice {
 namespace hfe {
@@ -106,6 +108,30 @@ extern IBase*        g_StaticMeshRenderer; // StaticMeshRenderer.cpp, dword_1024
 extern IBase*        g_Terrain;            // ModuleGeom.cpp, dword_1024B930
 
 namespace {
+
+// [TEMP] [CHOSEN, not recovered] Mesh draw probe (static-mesh cache plan, stage 1): true when the
+// given words hash to the same value as for this mesh on its previous call (slot 0: transform,
+// slot 1: gathered light list). [RETIRE-WHEN: static-mesh-cache-measured]
+bool tempStaticMeshUnchanged(const void* mesh, const void* data, unsigned int words, int slot)
+{
+    static std::unordered_map<const void*, unsigned long long> previous[2];
+    unsigned long long hash = 1469598103934665603ULL ^ words;
+    const unsigned char* const bytes = static_cast<const unsigned char*>(data);
+    for (unsigned int i = 0; bytes && i < words * 4u; ++i)
+    {
+        hash ^= bytes[i];
+        hash *= 1099511628211ULL;
+    }
+    std::unordered_map<const void*, unsigned long long>::iterator it = previous[slot].find(mesh);
+    if (it == previous[slot].end())
+    {
+        previous[slot][mesh] = hash;
+        return false;
+    }
+    const bool same = it->second == hash;
+    it->second = hash;
+    return same;
+}
 
 
 // The primary table has 63 slots; ILightSampleable has seven.
@@ -2028,6 +2054,8 @@ void StaticMesh::draw(void* renderView, void* occluder, int flag)
     (void)renderView;
     (void)occluder;
     (void)flag;
+    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrMeshStatic);   // [TEMP]
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrMeshStaticCount);       // [TEMP]
     if (dx9rend::rendererIsExpansionPack())                                   // +0xAC
         staticMeshDrawExpansion(this);
     else
@@ -2060,6 +2088,10 @@ void StaticMesh::drawVanilla()
         if (owner && owner->getIsOvergrowth())                            // IObject PE +0x12C
             return;
     }
+
+    // [TEMP] mesh draw probe: section times and whether the transform changed since last frame.
+    long long tempProbeT = ::dice::hfe::frametiming::probeStart();
+    const bool tempStill = tempProbeT && tempStaticMeshUnchanged(this, m_transform->m, 16, 0);
 
     // 2. the camera distance
     dx9rend::IRenderView* const mainView = dx9rend::rendererGetRenderView();    // +0x48
@@ -2132,11 +2164,14 @@ void StaticMesh::drawVanilla()
         m_byte357 = 0;
     }
 
+    tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmLod, tempProbeT);   // [TEMP]
+
     // 4. the lightmap, the view, the parameters
     if (!m_dword26C && !m_byte35A)
         loadLightmap();
     prepareView();
     updateObjectParameters();
+    tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmParams, tempProbeT);   // [TEMP]
 
     const bool transparent = op.transparency.value < 1.0f;
 
@@ -2190,6 +2225,24 @@ void StaticMesh::drawVanilla()
             record.color[2] = color.z;
         }
     }
+
+    // [TEMP] mesh draw probe: light time and whether the gathered light list is unchanged.
+    if (tempProbeT)
+    {
+        tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmLights, tempProbeT);
+        const bool sameLights = tempStaticMeshUnchanged(this, m_vector2D0.data(),
+            static_cast<unsigned int>(m_vector2D0.size() * sizeof(void*) / sizeof(float)), 1);
+        using namespace ::dice::hfe::frametiming;
+        if (tempStill) probeCount(PrSmStill);
+        if (sameLights) probeCount(PrSmSameLights);
+        if (tempStill && sameLights) probeCount(PrSmStillSameLights);
+    }
+    // [TEMP] mesh draw probe: everything after the light gather (sun, materials, queue adds).
+    struct TempMaterialsLap
+    {
+        long long& start;
+        ~TempMaterialsLap() { ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmMaterials, start); }
+    } tempMaterialsLap = { tempProbeT };
 
     // 6. the sun direction in object space
     float sunDirection[3] = { 0.0f, 0.0f, 0.0f };

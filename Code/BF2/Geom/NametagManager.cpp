@@ -16,6 +16,7 @@
 #include "NameTagRenderer.h"                  // nt_renderer - the per-TagType batch renderer
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0
 #include "LcgRandom.h"                        // lcgrandStep - sub_1009EF30
+#include "../Core/FrameTiming.h"              // [TEMP] split probe 2
 
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -870,9 +871,18 @@ void NametagManager::draw()
 {
     static dx9rend::QueueProfiler profiler(std::string("Nametags"));
     profiler.begin();
+    namespace ft = ::dice::hfe::frametiming;   // [TEMP] split probe 2
+    long long tempProbe = ft::probeStart();   // [TEMP]
+    ft::probeCount(ft::PrNtItemCount, static_cast<long long>(m_items.size()));   // [TEMP]
     update();                                  // slot +0x14 - a virtual call
+    tempProbe = ft::probeSince(ft::PrNtUpdate, tempProbe);   // [TEMP]
+    static const ft::Probe tempRendererProbe[3] = {
+        ft::PrNtPlayers, ft::PrNtOrders, ft::PrNtObjects };   // [TEMP]
     for (int type = TTObject; type >= TTPlayer; --type)   // 0x70C0, 0x3860, 0 - renderers 2, 1, 0
+    {
         m_renderers[type].draw();
+        tempProbe = ft::probeSince(tempRendererProbe[type], tempProbe);   // [TEMP]
+    }
     dx9rend::QueueProfiler::end();
 }
 

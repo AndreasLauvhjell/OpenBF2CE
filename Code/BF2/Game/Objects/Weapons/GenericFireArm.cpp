@@ -5,6 +5,7 @@
 
 #include "GenericFireArm.h"
 #include "../../../Platform/X87Compat.h"
+#include "../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../Game/TriggerManager.h"
 #include "FireComponents/FireComp.h"
@@ -1181,6 +1182,7 @@ void GenericFireArm::internalHandleMessage(TemplateMessage message, IPlayer* pla
         break;
 
     case 11:
+        ::dice::hfe::serverstats::note(::dice::hfe::serverstats::FireModeSwitch);   // [TEMP]
         if (m_fireComp)
             m_fireComp->switchFireRate();
         if (m_animationComp)

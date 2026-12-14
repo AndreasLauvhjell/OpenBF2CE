@@ -14,6 +14,7 @@
 // preserve the existing caller ordering rather than adding a silent null fallback.
 
 #include "ObjectManager.h"
+#include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "../../Game/Objects/GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../../Geom/IScaleable.h"
 #if defined(BF2_STATIC_PLUGINS) && !defined(_MSC_VER)
@@ -2605,7 +2606,11 @@ void ObjectManager::updateObjects(float deltaTime, UpdateFreqencyType type, unsi
             ++next;                                             // taken before the call, as shipped
             IObject* object = it->second;
             if (!(L::flags(object) & 1u) && object->getUpdateFrequencyType() == type)
-                object->handleUpdate(deltaTime, flags);         // slot 44
+                {
+                    const ::dice::hfe::detaillog::Scope detail(::dice::hfe::detaillog::KindUpdate,   // [TEMP]
+                        object->getTemplate(), object->getTemplate()->getName());
+                    object->handleUpdate(deltaTime, flags);
+                }
             it = next;
         }
     }
@@ -2645,7 +2650,11 @@ void ObjectManager::updateObjects(float deltaTime, UpdateFreqencyType type, unsi
                     || cid == CID_WheelEffectBundleTemplate
                     || tick >= m_clientUpdateTick)
                 {
-                    object->handleUpdate(deltaTime, flags);
+                    {
+                        const ::dice::hfe::detaillog::Scope detail(::dice::hfe::detaillog::KindUpdate,   // [TEMP]
+                            object->getTemplate(), object->getTemplate()->getName());
+                        object->handleUpdate(deltaTime, flags);
+                    }
                 }
             }
             it = next;

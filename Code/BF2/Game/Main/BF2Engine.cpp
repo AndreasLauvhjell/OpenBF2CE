@@ -3,6 +3,8 @@
 // Coordinates startup, the frame loop and shutdown. Preserve the explicit retail Debug line numbers.
 
 #include "BF2Engine.h"
+#include "../../Core/DetailLog.h"    // [TEMP] 004
+#include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "ModRestartPolicy.h"
 #if defined(_WIN32)
 #include <windows.h>
@@ -134,6 +136,7 @@
 #include <cstdio>
 #include <map>
 #endif
+#include "../../Core/FrameTiming.h"        // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
 
 #include <cctype>
 
@@ -2174,6 +2177,7 @@ bool BF2Engine::mainLoop()
     // Runs one frame per call. A pending quit returns false before any frame work.
     if (quitNextFrameFlag)
         return false;
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecOutside);   // [CHOSEN, not recovered] frame timing
 #if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT)) && !DEDICATED
     frametrace::begin();                                            // [TEMP] BF2_FRAME_TRACE
 #endif
@@ -2223,6 +2227,7 @@ bool BF2Engine::mainLoop()
 
     // : begin this frame's demo work. Args this->bf2Render (+0x18), this->bf2Console (+0x14).
     demo->beginMainLoop(bf2Render, bf2Console);
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecSetup);   // [CHOSEN, not recovered] frame timing
 
     // demo overrides engine timing before it is computed (0x8137341 / 0x8137380 / 0x8137445)
     double preferredFrameTime =
@@ -2244,6 +2249,7 @@ bool BF2Engine::mainLoop()
         while (target > wallNow)                                    //  (jbe exits)
             wallNow = g_system->getWallClockTime();                 //  vcall +0x1C
     }
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecLockFps);   // [CHOSEN, not recovered] frame timing
 
     // mainLoopDeltaTime (+0x34), 0x81373F0-0x8137428. Same clamp as frameTime below, but fed by
     // the wall clock rather than the exact/simulation clock.
@@ -2318,6 +2324,8 @@ bool BF2Engine::mainLoop()
             checkMovie();                                           //  on the client
     }
 
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecInput);   // [CHOSEN, not recovered] frame timing
+
 #if !DEDICATED
     // THE menu / movie ARM - BF2.exe 0x40CA80, never in a dedicated image
     if (menuActive && !menuLogic && s_activateMenuOnFrame1)
@@ -2389,10 +2397,14 @@ bool BF2Engine::mainLoop()
         }
     }
 
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecMenu);   // [CHOSEN, not recovered] frame timing
 #if !DEDICATED
     // BF2.exe 0x40CFF9..0x40D017: the voice client's frame (+0x9C) on a client with a game.
     if (!isDedicated() && bf2VoipClient && game)
-        bf2VoipClient->updateClient();
+    {
+        ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrVoipUpdate);   // [TEMP]
+            bf2VoipClient->updateClient();
+    }
 #endif
     if (game)
         updateMenuPause(*savedPauseState, menuLogic != 0);          //  on the heap int
@@ -2417,6 +2429,8 @@ bool BF2Engine::mainLoop()
 #endif
 
 
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecSoundHud);   // [CHOSEN, not recovered] frame timing
+
     // Step simulation only with ticks and both game owners present; use the
     // simulation-rate sample already taken for this frame.
     BF2_FRAME_MARK(Pre);                                            // [TEMP] BF2_FRAME_TRACE
@@ -2434,14 +2448,21 @@ bool BF2Engine::mainLoop()
         }
     }
 
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecSimulation);   // [CHOSEN, not recovered] frame timing
+
     // Python updates require render ticks and an initialized host, independent of
     // game presence and simulation rate.
     BF2_FRAME_MARK(Update);                                         // [TEMP] BF2_FRAME_TRACE
     if (renderTicks > 0)
     {
         if (python::pythonHost()->isInitialized())
+        {
+            const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimePython);   // [TEMP]
             python::pythonHost()->update();
+        }
     }
+
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecPython);   // [CHOSEN, not recovered] frame timing
 
     // Keep the unconditional player lookup even in dedicated images, which discard
     // its null result. playerManager must already exist.
@@ -2498,6 +2519,7 @@ bool BF2Engine::mainLoop()
         }
     }
 
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecWorld);   // [CHOSEN, not recovered] frame timing
     BF2_FRAME_MARK(Objects);                                        // [TEMP] BF2_FRAME_TRACE
 #if !DEDICATED
     // THE frame - BF2.exe 0x40CA80. Never in a dedicated image: isDedicated() gates it and every
@@ -2542,6 +2564,7 @@ bool BF2Engine::mainLoop()
         bf2Render->update(frameTime);                               // vslot +0x14, 0x4530D0
 #endif
 
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecRender);   // [CHOSEN, not recovered] frame timing
     BF2_FRAME_MARK(Render);                                         // [TEMP] BF2_FRAME_TRACE
     bf2Console->updateConsole();
 #if !DEDICATED
@@ -2563,6 +2586,8 @@ bool BF2Engine::mainLoop()
         ((DebugCounterManager*)debugCounterManager)->update();      // vtable +0x14
 
     updateStatusMonitor(false);
+
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecConsole);   // [CHOSEN, not recovered] frame timing
 
     // Limit dedicated frames to 30 Hz using time since frame entry. Each sleep-loop
     // iteration subtracts overhead again; a backward clock ends the wait.
@@ -2614,12 +2639,16 @@ bool BF2Engine::mainLoop()
     // 0x40D5CB..0x40D5FE: the per-frame PunkBuster pump, client glue first.
     if (game && game->isPunkBusterEnabled())
     {
+        ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrPunkBuster);   // [TEMP]
 #if !DEDICATED
         PbClientProcessEvents();
 #endif
         if (game->queryInterface(IID_IGameServer))
             PbServerProcessEvents();
     }
+    ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecFrameEnd);   // [CHOSEN, not recovered] frame timing
+    ::dice::hfe::detaillog::frameEnd();                                      // [TEMP] 004
+    ::dice::hfe::frametiming::endFrame();                                // [CHOSEN, not recovered] frame timing
     // A queued quit makes this the final frame.
     return !quitNextFrameFlag;
 }

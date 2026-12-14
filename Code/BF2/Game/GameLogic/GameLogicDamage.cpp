@@ -19,6 +19,7 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
+#include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "../Objects/ObjectLayoutAccess.h"                // +0x3C armor
 #include "../Objects/Game/TargetObject.h"                  // designated-target player id (+0x14C)
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
@@ -461,6 +462,15 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
             {
                 python::PyRef args = python::buildArgs(victim, attacker, killerWeapon, assists, vehicle);
                 python::pythonHost()->handleEvent(static_cast<ScriptEvent>(1), args.get());
+            }
+            if (::dice::hfe::detaillog::file())   // [TEMP] 004: who died, of what
+            {
+                IObject* const in = victim->getVehicle();
+                std::fprintf(::dice::hfe::detaillog::file(), "[TEMP kill] at %.3f victim %d attacker %d weapon %s in %s\n",
+                             ::dice::hfe::detaillog::wallSeconds(), victim->getId(),
+                             attacker ? attacker->getId() : -1,
+                             killerWeapon ? killerWeapon->getTemplate()->getName().c_str() : "-",
+                             in ? in->getTemplate()->getName().c_str() : "-");
             }
             KilledByData data;
             std::memset(&data, 0, sizeof(data));

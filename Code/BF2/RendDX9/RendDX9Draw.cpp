@@ -16,6 +16,7 @@
 #include "../Platform/Linux/FrameCapture.h"
 #endif
 #include "../Core/LoadStat.h"           // loadStat - rendererPresent's level-load present policy
+#include "../Core/FrameTiming.h"          // [TEMP] HUD cost probe
 #if defined(_WIN32)
 #include <dxerr9.h>
 #pragma comment(lib, "dxerr9.lib")
@@ -470,9 +471,17 @@ bool rendererEndScene()
     // PE 0x10005659: dword_10247C58, the GeomMisc DebugTextWriterManager, draws its writers'
     // queued text before EndScene (manager slot +0x18).
     if (geom::g_DebugTextWriterManager)
+    {
+        ::dice::hfe::frametiming::ProbeScope tempText(::dice::hfe::frametiming::PrDebugTextDraw);   // [TEMP]
         geom::debugTextWriterManagerDraw(geom::g_DebugTextWriterManager);
+    }
 
-    if (device()->EndScene() < 0)
+    bool tempEndSceneFailed;
+    {
+        ::dice::hfe::frametiming::ProbeScope tempEnd(::dice::hfe::frametiming::PrDeviceEndScene);   // [TEMP]
+        tempEndSceneFailed = device()->EndScene() < 0;
+    }
+    if (tempEndSceneFailed)
     {
         ::renddx9abi::Debug diagnostic(DebugTypeError, kDrawFile, 130, "");
         const bool inScene = b->inScene != 0;

@@ -2,6 +2,12 @@
 // The manager schedules work through the Bot interface; unimplemented operations stop by name.
 
 #include <cstdlib>
+#include "../../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
+#include "../../../../Core/DetailLog.h"     // [TEMP] 004
+#include <cstring>
+#include <typeinfo>
+#include <map>
+#include <string>
 #include <algorithm>
 #include <set>
 #include <iostream>
@@ -285,6 +291,92 @@ BotMain::~BotMain()
     operator delete(m_fireCorrection);
 }
 
+namespace {
+
+// [TEMP] 004: the class name without "class " and namespaces.
+const char* shortName(const char* name)
+{
+    const char* const colon = std::strrchr(name, ':');
+    return colon ? colon + 1 : name;
+}
+
+// [TEMP] 004: calculateUrgency with the time of each behaviour class added up; written once a minute.
+template<class Behaviour, class Owner>
+void urgencyTimed(Behaviour* behaviour, Owner* owner, bool full, float urgency)
+{
+    if (!::dice::hfe::detaillog::botFile())
+    {
+        behaviour->calculateUrgency(owner, full, urgency);
+        return;
+    }
+    static std::map<std::string, std::pair<unsigned, double> > spent;
+    static double since = ::dice::hfe::detaillog::seconds();
+    const ::dice::hfe::detaillog::Clock::time_point start = ::dice::hfe::detaillog::Clock::now();
+    behaviour->calculateUrgency(owner, full, urgency);
+    std::pair<unsigned, double>& into = spent[shortName(typeid(*behaviour).name())];
+    ++into.first;
+    into.second += std::chrono::duration<double, std::milli>(::dice::hfe::detaillog::Clock::now() - start).count();
+    const double now = ::dice::hfe::detaillog::seconds();
+    if (now - since < 60.0)
+        return;
+    for (std::map<std::string, std::pair<unsigned, double> >::const_iterator it = spent.begin(); it != spent.end(); ++it)
+        std::fprintf(::dice::hfe::detaillog::botFile(), "[TEMP behcost] at %.3f behaviour %s calls %u ms %.2f\n",
+                     ::dice::hfe::detaillog::wallSeconds(), it->first.c_str(), it->second.first, it->second.second);
+    spent.clear();
+    since = now;
+}
+
+// [TEMP] 004: one "[TEMP bot]" line in BF2_BOT_LOG when a bot changes behaviour, and one every 2 s while it
+// keeps the same one: what it does, what else it considered, where it is and in what.
+void logBotDecision(int id, IAIPlayer* player, int lastBehaviour, BotBehaviour* const* behaviours,
+                    const float* urgencies, int count, int chosen, const BotScript* plan, int ordered, bool stuck,
+                    const BotNavigation* navigation)
+{
+    static double written[256] = {};
+    if (id < 0 || id >= 256 || !player)
+        return;
+    const double now = ::dice::hfe::detaillog::seconds();
+    const bool changed = lastBehaviour != chosen;
+    if (!changed && now - written[id] < 2.0)
+        return;
+    written[id] = now;
+    std::FILE* const f = ::dice::hfe::detaillog::botFile();
+    IAIObject* const vehicle = player->getCurrentVehicle();
+    std::fprintf(f, "[TEMP bot] at %.3f id %d name \"%s\" side %d event %s behaviour %s plan %s ordered %d stuck %d",
+                 ::dice::hfe::detaillog::wallSeconds(), id, player->getName().c_str(), player->getSide(),
+                 changed ? "change" : "keep",
+                 behaviours[chosen] ? shortName(typeid(*behaviours[chosen]).name()) : "-",
+                 plan ? shortName(typeid(*plan).name()) : "-", ordered, stuck ? 1 : 0);
+    if (vehicle)
+    {
+        const Vec3& at = vehicle->getPosition();
+        std::fprintf(f, " in \"%s\" pos %.1f %.1f %.1f", vehicle->getObjectTypeName().c_str(), at.x, at.y, at.z);
+    }
+    if (navigation)
+    {
+        const Vec3& goal = navigation->getGoal();
+        std::fprintf(f, " alive %d goal %.1f %.1f %.1f dist %.1f navstuck %d", player->getIsAlive() ? 1 : 0,
+                     goal.x, goal.y, goal.z, navigation->getTargetDistance(), navigation->getIsStuck() ? 1 : 0);
+    }
+    std::fprintf(f, " urgencies");
+    bool shown[64] = {};
+    for (int n = 0; n < 4; ++n)
+    {
+        int best = -1;
+        for (int i = 0; i < count && i < 64; ++i)
+            if (!shown[i] && behaviours[i] && urgencies[i] > 0.0f && (best < 0 || urgencies[i] > urgencies[best]))
+                best = i;
+        if (best < 0)
+            break;
+        shown[best] = true;
+        std::fprintf(f, " %s=%.3f", shortName(typeid(*behaviours[best]).name()), urgencies[best]);
+    }
+    std::fprintf(f, "\n");
+    std::fflush(f);
+}
+
+} // anonymous namespace
+
 // Releases each behavior's initialized state without deleting the behavior itself.
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the corresponding BotMain operation.
 void BotMain::uninitAllBehaviours()
@@ -375,6 +467,10 @@ bool BotMain::recieveOrder(BotOrder* order)
 {
     if (!m_takingOrders)
         return false;
+    if (::dice::hfe::detaillog::botFile())   // [TEMP]
+        std::fprintf(::dice::hfe::detaillog::botFile(), "[TEMP order] at %.3f id %d behaviour %d\n",
+                     ::dice::hfe::detaillog::wallSeconds(), static_cast<int>(getBotId()),
+                     static_cast<int>(order->m_behaviour));
     m_currentOrders = order->m_weights;
     m_orderedBehaviour = static_cast<signed char>(order->m_behaviour);
     m_list128.clear();
@@ -552,6 +648,7 @@ BotLodLevel BotMain::getLodLevel() const
 //    presses it (inlined Input::setInput: mapped bit 22 -> inputs[22] = 1).
 void BotMain::planExecution(const double& slice)
 {
+    const ::dice::hfe::serverstats::ScopedBot botTimer(static_cast<int>(getBotId()));   // [TEMP]
     bool ok = true;
     bool failed = false;
     resetChangeTarget();
@@ -614,6 +711,7 @@ void BotMain::planExecution(const double& slice)
             m_activePlan = behaviour->generatePlan(this);
             if (m_activePlan)
             {
+                ::dice::hfe::serverstats::note(::dice::hfe::serverstats::PlanChange, static_cast<int>(getBotId()));   // [TEMP]
                 m_activePlan->mpOwner = this;
                 m_hasDefaultPlan = true;
                 m_planInvalid = false;
@@ -672,6 +770,7 @@ void BotMain::planExecution(const double& slice)
 //    invalid), the memory records it, and its generated plan replaces the active one.
 int BotMain::decisionMaking(const double& slice)
 {
+    const ::dice::hfe::serverstats::ScopedBot botTimer(static_cast<int>(getBotId()));   // [TEMP]
     std::list<int> refreshed;
     int count = 0;
     if (m_deactivated)
@@ -790,7 +889,7 @@ int BotMain::decisionMaking(const double& slice)
 #if DEDICATED && !defined(_MSC_VER)
                     behaviour->calculateUrgency(this, true, bf2x87::store(urgency)); // ELF 00189B90
 #else
-                    behaviour->calculateUrgency(this, true, urgency);
+                    urgencyTimed(behaviour, this, true, urgency);   // [TEMP] same call, timed
 #endif
                 }
                 queue.erase(queue.begin());
@@ -837,7 +936,7 @@ int BotMain::decisionMaking(const double& slice)
 #if DEDICATED && !defined(_MSC_VER)
                     behaviour->calculateUrgency(this, false, bf2x87::store(urgency)); // ELF 0018996D
 #else
-                    behaviour->calculateUrgency(this, false, urgency);
+                    urgencyTimed(behaviour, this, false, urgency);   // [TEMP] same call, timed
 #endif
                 }
                 ++it;
@@ -888,7 +987,13 @@ int BotMain::decisionMaking(const double& slice)
         }
         resetAllControls(true, true, true);
     }
+    if (plan && plan != m_activePlan)   // [TEMP]
+        ::dice::hfe::serverstats::note(::dice::hfe::serverstats::PlanChange, static_cast<int>(getBotId()));
     m_activePlan = plan;
+    if (::dice::hfe::detaillog::botFile())   // [TEMP]
+        logBotDecision(static_cast<int>(getBotId()), m_player, lastBehaviour, m_behaviours, m_behaviourUrgencies,
+                       mu8NBehaviours, static_cast<int>(chosen->getIndex()), plan, m_orderedBehaviour, m_botStuck,
+                       m_navigation);
     if (!plan)
     {
         m_planInvalid = true;
@@ -958,6 +1063,7 @@ void BotMain::see(const double& dt)
 // ELF 0x18A210: forwards like see.
 void BotMain::updateSensing(const double& dt)
 {
+    const ::dice::hfe::serverstats::ScopedBot botTimer(static_cast<int>(getBotId()));   // [TEMP]
     m_sensingAgent->getSenses()->updateSensing(dt);
 }
 
@@ -1196,6 +1302,8 @@ BotScript* BotMain::getPlan()
 // +0x064
 void BotMain::setPlan(BotScript* plan)
 {
+    if (plan && plan != m_activePlan)   // [TEMP]
+        ::dice::hfe::serverstats::note(::dice::hfe::serverstats::PlanChange, static_cast<int>(getBotId()));
     m_activePlan = plan;
 }
 

@@ -49,6 +49,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include "../Core/FrameTiming.h"   // [TEMP] render probe
 
 namespace dice {
 namespace hfe {
@@ -636,10 +637,18 @@ void ObjectDrawer::updateVisible(float time)
 
     ObjectDrawerFlagPredicator predicator(world::IObject::OFIsVisible);   // sub_101C7E90(2)
 
+    using namespace ::dice::hfe::frametiming;   // [TEMP] render probe
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(m_renderView);
-    objectDrawerQueryGrid<0x40>(view->getFrustumPtr(), m_visibleSet, &predicator, time);
+    {
+        ProbeScope tempProbe(PrOdQueryGrid);   // [TEMP]
+        objectDrawerQueryGrid<0x40>(view->getFrustumPtr(), m_visibleSet, &predicator, time);
+    }
+    probeCount(PrOdQueried, static_cast<long long>(objectDrawerSetSize(m_visibleSet)));   // [TEMP]
 
-    objectDrawerSort(m_visibleSet);
+    {
+        ProbeScope tempProbe(PrOdSort);   // [TEMP]
+        objectDrawerSort(m_visibleSet);
+    }
 
     if (m_byte88)
     {
@@ -654,13 +663,17 @@ void ObjectDrawer::updateVisible(float time)
 
     if (m_byte60)
     {
+        ProbeScope tempProbe(PrOdOccluders);   // [TEMP]
         objectDrawerBuildOccluders(this, m_visibleSet);
         objectDrawerCullObjects(this, m_visibleSet);
     }
 
     m_culledCount -= static_cast<int>(objectDrawerSetSize(m_visibleSet));
 
-    objectDrawerVisualDistanceUpdate(this, m_visibleSet, time);
+    {
+        ProbeScope tempProbe(PrOdDistance);   // [TEMP]
+        objectDrawerVisualDistanceUpdate(this, m_visibleSet, time);
+    }
 
     m_updateVisibleHasRun = 1;                             // +0x0D
 }
@@ -678,35 +691,55 @@ void ObjectDrawer::draw(float time)
         return;
     }
 
-    for (world::IObject** cursor = objectDrawerSetBegin(m_visibleSet);
-         cursor != objectDrawerSetEnd(m_visibleSet); ++cursor)
+    using namespace ::dice::hfe::frametiming;   // [TEMP] render probe
     {
-        objectDrawerDrawObject(*cursor);
+        ProbeScope tempProbe(PrOdDrawObjects);   // [TEMP]
+        for (world::IObject** cursor = objectDrawerSetBegin(m_visibleSet);
+             cursor != objectDrawerSetEnd(m_visibleSet); ++cursor)
+        {
+            objectDrawerDrawObject(*cursor);
+        }
+        probeCount(PrOdDrawn, static_cast<long long>(objectDrawerSetSize(m_visibleSet)));   // [TEMP]
     }
 
     objectDrawerClear(m_drawSet);                          // sub_10032330(this+0x40, 0, 0)
 
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(m_renderView);
-    objectDrawerQueryGrid<0x4C>(view->getFrustumPtr(), m_drawSet, &predicator, time);
+    {
+        ProbeScope tempProbe(PrOdQueryGrid);   // [TEMP]
+        objectDrawerQueryGrid<0x4C>(view->getFrustumPtr(), m_drawSet, &predicator, time);
+    }
+    probeCount(PrOdQueried, static_cast<long long>(objectDrawerSetSize(m_drawSet)));   // [TEMP]
 
-    objectDrawerSort(m_drawSet);
+    {
+        ProbeScope tempProbe(PrOdSort);   // [TEMP]
+        objectDrawerSort(m_drawSet);
+    }
 
     m_dword78 = objectDrawerSetSize(m_drawSet);
 
     if (m_byte60)
     {
+        ProbeScope tempProbe(PrOdOccluders);   // [TEMP]
         objectDrawerCullObjects(this, m_drawSet);
     }
 
     m_dword78 -= objectDrawerSetSize(m_drawSet);
 
-    objectDrawerVisualDistanceUpdate(this, m_drawSet, time);
+    {
+        ProbeScope tempProbe(PrOdDistance);   // [TEMP]
+        objectDrawerVisualDistanceUpdate(this, m_drawSet, time);
+    }
 
     // The same per-object draw again, inlined in the shipped body.
-    for (world::IObject** cursor = objectDrawerSetBegin(m_drawSet);
-         cursor != objectDrawerSetEnd(m_drawSet); ++cursor)
     {
-        objectDrawerDrawObject(*cursor);
+        ProbeScope tempProbe(PrOdDrawObjects);   // [TEMP]
+        for (world::IObject** cursor = objectDrawerSetBegin(m_drawSet);
+             cursor != objectDrawerSetEnd(m_drawSet); ++cursor)
+        {
+            objectDrawerDrawObject(*cursor);
+        }
+        probeCount(PrOdDrawn, static_cast<long long>(objectDrawerSetSize(m_drawSet)));   // [TEMP]
     }
 
     m_byte0E = 1;                                          // +0x0E

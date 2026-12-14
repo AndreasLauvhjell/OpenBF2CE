@@ -103,6 +103,7 @@
 #include <new>
 #include <math.h>
 #include <stddef.h>
+#include "../Core/FrameTiming.h"         // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
 
 namespace dice {
 namespace hfe {
@@ -2330,6 +2331,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
 {
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
 
+    ::dice::hfe::detaillog::frameEnd();        // [TEMP] 004: closes the previous frame of the draw log
+    ::dice::hfe::frametiming::renderBegin();   // [CHOSEN, not recovered] frame timing
     // BF2Render.cpp:991 - the state-manager sanity check.
     if (!stateManagerIsFullyRestored())
     {
@@ -2439,6 +2442,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 hostCalls::windUpdate(wind, timeF);                                    // +0x10
         }
 
+        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
         // The fog block: save the host ObjectManager's fog triple, swap in the renderer's
         // override, run the ObjectDrawer, restore. The drawer is withheld; the host fog churn is
         // the shipped behaviour and runs.
@@ -2469,6 +2473,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             reinterpret_cast<SetF>((*omv)[50])(om, fogB);
             reinterpret_cast<SetF>((*omv)[46])(om, fogC);
         }
+        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRCull);   // [CHOSEN, not recovered] frame timing
+        ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
 
         if (sw(1714))
         {
@@ -2481,23 +2487,29 @@ bool Renderer::renderFrame(double time, float deltaTime)
             else
                 noteOnce(32u, "SkyDome (frame update)");
         }
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpSky);   // [TEMP]
 
         if (m_weatherManager && sw(1695))
             geom::asWeatherManager(m_weatherManager)->update(time);                      // +0x18
         if (m_rainManager && sw(1695))
             geom::asRainManager(m_rainManager)->update(time);                            // +0x18
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpWeather);   // [TEMP]
         if (sw(1702) && geom::g_UndergrowthSystem)
             static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);   // +0x24
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpUndergrowth);   // [TEMP]
         if (geom::g_LightManager)
         {
             geom::g_LightManager->update(time);
         }
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpLights);   // [TEMP]
         if (sw(1695) && geom::g_ParticleSystemManager)
         {
             geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(timeF);
         }
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpParticles);   // [TEMP]
         if (geom::g_DecalManager)
             static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF); // +0x30
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpDecals);   // [TEMP]
 
         // 0x1002FDED `mov eax, [ebp+arg_8]; push eax` - the second argument is forwarded verbatim
         // and lands on BF2HudManager::update as its float dt. It IS a float: BF2.exe pushes its
@@ -2505,6 +2517,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // here bit-cast an int "frame index", which reached the HUD as a denormal ~0 and froze
         // every HUD easing - most visibly the spawn map, which never grew to full size.
         hudManagerFramePrep(deltaTime);
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpHudPrep);   // [TEMP]
 
         // PE 0x1002FDF8..0x1002FE03: the environment-map selection step, the same call
         // Renderer::update makes (dword_10267A34 tested, then sub_101C0870 with the float time).
@@ -2517,13 +2530,18 @@ bool Renderer::renderFrame(double time, float deltaTime)
             postProductionPrepare();
         }
 
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpEnvPost);   // [TEMP]
+        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
         if (beginScene(0, 0))
         {
+            ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
             // PE 0x1002FE52 passes XpLightManager.cpp's coordinator at 0x10259B20, not the
             // LightManager singleton.  The old guard/frontier conflated those two objects.
             geom::prepareLightFrame(time);
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrShPrepare);   // [TEMP]
             // PE 0x1002FE5F: the mode selector's first-frame step (sub_1004DF10).
             postProductionModeSelectorFrameStart(g_renderTargetSystem);
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrShSelector);   // [TEMP]
 
             if (geom::g_LightManager)
             {
@@ -2531,6 +2549,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrShMaps);   // [TEMP]
+            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRShadows);   // [CHOSEN, not recovered] frame timing
 
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
             flushRenderTargetsSeam();
@@ -2538,12 +2558,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 IDirect3DDevice9* dev = static_cast<RendDX9Base*>(g_rendererBase)->device;
                 dev->Clear(0, 0, 7, 0, 1.0f, 0);
             }
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObClear);   // [TEMP]
 
             if (sw(1695) && geom::g_ParticleSystemManager)
             {
                 geom::particleSystemManagerBeginFrame(
                     geom::asParticleSystemManager(geom::g_ParticleSystemManager));
             }
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObParticles);   // [TEMP]
 
             // sub_100383D0 - GlobalTime accumulate on the withheld constants block.
             if (g_raShaderConstants)
@@ -2606,6 +2628,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // function's convention for its singletons. [CHOSEN guard]
             if (g_raShaderConstants && g_PostProductionFrameWorkOwner)
                 postProductionUpdateFog(underwaterDepth());
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObConstants);   // [TEMP]
 
             if (sw(1693) && m_objectDrawer)
             {
@@ -2613,8 +2636,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(
                     m_objectDrawer, timeF);
             }
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObDeferred);   // [TEMP]
+            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRObjects);   // [CHOSEN, not recovered] frame timing
 
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpZOnly);   // [TEMP]
 
             // Terrain is available after the level's terrain.create command.
             IBase* terrain = geom::g_Terrain;
@@ -2623,6 +2649,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassBegin();   // +0xB8
                 terrain = geom::g_Terrain;
             }
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpTerrainBegin);   // [TEMP]
 
             // The world pass publishes the renderer-owned accumulation
             // target and its lazily initialized projection vectors, then the current base Hemi map
@@ -2660,6 +2687,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     raShaderConstantsSetHemiMapInfo(&info.positionX);
                 }
 
+                ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpHemi);   // [TEMP]
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
 
@@ -2670,11 +2698,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     IRenderView* const overGrowthView = rendererGetRenderView();
                     static_cast<geom::OverGrowth*>(g_OverGrowth)->render(overGrowthView, timeF);
                 }
+                ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpOvergrowth);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(false);
 
                 renderQueuesFlushWorldPass();
+                ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpWorldQueues);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
@@ -2682,6 +2712,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 // Draw grass inside the transparency-AA bracket.
                 if (sw(1702) && geom::g_UndergrowthSystem)
                     static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(timeF);
+                ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpUndergrowth);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(false);
@@ -2692,6 +2723,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
             if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpTerrainEnd);   // [TEMP]
 
             if (sw(1700))
                 roadQueuePass();
@@ -2712,6 +2744,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     static_cast<geom::IRoadEditableRenderer*>(geom::g_RoadEditableRenderer)->drawAll();
                 }
             }
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpRoads);   // [TEMP]
 
             if (sw(1714))
             {
@@ -2732,7 +2765,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 else
                     noteOnce(128u, "SkyDome (draw pass)");
             }
+            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpSky);   // [TEMP]
 
+            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecROpaque);   // [CHOSEN, not recovered] frame timing
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
 
             if (sw(1693) && isCameraUnderWater())
@@ -2785,6 +2820,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
                     geom::g_SkyDome, 1);
             }
+            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRTransparent);   // [CHOSEN, not recovered] frame timing
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (!m_postProductionNeedsActive || postProductionActive()))
             {
@@ -2838,6 +2874,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 QueueProfiler::end();
             }
 
+            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRFirstPerson);   // [CHOSEN, not recovered] frame timing
             if (sw(1704))
             {
                 void* nametags = classManager
@@ -2848,6 +2885,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     reinterpret_cast<Fn>((*static_cast<void***>(nametags))[6])(nametags);
                 }
             }
+            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRNametags);   // [CHOSEN, not recovered] frame timing
 
             // PE 0x100307EA..0x10030806: sky pass 2 follows the nametags. The shipped call does
             // not null-test the SkyDome global; this function guards it like its other sky calls.
@@ -2858,8 +2896,12 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     geom::g_SkyDome, 2);
             }
 
+            {
+            ::dice::hfe::frametiming::ProbeScope tempMeme(::dice::hfe::frametiming::PrMemePaint);   // [TEMP]
             if (sw(1713) && m_hudManager)
                 hostCalls::hudPaint(m_hudManager);                                     // +0x1C
+            }
+            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRHudPaint);   // [CHOSEN, not recovered] frame timing
 
             if (m_byte6DD)                                                             // +0x6DD
                 rendererDrawOverlayTexture(this);                                      // sub_10028FD0
@@ -2907,6 +2949,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     ECCore, 5, static_cast<void*>(0), 0.0f);
                 ::dice::hfe::eventManager->postEvent(
                     static_cast<EventCategory>(4), 6000, static_cast<void*>(0), 0.0f);
+                ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRFrameEvents);   // [CHOSEN, not recovered] frame timing
 
                 // PE 0x1003091B..0x10030990: with the DebugRenderer singleton (dword_10247C3C)
                 // published, an initialized "AI" singleton gets the AI debug-draw event
@@ -2915,6 +2958,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 const unsigned char statsWere = statsSwapEnabled(0);
                 if (geom::g_DebugRenderer)
                 {
+                    ::dice::hfe::frametiming::ProbeScope tempDbgRend(::dice::hfe::frametiming::PrDebugRenderer);   // [TEMP]
                     ai::IAI* const aiSingleton = static_cast<ai::IAI*>(
                         classManager->getSimpleSingleton(renddx9abi::HostString("AI")));   // +0x58
                     if (aiSingleton && aiSingleton->isInitialized())                       // PE +0x18
@@ -2925,7 +2969,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 statsSwapEnabled(statsWere);
 
                 if (m_dword6D4)
+                {
+                    ::dice::hfe::frametiming::ProbeScope tempStat(::dice::hfe::frametiming::PrStatOverlays);   // [TEMP]
                     drawStatisticsOverlay();
+                }
 
                 // The FPS average: accumulate frame time and publish frames/seconds once the
                 // total is ordered and strictly greater than the binary64 0.33 at 0x101E09B0.
@@ -2970,7 +3017,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
             // PE 0x10030AAF..0x10030ABA: the device/state-manager counter overlay.
             if (sw(1706))
+            {
+                ::dice::hfe::frametiming::ProbeScope tempStat(::dice::hfe::frametiming::PrStatOverlays);   // [TEMP]
                 drawStateStatisticsOverlay();
+            }
 
             // Query console activation through its typed interface before drawing the overlay.
             {
@@ -2995,6 +3045,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
             if (sw(1695) && geom::g_ParticleSystemManager)
             {
+                ::dice::hfe::frametiming::ProbeScope tempPart(::dice::hfe::frametiming::PrParticleEnd);   // [TEMP]
                 geom::particleSystemManagerEndFrame(
                     geom::asParticleSystemManager(geom::g_ParticleSystemManager));
             }
@@ -3010,8 +3061,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 movie->captureFrame();                                            // sub_10003510
         }
 
+        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRHud);   // [CHOSEN, not recovered] frame timing
         if (presentGate != 0.0)
             present(2);
+        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecPresent);   // [CHOSEN, not recovered] frame timing
     }
 
     if (movie)
@@ -3028,6 +3081,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             queryWaitDone(m_frameFences[(cursor - count) % count]);
         }
     }
+    ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecGpuFence);   // [CHOSEN, not recovered] frame timing
 
     geometryStreamTick();
 
@@ -3036,6 +3090,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
     // +0x2C restoreFPUExceptions, then +0x18 getWallClockTime (typed, RW-266).
     hostCalls::systemFrameEnd();
     m_frameWallTime = hostCalls::systemWallClockTime() - m_frameStartTime;
+    ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
     return true;
 }
 

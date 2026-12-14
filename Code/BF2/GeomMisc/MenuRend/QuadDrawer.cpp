@@ -19,6 +19,7 @@
 #include "../../RendDX9/QueueProfiler.h"
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
 #include "../../RendMisc/IRenderView.h"
+#include "../../Core/FrameTiming.h"            // [TEMP] HUD cost probe
 #if !defined(_MSC_VER)
 #include "../../Platform/X87Compat.h"
 #endif
@@ -563,9 +564,15 @@ void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
 // Submits a quad, subtracting half a pixel from the request's corner coordinates in place.
 // Flushes on state changes or capacity limits unless capturing, then clips and triangulates the geometry.
 
+// [TEMP] HUD cost probe: set while submit's own state-change flush runs.
+static bool s_tempFlushFromSubmit = false;
+
 void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
                         float u0, float v0, float u1, float v1)
 {
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrQdSubmit);   // [TEMP]
+    if (req->clipRect)
+        ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrQdClipped);   // [TEMP]
     for (int c = 0; c < 4; ++c)
     {
         req->corner[c].x -= 0.5f;
@@ -602,7 +609,16 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
             || req->stateDw14   != m_cachedDw14
             || m_vertexCount + 6 >= 0x6000)
         {
+            // [TEMP] HUD cost probe: why the batch breaks (only batches that would draw).
+            if (m_vertexCount)
+            {
+                using namespace ::dice::hfe::frametiming;
+                probeCount(texChanged ? PrQdFlushTex : tex2Changed ? PrQdFlushTex2
+                           : m_vertexCount + 6 >= 0x6000 ? PrQdFlushFull : PrQdFlushState);
+            }
+            s_tempFlushFromSubmit = true;
             flush();                                       // vslot +0x10
+            s_tempFlushFromSubmit = false;
             cacheState(tex, req);
         }
     }
@@ -938,6 +954,13 @@ void QuadDrawer::flush()
         dx9rend::QueueProfiler::end();
         return;
     }
+
+    // [TEMP] HUD cost probe: a drawing flush, its vertices, its time and who asked for it.
+    ::dice::hfe::frametiming::ProbeScope tempFlushTime(::dice::hfe::frametiming::PrQdFlushTime);
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrQdDraws);
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrQdVerts, count);
+    if (!s_tempFlushFromSubmit)
+        ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrQdFlushOther);
 
     if (count + m_basePos >= 0x6000)
         m_basePos = 0;

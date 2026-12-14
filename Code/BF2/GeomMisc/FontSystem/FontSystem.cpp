@@ -12,6 +12,7 @@
 #include "../../RendDX9/Texture.h"           // EngineTexture, textureReleaseRef
 #include "../../RendMisc/IRenderView.h"      // the viewport the draw maps pixels through
 #include "../../Math/Vec3.h"                 // Vec2 - the scale pair (+0x28/+0x2C)
+#include "../../Core/FrameTiming.h"          // [TEMP] HUD cost probe
 #include <d3dx9.h>                            // HRESULT, RECT, D3DCOLOR, STDMETHODCALLTYPE
 #include <cstdio>
 #include <cstdlib>
@@ -395,6 +396,7 @@ bool FontPorted::load(const std::string& path)
 // Abandons the draw. Float intermediates depend on the renderer's 24-bit precision (RW-240).
 void FontPorted::drawTextColoured(float x, float y, const std::string& text, unsigned int colour)
 {
+    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrFontLines);   // [TEMP]
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
     const float inverseWidth = 1.0f / view->getViewport()[2];
     const float clipScaleX = inverseWidth + inverseWidth;

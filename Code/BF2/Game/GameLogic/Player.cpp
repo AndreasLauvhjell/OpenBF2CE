@@ -6,6 +6,7 @@
 #include "Player.h"
 #include "../../Platform/X87Compat.h"
 #include "../Objects/ActiveObjectArithmetic.h"
+#include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 
 #include "../../Core/Debug.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -5346,6 +5347,8 @@ bool Player::setVehicle(world::IObject* vehicle, int seat)
 
     if (!_setVehicle(vehicle, seat))                                  // always true - see above
         return false;
+    if (getIsAIPlayer())   // [TEMP]
+        ::dice::hfe::serverstats::note(::dice::hfe::serverstats::SeatChange, getId());
 
     m_inputId = seat;                                                 // +0x98 (again)
     clearObjectList();

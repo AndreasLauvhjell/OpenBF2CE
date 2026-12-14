@@ -7,6 +7,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
+#include "../Core/DetailLog.h"    // [TEMP] 004
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -22,6 +23,7 @@ extern "C" int __cdecl _purecall();
 #else
 extern "C" void __cxa_pure_virtual();
 #endif
+#include "../Core/FrameTiming.h"         // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
 
 namespace dice {
 namespace hfe {
@@ -709,6 +711,7 @@ int __stdcall smSetFVF(StateManager*, unsigned int)                    { return 
 // +0x1C SetRenderState, 0x10026500.
 int __stdcall smSetRenderState(StateManager* self, unsigned int state, unsigned int value)
 {
+    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     blockSet(&self->renderStates, state, value);
     return 0;
 }
@@ -718,6 +721,7 @@ int __stdcall smSetRenderState(StateManager* self, unsigned int state, unsigned 
 // AddRef/Releases D3D objects here - their IUnknown slots 1/2 line up with the wrapper convention.
 int __stdcall smSetTexture(StateManager* self, unsigned int stage, void* texture)
 {
+    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     blockSet(&self->textures, stage, reinterpret_cast<StateValue>(texture));
     return 0;
 }
@@ -727,6 +731,7 @@ int __stdcall smSetTexture(StateManager* self, unsigned int stage, void* texture
 int __stdcall smSetTextureStageState(StateManager* self, unsigned int stage, unsigned int type,
                                      unsigned int value)
 {
+    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     if (type != 24u)
     {
         self->device->SetTextureStageState(stage, static_cast<D3DTEXTURESTAGESTATETYPE>(type),
@@ -742,6 +747,7 @@ int __stdcall smSetTextureStageState(StateManager* self, unsigned int stage, uns
 int __stdcall smSetSamplerState(StateManager* self, unsigned int stage, unsigned int type,
                                 unsigned int value)
 {
+    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     if (self->maxStageTouched < stage)
         self->maxStageTouched = stage;
     blockSet(&self->samplers[stage], type, value);
@@ -773,6 +779,7 @@ int __stdcall smSetPixelShader(StateManager* self, void* shader)
 int __stdcall smSetVertexShaderConstantF(StateManager* self, unsigned int reg, const float* data,
                                          unsigned int count)
 {
+    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     constFileWrite(self->vsConst, self->vsConstDirty, &self->vsConstMin, &self->vsConstMax,
                    reg, data, count);
     return 0;
@@ -781,6 +788,7 @@ int __stdcall smSetVertexShaderConstantF(StateManager* self, unsigned int reg, c
 int __stdcall smSetPixelShaderConstantF(StateManager* self, unsigned int reg, const float* data,
                                         unsigned int count)
 {
+    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     constFileWrite(self->psConst, self->psConstDirty, &self->psConstMin, &self->psConstMax,
                    reg, data, count);
     return 0;
@@ -1444,8 +1452,16 @@ void rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned i
 {
     if (!primCount)
         return;
+    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrOtherDraw);   // [TEMP]
     preDrawApply(sm());
+    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::Clock::now();   // [TEMP]
     rendererDevice()->DrawPrimitive(static_cast<D3DPRIMITIVETYPE>(type), startVertex, primCount);
+    ::dice::hfe::frametiming::countDraw(primCount);     // [CHOSEN, not recovered]
+    if (::dice::hfe::detaillog::file())   // [TEMP]
+    {
+        static const std::string detailName("base.DrawPrimitive");
+        ::dice::hfe::detaillog::draw(&detailName, detailName, primCount, 0, detailStart);
+    }
     unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
     if (stats[644])
     {
@@ -1464,9 +1480,17 @@ void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int
 {
     if (!primCount)
         return;
+    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrOtherDraw);   // [TEMP]
     preDrawApply(sm());
+    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::Clock::now();   // [TEMP]
     rendererDevice()->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
                                            minIndex, numVertices, startIndex, primCount);
+    ::dice::hfe::frametiming::countDraw(primCount);     // [CHOSEN, not recovered]
+    if (::dice::hfe::detaillog::file())   // [TEMP]
+    {
+        static const std::string detailName("base.DrawIndexedPrimitive");
+        ::dice::hfe::detaillog::draw(&detailName, detailName, primCount, numVertices, detailStart);
+    }
     unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
     if (stats[644])
     {
@@ -1488,8 +1512,15 @@ void rendererDrawPrimitiveUP(unsigned int primCount, const void* data,
         return;
     stateManagerSetStreamSource(0, 0, 0, 0);
     preDrawApply(sm());
+    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::Clock::now();   // [TEMP]
     rendererDevice()->DrawPrimitiveUP(static_cast<D3DPRIMITIVETYPE>(type), primCount, data,
                                       stride);
+    ::dice::hfe::frametiming::countDraw(primCount);     // [CHOSEN, not recovered]
+    if (::dice::hfe::detaillog::file())   // [TEMP]
+    {
+        static const std::string detailName("base.DrawPrimitiveUP");
+        ::dice::hfe::detaillog::draw(&detailName, detailName, primCount, 0, detailStart);
+    }
     unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
     if (stats[644])
     {
