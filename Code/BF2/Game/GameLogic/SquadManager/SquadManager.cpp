@@ -34,6 +34,7 @@
 #include "../../Python/PyRef.h"
 #include "Squad.h"                                   // the reset cascade reaches Squad
 #include "Team.h"                                    // removeFromSquad / the commander forwarders
+#include "../../GameServer/AiBotCommander.h"        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 
 
 namespace dice {
@@ -276,6 +277,11 @@ bool SquadManager::addToSquad(int /*unused*/, int squadId, int playerId, int tea
 {
     world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId);
     if (!player)
+        return false;
+
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: the commanding bot stays out of engine
+    // squads. Without this, the shipped no-op below would leave it commander and squad member.
+    if (botcommander::refusesSquadJoin(teamId, player))
         return false;
 
     Team* const team = getTeam(teamId);
@@ -587,6 +593,9 @@ void SquadManager::issueCommanderOrder(int teamId, int squadId, SquadOrder& orde
         game->sendGameEventIfConnected(getCommander(teamId),
             new PostRemoteEvent(ECHud, 27, false, &squadId, 4, 0.0f));
     }
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a bot has no client to send the radio
+    // message that HUD 27 makes a human commander's client send.
+    botcommander::radioSquadOrder(teamId, squadId, order);
 
     IBase* const aiSingleton = ai::g_aiInstance;   // 0x811D939: read once, before the loop
     for (std::set<int>::iterator it = squad->m_members.begin();

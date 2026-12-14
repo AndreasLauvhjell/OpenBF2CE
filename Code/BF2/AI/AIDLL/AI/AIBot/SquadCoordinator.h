@@ -118,6 +118,19 @@ public:
     bool isSameMission(BotSquad::OrderType type, const Vec3& position, IAIObject* object);
     const Vec3& getSquadLeaderGotoPos() { return m_v200; }     // ELF 0x1A7FE0: this + 0xC8
     int getSquadLeaderIndex() { return m_squadLeaderIndex; }                // ELF 0x1A5D70: +0x60
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a squad holding only the commanding bot
+    // has no engine leader, and getSquadLeader reads the index unchecked. Points a nonempty squad
+    // with an unusable index at its first member. Returns true when it had to change the index.
+    bool openBf2ClampLeaderIndex()
+    {
+        if (!m_squadMembers.empty()
+            && (m_squadLeaderIndex < 0 || m_squadLeaderIndex >= static_cast<int>(m_squadMembers.size())))
+        {
+            m_squadLeaderIndex = 0;
+            return true;
+        }
+        return false;
+    }
     bool isRepairRequested() { return m_b172; }                // ELF 0x1A49F0: movzbl +0xAC
     Vec3& getRepairRequestPos() { return m_v176; }             // ELF 0x1A4A00: this + 0xB0
     void setRogerThatPositionMessage(bool roger) { m_b220 = roger; }   // ELF 0x1A39F0: +0xDC

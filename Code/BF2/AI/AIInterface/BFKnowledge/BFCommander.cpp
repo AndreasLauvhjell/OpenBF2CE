@@ -15,6 +15,7 @@
 #include "../../../Game/GameEvents/DropVehicleEvent.h"
 #include "../../../Game/GameLogic/GameLogic.h"
 #include "../../../Game/GameLogic/VoiceMessages.h"
+#include "../../../Game/GameServer/AiBotCommander.h"        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "../../../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../../../Core/EventManager.h"
 
@@ -46,6 +47,14 @@ void playCommanderMessage(int team, const char* name)
     if (found)
         static_cast<GameLogic*>(gameLogic)->getVoiceMessages()->playRadioMessage(
             team, messageId, voiceId, filterId);
+}
+
+// [CHOSEN, not recovered] openbf2.sv.ai.botCommander: with our bot in the seat, a refusal goes to the
+// squad leader as the commander's radio message instead of the retail server-local voice line.
+void answerRequest(int team, int squadId, const char* name)
+{
+    if (!botcommander::radioRequestReply(team, squadId, name))
+        playCommanderMessage(team, name);
 }
 }
 
@@ -174,6 +183,7 @@ int BFCommander::fireArtillery(int team, int squadId, Vec2 position)
     eventManager->postEventNextUpdate(ECGameLogic, 15, static_cast<void*>(event));
     if (squadId != -1)
     {
+        botcommander::radioRequestReply(team, squadId, "artillery_accept");   // [CHOSEN, not recovered]
         static_cast<ISquadManager*>(squadManager)
             ->setIsAccepted(team, squadId, false, static_cast<OrderType>(2),
                             static_cast<SquadOrderType>(0), false);
@@ -187,6 +197,7 @@ void BFCommander::sendUav(int team, int squadId, Vec2 position)
     ::dice::hfe::mt::beforeWorldChange();
     UAVEvent* const event = new UAVEvent(position.x, position.y, team, false);
     eventManager->postEventNextUpdate(ECGameLogic, 15, event);
+    botcommander::radioRequestReply(team, squadId, "uav_accept");   // [CHOSEN, not recovered]
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(1), false);
 }
@@ -197,6 +208,7 @@ void BFCommander::dropSupply(int team, int squadId, Vec2 position)
     ::dice::hfe::mt::beforeWorldChange();
     SupplyDropEvent* const event = new SupplyDropEvent(position.x, position.y, team);
     eventManager->postEventNextUpdate(ECGameLogic, 15, event);
+    botcommander::radioRequestReply(team, squadId, "supply_accept");   // [CHOSEN, not recovered]
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(3), false);
 }
@@ -207,6 +219,7 @@ void BFCommander::dropVehicle(int team, int squadId, Vec2 position)
     ::dice::hfe::mt::beforeWorldChange();
     DropVehicleEvent* const event = new DropVehicleEvent(team, position);
     eventManager->postEventNextUpdate(ECGameLogic, 15, event);
+    botcommander::radioRequestReply(team, squadId, "vehicledrop_accept");   // [CHOSEN, not recovered]
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(2), false);
 }
@@ -215,7 +228,7 @@ void BFCommander::dropVehicle(int team, int squadId, Vec2 position)
 void BFCommander::denyArtilleryRequest(int team, int squadId)
 {
     ::dice::hfe::mt::beforeWorldChange();
-    playCommanderMessage(team, "artillery_deny");
+    answerRequest(team, squadId, "artillery_deny");
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(0), false);
 }
@@ -236,7 +249,7 @@ bool BFCommander::anyArtilleryPiecesLeft(int team)
 void BFCommander::ArtilleryUnavailable(int team, int squadId)
 {
     ::dice::hfe::mt::beforeWorldChange();
-    playCommanderMessage(team, "artillery_unavailable");
+    answerRequest(team, squadId, "artillery_unavailable");
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(0), false);
 }
@@ -245,7 +258,7 @@ void BFCommander::ArtilleryUnavailable(int team, int squadId)
 void BFCommander::denySupplyRequest(int team, int squadId)
 {
     ::dice::hfe::mt::beforeWorldChange();
-    playCommanderMessage(team, "supply_deny");
+    answerRequest(team, squadId, "supply_deny");
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(3), false);
 }
@@ -254,7 +267,7 @@ void BFCommander::denySupplyRequest(int team, int squadId)
 void BFCommander::denyVehicleDropRequest(int team, int squadId)
 {
     ::dice::hfe::mt::beforeWorldChange();
-    playCommanderMessage(team, "vehicledrop_deny");
+    answerRequest(team, squadId, "vehicledrop_deny");
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(2), false);
 }
@@ -263,7 +276,7 @@ void BFCommander::denyVehicleDropRequest(int team, int squadId)
 void BFCommander::denyUavRequest(int team, int squadId)
 {
     ::dice::hfe::mt::beforeWorldChange();
-    playCommanderMessage(team, "uav_deny");
+    answerRequest(team, squadId, "uav_deny");
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(1), false);
 }

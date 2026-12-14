@@ -27,6 +27,7 @@
 #include "../Main/AIDllFrontier.h"
 #include "../Main/AIMain.h"
 #include "SquadManager.h"
+#include "OpenBF2BotCommanderSquad.h"            // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 #include "../Main/AISettingsInterfaces.h"
 #include "../Main/AIRandom.h"
@@ -1800,7 +1801,9 @@ SquadCoordinator::~SquadCoordinator()
     {
         SquadMember* const member = m_squadMembers[i];
         member->removeRequest();
-        static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad)->exitSquad(m_squadIndex + 1, member->getPlayer());
+        // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a held member is in no engine squad.
+        if (!openbf2botcmd::isHeld(m_side + 1, member->getPlayerId()))
+            static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad)->exitSquad(m_squadIndex + 1, member->getPlayer());
         delete member;
     }
     delete m_formation;

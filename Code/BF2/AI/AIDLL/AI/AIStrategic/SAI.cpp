@@ -30,6 +30,7 @@
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotSquad.h"
 #include "../AIBot/SquadManager.h"
+#include "../AIBot/OpenBF2BotCommanderSquad.h"   // [CHOSEN, not recovered] openbf2.sv.ai.botCommander
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"                  // setHavePath
 #include "../AIBot/WaypointList.h"                 // updateBotPositions: +5 / getId
@@ -1001,6 +1002,17 @@ bool SAI::playerRequestsVehicleDrop(int playerId, Vec3 position)
 
 void SAI::updateRequestDenyTimers()
 {
+    // [CHOSEN, not recovered] openbf2.sv.ai.botCommander: a human who takes the bot's seat reaches
+    // the shipped invalid-iterator arm below whenever an answer is still queued. With the policy on
+    // for this side, drop the queue safely instead.
+    if (m_flag1D1 && openbf2botcmd::isPolicyActive(m_side))
+    {
+        for (auto it = m_denyRequests.begin(); it != m_denyRequests.end(); ++it)
+            ::operator delete(*it);
+        m_denyRequests.clear();
+        return;
+    }
+
     // Cancellation deliberately retains the shipped
     // invalid-iterator defect: erases, then reads the erased
     // node; frees it, then reads [edi]. A nonempty queue
