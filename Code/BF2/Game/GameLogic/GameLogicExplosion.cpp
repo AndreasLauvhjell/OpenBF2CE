@@ -9,6 +9,7 @@
 #include <map>
 
 #include "GameLogicDamage.h"
+#include "../Common/Suppression.h"    // [CHOSEN, not recovered]
 #include "../IGameLogic.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
@@ -918,6 +919,15 @@ bool GameLogicExplosion::serverHandleExplosion(
         IObject* const soldierObject = *it;
         if (!isObjectWithinCone(soldierObject, sourceProjectile))
             continue;
+
+        // [CHOSEN, not recovered] suppression from a close explosion: the whole explosion radius,
+        // without a line of sight test.
+        {
+            const Vec3& at = soldierObject->getAbsolutePosition();
+            const Vec3 delta = {at.x - position.x, at.y - position.y, at.z - position.z};
+            suppression::serverExplosion(soldierObject, sourceProjectile, player, length(delta),
+                                         radius);
+        }
 
         const float requestedOffset = radius * *g_explosionHotspotRay;
         const float rayOffset = requestedOffset > *g_explosionHotspotRayMax

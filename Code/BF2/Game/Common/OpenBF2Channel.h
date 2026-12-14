@@ -1,9 +1,13 @@
 // [CHOSEN, not recovered] The OpenBF2 extension channel: messages between OpenBF2 clients and OpenBF2
 // servers that a vanilla peer drops unread. No retail image has it.
 //
-// This tree carries only the handshake and the fire-rate messages (realistic fire rates). Message ids
-// 1, 2, 4-14 and capability bits 0-14 are reserved for other OpenBF2 features, so the wire format stays
-// compatible with builds that add more messages.
+// This file carries the handshake, suppression and the fire-rate messages. Features add their own message types
+// and capability bits; the numbers below are taken, so builds with different feature sets stay wire compatible:
+//   message ids  1, 6 and capability bits 0, 1, 5, 6: hit registration (server-confirmed hits)
+//   message ids  2, 4, 5, 7 and capability bits 2, 3, 4, 7: kill feed details
+//   message id   8 and capability bit 8: suppression
+//   message ids  15, 16 and capability bits 15, 16: exact fire rate
+//   message ids  9-14, 17-20 and capability bits 9-14, 17-20: other OpenBF2 features (not in this tree)
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
 // bf2_w32ded.exe, the Linux bf2) registers a category 7 handler, and EventManager::postEvent releases
@@ -35,6 +39,7 @@ enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
+    MSG_SUPPRESSION   = 8,   // server -> the suppressed CAP_SUPPRESSION client: SuppressionMessage, on change
     MSG_FIRERATE_SET  = 15,  // server -> CAP_FIRERATE_SET clients: FireRateSetMessage, after the welcome
     MSG_FIRERATE_MODE = 16   // server -> CAP_FIRERATE_MODE clients but the owner: FireRateModeMessage
 };
@@ -43,6 +48,8 @@ enum MessageType
 // sends now).
 enum Capability
 {
+    CAP_NONE = 0,
+    CAP_SUPPRESSION      = 1u << 8,  // MSG_SUPPRESSION
     CAP_FIRERATE_SET     = 1u << 15, // MSG_FIRERATE_SET
     CAP_FIRERATE_MODE    = 1u << 16  // MSG_FIRERATE_MODE
 };
@@ -54,6 +61,20 @@ const unsigned char kProtocolVersion = 1;
 const unsigned char kHandshakeVersion = 1;
 // A client that got no welcome this long after its hello treats the server as vanilla.
 const double kWelcomeTimeoutSeconds = 5.0;
+
+// MSG_SUPPRESSION layout version.
+const unsigned char kSuppressionVersion = 1;
+
+// MSG_SUPPRESSION payload, 20 bytes: the victim's own meter (Game/Common/Suppression.h).
+struct SuppressionMessage
+{
+    unsigned char version;             // kSuppressionVersion
+    unsigned char reserved[3];         // 0
+    float         level;               // meter units now
+    float         size;                // the level of full effect, at least 1
+    float         lockSeconds;         // seconds the level is still held
+    float         reductionPerSecond;  // meter units per second after that
+};
 
 // MSG_HELLO and MSG_WELCOME payload, 12 bytes.
 struct Handshake
@@ -119,6 +140,12 @@ unsigned int serverClientCapabilities(int connectionId);
 // The capabilities the server announces now.
 unsigned int serverCapabilities();
 
+// Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
+void serverCapabilitiesChanged();
+
+// Sends one player's meter to that player, if its connection announced CAP_SUPPRESSION.
+void sendSuppression(int connectionId, const SuppressionMessage& message);
+
 // ---- Client ----
 
 enum ClientHandshakeState
@@ -139,6 +166,11 @@ void clientSendHello();
 
 // A welcome arrived. payload is the 52-byte event buffer.
 void clientHandleWelcome(const void* payload);
+
+// Stores a received MSG_SUPPRESSION payload; a listen server calls it for its own player.
+void clientHandleSuppression(const void* payload);
+// Returns the latest stored meter once; false when nothing new arrived.
+bool clientTakeSuppression(SuppressionMessage& out);
 
 // Forgets the server's handshake and its settings (GameClient::disconnect).
 void clientReset();

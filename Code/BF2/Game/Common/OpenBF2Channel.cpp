@@ -1,5 +1,5 @@
-// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake and fire-rate messages). See
-// OpenBF2Channel.h.
+// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake, suppression and fire-rate messages).
+// See OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
 
@@ -20,6 +20,7 @@ namespace openbf2_channel {
 static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 static_assert(sizeof(FireRateSetMessage) == 52, "FireRateSetMessage is a 52-byte wire payload");
 static_assert(sizeof(FireRateModeMessage) == 8, "FireRateModeMessage is an 8-byte wire payload");
+static_assert(sizeof(SuppressionMessage) == 20, "SuppressionMessage is a 20-byte wire payload");
 
 namespace {
 
@@ -130,6 +131,8 @@ public:
             return;
         if (id == MSG_WELCOME)
             clientHandleWelcome(userData);
+        else if (id == MSG_SUPPRESSION)
+            clientHandleSuppression(userData);
         else if (id == MSG_FIRERATE_SET)
             firerateoverrides::clientHandleSet(userData);
         else if (id == MSG_FIRERATE_MODE)
@@ -174,7 +177,31 @@ unsigned int serverClientCapabilities(int connectionId)
 
 unsigned int serverCapabilities()
 {
-    return CAP_FIRERATE_SET | CAP_FIRERATE_MODE;
+    unsigned int caps = CAP_FIRERATE_SET | CAP_FIRERATE_MODE;
+    caps |= CAP_SUPPRESSION;
+    return caps;
+}
+
+void sendSuppression(int connectionId, const SuppressionMessage& message)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_SUPPRESSION))
+        return;
+    SuppressionMessage copy = message;                 // PostRemoteEvent takes a non-const payload
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_SUPPRESSION, false, &copy,
+                                                       sizeof(SuppressionMessage), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
+}
+
+void serverCapabilitiesChanged()
+{
+    const unsigned int caps = serverCapabilities();
+    for (std::map<int, Peer>::iterator it = peers().begin(); it != peers().end(); ++it)
+    {
+        if (it->second.announcedCapabilities == caps)
+            continue;
+        it->second.announcedCapabilities = caps;
+        sendHandshake(static_cast<unsigned int>(it->first), MSG_WELCOME, caps, false);
+    }
 }
 
 void serverSendExtension(int connectionId, unsigned int capability, MessageType type, const void* payload,
@@ -217,7 +244,7 @@ void clientSendHello()
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     // The client can use every message this build knows.
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_FIRERATE_SET | CAP_FIRERATE_MODE, true);
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_SUPPRESSION | CAP_FIRERATE_SET | CAP_FIRERATE_MODE, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -231,6 +258,44 @@ void clientHandleWelcome(const void* payload)
     c.serverCaps     = welcome.capabilities;
 }
 
+namespace {
+// The latest suppression meter not yet taken; only the newest one matters.
+struct StoredSuppression
+{
+    bool               fresh;
+    SuppressionMessage message;
+};
+
+StoredSuppression& storedSuppression()
+{
+    static StoredSuppression value = {false, SuppressionMessage()};
+    return value;
+}
+} // namespace
+
+void clientHandleSuppression(const void* payload)
+{
+    if (!payload)
+        return;
+    SuppressionMessage message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kSuppressionVersion || !(message.level >= 0.0f) || !(message.size >= 1.0f)
+        || !(message.lockSeconds >= 0.0f) || !(message.reductionPerSecond >= 0.0f))
+        return;                                       // unknown layout or a NaN: ignored
+    storedSuppression().fresh   = true;
+    storedSuppression().message = message;
+}
+
+bool clientTakeSuppression(SuppressionMessage& out)
+{
+    StoredSuppression& stored = storedSuppression();
+    if (!stored.fresh)
+        return false;
+    stored.fresh = false;
+    out = stored.message;
+    return true;
+}
+
 void clientReset()
 {
     ClientState& c = client();
@@ -239,6 +304,7 @@ void clientReset()
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     firerateoverrides::clientReset();
+    storedSuppression().fresh = false;
 }
 
 ClientHandshakeState clientState()

@@ -155,6 +155,8 @@ public:
     virtual bool  getMaintainCameraOnEnter();                        // +0x23C
     virtual void  setNeverDrawAs1p(bool);                            // +0x240
     virtual bool  getNeverDrawAs1p() const; // +0x244
+    /// ObjectTemplate.isOpenVehicle: the occupant of this position is out in the open.
+    bool          getIsOpenVehicle() const { return m_isOpenVehicle; }
 
     // Tests whether the target type occurs in the watched-type set.
     bool watchesTargetObjectType(int type) const;

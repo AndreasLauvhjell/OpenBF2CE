@@ -583,6 +583,9 @@ unsigned long shaderManagerEffectFlags(void* shaderManager);
 void*         renderDevice();
 void*         compileEffectFromFile(const char* rawPath);   // Effect.cpp, sub_1001E010
 void*         shaderManagerGetEffect(void* shaderManager, const char* rawPath);
+// [CHOSEN, not recovered] OpenBF2 mod: true when the file exists and compiles. shaderManagerGetEffect
+// stops in a retry dialog otherwise, so ask this first for a file the game can do without.
+bool          shaderManagerCanCompileEffect(const char* rawPath);
 class Effect;
 class ShaderParameter;
 void*         effectGetShaderParameter(Effect* effect, const std::string& name);

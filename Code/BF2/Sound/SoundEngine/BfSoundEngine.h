@@ -117,6 +117,8 @@ struct SamplePriorityOrder
     bool operator()(const Sample* a, const Sample* b) const;
 };
 
+class SoundEvaluator;
+
 // The engine
 class BfSoundEngine : public ISoundEngine
 {
@@ -272,6 +274,21 @@ public:
     int                         m_lastQuality;          // +0x200 initialize's first argument
     bool                        m_underwater;           // +0x204
     float                       m_underwaterOcclusion;  // +0x208
+
+    // [CHOSEN, not recovered] The suppression ringing: a looping sound whose volume follows a strength
+    // the host sets through the property kRingingProperty (0 stops it). The host names the file
+    // through kRingingFilePrefix; blank means no sound. It is silent while the retail tinnitus plays
+    // and leaves that sound and its envelope alone. Members after the retail layout.
+    void  updateRinging();
+    void  releaseRinging();
+    float tinnitusDuck() const;                         // what the other samples are muffled by
+    ISound*                     m_ringingSound;
+    SoundEvaluator*             m_ringingEvaluator;     // volume = m_ringingGain
+    float                       m_ringingStrength;      // 0..1
+    float                       m_ringingGain;          // 0..kRingingVolume, 0 while silent
+    std::string                 m_ringingFile;          // empty: no sound
+    bool                        m_ringingFailed;        // the file did not load; not retried
+    ISound*                     createRinging();        // null when the file cannot be loaded
 };
 
 // The singletons and constants the TU owns

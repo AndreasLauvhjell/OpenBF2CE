@@ -23,6 +23,7 @@
 #include "../BF2/Physics/CollisionStats.h"
 #include "../BF2/Physics/GeomUtil.h"
 #include "../BF2/Physics/ICollisionMesh.h"
+#include "../BF2/Game/Common/Suppression.h"
 #include "../BF2/Physics/LatencyCompensation.h"
 #include "../BF2/Physics/PhysicsNode.h"
 #include "../BF2/Physics/PhysicsType.h"
@@ -189,6 +190,12 @@ void Soldier::setHitByVehicleSpeed(const Vec3&) {}
 dice::anim::Skeleton* Soldier::getCollisionSkeleton(int) { return 0; }
 IPlayer* projectileOwner(void*) { return 0; }
 
+}
+
+// [TEMP] Link-only: the harness has no players, so nothing is ever suppressed.
+namespace suppression {
+void serverNearMiss(world::IObject*, const world::IObject*, world::IPlayer*, const Vec3&, const Vec3&,
+                    const Vec3&) {}
 }
 // [TEMP]
 // Link-only AI template-manager scaffolding. Bot creation is never exercised; these fallbacks return null.

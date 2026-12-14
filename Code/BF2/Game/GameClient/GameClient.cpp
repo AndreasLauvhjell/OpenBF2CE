@@ -68,6 +68,7 @@
 #include "../LocalProfileManager.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../Common/OpenBF2Channel.h"               // [CHOSEN, not recovered] extension-channel handshake
+#include "../Common/Suppression.h"              // [CHOSEN, not recovered]
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Math/Mat4.h"                          // createObject's transform + setRotationZXY
@@ -318,6 +319,9 @@ int GameClient::disconnect()
     }
     // [CHOSEN, not recovered] forget the server's extension-channel handshake.
     openbf2_channel::clientReset();
+#if !DEDICATED
+    suppression::clientReset();                    // [CHOSEN, not recovered]
+#endif
     if (m_connection)
     {
         delete m_connection;                         // : the deleting destructor through the vtable
@@ -475,6 +479,9 @@ bool GameClient::update(int steps, float dt)
     // [CHOSEN, not recovered] decides the extension-channel handshake once the welcome timeout has
     // passed (logs one line then).
     openbf2_channel::clientState();
+#if !DEDICATED
+    suppression::clientUpdate();                   // [CHOSEN, not recovered]
+#endif
     // Voting uses the frame's dt argument, not the separately sampled delta time.
     ClientVoteManager::getInstance()->update(dt);
     transmit(steps, delta);

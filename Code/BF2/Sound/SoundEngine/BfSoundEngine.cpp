@@ -232,7 +232,9 @@ BfSoundEngine::BfSoundEngine()
       m_tinnitusSound(0), m_tinnitusStart(0), m_tinnitusEnd(-1), m_tinnitusVolume(0.0f),
       m_tinnitusT(0.0f), m_tinnitusLevel(0.0f), m_tinnitusFadeOutAt(0.0f),
       m_interactiveMode(false), m_reverb(0), m_voices(0), m_lastQuality(0),
-      m_underwater(false), m_underwaterOcclusion(0.0f)
+      m_underwater(false), m_underwaterOcclusion(0.0f),
+      m_ringingSound(0), m_ringingEvaluator(0), m_ringingStrength(0.0f), m_ringingGain(0.0f),
+      m_ringingFailed(false)
 {
     m_provider = OpenALProvider::create();          // +0x30 before the trace sink exists
     for (int i = 0; i < 8; ++i)
@@ -251,6 +253,7 @@ BfSoundEngine::BfSoundEngine()
 // BF2Audio.dll 0x10006E30. Member cleanup order differs after shutdown.
 BfSoundEngine::~BfSoundEngine()
 {
+    releaseRinging();                                    // [CHOSEN, not recovered]
     if (m_tinnitusSound)
         m_tinnitusSound->release();
     shutdown();
@@ -455,6 +458,7 @@ void BfSoundEngine::update(int steps)
         m_activeProvider->setAirAbsorption(g_soundProperties->get(SoundProperties::AirAbsorptionEaxDbPerMeter));
     updateBalance();
     updateTinnitus();
+    updateRinging();                                     // [CHOSEN, not recovered]
     updateListener();
     m_ambient.update();
     m_triggers.update(m_listenerPosition);
@@ -491,6 +495,7 @@ void BfSoundEngine::update(int steps)
 void BfSoundEngine::setTinnitusSound(const char** names, int count)
 {
     stopTinnitus(true);
+    releaseRinging();                                    // [CHOSEN, not recovered]
     if (m_tinnitusSound)
     {
         m_tinnitusSound->release();
@@ -593,6 +598,91 @@ void BfSoundEngine::updateTinnitus()
 }
 
 
+// [CHOSEN, not recovered] The suppression ringing (contract in the header).
+
+namespace {
+const char* const kRingingProperty = "openbf2SuppressionRinging";
+const char* const kRingingFilePrefix = "openbf2SuppressionRingingSound:";   // the file follows
+const float       kRingingVolume   = 0.8f;       // the retail tinnitus volume, at full strength
+}
+
+ISound* BfSoundEngine::createRinging()
+{
+    const char* name = m_ringingFile.c_str();
+    ISoundTemplate* t = createTemplate();
+    t->setIs3dSound(false);
+    t->setFilenames(&name, 1);
+    t->setLoopCount(0);
+    t->setReverbLevel(0.0f);
+    t->setGlobalEffectLevel(0.0f);
+    t->setStopType(0);
+    t->setIsUsed();
+    ISound* sound = t->createSound();
+    t->release();
+    if (!sound)
+        return 0;
+    // The file can be named after the level load, so it is loaded here.
+    SoundFile* const file = static_cast<Sound*>(sound)->getTemplateImpl()->getSoundFile(0);
+    if (file && !file->m_loaded)
+        file->load(m_sampleRate, m_bits);
+    if (!file || !file->m_loaded)
+    {
+        g_soundTrace->warning(sndFormat("Suppression sound %s is not available", name), kFile, 0);
+        sound->release();
+        return 0;
+    }
+    return sound;
+}
+
+void BfSoundEngine::updateRinging()
+{
+    if (!(m_ringingStrength > 0.0f) || m_ringingFile.empty() || m_tinnitusEnd >= 0)
+    {
+        if (m_ringingGain > 0.0f && m_ringingSound)
+            m_ringingSound->forceStop();
+        m_ringingGain = 0.0f;
+        return;
+    }
+    if (!m_ringingSound)
+    {
+        if (m_ringingFailed)
+            return;
+        m_ringingSound = createRinging();
+        if (!m_ringingSound)
+        {
+            m_ringingFailed = true;
+            return;
+        }
+        const EnvelopePoint points[2] = {{0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}};
+        m_ringingEvaluator = new SoundEvaluator(0.0f, 1.0f, 0.0f, 1.0f, false, 2, points);
+        m_ringingSound->setVolumeEvaluator(m_ringingEvaluator, &m_ringingGain);
+    }
+    m_ringingGain = m_ringingStrength * kRingingVolume;
+    if (!m_ringingSound->isPlaying())
+        m_ringingSound->playSample(0);           // loop count 0: until stopped
+}
+
+void BfSoundEngine::releaseRinging()
+{
+    if (m_ringingSound)
+    {
+        m_ringingSound->forceStop();
+        m_ringingSound->setVolumeEvaluator(0, 0);
+        m_ringingSound->release();
+        m_ringingSound = 0;
+    }
+    delete m_ringingEvaluator;
+    m_ringingEvaluator = 0;
+    m_ringingGain = 0.0f;
+    m_ringingFailed = false;
+}
+
+float BfSoundEngine::tinnitusDuck() const
+{
+    return m_ringingGain > m_tinnitusLevel ? m_ringingGain : m_tinnitusLevel;
+}
+
+
 // ISoundEngine - triggers, ambience, properties, reverb, sinks
 
 
@@ -608,7 +698,25 @@ void BfSoundEngine::removeAllTriggers()
     m_triggers.removeAll();
 }
 
-void BfSoundEngine::setProperty(const char* name, float v)      { g_soundProperties->setByName(name, v); }
+void BfSoundEngine::setProperty(const char* name, float v)
+{
+    if (std::strcmp(name, kRingingProperty) == 0)        // [CHOSEN, not recovered]
+    {
+        m_ringingStrength = v > 1.0f ? 1.0f : (v > 0.0f ? v : 0.0f);
+        return;
+    }
+    const std::size_t prefix = std::strlen(kRingingFilePrefix);
+    if (std::strncmp(name, kRingingFilePrefix, prefix) == 0)        // [CHOSEN, not recovered]
+    {
+        if (m_ringingFile != name + prefix)
+        {
+            releaseRinging();
+            m_ringingFile = name + prefix;
+        }
+        return;
+    }
+    g_soundProperties->setByName(name, v);
+}
 float BfSoundEngine::getProperty(const char* name) const        { return g_soundProperties->getByName(name); }
 
 // A preset that fails to load takes the Reverb object with it.

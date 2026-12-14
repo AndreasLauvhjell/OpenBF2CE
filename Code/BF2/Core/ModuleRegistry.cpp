@@ -18,6 +18,7 @@ namespace dice { namespace hfe {
 class ConsoleObject;                                        // Core/ConsoleObject.h
 std::list<ConsoleObject*>& gameConsoleObjects();            // Game/Main/GameConsole.cpp
 std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
+std::list<ConsoleObject*>& openBf2SuppressionConsoleObjects();   // Game/Main/OpenBF2SuppressionConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2WeaponPresetConsoleObjects(); // Game/Main/OpenBF2WeaponPresetConsole.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& openBf2DeviationConsoleObjects();  // Game/Main/OpenBF2DeviationConsole.cpp [CHOSEN, not recovered]
 #if DEDICATED
@@ -238,6 +239,7 @@ class FloatingBundleTemplate; class ForceObjectTemplate; class FreeCameraTemplat
 class GenericFireArmTemplate; class GenericProjectileTemplate;
 class GrapplingHookRopeContainerTemplate; class GrapplingHookRopeTemplate;
 class GroundEffectBundleTemplate; class HelpHudCompTemplate; class HookLinkTemplate;
+class ProjectileSuppressionCompTemplate; class SuppressionMeterCompTemplate; // [CHOSEN, not recovered]
 class IkTemplateComponent; class ItemContainerTemplate; class ItemTemplate; class KitPartTemplate;
 class KitTemplate; class LPFireCompTemplate; class LPTargetCompTemplate;
 class LadderContainerTemplate; class LadderTemplate; class LandingGearTemplate;
@@ -811,6 +813,8 @@ void GameLogicObjTemplBaseModule::getClassList(std::vector<ClassRegInfo>& out)
     //  19,381,293  -  four orders of magnitude outside every neighbouring id. Read from the
     // instruction stream. An id-range sanity check would reject it as corrupt; it is not.
     out.push_back(ClassRegInfo{CID_WindAffectorTemplate, "dice.hfe.world.TemplateComponent.WindAffector", &world::ClassFactory<world::WindAffectorTemplate>::create});
+    out.push_back(ClassRegInfo{CID_ProjectileSuppressionCompTemplate, "dice.hfe.world.TemplateComponent.ProjectileSuppressionComp", &world::ClassFactory<world::ProjectileSuppressionCompTemplate>::create}); // [CHOSEN, not recovered]
+    out.push_back(ClassRegInfo{CID_SuppressionMeterCompTemplate, "dice.hfe.world.TemplateComponent.SuppressionMeterComp", &world::ClassFactory<world::SuppressionMeterCompTemplate>::create}); // [CHOSEN, not recovered]
     out.push_back(ClassRegInfo{CID_IkTemplateComponent, "dice.hfe.world.TemplateComponent.Ik", &world::ClassFactory<world::IkTemplateComponent>::create}); // RW-6b retired: retail createComponent returns null
 }
 void GameLogicObjTemplBaseModule::getSingletonList(std::vector<SingletonRegInfo>&) {}
@@ -1005,6 +1009,8 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(openBf2DeviationConsoleObjects());
     // [CHOSEN, not recovered] openbf2.weapon.preset (client) and openbf2.sv.weapon.preset (dedicated): one command for deviation and free aim.
     consoleObjects()->registerConsoleObjects(openBf2WeaponPresetConsoleObjects());
+    // [CHOSEN, not recovered] openbf2.suppression.* and openbf2.sv.suppression.fillScale.
+    consoleObjects()->registerConsoleObjects(openBf2SuppressionConsoleObjects());
 #if DEDICATED
     // [CHOSEN, not recovered] OpenBF2's own openbf2.* console object (Game/Main/OpenBF2Console.cpp,
     // B2BF/OpenBF2#39). Dedicated-server image only; not a recovered retail registration.
@@ -1025,6 +1031,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2DeviationConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2WeaponPresetConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2SuppressionConsoleObjects());
 #if DEDICATED
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
 #else

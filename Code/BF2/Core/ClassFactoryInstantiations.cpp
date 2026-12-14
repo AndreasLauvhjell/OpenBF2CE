@@ -18,6 +18,7 @@
 #include "../Game/Objects/Game/KitTemplate.h"
 #include "../Game/Objects/MaskObjectTemplate.h"
 #include "../Game/Objects/HudGLCompTemplates.h"
+#include "../Game/Objects/SuppressionCompTemplates.h" // [CHOSEN, not recovered]
 #include "../Game/Objects/GameLogicComp/ArmorGLCompTemplate.h"   // ArmorGLCompTemplate
 #include "../Game/Objects/PlayerControlObjectTemplate.h"
 #include "../Game/Objects/Projectiles/ProjectileCompTemplates.h"
@@ -65,6 +66,8 @@ template struct dice::hfe::world::ClassFactory<dice::hfe::world::GroundEffectBun
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::HelpHudCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::HookLinkTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::IkTemplateComponent>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::world::ProjectileSuppressionCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::world::SuppressionMeterCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::KitTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::KitPartTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::world::SpriteParticleTemplate>;
