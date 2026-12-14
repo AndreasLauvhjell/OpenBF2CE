@@ -35,6 +35,7 @@
 #endif
 #include <new>
 #include "../Core/FrameTiming.h"   // [TEMP] render probe
+#include "../Core/PerfCache.h"     // [TEMP] 004F
 
 namespace dice {
 namespace hfe {
@@ -1515,6 +1516,36 @@ struct RenderEntryFartherFirst
     }
 };
 
+// [CHOSEN, not recovered] 004F "queuegroup": inside one opaque shader queue, entries of the same technique and
+// material are drawn next to each other. Distance still comes first in steps that double (under 16 m, 16-32 m,
+// 32-64 m, ...), so near objects are still drawn before far ones. Only for the default draw walk (night maps):
+// the walk of day maps (drawWalkNear) groups by material itself.
+inline int entryDistanceBand(float distance)
+{
+    int bits;
+    std::memcpy(&bits, &distance, sizeof(bits));
+    const int octave = (bits >> 23) - 127;       // negative distances and NaN only change the group, not the set
+    return octave < 3 ? 3 : octave;
+}
+
+struct RenderEntryGrouped
+{
+    bool operator()(RenderQueueEntry* a, RenderQueueEntry* b) const
+    {
+        const float da = entryCameraDistance(a);
+        const float db = entryCameraDistance(b);
+        const int bandA = entryDistanceBand(da);
+        const int bandB = entryDistanceBand(db);
+        if (bandA != bandB)
+            return bandA < bandB;
+        if (a->techniqueKey != b->techniqueKey)
+            return a->techniqueKey < b->techniqueKey;
+        if (a->material != b->material)
+            return a->material < b->material;
+        return da < db;
+    }
+};
+
 // The material's +0x04 - StaticMeshMaterial::applyStreams(shader), bool in al - by slot, exactly as
 // both walks dispatch it.
 inline bool materialApplyStreams(void* material, Ra::RaShader* shader)
@@ -1552,7 +1583,14 @@ void RenderQueue::flushWithArg(unsigned char runDraws)
     }
 
     profiler.begin();                                              // PE 0x10046EE0
-    if (sortMode == 1u)
+    // The shader queues are the opaque ones; the fixed table queues (RSMT...) keep the retail order.
+    if (sortMode == 1u && !transparentPass && ::dice::hfe::perfcache::on(::dice::hfe::perfcache::QueueGroup)
+        && (drawMode != 1u || rendererIsExpansionPack()) && name.compare(0, 4, "RSMT") != 0)
+    {
+        std::sort(entries.begin(), entries.end(), RenderEntryGrouped());
+        ::dice::hfe::perfcache::done(::dice::hfe::perfcache::QueueGroup);       // grouped queues
+    }
+    else if (sortMode == 1u)
         std::sort(entries.begin(), entries.end(), RenderEntryNearerFirst());
     else if (sortMode == 2u)
         std::sort(entries.begin(), entries.end(), RenderEntryFartherFirst());
