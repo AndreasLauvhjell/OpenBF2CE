@@ -114,6 +114,12 @@ struct DrawerRecorder : dice::hfe::geom::IQuadDrawer
     void beginFrame() override { events.push_back("beginFrame"); }
     void resetState() override { events.push_back("resetState"); }
     void endFrame() override { events.push_back("endFrame"); }
+    // Recording slots (list box paint cache): the fixture records nothing.
+    int createRecording() override { return -1; }
+    void releaseRecording(int) override {}
+    void beginRecording(int) override {}
+    void endRecording() override {}
+    bool replayRecording(int) override { return false; }
 };
 }
 namespace dice { namespace hfe { namespace dx9rend {

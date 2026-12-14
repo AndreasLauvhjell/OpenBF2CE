@@ -22,6 +22,7 @@ using TeamBalanceReal = long double;
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <vector>     // [CHOSEN, not recovered] fastSortPlayers
 
 #include "../../Core/Ids.h"     // IID_IBase, world::IID_IPlayerManager
 #include "../../Core/StringUtil.h"          // class-name prefix comparison
@@ -235,12 +236,106 @@ int PlayerManager::getNrOfPlayerInSquads(int team)
     return count;
 }
 
+namespace {
+
+// [CHOSEN, not recovered] Fast player sorting (mod/hud-perf). The shipped sorters below are a
+// repeated best-candidate selection that rescans the result list for every candidate, cubic in the
+// player count. GameClient::stepWorld calls getPlayersSortedByScore on every simulation step, so
+// with 64 players at 120 Hz it costs a measurable part of every frame. This produces the same
+// list in O(n log n): each player's sort keys are read once, the players are stable-sorted with
+// the shipped comparison chain (ties keep the input order, as the selection's strict comparisons
+// do), duplicates keep their first position, and the list stops at the first player that does not
+// beat the shipped starting sentinels, where the selection would stop. BF2_PLAYER_SORT_RETAIL=1
+// selects the shipped bodies again.
+struct PlayerSortKey
+{
+    IPlayer*     player;
+    unsigned int rank;
+    int          score;
+    int          field08;
+    int          field10;
+    double       timeConnected;
+};
+
+bool playerSortRetail()
+{
+    static int retail = -1;
+    if (retail < 0)
+    {
+        const char* const value = std::getenv("BF2_PLAYER_SORT_RETAIL");
+        retail = (value && value[0] && value[0] != '0') ? 1 : 0;
+    }
+    return retail != 0;
+}
+
+// sortByRank's chain: rank descending (unsigned), score descending, field +0x08 ascending,
+// field +0x10 ascending, connection time descending.
+bool rankBetter(const PlayerSortKey& a, const PlayerSortKey& b)
+{
+    if (a.rank != b.rank) return a.rank > b.rank;
+    if (a.score != b.score) return a.score > b.score;
+    if (a.field08 != b.field08) return a.field08 < b.field08;
+    if (a.field10 != b.field10) return a.field10 < b.field10;
+    return a.timeConnected > b.timeConnected;
+}
+
+// sortByScore's chain: score descending, field +0x08 descending, field +0x10 ascending,
+// connection time descending.
+bool scoreBetter(const PlayerSortKey& a, const PlayerSortKey& b)
+{
+    if (a.score != b.score) return a.score > b.score;
+    if (a.field08 != b.field08) return a.field08 > b.field08;
+    if (a.field10 != b.field10) return a.field10 < b.field10;
+    return a.timeConnected > b.timeConnected;
+}
+
+void fastSortPlayers(const std::list<IPlayer*>& players, std::list<IPlayer*>& output,
+                     bool (*better)(const PlayerSortKey&, const PlayerSortKey&),
+                     const PlayerSortKey& sentinel)
+{
+    std::vector<PlayerSortKey> keys;
+    keys.reserve(players.size());
+    for (std::list<IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+    {
+        IPlayer* const player = *it;
+        bool duplicate = false;
+        for (std::size_t i = 0; i < keys.size() && !duplicate; ++i)
+            duplicate = keys[i].player == player;
+        if (duplicate)
+            continue;
+        PlayerSortKey key;
+        key.player        = player;
+        key.rank          = static_cast<unsigned int>(player->getScoreData()->m_rank);
+        key.score         = player->getScoreData()->m_score;
+        key.field08       = player->getScoreData()->m_field08;
+        key.field10       = player->getScoreData()->m_field10;
+        key.timeConnected = player->getTimeConnected();
+        keys.push_back(key);
+    }
+    std::stable_sort(keys.begin(), keys.end(), better);
+    output.clear();
+    for (std::size_t i = 0; i < keys.size(); ++i)
+    {
+        if (!better(keys[i], sentinel))
+            break;
+        output.push_back(keys[i].player);
+    }
+}
+
+} // anonymous namespace
+
 // ELF 0x8300D80 / PE 0x450DF0. This is a repeated best-candidate selection, not list::sort.
 // Rank compares unsigned (the constructor's -1 sentinel therefore participates as 0xFFFFFFFF),
 // then total score descending, field +0x08 ascending, field +0x10 ascending and connection time
 // descending. getScoreData() is intentionally called again for every comparison and saved field.
 const std::list<IPlayer*>& PlayerManager::sortByRank(std::list<IPlayer*> players)
 {
+    if (!playerSortRetail())   // [CHOSEN, not recovered] see fastSortPlayers
+    {
+        const PlayerSortKey sentinel = { 0, 0u, -999999, -999999, 999999, 999999.0 };
+        fastSortPlayers(players, m_playersByRank, &rankBetter, sentinel);
+        return m_playersByRank;
+    }
     m_playersByRank.resize(0);
 
     while (players.size() != m_playersByRank.size())
@@ -323,6 +418,12 @@ const std::list<IPlayer*>& PlayerManager::sortByRank(std::list<IPlayer*> players
 // ascending; connection time is descending. The sentinels and repeated virtual reads are shipped.
 const std::list<IPlayer*>& PlayerManager::sortByScore(std::list<IPlayer*> players)
 {
+    if (!playerSortRetail())   // [CHOSEN, not recovered] see fastSortPlayers
+    {
+        const PlayerSortKey sentinel = { 0, 0u, -999999, -999999, 999999, 999999.0 };
+        fastSortPlayers(players, m_playersByRank, &scoreBetter, sentinel);
+        return m_playersByRank;
+    }
     m_playersByRank.resize(0);
 
     while (players.size() != m_playersByRank.size())

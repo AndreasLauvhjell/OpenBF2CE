@@ -11,6 +11,7 @@
 
 #include "BBChange.h"
 #include "VehicleUrgencyCalculator.h"
+#include "BotReenterDelay.h"    // [CHOSEN, not recovered] openbf2.sv.ai.bot.reenterDelay
 
 #include "UrgeCurve.h"
 #include "../AIUtils/CustomCurve.h"
@@ -237,6 +238,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 m_targetChanged[botId] = targets[botId] != soldier;
                 targets[botId] = soldier;
                 static_cast<BBPChange*>(m_pattern)->init(soldier, false, false, bot);
+                botreenter::left(botId, equipmentInfo->getPrimaryObject(side));   // [CHOSEN, not recovered]
                 const float ratio = current != 0.0f ? getOut * 0.5f / current : getOut * 0.5f;
                 m_urgency[botId] = DecleiningSlopeCurve::calculate(ratio) * (scale * 4.0f);
                 m_urgency[botId] = checkBookings(bot);
@@ -507,6 +509,10 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 continue;
             if (requestedByHuman && handle != requestedPrimary)
                 continue;
+            // [CHOSEN, not recovered] on foot (isAir tests for a soldier), not the object just left,
+            // unless a human is calling the bot to it.
+            if (isAir && !requestedByHuman && callingHandle == 0xFFFFFFFFu && botreenter::blocked(botId, handle))
+                continue;
             if (vehicle->isOfType(ITNaval))
             {
                 // ELF 0x201CF2: only the vehicle the calling human sits in, airborne and in water.
@@ -674,6 +680,10 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         m_urgency[botId] = 0.0f;
         return 0.0f;
     }
+
+    // [CHOSEN, not recovered] the full search chose to get out.
+    if (chooseSoldier && !isAir)
+        botreenter::left(botId, equipmentInfo->getPrimaryObject(side));
 
     const bool samePrimary = bestInfo->getPrimaryObject(side) == equipmentInfo->getPrimaryObject(side);   // -0x25D
     m_targetChanged[botId] = targets[botId] != bestHandle;

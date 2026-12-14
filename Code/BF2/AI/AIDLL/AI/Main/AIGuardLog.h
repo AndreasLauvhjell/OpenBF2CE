@@ -2,7 +2,8 @@
 // A guard that skips silently would hide the root cause, so each guard that fires appends one line
 // to <mod>/Logs/plsfix.log: time, map, guard site, what was missing, a value (a handle or an index,
 // or -1), the bot and a world position when known, the hit count and the callers (from=, Windows
-// only). Each site reports its first 5 hits, then every 100th; the counters live as long as the AI
+// only). Each site reports its first 5 hits, then hits 100, 1000, 10000 and so on (each power of
+// ten), so a guard that fires every frame stays readable; the counters live as long as the AI
 // library, which the engine loads for each level. stderr gets one short "[guard]" line at a site's
 // first hit, and the whole line when the file cannot be written.
 // docs/retail-fixes.md: "The AI library survives missing objects and out-of-range lookups".
@@ -27,12 +28,17 @@ struct Vec3;
 namespace ai {
 namespace guardlog {
 
-// Counts the hit; true when this hit is reported (the first 5, then every 100th).
+// Counts the hit; true when this hit is reported: the first 5, then hits 100, 1000, 10000 and so on.
 inline bool count(unsigned int& hits)
 {
     ++hits;
     ::dice::hfe::serverstats::note(::dice::hfe::serverstats::AiGuardHit);   // [TEMP]
-    return hits <= 5 || hits % 100 == 0;
+    if (hits <= 5)
+        return true;
+    unsigned int step = 100;
+    while (step < hits && step <= 0xFFFFFFFFu / 10)
+        step *= 10;
+    return hits == step;
 }
 
 // Writes one report. `bot` and `position` may be 0. On Windows the line ends with up to 8

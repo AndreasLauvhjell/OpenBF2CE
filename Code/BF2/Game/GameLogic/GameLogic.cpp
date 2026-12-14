@@ -4,6 +4,7 @@
 
 #include "GameLogic.h"
 #include "../../Platform/X87Compat.h"
+#include "BotWeaponKeyOnce.h"   // [CHOSEN, not recovered] openbf2.sv.ai.bot.weaponKeyOnce
 #include "../Main/Game.h"        // isDedicated - loadCallback's client/server split
 #if !DEDICATED
 #include "../VoipClient/BF2VoipClient.h"   // bf2VoipClient (ds:0x9A4DA0)
@@ -2764,6 +2765,45 @@ bool itemIndexSort(world::IObject* a, world::IObject* b)
     return ka < itemObjectGetItemIndex(ib);                                    // unchecked
 }
 
+// [CHOSEN, not recovered] True when every weapon with this item index is already the active one of
+// its slot, so selecting it again could only send message 11 (switch fire mode). False when no
+// weapon has the index.
+bool weaponKeyAlreadySelected(world::IPlayerControlObject* pco, int itemIndex)
+{
+    bool found = false;
+    for (int slot = 0; slot <= 2; ++slot)
+    {
+        std::vector<world::IObject*>* const weapons =
+            static_cast<std::vector<world::IObject*>*>(pco->getWeapons(slot));
+        for (std::vector<world::IObject*>::iterator it = weapons->begin(); it != weapons->end(); ++it)
+        {
+            IBase* const itemObject =
+                *it ? static_cast<IBase*>((*it)->queryInterface(world::IID_IItemObject)) : 0;
+            if (!itemObject || itemObjectGetItemIndex(itemObject) != itemIndex)
+                continue;
+            if (pco->getActiveWeapon(slot) != *it)
+                return false;
+            found = true;
+        }
+    }
+    return found;
+}
+
+// [CHOSEN, not recovered] The first held weapon select key that asks for a change, or -1. Skipping
+// an already selected weapon also lets a later key through while an earlier one stays held.
+int botWeaponKeyRequest(const io::PlayerInput& input, world::IPlayerControlObject* pco)
+{
+    static const io::PlayerInputMap keys[9] = {
+        io::PIWeaponSelect1, io::PIWeaponSelect2, io::PIWeaponSelect3,
+        io::PIWeaponSelect4, io::PIWeaponSelect5, io::PIWeaponSelect6,
+        io::PIWeaponSelect7, io::PIWeaponSelect8, io::PIWeaponSelect9
+    };
+    for (int i = 0; i < 9; ++i)
+        if (inputPressed(input, keys[i]) && !weaponKeyAlreadySelected(pco, i + 1))
+            return i + 1;
+    return -1;
+}
+
 } // anonymous namespace
 
 // Selects matching item indices across all three weapon slots. Underwater selection
@@ -2937,6 +2977,13 @@ void GameLogic::selectWeapon(world::IPlayer* player, world::IObject* vehicle,
             }
         }
     }
+
+    // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, "A bot's weapon key selects once"):
+    // the AI holds a weapon select key down, and retail reads every further tick as a new selection
+    // of the active weapon, which switches the fire mode. A bot's key now only counts while it asks
+    // for another weapon. openbf2.sv.ai.bot.weaponKeyOnce 0 restores retail.
+    if (itemIndex != -1 && pco && player->getIsAIPlayer() && botweaponkey::once())
+        itemIndex = botWeaponKeyRequest(input, pco);
 
     // 5. an explicit slot was asked for
     if (itemIndex != -1)

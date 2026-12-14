@@ -7,6 +7,7 @@
 
 #include "BAPActionInline.h"
 #include "../AIBot/BotMain.h"
+#include "../Main/TempSpinFixLog.h"   // [TEMP] spin fix log
 #include "../AIBot/BotNavigation.h"
 #include "../AIKnowledge/Information.h"
 #include "../AIBot/SensedObject.h"
@@ -339,7 +340,24 @@ int BAPAMoveToObjectFinding::usesPathfinding()
 int BAPAMoveToObjectFinding::withinDistance()
 {
     const float d = getSimpleTargetDistanceSqr(m_bot);
-    return (d <= m_distanceSqr && m_minDistanceSqr <= d) ? 1 : 0;
+    if (d <= m_distanceSqr && m_minDistanceSqr <= d)
+        return 1;
+    // [CHOSEN, not recovered] Bot spin fix (same for both teams). Retail tests the 3D distance only
+    // (ELF ia32 0x1ED250, amd64 0x346030, PE 0x101A5FA0), so a bot right above or below the goal on
+    // another level never arrives and keeps running on the spot. Under 1 m horizontally and 8 m
+    // vertically the goal counts as reached.
+    const Vec3& position = bapinline::info(m_bot->getCurrentEquipment())->getPosition();
+    const Vec3& goal = bapinline::info(m_object)->getPosition();
+    if (!reachedAboveOrBelow(position, goal))
+        return 0;
+    static unsigned int tempHits = 0;   // [TEMP] spin fix log
+    if (tempspinfix::file() && tempspinfix::count(tempHits))
+        tempspinfix::write("rule=arrive statement=MoveToObjectFinding bot=%s team=%d pos=%.2f/%.2f/%.2f goal=%.2f/%.2f/%.2f "
+                           "dist3d=%.2f sprint=%d hit=%u",
+                           static_cast<BotMain*>(m_bot)->getName().c_str(), m_bot->getSide(), position.x,
+                           position.y, position.z, goal.x, goal.y, goal.z, std::sqrt(d),
+                           getIsSprinting() ? 1 : 0, tempHits);
+    return 1;
 }
 
 // ELF 0x1DB310: the horizontal right of a direction, (z, y, -x) - written y, x, z in that order
