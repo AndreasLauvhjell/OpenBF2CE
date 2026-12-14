@@ -876,6 +876,24 @@ void* shaderManagerFindCachedEffect(const char* rawPath)
     return hit != cache.end() ? hit->second : 0;
 }
 
+// [CHOSEN, not recovered] Contract in RendDX9Base.h. The path is resolved as in shaderManagerGetEffect.
+bool shaderManagerCanCompileEffect(const char* rawPath)
+{
+    std::string path = stripShaderModPath(rawPath);
+    if (g_Renderer)
+        rendererPatchModPath(path);
+    path += ".fx";
+    ::renddx9abi::EngineFileData file = ::renddx9abi::readEngineFile(path.c_str());
+    if (!file.ok())
+        return false;
+    ::renddx9abi::freeEngineFile(file);
+    IUnknown* const compiled = static_cast<IUnknown*>(compileEffectFromFile(path.c_str()));
+    if (!compiled)
+        return false;
+    compiled->Release();
+    return true;
+}
+
 void* shaderManagerGetEffect(void* shaderManager, const char* rawPath)
 {
     // PE 0x10022EF0

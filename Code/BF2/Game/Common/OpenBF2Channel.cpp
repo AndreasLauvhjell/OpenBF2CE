@@ -1,5 +1,5 @@
-// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake). See
-// OpenBF2Channel.h.
+// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake and suppression).
+// See OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
 
@@ -18,6 +18,7 @@ namespace openbf2_channel {
 
 // The payloads must fit PostRemoteEvent's 52-byte buffer; the layouts are the wire format.
 static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
+static_assert(sizeof(SuppressionMessage) == 20, "SuppressionMessage is a 20-byte wire payload");
 
 namespace {
 
@@ -127,6 +128,8 @@ public:
             return;
         if (id == MSG_WELCOME)
             clientHandleWelcome(userData);
+        else if (id == MSG_SUPPRESSION)
+            clientHandleSuppression(userData);
     }
 };
 
@@ -168,7 +171,18 @@ unsigned int serverClientCapabilities(int connectionId)
 unsigned int serverCapabilities()
 {
     unsigned int caps = 0;
+    caps |= CAP_SUPPRESSION;
     return caps;
+}
+
+void sendSuppression(int connectionId, const SuppressionMessage& message)
+{
+    if (!game || connectionId < 0 || !(serverClientCapabilities(connectionId) & CAP_SUPPRESSION))
+        return;
+    SuppressionMessage copy = message;                 // PostRemoteEvent takes a non-const payload
+    PostRemoteEvent* const event = new PostRemoteEvent(kCategory, MSG_SUPPRESSION, false, &copy,
+                                                       sizeof(SuppressionMessage), 0.0f);
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId), event);
 }
 
 void serverCapabilitiesChanged()
@@ -206,7 +220,7 @@ void clientSendHello()
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     // The client can use every message this build knows.
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_NONE, true);
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_SUPPRESSION, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -220,6 +234,44 @@ void clientHandleWelcome(const void* payload)
     c.serverCaps     = welcome.capabilities;
 }
 
+namespace {
+// The latest suppression meter not yet taken; only the newest one matters.
+struct StoredSuppression
+{
+    bool               fresh;
+    SuppressionMessage message;
+};
+
+StoredSuppression& storedSuppression()
+{
+    static StoredSuppression value = {false, SuppressionMessage()};
+    return value;
+}
+} // namespace
+
+void clientHandleSuppression(const void* payload)
+{
+    if (!payload)
+        return;
+    SuppressionMessage message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kSuppressionVersion || !(message.level >= 0.0f) || !(message.size >= 1.0f)
+        || !(message.lockSeconds >= 0.0f) || !(message.reductionPerSecond >= 0.0f))
+        return;                                       // unknown layout or a NaN: ignored
+    storedSuppression().fresh   = true;
+    storedSuppression().message = message;
+}
+
+bool clientTakeSuppression(SuppressionMessage& out)
+{
+    StoredSuppression& stored = storedSuppression();
+    if (!stored.fresh)
+        return false;
+    stored.fresh = false;
+    out = stored.message;
+    return true;
+}
+
 void clientReset()
 {
     ClientState& c = client();
@@ -227,6 +279,7 @@ void clientReset()
     c.helloTime      = 0.0;
     c.serverProtocol = 0;
     c.serverCaps     = 0;
+    storedSuppression().fresh = false;
 }
 
 ClientHandshakeState clientState()

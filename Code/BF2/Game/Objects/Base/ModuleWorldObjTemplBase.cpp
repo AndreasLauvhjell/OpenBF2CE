@@ -10,6 +10,7 @@
 #include "../FreeCameraTemplate.h"
 #include "../WindAffectorTemplate.h"                      // undotted wind* component block
 #include "../CompTemplateInterfaces.h"                    // IIkTemplateComponent
+#include "../SuppressionCompTemplates.h"                  // [CHOSEN, not recovered]
 #include "../TemplateLeaves.h"                            // EntryPointTemplate - entryRadius
 #include "../Visual/LightSourceTemplate.h"                // the LightSource block
 #include "../../../IO/Input/Input.h"                      // io::PlayerInputMap + its stream pair
@@ -1159,6 +1160,26 @@ BF2_CONSOLE_PROPERTY(ik.poleVectorLeft, Vec3, activeIk(), setPoleVectorLeft, get
 BF2_CONSOLE_PROPERTY(ik.positionRight, Vec3, activeIk(), setPositionRight, getPositionRight, kObjTemplBaseConsoleTag)
 BF2_CONSOLE_PROPERTY(ik.rotationRight, Vec3, activeIk(), setRotationRight, getRotationRight, kObjTemplBaseConsoleTag)
 BF2_CONSOLE_PROPERTY(ik.poleVectorRight, Vec3, activeIk(), setPoleVectorRight, getPoleVectorRight, kObjTemplBaseConsoleTag)
+
+// [CHOSEN, not recovered] Suppression components (Game/Objects/SuppressionCompTemplates.h).
+namespace {
+ProjectileSuppressionCompTemplate* activeProjectileSuppression()
+{
+    return static_cast<ProjectileSuppressionCompTemplate*>(
+        getActiveTemplateComponent(IID_IProjectileSuppressionCompTemplate));
+}
+SuppressionMeterCompTemplate* activeSuppressionMeter()
+{
+    return static_cast<SuppressionMeterCompTemplate*>(
+        getActiveTemplateComponent(IID_ISuppressionMeterCompTemplate));
+}
+}
+BF2_CONSOLE_PROPERTY(suppression.nearMiss, float, activeProjectileSuppression(), setNearMiss, getNearMiss, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY(suppression.explosion, float, activeProjectileSuppression(), setExplosion, getExplosion, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY(suppression.explosionHold, float, activeProjectileSuppression(), setExplosionHold, getExplosionHold, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY(suppressionMeter.size, float, activeSuppressionMeter(), setSize, getSize, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY(suppressionMeter.lockTime, float, activeSuppressionMeter(), setLockTime, getLockTime, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY(suppressionMeter.reductionPerSecond, int, activeSuppressionMeter(), setReductionPerSecond, getReductionPerSecond, kObjTemplBaseConsoleTag)
 
 // Handed to the console registry by GameLogicObjTemplBaseModule::init, the way the original
 // registers 0x8AF17A4.

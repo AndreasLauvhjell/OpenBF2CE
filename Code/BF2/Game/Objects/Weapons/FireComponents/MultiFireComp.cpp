@@ -19,6 +19,8 @@
 #include "../../IPlayer.h"
 #include "../../ObjectLayoutAccess.h"
 #include "../../../IGame.h"
+#include "../../../IGameLogic.h"
+#include "../../../Common/Suppression.h"
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/StringUtil.h"
@@ -364,6 +366,8 @@ bool MultiFireComp::launchProjectile(int index)
             IObject* const object = setupProjectile(origin, velocity);
             if (object)
             {
+                if (gameLogic->isServer())                       // [CHOSEN, not recovered]
+                    suppression::serverShotProjectile(object, suppression::serverNewShot(), false);
                 IProjectileObject* const projectile = static_cast<IProjectileObject*>(
                     object->queryInterface(IID_IProjectileObject));
                 if (ai::CommonSingletonServer::m_iBFCollisionHandler)

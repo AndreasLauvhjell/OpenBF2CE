@@ -115,6 +115,7 @@
 #include <cfloat>                              // FLT_EPSILON - the dynamic bundle's -1 test
 // the killPlayer slice
 #include "../Common/GameEvent.h"               // PostRemoteEvent - the death broadcast (id 10)
+#include "../Common/Suppression.h"             // [CHOSEN, not recovered]
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // getLastHitPlayer / the abandoned-soldier arm
 #include "Player.h"                            // the +0xD8 kill latch (friend) + hfe::getPlayer
 #include <cmath>
@@ -2282,6 +2283,8 @@ GameLogic::GameLogic()
         eventManager->registerEvent(ECGameLogic, 20, "ECGameLogicGLUAVVehicleDestroyed");
         eventManager->registerEvent(ECGameLogic, 21, "ECGameLogicGLDropVehicle");
         eventManager->registerEvent(ECGameLogic, 22, "ECGameLogicGLAddParachuteToDropVehicle");
+        eventManager->registerEvent(ECGameLogic, suppression::kScreenStrengthEventId,   // [CHOSEN, not recovered]
+                                    "ECGameLogicGLSuppressionStrength");
     }
 
     // Clients require the renderer's DecalManager singleton before game-logic construction.

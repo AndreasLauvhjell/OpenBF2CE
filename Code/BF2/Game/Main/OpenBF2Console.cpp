@@ -35,6 +35,7 @@
 // block at the end of this file). They show only local figures and change no game state.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "../Common/Suppression.h"          // [CHOSEN, not recovered] openbf2.sv.suppression.fillScale
 
 #if DEDICATED
 
@@ -281,6 +282,11 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
 
+// openbf2.sv.suppression.fillScale <0..5> - [CHOSEN, not recovered] how fast suppression meters fill on this
+// server: every gain is multiplied by it (default 1). Server only; clients need nothing.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.suppression.fillScale", float, true, ::dice::hfe::suppression::fillScale(),
+                              ::dice::hfe::suppression::setFillScale, kOpenBf2ConsoleTag)
+
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
 {
@@ -295,6 +301,7 @@ ConsoleObjectList& openBf2ConsoleObjects()
 #if !DEDICATED
 
 #include "../GameClient/GameClient.h"   // the net-stat overlay mode
+#include "../Common/Suppression.h"
 #include "../../Menu/HudChat.h"         // the openbf2.console.* chat-history filter
 #include "../../IO/Console/Console.h"   // console.clear / dump / log
 #include <cstdio>
@@ -348,6 +355,16 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("stats.audio", bool, true, ::dice::hfe::getAudioSt
 // openbf2.stats.showall - [CHOSEN, not recovered] 1 turns every stats block on, 0 turns all off.
 BF2_CONSOLE_PROPERTY_FN_NAMED("stats.showall", bool, true, ::dice::hfe::getAllStatsOverlayMode(),
                               ::dice::hfe::setAllStatsOverlayMode, kOpenBf2ConsoleTag)
+
+// openbf2.suppression.effectScale <0..2> - [CHOSEN, not recovered] how strong the suppression blur, darkening
+// and sound are, together; 1 (default), 0 = no effect.
+BF2_CONSOLE_PROPERTY_FN_NAMED("suppression.effectScale", float, true, ::dice::hfe::suppression::effectScale(),
+                              ::dice::hfe::suppression::setEffectScale, kOpenBf2ConsoleTag)
+
+// openbf2.suppression.sound <file> - [CHOSEN, not recovered] the sound that loops with the suppression
+// meter, e.g. Common/Sound/tinnitus.wav; blank or none (default): no sound.
+BF2_CONSOLE_PROPERTY_FN_NAMED("suppression.sound", std::string, true, ::dice::hfe::suppression::soundFile(),
+                              ::dice::hfe::suppression::setSoundFile, kOpenBf2ConsoleTag)
 
 // openbf2.console.* - [CHOSEN, not recovered] which HUD chat lines are also copied into the console
 // when they leave the HUD (Menu/HudChat.cpp). 1 copies them (retail), 0 keeps them out of the
@@ -572,6 +589,9 @@ const char* commandDescription(const std::string& name)
         { "stats.frame",      "1/0  time per main-loop and render stage, plus the timing log" },
         { "stats.audio",      "1/0  sound engine statistics (as Sound.showStats)" },
         { "stats.showall",    "1/0  every stats block on or off" },
+        { "suppression.effectScale", "0..2  strength of the suppression blur, darkening and sound" },
+        { "suppression.sound", "file  looping suppression sound; none = silent" },
+        { "suppression.debugRing", "1/0  red lines on the suppression circle" },
         { "console.chat",     "1/0  chat lines in the console" },
         { "console.kills",    "1/0  kill lines in the console" },
         { "console.events",   "1/0  game and server messages in the console" },
