@@ -4022,6 +4022,22 @@ void Bf2MenuMapNode::collectIconFamily783440()
     m_playerTeamPresent[0] = false;
     m_playerTeamPresent[1] = false;
 
+    // [CHOSEN, not recovered] The local kit is the same for every player of this walk (retail looks it up per player).
+    bool localKitCanHeal = false;
+    bool localKitCanResupply = false;
+    if (local) {
+        hfe::world::Kit* const kit = hfe::hudManager->getPlayerKit(local);
+        if (kit) {
+            hfe::world::IAbilityGLComp* const ability =
+                static_cast<hfe::world::IAbilityGLComp*>(
+                    hfe::world::object_detail::LayoutAccess::abilityGLComponent(kit));
+            if (ability) {
+                localKitCanHeal = ability->getGLInfo()->hasHealingAbility;
+                localKitCanResupply = ability->getGLInfo()->hasAmmoAbility;
+            }
+        }
+    }
+
     for (std::list<hfe::world::IPlayer*>::const_iterator it = players.begin();
          it != players.end(); ++it) {
         hfe::world::IPlayer* const player = *it;
@@ -4064,8 +4080,8 @@ void Bf2MenuMapNode::collectIconFamily783440()
         bool heading = true;
         bool enabled = true;
         bool timed = false;
-        bool localCanHeal = false;
-        bool localCanResupply = false;
+        const bool localCanHeal = localKitCanHeal;
+        const bool localCanResupply = localKitCanResupply;
         bool lowStatus = false;
         float statusRatio = 0.0f;
 
@@ -4092,16 +4108,6 @@ void Bf2MenuMapNode::collectIconFamily783440()
                     &localPosition, &playerPosition, 100.0f);
             }
 
-            hfe::world::Kit* const kit = hfe::hudManager->getPlayerKit(local);
-            if (kit) {
-                hfe::world::IAbilityGLComp* const ability =
-                    static_cast<hfe::world::IAbilityGLComp*>(
-                        hfe::world::object_detail::LayoutAccess::abilityGLComponent(kit));
-                if (ability) {
-                    localCanHeal = ability->getGLInfo()->hasHealingAbility;
-                    localCanResupply = ability->getGLInfo()->hasAmmoAbility;
-                }
-            }
         }
 
         if (!m_field674 || (m_field674 == 1 && !sameTeamOrNear))
