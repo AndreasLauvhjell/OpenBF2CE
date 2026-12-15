@@ -29,6 +29,8 @@
 #include "../DemoAvailableInfo.h"
 
 #include <algorithm>                       // std::sort - the fairness queue
+#include <cmath>                           // [TEMP] 004L std::sqrt
+#include <vector>                          // [TEMP] 004L tick distribution
 #include "../GameEvents/ChallengeEvent.h"  // the first thing a server ever sends
 #include "../Common/GameEvent.h"
 #include "../Common/CreateObjectEvent.h"          // createObjectOnAllClients' two events
@@ -2712,6 +2714,11 @@ public:
     void begin()
     {
         m_tickBegin = std::chrono::steady_clock::now();
+        // [TEMP] 004L: time from the start of the previous tick to the start of this one.
+        m_pendingGap = m_havePrevious
+            ? std::chrono::duration<double, std::milli>(m_tickBegin - m_previousBegin).count() : -1.0;
+        m_previousBegin = m_tickBegin;
+        m_havePrevious = true;
         m_lapAt = m_tickBegin;
         for (int i = 0; i < StCount; ++i)
             m_current[i] = 0.0;
@@ -2740,6 +2747,9 @@ public:
         {
             ++m_playing;
             m_sumMs += ms;
+            m_tickMs.push_back(static_cast<float>(ms));                    // [TEMP] 004L
+            if (m_pendingGap >= 0.0 && m_pendingGap < 1000.0)
+                m_gapMs.push_back(static_cast<float>(m_pendingGap));
             if (ms > m_maxMs)
                 m_maxMs = ms;
             if (ms > 1000.0 / static_cast<double>(kTicksPerSecond))
@@ -2846,6 +2856,10 @@ public:
                          m_stageSum[StPlayersCollision] / n);
             std::fflush(stderr);
         }
+        if (logOn)
+            reportDistribution();                                          // [TEMP] 004L
+        m_tickMs.clear();
+        m_gapMs.clear();
         {
             char at[16];
             clockText(at, sizeof(at));
@@ -2866,6 +2880,40 @@ public:
     }
 
 private:
+    // [TEMP] 004L: the tick time and the tick start interval of the playing ticks of the minute, as percentiles.
+    static double percentile(const std::vector<float>& sorted, double fraction)
+    {
+        if (sorted.empty())
+            return 0.0;
+        const size_t index = static_cast<size_t>(fraction * static_cast<double>(sorted.size() - 1) + 0.5);
+        return static_cast<double>(sorted[index]);
+    }
+    void reportDistribution()
+    {
+        std::vector<float> tick(m_tickMs), gap(m_gapMs);
+        std::sort(tick.begin(), tick.end());
+        std::sort(gap.begin(), gap.end());
+        double gapMean = 0.0, gapDeviation = 0.0;
+        for (size_t i = 0; i < gap.size(); ++i)
+            gapMean += gap[i];
+        if (!gap.empty())
+            gapMean /= static_cast<double>(gap.size());
+        for (size_t i = 0; i < gap.size(); ++i)
+            gapDeviation += (gap[i] - gapMean) * (gap[i] - gapMean);
+        if (!gap.empty())
+            gapDeviation = std::sqrt(gapDeviation / static_cast<double>(gap.size()));
+        char now[16];
+        clockText(now, sizeof(now));
+        std::fprintf(stderr,
+                     "[TEMP tickdist] %u playing ticks: tick ms p50 %.2f p95 %.2f p99 %.2f p99.9 %.2f max %.2f | "
+                     "start interval ms mean %.2f sd %.2f p50 %.2f p99 %.2f p99.9 %.2f max %.2f | at %s\n",
+                     static_cast<unsigned int>(tick.size()), percentile(tick, 0.50), percentile(tick, 0.95),
+                     percentile(tick, 0.99), percentile(tick, 0.999), percentile(tick, 1.0),
+                     gapMean, gapDeviation, percentile(gap, 0.50), percentile(gap, 0.99), percentile(gap, 0.999),
+                     percentile(gap, 1.0), now);
+        std::fflush(stderr);
+    }
+
     /// Local wall-clock time as HH:MM:SS, to match a line with what was seen in the game.
     static void clockText(char* out, size_t size)
     {
@@ -2897,6 +2945,11 @@ private:
     unsigned int m_secondTicks;
     double       m_lowRate;                                // lowest one-second rate of the report
     char         m_lowAt[16];                              // its wall-clock time, empty: none yet
+    std::vector<float> m_tickMs;                           // [TEMP] 004L playing ticks of the minute
+    std::vector<float> m_gapMs;                            // [TEMP] 004L start-to-start intervals of those
+    std::chrono::steady_clock::time_point m_previousBegin;
+    bool         m_havePrevious = false;
+    double       m_pendingGap = -1.0;
 };
 
 TickHealth& tickHealth()
