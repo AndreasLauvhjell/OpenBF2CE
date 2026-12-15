@@ -2668,6 +2668,7 @@ void Bf2MenuMapNode::populateVehicleMapIcon(hfe::world::IObject* object,
                                              MapIconRecord* icon,
                                              bool*, bool spotted)
 {
+    TempIconScope tempScope(::dice::hfe::measure::IcLook);   // [TEMP] 004K
     if (!object) return;
     hfe::world::IVehicleHudComp* component = nullptr;
     if (!icon
@@ -2704,6 +2705,7 @@ void Bf2MenuMapNode::populatePlayerMapIcon(hfe::world::IPlayer* player,
                                             bool specialRoleIcons,
                                             bool spotted)
 {
+    TempIconScope tempScope(::dice::hfe::measure::IcLook);   // [TEMP] 004K
     if (!icon || !player) return;
     if (showKit) {
         if (headingOut) *headingOut = false;
@@ -2897,6 +2899,7 @@ bool Bf2MenuMapNode::resolveTimedMarker(int networkId,
                                         bool* secondary,
                                         int* type)
 {
+    TempIconScope tempScope(::dice::hfe::measure::IcMarker);   // [TEMP] 004K
     std::vector<MapTimedMarker>::iterator marker = m_timedMarkers.begin();
     while (marker != m_timedMarkers.end()
            && (marker->networkId != networkId || marker->kind == 3))
@@ -2966,6 +2969,7 @@ void Bf2MenuMapNode::colorMapIcon(hfe::world::IPlayer* player,
                                    MapIconRecord* icon, int type,
                                    bool compareTeam)
 {
+    TempIconScope tempScope(::dice::hfe::measure::IcLook);   // [TEMP] 004K
     hfe::world::IPlayer* const local =
         hfe::world::playerManager->getLocalHumanPlayer();
     const int mode = hfe::hudManager->getMode();
@@ -3192,6 +3196,7 @@ void Bf2MenuMapNode::collectIconFamily783F90()
     for (std::map<unsigned int, hfe::world::IObject*>::iterator objectIt =
              objects->begin(); objectIt != objects->end(); ++objectIt) {
         hfe::world::IObject* const object = objectIt->second;
+        ::dice::hfe::measure::Lap tempPart;   // [TEMP] 004K
         if (object) {
             hfe::world::IArmorGLComp* const armor =
                 static_cast<hfe::world::IArmorGLComp*>(
@@ -3222,6 +3227,7 @@ void Bf2MenuMapNode::collectIconFamily783F90()
                 || !m_field674)
             continue;
 
+        tempPart.add(::dice::hfe::measure::IcObjTest);   // [TEMP] 004K
         MapIconRecord icon;
         icon.position = hfe::Vec2{0.0f, 0.0f};
         icon.size = hfe::Vec2{0.0f, 0.0f};
@@ -3359,6 +3365,7 @@ void Bf2MenuMapNode::collectIconFamily783F90()
             }
         }
 
+        tempPart.add(::dice::hfe::measure::IcObjSelect);   // [TEMP] 004K
         if (owner && owner->getDefaultVehicle() && type != 36 && enabled
                 && !owner->getIsMuted() && owner->getIsTalking()) {
             hfe::world::IObject* const defaultVehicle = owner->getDefaultVehicle();
@@ -3509,6 +3516,7 @@ void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
         hfe::world::IObject* const object = it->second;
         if (!object) continue;
 
+        ::dice::hfe::measure::Lap tempPart;   // [TEMP] 004K
         MapIconRecord icon;
         icon.size = hfe::Vec2{33.0f, 33.0f};
         icon.rotation = 0.0f;
@@ -3560,6 +3568,7 @@ void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
                 m_controlPoints.erase(cached);
             }
 
+            tempPart.add(::dice::hfe::measure::IcFlagHead);   // [TEMP] 004K
             if (!supplyLine) {
                 populateControlPointMapIcon(
                     &icon, team, !pointTemplate->getUnableToChangeTeam(),
@@ -3631,6 +3640,7 @@ void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
                 // gives the same answer without the query.
                 bool insideControlPoint = false;
                 if (local->getIsInsideCP()) {
+                    TempIconScope tempGrid(::dice::hfe::measure::IcFlagGrid);   // [TEMP] 004K
                     std::vector<hfe::world::IObject*> nearby;
                     const hfe::Vec3 radiusOffset = pointTemplate->getRadiusOffset();
                     const hfe::Vec3 centre = {
@@ -4041,6 +4051,7 @@ void Bf2MenuMapNode::collectIconFamily783440()
     for (std::list<hfe::world::IPlayer*>::const_iterator it = players.begin();
          it != players.end(); ++it) {
         hfe::world::IPlayer* const player = *it;
+        ::dice::hfe::measure::Lap tempPart;   // [TEMP] 004K
         if (!player || !player->getVehicle() || !player->getDefaultVehicle())
             continue;
 
@@ -4144,6 +4155,7 @@ void Bf2MenuMapNode::collectIconFamily783440()
             enabled = false;
         }
 
+        tempPart.add(::dice::hfe::measure::IcPlSelect);   // [TEMP] 004K
         hfe::world::IObject* const vehicle = player->getVehicle();
         hfe::io::INetworkable* const networkable =
             vehicle ? vehicle->getNetworkable() : nullptr;
