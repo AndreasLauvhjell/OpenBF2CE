@@ -613,6 +613,11 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const R
 void BfNewListBoxNode::paintSelfUncached(System* system, const NodeState*, const Rect* bounds,
                                          const Rect* clip, RenderContext* context)
 {
+    struct TempListPaintTime                           // [TEMP] 004M: list boxes painted for real
+    {
+        ::dice::hfe::measure::Lap lap;
+        ~TempListPaintTime() { lap.add(::dice::hfe::measure::HudListPaint); }
+    } tempListPaint;
     const auto drawSolid = [&](float x, float y, float width, float height, float z,
                                const Color& color, int texture) {
         const Rect rectangle = {x, y, width, height, z};

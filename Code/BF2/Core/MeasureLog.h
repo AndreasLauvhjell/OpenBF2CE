@@ -40,6 +40,8 @@ enum Timer
     IcFlags, IcPlayers, IcObjects, IcStrategic, IcMarkers, IcRadar, IcOrders, IcOther, IcAdd, IcProject, IcClassify,
     // 004K: finer parts. ic.look and ic.marker are helpers inside the families (ic.marker includes some ic.look).
     IcFlagHead, IcFlagGrid, IcObjTest, IcObjSelect, IcPlSelect, IcLook, IcMarker,
+    // 004M: list boxes painted for real (not replayed); calls per frame = lists painted, ms = their cost.
+    HudListPaint,
     TimerCount
 };
 
@@ -140,7 +142,8 @@ inline void frameEnd(double nowSeconds)
         "hud.mapTextures", "hud.mapCollect", "hud.mapIcons", "hud.mapLabels", "hud.listBox",
         "ic.flags", "ic.players", "ic.objects", "ic.strategic", "ic.markers", "ic.radar", "ic.orders", "ic.other",
         "ic.add", "ic.project", "ic.classify",
-        "ic.flagHead", "ic.flagGrid", "ic.objTest", "ic.objSelect", "ic.plSelect", "ic.look", "ic.marker" };
+        "ic.flagHead", "ic.flagGrid", "ic.objTest", "ic.objSelect", "ic.plSelect", "ic.look", "ic.marker",
+        "hud.listPaint" };
     static const char* const counts[CountCount] = {
         "terr.patches", "terr.shadowPatches",
         "sm.meshes", "sm.lodChanged", "sm.lit", "sm.materials", "sm.materialsOutside",
