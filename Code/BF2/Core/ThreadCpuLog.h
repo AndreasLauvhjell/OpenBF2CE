@@ -26,6 +26,13 @@ namespace dice {
 namespace hfe {
 namespace threadcpu {
 
+// The layout of PROCESSOR_POWER_INFORMATION (winnt.h declares it only with powrprof.h), written here so the header
+// needs no SDK header beyond windows.h.
+struct ProcessorPower
+{
+    ULONG number, maxMhz, currentMhz, mhzLimit, maxIdleState, currentIdleState;
+};
+
 struct Prev
 {
     unsigned long long cycles;
@@ -160,14 +167,14 @@ inline DWORD WINAPI sampler(LPVOID parameter)
         unsigned oursCount = 0;
         if (powerInfo && processors && processors <= 256)
         {
-            std::vector<PROCESSOR_POWER_INFORMATION> states(processors);
+            std::vector<ProcessorPower> states(processors);
             if (powerInfo(11 /* ProcessorInformation */, 0, 0, &states[0],
-                          static_cast<ULONG>(processors * sizeof(PROCESSOR_POWER_INFORMATION))) == 0)
+                          static_cast<ULONG>(processors * sizeof(ProcessorPower))) == 0)
             {
                 minMhz = 1.0e9;
                 for (unsigned i = 0; i < processors; ++i)
                 {
-                    const double mhz = static_cast<double>(states[i].CurrentMhz);
+                    const double mhz = static_cast<double>(states[i].currentMhz);
                     if (mhz < minMhz) minMhz = mhz;
                     if (mhz > maxMhz) maxMhz = mhz;
                     sumMhz += mhz;
