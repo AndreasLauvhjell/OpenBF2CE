@@ -139,6 +139,7 @@
 #include <map>
 #endif
 #include "../../Core/FrameTiming.h"        // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
+#include "../../Core/ThreadCpuLog.h"       // [TEMP] 004L per-thread CPU time (BF2_THREAD_LOG)
 
 #include <cctype>
 
@@ -2180,6 +2181,7 @@ bool BF2Engine::mainLoop()
     if (quitNextFrameFlag)
         return false;
     ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecOutside);   // [CHOSEN, not recovered] frame timing
+    ::dice::hfe::threadcpu::poke();                                         // [TEMP] 004L
 #if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT)) && !DEDICATED
     frametrace::begin();                                            // [TEMP] BF2_FRAME_TRACE
 #endif
