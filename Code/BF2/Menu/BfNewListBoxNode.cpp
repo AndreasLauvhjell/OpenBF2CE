@@ -524,8 +524,14 @@ unsigned long long BfNewListBoxNode::paintCacheKey(System* system, const Rect* b
             hash.add(cell->imageWidth); hash.add(cell->imageHeight);
             hash.add(cell->imageX); hash.add(cell->imageY); hash.add(cell->isImage);
             hash.add(cell->field064); hash.add(cell->field068); hash.add(cell->field06c);
-            hash.add(cell->highlight); hash.add(cell->highlightField080);
-            hash.add(cell->highlightField084); hash.add(cell->highlightField088);
+            // [CHOSEN, not recovered] 004M: the highlight fields are written only by setRowHighlight (field06c
+            // true) and the painter reads them only then. Hashing them always put heap garbage into the key of
+            // every freshly built cell, so a list rebuilt every frame (the scoreboard) never matched its recording.
+            if (cell->field06c)
+            {
+                hash.add(cell->highlight); hash.add(cell->highlightField080);
+                hash.add(cell->highlightField084); hash.add(cell->highlightField088);
+            }
             hash.add(cell->field090);
         }
     }
