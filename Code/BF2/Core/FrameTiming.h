@@ -263,6 +263,16 @@ struct Table
     bool        logTried;   // the log file was opened (or the attempt failed) once
     std::FILE*  log;
     Snapshot    snapshot;
+    // [TEMP] 004L: one record per frame (BF2_FRAMES_LOG). Six floats: seconds since the first record, frame ms,
+    // work ms (frame minus the lockFps wait), present ms, GPU fence ms, input-to-present ms.
+    enum { kFrameBuffer = 4096, kFrameFloats = 6 };
+    long long   inputStamp;     // end of the input section of the running frame
+    long long   presentStamp;   // return of Present of the running frame
+    long long   recFirst;       // time of the first record, zero before it
+    unsigned    recCount;       // records waiting in recBuf
+    bool        recTried;
+    std::FILE*  recFile;
+    float       recBuf[kFrameBuffer * kFrameFloats];
 };
 
 inline long long now()
@@ -335,6 +345,60 @@ inline void openLog(Table* t)
             "  draws    prims\n");
         std::fflush(t->log);
     }
+}
+
+// [TEMP] 004L: opens the per-frame file once. Without BF2_FRAMES_LOG nothing is written.
+// File: 24 byte header (4 bytes "BF2F", uint32 version 1, uint32 floats per record, uint32 zero, double wall
+// seconds of the first record), then records of kFrameFloats floats.
+inline void openFrames(Table* t)
+{
+    if (t->recTried)
+        return;
+    t->recTried = true;
+    char path[512];
+    const DWORD n = GetEnvironmentVariableA("BF2_FRAMES_LOG", path, sizeof(path));
+    if (n == 0 || n >= sizeof(path))
+        return;
+    t->recFile = std::fopen(path, "wb");
+    if (!t->recFile)
+        return;
+    const unsigned header[4] = { 0x46324642u /* "BF2F" */, 1u, static_cast<unsigned>(Table::kFrameFloats), 0u };
+    const double wall = ::dice::hfe::detaillog::wallSeconds();
+    std::fwrite(header, sizeof(header), 1, t->recFile);
+    std::fwrite(&wall, sizeof(wall), 1, t->recFile);
+    std::fflush(t->recFile);
+}
+
+inline void flushFrames(Table* t)
+{
+    if (t->recFile && t->recCount)
+    {
+        std::fwrite(t->recBuf, sizeof(float) * Table::kFrameFloats, t->recCount, t->recFile);
+        std::fflush(t->recFile);
+    }
+    t->recCount = 0;
+}
+
+// Called by endFrame before the section marks move on, so the section deltas are this frame's.
+inline void recordFrame(Table* t, long long n, long long frame)
+{
+    if (!t->recTried)
+        openFrames(t);
+    if (!t->recFile)
+        return;
+    if (t->recFirst == 0)
+        t->recFirst = n - frame;
+    const double toMs = 1000.0 / static_cast<double>(t->frequency);
+    float* r = t->recBuf + t->recCount * Table::kFrameFloats;
+    r[0] = static_cast<float>(static_cast<double>(n - t->recFirst) / static_cast<double>(t->frequency));
+    r[1] = static_cast<float>(static_cast<double>(frame) * toMs);
+    r[2] = static_cast<float>(static_cast<double>(frame - (t->accum[SecLockFps] - t->frameMark[SecLockFps])) * toMs);
+    r[3] = static_cast<float>(static_cast<double>(t->accum[SecPresent] - t->frameMark[SecPresent]) * toMs);
+    r[4] = static_cast<float>(static_cast<double>(t->accum[SecGpuFence] - t->frameMark[SecGpuFence]) * toMs);
+    const long long latency = t->presentStamp - t->inputStamp;
+    r[5] = latency > 0 ? static_cast<float>(static_cast<double>(latency) * toMs) : 0.0f;
+    if (++t->recCount == static_cast<unsigned>(Table::kFrameBuffer))
+        flushFrames(t);
 }
 
 // The shared table. Null only if the allocation failed.
@@ -420,6 +484,8 @@ inline void lap(Section section)
     const long long n = now();
     t->accum[section] += n - t->lastLap;
     t->lastLap = n;
+    if (section == SecInput)        // [TEMP] 004L input-to-present
+        t->inputStamp = n;
 }
 
 // Starts the renderFrame stopwatch (RendDX9).
@@ -470,6 +536,8 @@ inline void renderLap(Section section)
     const long long n = now();
     t->accum[section] += n - t->renderLast;
     t->renderLast = n;
+    if (section == SecPresent)      // [TEMP] 004L input-to-present
+        t->presentStamp = n;
     chargeWork(t, t->renderWork[section], t->renderMark);   // [TEMP] 004
     markStage(section);                                     // [TEMP] 004
 }
@@ -549,6 +617,7 @@ inline void endFrame()
             std::fprintf(t->log, " %.3f", static_cast<double>(t->accum[i] - t->frameMark[i]) * 1000.0 / t->frequency);
         std::fprintf(t->log, "\n");
     }
+    recordFrame(t, n, frame);       // [TEMP] 004L, before the marks move on
     for (int i = 0; i < SecCount; ++i)
         t->frameMark[i] = t->accum[i];
     t->frameDraws = t->total.draws;
@@ -557,6 +626,7 @@ inline void endFrame()
     if (span < 2 * t->frequency || t->frames == 0)
         return;
 
+    flushFrames(t);                 // [TEMP] 004L
     const double toMs = 1000.0 / static_cast<double>(t->frequency) / t->frames;
     const double secs = static_cast<double>(span) / static_cast<double>(t->frequency);
     double nested = 0.0;
