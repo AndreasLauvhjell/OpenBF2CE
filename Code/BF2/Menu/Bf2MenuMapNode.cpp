@@ -3626,20 +3626,24 @@ void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
                     object->getAbsoluteTransformation();
                 const hfe::Mat4& vehicleTransform =
                     local->getVehicle()->getAbsoluteTransformation();
-                std::vector<hfe::world::IObject*> nearby;
-                const hfe::Vec3 radiusOffset = pointTemplate->getRadiusOffset();
-                const hfe::Vec3 centre = {
-                    pointTransform.m[12] + radiusOffset.x,
-                    pointTransform.m[13] + radiusOffset.y,
-                    pointTransform.m[14] + radiusOffset.z
-                };
-                hfe::world::objectManager->getObjectsFromGrid(
-                    centre, pointTemplate->getRadius(), nearby, nullptr);
-
+                // [CHOSEN, not recovered] Retail (77E720) queries the object grid for every flag on every
+                // paint and then uses the result only together with getIsInsideCP(). Asking that first
+                // gives the same answer without the query.
                 bool insideControlPoint = false;
-                hfe::world::IObject* const vehicle = local->getVehicle();
-                if (std::find(nearby.begin(), nearby.end(), vehicle) != nearby.end())
-                    insideControlPoint = local->getIsInsideCP();
+                if (local->getIsInsideCP()) {
+                    std::vector<hfe::world::IObject*> nearby;
+                    const hfe::Vec3 radiusOffset = pointTemplate->getRadiusOffset();
+                    const hfe::Vec3 centre = {
+                        pointTransform.m[12] + radiusOffset.x,
+                        pointTransform.m[13] + radiusOffset.y,
+                        pointTransform.m[14] + radiusOffset.z
+                    };
+                    hfe::world::objectManager->getObjectsFromGrid(
+                        centre, pointTemplate->getRadius(), nearby, nullptr);
+
+                    hfe::world::IObject* const vehicle = local->getVehicle();
+                    insideControlPoint = std::find(nearby.begin(), nearby.end(), vehicle) != nearby.end();
+                }
 
                 const hfe::Vec3 pointPosition = {
                     pointTransform.m[12], pointTransform.m[13], pointTransform.m[14]
