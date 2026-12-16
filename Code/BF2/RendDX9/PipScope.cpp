@@ -49,6 +49,10 @@
 //   openbf2.renderer.pipScopeHoldBreathZoom extra zoom of a held breath (sway.holdZoomFactor):
 //                                       0 = none, 1 = only the picture in the lens (default),
 //                                       2 = the whole view: world, weapon and lens grow alike
+//   openbf2.renderer.pipScopeTreeDetail 0 = trees and bushes in the lens split near/far at the main
+//                                       view's distance, so neither view rebuilds them (default),
+//                                       1 = at the lens's own LOD zoom: more detail far away in the
+//                                       lens, but both views rebuild the tree lists every frame
 //   openbf2.renderer.pipScopeLog        [TEMP] 1 = enter/leave and scope-pass time lines in the
 //                                       RendDX9 log (default 1 while the prototype is tested)
 //   openbf2.renderer.pipScopeZoomFov    written by BF2.exe: the zoomed vertical FOV in radians,
@@ -131,11 +135,12 @@ struct PipScopeSettings
     int   holdBreathZoom; // openbf2.renderer.pipScopeHoldBreathZoom (read by BF2.exe)
     float zoomFov;        // openbf2.renderer.pipScopeZoomFov (published by BF2.exe)
     float lensRadius;     // openbf2.renderer.pipScopeLensRadius (published by BF2.exe)
+    int   treeDetail;     // openbf2.renderer.pipScopeTreeDetail
 };
 
 PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
                                0.5f, 0.2f, 1, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 1.0f, true, 1,
-                               0.1f, 1, 0.0f, 0.0f };
+                               0.1f, 1, 0.0f, 0.0f, 0 };
 
 // Picture size relative to the lens while pictures are reused (openbf2.renderer.pipScopeInterval).
 const float kReuseMargin = 1.15f;
@@ -1364,6 +1369,8 @@ std::string getWeapons()        { return g_weapons; }
 void  setWeapons(const std::string& v) { g_weapons = v; }
 float getZoomFov()              { return g_settings.zoomFov; }
 void  setZoomFov(float v)       { g_settings.zoomFov = v > 0.0f ? v : 0.0f; }
+int   getTreeDetail()           { return g_settings.treeDetail; }
+void  setTreeDetail(int v)      { g_settings.treeDetail = v != 0 ? 1 : 0; }
 float getLensRadius()           { return g_settings.lensRadius; }
 void  setLensRadius(float v)    { g_settings.lensRadius = v > 0.0f ? v : 0.0f; }
 
@@ -1422,6 +1429,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeHoldBreathZoom", int, true, getH
                               setHoldBreathZoom, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOverWeapon", bool, true, getOverWeapon(),
                               setOverWeapon, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeTreeDetail", int, true, getTreeDetail(),
+                              setTreeDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLog", bool, true, getLog(), setLog,
                               kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeZoomFov", float, true, getZoomFov(), setZoomFov,
@@ -1440,6 +1449,11 @@ bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* aimMat
 bool pipScopeGetFollowAim()
 {
     return g_settings.followAim;
+}
+
+bool pipScopeGetTreeDetail()
+{
+    return g_settings.treeDetail != 0;
 }
 
 bool pipScopeHoldsWorld(const float* viewMatrix, const float* projection)

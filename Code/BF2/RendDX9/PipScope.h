@@ -43,6 +43,10 @@ struct PipScopePlace
 // openbf2.renderer.pipScopeFollowAim: the lens and its picture follow the free aim.
 bool pipScopeGetFollowAim();
 
+// openbf2.renderer.pipScopeTreeDetail: true = the lens's trees and bushes use the lens's own LOD
+// zoom; false (default) = the main view's zoom, so the two views keep one near/far split.
+bool pipScopeGetTreeDetail();
+
 // Decides whether a scope pass runs this frame. When it does, the current render target 0 and
 // depth-stencil surface are saved, the scope target and its own depth surface are bound and
 // cleared, and `frame` is filled. `aimMatrix` is the camera matrix of the aim (16 floats; the main

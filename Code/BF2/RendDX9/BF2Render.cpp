@@ -4708,7 +4708,20 @@ void Renderer::renderPipScope()
         if (shouldToggleTransparencyAA())
             stateManagerSetTransparencyAA(true);
         if (sw(1703) && g_OverGrowth)
+        {
+            // [CHOSEN, not recovered] OverGrowth::updateCells (PE 0x100C9450) sets the near distance
+            // from the view's zoom (IRenderView +0x28 at 0x100C9489, stored to +0xC4) and the cells
+            // keep one near/far split. With the lens's own LOD zoom the split changes twice a frame
+            // and every nearby cell rebuilds its far list (updateCell), in both views. The main
+            // view's zoom keeps the main view's split (openbf2.renderer.pipScopeTreeDetail 0).
+            const float lensZoom = view->getZoom();                                     // +0x28
+            const bool mainSplit = !pipScopeGetTreeDetail();
+            if (mainSplit)
+                Rend::renderViewOverrideZoom(view, savedPrimary->getZoom());
             static_cast<geom::OverGrowth*>(g_OverGrowth)->render(view, 0.0f);
+            if (mainSplit)
+                Rend::renderViewOverrideZoom(view, lensZoom);
+        }
         if (shouldToggleTransparencyAA())
             stateManagerSetTransparencyAA(false);
 
