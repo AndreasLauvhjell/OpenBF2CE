@@ -340,7 +340,7 @@ public:
           m_imageZoomFov(0.0f), m_imageRadius(0.0f), m_imageTan(1.0f), m_lensTan(1.0f),
           m_logReused(0), m_logPlace(), m_logTurned(0),
           m_blurSteps(0), m_blurFormat(D3DFMT_UNKNOWN),
-          m_filterShader(0), m_filterFailed(false), m_magnification(1.0f), m_blurFailed(false),
+          m_filterShader(0), m_filterFailed(false), m_magnification(1.0f), m_logFiltered(0), m_blurFailed(false),
           m_haveWorld(false), m_worldFailed(false), m_worldFormat(D3DFMT_UNKNOWN), m_worldAge(0),
           m_worldProjX(1.0f), m_worldProjY(1.0f), m_logWorldDrawn(0), m_logWorldHeld(0),
           m_logWorldTurned(0), m_logWorldMoved(0), m_logSuppression(0.0f)
@@ -468,6 +468,7 @@ private:
     IDirect3DPixelShader9* m_filterShader;   // the lens filter, made on first use
     bool      m_filterFailed;  // assembling or creating it failed; no filter until the device is reset
     float     m_magnification; // the lens's magnification this frame (frame.lodZoom), for the dusk
+    unsigned int m_logFiltered; // [TEMP] lens frames drawn with the filter this window
     bool      m_blurFailed;    // creating or copying failed; off until the device is reset
     // The world outside the lens (openbf2.renderer.pipScopeMainInterval).
     void releaseWorld();
@@ -656,6 +657,17 @@ void PipScopePass::flushTimeLog()
                            "main view, %.2f in the lens, most in one frame %u",
                            g_settings.treeDetail, static_cast<double>(m_logTreeMain) / m_timeCount,
                            static_cast<double>(m_logTreeLens) / m_timeCount, m_logTreeMax);
+    // [TEMP] the lens filter over the same window.
+    if (m_timeCount != 0 && g_settings.log)
+        ::renddx9abi::logf("[TEMP pipScope] lens filter preset %d: transmission %.2f, haze %.2f, "
+                           "saturation %.2f, contrast %.2f, tint %.2f %.2f %.2f, fringe %.2f, vignette "
+                           "%.2f, dusk %.2f; %u of %u frames filtered, magnification %.2f%s",
+                           g_filter.preset, g_filter.transmission, g_filter.haze,
+                           g_filter.saturation, g_filter.contrast, g_filter.tint[0],
+                           g_filter.tint[1], g_filter.tint[2], g_filter.fringe, g_filter.vignette,
+                           g_filter.dusk, m_logFiltered, m_timeCount, m_magnification,
+                           m_filterFailed ? " (shader failed)" : "");
+    m_logFiltered = 0;
     m_logTreeMain = 0;
     m_logTreeLens = 0;
     m_logTreeMax = 0;
@@ -1246,6 +1258,7 @@ bool PipScopePass::bindLensFilter(IDirect3DDevice9* dev, const DiscVertex* fan)
     };
     dev->SetPixelShader(m_filterShader);
     dev->SetPixelShaderConstantF(0, constants, 4);
+    ++m_logFiltered;   // [TEMP]
     return true;
 }
 
