@@ -2514,12 +2514,14 @@ void renderQueuesBuildShaders(RenderQueueTable* table)
 }
 
 
+
 // ---------------------------------------------------------------------------------------------------------------
-// [CHOSEN, not recovered] 005 step 3a: the frame packet of the queued meshes (openbf2.mt.packet 1, serial).
+// [CHOSEN, not recovered] 005 step 3a/3b: the frame packet of the queued meshes (openbf2.mt.packet 1, serial).
 // A queue entry points at the live per-object block (Ra::RaObjectParameters) that the mesh draw wrote and that the
-// flush reads: world, view-projection, shadow matrices, wind, distance. With a frame in flight the next frame would
-// overwrite it. This section gives every queued entry a block of its own, owned by the packet arena of the frame
-// (two arenas, ping-pong). The flush then reads only packet data (plus the live bone matrices, see AssignValues).
+// flush reads: world, view-projection, shadow matrices, wind, distance, and the bone matrices behind geomBones. The
+// entry's own lighting block holds a second bone pointer pair (matBones). With a frame in flight the next frame would
+// overwrite all of it. This section gives every queued entry an object block and bone matrices of its own, owned by
+// the packet arena of the frame (two arenas, ping-pong). The flush then reads only packet data.
 // Plan: META\notes\performance\multithreading-plan-2026-12-16.md, step 3; worklog: mt-framepacket-worklog.md.
 // Same values, same order, same thread: with the switch off nothing here runs (one flag test per queue add).
 // [RETIRE-WHEN: render-thread-measured]
@@ -2528,12 +2530,22 @@ bool g_renderPacketActive = false;
 
 namespace {
 
+// Bone matrices of one pointer array: `data` holds the matrices side by side, `pointers` the array the effect
+// receives (SetMatrixPointerArray takes an array of pointers to matrices).
+struct PacketBones
+{
+    std::vector<const float*> pointers;
+    std::vector<float>        data;
+};
+
 struct PacketArena
 {
-    std::vector<void*> blocks;   // constructed Ra::RaObjectParameters, kept for reuse
-    unsigned int       used;     // handed out this frame
+    std::vector<void*>         blocks;      // constructed Ra::RaObjectParameters, kept for reuse
+    unsigned int               used;        // handed out this frame
+    std::vector<PacketBones*>  bones;       // kept for reuse
+    unsigned int               bonesUsed;
 
-    PacketArena() : used(0) {}
+    PacketArena() : used(0), bonesUsed(0) {}
 
     void* acquire()
     {
@@ -2547,14 +2559,58 @@ struct PacketArena
         }
         return blocks[used++];
     }
+
+    PacketBones* acquireBones()
+    {
+        if (bonesUsed >= bones.size())
+            bones.push_back(new PacketBones);
+        return bones[bonesUsed++];
+    }
 };
 
 PacketArena                       g_packetArena[2];
 unsigned int                      g_packetFrame = 0;
 std::set<const void*>             g_packetBlocks;     // every block of both arenas: "already a packet copy"
+std::set<const void*>             g_packetBonePointers;   // every bone pointer array of both arenas
 std::map<const void*, void*>      g_packetCopies;     // live block -> copy, valid for the extract sweep of one frame
+std::map<uintptr_t, uintptr_t>    g_packetBoneCopies; // live pointer array -> copy, same lifetime
 
-void* packetNewBlock(const void* live)
+// The pair {a = address of an array of matrix pointers, b = count} is replaced by the address of a packet-owned
+// array pointing at packet-owned copies of the matrices. `cache` shares one copy between holders that name the same
+// live array (the extract sweep only).
+void packetCopyBones(uintptr_t& a, unsigned int b, bool cache)
+{
+    if (!a || !b || g_packetBonePointers.count(reinterpret_cast<const void*>(a)))
+        return;
+    if (cache)
+    {
+        const std::map<uintptr_t, uintptr_t>::iterator found = g_packetBoneCopies.find(a);
+        if (found != g_packetBoneCopies.end())
+        {
+            a = found->second;
+            return;
+        }
+    }
+    const float* const* const source = reinterpret_cast<const float* const*>(a);
+    PacketBones* const store = g_packetArena[g_packetFrame & 1u].acquireBones();
+    store->data.resize(static_cast<std::size_t>(b) * 16u);
+    store->pointers.resize(b);
+    for (unsigned int i = 0; i < b; ++i)
+    {
+        float* const target = &store->data[static_cast<std::size_t>(i) * 16u];
+        if (source[i])
+            for (int k = 0; k < 16; ++k)
+                target[k] = source[i][k];
+        store->pointers[i] = target;
+    }
+    const uintptr_t copy = reinterpret_cast<uintptr_t>(&store->pointers[0]);
+    g_packetBonePointers.insert(reinterpret_cast<const void*>(copy));
+    if (cache)
+        g_packetBoneCopies[a] = copy;
+    a = copy;
+}
+
+void* packetNewBlock(const void* live, bool cache)
 {
     PacketArena& arena = g_packetArena[g_packetFrame & 1u];
     const unsigned int before = static_cast<unsigned int>(arena.blocks.size());
@@ -2564,30 +2620,44 @@ void* packetNewBlock(const void* live)
     if (arena.blocks.size() != before)
         g_packetBlocks.insert(copy);
     Ra::raObjectParametersAssignValues(copy, live);
+    Ra::RaObjectParameters& block = *static_cast<Ra::RaObjectParameters*>(copy);
+    packetCopyBones(block.geomBones.a, block.geomBones.b, cache);
     return copy;
 }
 
-// One queue: every entry that still points at a live block is repointed at the frame's copy. Entries that share a
-// live block share one copy, as they shared the live block (its final state of the draw stage).
+// One entry: its object block, the bones behind it and the bones of its lighting block.
+void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
+{
+    if (!entry)
+        return;
+    if (entry->objectParameters && !g_packetBlocks.count(entry->objectParameters))
+    {
+        void* copy = 0;
+        if (sweep)
+        {
+            // Entries that share a live block share one copy, as they shared the live block.
+            const std::map<const void*, void*>::iterator found = g_packetCopies.find(entry->objectParameters);
+            if (found != g_packetCopies.end())
+                copy = found->second;
+        }
+        if (!copy)
+        {
+            copy = packetNewBlock(entry->objectParameters, sweep);
+            if (copy && sweep)
+                g_packetCopies[entry->objectParameters] = copy;
+        }
+        if (copy)
+            entry->objectParameters = copy;
+    }
+    packetCopyBones(entry->lighting.matBones.a, entry->lighting.matBones.b, sweep);
+}
+
 void packetExtractQueue(RenderQueue* queue)
 {
     if (!queue)
         return;
     for (std::vector<RenderQueueEntry*>::iterator it = queue->entries.begin(); it != queue->entries.end(); ++it)
-    {
-        RenderQueueEntry* const entry = *it;
-        if (!entry || !entry->objectParameters || g_packetBlocks.count(entry->objectParameters))
-            continue;
-        std::map<const void*, void*>::iterator found = g_packetCopies.find(entry->objectParameters);
-        if (found == g_packetCopies.end())
-        {
-            void* const copy = packetNewBlock(entry->objectParameters);
-            if (!copy)
-                continue;
-            found = g_packetCopies.insert(std::make_pair(static_cast<const void*>(entry->objectParameters), copy)).first;
-        }
-        entry->objectParameters = found->second;
-    }
+        packetExtractEntry(*it, true);
 }
 
 } // anonymous namespace
@@ -2603,7 +2673,12 @@ void renderPacketExtractQueues()
 
     ++g_packetFrame;
     g_packetArena[g_packetFrame & 1u].used = 0;
+    g_packetArena[g_packetFrame & 1u].bonesUsed = 0;
+    // Serial packet: the previous frame is finished, so its bone arrays are no longer packet copies in use.
+    // (A render thread will need a per-arena set instead.)
+    g_packetBonePointers.clear();
     g_packetCopies.clear();
+    g_packetBoneCopies.clear();
 
     for (unsigned int i = 0; i < 32; ++i)
         packetExtractQueue(static_cast<RenderQueue*>(table->slots[i]));
@@ -2617,24 +2692,22 @@ void renderPacketExtractQueues()
     if (table->defaultShader)
         packetExtractQueue(static_cast<RenderQueue*>(table->defaultShader->queue()));
     g_packetCopies.clear();
+    g_packetBoneCopies.clear();
     g_renderPacketActive = true;     // later adds copy their block when they are queued
 }
 
 // Entry added after the extract sweep: a fresh copy each time (the live block can change between two adds, as the
-// terrain patches do), never shared through the map.
+// terrain patches do), never shared through a map.
 void renderPacketLateEntry(RenderQueueEntry* entry)
 {
-    if (g_packetBlocks.count(entry->objectParameters))
-        return;
-    void* const copy = packetNewBlock(entry->objectParameters);
-    if (copy)
-        entry->objectParameters = copy;
+    packetExtractEntry(entry, false);
 }
 
 void renderPacketEndFrame()
 {
     g_renderPacketActive = false;
 }
+
 } // namespace dx9rend
 } // namespace hfe
 } // namespace dice
