@@ -6,6 +6,7 @@
 #define CORE_MT_MTLOG_H
 
 #include "MtSwitches.h"
+#include "JobPool.h"
 #include "MtThread.h"
 
 namespace dice {
@@ -31,6 +32,17 @@ inline void logTopology(std::FILE* file)
 
 inline void frameEnd(double nowSeconds)
 {
+    // Frame boundary: apply openbf2.mt.workers (the pool starts or stops its workers) and run the pool self test once.
+    {
+        JobPool& pool = JobPool::instance();
+        pool.configure(value(Workers));
+        static bool tested = false;
+        if (!tested && pool.workers() > 0)
+        {
+            tested = true;
+            pool.selfTest();
+        }
+    }
     static std::FILE* const file = std::getenv("BF2_MT_LOG") ? std::fopen(std::getenv("BF2_MT_LOG"), "a") : 0;
     if (!file)
         return;
@@ -50,6 +62,10 @@ inline void frameEnd(double nowSeconds)
                  t.generation);
     for (int i = 0; i < ItemCount; ++i)
         std::fprintf(file, " | %s %d", itemName(i), t.value[i]);
+    std::fprintf(file, " | job pool workers %d chunks", JobPool::instance().workers());
+    for (int slot = 0; slot < 17; ++slot)
+        if (JobPool::instance().chunksRun(slot))
+            std::fprintf(file, " [%d]%lu", slot, JobPool::instance().chunksRun(slot));
     std::fprintf(file, " | threads started %d, main-thread violations %d\n", state().started.load(),
                  state().violations.load());
     std::fflush(file);

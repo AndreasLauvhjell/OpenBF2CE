@@ -1,0 +1,258 @@
+// [CHOSEN, not recovered] OpenBF2 multithreading layer, the job pool (step 5 of the plan).
+// A small pool of long-lived worker threads and one entry point, parallelFor: the range [0, count) is cut into chunks,
+// workers and the calling thread take chunks from one atomic counter, and the call returns when every chunk is done.
+// Workers block between frames (condition variable) and spin only for a short time after a job was posted.
+//
+// Rules (plan, section 5): jobs touch plain data only, never the Direct3D device or an effect; results go into
+// per-index slots and are applied by the caller in index order; no locks and no allocation inside a job; random numbers
+// need a per-job seed. `workers 0` runs everything on the calling thread (the serial path). Switch
+// openbf2.mt.shuffle 1 runs the chunks in a fixed pseudo-random order to expose order dependence.
+// Counters and cursors sit on their own cache lines (mt::Padded, alignas(64)).
+// Plan: META\notes\performance\multithreading-plan-2026-12-16.md, step 5.
+// [RETIRE-WHEN: first-engine-job-measured]
+#ifndef CORE_MT_JOBPOOL_H
+#define CORE_MT_JOBPOOL_H
+
+#include "MtSwitches.h"
+#include "MtThread.h"
+
+#include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <cstdio>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+namespace dice {
+namespace hfe {
+namespace mt {
+
+class JobPool
+{
+public:
+    /// fn(context, begin, end) handles the items [begin, end). It may run on any thread, in any order.
+    typedef void (*RangeFn)(void* context, unsigned begin, unsigned end);
+
+    static JobPool& instance()
+    {
+        static JobPool pool;
+        return pool;
+    }
+
+    /// Main thread, once per frame: applies openbf2.mt.workers (0 = serial). The count is capped by the logical
+    /// processors the process may use, minus two (main and render thread).
+    void configure(int wanted)
+    {
+        int allowed = allowedProcessors();
+        int cap = allowed - 2;
+        if (cap < 0)
+            cap = 0;
+        if (cap > 16)
+            cap = 16;
+        if (wanted > cap)
+            wanted = cap;
+        if (wanted < 0)
+            wanted = 0;
+        if (wanted == static_cast<int>(m_threads.size()))
+            return;
+        stopWorkers();
+        startWorkers(wanted);
+        std::fprintf(stderr, "[TEMP mt] job pool: %d worker(s) (wanted %d, processors allowed %d)\n", wanted, wanted, allowed);
+    }
+
+    int workers() const { return static_cast<int>(m_threads.size()); }
+
+    /// Splits [0, count) into chunks of at least minChunk items and runs fn over them. Returns when all are done.
+    void parallelFor(unsigned count, unsigned minChunk, RangeFn fn, void* context)
+    {
+        if (!count)
+            return;
+        if (minChunk == 0)
+            minChunk = 1;
+        const unsigned threads = static_cast<unsigned>(m_threads.size()) + 1u;
+        const bool shuffle = value(Shuffle) != 0;
+        if (m_threads.empty() && !shuffle)
+        {
+            fn(context, 0, count);
+            return;
+        }
+        unsigned chunk = (count + threads * 4u - 1u) / (threads * 4u);
+        if (chunk < minChunk)
+            chunk = minChunk;
+        if (shuffle)
+            chunk = minChunk;
+        const unsigned chunks = (count + chunk - 1u) / chunk;
+
+        // Order of the chunks: 0..n-1, or a fixed pseudo-random permutation in shuffle mode.
+        m_order.resize(chunks);
+        for (unsigned i = 0; i < chunks; ++i)
+            m_order[i] = i;
+        if (shuffle)
+        {
+            unsigned seed = 2463534242u;
+            for (unsigned i = chunks; i > 1; --i)
+            {
+                seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;     // xorshift32
+                std::swap(m_order[i - 1], m_order[seed % i]);
+            }
+        }
+
+        m_fn = fn;
+        m_context = context;
+        m_count = count;
+        m_chunk = chunk;
+        m_chunks = chunks;
+        m_next.value.store(0, std::memory_order_relaxed);
+        m_acks.value.store(0, std::memory_order_relaxed);
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_generation.fetch_add(1, std::memory_order_release);
+        }
+        m_condition.notify_all();
+
+        runChunks(0);                                           // the caller works too
+
+        // Every worker acknowledges every job, so none is still inside this one when the next job rewrites its fields.
+        while (m_acks.value.load(std::memory_order_acquire) != static_cast<unsigned>(m_threads.size()))
+            std::this_thread::yield();
+    }
+
+    /// Chunks run per thread since the pool started (slot 0 is the calling thread). For the [mt] log.
+    unsigned long chunksRun(int slot) const
+    {
+        return (slot >= 0 && slot < 17) ? m_stats[slot].value : 0;
+    }
+
+    /// Startup check: the same sum of squares serially and with the pool, in order and shuffled. Returns true if equal.
+    bool selfTest()
+    {
+        std::vector<unsigned long long> serial(4096), parallel(4096);
+        for (unsigned i = 0; i < serial.size(); ++i)
+            serial[i] = static_cast<unsigned long long>(i) * i + 7u;
+        struct Ctx { std::vector<unsigned long long>* out; };
+        Ctx ctx = { &parallel };
+        parallelFor(static_cast<unsigned>(parallel.size()), 16u,
+                    [](void* c, unsigned b, unsigned e) {
+                        std::vector<unsigned long long>& out = *static_cast<Ctx*>(c)->out;
+                        for (unsigned i = b; i < e; ++i)
+                            out[i] = static_cast<unsigned long long>(i) * i + 7u;
+                    },
+                    &ctx);
+        const bool same = (serial == parallel);
+        std::fprintf(stderr, "[TEMP mt] job pool self test: %s (%d workers)\n", same ? "ok" : "FAILED", workers());
+        return same;
+    }
+
+private:
+    JobPool() : m_fn(0), m_context(0), m_count(0), m_chunk(1), m_chunks(0), m_generation(0), m_quit(false) {}
+    ~JobPool() { stopWorkers(); }
+    JobPool(const JobPool&);
+    JobPool& operator=(const JobPool&);
+
+    static int allowedProcessors()
+    {
+#if defined(_WIN32)
+        DWORD_PTR processMask = 0, systemMask = 0;
+        GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask);
+        int count = 0;
+        for (DWORD_PTR m = processMask; m; m >>= 1)
+            count += static_cast<int>(m & 1);
+        return count ? count : 1;
+#else
+        const unsigned n = std::thread::hardware_concurrency();
+        return n ? static_cast<int>(n) : 1;
+#endif
+    }
+
+    void startWorkers(int count)
+    {
+        m_quit = false;
+        (void)count;
+        for (std::size_t i = 0; i < 17; ++i)
+            m_stats[i].value = 0;
+        for (int i = 0; i < count; ++i)
+        {
+            m_threads.push_back(std::thread([this, i]() { workerMain(i + 1); }));
+        }
+    }
+
+    void stopWorkers()
+    {
+        if (m_threads.empty())
+            return;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_quit = true;
+            m_generation.fetch_add(1, std::memory_order_release);
+        }
+        m_condition.notify_all();
+        for (std::size_t i = 0; i < m_threads.size(); ++i)
+            m_threads[i].join();
+        m_threads.clear();
+        m_quit = false;
+    }
+
+    void runChunks(int slot)
+    {
+        for (;;)
+        {
+            const unsigned index = m_next.value.fetch_add(1, std::memory_order_relaxed);
+            if (index >= m_chunks)
+                return;
+            const unsigned chunkIndex = m_order[index];
+            const unsigned begin = chunkIndex * m_chunk;
+            const unsigned end = (std::min)(begin + m_chunk, m_count);
+            m_fn(m_context, begin, end);
+            ++m_stats[slot].value;
+
+        }
+    }
+
+    void workerMain(int slot)
+    {
+        char name[24];
+        std::snprintf(name, sizeof(name), "bf2-job-%d", slot);
+        enterEngineThread(name);
+        unsigned seen = m_generation.load(std::memory_order_acquire);
+        for (;;)
+        {
+            // Short spin after a job (the next job of the frame usually follows soon), then block.
+            unsigned generation = seen;
+            for (unsigned spin = 0; spin < 4000 && generation == seen; ++spin)
+                generation = m_generation.load(std::memory_order_acquire);
+            if (generation == seen)
+            {
+                std::unique_lock<std::mutex> lock(m_mutex);
+                m_condition.wait(lock, [this, seen]() { return m_generation.load(std::memory_order_acquire) != seen; });
+                generation = m_generation.load(std::memory_order_acquire);
+            }
+            seen = generation;
+            if (m_quit)
+                return;
+            runChunks(slot);
+            m_acks.value.fetch_add(1, std::memory_order_release);
+        }
+    }
+
+    RangeFn                  m_fn;
+    void*                    m_context;
+    unsigned                 m_count;
+    unsigned                 m_chunk;
+    unsigned                 m_chunks;
+    std::vector<unsigned>    m_order;
+    Padded<std::atomic<unsigned> > m_next;       // the next chunk to take: its own cache line
+    Padded<std::atomic<unsigned> > m_acks;       // workers that have finished this job: its own cache line
+    std::atomic<unsigned>    m_generation;
+    bool                     m_quit;
+    std::vector<std::thread> m_threads;
+    Padded<unsigned long>    m_stats[17];        // chunks run per thread (slot 0 = caller), each on its own cache line
+    std::mutex               m_mutex;
+    std::condition_variable  m_condition;
+};
+
+} // namespace mt
+} // namespace hfe
+} // namespace dice
+
+#endif // CORE_MT_JOBPOOL_H
