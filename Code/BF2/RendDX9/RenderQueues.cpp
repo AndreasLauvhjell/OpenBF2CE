@@ -2577,6 +2577,25 @@ std::set<const void*>             g_packetBonePointers;   // every bone pointer 
 std::map<const void*, void*>      g_packetCopies;     // live block -> copy, valid for the extract sweep of one frame
 std::map<uintptr_t, uintptr_t>    g_packetBoneCopies; // live pointer array -> copy, same lifetime
 
+// [TEMP] 005: true if [p, p + bytes) is committed, readable memory. Some entries (the overgrowth ones) carry a geomBones pair
+// whose array does not hold matrix pointers; such a pair is left as the live pair instead of being copied.
+bool packetReadable(const void* p, std::size_t bytes)
+{
+    if (!p)
+        return false;
+    MEMORY_BASIC_INFORMATION info;
+    const char* at = static_cast<const char*>(p);
+    const char* const end = at + bytes;
+    while (at < end)
+    {
+        if (!VirtualQuery(at, &info, sizeof(info)) || info.State != MEM_COMMIT
+            || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || !(info.Protect & 0xEE))
+            return false;
+        at = static_cast<const char*>(info.BaseAddress) + info.RegionSize;
+    }
+    return true;
+}
+
 // The pair {a = address of an array of matrix pointers, b = count} is replaced by the address of a packet-owned
 // array pointing at packet-owned copies of the matrices. `cache` shares one copy between holders that name the same
 // live array (the extract sweep only).
@@ -2594,6 +2613,11 @@ void packetCopyBones(uintptr_t& a, unsigned int b, bool cache)
         }
     }
     const float* const* const source = reinterpret_cast<const float* const*>(a);
+    if (!packetReadable(source, static_cast<std::size_t>(b) * sizeof(void*)))
+        return;                                  // not an array of matrix pointers: keep the live pair
+    for (unsigned int i = 0; i < b; ++i)
+        if (source[i] && !packetReadable(source[i], 16u * sizeof(float)))
+            return;
     PacketBones* const store = g_packetArena[g_packetFrame & 1u].acquireBones();
     store->data.resize(static_cast<std::size_t>(b) * 16u);
     store->pointers.resize(b);
