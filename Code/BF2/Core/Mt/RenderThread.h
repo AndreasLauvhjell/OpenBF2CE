@@ -1,0 +1,162 @@
+// [CHOSEN, not recovered] OpenBF2 multithreading layer, the render thread (step 4 of the plan).
+// One long-lived thread that owns the Direct3D calls of the draw stage. This first form is a RENDEZVOUS: the caller
+// hands one job over and waits until it is done, so exactly one thread talks to the device at any time (the device is
+// created without D3DCREATE_MULTITHREADED, which is allowed as long as the calls never overlap). It proves the thread,
+// the device hand-over and the floating point state; it gives no speed-up by itself. The frame ring (the game running
+// one frame ahead) comes when every part of the draw stage reads packet data only (see mt-framepacket-worklog.md).
+//
+// The caller's floating point control word is copied into the render thread before every job: the engine changes it
+// (frame begin turns floating point exceptions off), so the word at hand-over time is the one that counts.
+// Plan: META\notes\performance\multithreading-plan-2026-12-16.md, step 4.
+// [RETIRE-WHEN: render-thread-ring]
+#ifndef CORE_MT_RENDERTHREAD_H
+#define CORE_MT_RENDERTHREAD_H
+
+#include "MtThread.h"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <exception>
+#include <mutex>
+#include <thread>
+
+namespace dice {
+namespace hfe {
+namespace mt {
+
+class RenderThread
+{
+public:
+    typedef void (*Job)(void*);
+
+    static RenderThread& instance()
+    {
+        static RenderThread thread;
+        return thread;
+    }
+
+    /// Runs job(argument) on the render thread and returns when it has finished. An exception thrown by the job is
+    /// rethrown here. Starts the thread on the first call. Call from the thread that owns the frame (the main thread).
+    void runAndWait(Job job, void* argument)
+    {
+        start();
+        m_job = job;
+        m_argument = argument;
+        m_error = std::exception_ptr();
+#if defined(_WIN32) && defined(_M_IX86)
+        m_fpuWord = currentFpuControl();
+#endif
+        m_state.store(Posted, std::memory_order_release);
+        wake();
+        waitFor(Done);
+        m_state.store(Idle, std::memory_order_relaxed);
+        ++m_jobs;
+        if (m_error)
+            std::rethrow_exception(m_error);
+    }
+
+    /// Stops and joins the thread. Safe to call more than once. Must run before the image that holds this code unloads.
+    void shutdown()
+    {
+        if (!m_started)
+            return;
+        m_state.store(Quit, std::memory_order_release);
+        wake();
+        if (m_thread.joinable())
+            m_thread.join();
+        m_started = false;
+        m_state.store(Idle, std::memory_order_relaxed);
+    }
+
+    unsigned long jobs() const { return m_jobs; }
+    unsigned long threadId() const { return m_threadId.load(); }
+
+private:
+    enum State { Idle = 0, Posted = 1, Done = 2, Quit = 3 };
+
+    RenderThread() : m_state(Idle), m_job(0), m_argument(0), m_fpuWord(0), m_started(false), m_jobs(0), m_threadId(0) {}
+    ~RenderThread() { shutdown(); }
+    RenderThread(const RenderThread&);
+    RenderThread& operator=(const RenderThread&);
+
+    void start()
+    {
+        if (m_started)
+            return;
+        m_started = true;
+        m_state.store(Idle, std::memory_order_relaxed);
+        m_thread = std::thread([this]() { run(); });
+    }
+
+    void run()
+    {
+        enterEngineThread("bf2-render");
+        m_threadId = currentThreadId();
+        for (;;)
+        {
+            waitFor(Posted, true);
+            const int now = m_state.load(std::memory_order_acquire);
+            if (now == Quit)
+                return;
+#if defined(_WIN32) && defined(_M_IX86)
+            applyFpuControl(m_fpuWord, state().fpuMask.load());
+#endif
+            try
+            {
+                m_job(m_argument);
+            }
+            catch (...)
+            {
+                m_error = std::current_exception();
+            }
+            m_state.store(Done, std::memory_order_release);
+            wake();
+        }
+    }
+
+    // Spin briefly, then yield, then sleep on the condition variable with a short timeout (so a lost wake-up costs
+    // at most one millisecond).
+    void waitFor(int wanted, bool orQuit = false)
+    {
+        for (unsigned spin = 0;; ++spin)
+        {
+            const int s = m_state.load(std::memory_order_acquire);
+            if (s == wanted || (orQuit && s == Quit))
+                return;
+            if (spin < 2000)
+                continue;
+            if (spin < 2200)
+            {
+                std::this_thread::yield();
+                continue;
+            }
+            std::unique_lock<std::mutex> lock(m_mutex);
+            m_condition.wait_for(lock, std::chrono::milliseconds(1));
+        }
+    }
+
+    void wake()
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_condition.notify_all();
+    }
+
+    std::atomic<int>            m_state;
+    Job                         m_job;
+    void*                       m_argument;
+    unsigned int                m_fpuWord;
+    std::exception_ptr          m_error;
+    bool                        m_started;
+    unsigned long               m_jobs;
+    std::atomic<unsigned long>  m_threadId;
+    std::thread                 m_thread;
+    std::mutex                  m_mutex;
+    std::condition_variable     m_condition;
+};
+
+} // namespace mt
+} // namespace hfe
+} // namespace dice
+
+#endif // CORE_MT_RENDERTHREAD_H

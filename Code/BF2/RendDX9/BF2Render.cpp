@@ -104,6 +104,8 @@
 #include <math.h>
 #include <stddef.h>
 #include "../Core/FrameTiming.h"         // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
+#include "../Core/Mt/RenderThread.h"         // [TEMP] 005 step 4 openbf2.mt.render
+#include "../Core/Mt/MtSwitches.h"
 #include "../Core/PerfCache.h"           // [TEMP] 004F
 
 namespace dice {
@@ -533,6 +535,8 @@ private:
     bool xpLightBlendTick();                  // sub_1002B8E0 - renderFrame's xpack light step
     // [CHOSEN, not recovered] 005 step 2: renderFrame's update work before beginScene, in one function.
     void viewUpdateStage(double time, float timeF, float deltaTime);
+    // [CHOSEN, not recovered] 005 step 4: renderFrame's draw work from beginScene to endScene, in one function.
+    void drawStage(double time, float timeF, MovieRenderer* movie);
 
 public:
     // The data members are public inside this translation unit: the hand-built listener thunks
@@ -2471,119 +2475,11 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpEnvPost);   // [TEMP]
 }
 
-// PE 0x1002F7E0: +0x28, Renderer::renderFrame. The full shipped sequence with every flag-gated arm
-// carried; several singleton dereferences the shipped body makes unguarded are guarded here (one-time
-// notes). While a panorama movie is recorded (base +0x3F4) the body runs once per slice.
-bool Renderer::renderFrame(double time, float deltaTime)
+// [CHOSEN, not recovered] 005 step 4: the draw stage of renderFrame (beginScene to endScene and the movie capture),
+// moved unchanged into one function. renderFrame calls it on the calling thread, or, with openbf2.mt.render 2, on the
+// render thread while the caller waits (Core/Mt/RenderThread.h). Present and the GPU fence stay with the caller.
+void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 {
-    float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
-
-    ::dice::hfe::detaillog::frameEnd();        // [TEMP] 004: closes the previous frame of the draw log
-    ::dice::hfe::frametiming::renderBegin();   // [CHOSEN, not recovered] frame timing
-    // BF2Render.cpp:991 - the state-manager sanity check.
-    if (!stateManagerIsFullyRestored())
-    {
-        ::renddx9abi::logf("BF2Render.cpp:991 State manager: render states not completely "
-                           "restored at beginning of rendering of the frame");
-        stateManagerForceRestore();
-    }
-
-    if (geom::g_StaticMeshRenderer)
-        static_cast<geom::StaticMeshRenderer*>(
-            static_cast<void*>(geom::g_StaticMeshRenderer))->m_culledMaterials = 0;   // retail +0x5C
-
-    // host System vslot +0x28: frame begin - storeAndTurnOffFPUExceptions (typed, RW-266).
-    hostCalls::systemFrameBegin();
-
-    // The view setup: near planes, the second view's far, its matrix from the first view, the
-    // camera into the (withheld) constant block, the frame timer.
-    viewSetNearPlane(getRenderView(),    m_f590);
-    viewSetNearPlane(getRenderViewDup(), m_f590);
-    viewSetNearPlane(getRenderView2(),   m_near);
-    viewSetFarPlane(getRenderView2(),    m_far - m_near);
-    viewSetViewMatrix(getRenderView2(),  viewGetMatrixPtr(getRenderViewDup()));
-    if (g_raShaderConstants)
-    {
-        // sub_10037EE0: view matrix into block+28, camera position into block+96 (WorldSpaceCamPos)
-        float* dst = reinterpret_cast<float*>(raShaderConstantsAt(28));
-        float* src = viewGetMatrixPtr(getRenderViewDup());
-        for (int i = 0; i < 16; ++i)
-            dst[i] = src[i];
-        float* cam = reinterpret_cast<float*>(raShaderConstantsAt(96));
-        cam[0] = src[12]; cam[1] = src[13]; cam[2] = src[14];
-    }
-    frameTimerTick(m_frameTimer);
-
-    const double presentGate = time;
-
-    if (isMultisampleActive())
-        stateManagerSetRenderStatePersistent(161, 1);
-
-    // PE 0x1002F977..0x1002FA4D: while a demo movie is recorded (base +0x3F4), a panorama
-    // renders one pass per slice, and the camera is saved here and put back after the passes.
-    MovieRenderer* const movie = static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer;
-    int iterations = 1;
-    if (movie && movie->isPanorama())                                             // sub_100032F0
-        iterations = movie->sliceCount();                                         // sub_10003300
-    Mat4 savedCamera = Mat4::getIdentity();
-    if (movie)
-        savedCamera = *rendererGetRenderView()->getViewMatrixPtr();               // +0x48, +0x64
-
-    for (int i = 0; i < iterations; ++i)
-    {
-        // PE 0x1002FA60..0x1002FBC5: a panorama slice. The saved camera is levelled (a forward
-        // axis with no horizontal extent becomes +X), re-orthonormalised with Y up, turned by
-        // i * 360 / iterations degrees about Y (rotation part only; the camera position is kept)
-        // and set on both views. Slices after the first render with time 0.
-        if (movie && movie->isPanorama())
-        {
-            Mat4 slice = savedCamera;                                             // 0x10030E80
-            Vec3& right = *reinterpret_cast<Vec3*>(&slice.m[0]);
-            Vec3& up = *reinterpret_cast<Vec3*>(&slice.m[4]);
-            Vec3& forward = *reinterpret_cast<Vec3*>(&slice.m[8]);
-            forward.y = 0.0f;
-            if (forward.x * forward.x + forward.z * forward.z <= 0.001f)
-            {
-                forward.x = 1.0f;
-                forward.y = 0.0f;
-                forward.z = 0.0f;
-            }
-            up.x = 0.0f;
-            up.y = 1.0f;
-            up.z = 0.0f;
-            rendmath::makeOrthonormalBasis(up, forward, right);                   // 0x1007B110
-
-            Mat4 turn = Mat4::getIdentity();                                      // 0x100791E0
-            setRotateYDeg(turn, static_cast<float>(static_cast<double>(i) /
-                                                   static_cast<double>(iterations) * 360.0));
-            Mat4 view = Mat4::getIdentity();
-            rendmath::rotMult(view, slice, turn);                                 // 0x10078180
-            view.m[12] = savedCamera.m[12];
-            view.m[13] = savedCamera.m[13];
-            view.m[14] = savedCamera.m[14];
-            rendererGetRenderView()->setViewMatrix(view.m);                       // +0x48, +0x60
-            rendererGetRenderViewDup()->setViewMatrix(view.m);                    // +0x50, +0x60
-            if (i > 0)
-            {
-                time = 0.0;
-                timeF = 0.0f;
-            }
-        }
-        m_frameTime = time;
-
-        // PE 0x1002FBD2..0x1002FBED: the xpack light arm - step the blend, and when it moved,
-        // sub_100F2740 on the LightManager.
-        if (isExpansionPack() && xpLightBlendTick())
-        {
-            geom::g_LightManager->updateExpansionLighting();
-        }
-
-        // PE 0x1002FBF2: the post-production mode selector picks this frame's preset
-        // (sub_1004DF30). Retail does not null-test dword_1023F3D8.
-        postProductionModeSelectorUpdate(g_renderTargetSystem);
-
-        viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
-        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
         if (beginScene(0, 0))
         {
             ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
@@ -3113,6 +3009,135 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // began; a failed beginScene jumps past it to the present test (0x1002FE46).
             if (movie)
                 movie->captureFrame();                                            // sub_10003510
+        }
+}
+
+
+// PE 0x1002F7E0: +0x28, Renderer::renderFrame. The full shipped sequence with every flag-gated arm
+// carried; several singleton dereferences the shipped body makes unguarded are guarded here (one-time
+// notes). While a panorama movie is recorded (base +0x3F4) the body runs once per slice.
+bool Renderer::renderFrame(double time, float deltaTime)
+{
+    float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
+
+    ::dice::hfe::detaillog::frameEnd();        // [TEMP] 004: closes the previous frame of the draw log
+    ::dice::hfe::frametiming::renderBegin();   // [CHOSEN, not recovered] frame timing
+    // BF2Render.cpp:991 - the state-manager sanity check.
+    if (!stateManagerIsFullyRestored())
+    {
+        ::renddx9abi::logf("BF2Render.cpp:991 State manager: render states not completely "
+                           "restored at beginning of rendering of the frame");
+        stateManagerForceRestore();
+    }
+
+    if (geom::g_StaticMeshRenderer)
+        static_cast<geom::StaticMeshRenderer*>(
+            static_cast<void*>(geom::g_StaticMeshRenderer))->m_culledMaterials = 0;   // retail +0x5C
+
+    // host System vslot +0x28: frame begin - storeAndTurnOffFPUExceptions (typed, RW-266).
+    hostCalls::systemFrameBegin();
+
+    // The view setup: near planes, the second view's far, its matrix from the first view, the
+    // camera into the (withheld) constant block, the frame timer.
+    viewSetNearPlane(getRenderView(),    m_f590);
+    viewSetNearPlane(getRenderViewDup(), m_f590);
+    viewSetNearPlane(getRenderView2(),   m_near);
+    viewSetFarPlane(getRenderView2(),    m_far - m_near);
+    viewSetViewMatrix(getRenderView2(),  viewGetMatrixPtr(getRenderViewDup()));
+    if (g_raShaderConstants)
+    {
+        // sub_10037EE0: view matrix into block+28, camera position into block+96 (WorldSpaceCamPos)
+        float* dst = reinterpret_cast<float*>(raShaderConstantsAt(28));
+        float* src = viewGetMatrixPtr(getRenderViewDup());
+        for (int i = 0; i < 16; ++i)
+            dst[i] = src[i];
+        float* cam = reinterpret_cast<float*>(raShaderConstantsAt(96));
+        cam[0] = src[12]; cam[1] = src[13]; cam[2] = src[14];
+    }
+    frameTimerTick(m_frameTimer);
+
+    const double presentGate = time;
+
+    if (isMultisampleActive())
+        stateManagerSetRenderStatePersistent(161, 1);
+
+    // PE 0x1002F977..0x1002FA4D: while a demo movie is recorded (base +0x3F4), a panorama
+    // renders one pass per slice, and the camera is saved here and put back after the passes.
+    MovieRenderer* const movie = static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer;
+    int iterations = 1;
+    if (movie && movie->isPanorama())                                             // sub_100032F0
+        iterations = movie->sliceCount();                                         // sub_10003300
+    Mat4 savedCamera = Mat4::getIdentity();
+    if (movie)
+        savedCamera = *rendererGetRenderView()->getViewMatrixPtr();               // +0x48, +0x64
+
+    for (int i = 0; i < iterations; ++i)
+    {
+        // PE 0x1002FA60..0x1002FBC5: a panorama slice. The saved camera is levelled (a forward
+        // axis with no horizontal extent becomes +X), re-orthonormalised with Y up, turned by
+        // i * 360 / iterations degrees about Y (rotation part only; the camera position is kept)
+        // and set on both views. Slices after the first render with time 0.
+        if (movie && movie->isPanorama())
+        {
+            Mat4 slice = savedCamera;                                             // 0x10030E80
+            Vec3& right = *reinterpret_cast<Vec3*>(&slice.m[0]);
+            Vec3& up = *reinterpret_cast<Vec3*>(&slice.m[4]);
+            Vec3& forward = *reinterpret_cast<Vec3*>(&slice.m[8]);
+            forward.y = 0.0f;
+            if (forward.x * forward.x + forward.z * forward.z <= 0.001f)
+            {
+                forward.x = 1.0f;
+                forward.y = 0.0f;
+                forward.z = 0.0f;
+            }
+            up.x = 0.0f;
+            up.y = 1.0f;
+            up.z = 0.0f;
+            rendmath::makeOrthonormalBasis(up, forward, right);                   // 0x1007B110
+
+            Mat4 turn = Mat4::getIdentity();                                      // 0x100791E0
+            setRotateYDeg(turn, static_cast<float>(static_cast<double>(i) /
+                                                   static_cast<double>(iterations) * 360.0));
+            Mat4 view = Mat4::getIdentity();
+            rendmath::rotMult(view, slice, turn);                                 // 0x10078180
+            view.m[12] = savedCamera.m[12];
+            view.m[13] = savedCamera.m[13];
+            view.m[14] = savedCamera.m[14];
+            rendererGetRenderView()->setViewMatrix(view.m);                       // +0x48, +0x60
+            rendererGetRenderViewDup()->setViewMatrix(view.m);                    // +0x50, +0x60
+            if (i > 0)
+            {
+                time = 0.0;
+                timeF = 0.0f;
+            }
+        }
+        m_frameTime = time;
+
+        // PE 0x1002FBD2..0x1002FBED: the xpack light arm - step the blend, and when it moved,
+        // sub_100F2740 on the LightManager.
+        if (isExpansionPack() && xpLightBlendTick())
+        {
+            geom::g_LightManager->updateExpansionLighting();
+        }
+
+        // PE 0x1002FBF2: the post-production mode selector picks this frame's preset
+        // (sub_1004DF30). Retail does not null-test dword_1023F3D8.
+        postProductionModeSelectorUpdate(g_renderTargetSystem);
+
+        viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
+        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
+        {
+            // [TEMP] 005 step 4: openbf2.mt.render 2 draws on the render thread, the caller waits (rendezvous).
+            struct StageCall { Renderer* self; double time; float timeF; MovieRenderer* movie; };
+            StageCall call = { this, time, timeF, movie };
+            if (::dice::hfe::mt::value(::dice::hfe::mt::Render) == 2)
+            {
+                ::dice::hfe::mt::RenderThread::instance().runAndWait(
+                    [](void* p) { StageCall* c = static_cast<StageCall*>(p); c->self->drawStage(c->time, c->timeF, c->movie); },
+                    &call);
+            }
+            else
+                drawStage(time, timeF, movie);
         }
 
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRHud);   // [CHOSEN, not recovered] frame timing

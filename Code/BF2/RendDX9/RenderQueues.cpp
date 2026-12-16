@@ -37,6 +37,7 @@
 #include "../Core/FrameTiming.h"   // [TEMP] render probe
 #include "../Core/PerfCache.h"     // [TEMP] 004F
 #include "../Core/Mt/MtSwitches.h"   // [TEMP] 005 openbf2.mt.packet
+#include "../Core/Mt/RenderThread.h"   // [TEMP] 005 step 4: shutdown before the image unloads
 
 namespace dice {
 namespace hfe {
@@ -2235,6 +2236,7 @@ void createRenderEntryPool()
 // vector's storage and the pool. dword_1023DE08 keeps its value, as shipped.
 void destroyRenderEntryPool()
 {
+    ::dice::hfe::mt::RenderThread::instance().shutdown();   // [TEMP] 005 step 4: the render thread ends with the pool
     RenderEntryPool* const pool = static_cast<RenderEntryPool*>(g_renderEntryPool);
     if (!pool)
         return;
