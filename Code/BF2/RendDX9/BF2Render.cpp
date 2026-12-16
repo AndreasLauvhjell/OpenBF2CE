@@ -284,6 +284,8 @@ bool registerRendererConsoleObjects();
 bool unregisterRendererConsoleObjects();
 // RenderQueues.cpp - the mesh sort buckets and the withheld world-infrastructure globals.
 void renderQueueFlush(unsigned int slotByteOffset, int flushArg);
+void renderPacketExtractQueues();    // [TEMP] 005 step 3, RenderQueues.cpp
+void renderPacketEndFrame();
 extern void* g_renderQueues;
 // RenderQueues.cpp - the queue-profiler registry walks behind onlyDrawPlacedObjects.
 void queueProfilersSelectAll(unsigned char selected);
@@ -2689,6 +2691,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObDeferred);   // [TEMP]
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRObjects);   // [CHOSEN, not recovered] frame timing
 
+            renderPacketExtractQueues();                     // [TEMP] 005 step 3: packet copy of the queued objects (openbf2.mt.packet)
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpZOnly);   // [TEMP]
 
@@ -3100,6 +3103,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     geom::asParticleSystemManager(geom::g_ParticleSystemManager));
             }
 
+            renderPacketEndFrame();                          // [TEMP] 005 step 3
             if (g_renderEntryPool)
                 *static_cast<unsigned int*>(g_renderEntryPool) = 0;
 

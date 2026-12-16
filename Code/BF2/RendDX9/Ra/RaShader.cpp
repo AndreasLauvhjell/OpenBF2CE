@@ -988,6 +988,43 @@ void raObjectParametersDestroy(void* storage)
     static_cast<RaObjectParameters*>(storage)->~RaObjectParameters();
 }
 
+// [CHOSEN, not recovered] 005 step 3: value copy of one object block into another. Every holder of the block is
+// listed in kRaObjectNames (15 names) plus tail220; the vptrs (binder tables) stay the destination's own.
+// geomBones holds the address and count of the live bone matrices: they are copied as the pair, not the matrices.
+void raObjectParametersAssignValues(void* destinationStorage, const void* sourceStorage)
+{
+    RaObjectParameters& d = *static_cast<RaObjectParameters*>(destinationStorage);
+    const RaObjectParameters& s = *static_cast<const RaObjectParameters*>(sourceStorage);
+    if (&d == &s)
+        return;
+    for (int i = 0; i < 16; ++i)
+    {
+        d.world.value[i]               = s.world.value[i];
+        d.viewProjection.value[i]      = s.viewProjection.value[i];
+        d.worldViewProjection.value[i] = s.worldViewProjection.value[i];
+        d.shadowProjMat.value[i]       = s.shadowProjMat.value[i];
+        d.shadowOccProjMat.value[i]    = s.shadowOccProjMat.value[i];
+        d.shadowTrapMat.value[i]       = s.shadowTrapMat.value[i];
+    }
+    d.geomBones.a = s.geomBones.a;
+    d.geomBones.b = s.geomBones.b;
+    d.transparency.value = s.transparency.value;
+    for (int i = 0; i < 4; ++i)
+    {
+        d.objectSpaceCamPos.value[i] = s.objectSpaceCamPos.value[i];
+        d.hemiMapSkyColor.value[i]   = s.hemiMapSkyColor.value[i];
+    }
+    d.windSpeed.value = s.windSpeed.value;
+    for (int i = 0; i < 3; ++i)
+    {
+        d.windDir.value[i]            = s.windDir.value[i];
+        d.objectSpaceWorldUp.value[i] = s.objectSpaceWorldUp.value[i];
+    }
+    raAssignParamBytes(d.userData.value, s.userData.value);
+    d.heightOverTerrain.value = s.heightOverTerrain.value;
+    d.tail220 = s.tail220;
+}
+
 
 // sub_10044F70, PE 0x10044F70.
 

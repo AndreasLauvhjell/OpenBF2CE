@@ -220,6 +220,10 @@ void raLightingParametersDestroy(void* storage);
 void raObjectParametersConstruct(void* storage);
 void raObjectParametersDestroy(void* storage);
 
+// [CHOSEN, not recovered] 005 step 3: copies every value of one object block into another constructed one (the
+// frame packet owns such copies). Holders keep the destination's own binder tables.
+void raObjectParametersAssignValues(void* destination, const void* source);
+
 // sub_10044F70 - 0x1C bytes.  The light-array block; its destructor is inlined at every call site
 // (one store, republishing the +0x08 holder vptr), so there is no separate destroy entry point.
 void raLightArrayParametersConstruct(void* storage);
@@ -391,6 +395,12 @@ RenderQueueEntry* renderEntryPoolAcquire();
 // bit 2 the delta (point-light) pass.  Index 0 and 4 go to the entry's shader's OWN queue; every
 // other index is a fixed table queue (RSMTTransparency .. RSMTDelta1PersonTransparency).
 void renderQueueEnqueue(RenderQueueEntry* entry, bool transparent, bool firstPerson, bool deltaPass);
+
+// [CHOSEN, not recovered] 005 step 3 (openbf2.mt.packet 1): after the object draw built every queue and before the first
+// flush, give each queued entry its own copy of the object block it points at, so the flush no longer reads live objects.
+void renderPacketExtractQueues();
+// Called when the frame's entry pool is reset: the packet of this frame is over.
+void renderPacketEndFrame();
 
 // The direct form the StaticMesh draw uses for its road and water materials: the table queue at
 // `slots[slotIndex]` (8 = RSMTRoad at +0x24, 9 = RSMTWater at +0x28), through the queue's own add

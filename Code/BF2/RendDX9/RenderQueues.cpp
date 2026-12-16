@@ -36,6 +36,7 @@
 #include <new>
 #include "../Core/FrameTiming.h"   // [TEMP] render probe
 #include "../Core/PerfCache.h"     // [TEMP] 004F
+#include "../Core/Mt/MtSwitches.h"   // [TEMP] 005 openbf2.mt.packet
 
 namespace dice {
 namespace hfe {
@@ -1439,6 +1440,10 @@ QueueProfiler* g_totalQueueProfiler = &g_queueProfilerTotal;    // PE 0x1023EA98
 QueueProfiler* g_defaultQueueProfiler = &g_queueProfilerOther;  // PE 0x1023EACC
 QueueProfiler* g_currentQueueProfiler = &g_queueProfilerOther;  // PE 0x10238430
 
+// [CHOSEN, not recovered] 005 step 3: entries added after the packet extract get their object block copy in RenderQueue::add.
+extern bool g_renderPacketActive;
+void renderPacketLateEntry(RenderQueueEntry* entry);
+
 namespace {
 
 extern void* const kRenderQueueVtable[8];
@@ -1820,6 +1825,9 @@ void RenderQueue::add(RenderQueueEntry* entry)
         entry->shader = Ra::getShader(static_cast<Ra::RaShaderTable*>(g_renderQueues),
                                       std::string("default"), false);
     }
+
+    if (g_renderPacketActive && entry->objectParameters)
+        renderPacketLateEntry(entry);
 
     renderStatsCountDraw();
 
@@ -2505,6 +2513,128 @@ void renderQueuesBuildShaders(RenderQueueTable* table)
         node->second->slot04();
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------
+// [CHOSEN, not recovered] 005 step 3a: the frame packet of the queued meshes (openbf2.mt.packet 1, serial).
+// A queue entry points at the live per-object block (Ra::RaObjectParameters) that the mesh draw wrote and that the
+// flush reads: world, view-projection, shadow matrices, wind, distance. With a frame in flight the next frame would
+// overwrite it. This section gives every queued entry a block of its own, owned by the packet arena of the frame
+// (two arenas, ping-pong). The flush then reads only packet data (plus the live bone matrices, see AssignValues).
+// Plan: META\notes\performance\multithreading-plan-2026-12-16.md, step 3; worklog: mt-framepacket-worklog.md.
+// Same values, same order, same thread: with the switch off nothing here runs (one flag test per queue add).
+// [RETIRE-WHEN: render-thread-measured]
+// ---------------------------------------------------------------------------------------------------------------
+bool g_renderPacketActive = false;
+
+namespace {
+
+struct PacketArena
+{
+    std::vector<void*> blocks;   // constructed Ra::RaObjectParameters, kept for reuse
+    unsigned int       used;     // handed out this frame
+
+    PacketArena() : used(0) {}
+
+    void* acquire()
+    {
+        if (used >= blocks.size())
+        {
+            void* const storage = ::renddx9abi::engineAlloc(sizeof(Ra::RaObjectParameters));
+            if (!storage)
+                return 0;
+            Ra::raObjectParametersConstruct(storage);
+            blocks.push_back(storage);
+        }
+        return blocks[used++];
+    }
+};
+
+PacketArena                       g_packetArena[2];
+unsigned int                      g_packetFrame = 0;
+std::set<const void*>             g_packetBlocks;     // every block of both arenas: "already a packet copy"
+std::map<const void*, void*>      g_packetCopies;     // live block -> copy, valid for the extract sweep of one frame
+
+void* packetNewBlock(const void* live)
+{
+    PacketArena& arena = g_packetArena[g_packetFrame & 1u];
+    const unsigned int before = static_cast<unsigned int>(arena.blocks.size());
+    void* const copy = arena.acquire();
+    if (!copy)
+        return 0;
+    if (arena.blocks.size() != before)
+        g_packetBlocks.insert(copy);
+    Ra::raObjectParametersAssignValues(copy, live);
+    return copy;
+}
+
+// One queue: every entry that still points at a live block is repointed at the frame's copy. Entries that share a
+// live block share one copy, as they shared the live block (its final state of the draw stage).
+void packetExtractQueue(RenderQueue* queue)
+{
+    if (!queue)
+        return;
+    for (std::vector<RenderQueueEntry*>::iterator it = queue->entries.begin(); it != queue->entries.end(); ++it)
+    {
+        RenderQueueEntry* const entry = *it;
+        if (!entry || !entry->objectParameters || g_packetBlocks.count(entry->objectParameters))
+            continue;
+        std::map<const void*, void*>::iterator found = g_packetCopies.find(entry->objectParameters);
+        if (found == g_packetCopies.end())
+        {
+            void* const copy = packetNewBlock(entry->objectParameters);
+            if (!copy)
+                continue;
+            found = g_packetCopies.insert(std::make_pair(static_cast<const void*>(entry->objectParameters), copy)).first;
+        }
+        entry->objectParameters = found->second;
+    }
+}
+
+} // anonymous namespace
+
+void renderPacketExtractQueues()
+{
+    g_renderPacketActive = false;
+    if (!::dice::hfe::mt::value(::dice::hfe::mt::Packet))
+        return;
+    RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
+    if (!table)
+        return;
+
+    ++g_packetFrame;
+    g_packetArena[g_packetFrame & 1u].used = 0;
+    g_packetCopies.clear();
+
+    for (unsigned int i = 0; i < 32; ++i)
+        packetExtractQueue(static_cast<RenderQueue*>(table->slots[i]));
+    for (std::vector<void*>::iterator it = table->worldQueues.begin(); it != table->worldQueues.end(); ++it)
+        packetExtractQueue(static_cast<RenderQueue*>(*it));
+    for (std::vector<void*>::iterator it = table->pointLightQueues.begin(); it != table->pointLightQueues.end(); ++it)
+        packetExtractQueue(static_cast<RenderQueue*>(*it));
+    for (std::map<std::string, Ra::RaShader*>::iterator it = table->shaders.begin(); it != table->shaders.end(); ++it)
+        if (it->second)
+            packetExtractQueue(static_cast<RenderQueue*>(it->second->queue()));
+    if (table->defaultShader)
+        packetExtractQueue(static_cast<RenderQueue*>(table->defaultShader->queue()));
+    g_packetCopies.clear();
+    g_renderPacketActive = true;     // later adds copy their block when they are queued
+}
+
+// Entry added after the extract sweep: a fresh copy each time (the live block can change between two adds, as the
+// terrain patches do), never shared through the map.
+void renderPacketLateEntry(RenderQueueEntry* entry)
+{
+    if (g_packetBlocks.count(entry->objectParameters))
+        return;
+    void* const copy = packetNewBlock(entry->objectParameters);
+    if (copy)
+        entry->objectParameters = copy;
+}
+
+void renderPacketEndFrame()
+{
+    g_renderPacketActive = false;
+}
 } // namespace dx9rend
 } // namespace hfe
 } // namespace dice
