@@ -47,8 +47,8 @@
 //   openbf2.renderer.pipScopeFollowDistance metres from the eye to the scope's eyepiece, 0.03..0.5
 //                                       (0.1); smaller moves the lens more for the same animation
 //   openbf2.renderer.pipScopeHoldBreathZoom extra zoom of a held breath (sway.holdZoomFactor):
-//                                       0 = none, 1 = only the picture in the lens (default),
-//                                       2 = the whole view: world, weapon and lens grow alike
+//                                       0 = none, 1 = only the picture in the lens,
+//                                       2 = the whole view: world, weapon and lens grow alike (default)
 //   openbf2.renderer.pipScopeTreeDetail 0 = trees and bushes in the lens split near/far at the main
 //                                       view's distance, so neither view rebuilds them (default),
 //                                       1 = at the lens's own LOD zoom: more detail far away in the
@@ -140,7 +140,7 @@ struct PipScopeSettings
 
 PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
                                0.5f, 0.2f, 1, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 1.0f, true, 1,
-                               0.1f, 1, 0.0f, 0.0f, 0 };
+                               0.1f, 2, 0.0f, 0.0f, 0 };
 
 // Picture size relative to the lens while pictures are reused (openbf2.renderer.pipScopeInterval).
 const float kReuseMargin = 1.15f;
