@@ -529,6 +529,8 @@ private:
     void roadQueuePass();                     // sub_1002A560 - terrain-gated road queue flush
     void roadScenePass();                     // sub_10028330 - renderScene's road queue flush
     bool xpLightBlendTick();                  // sub_1002B8E0 - renderFrame's xpack light step
+    // [CHOSEN, not recovered] 005 step 2: renderFrame's update work before beginScene, in one function.
+    void viewUpdateStage(double time, float timeF, float deltaTime);
 
 public:
     // The data members are public inside this translation unit: the hand-built listener thunks
@@ -2363,6 +2365,110 @@ void rendererDrawFrameTimeOverlay(Renderer* renderer);   // sub_10029C50, define
 void rendererDrawCullingOverlay(Renderer* renderer);     // sub_10029BB0, defined after renderFrame
 namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0, defined below
 
+// [CHOSEN, not recovered] 005 step 2: the update work of renderFrame, from the wind step to the post-production
+// prepare step, moved unchanged into one function. It runs at the same place in the same order (before
+// beginScene), so the frame is the same. It marks the border the frame packet needs: after this stage renderFrame
+// only draws. Plan: META\notes\performance\multithreading-plan-2026-12-16.md, step 2.
+void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
+{
+        {
+            void* wind = classManager ? classManager->getSingleton(renddx9abi::HostString("WindManager"))
+                                      : 0;
+            if (wind)
+                hostCalls::windUpdate(wind, timeF);                                    // +0x10
+        }
+
+        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
+        // The fog block: save the host ObjectManager's fog triple, swap in the renderer's
+        // override, run the ObjectDrawer, restore. The drawer is withheld; the host fog churn is
+        // the shipped behaviour and runs.
+        if (sw(1693))
+        {
+            void* om = objectManager;
+            void*** omv = reinterpret_cast<void***>(om);
+            typedef float (__thiscall* GetF)(void*);
+            typedef void  (__thiscall* SetF)(void*, float);
+            const float fogA = reinterpret_cast<GetF>((*omv)[49])(om);   // +196
+            const float fogB = reinterpret_cast<GetF>((*omv)[51])(om);   // +204
+            const float fogC = reinterpret_cast<GetF>((*omv)[47])(om);   // +188
+            reinterpret_cast<SetF>((*omv)[46])(om, m_fogOverride[2]);             // +184
+            reinterpret_cast<SetF>((*omv)[48])(om, m_fogOverride[0]);             // +192
+            reinterpret_cast<SetF>((*omv)[50])(om, m_fogOverride[1]);             // +200
+            if (m_objectDrawer)
+            {
+                void*** dv = reinterpret_cast<void***>(m_objectDrawer);
+                typedef void (__thiscall* SetViewFn)(void*, void*);
+                typedef void (__thiscall* TimeFn)(void*, float);
+                reinterpret_cast<SetViewFn>((*dv)[10])(m_objectDrawer, getRenderView());
+                reinterpret_cast<TimeFn>((*dv)[5])(m_objectDrawer, timeF);
+                reinterpret_cast<TimeFn>((*dv)[4])(m_objectDrawer, timeF);
+            }
+            else
+                noteOnce(16u, "ObjectDrawer (fog block)");
+            reinterpret_cast<SetF>((*omv)[48])(om, fogA);
+            reinterpret_cast<SetF>((*omv)[50])(om, fogB);
+            reinterpret_cast<SetF>((*omv)[46])(om, fogC);
+        }
+        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRCull);   // [CHOSEN, not recovered] frame timing
+        ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
+
+        if (sw(1714))
+        {
+            if (geom::g_SkyDome)
+            {
+                typedef void (__thiscall* Fn)(void*, float);
+                reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_SkyDome))[4])(
+                    geom::g_SkyDome, timeF);
+            }
+            else
+                noteOnce(32u, "SkyDome (frame update)");
+        }
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpSky);   // [TEMP]
+
+        if (m_weatherManager && sw(1695))
+            geom::asWeatherManager(m_weatherManager)->update(time);                      // +0x18
+        if (m_rainManager && sw(1695))
+            geom::asRainManager(m_rainManager)->update(time);                            // +0x18
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpWeather);   // [TEMP]
+        if (sw(1702) && geom::g_UndergrowthSystem)
+            static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);   // +0x24
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpUndergrowth);   // [TEMP]
+        if (geom::g_LightManager)
+        {
+            geom::g_LightManager->update(time);
+        }
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpLights);   // [TEMP]
+        if (sw(1695) && geom::g_ParticleSystemManager)
+        {
+            geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(timeF);
+        }
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpParticles);   // [TEMP]
+        if (geom::g_DecalManager)
+            static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF); // +0x30
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpDecals);   // [TEMP]
+
+        // 0x1002FDED `mov eax, [ebp+arg_8]; push eax` - the second argument is forwarded verbatim
+        // and lands on BF2HudManager::update as its float dt. It IS a float: BF2.exe pushes its
+        // BF2Engine +0x38, the clamped mainLoop delta (see RendMisc/IRenderer.h). The old carrier
+        // here bit-cast an int "frame index", which reached the HUD as a denormal ~0 and froze
+        // every HUD easing - most visibly the spawn map, which never grew to full size.
+        hudManagerFramePrep(deltaTime);
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpHudPrep);   // [TEMP]
+
+        // PE 0x1002FDF8..0x1002FE03: the environment-map selection step, the same call
+        // Renderer::update makes (dword_10267A34 tested, then sub_101C0870 with the float time).
+        if (Rend::g_EnvMapManager)
+            static_cast<Rend::EnvMapManager*>(Rend::g_EnvMapManager)->update(timeF);
+
+        if (sw(1717) && g_PostProductionFrameWorkOwner
+            && (!m_postProductionNeedsActive || postProductionActive()))
+        {
+            postProductionPrepare();
+        }
+
+        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpEnvPost);   // [TEMP]
+}
+
 // PE 0x1002F7E0: +0x28, Renderer::renderFrame. The full shipped sequence with every flag-gated arm
 // carried; several singleton dereferences the shipped body makes unguarded are guarded here (one-time
 // notes). While a panorama movie is recorded (base +0x3F4) the body runs once per slice.
@@ -2474,102 +2580,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // (sub_1004DF30). Retail does not null-test dword_1023F3D8.
         postProductionModeSelectorUpdate(g_renderTargetSystem);
 
-        {
-            void* wind = classManager ? classManager->getSingleton(renddx9abi::HostString("WindManager"))
-                                      : 0;
-            if (wind)
-                hostCalls::windUpdate(wind, timeF);                                    // +0x10
-        }
-
-        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
-        // The fog block: save the host ObjectManager's fog triple, swap in the renderer's
-        // override, run the ObjectDrawer, restore. The drawer is withheld; the host fog churn is
-        // the shipped behaviour and runs.
-        if (sw(1693))
-        {
-            void* om = objectManager;
-            void*** omv = reinterpret_cast<void***>(om);
-            typedef float (__thiscall* GetF)(void*);
-            typedef void  (__thiscall* SetF)(void*, float);
-            const float fogA = reinterpret_cast<GetF>((*omv)[49])(om);   // +196
-            const float fogB = reinterpret_cast<GetF>((*omv)[51])(om);   // +204
-            const float fogC = reinterpret_cast<GetF>((*omv)[47])(om);   // +188
-            reinterpret_cast<SetF>((*omv)[46])(om, m_fogOverride[2]);             // +184
-            reinterpret_cast<SetF>((*omv)[48])(om, m_fogOverride[0]);             // +192
-            reinterpret_cast<SetF>((*omv)[50])(om, m_fogOverride[1]);             // +200
-            if (m_objectDrawer)
-            {
-                void*** dv = reinterpret_cast<void***>(m_objectDrawer);
-                typedef void (__thiscall* SetViewFn)(void*, void*);
-                typedef void (__thiscall* TimeFn)(void*, float);
-                reinterpret_cast<SetViewFn>((*dv)[10])(m_objectDrawer, getRenderView());
-                reinterpret_cast<TimeFn>((*dv)[5])(m_objectDrawer, timeF);
-                reinterpret_cast<TimeFn>((*dv)[4])(m_objectDrawer, timeF);
-            }
-            else
-                noteOnce(16u, "ObjectDrawer (fog block)");
-            reinterpret_cast<SetF>((*omv)[48])(om, fogA);
-            reinterpret_cast<SetF>((*omv)[50])(om, fogB);
-            reinterpret_cast<SetF>((*omv)[46])(om, fogC);
-        }
-        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRCull);   // [CHOSEN, not recovered] frame timing
-        ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
-
-        if (sw(1714))
-        {
-            if (geom::g_SkyDome)
-            {
-                typedef void (__thiscall* Fn)(void*, float);
-                reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_SkyDome))[4])(
-                    geom::g_SkyDome, timeF);
-            }
-            else
-                noteOnce(32u, "SkyDome (frame update)");
-        }
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpSky);   // [TEMP]
-
-        if (m_weatherManager && sw(1695))
-            geom::asWeatherManager(m_weatherManager)->update(time);                      // +0x18
-        if (m_rainManager && sw(1695))
-            geom::asRainManager(m_rainManager)->update(time);                            // +0x18
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpWeather);   // [TEMP]
-        if (sw(1702) && geom::g_UndergrowthSystem)
-            static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);   // +0x24
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpUndergrowth);   // [TEMP]
-        if (geom::g_LightManager)
-        {
-            geom::g_LightManager->update(time);
-        }
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpLights);   // [TEMP]
-        if (sw(1695) && geom::g_ParticleSystemManager)
-        {
-            geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(timeF);
-        }
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpParticles);   // [TEMP]
-        if (geom::g_DecalManager)
-            static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF); // +0x30
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpDecals);   // [TEMP]
-
-        // 0x1002FDED `mov eax, [ebp+arg_8]; push eax` - the second argument is forwarded verbatim
-        // and lands on BF2HudManager::update as its float dt. It IS a float: BF2.exe pushes its
-        // BF2Engine +0x38, the clamped mainLoop delta (see RendMisc/IRenderer.h). The old carrier
-        // here bit-cast an int "frame index", which reached the HUD as a denormal ~0 and froze
-        // every HUD easing - most visibly the spawn map, which never grew to full size.
-        hudManagerFramePrep(deltaTime);
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpHudPrep);   // [TEMP]
-
-        // PE 0x1002FDF8..0x1002FE03: the environment-map selection step, the same call
-        // Renderer::update makes (dword_10267A34 tested, then sub_101C0870 with the float time).
-        if (Rend::g_EnvMapManager)
-            static_cast<Rend::EnvMapManager*>(Rend::g_EnvMapManager)->update(timeF);
-
-        if (sw(1717) && g_PostProductionFrameWorkOwner
-            && (!m_postProductionNeedsActive || postProductionActive()))
-        {
-            postProductionPrepare();
-        }
-
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpEnvPost);   // [TEMP]
+        viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
         if (beginScene(0, 0))
         {
