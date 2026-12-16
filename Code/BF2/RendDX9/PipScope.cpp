@@ -53,6 +53,20 @@
 //                                       view's distance, so neither view rebuilds them (default),
 //                                       1 = at the lens's own LOD zoom: more detail far away in the
 //                                       lens, but both views rebuild the tree lists every frame
+//   Lens filter: how a real scope changes the picture (META/notes/graphics/
+//   pip-scope-lens-filter-research.md). One small pixel shader on the lens picture, only while a
+//   value differs from "off"; applied before the scope shadow and suppression, which still add.
+//   openbf2.renderer.pipScopeTransmission 0.5..1 (1 = off): light through the glass, darker picture
+//   openbf2.renderer.pipScopeHaze       0..0.5 (0 = off): veiling glare, blacks turn grey
+//   openbf2.renderer.pipScopeSaturation 0..1 (1 = off): paler colours
+//   openbf2.renderer.pipScopeContrast   0.5..1 (1 = off): flatter picture
+//   openbf2.renderer.pipScopeTint       "r g b" ("1 1 1" = off): colour cast of the coatings
+//   openbf2.renderer.pipScopeFringe     0..3 (0 = off): colour fringes, growing towards the rim
+//   openbf2.renderer.pipScopeVignette   0..1 (0 = off): darker rim of the picture
+//   openbf2.renderer.pipScopeDusk       0..1 (0 = off): darker the higher the magnification (exit pupil)
+//   openbf2.renderer.pipScopeLensPreset 0 off, 1 clean modern optic, 2 budget or old optic,
+//                                       3 hazy or dusk, 4 strong (for testing): sets all eight
+//                                       above; a single switch set afterwards overrides its value
 //   openbf2.renderer.pipScopeLog        [TEMP] 1 = enter/leave and scope-pass time lines in the
 //                                       RendDX9 log (default 1 while the prototype is tested)
 //   openbf2.renderer.pipScopeZoomFov    written by BF2.exe: the zoomed vertical FOV in radians,
@@ -92,6 +106,8 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <cstdio>
+#include "../../RendDX9Abi/D3dx9Sdk.h"   // D3DXAssembleShader - the lens filter
 
 namespace dice {
 namespace hfe {
@@ -180,6 +196,73 @@ struct ShadeVertex
 const DWORD kShadeFvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
 std::string g_weapons("sasrif_fn2000=0.3");     // openbf2.renderer.pipScopeWeapons
 
+// [CHOSEN, not recovered] The lens filter's switches (openbf2.renderer.pipScopeTransmission ...).
+struct LensFilterSettings
+{
+    float transmission;   // 1 = off
+    float haze;           // 0 = off
+    float saturation;     // 1 = off
+    float contrast;       // 1 = off
+    float tint[3];        // 1 1 1 = off
+    float fringe;         // 0 = off
+    float vignette;       // 0 = off
+    float dusk;           // 0 = off
+    int   preset;         // the last preset set; the single switches may have changed since
+};
+LensFilterSettings g_filter = { 1.0f, 0.0f, 1.0f, 1.0f, { 1.0f, 1.0f, 1.0f }, 0.0f, 0.0f, 0.0f, 0 };
+
+// The haze is the scene's light scattered inside the tube; a light, slightly blue grey stands in for
+// the average sky and ground light.
+const float kHazeColour[3] = { 0.55f, 0.57f, 0.60f };
+// Fringe 1 shifts red outward and blue inward by this share of the picture at the rim: about two
+// pixels of a 960-pixel picture.
+const float kFringeUv = 0.002f;
+// Dusk: the magnification at which the darkening is full, and how dark it is then (exit pupil).
+const float kDuskFullMagnification = 10.0f;
+const float kDuskDarkest = 0.5f;
+
+bool lensFilterActive()
+{
+    return g_filter.transmission != 1.0f || g_filter.haze > 0.0f || g_filter.saturation != 1.0f
+        || g_filter.contrast != 1.0f || g_filter.tint[0] != 1.0f || g_filter.tint[1] != 1.0f
+        || g_filter.tint[2] != 1.0f || g_filter.fringe > 0.0f || g_filter.vignette > 0.0f
+        || g_filter.dusk > 0.0f;
+}
+
+// ps_2_0. c0 = tint x transmission, c1 = haze colour (w = amount), c2 = saturation, contrast,
+// vignette, fringe offset; c3 = lens centre in the picture (xy), 1 / lens radius in the picture (z).
+// r1.z = (distance from the centre / lens radius)^2: 0 in the middle, 1 at the rim, so the middle
+// stays sharp and untouched by fringe and vignette.
+const char kLensFilterShader[] =
+    "ps_2_0\n"
+    "def c4, 0.299, 0.587, 0.114, 0.0\n"
+    "def c5, 0.0, 1.0, 0.5, 2.0\n"
+    "dcl t0.xy\n"
+    "dcl_2d s0\n"
+    "sub r0.xy, t0, c3\n"
+    "mul r1.xy, r0, c3.z\n"
+    "dp2add r1.z, r1, r1, c5.x\n"
+    "mul r2.xy, r0, r1.z\n"
+    "mul r2.xy, r2, c2.w\n"
+    "add r3.xy, t0, r2\n"
+    "sub r4.xy, t0, r2\n"
+    "texld r5, t0, s0\n"
+    "texld r6, r3, s0\n"
+    "texld r7, r4, s0\n"
+    "mov r5.x, r6.x\n"
+    "mov r5.z, r7.z\n"
+    "dp3 r8.x, r5, c4\n"
+    "lrp r5.xyz, c2.x, r5, r8.x\n"
+    "sub r5.xyz, r5, c5.z\n"
+    "mad r5.xyz, r5, c2.y, c5.z\n"
+    "lrp r5.xyz, c1.w, c1, r5\n"
+    "mul r9.x, r1.z, r1.z\n"
+    "mad r9.x, -r9.x, c2.z, c5.y\n"
+    "mul r5.xyz, r5, r9.x\n"
+    "mul r5.xyz, r5, c0\n"
+    "mov r5.w, c5.y\n"
+    "mov oC0, r5\n";
+
 struct DiscVertex
 {
     float x, y, z, rhw;
@@ -256,7 +339,8 @@ public:
           m_shadowLogMax(0.0f), m_reuse(false), m_haveImage(false), m_imageAge(0),
           m_imageZoomFov(0.0f), m_imageRadius(0.0f), m_imageTan(1.0f), m_lensTan(1.0f),
           m_logReused(0), m_logPlace(), m_logTurned(0),
-          m_blurSteps(0), m_blurFormat(D3DFMT_UNKNOWN), m_blurFailed(false),
+          m_blurSteps(0), m_blurFormat(D3DFMT_UNKNOWN),
+          m_filterShader(0), m_filterFailed(false), m_magnification(1.0f), m_blurFailed(false),
           m_haveWorld(false), m_worldFailed(false), m_worldFormat(D3DFMT_UNKNOWN), m_worldAge(0),
           m_worldProjX(1.0f), m_worldProjY(1.0f), m_logWorldDrawn(0), m_logWorldHeld(0),
           m_logWorldTurned(0), m_logWorldMoved(0), m_logSuppression(0.0f)
@@ -320,6 +404,7 @@ private:
     bool lensToPicture(float x, float y, float& u, float& v) const;
     bool pictureCoversLens() const;
     void drawShadow(IDirect3DDevice9* dev, float cx, float cy, float radius);
+    bool bindLensFilter(IDirect3DDevice9* dev, const DiscVertex* fan);
 
     bool  m_registered;
     bool  m_active;          // begin() bound the scope target this frame
@@ -380,6 +465,9 @@ private:
     BlurLevel m_blurUp;
     int       m_blurSteps;     // halvings the targets were made for, 0 = none
     D3DFORMAT m_blurFormat;
+    IDirect3DPixelShader9* m_filterShader;   // the lens filter, made on first use
+    bool      m_filterFailed;  // assembling or creating it failed; no filter until the device is reset
+    float     m_magnification; // the lens's magnification this frame (frame.lodZoom), for the dusk
     bool      m_blurFailed;    // creating or copying failed; off until the device is reset
     // The world outside the lens (openbf2.renderer.pipScopeMainInterval).
     void releaseWorld();
@@ -416,6 +504,8 @@ void PipScopePass::releaseAll()
     releaseSaved();
     releaseBlur();
     m_blurFailed = false;
+    safeRelease(m_filterShader);
+    m_filterFailed = false;
     releaseWorld();
     m_worldFailed = false;
     safeRelease(m_stateBlock);
@@ -678,6 +768,7 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     const float zoomTan = std::tan(0.5f * zoomFov);
     frame.lodZoom = (referenceFov > 0.0f && zoomTan > 0.0f)
         ? std::tan(0.5f * referenceFov) / zoomTan : 0.0f;
+    m_magnification = frame.lodZoom > 1.0f ? frame.lodZoom : 1.0f;
 
     updateShadow(viewMatrix);
     if (g_suppressionListener.shown > m_logSuppression)   // [TEMP]
@@ -1100,11 +1191,62 @@ void PipScopePass::drawDisc(IDirect3DDevice9* dev)
 
     setOverlayStates(dev, m_target);
 
+    const bool filtered = bindLensFilter(dev, fan);
     dev->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, kDiscSegments, fan, sizeof(DiscVertex));
+    if (filtered)
+        dev->SetPixelShader(0);
     if (g_settings.shadow || suppressionShare() > 0.0f)
         drawShadow(dev, cx, cy, r);
 
     m_stateBlock->Apply();
+}
+
+// [CHOSEN, not recovered] Binds the lens filter for the lens fan when any of its switches is on.
+// `fan` is drawDisc's fan: [0] the centre, [1] the rim at angle 0, [1 + N/4] the rim at 90 degrees.
+bool PipScopePass::bindLensFilter(IDirect3DDevice9* dev, const DiscVertex* fan)
+{
+    if (!lensFilterActive() || m_filterFailed)
+        return false;
+    if (!m_filterShader)
+    {
+        ID3DXBuffer* code = 0;
+        ID3DXBuffer* errors = 0;
+        const HRESULT assembled = D3DXAssembleShader(kLensFilterShader,
+            static_cast<UINT>(std::strlen(kLensFilterShader)), 0, 0, 0, &code, &errors);
+        if (SUCCEEDED(assembled) && code)
+            dev->CreatePixelShader(static_cast<const DWORD*>(code->GetBufferPointer()),
+                                   &m_filterShader);
+        safeRelease(code);
+        safeRelease(errors);
+        if (!m_filterShader)
+        {
+            m_filterFailed = true;
+            return false;
+        }
+    }
+
+    const float du0 = fan[1].u - fan[0].u;
+    const float dv0 = fan[1].v - fan[0].v;
+    const DiscVertex& quarter = fan[1 + kDiscSegments / 4];
+    const float du1 = quarter.u - fan[0].u;
+    const float dv1 = quarter.v - fan[0].v;
+    const float radius = 0.5f * (std::sqrt(du0 * du0 + dv0 * dv0) + std::sqrt(du1 * du1 + dv1 * dv1));
+    if (!(radius > 0.0f))
+        return false;
+
+    float dusk = (m_magnification - 1.0f) / (kDuskFullMagnification - 1.0f);
+    dusk = dusk < 0.0f ? 0.0f : (dusk > 1.0f ? 1.0f : dusk);
+    const float light = g_filter.transmission * (1.0f - kDuskDarkest * g_filter.dusk * dusk);
+    const float constants[16] =
+    {
+        g_filter.tint[0] * light, g_filter.tint[1] * light, g_filter.tint[2] * light, 1.0f,
+        kHazeColour[0], kHazeColour[1], kHazeColour[2], g_filter.haze,
+        g_filter.saturation, g_filter.contrast, g_filter.vignette, g_filter.fringe * kFringeUv,
+        fan[0].u, fan[0].v, 1.0f / radius, 1.0f / radius,
+    };
+    dev->SetPixelShader(m_filterShader);
+    dev->SetPixelShaderConstantF(0, constants, 4);
+    return true;
 }
 
 // The scope shadow follows the eye's lag behind a turning weapon: the camera's turn rate, from the
@@ -1389,6 +1531,36 @@ std::string getWeapons()        { return g_weapons; }
 void  setWeapons(const std::string& v) { g_weapons = v; }
 float getZoomFov()              { return g_settings.zoomFov; }
 void  setZoomFov(float v)       { g_settings.zoomFov = v > 0.0f ? v : 0.0f; }
+float clampFilter(float v, float low, float high) { return v < low ? low : (v > high ? high : v); }
+float getTransmission()         { return g_filter.transmission; }
+void  setTransmission(float v)  { g_filter.transmission = clampFilter(v, 0.5f, 1.0f); }
+float getHaze()                 { return g_filter.haze; }
+void  setHaze(float v)          { g_filter.haze = clampFilter(v, 0.0f, 0.5f); }
+float getSaturation()           { return g_filter.saturation; }
+void  setSaturation(float v)    { g_filter.saturation = clampFilter(v, 0.0f, 1.0f); }
+float getContrast()             { return g_filter.contrast; }
+void  setContrast(float v)      { g_filter.contrast = clampFilter(v, 0.5f, 1.0f); }
+std::string getTint()
+{
+    char text[64];
+    std::sprintf(text, "%.3f %.3f %.3f", g_filter.tint[0], g_filter.tint[1], g_filter.tint[2]);
+    return text;
+}
+void  setTint(const std::string& v)
+{
+    float r = 1.0f, g = 1.0f, b = 1.0f;
+    if (std::sscanf(v.c_str(), "%f %f %f", &r, &g, &b) != 3)
+        return;
+    g_filter.tint[0] = clampFilter(r, 0.5f, 1.0f);
+    g_filter.tint[1] = clampFilter(g, 0.5f, 1.0f);
+    g_filter.tint[2] = clampFilter(b, 0.5f, 1.0f);
+}
+float getFringe()               { return g_filter.fringe; }
+void  setFringe(float v)        { g_filter.fringe = clampFilter(v, 0.0f, 3.0f); }
+float getVignette()             { return g_filter.vignette; }
+void  setVignette(float v)      { g_filter.vignette = clampFilter(v, 0.0f, 1.0f); }
+float getDusk()                 { return g_filter.dusk; }
+void  setDusk(float v)          { g_filter.dusk = clampFilter(v, 0.0f, 1.0f); }
 int   getTreeDetail()           { return g_settings.treeDetail; }
 void  setTreeDetail(int v)      { g_settings.treeDetail = v != 0 ? 1 : 0; }
 float getLensRadius()           { return g_settings.lensRadius; }
@@ -1449,6 +1621,22 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeHoldBreathZoom", int, true, getH
                               setHoldBreathZoom, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeOverWeapon", bool, true, getOverWeapon(),
                               setOverWeapon, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeTransmission", float, true, getTransmission(),
+                              setTransmission, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeHaze", float, true, getHaze(), setHaze,
+                              kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeSaturation", float, true, getSaturation(),
+                              setSaturation, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeContrast", float, true, getContrast(),
+                              setContrast, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeTint", std::string, true, getTint(), setTint,
+                              kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeFringe", float, true, getFringe(), setFringe,
+                              kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeVignette", float, true, getVignette(),
+                              setVignette, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeDusk", float, true, getDusk(), setDusk,
+                              kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeTreeDetail", int, true, getTreeDetail(),
                               setTreeDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLog", bool, true, getLog(), setLog,
