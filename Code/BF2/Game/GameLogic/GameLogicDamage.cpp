@@ -269,6 +269,26 @@ IObject* explodingVehicleOf(IObject* sourceObject, IObject* weapon, IObject* vic
     return armor && armor->isDestroyed() ? root : 0;
 }
 
+// [CHOSEN, not recovered] The wreck a dying occupant sits in, or null. Used for the "destroyed vehicle" mark of an
+// occupant who dies after the vehicle's hit points already reached zero: the blast of its own wreck (ArmorGLComp::
+// updateStatus sets the armor's destroyed flag, then handleExplosion; see explodingVehicleOf), a crash, a burn-out or
+// a later shell. In serverGiveDamage the kill event (game vtable slot 0x94) is sent before killPlayer (slot 0x6C)
+// in the same loop (Linux ia32 0x080DFFF0, amd64 0x0048C400), so the victim still sits in the vehicle here.
+// A soldier on foot, a ladder and a parachute are no vehicle. The mark only picks the icon of this kill line.
+IObject* destroyedVehicleOf(IPlayer* victim)
+{
+    IObject* const vehicle = victim ? victim->getVehicle() : 0;
+    IObject* const root = vehicle ? getRootParent(vehicle) : 0;
+    if (!root || !root->queryInterface(IID_IPlayerControlObject))
+        return 0;
+    const unsigned int classId = root->getTemplate()->getClassID();
+    if (classId == CID_SoldierTemplate || classId == CID_LadderContainerTemplate || classId == CID_ParachuteTemplate)
+        return 0;
+    IObject* owner = 0;
+    IArmorGLComp* const armor = findArmor(root, owner);
+    return armor && armor->isDestroyed() ? root : 0;
+}
+
 // [CHOSEN, not recovered] openbf2.sv.killfeed.vehicleexplosion.show: tells every client that announced
 // CAP_KILL_EXPLOSION that this kill came from the explosion of `exploding`, just before the retail KilledByEvent.
 void sendKillExplosionFor(const KilledByData& data, IObject* exploding)
@@ -789,8 +809,16 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
                 sendKillDistanceFor(attacker, data, sourceObject, root);
             // [CHOSEN, not recovered] openbf2.sv.killfeed.destroyedvehicle.show: this damage hit the vehicle and took
             // its hit points to zero (retail's `dies` on a non-soldier owner), so the victim died with it.
-            if (attacker && vehicleHit && dies && killfeed_policy::killfeedSendsVehicle())
-                sendKillVehicleFor(data, root);
+            // The same mark when the vehicle was already destroyed before this kill (its own blast, a crash, a burn-out,
+            // artillery): the occupant's line then shows the destroyed icon too. Empty vehicles have no victim, so
+            // they still give no line.
+            if (attacker && killfeed_policy::killfeedSendsVehicle())
+            {
+                if (vehicleHit && dies)
+                    sendKillVehicleFor(data, root);
+                else if (IObject* const wreck = destroyedVehicleOf(victim))
+                    sendKillVehicleFor(data, wreck);
+            }
             // [CHOSEN, not recovered] openbf2.sv.killfeed.vehicleexplosion.show: the blast of a destroyed vehicle.
             if (attacker)
                 sendKillExplosionFor(data, explodingVehicleOf(sourceObject, weapon, root));
