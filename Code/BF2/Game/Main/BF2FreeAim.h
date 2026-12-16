@@ -14,6 +14,8 @@
 
 #if !DEDICATED
 
+#include <string>
+
 #include "../../Math/Mat4.h"
 
 namespace dice {
@@ -26,6 +28,13 @@ namespace freeaim {
 // The client's switch, off by default. Console: openbf2.renderer.freeAim, or renderer.freeAim.
 void setEnabled(int enabled);
 int  getEnabled();
+
+// [CHOSEN, not recovered] The client part of the weapon handling presets: still, truefreeaim (also ro2)
+// or default. A preset writes the free aim switch and fills the values a weapon's tweak lines did not
+// change; every single console value goes back to "the weapon's value". Console: openbf2.weapon.preset.
+// setPreset returns false for an unknown name and changes nothing.
+bool setPreset(const std::string& name);
+const char* presetName();
 
 // Takes the aim camera of this frame, turns it into the camera to render, and publishes the offset
 // for the first-person view. Call once per rendered frame, before the view matrix is set.

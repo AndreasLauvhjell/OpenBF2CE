@@ -80,6 +80,7 @@ struct Limits
     int   bipod;                     // 0/1
     float adsRecoilLimit;            // degrees as seen at hip view
     float recoilLimit;               // degrees of this frame's view; 0 the box only
+    unsigned written;                // Written_* bits: values the weapon's tweak lines changed
 };
 
 struct Angles
@@ -160,12 +161,93 @@ const char* shapeName(world::FreeAimShape shape)
     return shape == world::FreeAimShape_Ellipse ? "ellipse" : "box";
 }
 
+// [CHOSEN, not recovered] The client part of the weapon handling presets (openbf2.weapon.preset,
+// META/notes/weaponhandling/master-presets.md). A preset fills only the values a weapon's tweak lines
+// did not change; a single console value typed afterwards still wins. A tweak line that repeats the
+// code default counts as not written, so old data keeps working. -1 = the preset says nothing.
+enum Written
+{
+    Written_Yaw = 1u << 0, Written_Pitch = 1u << 1, Written_Share = 1u << 2, Written_ZoomTime = 1u << 3,
+    Written_AdsYaw = 1u << 4, Written_AdsPitch = 1u << 5, Written_AdsShare = 1u << 6,
+    Written_AdsZoomTime = 1u << 7, Written_Sway = 1u << 8, Written_Recoil = 1u << 9,
+    Written_AdsSway = 1u << 10, Written_AdsRecoil = 1u << 11, Written_Hit = 1u << 12
+};
+
+struct PresetValues
+{
+    float yaw, pitch, share, zoomTime;            // hip box (degrees), camera share, glide seconds
+    float adsYaw, adsPitch, adsShare, adsZoomTime; // the same zoomed; box as seen at hip view
+    float sway, recoil, adsSway, adsRecoil;       // 0..1: part kept on the weapon
+    int   hit;                                    // hit indicator follows the aim
+};
+
+enum Preset { Preset_None, Preset_Still, Preset_TrueFreeAim };
+int g_preset = Preset_None;
+
+// Still: camera still while zoomed (mouse turns the camera, the weapon sways, recoil lifts the camera).
+// At the hip the weapon is still as well (camera share 1, nothing kept on the weapon).
+const PresetValues kStill = { -1.0f, -1.0f, 1.0f, -1.0f,  8.0f, 6.0f, 1.0f, -1.0f,
+                              0.0f, 0.0f, 1.0f, 0.0f,  -1 };
+// True free aim: Red Orchestra 2 as close as the view split gets. RO2 sway and recoil on the weapon
+// are not researched, so nothing is kept on the weapon.
+const PresetValues kTrueFreeAim = { 11.0f, 8.2f, 0.741f, 0.2f,  4.6f, 3.2f, 0.714f, 0.2f,
+                                    0.0f, 0.0f, 0.0f, 0.0f,  0 };
+
+unsigned writtenLines(const world::FreeAimCompTemplate& comp)
+{
+    static const world::FreeAimCompTemplate fresh;      // the code defaults
+    unsigned bits = 0u;
+    if (comp.yawLimit != fresh.yawLimit) bits |= Written_Yaw;
+    if (comp.pitchLimit != fresh.pitchLimit) bits |= Written_Pitch;
+    if (comp.cameraShare != fresh.cameraShare) bits |= Written_Share;
+    if (comp.zoomTime != fresh.zoomTime) bits |= Written_ZoomTime;
+    if (comp.adsYawLimit != fresh.adsYawLimit) bits |= Written_AdsYaw;
+    if (comp.adsPitchLimit != fresh.adsPitchLimit) bits |= Written_AdsPitch;
+    if (comp.adsCameraShare != fresh.adsCameraShare) bits |= Written_AdsShare;
+    if (comp.adsZoomTime != fresh.adsZoomTime) bits |= Written_AdsZoomTime;
+    if (comp.swayOnWeapon != fresh.swayOnWeapon) bits |= Written_Sway;
+    if (comp.recoilOnWeapon != fresh.recoilOnWeapon) bits |= Written_Recoil;
+    if (comp.adsSwayOnWeapon != fresh.adsSwayOnWeapon) bits |= Written_AdsSway;
+    if (comp.adsRecoilOnWeapon != fresh.adsRecoilOnWeapon) bits |= Written_AdsRecoil;
+    if (comp.hitIndicator != fresh.hitIndicator) bits |= Written_Hit;
+    return bits;
+}
+
+void presetValue(float& target, float value, float largest, unsigned bit, unsigned written)
+{
+    if (value >= 0.0f && (written & bit) == 0u)
+        target = atMost(value, largest);
+}
+
+void applyPreset(Limits& limits)
+{
+    const PresetValues* const p = g_preset == Preset_Still ? &kStill
+        : (g_preset == Preset_TrueFreeAim ? &kTrueFreeAim : 0);
+    if (!p)
+        return;
+    const unsigned w = limits.written;
+    presetValue(limits.yawLimit, p->yaw, kMaxLimitDegrees, Written_Yaw, w);
+    presetValue(limits.pitchLimit, p->pitch, kMaxLimitDegrees, Written_Pitch, w);
+    presetValue(limits.cameraShare, p->share, 1.0f, Written_Share, w);
+    presetValue(limits.zoomTime, p->zoomTime, kMaxZoomTime, Written_ZoomTime, w);
+    presetValue(limits.adsYawLimit, p->adsYaw, kMaxLimitDegrees, Written_AdsYaw, w);
+    presetValue(limits.adsPitchLimit, p->adsPitch, kMaxLimitDegrees, Written_AdsPitch, w);
+    presetValue(limits.adsCameraShare, p->adsShare, 1.0f, Written_AdsShare, w);
+    presetValue(limits.adsZoomTime, p->adsZoomTime, kMaxZoomTime, Written_AdsZoomTime, w);
+    presetValue(limits.swayOnWeapon, p->sway, 1.0f, Written_Sway, w);
+    presetValue(limits.recoilOnWeapon, p->recoil, 1.0f, Written_Recoil, w);
+    presetValue(limits.adsSwayOnWeapon, p->adsSway, 1.0f, Written_AdsSway, w);
+    presetValue(limits.adsRecoilOnWeapon, p->adsRecoil, 1.0f, Written_AdsRecoil, w);
+    if (p->hit >= 0 && (w & Written_Hit) == 0u)
+        limits.hitIndicator = p->hit;
+}
+
 // The values of the weapon template's FreeAimComp. weapon may be null.
 Limits limitsFor(const world::IObject* weapon)
 {
     Limits limits = { world::FreeAimShape_Box, 0.0f, 0.0f, kBareZoomTime, 0.0f, kBareSprintTime,
                       0, 0.0f, 0.0f, 0.0f, -1.0f, 1, 0, 1, 1, 1,
-                      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 0.0f };
+                      0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0.0f, 0.0f, 0u };
     if (!weapon || !weapon->getTemplate())
         return limits;
     world::IObjectTemplateComponent* const held =
@@ -199,6 +281,7 @@ Limits limitsFor(const world::IObject* weapon)
     limits.recoilCounter = atMost(comp->recoilCounter, 1.0f);
     limits.bipod = comp->bipod;
     limits.adsRecoilLimit = atMost(comp->adsRecoilLimit, kMaxLimitDegrees);
+    limits.written = writtenLines(*comp);
     return limits;
 }
 
@@ -208,6 +291,7 @@ void applyTuning(Limits& limits)
 {
     if (!(limits.yawLimit > 0.0f) && !(limits.pitchLimit > 0.0f))
         return;
+    applyPreset(limits);
     const Tuning& t = tuning();
     if (t.Shape >= 0)
         limits.shape = t.Shape == 1 ? world::FreeAimShape_Ellipse : world::FreeAimShape_Box;
@@ -459,20 +543,53 @@ int weaponZoom(world::IObject* weapon)
 
 } // namespace
 
+Tuning noTuning();
+
 void setEnabled(int enabled)       { g_enabled = enabled ? 1 : 0; }
+
+const char* presetName()
+{
+    return g_preset == Preset_Still ? "still" : (g_preset == Preset_TrueFreeAim ? "truefreeaim" : "default");
+}
+
+bool setPreset(const std::string& name)
+{
+    int wanted = Preset_None;
+    if (name == "still")
+        wanted = Preset_Still;
+    else if (name == "truefreeaim" || name == "ro2")
+        wanted = Preset_TrueFreeAim;
+    else if (name != "default")
+        return false;
+    // A preset first puts every single value back to "the weapon's value".
+    const float adsMinFov = tuning().AdsMinFov;
+    tuning() = noTuning();
+    tuning().AdsMinFov = adsMinFov;
+    g_crosshair = -1;
+    g_preset = wanted;
+    g_enabled = wanted != Preset_None ? 1 : 0;
+    return true;
+}
+
 int  getEnabled()                  { return g_enabled; }
 void setCrosshair(int enabled)     { g_crosshair = enabled < 0 ? -1 : (enabled ? 1 : 0); }
 int  getCrosshair()                { return g_crosshair; }
 bool isActive()                    { return state().active; }
 bool isAiming()                    { return state().mode == Mode_Ads; }
 
-Tuning& tuning()
+Tuning noTuning()
 {
-    static Tuning values = { 1, -1.0f, -1.0f, -1.0f, 0.5f, -1.0f,        // zoomed free aim
+    const Tuning values = { 1, -1.0f, -1.0f, -1.0f, 0.5f, -1.0f,        // zoomed free aim
                              -1.0f, -1.0f, -1.0f, -1, -1.0f, -1.0f,      // hip values
                              -1, -1, -1, -1,                             // feature switches
                              -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1,      // sway, recoil, bipod
                              -1.0f };                                    // recoil limit
+    return values;
+}
+
+Tuning& tuning()
+{
+    static Tuning values = noTuning();
     return values;
 }
 

@@ -8,6 +8,7 @@
 #if !DEDICATED
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include "../../IO/Console/Console.h"
 #include "BF2ClientSeams.h"             // dice::hfe::BF2Render and g_bf2Render (ds:0x9A5580)
 #include "BF2FreeAim.h"                 // [CHOSEN, not recovered] (openbf2.)renderer.freeAim*
 
@@ -57,6 +58,16 @@ BF2_FREEAIM_TUNING(int, SprintCenter)
 BF2_FREEAIM_TUNING(int, Rose)
 BF2_FREEAIM_TUNING(int, HitIndicator)
 BF2_FREEAIM_TUNING(int, HideSights)
+// [CHOSEN, not recovered] openbf2.weapon.preset still|truefreeaim|default: the client part of the weapon
+// handling presets (the server part is openbf2.sv.weapon.preset). It switches free aim on and fills the
+// values a weapon did not set; a single command typed afterwards changes one value.
+std::string weaponPresetGet() { return ::dice::hfe::freeaim::presetName(); }
+void weaponPresetSet(const std::string& name)
+{
+    if (!::dice::hfe::freeaim::setPreset(name) && io::mainConsole)
+        io::mainConsole->output("openbf2.weapon.preset: still, truefreeaim or default");
+}
+
 #undef BF2_FREEAIM_TUNING
 
 } // namespace
@@ -113,6 +124,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimRecoilCounter", float, true, free
                               freeAimSetRecoilCounter, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimAdsRecoilLimit", float, true, freeAimGetAdsRecoilLimit(),
                               freeAimSetAdsRecoilLimit, kBF2RenderConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("weapon.preset", std::string, true, weaponPresetGet(),
+                              weaponPresetSet, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimBipod", int, true, freeAimGetBipod(),
                               freeAimSetBipod, kBF2RenderConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.freeAimYawLimit", float, true, freeAimGetYawLimit(),
