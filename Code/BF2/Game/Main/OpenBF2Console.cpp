@@ -378,6 +378,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.cullstill", bool, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.nolights", bool, true,
                               ::dice::hfe::perfcache::get<::dice::hfe::perfcache::NoLights>(),
                               ::dice::hfe::perfcache::set<::dice::hfe::perfcache::NoLights>, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.textnodes", bool, true,
+                              ::dice::hfe::perfcache::get<::dice::hfe::perfcache::TextNodes>(),
+                              ::dice::hfe::perfcache::set<::dice::hfe::perfcache::TextNodes>, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.verify", bool, true, ::dice::hfe::perfcache::getVerify(),
                               ::dice::hfe::perfcache::setVerify, kOpenBf2ConsoleTag)
 
