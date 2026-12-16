@@ -169,11 +169,12 @@ private:
     {
         m_quit = false;
         (void)count;
+        const unsigned first = m_generation.load(std::memory_order_acquire);
         for (std::size_t i = 0; i < 17; ++i)
             m_stats[i].value = 0;
         for (int i = 0; i < count; ++i)
         {
-            m_threads.push_back(std::thread([this, i]() { workerMain(i + 1); }));
+            m_threads.push_back(std::thread([this, i, first]() { workerMain(i + 1, first); }));
         }
     }
 
@@ -209,12 +210,12 @@ private:
         }
     }
 
-    void workerMain(int slot)
+    void workerMain(int slot, unsigned first)
     {
         char name[24];
         std::snprintf(name, sizeof(name), "bf2-job-%d", slot);
         enterEngineThread(name);
-        unsigned seen = m_generation.load(std::memory_order_acquire);
+        unsigned seen = first;   // generation read by the starter BEFORE the thread existed: a job posted before this thread runs is not missed
         for (;;)
         {
             // Short spin after a job (the next job of the frame usually follows soon), then block.
