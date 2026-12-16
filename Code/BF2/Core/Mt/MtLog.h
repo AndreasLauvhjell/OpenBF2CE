@@ -1,0 +1,64 @@
+// [TEMP] [CHOSEN, not recovered] Log of the OpenBF2 multithreading layer. BF2_MT_LOG names the file; without it
+// nothing is written. One topology block at the first call, then one row every 10 s with every switch and the
+// thread counters. Same style as Core/PerfCache.h. Called once per main loop frame.
+// [RETIRE-WHEN: multithread-measured]
+#ifndef CORE_MT_MTLOG_H
+#define CORE_MT_MTLOG_H
+
+#include "MtSwitches.h"
+#include "MtThread.h"
+
+namespace dice {
+namespace hfe {
+namespace mt {
+
+inline void logTopology(std::FILE* file)
+{
+#if defined(_WIN32)
+    DWORD_PTR processMask = 0, systemMask = 0;
+    GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask);
+    int allowed = 0;
+    for (DWORD_PTR m = processMask; m; m >>= 1)
+        allowed += static_cast<int>(m & 1);
+    std::fprintf(file, "[TEMP mt] topology: logical processors allowed %d, process mask %llx, system mask %llx, "
+                       "main thread %lu, fpu control %x mask %x\n",
+                 allowed, static_cast<unsigned long long>(processMask), static_cast<unsigned long long>(systemMask),
+                 state().mainThreadId.load(), state().fpuControl.load(), state().fpuMask.load());
+#else
+    std::fprintf(file, "[TEMP mt] topology: not logged on this platform\n");
+#endif
+}
+
+inline void frameEnd(double nowSeconds)
+{
+    static std::FILE* const file = std::getenv("BF2_MT_LOG") ? std::fopen(std::getenv("BF2_MT_LOG"), "a") : 0;
+    if (!file)
+        return;
+    static double windowStart = nowSeconds;
+    static unsigned frames = 0;
+    static bool topology = false;
+    if (!topology)
+    {
+        topology = true;
+        logTopology(file);
+    }
+    ++frames;
+    if (nowSeconds - windowStart < 10.0)
+        return;
+    const Table& t = table();
+    std::fprintf(file, "[TEMP mt] frames %u seconds %.1f generation %d", frames, nowSeconds - windowStart,
+                 t.generation);
+    for (int i = 0; i < ItemCount; ++i)
+        std::fprintf(file, " | %s %d", itemName(i), t.value[i]);
+    std::fprintf(file, " | threads started %d, main-thread violations %d\n", state().started.load(),
+                 state().violations.load());
+    std::fflush(file);
+    frames = 0;
+    windowStart = nowSeconds;
+}
+
+} // namespace mt
+} // namespace hfe
+} // namespace dice
+
+#endif // CORE_MT_MTLOG_H

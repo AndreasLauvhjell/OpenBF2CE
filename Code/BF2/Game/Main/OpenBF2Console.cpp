@@ -35,6 +35,7 @@
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../../Core/TempLog.h"   // [TEMP] openbf2.debug.log
 #include "../../Core/PerfCache.h"   // [TEMP] 004C openbf2.perf.cache.*
+#include "../../Core/Mt/MtSwitches.h"   // [TEMP] 005 openbf2.mt.*
 
 #if DEDICATED
 
@@ -383,6 +384,20 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.textnodes", bool, true,
                               ::dice::hfe::perfcache::set<::dice::hfe::perfcache::TextNodes>, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.verify", bool, true, ::dice::hfe::perfcache::getVerify(),
                               ::dice::hfe::perfcache::setVerify, kOpenBf2ConsoleTag)
+
+// [TEMP] 005 multithreading layer (Core/Mt/MtSwitches.h): openbf2.mt.<name> <int>, 0 = old path (build 004M).
+#define BF2_MT_CONSOLE(NAME, ITEM)                                                                              \
+    BF2_CONSOLE_PROPERTY_FN_NAMED(NAME, int, true, ::dice::hfe::mt::get<::dice::hfe::mt::ITEM>(), \
+                                  ::dice::hfe::mt::set<::dice::hfe::mt::ITEM>, kOpenBf2ConsoleTag)
+BF2_MT_CONSOLE("mt.log", Log)
+BF2_MT_CONSOLE("mt.viewUpdate", ViewUpdate)
+BF2_MT_CONSOLE("mt.packet", Packet)
+BF2_MT_CONSOLE("mt.render", Render)
+BF2_MT_CONSOLE("mt.pacing", Pacing)
+BF2_MT_CONSOLE("mt.framesInFlight", FramesInFlight)
+BF2_MT_CONSOLE("mt.workers", Workers)
+BF2_MT_CONSOLE("mt.domain", Domain)
+BF2_MT_CONSOLE("mt.shuffle", Shuffle)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

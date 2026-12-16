@@ -6,6 +6,7 @@
 #include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "../../Core/PerfCache.h"    // [TEMP] 004C
 #include "../../Core/MeasureLog.h"   // [TEMP] 004D
+#include "../../Core/Mt/MtLog.h"   // [TEMP] 005 multithreading layer
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "ModRestartPolicy.h"
 #if defined(_WIN32)
@@ -2182,6 +2183,7 @@ bool BF2Engine::mainLoop()
         return false;
     ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecOutside);   // [CHOSEN, not recovered] frame timing
     ::dice::hfe::threadcpu::poke();                                         // [TEMP] 004L
+    { static const bool mtMain = (::dice::hfe::mt::captureMainThread(), true); (void)mtMain; }   // [TEMP] 005
 #if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT)) && !DEDICATED
     frametrace::begin();                                            // [TEMP] BF2_FRAME_TRACE
 #endif
@@ -2654,6 +2656,7 @@ bool BF2Engine::mainLoop()
     ::dice::hfe::detaillog::frameEnd();                                      // [TEMP] 004
     ::dice::hfe::perfcache::frameEnd(::dice::hfe::detaillog::seconds());    // [TEMP] 004C
     ::dice::hfe::measure::frameEnd(::dice::hfe::detaillog::seconds());      // [TEMP] 004D
+    ::dice::hfe::mt::frameEnd(::dice::hfe::detaillog::seconds());           // [TEMP] 005
     ::dice::hfe::frametiming::endFrame();                                // [CHOSEN, not recovered] frame timing
     // A queued quit makes this the final frame.
     return !quitNextFrameFlag;

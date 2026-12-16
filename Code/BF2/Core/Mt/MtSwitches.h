@@ -1,0 +1,146 @@
+// [CHOSEN, not recovered] OpenBF2 multithreading layer, live switches. Console: openbf2.mt.<name> <int>.
+// Every value 0 is the old single-thread path (behaviour of build 004M). Values change at a frame boundary: code
+// reads a switch once per frame through snapshot() and keeps that value until the next frame.
+//
+// BF2_MT sets the start values: BF2_MT=packet=1,render=2 (names as in itemName, comma separated).
+//
+// BF2.exe and RendDX9.dll are separate images. The first image that calls table() allocates the shared table and
+// publishes its address in the process environment, as Core/PerfCache.h does.
+// Plan: META\notes\performance\multithreading-plan-2026-12-16.md
+#ifndef CORE_MT_MTSWITCHES_H
+#define CORE_MT_MTSWITCHES_H
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#if !DEDICATED && defined(_WIN32)
+#  define BF2_MT_SHARED 1
+extern "C" __declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA(const char*, char*, unsigned long);
+extern "C" __declspec(dllimport) int __stdcall SetEnvironmentVariableA(const char*, const char*);
+extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentProcessId(void);
+#else
+#  define BF2_MT_SHARED 0
+#endif
+
+namespace dice {
+namespace hfe {
+namespace mt {
+
+enum Item
+{
+    Log = 0,            // 0|1  one [mt] log line per 10 s (BF2_MT_LOG names the file)
+    ViewUpdate,         // 0|1  step 2: the update work of renderFrame runs in its own stage before render
+    Packet,             // 0|1  step 3: draw from a FramePacket on the calling thread
+    Render,             // 0|1|2  step 4: 2 = the packet is drawn by the render thread
+    Pacing,             // 0|1  step 4: late input sampling for the game thread
+    FramesInFlight,     // 1..3 step 4: packets in the ring
+    Workers,            // 0..N step 5: job pool size, 0 = every job runs serially
+    Domain,             // 0 auto, 1 cache (one L3 group), 2 all
+    Shuffle,            // 0|1  step 5 debug: run jobs in random order
+    ItemCount
+};
+
+inline const char* itemName(int item)
+{
+    static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
+                                                  "framesInFlight", "workers", "domain", "shuffle" };
+    return names[item];
+}
+
+struct Table
+{
+    int value[ItemCount];
+    int generation;         // incremented by every console change; threads compare it to notice a change
+};
+
+inline void initialise(Table& t)
+{
+    std::memset(&t, 0, sizeof(t));
+    t.value[FramesInFlight] = 2;
+    const char* const start = std::getenv("BF2_MT");
+    if (!start)
+        return;
+    for (int i = 0; i < ItemCount; ++i)
+    {
+        const char* p = start;
+        const std::size_t n = std::strlen(itemName(i));
+        while ((p = std::strstr(p, itemName(i))) != 0)
+        {
+            const bool startOk = (p == start) || p[-1] == ',';
+            if (startOk && p[n] == '=')
+            {
+                t.value[i] = std::atoi(p + n + 1);
+                break;
+            }
+            p += n;
+        }
+    }
+}
+
+inline Table& table()
+{
+#if BF2_MT_SHARED
+    static Table* shared = 0;
+    if (!shared)
+    {
+        char text[48] = { 0 };
+        const unsigned long n = GetEnvironmentVariableA("BF2_MT_TABLE", text, sizeof(text));
+        void* p = 0;
+        unsigned long owner = 0;
+        // The process id guards against a restarted game that inherited its parent's variable.
+        if (n > 0 && n < sizeof(text) && std::sscanf(text, "%lu %p", &owner, &p) == 2
+            && owner == GetCurrentProcessId() && p)
+            shared = static_cast<Table*>(p);
+        else
+        {
+            static Table own;
+            initialise(own);
+            std::snprintf(text, sizeof(text), "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));
+            SetEnvironmentVariableA("BF2_MT_TABLE", text);
+            shared = &own;
+        }
+    }
+    return *shared;
+#else
+    static Table own;
+    static bool ready = (initialise(own), true);
+    (void)ready;
+    return own;
+#endif
+}
+
+template <int N> int get()                  { return table().value[N]; }
+template <int N> void set(int v)
+{
+    // Keep every value in the range its code can handle.
+    if (v < 0) v = 0;
+    if (N == FramesInFlight) { if (v < 1) v = 1; if (v > 3) v = 3; }
+    if (N == Workers && v > 16) v = 16;
+    table().value[N] = v;
+    ++table().generation;
+}
+
+inline int value(Item item)                 { return table().value[item]; }
+
+/// A copy of every switch, taken once per frame by the main thread. Frame code reads the snapshot, never the table.
+struct Snapshot
+{
+    int value[ItemCount];
+    int generation;
+    int operator[](Item item) const { return value[item]; }
+};
+
+inline Snapshot snapshot()
+{
+    Snapshot s;
+    std::memcpy(s.value, table().value, sizeof(s.value));
+    s.generation = table().generation;
+    return s;
+}
+
+} // namespace mt
+} // namespace hfe
+} // namespace dice
+
+#endif // CORE_MT_MTSWITCHES_H
