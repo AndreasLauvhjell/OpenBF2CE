@@ -107,12 +107,17 @@
 #include <math.h>
 #include <stddef.h>
 
+// [TEMP] [CHOSEN, not recovered] PiP scope: tree cells the main view's overgrowth draw rebuilt
+// this frame, handed to the lens pass's log line.
+static int g_pipScopeTreeMainRebuilds = 0;
+
 namespace dice {
 namespace hfe {
 // GeomMisc - the frame-time overlay's collaborators: dword_10247C50 (the DebugTextWriter
 // singleton) and the Font::Ported colour getter (font slot +0x34).
 namespace geom {
 extern IBase* g_DebugTextWriter;
+extern int g_overGrowthCellRebuilds;   // [TEMP] PiP scope, Geom/Overgrowth/OverGrowthCells.cpp
 unsigned fontPortedGetColour(IBase* font);
 int fontPortedGetHeight(IBase* font);
 void debugTextWriterSetColour(IBase* writer, unsigned colour);                      // slot +0x20
@@ -2768,7 +2773,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 if (sw(1703) && g_OverGrowth)
                 {
                     IRenderView* const overGrowthView = rendererGetRenderView();
+                    const int treeRebuilds = geom::g_overGrowthCellRebuilds;            // [TEMP]
                     static_cast<geom::OverGrowth*>(g_OverGrowth)->render(overGrowthView, timeF);
+                    g_pipScopeTreeMainRebuilds = geom::g_overGrowthCellRebuilds - treeRebuilds;   // [TEMP]
                 }
 
                 if (shouldToggleTransparencyAA())
@@ -4718,7 +4725,10 @@ void Renderer::renderPipScope()
             const bool mainSplit = !pipScopeGetTreeDetail();
             if (mainSplit)
                 Rend::renderViewOverrideZoom(view, savedPrimary->getZoom());
+            const int treeRebuilds = geom::g_overGrowthCellRebuilds;                    // [TEMP]
             static_cast<geom::OverGrowth*>(g_OverGrowth)->render(view, 0.0f);
+            pipScopeReportTreeRebuilds(g_pipScopeTreeMainRebuilds,                      // [TEMP]
+                                       geom::g_overGrowthCellRebuilds - treeRebuilds);
             if (mainSplit)
                 Rend::renderViewOverrideZoom(view, lensZoom);
         }

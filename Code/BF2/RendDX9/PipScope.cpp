@@ -249,7 +249,8 @@ public:
           m_stateBlock(0), m_savedTarget(0), m_savedDepth(0), m_savedTempBackBuffer(0),
           m_depthWidth(0), m_depthHeight(0), m_screenWidth(0),
           m_screenHeight(0), m_lensRadius(0.18f), m_lensX(0.0f), m_lensY(0.0f), m_loggedCreateFailure(false), m_overlayPending(false),
-          m_timeSum(0.0), m_timeMax(0.0), m_timeCount(0), m_timeWindowStart(0),
+          m_timeSum(0.0), m_timeMax(0.0), m_logTreeMain(0),
+          m_logTreeLens(0), m_logTreeMax(0), m_timeCount(0), m_timeWindowStart(0),
           m_haveLastView(false), m_lastViewTime(0), m_shadowX(0.0f), m_shadowY(0.0f),
           m_walkPhase(0.0f), m_walkSpeed(0.0f),
           m_shadowLogMax(0.0f), m_reuse(false), m_haveImage(false), m_imageAge(0),
@@ -282,6 +283,13 @@ public:
     void endAndComposite();
     void compositeOverWeapon();
     void reportPassTime(double milliseconds);
+    void reportTreeRebuilds(int mainView, int lens)
+    {
+        m_logTreeMain += static_cast<unsigned int>(mainView);
+        m_logTreeLens += static_cast<unsigned int>(lens);
+        if (static_cast<unsigned int>(mainView + lens) > m_logTreeMax)
+            m_logTreeMax = static_cast<unsigned int>(mainView + lens);
+    }
     bool holdsWorld(const float* viewMatrix, const float* projection);
     void worldPicture(bool held);
     IDirect3DSurface9* activeTarget() const { return m_active ? m_targetSurface : 0; }
@@ -337,6 +345,9 @@ private:
     // [TEMP] scope-pass CPU time, averaged over about two seconds while the lens is shown.
     double m_timeSum;
     double m_timeMax;
+    unsigned int m_logTreeMain;       // [TEMP] tree cells rebuilt in the main view this window
+    unsigned int m_logTreeLens;       // [TEMP] the same in the lens pass
+    unsigned int m_logTreeMax;        // [TEMP] most in one frame
     unsigned int m_timeCount;
     DWORD m_timeWindowStart;
     // Scope shadow: the camera forward axis of the last lens frame and the smoothed shadow shift
@@ -549,6 +560,15 @@ void PipScopePass::flushTimeLog()
                            g_settings.mainInterval, m_logWorldDrawn, m_logWorldHeld,
                            m_logWorldTurned, m_logWorldMoved, m_worldFailed ? " (failed)" : "",
                            g_settings.outerDark, g_settings.suppression, m_logSuppression);
+    // [TEMP] tree cells rebuilt (openbf2.renderer.pipScopeTreeDetail), per lens frame.
+    if (m_timeCount != 0 && g_settings.log)
+        ::renddx9abi::logf("[TEMP pipScope] trees: tree detail %d, cells rebuilt per frame %.2f in the "
+                           "main view, %.2f in the lens, most in one frame %u",
+                           g_settings.treeDetail, static_cast<double>(m_logTreeMain) / m_timeCount,
+                           static_cast<double>(m_logTreeLens) / m_timeCount, m_logTreeMax);
+    m_logTreeMain = 0;
+    m_logTreeLens = 0;
+    m_logTreeMax = 0;
     m_logWorldDrawn = 0;
     m_logWorldHeld = 0;
     m_logWorldTurned = 0;
@@ -1492,6 +1512,11 @@ void pipScopeCompositeOverWeapon()
 void pipScopeReportPassTime(double milliseconds)
 {
     g_pass.reportPassTime(milliseconds);
+}
+
+void pipScopeReportTreeRebuilds(int mainView, int lens)
+{
+    g_pass.reportTreeRebuilds(mainView, lens);
 }
 
 } // namespace dx9rend

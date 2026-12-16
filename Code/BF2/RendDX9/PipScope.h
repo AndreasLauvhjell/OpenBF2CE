@@ -76,6 +76,9 @@ bool pipScopeGetCheapMain(float& detail, bool& grass);
 // (openbf2.renderer.pipScopeLog).
 void pipScopeReportPassTime(double milliseconds);
 
+// [TEMP] tree cells rebuilt this frame by the main view's and the lens's overgrowth draw.
+void pipScopeReportTreeRebuilds(int mainView, int lens);
+
 // RenderQueues.cpp: set the main pass's first-person queue entries aside around the scope pass,
 // and put them back (dropping the scope pass's own first-person entries).
 void renderQueuesStashFirstPerson();

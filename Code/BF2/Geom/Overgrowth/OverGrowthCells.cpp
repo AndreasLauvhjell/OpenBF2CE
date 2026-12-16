@@ -55,6 +55,10 @@ extern void*  g_renderQueues;   // RenderQueues.cpp - dword_1023E408, the Ra sha
 
 namespace dice { namespace hfe { namespace geom {
 
+// [TEMP] [CHOSEN, not recovered] PiP scope: cells whose far-tree stream updateCell rebuilt, read and
+// reset by RendDX9/BF2Render.cpp for the [TEMP pipScope] tree line.
+int g_overGrowthCellRebuilds = 0;
+
 
 // The vegetation records (OverGrowth.h / OverGrowthCell.h): instance 0x60, patch 0x98 and cell 0x2AC
 // bytes in the PE. Instance transforms, spacing and generation flags feed patch coverage and cell
@@ -1062,6 +1066,7 @@ void OverGrowth::updateCell(OverGrowthCell* cell, OverGrowthInstanceVector* inst
     cell->empty = nowEmpty;
     if (!changed && (!modified || (nowEmpty && wasEmpty)))
         return;
+    ++g_overGrowthCellRebuilds;                                                   // [TEMP] PiP scope
 
     // the cell's patch, re-derived; its bounds copied member-wise (the inlined 100AE1F0).
     const int patchCountX = m_patchCountX;
