@@ -1561,6 +1561,34 @@ float getVignette()             { return g_filter.vignette; }
 void  setVignette(float v)      { g_filter.vignette = clampFilter(v, 0.0f, 1.0f); }
 float getDusk()                 { return g_filter.dusk; }
 void  setDusk(float v)          { g_filter.dusk = clampFilter(v, 0.0f, 1.0f); }
+// [CHOSEN, not recovered] openbf2.renderer.pipScopeLensPreset: combinations of the eight lens
+// filter switches. Each row: transmission, haze, saturation, contrast, tint r g b, fringe, vignette,
+// dusk. Setting a preset writes all eight; a single switch set afterwards overrides its value.
+const float kLensPresets[5][10] =
+{
+    { 1.00f, 0.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 0.0f, 0.00f, 0.0f },  // 0 off
+    { 0.95f, 0.03f, 0.92f, 0.97f, 1.00f, 1.00f, 0.98f, 0.3f, 0.15f, 0.2f },  // 1 clean modern optic
+    { 0.85f, 0.08f, 0.80f, 0.90f, 1.00f, 0.97f, 0.88f, 1.0f, 0.35f, 0.5f },  // 2 budget or old optic
+    { 0.80f, 0.15f, 0.75f, 0.85f, 0.95f, 0.97f, 1.00f, 0.5f, 0.30f, 0.8f },  // 3 hazy or dusk
+    { 0.70f, 0.25f, 0.50f, 0.75f, 1.00f, 0.90f, 0.75f, 2.0f, 0.60f, 1.0f },  // 4 strong, for testing
+};
+int   getLensPreset()           { return g_filter.preset; }
+void  setLensPreset(int v)
+{
+    const int preset = v < 0 ? 0 : (v > 4 ? 4 : v);
+    const float* const row = kLensPresets[preset];
+    g_filter.transmission = row[0];
+    g_filter.haze = row[1];
+    g_filter.saturation = row[2];
+    g_filter.contrast = row[3];
+    g_filter.tint[0] = row[4];
+    g_filter.tint[1] = row[5];
+    g_filter.tint[2] = row[6];
+    g_filter.fringe = row[7];
+    g_filter.vignette = row[8];
+    g_filter.dusk = row[9];
+    g_filter.preset = preset;
+}
 int   getTreeDetail()           { return g_settings.treeDetail; }
 void  setTreeDetail(int v)      { g_settings.treeDetail = v != 0 ? 1 : 0; }
 float getLensRadius()           { return g_settings.lensRadius; }
@@ -1637,6 +1665,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeVignette", float, true, getVigne
                               setVignette, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeDusk", float, true, getDusk(), setDusk,
                               kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLensPreset", int, true, getLensPreset(),
+                              setLensPreset, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeTreeDetail", int, true, getTreeDetail(),
                               setTreeDetail, kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLog", bool, true, getLog(), setLog,
