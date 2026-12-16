@@ -2577,25 +2577,6 @@ std::set<const void*>             g_packetBonePointers;   // every bone pointer 
 std::map<const void*, void*>      g_packetCopies;     // live block -> copy, valid for the extract sweep of one frame
 std::map<uintptr_t, uintptr_t>    g_packetBoneCopies; // live pointer array -> copy, same lifetime
 
-// [TEMP] 005: true if [p, p + bytes) is committed, readable memory. Some entries (the overgrowth ones) carry a geomBones pair
-// whose array does not hold matrix pointers; such a pair is left as the live pair instead of being copied.
-bool packetReadable(const void* p, std::size_t bytes)
-{
-    if (!p)
-        return false;
-    MEMORY_BASIC_INFORMATION info;
-    const char* at = static_cast<const char*>(p);
-    const char* const end = at + bytes;
-    while (at < end)
-    {
-        if (!VirtualQuery(at, &info, sizeof(info)) || info.State != MEM_COMMIT
-            || (info.Protect & (PAGE_NOACCESS | PAGE_GUARD)) || !(info.Protect & 0xEE))
-            return false;
-        at = static_cast<const char*>(info.BaseAddress) + info.RegionSize;
-    }
-    return true;
-}
-
 // The pair {a = address of an array of matrix pointers, b = count} is replaced by the address of a packet-owned
 // array pointing at packet-owned copies of the matrices. `cache` shares one copy between holders that name the same
 // live array (the extract sweep only).
@@ -2613,11 +2594,6 @@ void packetCopyBones(uintptr_t& a, unsigned int b, bool cache)
         }
     }
     const float* const* const source = reinterpret_cast<const float* const*>(a);
-    if (!packetReadable(source, static_cast<std::size_t>(b) * sizeof(void*)))
-        return;                                  // not an array of matrix pointers: keep the live pair
-    for (unsigned int i = 0; i < b; ++i)
-        if (source[i] && !packetReadable(source[i], 16u * sizeof(float)))
-            return;
     PacketBones* const store = g_packetArena[g_packetFrame & 1u].acquireBones();
     store->data.resize(static_cast<std::size_t>(b) * 16u);
     store->pointers.resize(b);
@@ -2636,7 +2612,58 @@ void packetCopyBones(uintptr_t& a, unsigned int b, bool cache)
     a = copy;
 }
 
-void* packetNewBlock(const void* live, bool cache)
+// [CHOSEN, not recovered] 005: which bone pairs the entry's shader reads. The pairs of entries whose shader never binds
+// GeomBones / MatBones are stale or unused (a pooled entry keeps the pair of its last use), so they are not copied.
+// The answer comes from the shader's bound parameters (the same list applyParameterVector walks) and is cached per shader.
+struct PacketBoneUse
+{
+    const void* effect;
+    std::size_t signature;
+    bool        geom;
+    bool        mat;
+};
+std::map<const Ra::RaShader*, PacketBoneUse> g_packetBoneUse;
+
+bool packetBlockUses(const void* block, const std::vector<Ra::RaBoundParameter>& parameters, int wanted)
+{
+    struct BlockHeader { void* vptr; const std::vector<int>* registry; };
+    const std::vector<int>& offsets = *static_cast<const BlockHeader*>(block)->registry;
+    for (std::size_t i = 0; i < parameters.size(); ++i)
+    {
+        const int index = parameters[i].offset;
+        if (index >= 0 && static_cast<std::size_t>(index) < offsets.size() && offsets[index] == wanted)
+            return true;
+    }
+    return false;
+}
+
+const PacketBoneUse& packetBoneUse(const RenderQueueEntry* entry)
+{
+    static const PacketBoneUse none = { 0, 0, false, false };
+    const Ra::RaShader* const shader = entry->shader;
+    if (!shader || !entry->objectParameters)
+        return none;
+    std::size_t signature = 0;
+    for (int k = 0; k < 5; ++k)
+        signature += shader->m_instanceParameters[k].size() + shader->m_templateParameters[k].size()
+                   + shader->m_globalParameters[k].size();
+    PacketBoneUse& use = g_packetBoneUse[shader];
+    if (use.effect == shader->m_effect && use.signature == signature && signature)
+        return use;
+    use.effect = shader->m_effect;
+    use.signature = signature;
+    const int geomOffset = static_cast<int>(offsetof(Ra::RaObjectParameters, geomBones));
+    const int matOffset  = static_cast<int>(offsetof(Ra::RaLightingParameters, matBones));
+    use.geom = packetBlockUses(entry->objectParameters, shader->m_instanceParameters[1], geomOffset)
+            || packetBlockUses(entry->objectParameters, shader->m_templateParameters[1], geomOffset)
+            || packetBlockUses(entry->objectParameters, shader->m_globalParameters[1], geomOffset);
+    use.mat  = packetBlockUses(&entry->lighting, shader->m_instanceParameters[3], matOffset)
+            || packetBlockUses(&entry->lighting, shader->m_templateParameters[3], matOffset)
+            || packetBlockUses(&entry->lighting, shader->m_globalParameters[3], matOffset);
+    return use;
+}
+
+void* packetNewBlock(const void* live, bool cache, bool bones)
 {
     PacketArena& arena = g_packetArena[g_packetFrame & 1u];
     const unsigned int before = static_cast<unsigned int>(arena.blocks.size());
@@ -2647,7 +2674,8 @@ void* packetNewBlock(const void* live, bool cache)
         g_packetBlocks.insert(copy);
     Ra::raObjectParametersAssignValues(copy, live);
     Ra::RaObjectParameters& block = *static_cast<Ra::RaObjectParameters*>(copy);
-    packetCopyBones(block.geomBones.a, block.geomBones.b, cache);
+    if (bones)
+        packetCopyBones(block.geomBones.a, block.geomBones.b, cache);
     return copy;
 }
 
@@ -2656,6 +2684,7 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
 {
     if (!entry)
         return;
+    const PacketBoneUse& use = packetBoneUse(entry);
     if (entry->objectParameters && !g_packetBlocks.count(entry->objectParameters))
     {
         void* copy = 0;
@@ -2664,18 +2693,27 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
             // Entries that share a live block share one copy, as they shared the live block.
             const std::map<const void*, void*>::iterator found = g_packetCopies.find(entry->objectParameters);
             if (found != g_packetCopies.end())
+            {
                 copy = found->second;
+                if (use.geom)   // the shared copy was made for an entry that did not need bones
+                {
+                    Ra::RaObjectParameters& shared = *static_cast<Ra::RaObjectParameters*>(copy);
+                    if (!g_packetBonePointers.count(reinterpret_cast<const void*>(shared.geomBones.a)))
+                        packetCopyBones(shared.geomBones.a, shared.geomBones.b, sweep);
+                }
+            }
         }
         if (!copy)
         {
-            copy = packetNewBlock(entry->objectParameters, sweep);
+            copy = packetNewBlock(entry->objectParameters, sweep, use.geom);
             if (copy && sweep)
                 g_packetCopies[entry->objectParameters] = copy;
         }
         if (copy)
             entry->objectParameters = copy;
     }
-    packetCopyBones(entry->lighting.matBones.a, entry->lighting.matBones.b, sweep);
+    if (use.mat)
+        packetCopyBones(entry->lighting.matBones.a, entry->lighting.matBones.b, sweep);
 }
 
 void packetExtractQueue(RenderQueue* queue)
