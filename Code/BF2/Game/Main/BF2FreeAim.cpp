@@ -770,17 +770,17 @@ void apply(world::IPlayer& player, dx9rend::IRenderer& renderer, Mat4& camera, f
                      limits.yawLimit, limits.pitchLimit, limits.cameraShare, yaw, pitch);
     {                                                                    // [TEMP] free aim log
         const Tuning& t = tuning();
-        char line[448];
+        char line[480];
         std::snprintf(line, sizeof(line),
                       "ads=%d adsBox=%.2f,%.2f adsShare=%.3f adsMinFov=%.3f adsZoomTime=%.3f limit=%.2f,%.2f "
                       "share=%.3f shape=%d zoomTime=%.3f sprintTime=%.3f sprintCenter=%d rose=%d "
                       "hit=%d hideSights=%d swayOnWeapon=%.2f,%.2f recoilOnWeapon=%.2f,%.2f "
-                      "recoilCounter=%.2f bipod=%d adsRecoilLimit=%.2f",
+                      "recoilCounter=%.2f bipod=%d adsRecoilLimit=%.2f preset=%s",
                       t.Ads, t.AdsYaw, t.AdsPitch, t.AdsShare, t.AdsMinFov, t.AdsZoomTime, t.YawLimit, t.PitchLimit,
                       t.CameraShare, t.Shape, t.ZoomTime, t.SprintTime, t.SprintCenter, t.Rose,
                       t.HitIndicator, t.HideSights, t.SwayOnWeapon, t.AdsSwayOnWeapon,
                       t.RecoilOnWeapon, t.AdsRecoilOnWeapon, t.RecoilCounter, t.Bipod,
-                      t.AdsRecoilLimit);
+                      t.AdsRecoilLimit, presetName());
         tempfreeaim::settings(line);
         tempfreeaim::bipod(centredByBipod);
     }

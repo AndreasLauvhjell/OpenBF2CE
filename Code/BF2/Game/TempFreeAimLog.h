@@ -325,13 +325,18 @@ inline void recoilLimit(float limit, float boxYaw, float boxPitch, float heldYaw
 {
     static int last = -1;
     static float lastLimit = -1.0f;
+    static int sinceLast = 0;
     const float yaw = std::fabs(heldYaw);
     const float pitch = std::fabs(heldPitch);
-    const bool past = yaw > boxYaw + 0.01f || pitch > boxPitch + 0.01f;
-    const bool full = limit > 0.0f && (yaw > limit - 0.01f || pitch > limit - 0.01f);
+    // A margin of 0.3 degrees and at least 30 calls between two lines: no flicker at the box edge.
+    const float margin = last >= 1 ? 0.0f : 0.3f;
+    const bool past = yaw > boxYaw + margin || pitch > boxPitch + margin;
+    const bool full = limit > 0.0f && (yaw > limit - 0.05f || pitch > limit - 0.05f);
     const int now = full ? 2 : (past ? 1 : 0);
-    if (now == last && std::fabs(limit - lastLimit) < 0.05f)
+    ++sinceLast;
+    if ((now == last && std::fabs(limit - lastLimit) < 0.5f) || (last >= 0 && sinceLast < 30))
         return;
+    sinceLast = 0;
     std::FILE* const out = file();
     if (!out)
         return;
