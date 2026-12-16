@@ -40,6 +40,15 @@ public:
     /// rethrown here. Starts the thread on the first call. Call from the thread that owns the frame (the main thread).
     void runAndWait(Job job, void* argument)
     {
+        post(job, argument);
+        waitIdle();
+    }
+
+    /// Hands job(argument) to the render thread and returns at once. The caller must call waitIdle() before it touches
+    /// anything the job uses, before the next post, and before shutdown. The job's exception is rethrown by waitIdle().
+    void post(Job job, void* argument)
+    {
+        waitIdle();                                 // one job at a time
         start();
         m_job = job;
         m_argument = argument;
@@ -47,13 +56,36 @@ public:
 #if defined(_WIN32) && defined(_M_IX86)
         m_fpuWord = currentFpuControl();
 #endif
+        m_pending = true;
         m_state.store(Posted, std::memory_order_release);
         wake();
+    }
+
+    /// For code that may run on either thread (present): waits only when called from a thread other than the render thread.
+    void waitIdleFromOtherThread()
+    {
+        if (m_pending && currentThreadId() != m_threadId.load())
+            waitIdle();
+    }
+
+    /// True while a posted job has not been waited for.
+    bool pending() const { return m_pending; }
+
+    /// Waits until the posted job has finished (no-op when nothing is posted).
+    void waitIdle()
+    {
+        if (!m_pending)
+            return;
         waitFor(Done);
         m_state.store(Idle, std::memory_order_relaxed);
+        m_pending = false;
         ++m_jobs;
         if (m_error)
-            std::rethrow_exception(m_error);
+        {
+            const std::exception_ptr error = m_error;
+            m_error = std::exception_ptr();
+            std::rethrow_exception(error);
+        }
     }
 
     /// Stops and joins the thread. Safe to call more than once. Must run before the image that holds this code unloads.
@@ -61,6 +93,7 @@ public:
     {
         if (!m_started)
             return;
+        try { waitIdle(); } catch (...) {}
         m_state.store(Quit, std::memory_order_release);
         wake();
         if (m_thread.joinable())
@@ -75,7 +108,7 @@ public:
 private:
     enum State { Idle = 0, Posted = 1, Done = 2, Quit = 3 };
 
-    RenderThread() : m_state(Idle), m_job(0), m_argument(0), m_fpuWord(0), m_started(false), m_jobs(0), m_threadId(0) {}
+    RenderThread() : m_state(Idle), m_job(0), m_argument(0), m_fpuWord(0), m_started(false), m_pending(false), m_jobs(0), m_threadId(0) {}
     ~RenderThread() { shutdown(); }
     RenderThread(const RenderThread&);
     RenderThread& operator=(const RenderThread&);
@@ -148,6 +181,7 @@ private:
     unsigned int                m_fpuWord;
     std::exception_ptr          m_error;
     bool                        m_started;
+    bool                        m_pending;
     unsigned long               m_jobs;
     std::atomic<unsigned long>  m_threadId;
     std::thread                 m_thread;

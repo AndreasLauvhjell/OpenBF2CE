@@ -32,7 +32,7 @@ enum Item
     Log = 0,            // 0|1  one [mt] log line per 10 s (BF2_MT_LOG names the file)
     ViewUpdate,         // 0|1  step 2: the update work of renderFrame runs in its own stage before render
     Packet,             // 0|1  step 3: draw from a FramePacket on the calling thread
-    Render,             // 0|1|2  step 4: 2 = the packet is drawn by the render thread
+    Render,             // 0|1|2|3  step 4: 2 = the draw stage runs on the render thread (caller waits); 3 = also present and the GPU fence overlap the next game tick (needs a multithreaded device, set at start)
     Pacing,             // 0|1  step 4: late input sampling for the game thread
     FramesInFlight,     // 1..3 step 4: packets in the ring
     Workers,            // 0..N step 5: job pool size, 0 = every job runs serially

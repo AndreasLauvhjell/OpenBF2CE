@@ -537,6 +537,8 @@ private:
     void viewUpdateStage(double time, float timeF, float deltaTime);
     // [CHOSEN, not recovered] 005 step 4: renderFrame's draw work from beginScene to endScene, in one function.
     void drawStage(double time, float timeF, MovieRenderer* movie);
+    // [CHOSEN, not recovered] 005 step 4b: present and the GPU fence ring, the tail of renderFrame, so the render thread can run it.
+    void presentTail(bool doPresent);
 
 public:
     // The data members are public inside this translation unit: the hand-built listener thunks
@@ -3016,10 +3018,33 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 // PE 0x1002F7E0: +0x28, Renderer::renderFrame. The full shipped sequence with every flag-gated arm
 // carried; several singleton dereferences the shipped body makes unguarded are guarded here (one-time
 // notes). While a panorama movie is recorded (base +0x3F4) the body runs once per slice.
+// [CHOSEN, not recovered] 005 step 4b: the GPU-throttle fence ring (and, when asked, the present before it), moved out of
+// renderFrame unchanged so that the render thread can run it.
+void Renderer::presentTail(bool doPresent)
+{
+    if (doPresent)
+        present(2);
+    // The GPU-throttle fence ring: issue this frame's fence, block on the one from
+    // ring-size frames ago.
+    {
+        const unsigned int count = m_renderAheadLimit;
+        if (count)
+        {
+            queryIssueEnd(m_frameFences[m_fenceCursor % count]);
+            const unsigned int cursor = ++m_fenceCursor;
+            queryWaitDone(m_frameFences[(cursor - count) % count]);
+        }
+    }
+}
+
+
 bool Renderer::renderFrame(double time, float deltaTime)
 {
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
 
+    // [TEMP] 005 step 4b: with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
+    if (::dice::hfe::mt::RenderThread::instance().pending())
+        ::dice::hfe::mt::RenderThread::instance().waitIdle();
     ::dice::hfe::detaillog::frameEnd();        // [TEMP] 004: closes the previous frame of the draw log
     ::dice::hfe::frametiming::renderBegin();   // [CHOSEN, not recovered] frame timing
     // BF2Render.cpp:991 - the state-manager sanity check.
@@ -3064,6 +3089,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
     // PE 0x1002F977..0x1002FA4D: while a demo movie is recorded (base +0x3F4), a panorama
     // renders one pass per slice, and the camera is saved here and put back after the passes.
     MovieRenderer* const movie = static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer;
+    // [TEMP] 005 step 4b: present and the fence leave this thread when the render thread does the draw and no movie is recorded.
+    const bool asyncTail = ::dice::hfe::mt::value(::dice::hfe::mt::Render) == 3 && !movie;
     int iterations = 1;
     if (movie && movie->isPanorama())                                             // sub_100032F0
         iterations = movie->sliceCount();                                         // sub_10003300
@@ -3130,7 +3157,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // [TEMP] 005 step 4: openbf2.mt.render 2 draws on the render thread, the caller waits (rendezvous).
             struct StageCall { Renderer* self; double time; float timeF; MovieRenderer* movie; };
             StageCall call = { this, time, timeF, movie };
-            if (::dice::hfe::mt::value(::dice::hfe::mt::Render) == 2)
+            if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 2)
             {
                 ::dice::hfe::mt::RenderThread::instance().runAndWait(
                     [](void* p) { StageCall* c = static_cast<StageCall*>(p); c->self->drawStage(c->time, c->timeF, c->movie); },
@@ -3141,7 +3168,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         }
 
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRHud);   // [CHOSEN, not recovered] frame timing
-        if (presentGate != 0.0)
+        if (presentGate != 0.0 && !asyncTail)
             present(2);
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecPresent);   // [CHOSEN, not recovered] frame timing
     }
@@ -3149,17 +3176,18 @@ bool Renderer::renderFrame(double time, float deltaTime)
     if (movie)
         rendererGetRenderView()->setViewMatrix(savedCamera.m);                    // +0x48, +0x60
 
-    // The GPU-throttle fence ring: issue this frame's fence, block on the one from
-    // ring-size frames ago.
+    if (asyncTail)
     {
-        const unsigned int count = m_renderAheadLimit;
-        if (count)
-        {
-            queryIssueEnd(m_frameFences[m_fenceCursor % count]);
-            const unsigned int cursor = ++m_fenceCursor;
-            queryWaitDone(m_frameFences[(cursor - count) % count]);
-        }
+        // [TEMP] 005 step 4b: the render thread presents and waits on the fence while this thread goes on with the next tick.
+        struct TailCall { Renderer* self; bool doPresent; };
+        static TailCall call;
+        call.self = this;
+        call.doPresent = presentGate != 0.0;
+        ::dice::hfe::mt::RenderThread::instance().post(
+            [](void* p) { TailCall* c = static_cast<TailCall*>(p); c->self->presentTail(c->doPresent); }, &call);
     }
+    else
+        presentTail(false);
     ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecGpuFence);   // [CHOSEN, not recovered] frame timing
 
     geometryStreamTick();

@@ -15,6 +15,7 @@
 #if defined(BF2_LINUX_CLIENT)
 #include "../Platform/Linux/FrameCapture.h"
 #endif
+#include "../Core/Mt/RenderThread.h"   // [TEMP] 005 step 4b
 #include "../Core/LoadStat.h"           // loadStat - rendererPresent's level-load present policy
 #include "../Core/FrameTiming.h"          // [TEMP] HUD cost probe
 #if defined(_WIN32)
@@ -240,6 +241,7 @@ unsigned char statsSwapEnabled(unsigned char value)
 // PE 0x10005AE0.
 bool rendererPresent(unsigned int mode)
 {
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // [TEMP] 005 step 4b: a present from the game thread waits for the render thread's own
     RendDX9Base* b = base();
     if (b->framePresented)                                       // +0x101
         return false;

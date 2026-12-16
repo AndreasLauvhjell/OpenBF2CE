@@ -44,6 +44,7 @@
 #include <vector>
 #include <cstdio>
 #include <cstdlib>
+#include "../Core/Mt/MtSwitches.h"   // [TEMP] 005 step 4b: openbf2.mt.render 3 needs a multithreaded device
 
 namespace dice {
 namespace hfe {
@@ -2465,6 +2466,10 @@ void constructD3DHalf(void* renderer)
     // which is exactly why the puredevice retry in createPrimaryD3DDevice exists.
     b->deviceType    = static_cast<unsigned int>(readIntSetting("GSDeviceType", 1));
     b->behaviorFlags = static_cast<unsigned int>(readIntSetting("GSDeviceBehavior", 80));
+    // [CHOSEN, not recovered] 005 step 4b: openbf2.mt.render 3 lets present and the fence run on the render thread while
+    // the game thread keeps using the device, so the device must serialise its calls (D3DCREATE_MULTITHREADED, 0x04).
+    if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 3)
+        b->behaviorFlags |= 0x04u;
     ::renddx9abi::logf("RendDX9_base_ctor: GSDeviceType=%u GSDeviceBehavior=0x%02X",
                        b->deviceType, b->behaviorFlags);
 
