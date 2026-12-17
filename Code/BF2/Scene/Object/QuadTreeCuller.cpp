@@ -6,6 +6,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#if !DEDICATED
+#include <mutex>
+#endif
 
 #include "../../Core/Ids.h"
 #include "../../Game/Objects/IObject.h"
@@ -16,6 +19,27 @@ namespace hfe {
 namespace world {
 
 namespace {
+
+// 005 render 4: a culler keeps its query scratch (predicator, origin, radius, output, generation) and its tree in the object,
+// and the draw thread queries it while the game thread queries, inserts and moves objects. One lock serialises every public
+// entry. Recursive: updateObject calls destroyObject and createObject. The server has one thread here and takes no lock.
+#if !DEDICATED
+std::recursive_mutex& cullerMutex()
+{
+    static std::recursive_mutex mutex;
+    return mutex;
+}
+struct CullerLock
+{
+    CullerLock() { cullerMutex().lock(); }
+    ~CullerLock() { cullerMutex().unlock(); }
+private:
+    CullerLock(const CullerLock&);
+    CullerLock& operator=(const CullerLock&);
+};
+#else
+struct CullerLock {};
+#endif
 
 // [CHOSEN names, shipped side effects] Counts direction queries and visited nodes.
 // Readers remain unidentified; preserve both increments.
@@ -214,6 +238,7 @@ unsigned int QuadTreeCuller::insertObject(Node* node)
 
 CullerObject* QuadTreeCuller::createObject(const Vec3& position, float radius, IObject* object)
 {
+    CullerLock cullerLock;
     // The exact shipped sentinel: objects at exactly y == 0 are refused.  NaNs take the live arm.
     if (position.y == 0.0f)
         return 0;
@@ -238,6 +263,7 @@ CullerObject* QuadTreeCuller::createObject(const Vec3& position, float radius, I
 
 void QuadTreeCuller::destroyObject(CullerObject* object)
 {
+    CullerLock cullerLock;
     ObjectHolder* holder = static_cast<ObjectHolder*>(object);
     for (std::vector<NodeObject>::iterator it = holder->nodes.begin();
          it != holder->nodes.end(); ++it)
@@ -253,6 +279,7 @@ void QuadTreeCuller::destroyObject(CullerObject* object)
 CullerObject* QuadTreeCuller::updateObject(CullerObject* object,
                                             const Vec3& position, float radius)
 {
+    CullerLock cullerLock;
     if (!object)
         return 0;
 
@@ -285,6 +312,7 @@ void QuadTreeCuller::freeNode(Node* node)
 
 void QuadTreeCuller::clear()
 {
+    CullerLock cullerLock;
     if (m_root)
     {
         for (unsigned int i = 0; i != 4; ++i)
@@ -337,6 +365,7 @@ void QuadTreeCuller::getObjects(const Vec3& centre, float radius,
                                 std::vector<IObject*>& out,
                                 ObjectPredicator* predicator)
 {
+    CullerLock cullerLock;
     if (!m_root)
         return;
     ++m_queryGeneration;
@@ -349,6 +378,7 @@ void QuadTreeCuller::getObjects(const Vec3& centre, float radius,
 
 void QuadTreeCuller::clearGetObjects()
 {
+    CullerLock cullerLock;
     ++m_queryGeneration;
 }
 
@@ -356,6 +386,7 @@ void QuadTreeCuller::appendGetObjects(const Vec3& centre, float radius,
                                       std::vector<IObject*>& out,
                                       ObjectPredicator* predicator)
 {
+    CullerLock cullerLock;
     m_queryOut = &out;
     m_queryPredicator = predicator;
     m_queryOrigin = &centre;
@@ -469,6 +500,7 @@ void QuadTreeCuller::getDirectionObjects(Node* node)
 void QuadTreeCuller::getObjects(const Vec3& from, const Vec3& direction,
                                 std::vector<std::pair<float, IObject*> >& out)
 {
+    CullerLock cullerLock;
     if (!m_root)
         return;
 
@@ -520,6 +552,7 @@ void QuadTreeCuller::getObjects(const Vec3& from, const Vec3& direction,
 void QuadTreeCuller::getObjects(const Vec3& minimum, const Vec3& maximum,
                                 std::vector<IObject*>& out, ObjectPredicator* predicator)
 {
+    CullerLock cullerLock;
     if (!m_root)
         return;
     ++m_queryGeneration;
@@ -925,6 +958,7 @@ void QuadTreeCuller::getFrustumVisibleObjects(Node* node)
 void QuadTreeCuller::getObjects(const Frustum& frustum, std::vector<IObject*>& visible,
                                 std::vector<IObject*>& allVisible, ObjectPredicator* predicator)
 {
+    CullerLock cullerLock;
     if (!m_root)
         return;
 
