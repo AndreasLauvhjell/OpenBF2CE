@@ -11,6 +11,7 @@
 #define CORE_MT_MTSWITCHES_H
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -70,6 +71,9 @@ struct Table
     // render 5: how far the overlapped draw has come. 0 = still reads the game objects' poses (shadow maps), 1 = the object poses are
     // no longer read (what follows uses the packet and the render-side data). Reset to 0 by setDrawInFlight(true).
     alignas(64) std::atomic<int> drawPhase;
+    // render 6 (frame ring): nanoseconds the game thread spent in the early cull, and waiting for the previous draw, since the last log line.
+    alignas(64) std::atomic<long long> ringCullNs;
+    std::atomic<long long> ringWaitNs;
 };
 
 inline void initialise(Table& t)
@@ -151,6 +155,8 @@ inline void setDrawInFlight(bool on)
     table().drawInFlight.store(on ? 1 : 0, std::memory_order_release);
 }
 /// Called by the draw when it has finished the part that reads the game objects' poses (the shadow-map pass).
+inline long long nowNs() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+inline void addRingNs(bool wait, long long ns) { (wait ? table().ringWaitNs : table().ringCullNs).fetch_add(ns, std::memory_order_relaxed); }
 inline void setDrawPhase(int phase)         { table().drawPhase.store(phase, std::memory_order_release); }
 inline void countDeferredDestroy()          { ++table().deferredDestroys; }
 inline void countLockWait()                 { table().lockWaits.fetch_add(1, std::memory_order_relaxed); }

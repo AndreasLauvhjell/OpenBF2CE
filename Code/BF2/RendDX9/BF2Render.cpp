@@ -3124,13 +3124,20 @@ bool Renderer::renderFrame(double time, float deltaTime)
         hostCalls::systemFrameBegin();                 // frame begin moves in front of the cull; the call below is skipped
         viewSetNearPlane(getRenderView(),    m_f590);  // the cull reads the near plane; the setup below writes the same value again
         viewSetNearPlane(getRenderViewDup(), m_f590);
+        const long long t0 = ::dice::hfe::mt::nowNs();
         cullStage(timeF);
+        ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t0);
         g_ringCullDone = true;
     }
 
     // [TEMP] 005 step 4b: with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
     if (::dice::hfe::mt::RenderThread::instance().pending())
+    {
+        const long long waitStart = ringFrame ? ::dice::hfe::mt::nowNs() : 0;
         ::dice::hfe::mt::RenderThread::instance().waitIdle();
+        if (ringFrame)
+            ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - waitStart);
+    }
     // [TEMP] 005 step 7: what the overlapped draw left to the game thread (render 4).
     if (g_eventsPending)
     {
