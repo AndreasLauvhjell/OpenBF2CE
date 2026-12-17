@@ -2337,6 +2337,8 @@ void renderQueueEnqueue(RenderQueueEntry* entry, bool transparent, bool firstPer
         (transparent ? 1u : 0u)
         | (((firstPerson ? 1u : 0u) | ((deltaPass ? 1u : 0u) << 1)) << 1);
 
+    if (firstPerson)                                  // [TEMP] K2: counts for the weapon double-draw hunt (mt.log)
+        (::dice::hfe::mt::onOverlappedDrawThread() ? ::dice::hfe::mt::table().fpEnqDraw : ::dice::hfe::mt::table().fpEnqMain).fetch_add(1, std::memory_order_relaxed);
     RenderQueue* queue;
     if ((index & ~4u) != 0u)
         queue = static_cast<RenderQueueTable*>(g_renderQueues)->queue(index);
@@ -2450,6 +2452,9 @@ void renderQueueFlush(unsigned int slotByteOffset, int flushArg)
     RenderQueue* q = t->queue((slotByteOffset - 4u) / 4u);
     if (!q)
         return;
+    if (slotByteOffset == 0x0Cu || slotByteOffset == 0x4Cu || slotByteOffset == 0x1Cu || slotByteOffset == 0x5Cu
+        || slotByteOffset == 0x10u || slotByteOffset == 0x50u || slotByteOffset == 0x20u || slotByteOffset == 0x60u)   // [TEMP] K2
+        ::dice::hfe::mt::table().fpFlushed.fetch_add(static_cast<long long>(q->entriesNow().size()), std::memory_order_relaxed);
     if (flushArg < 0)
         q->flush();
     else
