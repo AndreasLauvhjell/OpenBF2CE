@@ -592,6 +592,7 @@ void roadInverseTransform(const void* road, const Mat4& transform, Mat4& inverse
 // PE 0x10144B00
 void RoadCompiledRenderer::drawAll()
 {
+    RoadList& roads = ringRoads(m_roads);
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderViewDup();                // +0x50
     const Mat4* const inverseView = view->getInverseViewMatrixPtr();                         // +0x68
     const Mat4* const projection  = view->getProjectionMatrixPtr();                          // +0x6C
