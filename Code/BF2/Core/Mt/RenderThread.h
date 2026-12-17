@@ -15,6 +15,7 @@
 #include "MtThread.h"
 
 #include <atomic>
+#include <cstdio>
 #include <chrono>
 #include <condition_variable>
 #include <exception>
@@ -93,7 +94,8 @@ public:
     {
         if (!m_started)
             return;
-        try { waitIdle(); } catch (...) {}
+        try { waitIdle(); }
+        catch (...) { std::fprintf(stderr, "[mt] render thread: a job threw an exception that shutdown discarded\n"); }
         m_state.store(Quit, std::memory_order_release);
         wake();
         if (m_thread.joinable())
