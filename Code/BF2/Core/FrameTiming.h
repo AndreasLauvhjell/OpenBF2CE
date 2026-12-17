@@ -27,6 +27,7 @@
 #endif
 
 #include "DetailLog.h"    // [TEMP] 004
+#include "Mt/MtSwitches.h" // 005 render 4: onOverlappedDrawThread
 
 #if BF2_FRAME_TIMING_ENABLED
 #  include <windows.h>     // include sites already have it; QueryPerformanceCounter, environment
@@ -448,6 +449,8 @@ inline Table* table()
 inline Table* activeTable()
 {
     Table* t = table();
+    if (t && t->users && ::dice::hfe::mt::onOverlappedDrawThread())
+        return 0;       // 005 render 4: the render thread does not write the table the game thread writes at the same time
     return (t && t->users) ? t : 0;
 }
 

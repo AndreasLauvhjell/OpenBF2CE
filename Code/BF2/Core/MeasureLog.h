@@ -14,6 +14,8 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "Mt/MtSwitches.h"   // 005 render 4: onOverlappedDrawThread
+
 #if !DEDICATED && defined(_WIN32)
 #  define BF2_MEASURE_SHARED 1
 // Declared as <windows.h> declares them (no <windows.h> here: its macros).
@@ -102,7 +104,7 @@ inline Table& table()
 #endif
 }
 
-inline bool on() { return table().on != 0; }
+inline bool on() { return table().on != 0 && !::dice::hfe::mt::onOverlappedDrawThread(); }   // 005 render 4: not from the overlapped draw thread
 inline void count(Count item, unsigned long long n = 1) { if (on()) table().counts[item] += n; }
 
 /// Measures consecutive parts of one function: start() once, then add(part) after each part.

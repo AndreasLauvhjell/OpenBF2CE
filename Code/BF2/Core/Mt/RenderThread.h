@@ -175,8 +175,10 @@ private:
         m_condition.notify_all();
     }
 
-    std::atomic<int>            m_state;
-    Job                         m_job;
+    // m_state is written by both threads at every hand-off: its own cache line. What the game thread alone writes
+    // (job, argument, pending flag, counters) starts a second line.
+    alignas(64) std::atomic<int> m_state;
+    alignas(64) Job             m_job;
     void*                       m_argument;
     unsigned int                m_fpuWord;
     std::exception_ptr          m_error;

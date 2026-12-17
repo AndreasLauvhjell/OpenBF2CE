@@ -147,6 +147,18 @@ inline void setDrawThread()
 #endif
 }
 
+/// True on the render thread while a draw overlaps the game tick (render 4). The logging tables (frame timing, measure log) are
+/// written by the game thread at the same time, so the draw thread leaves them alone then: no data race, no false sharing.
+inline bool onOverlappedDrawThread()
+{
+#if BF2_MT_SHARED
+    Table& t = table();
+    return t.drawInFlight && t.drawThread == GetCurrentThreadId();
+#else
+    return false;
+#endif
+}
+
 /// For a structural change of data the overlapped draw iterates (particle instance lists): the game thread waits here until the
 /// draw has left the game objects. No wait on the draw's own thread, none when no draw is in flight; gives up after 200 ms.
 inline void waitForDraw()
