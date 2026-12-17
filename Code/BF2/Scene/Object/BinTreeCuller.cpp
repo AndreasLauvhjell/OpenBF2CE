@@ -1,6 +1,7 @@
 // Path: [INFERRED] - see BinTreeCuller.h.
 
 #include "BinTreeCuller.h"
+#include "CullerLock.h"
 
 #include <cfloat>
 #include <cmath>
@@ -99,6 +100,7 @@ unsigned int BinTreeCuller::getClassID() const
 
 CullerObject* BinTreeCuller::createObject(const Vec3& position, float radius, IObject* object)
 {
+    CullerLock cullerLock;
     if (m_locked)
         return 0;
 
@@ -112,6 +114,7 @@ CullerObject* BinTreeCuller::createObject(const Vec3& position, float radius, IO
 
 void BinTreeCuller::destroyObject(CullerObject* object)
 {
+    CullerLock cullerLock;
     if (m_locked)
         return;
     Node* node = static_cast<Node*>(object);
@@ -123,6 +126,7 @@ CullerObject* BinTreeCuller::updateObject(CullerObject* object,
                                            const Vec3& position,
                                            float radius)
 {
+    CullerLock cullerLock;
     if (m_locked)
         return 0;
     Node* node = static_cast<Node*>(object);
@@ -140,6 +144,7 @@ void BinTreeCuller::initQuadTree(const Vec3&, float, float, float)
 
 void BinTreeCuller::clearGetObjects()
 {
+    CullerLock cullerLock;
     // genuinely empty on BinTreeCuller.
 }
 
@@ -290,6 +295,7 @@ void BinTreeCuller::clear(Node* node)
 
 void BinTreeCuller::clear()
 {
+    CullerLock cullerLock;
     if (m_root)
         clear(m_root);
     m_root = 0;
@@ -314,6 +320,7 @@ void BinTreeCuller::getAllObjects(Node* node)
 
 void BinTreeCuller::getAllObjects(std::vector<IObject*>& out)
 {
+    CullerLock cullerLock;
     m_queryOut = &out;
     if (m_root)
         getAllObjects(m_root);
@@ -486,6 +493,7 @@ void BinTreeCuller::getObjects(const Vec3& centre, float radius,
                                std::vector<IObject*>& out,
                                ObjectPredicator* predicator)
 {
+    CullerLock cullerLock;
     if (!m_root)
         return;
     m_queryPredicator = predicator;
@@ -499,6 +507,7 @@ void BinTreeCuller::appendGetObjects(const Vec3& centre, float radius,
                                      std::vector<IObject*>& out,
                                      ObjectPredicator* predicator)
 {
+    CullerLock cullerLock;
     getObjects(centre, radius, out, predicator);
 }
 
@@ -561,6 +570,7 @@ void BinTreeCuller::getDirectionObjects(Node* node)
 void BinTreeCuller::getObjects(const Vec3& from, const Vec3& direction,
                                std::vector<std::pair<float, IObject*> >& out)
 {
+    CullerLock cullerLock;
     if (!m_root)
         return;
 
@@ -596,6 +606,7 @@ void BinTreeCuller::getObjects(const Vec3& from, const Vec3& direction,
 void BinTreeCuller::getObjects(const Vec3& minimum, const Vec3& maximum,
                                std::vector<IObject*>& out, ObjectPredicator* predicator)
 {
+    CullerLock cullerLock;
     m_queryPredicator = predicator;
     m_boxMinimum = minimum;
     m_boxMaximum = maximum;
@@ -649,6 +660,7 @@ void BinTreeCuller::getObjectsInBoxByStartAndEndPos(Node* node)
 void BinTreeCuller::getObjects(const Frustum& frustum, std::vector<IObject*>& visible,
                                std::vector<IObject*>& allVisible, ObjectPredicator* predicator)
 {
+    CullerLock cullerLock;
     // An empty tree answers before touching anything.
     if (!m_root)
         return;

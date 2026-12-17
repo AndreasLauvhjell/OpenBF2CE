@@ -6,48 +6,17 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#if !DEDICATED
-#include <mutex>
-#include "../../Core/Mt/MtSwitches.h"
-#endif
 
 #include "../../Core/Ids.h"
 #include "../../Game/Objects/IObject.h"
 #include "ObjectPredicator.h"
+#include "CullerLock.h"
 
 namespace dice {
 namespace hfe {
 namespace world {
 
 namespace {
-
-// 005 render 4: a culler keeps its query scratch (predicator, origin, radius, output, generation) and its tree in the object,
-// and the draw thread queries it while the game thread queries, inserts and moves objects. One lock serialises every public
-// entry. Recursive: updateObject calls destroyObject and createObject. The server has one thread here and takes no lock.
-#if !DEDICATED
-std::recursive_mutex& cullerMutex()
-{
-    static std::recursive_mutex mutex;
-    return mutex;
-}
-struct CullerLock
-{
-    CullerLock()
-    {
-        if (!cullerMutex().try_lock())
-        {
-            ::dice::hfe::mt::countLockWait();       // the other thread was inside a query or an insert
-            cullerMutex().lock();
-        }
-    }
-    ~CullerLock() { cullerMutex().unlock(); }
-private:
-    CullerLock(const CullerLock&);
-    CullerLock& operator=(const CullerLock&);
-};
-#else
-struct CullerLock {};
-#endif
 
 // [CHOSEN names, shipped side effects] Counts direction queries and visited nodes.
 // Readers remain unidentified; preserve both increments.
