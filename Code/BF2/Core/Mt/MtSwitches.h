@@ -19,6 +19,9 @@
 extern "C" __declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA(const char*, char*, unsigned long);
 extern "C" __declspec(dllimport) int __stdcall SetEnvironmentVariableA(const char*, const char*);
 extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentProcessId(void);
+extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
+extern "C" __declspec(dllimport) unsigned long __stdcall GetTickCount(void);
+extern "C" __declspec(dllimport) int __stdcall SwitchToThread(void);
 #else
 #  define BF2_MT_SHARED 0
 #endif
@@ -57,6 +60,8 @@ struct Table
     int generation;         // incremented by every console change; threads compare it to notice a change
     volatile int drawInFlight;      // 1 while the render thread draws a frame the game thread has already left (render 4)
     volatile int deferredDestroys;  // destroyObjects calls that were postponed because of it (count, for the log)
+    volatile unsigned long drawThread;  // id of the thread that runs the overlapped draw while drawInFlight is set
+    volatile int drawWaits;         // times a game-thread structural change had to wait for that draw (count, for the log)
 };
 
 inline void initialise(Table& t)
@@ -133,6 +138,27 @@ inline int value(Item item)                 { return table().value[item]; }
 inline bool drawInFlight()                  { return table().drawInFlight != 0; }
 inline void setDrawInFlight(bool on)        { table().drawInFlight = on ? 1 : 0; }
 inline void countDeferredDestroy()          { ++table().deferredDestroys; }
+inline void setDrawThread()
+{
+#if BF2_MT_SHARED
+    table().drawThread = GetCurrentThreadId();
+#endif
+}
+
+/// For a structural change of data the overlapped draw iterates (particle instance lists): the game thread waits here until the
+/// draw has left the game objects. No wait on the draw's own thread, none when no draw is in flight; gives up after 200 ms.
+inline void waitForDraw()
+{
+#if BF2_MT_SHARED
+    Table& t = table();
+    if (!t.drawInFlight || t.drawThread == GetCurrentThreadId())
+        return;
+    ++t.drawWaits;
+    const unsigned long start = GetTickCount();
+    while (t.drawInFlight && GetTickCount() - start < 200)
+        SwitchToThread();
+#endif
+}
 
 /// A copy of every switch, taken once per frame by the main thread. Frame code reads the snapshot, never the table.
 struct Snapshot

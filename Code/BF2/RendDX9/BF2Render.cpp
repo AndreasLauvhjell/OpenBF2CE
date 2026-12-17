@@ -3225,6 +3225,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     [](void* p)
                     {
                         OverlapCall* c = static_cast<OverlapCall*>(p);
+                        ::dice::hfe::mt::setDrawThread();
                         c->self->drawStage(c->time, c->timeF, 0);
                         ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
                         c->self->presentTail(c->doPresent);

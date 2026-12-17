@@ -47,6 +47,7 @@
 #include "../../Game/Main/IVideoOptions.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../LcgRandom.h"                          // lcgrandStep (PE 0x1009EF30)
+#include "../../Core/Mt/MtSwitches.h"                // 005 render 4: waitForDraw
 #include "../../RendDX9/TextureAtlas/TextureAtlas.h"
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/ModuleCommon.h"
@@ -373,6 +374,7 @@ void psmRuntimeError(unsigned int line, const char* message);
 // PE 0x100D3DA0
 IParticleSystemInstance* RD9_THUNK psm_createInstance(void* self RD9_THUNK_EDX, IParticleSystemTemplate* systemTemplate)
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw iterates the instance lists
     ParticleSystemManager* const manager = static_cast<ParticleSystemManager*>(self);
     if (!manager->m_poolsInitialized)
         particleSystemManagerPreLoadLevel(reinterpret_cast<IParticleSystemManager*>(manager));
@@ -436,6 +438,7 @@ inline bool psmOwnerRootDisabled(void* owner)
 // Otherwise detach the controller before queuing inactive removal and destruction.
 void RD9_THUNK psm_removeInstance(void* self RD9_THUNK_EDX, IParticleSystemInstance* instance)
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4
     ParticleSystemManager* const manager = static_cast<ParticleSystemManager*>(self);
     if (!manager->m_poolsInitialized || manager->m_tearingDown)
         return;

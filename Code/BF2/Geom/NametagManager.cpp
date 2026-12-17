@@ -12,6 +12,7 @@
 #include "../Math/PortableX87.h"
 #endif
 #include "NametagManager.h"
+#include "../Core/Mt/MtSwitches.h"      // 005 render 4: waitForDraw
 #include "../RendDX9/QueueProfiler.h"
 #include "NameTagRenderer.h"                  // nt_renderer - the per-TagType batch renderer
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0
@@ -908,6 +909,7 @@ void NametagManager::draw()
 // Adds a player nametag. PE 0x101309D0
 bool NametagManager::addTouchItem(world::IPlayer* player)
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
     NametagItem* item;
     const NametagItemMap::iterator found = m_items.find(player->getId() + kNametagKeyPlayer);   // inline key
     if (found == m_items.end())
@@ -936,6 +938,7 @@ bool NametagManager::addTouchItem(world::IPlayer* player)
 // 0x10130A90, 243 B, retn 4.
 bool NametagManager::addTouchItem(world::ControlPoint* controlPoint)
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
     world::IObject* const object = controlPointObject(controlPoint);
     NametagItem* item;
     const NametagItemMap::iterator found = m_items.find(static_cast<int>(objectId(object)) + kNametagKeyObject);
@@ -974,6 +977,7 @@ bool NametagManager::addTouchItem(world::ControlPoint* controlPoint)
 // vehicle drop, or anything else. Every exit, store and repeated call is the shipped one.
 bool NametagManager::addTouchItem(world::IObject* object)
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
     NametagItem* item;
     const NametagItemMap::iterator found = m_items.find(static_cast<int>(objectId(object)) + kNametagKeyObject);
     if (found != m_items.end())
@@ -1129,6 +1133,7 @@ bool NametagManager::addTouchItem(world::IObject* object)
 // 0x101310A0, 204 B, retn 0Ch.
 bool NametagManager::addTouchItem(SquadOrder* order, int orderType, const Vec3& position)
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
     const NametagItemMap::iterator found = m_items.find(orderType + kNametagKeyOrder);
     NametagItem* item = 0;
     if (found != m_items.end())
@@ -1157,6 +1162,7 @@ bool NametagManager::addTouchItem(SquadOrder* order, int orderType, const Vec3& 
 // 0x10131170, 226 B, retn 0Ch.
 bool NametagManager::addTouchItem(SquadOrder* order, int orderType, world::IObject* target)
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
     if (!target)
         return false;
 
@@ -1191,6 +1197,7 @@ bool NametagManager::addTouchItem(SquadOrder* order, int orderType, world::IObje
 // The "SwiffHost" singleton is not null-tested; the localisation result is discarded.
 bool NametagManager::addTouchItem(world::IObject* object, int team)
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
     IBase* const swiffHost = classManager->getSingleton(renddx9abi::HostString("SwiffHost"));
     HostWString localized;
     const renddx9abi::HostString key("KILLMESSAGE_VEHICLE_uav");
@@ -1282,6 +1289,7 @@ void NametagManager::clearAll()
 // The item's type and slot are read before the item is null-tested.
 void NametagManager::removeAllItems()
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
     for (NametagItemMap::iterator it = m_items.begin(); it != m_items.end(); it = m_items.begin())
     {
         NametagItem* const item = it->second;
@@ -1300,6 +1308,7 @@ void NametagManager::removeAllItems()
 // 0x10130190, 119 B, retn 0Ch (slot +0x4C).
 void NametagManager::removeItem(int type, void* item, int orderType)
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
     switch (type)
     {
     case TTPlayer:
@@ -1321,6 +1330,7 @@ void NametagManager::removeItem(int type, void* item, int orderType)
 // key the squad order - whatever was meant.
 void NametagManager::removeItem(int type, void* item)
 {
+    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
     switch (type)
     {
     case TTPlayer:
