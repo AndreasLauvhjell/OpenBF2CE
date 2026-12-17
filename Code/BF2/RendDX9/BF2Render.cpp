@@ -3146,6 +3146,15 @@ bool Renderer::renderFrame(double time, float deltaTime)
         hostCalls::systemFrameBegin();                 // frame begin moves in front of the cull; the call below is skipped
         viewSetNearPlane(getRenderView(),    m_f590);  // the cull reads the near plane; the setup below writes the same value again
         viewSetNearPlane(getRenderViewDup(), m_f590);
+        // render 6 / K2 (openbf2.mt.ringSafe): queue entries point into live per-object data (bone palettes in SkinnedMesh, the per-instance
+        // parameter record), and the visual update in the cull rewrites it. The previous draw reads that data until phase 2, so the early phase
+        // starts there; the object pass, the extract and the updates still overlap the nametag/HUD tail, the present and the fence.
+        if (::dice::hfe::mt::value(::dice::hfe::mt::RingSafe))
+        {
+            const long long tw = ::dice::hfe::mt::nowNs();
+            ::dice::hfe::mt::waitForDrawPhase(2);
+            ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - tw);
+        }
         const long long t0 = ::dice::hfe::mt::nowNs();
         cullStage(timeF);
         g_ringCullDone = true;

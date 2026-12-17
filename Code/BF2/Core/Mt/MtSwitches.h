@@ -52,6 +52,7 @@ enum Item
     RingUndergrowth,    // 0|1  render 6 / G2: undergrowth wind update in front of the wait
     RingParticles,      // 0|1  render 6 / I2: particle update runs while the previous draw paints nametags and the HUD (after draw phase 2)
     RingTerrain,        // 0|1  render 6 / I2: terrain cull runs while the previous draw paints nametags and the HUD (after draw phase 2)
+    RingSafe,           // 0|1  render 6 / K2: the ring early phase starts only after draw phase 2 (world, transparent and first person drawn): the previous draw no longer reads bone palettes and object records while this frame rewrites them
     RingNametags,       // 0|1  render 6 / F2: the nametag update runs in front of the wait for the previous draw
     ItemCount
 };
@@ -59,7 +60,7 @@ enum Item
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringNametags" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringNametags" };
     return names[item];
 }
 
