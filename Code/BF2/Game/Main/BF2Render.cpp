@@ -6,6 +6,7 @@
 #if !DEDICATED
 
 #include "BF2ClientSeams.h"
+#include "../../Core/Mt/MtSwitches.h"    // 005 render 4: waitForDraw
 #include "BF2Engine.h"
 #include "BF2Window.h"
 #include "IVideoOptions.h"
@@ -309,6 +310,10 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     // : nothing is drawn until the level is in - and that counts as a rendered frame.
     if (gameLogic && !gameLogic->isLevelLoaded())
         return true;
+
+    // [TEMP] 005 render 4: the overlapped draw of the previous frame reads the shared render view (view matrix, fov, far plane).
+    // The settings below are written before renderFrame, so wait here until that draw has left the view; the tick has overlapped it.
+    ::dice::hfe::mt::waitForDraw();
 
     if (recorder && recorder->isOpenForPlayback())
     {
