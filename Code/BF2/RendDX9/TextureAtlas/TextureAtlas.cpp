@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../../RendDX9Abi/ThunkAbi.h"
+#include "../AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/ModuleCommon.h"
 #include "../../../RendDX9Abi/BfMemory.h"
@@ -39,7 +40,7 @@ namespace {
 // Four-slot atlas interface: addRef, getRef, release, and queryInterface.
 
 
-void RD9_THUNK atlas_addRef(void* self RD9_THUNK_EDX) { ++static_cast<TextureAtlas*>(self)->refCount; }
+void RD9_THUNK atlas_addRef(void* self RD9_THUNK_EDX) { ::renddx9ref::refInc(static_cast<TextureAtlas*>(self)->refCount); }
 int  RD9_THUNK atlas_getRef(void* self RD9_THUNK_EDX) { return static_cast<TextureAtlas*>(self)->refCount; }
 
 // (34 B), the release: `r = --refCount; if (!r) { sub_10015930(this);
@@ -48,7 +49,7 @@ int  RD9_THUNK atlas_getRef(void* self RD9_THUNK_EDX) { return static_cast<Textu
 int RD9_THUNK atlas_slot08(void* self RD9_THUNK_EDX)
 {
     TextureAtlas* const atlas = static_cast<TextureAtlas*>(self);
-    const int remaining = --atlas->refCount;
+    const int remaining = ::renddx9ref::refDec(atlas->refCount);
     if (remaining == 0)
     {
         textureAtlasDtor(atlas);
@@ -352,7 +353,7 @@ void textureAtlasReleaseAll(TextureAtlas* atlas)
          it != atlas->entries.end(); ++it)
     {
         EngineTexture* const page = it->second.page;
-        if (--page->refCount == 0)                                             // unguarded
+        if (::renddx9ref::refDec(page->refCount) == 0)                                             // unguarded
         {
             textureDtor(page);
             ::renddx9abi::engineFree(page);

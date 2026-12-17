@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -40,7 +41,7 @@ namespace {
 
 int  RD9_THUNK tex_getRef(void* self RD9_THUNK_EDX)  { return static_cast<EngineTexture*>(self)->refCount; }
 void RD9_THUNK tex_nullsub(void* RD9_THUNK_EDX)      { /* nullsub - empty in the original too */ }
-void RD9_THUNK tex_addRef(void* self RD9_THUNK_EDX)  { ++static_cast<EngineTexture*>(self)->refCount; }
+void RD9_THUNK tex_addRef(void* self RD9_THUNK_EDX)  { ::renddx9ref::refInc(static_cast<EngineTexture*>(self)->refCount); }
 
 void* const kTextureVtable[3] =
 {
@@ -138,7 +139,7 @@ void textureDtor(EngineTexture* tex)
 
 void textureAddRef(EngineTexture* tex)
 {
-    ++tex->refCount;                                       // vslot +0x08, ICF_incrementDwordAt0x4
+    ::renddx9ref::refInc(tex->refCount);                                       // vslot +0x08, ICF_incrementDwordAt0x4
 }
 
 
@@ -163,7 +164,7 @@ int textureReleaseD3DResource(EngineTexture* tex)
 void textureReleaseRef(EngineTexture*& tex)
 {
     // The owner-side pattern Font::Ported::load ships: `if (v && !--v[1]) { sub_10014E20; free }`.
-    if (tex && !--tex->refCount)
+    if (tex && !::renddx9ref::refDec(tex->refCount))
     {
         textureDtor(tex);
         ::renddx9abi::engineFree(tex);

@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -312,7 +313,7 @@ int   RD9_THUNK vb_getRef(void* self RD9_THUNK_EDX)
 // PE 0x100E13B0: ret 4, shared by all three reference tables.
 void  RD9_THUNK vb_nullsub(void* RD9_THUNK_EDX, unsigned int) { }
 // PE 0x1000CB20
-int   RD9_THUNK vb_addRef(void* s RD9_THUNK_EDX) { return ++static_cast<VertexBuffer*>(s)->refCount; }
+int   RD9_THUNK vb_addRef(void* s RD9_THUNK_EDX) { return ::renddx9ref::refInc(static_cast<VertexBuffer*>(s)->refCount); }
 
 // [INFERRED] names for the reference face. PE table 0x101DC468 contains
 // 0x101A9A10/0x100E13B0/0x1000CB20; 0x100115BC pushes zero to slot 1.
@@ -353,7 +354,7 @@ void retainInPointerSet(BufferManager* manager, unsigned int listIndex, void* ob
 {
     // PE 0x10013600: factories 0x10012108 and 0x1001224A discard the insertion result.
     pointerSet(manager, listIndex).insert(object);
-    ++referenceCount;
+    ::renddx9ref::refInc(referenceCount);
 }
 
 // The old buffer is released first, then the new one AddRef'd, stored, and described.
@@ -569,7 +570,7 @@ void vertexBufferAddRef(void* wrapper) { vb_addRef(wrapper RD9_THUNK_ARG); }
 void vertexBufferRelease(void* wrapper)
 {
     VertexBuffer* self = static_cast<VertexBuffer*>(wrapper);
-    if (--self->refCount)
+    if (::renddx9ref::refDec(self->refCount))
         return;
     self->vptr = const_cast<void**>(kVertexBufferVtable);    // PE 0x10014518
     if (self->buffer)
@@ -734,7 +735,7 @@ IDirect3DIndexBuffer9* indexBufferD3D(void* wrapper)
 void indexBufferRelease(void* wrapper)
 {
     IndexBuffer* self = static_cast<IndexBuffer*>(wrapper);
-    if (--self->refCount)
+    if (::renddx9ref::refDec(self->refCount))
         return;
     self->vptr = const_cast<void**>(kVertexBufferVtable);    // PE 0x10014308
     if (self->buffer)
@@ -764,7 +765,7 @@ int RD9_THUNK vd_getRef(void* s RD9_THUNK_EDX) { return static_cast<VertexDeclar
 // PE 0x100E13B0
 void RD9_THUNK vd_nullsub(void* RD9_THUNK_EDX, unsigned int) { }
 // PE 0x1000CB20
-int RD9_THUNK vd_addRef(void* s RD9_THUNK_EDX) { return ++static_cast<VertexDeclaration*>(s)->refCount; }
+int RD9_THUNK vd_addRef(void* s RD9_THUNK_EDX) { return ::renddx9ref::refInc(static_cast<VertexDeclaration*>(s)->refCount); }
 
 void* const kVertexDeclVtable[3] =
 {
@@ -808,7 +809,7 @@ void* vertexDeclarationCreate(const void* elements)
     DeclarationCache::iterator cached = cache.find(key);
     if (cached != cache.end())
     {
-        ++cached->second->refCount;
+        ::renddx9ref::refInc(cached->second->refCount);
         return cached->second;
     }
 
@@ -821,7 +822,7 @@ void* vertexDeclarationCreate(const void* elements)
     decl->Release();                           // discard CreateVertexDeclaration's reference
 
     cache.insert(std::make_pair(DeclarationKey(declaration, declaration + elementCount), self));
-    ++self->refCount;                          // declaration-cache ownership
+    ::renddx9ref::refInc(self->refCount);                          // declaration-cache ownership
     return self;
 }
 
@@ -842,7 +843,7 @@ IDirect3DVertexDeclaration9* vertexDeclarationD3D(void* wrapper)
 void vertexDeclarationRelease(void* wrapper)
 {
     VertexDeclaration* self = static_cast<VertexDeclaration*>(wrapper);
-    if (--self->refCount)
+    if (::renddx9ref::refDec(self->refCount))
         return;
     // PE 0x10014790 destructor inlined into the owner-side release.
     self->vptr = const_cast<void**>(kVertexDeclVtable);

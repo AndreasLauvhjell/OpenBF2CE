@@ -4,6 +4,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/HfeAbi.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
@@ -38,7 +39,7 @@ public:
     FXParameterImpl(void* effect, void* d3dxHandle);
 
     int  getRef() const { return m_refCount; }
-    int  addRef() { return ++m_refCount; }
+    int  addRef() { return ::renddx9ref::refInc(m_refCount); }
     int  release();
     void* getD3DXParam() const { return m_handle; }          // +0x0C,
     void setD3DXParam(void* handle);
@@ -105,7 +106,7 @@ FXParameterImpl::FXParameterImpl(void* effect, void* d3dxHandle)
 // PE 0x100222E0.
 int FXParameterImpl::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (!remaining)
     {
         m_semantic.~basic_string();

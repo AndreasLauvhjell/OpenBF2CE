@@ -7,6 +7,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -436,7 +437,7 @@ void setEngineTextureRecord(RaShaderConstants* constants, unsigned int holderOff
     EngineTexture** const field = &raField<EngineTexture*>(constants, holderOffset + 4);
     if (*field == texture)
         return;
-    if (*field && !--(*field)->refCount)
+    if (*field && !::renddx9ref::refDec((*field)->refCount))
     {
         textureDtor(*field);
         ::renddx9abi::engineFree(*field);
@@ -715,7 +716,7 @@ void releaseEngineTextureRecord(RaShaderConstants* constants, unsigned int recor
     raPointer(constants, recordWord) = raTable(kRaEngineTextureVtable);
     EngineTexture* const texture = static_cast<EngineTexture*>(
         raPointer(constants, recordWord + 1));
-    if (texture && !--texture->refCount)
+    if (texture && !::renddx9ref::refDec(texture->refCount))
     {
         textureDtor(texture);
         ::renddx9abi::engineFree(texture);

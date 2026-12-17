@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -44,8 +45,8 @@ public:
     void create(int type, bool occlusionEnabled);
 
     int  getRef() const { return m_refCount; }
-    void addRef()       { ++m_refCount; }
-    int  dropRef()      { return --m_refCount; }     // the holders' inline decrement (queryReleaseRef)
+    void addRef()       { ::renddx9ref::refInc(m_refCount); }
+    int  dropRef()      { return ::renddx9ref::refDec(m_refCount); }     // the holders' inline decrement (queryReleaseRef)
 
     // sub_10003FA0 - the destructor body, See the definition.
     void destroy();
@@ -441,12 +442,12 @@ void Query::destroy()
 }
 
 // The owner-side release every Query holder open-codes (the terrain culler node's destructor, its
-// inlined copy, SkyDome's destructor): `if (!--q->refCount) { destroy; free; }`. Each caller
+// inlined copy, SkyDome's destructor): `if (!::renddx9ref::refDec(q->refCount)) { destroy; free; }`. Each caller
 // tests the pointer for null first; this does not.
 void queryReleaseRef(void* query)
 {
     // Open-coded at 0x100E3CC0, in sub_100E75B0 and at 0x10138578:
-    //     if (!--q->refCount) { sub_10003FA0(q); sub_1005F360(q); }
+    //     if (!::renddx9ref::refDec(q->refCount)) { sub_10003FA0(q); sub_1005F360(q); }
     Query* const q = static_cast<Query*>(query);
     if (!q->dropRef())
     {

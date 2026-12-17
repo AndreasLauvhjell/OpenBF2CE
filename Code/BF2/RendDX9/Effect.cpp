@@ -4,6 +4,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "ShaderSource.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "../../RendDX9Abi/HfeAbi.h"
@@ -139,10 +140,10 @@ public:
     DefaultParameterOwner() : m_refCount(1) {}
 
     int getRef() const { return m_refCount; }
-    int addRef() { return ++m_refCount; }
+    int addRef() { return ::renddx9ref::refInc(m_refCount); }
     int release()
     {
-        const int remaining = --m_refCount;
+        const int remaining = ::renddx9ref::refDec(m_refCount);
         if (!remaining)
             ::renddx9abi::engineFree(this);
         return remaining;
@@ -189,12 +190,12 @@ ShaderParameter::~ShaderParameter()
 }
 
 int ShaderParameter::getRef() const { return m_refCount; }
-int ShaderParameter::addRef() { return ++m_refCount; }
+int ShaderParameter::addRef() { return ::renddx9ref::refInc(m_refCount); }
 
 // PE 0x100222B0.
 int ShaderParameter::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (!remaining)
     {
         this->~ShaderParameter();
@@ -251,7 +252,7 @@ public:
     Effect();
     ~Effect();
 
-    void  addRef() { ++m_refCount; }
+    void  addRef() { ::renddx9ref::refInc(m_refCount); }
     int   getRef() const { return m_refCount; }
     int   release();
     void* queryInterface(unsigned int iid) const;
@@ -366,7 +367,7 @@ Effect::~Effect()
 // PE 0x10021160
 int Effect::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (remaining == 0)
     {
         this->~Effect();

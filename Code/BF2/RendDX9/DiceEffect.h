@@ -3,6 +3,7 @@
 #define BF2_RENDDX9_DICEEFFECT_H
 
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/PluginEntry.h"
@@ -177,13 +178,13 @@ struct DiceEffect
     }
     static int RD9_THUNK addRefThunk(void* self RD9_THUNK_EDX)
     {
-        return ++static_cast<DiceEffect*>(self)->refCount;
+        return ::renddx9ref::refInc(static_cast<DiceEffect*>(self)->refCount);
     }
     // PE 0x1001D710 (listing read: decrement +0x08, destructor and free at zero).
     static int RD9_THUNK releaseThunk(void* self RD9_THUNK_EDX)
     {
         DiceEffect* const effect = static_cast<DiceEffect*>(self);
-        const int remaining = --effect->refCount;
+        const int remaining = ::renddx9ref::refDec(effect->refCount);
         if (!remaining)
         {
             effect->~DiceEffect();

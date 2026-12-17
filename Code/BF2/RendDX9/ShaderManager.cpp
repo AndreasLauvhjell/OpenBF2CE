@@ -7,6 +7,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../Core/StringUtil.h"         // extractFileExt (sub_10075180)
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/ModuleCommon.h"
@@ -208,7 +209,7 @@ bool shaderManagerReloadDiceEffect(ShaderManager* sm, const std::string& path);
 // PE 0x10132630 / 0x10051710.
 int RD9_THUNK sm_addRef(void* self RD9_THUNK_EDX)
 {
-    return ++static_cast<ShaderManager*>(self)->refCount;
+    return ::renddx9ref::refInc(static_cast<ShaderManager*>(self)->refCount);
 }
 int RD9_THUNK sm_getRef(void* self RD9_THUNK_EDX)
 {
@@ -230,7 +231,7 @@ void destructShaderManager(ShaderManager* sm)
 int RD9_THUNK sm_release(void* self RD9_THUNK_EDX)
 {
     ShaderManager* const sm = static_cast<ShaderManager*>(self);
-    const int remaining = --sm->refCount;
+    const int remaining = ::renddx9ref::refDec(sm->refCount);
     if (!remaining)
     {
         destructShaderManager(sm);

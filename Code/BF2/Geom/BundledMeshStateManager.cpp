@@ -6,6 +6,7 @@
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "../RendDX9/Texture.h"
+#include "../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
 #include <algorithm>
 #include <cstring>
 #include <new>
@@ -62,7 +63,7 @@ BundledMeshState::~BundledMeshState()
     for (unsigned int i = 0; i < count; ++i)
     {
         dx9rend::EngineTexture* const texture = m_textures[i];
-        if (texture && --texture->refCount == 0)
+        if (texture && ::renddx9ref::refDec(texture->refCount) == 0)
         {
             dx9rend::textureDtor(texture);
             ::renddx9abi::engineFree(texture);

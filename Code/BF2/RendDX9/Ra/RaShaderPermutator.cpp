@@ -6,6 +6,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "RaShaderPermutator.h"
+#include "../AtomicRef.h"      // 005 render 4: locked reference counts
 
 #include "../../../RendDX9Abi/BfMemory.h"
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
@@ -449,7 +450,7 @@ MetaFx::~MetaFx()
 // +0x00, the shared IBase body, `++*(this+1)`.
 void MetaFx::addRef()
 {
-    ++m_refCount;
+    ::renddx9ref::refInc(m_refCount);
 }
 
 // +0x04, the shared IBase body, `return *(this+1)`.
@@ -466,7 +467,7 @@ int MetaFx::getRef()
 // PE 0x10041A20.
 int MetaFx::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (remaining == 0)
     {
         this->~MetaFx();

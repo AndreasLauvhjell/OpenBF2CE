@@ -7,6 +7,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../Core/DetailLog.h"    // [TEMP] 004
 #include "../Core/PerfCache.h"    // [TEMP] 004C
 #include "../../RendDX9Abi/HfeAbi.h"
@@ -708,7 +709,7 @@ int __stdcall smQueryInterface(StateManager* self, const void* iid, void** out)
 // +0x04 AddRef, 0x10026490 / +0x08 Release, 0x100264B0. Release restores both vtables, detaches
 // the device-lost listener, releases the device and frees through the engine allocator. It does
 // NOT release the texture/RT/DS references still held in the mirrors - shipped behaviour.
-int __stdcall smAddRef(StateManager* self) { return ++self->refCount; }
+int __stdcall smAddRef(StateManager* self) { return ::renddx9ref::refInc(self->refCount); }
 
 // PE 0x100259D0 (listing read). The destructor body: restore both vtables, detach the device-lost
 // listener (`lea eax, [esi+4]; mov ecx, dword_1023B970; push eax; call sub_10009D70`, now that the
@@ -724,7 +725,7 @@ void smDestruct(StateManager* self)
 // PE 0x100264B0.
 int __stdcall smRelease(StateManager* self)
 {
-    const int remaining = --self->refCount;
+    const int remaining = ::renddx9ref::refDec(self->refCount);
     if (!remaining && self)
     {
         smDestruct(self);

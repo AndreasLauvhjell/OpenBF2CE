@@ -7,6 +7,7 @@
 // RendDX9.dll 1.50: 10104F70..101063A9, all instructions read. No dedicated ELF body.
 #ifdef BF2_IMAGE_RENDDX9
 #include "BundledMesh.h"
+#include "../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
 #include "BundledMeshMaterial.h"
 #include "BundledMeshStateManager.h"
 #include "BundledMeshTemplate.h"
@@ -393,7 +394,7 @@ void BundledMesh::draw(void*,void*,void*)
                 reinterpret_cast<dx9rend::EngineTexture*&>(params.cubeMap.value);
             if(old!=texture)
             {
-                if(old && --old->refCount==0)
+                if(old && ::renddx9ref::refDec(old->refCount)==0)
                 { dx9rend::textureDtor(old);::renddx9abi::engineFree(old); }
                 old=texture;
                 if(texture)slot<void>(texture,0x08);

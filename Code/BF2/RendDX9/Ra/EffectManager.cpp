@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../../RendDX9Abi/ThunkAbi.h"
+#include "../AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/ModuleCommon.h"
 #include "../../../RendDX9Abi/BfMemory.h"
@@ -193,7 +194,7 @@ public:
     ~EffectManager();
 
     // PE 0x1001A010 / 0x10051870.
-    int addRef() { return ++m_refCount; }
+    int addRef() { return ::renddx9ref::refInc(m_refCount); }
     int getRef() { return m_refCount; }
     int release();
 
@@ -629,7 +630,7 @@ EffectSubObject::~EffectSubObject()
 // PE 0x1000CB20; the listener is the secondary face, with the count at its +4.
 int RD9_THUNK includeListenerAddRef(void* listener RD9_THUNK_EDX)
 {
-    return ++includeFromListener(listener)->refCount;
+    return ::renddx9ref::refInc(includeFromListener(listener)->refCount);
 }
 
 // PE 0x101A9A10
@@ -642,7 +643,7 @@ int RD9_THUNK includeListenerGetRef(void* listener RD9_THUNK_EDX)
 int RD9_THUNK includeListenerRelease(void* listener RD9_THUNK_EDX)
 {
     EffectSubObject* const sub = includeFromListener(listener);
-    const int remaining = --sub->refCount;
+    const int remaining = ::renddx9ref::refDec(sub->refCount);
     if (!remaining && sub)
     {
         sub->~EffectSubObject();
@@ -686,7 +687,7 @@ void* raIncludeListenerVtable()
 // PE 0x1001A020.
 int EffectManager::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (!remaining)
         reinterpret_cast<EffectManagerPrimaryFace*>(this)->destroy(1);
     return remaining;

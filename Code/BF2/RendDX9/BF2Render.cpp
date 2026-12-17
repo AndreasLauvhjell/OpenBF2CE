@@ -21,6 +21,7 @@
 #endif
 
 #include "../../RendDX9Abi/ThunkAbi.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../RendDX9Abi/PluginModules.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
@@ -1438,7 +1439,7 @@ Renderer::Renderer()
 
 void Renderer::addRef()
 {
-    ++m_refCount;
+    ::renddx9ref::refInc(m_refCount);
 }
 
 int Renderer::getRef()
@@ -1449,7 +1450,7 @@ int Renderer::getRef()
 // PE 0x10032780: at zero, the deleting destructor through the vtable (+0xB4) with 1.
 int Renderer::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (remaining == 0)
         destroy(1);
     return remaining;
@@ -4550,7 +4551,7 @@ void rendererRenderOrthoTopDown(IDirect3DSurface9* target, IDirect3DSurface9* de
     view->release();                                                                     // +0x08
 
     EngineTexture* const scratch = renderer->getHemiScratchTexture();
-    if (--scratch->refCount == 0)
+    if (::renddx9ref::refDec(scratch->refCount) == 0)
     {
         textureDtor(scratch);
         ::renddx9abi::engineFree(scratch);
@@ -6384,7 +6385,7 @@ bool Renderer::slot_0x5C(const std::string& name, void* bitmap, bool reupload, b
         *height = dims[1];
     D3DXLoadSurfaceFromSurface(scratch, 0, 0, level, 0, 0, 0x80004u, 0);
     level->Release();
-    if (--texture->refCount == 0)
+    if (::renddx9ref::refDec(texture->refCount) == 0)
     {
         textureDtor(texture);                                                     // sub_10014E20
         ::renddx9abi::engineFree(texture);

@@ -3,6 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
+#include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../Core/StringUtil.h"         // extractFileExt (sub_10075180)
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -257,7 +258,7 @@ public:
         {
             if (it->second == tex)
             {
-                if (!--tex->refCount)
+                if (!::renddx9ref::refDec(tex->refCount))
                 {
                     textureDtor(tex);
                     ::renddx9abi::engineFree(tex);
@@ -281,7 +282,7 @@ public:
     }
     void setMipClassValue(int index, int value) { m_mipClasses[index].value = value; }
 
-    void addRef() { ++m_refCount; }
+    void addRef() { ::renddx9ref::refInc(m_refCount); }
     int  getRef() const { return m_refCount; }
 
     // The DeviceLostResetListener subobject (+0x04) and the manager that owns one.
@@ -437,7 +438,7 @@ TextureManager::~TextureManager()
 // PE 0x1001A020; retain the virtual deleting-destructor dispatch.
 int TextureManager::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (!remaining)
         deleteThroughPrimary();
     return remaining;
@@ -1093,7 +1094,7 @@ unsigned TextureManager::sweepPass1()
 
         if (tex->refCount == 1)                            // the vslot +0x00 getRef call
         {
-            if (!--tex->refCount)
+            if (!::renddx9ref::refDec(tex->refCount))
             {
                 textureDtor(tex);
                 ::renddx9abi::engineFree(tex);
@@ -1219,7 +1220,7 @@ void TextureManager::onDeviceDestroy()
     for (TextureCache::iterator node = m_textures.begin(); node != m_textures.end(); ++node)
     {
         EngineTexture* const tex = node->second;
-        const int remaining = --tex->refCount;
+        const int remaining = ::renddx9ref::refDec(tex->refCount);
         if (!remaining)
         {
             textureDtor(tex);
@@ -1323,14 +1324,14 @@ struct AtlasCache
     void*                      hudManager;   // +0x28
 };
 
-void RD9_THUNK ac_addRef(void* self RD9_THUNK_EDX) { ++static_cast<AtlasCache*>(self)->refCount; }
+void RD9_THUNK ac_addRef(void* self RD9_THUNK_EDX) { ::renddx9ref::refInc(static_cast<AtlasCache*>(self)->refCount); }
 int  RD9_THUNK ac_getRef(void* self RD9_THUNK_EDX) { return static_cast<AtlasCache*>(self)->refCount; }
 
 // PE 0x10017B50
 int RD9_THUNK ac_slot08(void* self RD9_THUNK_EDX)
 {
     AtlasCache* const cache = static_cast<AtlasCache*>(self);
-    const int remaining = --cache->refCount;
+    const int remaining = ::renddx9ref::refDec(cache->refCount);
     if (!remaining)
     {
         cache->~AtlasCache();
@@ -1400,7 +1401,7 @@ void* atlasCacheEnsure()
 void atlasCacheAddRef()
 {
     if (g_atlasCache)
-        ++static_cast<AtlasCache*>(g_atlasCache)->refCount;   // vslot +0x00
+        ::renddx9ref::refInc(static_cast<AtlasCache*>(g_atlasCache)->refCount);   // vslot +0x00
 }
 
 bool atlasCacheHasAtlases()
