@@ -399,6 +399,7 @@ BF2_MT_CONSOLE("mt.workers", Workers)
 BF2_MT_CONSOLE("mt.domain", Domain)
 BF2_MT_CONSOLE("mt.shuffle", Shuffle)
 BF2_MT_CONSOLE("mt.nametagUpdate", NametagUpdate)
+BF2_MT_CONSOLE("mt.terrainCullEarly", TerrainCullEarly)
 BF2_MT_CONSOLE("mt.objectsEarly", ObjectsEarly)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).

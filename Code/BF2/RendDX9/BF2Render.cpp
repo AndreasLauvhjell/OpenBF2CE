@@ -243,7 +243,7 @@ void roadCompiledRendererSetDepthBias(float value);
 void* roadCompiledRendererListener();
 }
 
-namespace geom { void nametagManagerUpdateEarly(); }   // [TEMP] 005 step 6, Geom/NametagManager.cpp
+namespace geom { void nametagManagerUpdateEarly(); void terrainCullEarly(); }   // [TEMP] 005 step 6, Geom/NametagManager.cpp
 
 namespace dx9rend {
 
@@ -3163,6 +3163,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // [TEMP] 005 step 6: game logic and entry building that the draw stage used to do move in front of it, on this thread.
         if (::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704) && !movie)
             geom::nametagManagerUpdateEarly();
+        if (::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701) && !movie)
+            geom::terrainCullEarly();
         if (::dice::hfe::mt::value(::dice::hfe::mt::ObjectsEarly) && !movie)
         {
             geom::prepareLightFrame(time);

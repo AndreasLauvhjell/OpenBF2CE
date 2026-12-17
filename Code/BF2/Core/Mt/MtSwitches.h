@@ -39,6 +39,7 @@ enum Item
     Domain,             // 0 auto, 1 cache (one L3 group), 2 all
     Shuffle,            // 0|1  step 5 debug: run jobs in random order
     NametagUpdate,      // 0|1  step 6: NametagManager::update() (game logic) runs on the game thread before the draw stage
+    TerrainCullEarly,   // 0|1  step 6: the terrain culler update (camera only) runs on the game thread before the draw stage
     ObjectsEarly,       // 0|1  step 6: light preparation and the object pass (entry building) run on the game thread before the draw stage
     ItemCount
 };
@@ -46,7 +47,7 @@ enum Item
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "objectsEarly" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly" };
     return names[item];
 }
 

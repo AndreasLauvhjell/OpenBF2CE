@@ -790,6 +790,9 @@ static_assert(sizeof(TerrainEnvMapRecord) == 0x14, "the envmap record is 0x14 by
 // The published singleton - ModuleGeom.cpp's g_Terrain (retail dword_1024B930), typed. Terrain
 // derives from IBase first, so the interface subobject sits at offset zero and this adjusts nothing.
 extern IBase* g_Terrain;
+
+// 005 step 6: runs the culler update now; the next Terrain::update() skips it once. TerrainDraw.cpp.
+void terrainCullEarly();
 inline Terrain* terrain()
 {
     return static_cast<Terrain*>(g_Terrain);

@@ -215,10 +215,26 @@ const float* terrainSkyLightColor(world::LightSource* light)
 // The two arms Renderer::renderFrame calls, and update (slot +0x28).
 
 // the culler's per-frame step, then the water constants.
+// [CHOSEN, not recovered] 005 step 6: openbf2.mt.terrainCullEarly runs the culler update (camera and frustum only, no device
+// call) on the game thread before the draw stage; the next update() then skips it once.
+static bool s_cullDoneEarly = false;
+
+void terrainCullEarly()
+{
+    Terrain* const terrain = static_cast<Terrain*>(g_Terrain);
+    if (!terrain || !terrain->m_culler)
+        return;
+    terrain->m_culler->update();
+    s_cullDoneEarly = true;
+}
+
 void Terrain::update()
 {
     ::dice::hfe::measure::Lap tempLap;                                      // [TEMP] 004D
-    m_culler->update();
+    if (s_cullDoneEarly)
+        s_cullDoneEarly = false;
+    else
+        m_culler->update();
     tempLap.add(::dice::hfe::measure::TerrCuller);
     updateWaterConstants();                                               // vslot +0xE0
     tempLap.add(::dice::hfe::measure::TerrWaterConst);
