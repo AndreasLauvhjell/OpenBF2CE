@@ -82,6 +82,7 @@ struct Table
     // render 6 (frame ring): nanoseconds the game thread spent in the early cull, and waiting for the previous draw, since the last log line.
     alignas(64) std::atomic<long long> fpEnqMain;    // [TEMP] K2 weapon double-draw: first-person queue entries added by the game thread
     std::atomic<long long> fpEnqDraw;                // ... added on the render thread
+    std::atomic<long long> enqByIndex[8];            // [TEMP] K2: entries added per queue index (transparent | firstPerson<<1 | delta<<2)
     std::atomic<long long> fpFlushed;                // ... entries found in the first-person queues when they are flushed
     alignas(64) std::atomic<long long> ringCullNs;
     std::atomic<long long> ringWaitNs;
