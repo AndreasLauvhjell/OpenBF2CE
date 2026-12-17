@@ -46,6 +46,7 @@ namespace dx9rend {
 extern void*  g_shaderManager;      // dword_1023B97C - ShaderManager.cpp
 extern void*  g_raShaderConstants;  // dword_1023DDBC - RenderQueues.cpp (created at initialize)
 extern IBase* g_Renderer;           // dword_1023D098 - BF2Render.cpp
+unsigned int renderRingSide();      // RenderQueues.cpp (render 6: the ring side of the calling thread)
 }
 
 namespace geom {
@@ -468,12 +469,25 @@ void* RoadCompiledRenderer::queryInterface(unsigned int iid) const
 // template of equal priority does not stop the walk, so equal-priority templates interleave in
 // arrival order.
 
+// [CHOSEN, not recovered] render 6 (frame ring): the object pass of frame N+1 queues roads while the draw of frame N still walks and clears the list. The
+// ring side picks the list, so both stay apart. Side 0 (and every mode below render 6) uses the retail member.
+static RoadList& ringRoads(RoadList& live)
+{
+    static RoadList* side1 = 0;
+    if ((dx9rend::renderRingSide() & 1u) == 0)
+        return live;
+    if (!side1)
+        side1 = new RoadList();
+    return *side1;
+}
+
 // PE 0x10145210
 void RoadCompiledRenderer::add(RoadCompiled* road)
 {
+    RoadList& roads = ringRoads(m_roads);
     RoadCompiledTemplate* const tmpl = road->m_template;
-    RoadList::iterator where = m_roads.begin();
-    if (where != m_roads.end())
+    RoadList::iterator where = roads.begin();
+    if (where != roads.end())
     {
         const int priority = tmpl->m_priority;
         do
@@ -486,9 +500,9 @@ void RoadCompiledRenderer::add(RoadCompiled* road)
                 break;
             ++where;
         }
-        while (where != m_roads.end());
+        while (where != roads.end());
     }
-    m_roads.insert(where, road);                           // 0x1013B1C0 + _Incsize + the link
+    roads.insert(where, road);                           // 0x1013B1C0 + _Incsize + the link
 }
 
 
@@ -498,11 +512,12 @@ void RoadCompiledRenderer::add(RoadCompiled* road)
 // QueueProfiler scope (static, guard bit 0 at 0x1025E1D8, object 0x1025DF70).
 void RoadCompiledRenderer::onRenderPathNotification()
 {
-    if (m_roads.empty())
+    RoadList& roads = ringRoads(m_roads);
+    if (roads.empty())
         return;
     if (!m_enabled)
     {
-        m_roads.clear();
+        roads.clear();
         return;
     }
 
@@ -605,7 +620,7 @@ void RoadCompiledRenderer::drawAll()
     // unguarded, as shipped; no compiled road is drawn over it (RoadCompiled::updateChunkVisibility queues none).
     if (!m_terrain->m_culler)
     {
-        m_roads.clear();
+        roads.clear();
         return;
     }
 #endif
@@ -616,7 +631,7 @@ void RoadCompiledRenderer::drawAll()
     updateFrameConstants();
 
     RoadCompiledTemplate* last = 0;
-    for (RoadList::iterator node = m_roads.begin(); node != m_roads.end(); ++node)
+    for (RoadList::iterator node = roads.begin(); node != roads.end(); ++node)
     {
         RoadCompiled* const road = *node;
         RoadCompiledTemplate* const tmpl = road->m_template;
@@ -667,7 +682,7 @@ void RoadCompiledRenderer::drawAll()
 
     dx9rend::effectEnd(m_effect);
     dx9rend::stateManagerPop();
-    m_roads.clear();                                                                         // inline 0x1013B180
+    roads.clear();                                                                         // inline 0x1013B180
 }
 
 
