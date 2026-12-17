@@ -207,6 +207,7 @@ void   renderViewSetAspect(RenderView* view, float a);
 void   renderViewSetViewport(RenderView* view, float x, float y, float w, float h);
 void   renderViewSetFov(RenderView* view, float fovRadians);
 void   renderViewSetFarPlane(RenderView* view, float f);
+dx9rend::IRenderView* renderViewCopyConstruct(void* storage, const dx9rend::IRenderView& source);   // render 6 row 1
 // The streaming scan builds a stack frustum through the same perspective builder the view uses.
 void   renderViewBuildFrustum(void* frustumStorage488, float fov, float aspect,
                               float nearZ, float farZ, const float* viewMatrix);
@@ -295,6 +296,13 @@ static bool g_objectsExtractedEarly = false;
 // [TEMP] 005 step 7 (openbf2.mt.render 4): the draw overlaps the next game tick. Game logic that drawStage used to run (the three
 // frame events) and the geometry stream tick then run on the game thread, at the start of the next renderFrame.
 static bool g_eventsDeferred = false;     // set by the game thread before it posts the draw; read by drawStage
+// [CHOSEN, not recovered] 005 render 6 (frame ring), row 1: the draw thread reads a copy of the render view made at the hand-off, so the
+// game thread may write the live view (camera, fov, far plane, frustum) for the next frame while the draw still runs. The override is
+// per thread: only the render thread sets it, for the length of one posted draw. Renderer::getRenderView/Dup (and so every
+// rendererGetRenderView caller) answer with it. Null for every other mode and thread.
+static thread_local IRenderView* g_drawViewOverride = 0;
+static union ViewSnapshot { double alignment; unsigned char bytes[dx9rend::kRenderViewObjectBytes]; } g_viewSnapshot[2];
+static unsigned int g_viewSnapshotNext = 0;
 static bool g_eventsPending = false;      // drawStage left the frame events to the game thread
 static bool g_destroyDrainPending = false;  // the last frame was overlapped: objects the tick wanted to free may be waiting
 static bool g_streamTickPending = false;  // renderFrame left geometryStreamTick to the next frame
@@ -1917,6 +1925,8 @@ bool Renderer::setRenderViewDup(IBase* view)
 // 0x722030, 0x7255D0 and 0x72CFD0, and now by the QuadDrawer flush's matrix-parameter upload.
 IRenderView* Renderer::getRenderView()
 {
+    if (g_drawViewOverride)                                   // [CHOSEN, not recovered] 005 render 6: the draw reads its copy
+        return g_drawViewOverride;
     return static_cast<IRenderView*>(reinterpret_cast<RendDX9Base*>(this)->renderView);
 }
 
@@ -1924,6 +1934,8 @@ IRenderView* Renderer::getRenderView()
 // `return this[62]`, the same +0xF8 read). +0xD4, the second view, +0xFC.
 IRenderView* Renderer::getRenderViewDup()
 {
+    if (g_drawViewOverride)                                   // [CHOSEN, not recovered] 005 render 6: the draw reads its copy
+        return g_drawViewOverride;
     return static_cast<IRenderView*>(reinterpret_cast<RendDX9Base*>(this)->renderView);
 }
 IRenderView* Renderer::getRenderView2()
@@ -3221,18 +3233,28 @@ bool Renderer::renderFrame(double time, float deltaTime)
             StageCall call = { this, time, timeF, movie };
             if (overlap)
             {
-                struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; };
+                struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; };
                 static OverlapCall oc;                // lives on: the render thread reads it after this function returns
                 oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
+                oc.view = 0;
+                if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
+                {
+                    // render 6 row 1: hand the draw its own copy of the view. The draw before this one has ended (the game thread waits
+                    // for it before it writes the camera), so the slot is free; the slots alternate for the later rows.
+                    ViewSnapshot& slot = g_viewSnapshot[g_viewSnapshotNext++ & 1u];
+                    oc.view = Rend::renderViewCopyConstruct(slot.bytes, *getRenderView());
+                }
                 ::dice::hfe::mt::setDrawInFlight(true);
                 ::dice::hfe::mt::RenderThread::instance().post(
                     [](void* p)
                     {
                         OverlapCall* c = static_cast<OverlapCall*>(p);
                         ::dice::hfe::mt::setDrawThread();
+                        g_drawViewOverride = c->view;
                         c->self->drawStage(c->time, c->timeF, 0);
                         ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
                         c->self->presentTail(c->doPresent);
+                        g_drawViewOverride = 0;
                     },
                     &oc);
             }
