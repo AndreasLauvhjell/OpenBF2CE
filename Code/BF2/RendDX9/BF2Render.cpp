@@ -303,10 +303,20 @@ static bool g_eventsDeferred = false;     // set by the game thread before it po
 static thread_local IRenderView* g_drawViewOverride = 0;
 static union ViewSnapshot { double alignment; unsigned char bytes[dx9rend::kRenderViewObjectBytes]; } g_viewSnapshot[2];
 static unsigned int g_viewSnapshotNext = 0;
+// render 6 row 3: the draw thread reads a copy of the ObjectDrawer made at the hand-off (its visible and draw sets, occluders, flags), so the game
+// thread may cull the next frame into the real drawer while the draw still runs.
+static thread_local void* g_drawDrawerOverride = 0;
+static geom::ObjectDrawer* g_drawerSnapshot[2] = { 0, 0 };
+static void* drawerOf(void* real) { return g_drawDrawerOverride ? g_drawDrawerOverride : real; }
+static bool g_ringCullDone = false;       // render 6: the cull of this frame already ran in front of the wait for the previous draw
 static bool g_eventsPending = false;      // drawStage left the frame events to the game thread
 static bool g_destroyDrainPending = false;  // the last frame was overlapped: objects the tick wanted to free may be waiting
 static bool g_streamTickPending = false;  // renderFrame left geometryStreamTick to the next frame
 void renderPacketEndFrame();
+void renderRingSetSide(unsigned int side, int arena);   // [CHOSEN, not recovered] 005 render 6 row 2, RenderQueues.cpp
+unsigned int renderRingSide();
+int renderRingNewestArena();
+void renderRingResetPool();
 extern void* g_renderQueues;
 // RenderQueues.cpp - the queue-profiler registry walks behind onlyDrawPlacedObjects.
 void queueProfilersSelectAll(unsigned char selected);
@@ -548,6 +558,7 @@ private:
 
     // The frame-loop helpers, all
     void hudManagerFramePrep(float timeF);
+    void cullStage(float timeF);              // [CHOSEN, not recovered] 005 render 6: the cull of viewUpdateStage
     void geometryStreamTick();                // sub_1002DF20 - the streaming scan (budget 25.0)
     void roadQueuePass();                     // sub_1002A560 - terrain-gated road queue flush
     void roadScenePass();                     // sub_10028330 - renderScene's road queue flush
@@ -855,6 +866,11 @@ extern void* g_rendererBase;
 // the rest of the image can reach it without a getSingleton.
 
 IBase* g_ObjectDrawer = 0;
+// The drawer the calling thread works with: the render thread's copy during a ring draw, else the real one.
+IBase* currentObjectDrawer()
+{
+    return g_drawDrawerOverride ? static_cast<IBase*>(g_drawDrawerOverride) : g_ObjectDrawer;
+}
 
 // Overgrowth exists from DLL initialization. Level unload deletes it; preload recreates it.
 void* g_OverGrowth = geom::createOverGrowth();
@@ -1908,6 +1924,11 @@ void Renderer::setDebugTextWriterFont(const char* singletonName, const char* fon
 // RenderView object through this slot. The existing +0xF8 overlay remains RW-56's named debt.
 bool Renderer::setRenderView(IBase* view)
 {
+    if (g_drawViewOverride)                                   // render 6: the draw thread's temporary view (hemi map) must not replace the live one
+    {
+        g_drawViewOverride = static_cast<IRenderView*>(view);
+        return true;
+    }
     reinterpret_cast<RendDX9Base*>(this)->renderView = view;
     return true;
 }
@@ -1916,6 +1937,11 @@ bool Renderer::setRenderView(IBase* view)
 // both setters in order when installing and restoring its temporary orthographic RenderView.
 bool Renderer::setRenderViewDup(IBase* view)
 {
+    if (g_drawViewOverride)
+    {
+        g_drawViewOverride = static_cast<IRenderView*>(view);
+        return true;
+    }
     reinterpret_cast<RendDX9Base*>(this)->renderView = view;
     return true;
 }
@@ -2398,6 +2424,42 @@ void rendererDrawFrameTimeOverlay(Renderer* renderer);   // sub_10029C50, define
 void rendererDrawCullingOverlay(Renderer* renderer);     // sub_10029BB0, defined after renderFrame
 namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0, defined below
 
+// The fog block of viewUpdateStage as its own step (moved unchanged): the cull and the visual update of the visible objects.
+// [CHOSEN, not recovered] 005 render 6: renderFrame calls it first, before it waits for the previous draw.
+void Renderer::cullStage(float timeF)
+{
+    // The fog block: save the host ObjectManager's fog triple, swap in the renderer's
+    // override, run the ObjectDrawer, restore. The drawer is withheld; the host fog churn is
+    // the shipped behaviour and runs.
+    if (sw(1693))
+    {
+        void* om = objectManager;
+        void*** omv = reinterpret_cast<void***>(om);
+        typedef float (__thiscall* GetF)(void*);
+        typedef void  (__thiscall* SetF)(void*, float);
+        const float fogA = reinterpret_cast<GetF>((*omv)[49])(om);   // +196
+        const float fogB = reinterpret_cast<GetF>((*omv)[51])(om);   // +204
+        const float fogC = reinterpret_cast<GetF>((*omv)[47])(om);   // +188
+        reinterpret_cast<SetF>((*omv)[46])(om, m_fogOverride[2]);             // +184
+        reinterpret_cast<SetF>((*omv)[48])(om, m_fogOverride[0]);             // +192
+        reinterpret_cast<SetF>((*omv)[50])(om, m_fogOverride[1]);             // +200
+        if (m_objectDrawer)
+        {
+            void*** dv = reinterpret_cast<void***>(m_objectDrawer);
+            typedef void (__thiscall* SetViewFn)(void*, void*);
+            typedef void (__thiscall* TimeFn)(void*, float);
+            reinterpret_cast<SetViewFn>((*dv)[10])(m_objectDrawer, getRenderView());
+            reinterpret_cast<TimeFn>((*dv)[5])(m_objectDrawer, timeF);
+            reinterpret_cast<TimeFn>((*dv)[4])(m_objectDrawer, timeF);
+        }
+        else
+            noteOnce(16u, "ObjectDrawer (fog block)");
+        reinterpret_cast<SetF>((*omv)[48])(om, fogA);
+        reinterpret_cast<SetF>((*omv)[50])(om, fogB);
+        reinterpret_cast<SetF>((*omv)[46])(om, fogC);
+    }
+}
+
 // [CHOSEN, not recovered] 005 step 2: the update work of renderFrame, from the wind step to the post-production
 // prepare step, moved unchanged into one function. It runs at the same place in the same order (before
 // beginScene), so the frame is the same. It marks the border the frame packet needs: after this stage renderFrame
@@ -2412,36 +2474,10 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         }
 
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
-        // The fog block: save the host ObjectManager's fog triple, swap in the renderer's
-        // override, run the ObjectDrawer, restore. The drawer is withheld; the host fog churn is
-        // the shipped behaviour and runs.
-        if (sw(1693))
-        {
-            void* om = objectManager;
-            void*** omv = reinterpret_cast<void***>(om);
-            typedef float (__thiscall* GetF)(void*);
-            typedef void  (__thiscall* SetF)(void*, float);
-            const float fogA = reinterpret_cast<GetF>((*omv)[49])(om);   // +196
-            const float fogB = reinterpret_cast<GetF>((*omv)[51])(om);   // +204
-            const float fogC = reinterpret_cast<GetF>((*omv)[47])(om);   // +188
-            reinterpret_cast<SetF>((*omv)[46])(om, m_fogOverride[2]);             // +184
-            reinterpret_cast<SetF>((*omv)[48])(om, m_fogOverride[0]);             // +192
-            reinterpret_cast<SetF>((*omv)[50])(om, m_fogOverride[1]);             // +200
-            if (m_objectDrawer)
-            {
-                void*** dv = reinterpret_cast<void***>(m_objectDrawer);
-                typedef void (__thiscall* SetViewFn)(void*, void*);
-                typedef void (__thiscall* TimeFn)(void*, float);
-                reinterpret_cast<SetViewFn>((*dv)[10])(m_objectDrawer, getRenderView());
-                reinterpret_cast<TimeFn>((*dv)[5])(m_objectDrawer, timeF);
-                reinterpret_cast<TimeFn>((*dv)[4])(m_objectDrawer, timeF);
-            }
-            else
-                noteOnce(16u, "ObjectDrawer (fog block)");
-            reinterpret_cast<SetF>((*omv)[48])(om, fogA);
-            reinterpret_cast<SetF>((*omv)[50])(om, fogB);
-            reinterpret_cast<SetF>((*omv)[46])(om, fogC);
-        }
+        // [CHOSEN, not recovered] 005 render 6: with the ring the cull already ran at the start of renderFrame, overlapping the previous draw.
+        if (!g_ringCullDone)
+            cullStage(timeF);
+        g_ringCullDone = false;
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRCull);   // [CHOSEN, not recovered] frame timing
         ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
 
@@ -2607,11 +2643,11 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 postProductionUpdateFog(underwaterDepth());
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObConstants);   // [TEMP]
 
-            if (sw(1693) && m_objectDrawer && !g_objectsExtractedEarly)
+            if (sw(1693) && drawerOf(m_objectDrawer) && !g_objectsExtractedEarly)
             {
                 typedef void (__thiscall* TimeFn)(void*, float);
-                reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(
-                    m_objectDrawer, timeF);
+                reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(drawerOf(m_objectDrawer)))[6])(
+                    drawerOf(m_objectDrawer), timeF);
             }
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObDeferred);   // [TEMP]
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRObjects);   // [CHOSEN, not recovered] frame timing
@@ -2986,7 +3022,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     rendererDrawFrameTimeOverlay(this);                   // sub_10029C50
                 // Native object vectors shift the fields following them; use the flag member.
                 if (g_ObjectDrawer
-                    && reinterpret_cast<const geom::ObjectDrawer*>(g_ObjectDrawer)->isCullingDebugEnabled())
+                    && reinterpret_cast<const geom::ObjectDrawer*>(currentObjectDrawer())->isCullingDebugEnabled())
                     rendererDrawCullingOverlay(this);                     // sub_10029BB0
 
                 if (gRender)
@@ -3037,7 +3073,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
             renderPacketEndFrame();                          // [TEMP] 005 step 3
             if (g_renderEntryPool)
-                *static_cast<unsigned int*>(g_renderEntryPool) = 0;
+                renderRingResetPool();                       // the pool of the side this thread draws (render 6; side 0 otherwise)
 
             endScene();
 
@@ -3076,6 +3112,22 @@ bool Renderer::renderFrame(double time, float deltaTime)
 {
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
 
+    // [CHOSEN, not recovered] 005 render 6 (frame ring): the previous frame's draw may still run. This frame starts with the work that touches
+    // only game-thread data - the cull and the visual update of the visible objects, into the real ObjectDrawer (the draw reads its copy) and
+    // the live render view (the draw reads its copy) - and waits for the draw only after it (the prologue below). The ring sides flip here.
+    static unsigned int s_ringFrame = 0;
+    const bool ringFrame = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6
+                        && static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer == 0 && geom::g_Terrain != 0;
+    renderRingSetSide(ringFrame ? (++s_ringFrame & 1u) : 0u, -1);
+    if (ringFrame)
+    {
+        hostCalls::systemFrameBegin();                 // frame begin moves in front of the cull; the call below is skipped
+        viewSetNearPlane(getRenderView(),    m_f590);  // the cull reads the near plane; the setup below writes the same value again
+        viewSetNearPlane(getRenderViewDup(), m_f590);
+        cullStage(timeF);
+        g_ringCullDone = true;
+    }
+
     // [TEMP] 005 step 4b: with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
     if (::dice::hfe::mt::RenderThread::instance().pending())
         ::dice::hfe::mt::RenderThread::instance().waitIdle();
@@ -3113,7 +3165,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             static_cast<void*>(geom::g_StaticMeshRenderer))->m_culledMaterials = 0;   // retail +0x5C
 
     // host System vslot +0x28: frame begin - storeAndTurnOffFPUExceptions (typed, RW-266).
-    hostCalls::systemFrameBegin();
+    if (!ringFrame)
+        hostCalls::systemFrameBegin();
 
     // The view setup: near planes, the second view's far, its matrix from the first view, the
     // camera into the (withheld) constant block, the frame timer.
@@ -3233,16 +3286,30 @@ bool Renderer::renderFrame(double time, float deltaTime)
             StageCall call = { this, time, timeF, movie };
             if (overlap)
             {
-                struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; };
+                struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; };
                 static OverlapCall oc;                // lives on: the render thread reads it after this function returns
                 oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
-                oc.view = 0;
+                oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1;
                 if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
                 {
                     // render 6 row 1: hand the draw its own copy of the view. The draw before this one has ended (the game thread waits
                     // for it before it writes the camera), so the slot is free; the slots alternate for the later rows.
-                    ViewSnapshot& slot = g_viewSnapshot[g_viewSnapshotNext++ & 1u];
+                    const unsigned int slotIndex = g_viewSnapshotNext++ & 1u;
+                    ViewSnapshot& slot = g_viewSnapshot[slotIndex];
                     oc.view = Rend::renderViewCopyConstruct(slot.bytes, *getRenderView());
+                    // row 3: the ObjectDrawer's sets and flags as this frame's cull left them.
+                    if (m_objectDrawer)
+                    {
+                        geom::ObjectDrawer* const real = static_cast<geom::ObjectDrawer*>(m_objectDrawer);
+                        if (!g_drawerSnapshot[slotIndex])
+                            g_drawerSnapshot[slotIndex] = new geom::ObjectDrawer(*real);   // never freed, never released
+                        else
+                            *g_drawerSnapshot[slotIndex] = *real;
+                        g_drawerSnapshot[slotIndex]->m_renderView = oc.view;     // the copy must not name the live view
+                        oc.drawer = g_drawerSnapshot[slotIndex];
+                    }
+                    oc.side = renderRingSide();
+                    oc.arena = renderRingNewestArena();
                 }
                 ::dice::hfe::mt::setDrawInFlight(true);
                 ::dice::hfe::mt::RenderThread::instance().post(
@@ -3251,10 +3318,15 @@ bool Renderer::renderFrame(double time, float deltaTime)
                         OverlapCall* c = static_cast<OverlapCall*>(p);
                         ::dice::hfe::mt::setDrawThread();
                         g_drawViewOverride = c->view;
+                        g_drawDrawerOverride = c->drawer;
+                        if (c->view)
+                            renderRingSetSide(c->side, c->arena);
                         c->self->drawStage(c->time, c->timeF, 0);
                         ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
                         c->self->presentTail(c->doPresent);
                         g_drawViewOverride = 0;
+                        g_drawDrawerOverride = 0;
+                        renderRingSetSide(0, -1);
                     },
                     &oc);
             }
@@ -3635,7 +3707,7 @@ void rendererDrawCullingOverlay(Renderer* renderer)
     geom::debugTextWriterSetColour(geom::g_DebugTextWriter,
                                    reinterpret_cast<RendDX9Base*>(renderer)->debugTextColour);
     const geom::ObjectDrawer* const drawer =
-        reinterpret_cast<const geom::ObjectDrawer*>(g_ObjectDrawer);           // dword_1025A39C
+        reinterpret_cast<const geom::ObjectDrawer*>(currentObjectDrawer());           // dword_1025A39C
     const std::string text = formatString("Culled: %i / %i / %i / %i",
                                           drawer->m_culledCount,
                                           static_cast<int>(drawer->m_dword78),
@@ -3720,7 +3792,7 @@ void rendererInstallHemiView(IRenderView* view)
     // The object pass forwards the new view to ObjectDrawer first.
     Renderer* const raw = static_cast<Renderer*>(g_rendererBase);
     if (raw->sw(1693))
-        objectDrawerSetRenderView(raw->m_objectDrawer, view);           // +0x5C0 (1472)
+        objectDrawerSetRenderView(drawerOf(raw->m_objectDrawer), view);           // +0x5C0 (1472)
     Renderer* const renderer = static_cast<Renderer*>(g_rendererBase);
     renderer->setRenderView(view);
     renderer->setRenderViewDup(view);
@@ -4525,7 +4597,7 @@ void rendererRenderOrthoTopDown(IDirect3DSurface9* target, IDirect3DSurface9* de
     view->setViewMatrix(viewMatrix.m);                                                   // +0x60
 
     if (raw->sw(1693))
-        objectDrawerSetRenderView(raw->m_objectDrawer, view);           // +0x5C0 (1472)
+        objectDrawerSetRenderView(drawerOf(raw->m_objectDrawer), view);           // +0x5C0 (1472)
     renderer->setRenderView(view);                                                       // +0x44
     renderer->setRenderViewDup(view);                                                    // +0x4C
 
@@ -4712,7 +4784,7 @@ bool rendererRenderEnvMapFace(unsigned int size, EngineTexture* cube, int face, 
     raw->sw(1703) = 0;
     raw->sw(1717) = 0;
     if (raw->sw(1693))
-        objectDrawerSetRenderView(raw->m_objectDrawer, view);           // +0x5C0 (1472)
+        objectDrawerSetRenderView(drawerOf(raw->m_objectDrawer), view);           // +0x5C0 (1472)
     renderer->setRenderView(view);                                                       // +0x44
     renderer->setRenderViewDup(view);                                                    // +0x4C
 
@@ -4809,7 +4881,7 @@ void rendererRenderTopDownToTexture(Renderer* renderer, unsigned int size, void*
     geom::bundledMeshSetHemiEnabled(0);                            // dword_102597F4 +0x10, unguarded
     raw->sw(1717) = 0;
     if (raw->sw(1693))
-        objectDrawerSetRenderView(raw->m_objectDrawer, view);           // +0x5C0 (1472)
+        objectDrawerSetRenderView(drawerOf(raw->m_objectDrawer), view);           // +0x5C0 (1472)
     renderer->setRenderView(view);                                                       // +0x44
     renderer->setRenderViewDup(view);                                                    // +0x4C
 
@@ -5563,9 +5635,9 @@ bool Renderer::renderScene(double time, const RenderFlags* flags, void* drawObje
     if (flags->world)
     {
         publishBaseHemiMap();
-        objectDrawerSetRenderView(m_objectDrawer, getRenderView());               // +0x28
-        objectDrawer(m_objectDrawer)->updateVisible(timeF);                       // +0x14
-        objectDrawer(m_objectDrawer)->draw(timeF);                                // +0x10
+        objectDrawerSetRenderView(drawerOf(m_objectDrawer), getRenderView());               // +0x28
+        objectDrawer(drawerOf(m_objectDrawer))->updateVisible(timeF);                       // +0x14
+        objectDrawer(drawerOf(m_objectDrawer))->draw(timeF);                                // +0x10
     }
 
     if (flags->undergrowth && geom::g_UndergrowthSystem)
@@ -5641,18 +5713,18 @@ bool Renderer::renderScene(double time, const RenderFlags* flags, void* drawObje
     const bool worldPass = flags->world || flags->worldAlt;
     if (worldPass)
     {
-        objectDrawerSetRenderView(m_objectDrawer, getRenderView());               // +0x28
+        objectDrawerSetRenderView(drawerOf(m_objectDrawer), getRenderView());               // +0x28
         if (flags->worldAlt)
         {
-            objectDrawer(m_objectDrawer)->slot_0x1C();
+            objectDrawer(drawerOf(m_objectDrawer))->slot_0x1C();
         }
         else
         {
             if (drawObject)
             {
-                objectDrawer(m_objectDrawer)->slot_0x20(drawObject);
+                objectDrawer(drawerOf(m_objectDrawer))->slot_0x20(drawObject);
             }
-            objectDrawer(m_objectDrawer)->slot_0x18(timeF);
+            objectDrawer(drawerOf(m_objectDrawer))->slot_0x18(timeF);
         }
     }
 
@@ -5669,7 +5741,7 @@ bool Renderer::renderScene(double time, const RenderFlags* flags, void* drawObje
 
     if (worldPass)
     {
-        objectDrawerSetRenderView(m_objectDrawer, getRenderView());               // +0x28
+        objectDrawerSetRenderView(drawerOf(m_objectDrawer), getRenderView());               // +0x28
         if (geom::g_StaticMeshRenderer)
             staticMeshRendererSetEnabled(flags->staticMeshes);                    // +0x18
         if (geom::g_SkinnedMeshRenderer && sw(1699))                              // +0x6A3
@@ -5798,7 +5870,7 @@ bool Renderer::renderScene(double time, const RenderFlags* flags, void* drawObje
     if (flags->hud && m_hudManager)
         hostCalls::hudPaint(m_hudManager);                                        // +0x1C
 
-    *static_cast<unsigned int*>(g_renderEntryPool) = 0;                           // dword_1023DE08
+    renderRingResetPool();                                                        // dword_1023DE08 (the drawn side's pool with render 6)
     return true;
 }
 
@@ -5837,10 +5909,10 @@ bool Renderer::slot_0x34(void* drawObject, const RenderFlags* flags)
         selectRenderTarget(base, 0, 0, 0, 0x7FFFFFFFu);                           // sub_10005920
     }
 
-    objectDrawerSetRenderView(m_objectDrawer, getRenderView());                   // +0x28
+    objectDrawerSetRenderView(drawerOf(m_objectDrawer), getRenderView());                   // +0x28
     if (drawObject)
     {
-        objectDrawer(m_objectDrawer)->slot_0x20(drawObject);
+        objectDrawer(drawerOf(m_objectDrawer))->slot_0x20(drawObject);
     }
     if (geom::g_SkinnedMeshRenderer)
         skinnedMeshRendererPathNotification();                                    // listener +0x0C

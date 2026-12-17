@@ -44,6 +44,7 @@ namespace dice { namespace hfe {
 namespace dx9rend {
 extern void* g_rendererBase;       // dword_1023B970 - RendDX9Init.cpp, the Renderer (RendDX9Base)
 extern IBase* g_ObjectDrawer;      // dword_1025A39C - BF2Render.cpp, published by Renderer::initialize
+extern IBase* currentObjectDrawer();   // render 6: the drawer of the calling thread
 }
 
 namespace geom {
@@ -579,7 +580,7 @@ void OverGrowth::render(IRenderView* view, float time)
                             continue;
                     }
                 }
-                if (objectDrawerOccludes(dx9rend::g_ObjectDrawer, geometry))
+                if (objectDrawerOccludes(dx9rend::currentObjectDrawer(), geometry))
                     continue;
                 lightManagerAttachShadowReceiver(g_LightManager, geometry);
 

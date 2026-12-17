@@ -50,6 +50,7 @@
 namespace dice { namespace hfe { namespace dx9rend {
 extern void*  g_OverGrowth;     // BF2Render.cpp - dword_10258F38, the level OverGrowth
 extern IBase* g_ObjectDrawer;   // BF2Render.cpp - dword_1025A39C
+extern IBase* currentObjectDrawer();   // render 6: the drawer of the calling thread
 extern void*  g_renderQueues;   // RenderQueues.cpp - dword_1023E408, the Ra shader table
 } } }
 
@@ -415,7 +416,7 @@ namespace {
 bool objectDrawerOccludes(MeshBounds& bounds)
 {
     // The slot's body is PE 0x100F8000.
-    return dispatch<bool>(static_cast<void*>(dx9rend::g_ObjectDrawer), 0x3C,
+    return dispatch<bool>(static_cast<void*>(dx9rend::currentObjectDrawer()), 0x3C,
                           static_cast<void*>(&bounds));
 }
 

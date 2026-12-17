@@ -56,6 +56,7 @@ namespace dx9rend {
 extern void* g_rendererBase;       // dword_1023B970 - the Renderer (RendDX9Init.cpp)
 extern void* g_raShaderConstants;  // dword_1023DDBC - the Ra constants block (RenderQueues.cpp)
 extern IBase* g_ObjectDrawer;      // dword_1025A39C - BF2Render.cpp publishes the drawer here
+extern IBase* currentObjectDrawer();   // render 6: the drawer of the calling thread
 
 // BufferManager.cpp / StateManager.cpp, declared the way TerrainDraw.cpp and SkyDome.cpp declare them
 // (RendDX9Base.h publishes the state-manager seams but not these).
@@ -1456,7 +1457,7 @@ void UndergrowthSystem::render(float time)
             continue;
         if (!patch.primitiveCount)
             continue;
-        if (objectDrawerOccludesBounds(dx9rend::g_ObjectDrawer, &bounds))   // ObjectDrawer +0x3C
+        if (objectDrawerOccludesBounds(dx9rend::currentObjectDrawer(), &bounds))   // ObjectDrawer +0x3C
             continue;
         const Mat4* const camera = view->getViewMatrixPtr();                 // +0x64
         if (bounds.dirty)

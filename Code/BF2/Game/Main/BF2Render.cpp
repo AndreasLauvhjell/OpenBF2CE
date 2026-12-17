@@ -313,7 +313,10 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 
     // [TEMP] 005 render 4: the overlapped draw of the previous frame reads the shared render view (view matrix, fov, far plane).
     // The settings below are written before renderFrame, so wait here until that draw has left the view; the tick has overlapped it.
-    ::dice::hfe::mt::waitForDraw();
+    // render 6 (frame ring): the draw reads its own copy of the view, so the game thread writes the live view without waiting; renderFrame
+    // waits for the draw before it touches anything else the draw reads.
+    if (::dice::hfe::mt::value(::dice::hfe::mt::Render) < 6)
+        ::dice::hfe::mt::waitForDraw();
 
     if (recorder && recorder->isOpenForPlayback())
     {

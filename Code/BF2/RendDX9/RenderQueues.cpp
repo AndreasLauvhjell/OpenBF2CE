@@ -28,6 +28,7 @@
 #include <cstring>
 #include <cstdint>
 #include <set>
+#include <mutex>
 #include <stdexcept>
 #include <stddef.h>
 #include <stdlib.h>
@@ -55,6 +56,12 @@ void* g_renderQueues       = 0;
 // BF2Render.cpp - the renderer's +0xAC, declared per-TU as Geom/StaticMesh.cpp declares it.
 bool rendererIsExpansionPack();
 void* g_renderEntryPool      = 0;
+// [CHOSEN, not recovered] 005 render 6 (frame ring), row 2: every per-frame structure the game thread fills and the render thread drains
+// exists twice. A thread works on one side: the game thread on the side of the frame it builds, the render thread on the side of the frame
+// it draws, set from the posted call. Off (side 0 everywhere) for every other mode, so the retail single-sided behaviour stays.
+void* g_renderEntryPoolSide1 = 0;
+thread_local unsigned int t_ringSide = 0;
+thread_local int t_ringArena = -1;
 void* g_raShaderConstants  = 0;
 void* g_renderTargetSystem = 0;
 
@@ -1443,7 +1450,7 @@ QueueProfiler* g_defaultQueueProfiler = &g_queueProfilerOther;  // PE 0x1023EACC
 QueueProfiler* g_currentQueueProfiler = &g_queueProfilerOther;  // PE 0x10238430
 
 // [CHOSEN, not recovered] 005 step 3: entries added after the packet extract get their object block copy in RenderQueue::add.
-extern bool g_renderPacketActive;
+extern bool g_renderPacketActiveSide[2];   // render 6: one flag per ring side
 void renderPacketLateEntry(RenderQueueEntry* entry);
 
 namespace {
@@ -1468,7 +1475,10 @@ struct RenderQueue
     unsigned int  drawMode;          // +0x008  (ctor: 0)
     unsigned int  sortMode;          // +0x00C  (ctor: 1)
     QueueProfiler profiler;                // +0x010
-    std::vector<RenderQueueEntry*> entries; // +0x278 (VC7.1 _First at +0x27C)
+    // [CHOSEN, not recovered] +0x278 in retail is one vector; render 6 keeps one per ring side (the queue is allocated with
+    // sizeof(RenderQueue), nothing outside this file reads the member by offset).
+    std::vector<RenderQueueEntry*> entriesSide[2];
+    std::vector<RenderQueueEntry*>& entriesNow() { return entriesSide[t_ringSide & 1u]; }
     unsigned char enabled;           // +0x288
     unsigned char pad289[3];
     std::string  name;              // +0x28C
@@ -1581,11 +1591,11 @@ void RenderQueue::flushWithArg(unsigned char runDraws)
 {
     if (!enabled)
         return;
-    if (entries.empty())                                           // a null vector or a zero count
+    if (entriesNow().empty())                                           // a null vector or a zero count
         return;
     if (!runDraws)
     {
-        entries.clear();                                           // sub_1003BF30(0, 0)
+        entriesNow().clear();                                           // sub_1003BF30(0, 0)
         return;
     }
 
@@ -1594,13 +1604,13 @@ void RenderQueue::flushWithArg(unsigned char runDraws)
     if (sortMode == 1u && !transparentPass && ::dice::hfe::perfcache::on(::dice::hfe::perfcache::QueueGroup)
         && (drawMode != 1u || rendererIsExpansionPack()) && name.compare(0, 4, "RSMT") != 0)
     {
-        std::sort(entries.begin(), entries.end(), RenderEntryGrouped());
+        std::sort(entriesNow().begin(), entriesNow().end(), RenderEntryGrouped());
         ::dice::hfe::perfcache::done(::dice::hfe::perfcache::QueueGroup);       // grouped queues
     }
     else if (sortMode == 1u)
-        std::sort(entries.begin(), entries.end(), RenderEntryNearerFirst());
+        std::sort(entriesNow().begin(), entriesNow().end(), RenderEntryNearerFirst());
     else if (sortMode == 2u)
-        std::sort(entries.begin(), entries.end(), RenderEntryFartherFirst());
+        std::sort(entriesNow().begin(), entriesNow().end(), RenderEntryFartherFirst());
 
     typedef void (__thiscall* WalkFn)(void*);
     if (drawMode != 1u || rendererIsExpansionPack())              // renderer +0xAC
@@ -1608,7 +1618,7 @@ void RenderQueue::flushWithArg(unsigned char runDraws)
     else
         reinterpret_cast<WalkFn>(vptr[0x14 / 4])(this);
 
-    entries.clear();                                               // sub_1003BF30(0, 0)
+    entriesNow().clear();                                               // sub_1003BF30(0, 0)
     QueueProfiler::end();                                          // PE 0x10046EF0
 }
 
@@ -1628,9 +1638,9 @@ void RenderQueue::drawWalkDefault()
     for (unsigned int i = 0; ; ++i)
     {
         // Re-read every iteration: a draw may append to this queue.
-        if (i >= static_cast<unsigned int>(entries.size()))
+        if (i >= static_cast<unsigned int>(entriesNow().size()))
             break;
-        RenderQueueEntry* const e = entries[i];
+        RenderQueueEntry* const e = entriesNow()[i];
         bool shaderChanged = false;
 
         if (sharedKey)
@@ -1720,30 +1730,30 @@ void RenderQueue::drawWalkNear()
 {
     if (!enabled)
         return;
-    if (entries.empty())
+    if (entriesNow().empty())
         return;
 
     // The element pointer is re-read after every call that can append: a fallback add below may
     // push onto this very queue and move its storage.
-    RenderQueueEntry** items = &entries[0];
+    RenderQueueEntry** items = &entriesNow()[0];
     Ra::RaShader* const shader = items[0]->shader;
     shader->m_queueProfiler = &profiler;
     if (!shader->begin(items[0]))                                  // +0x08
         return;
     shader->beginPass(0);
-    const unsigned int count = static_cast<unsigned int>(entries.size());
+    const unsigned int count = static_cast<unsigned int>(entriesNow().size());
 
     for (unsigned int i = 0; i < count; )
     {
-        items = &entries[0];
+        items = &entriesNow()[0];
         void* const material = items[i]->material;
         const bool applied = materialApplyStreams(material, shader);   // material +0x04
-        items = &entries[0];
+        items = &entriesNow()[0];
         shader->applyTemplateParameters(items[i]);                 // +0x14
 
         for (unsigned int j = i; j < count; ++j)
         {
-            items = &entries[0];
+            items = &entriesNow()[0];
             RenderQueueEntry* const e = items[j];
             if (e && e->material == material)
             {
@@ -1763,7 +1773,7 @@ void RenderQueue::drawWalkNear()
             }
         }
 
-        items = &entries[0];
+        items = &entriesNow()[0];
         while (!items[i])
         {
             if (++i >= count)
@@ -1828,12 +1838,12 @@ void RenderQueue::add(RenderQueueEntry* entry)
                                       std::string("default"), false);
     }
 
-    if (g_renderPacketActive && entry->objectParameters)
+    if (g_renderPacketActiveSide[t_ringSide & 1u] && entry->objectParameters)
         renderPacketLateEntry(entry);
 
     renderStatsCountDraw();
 
-    entries.push_back(entry);
+    entriesNow().push_back(entry);
 }
 
 void RD9_THUNK rq_add(void* self RD9_THUNK_EDX, RenderQueueEntry* entry)
@@ -2228,6 +2238,14 @@ void createRenderEntryPool()
         pool->next = 0;
     }
     g_renderEntryPool = pool;
+    // render 6 row 2: the second ring side's pool. Never read unless the ring is on.
+    void* const storage1 = ::renddx9abi::engineAlloc(sizeof(RenderEntryPool));
+    if (storage1)
+    {
+        RenderEntryPool* const pool1 = new (storage1) RenderEntryPool;
+        pool1->next = 0;
+        g_renderEntryPoolSide1 = pool1;
+    }
 }
 
 
@@ -2238,9 +2256,11 @@ void createRenderEntryPool()
 void destroyRenderEntryPool()
 {
     ::dice::hfe::mt::RenderThread::instance().shutdown();   // [TEMP] 005 step 4: the render thread ends with the pool
-    RenderEntryPool* const pool = static_cast<RenderEntryPool*>(g_renderEntryPool);
+    for (unsigned int side = 0; side < 2; ++side)
+    {
+    RenderEntryPool* const pool = static_cast<RenderEntryPool*>(side ? g_renderEntryPoolSide1 : g_renderEntryPool);
     if (!pool)
-        return;
+        continue;
     for (std::vector<RenderQueueEntry*>::iterator it = pool->entries.begin();
          it != pool->entries.end(); ++it)
     {
@@ -2255,6 +2275,7 @@ void destroyRenderEntryPool()
     }
     pool->~RenderEntryPool();
     ::renddx9abi::engineFree(pool);
+    }
 }
 
 
@@ -2287,7 +2308,8 @@ RenderQueueEntry* renderQueueEntryConstruct(void* storage)
 
 RenderQueueEntry* renderEntryPoolAcquire()
 {
-    RenderEntryPool* const pool = static_cast<RenderEntryPool*>(g_renderEntryPool);
+    RenderEntryPool* const pool = static_cast<RenderEntryPool*>(
+        (t_ringSide & 1u) && g_renderEntryPoolSide1 ? g_renderEntryPoolSide1 : g_renderEntryPool);
 
     const unsigned int size = static_cast<unsigned int>(pool->entries.size());
     if (pool->next >= size)
@@ -2439,7 +2461,7 @@ bool renderQueueHasEntries(unsigned int slotByteOffset)
 {
     RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
     RenderQueue* const queue = table->queue((slotByteOffset - 4u) / 4u);
-    return queue->enabled && !queue->entries.empty();
+    return queue->enabled && !queue->entriesNow().empty();
 }
 
 // The two collections flush enabled, nonempty queues, then the default shader's queue.
@@ -2453,7 +2475,7 @@ void RenderQueueTable::flushWorldPass()
         for (std::vector<void*>::iterator it = collection.begin(); it != collection.end(); ++it)
         {
             RenderQueue* const queue = static_cast<RenderQueue*>(*it);
-            if (queue->enabled && !queue->entries.empty())
+            if (queue->enabled && !queue->entriesNow().empty())
                 queue->flushWithArg(1);
         }
     }
@@ -2529,7 +2551,7 @@ void renderQueuesBuildShaders(RenderQueueTable* table)
 // Same values, same order, same thread: with the switch off nothing here runs (one flag test per queue add).
 // [RETIRE-WHEN: render-thread-measured]
 // ---------------------------------------------------------------------------------------------------------------
-bool g_renderPacketActive = false;
+bool g_renderPacketActiveSide[2] = { false, false };
 
 namespace {
 
@@ -2572,7 +2594,19 @@ struct PacketArena
 };
 
 PacketArena                       g_packetArena[2];
+// [CHOSEN, not recovered] render 6 row 2: the game thread (extract) and the render thread (late adds) both reach the packet bookkeeping
+// below; one lock keeps its sets and maps whole. Taken only when the ring is on.
+std::recursive_mutex              g_packetMutex;
+struct PacketLock
+{
+    PacketLock() : on(::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6) { if (on) g_packetMutex.lock(); }
+    ~PacketLock() { if (on) g_packetMutex.unlock(); }
+    bool on;
+};
+// The arena a thread fills: the render thread names the arena of the frame it draws, every other thread the newest frame's.
+inline unsigned int packetArenaIndex();
 unsigned int                      g_packetFrame = 0;
+inline unsigned int packetArenaIndex() { return t_ringArena >= 0 ? static_cast<unsigned int>(t_ringArena) : (g_packetFrame & 1u); }
 std::set<const void*>             g_packetBlocks;     // every block of both arenas: "already a packet copy"
 std::set<const void*>             g_packetBonePointers;   // every bone pointer array of both arenas
 std::map<const void*, void*>      g_packetCopies;     // live block -> copy, valid for the extract sweep of one frame
@@ -2595,7 +2629,7 @@ void packetCopyBones(uintptr_t& a, unsigned int b, bool cache)
         }
     }
     const float* const* const source = reinterpret_cast<const float* const*>(a);
-    PacketBones* const store = g_packetArena[g_packetFrame & 1u].acquireBones();
+    PacketBones* const store = g_packetArena[packetArenaIndex()].acquireBones();
     store->data.resize(static_cast<std::size_t>(b) * 16u);
     store->pointers.resize(b);
     for (unsigned int i = 0; i < b; ++i)
@@ -2666,7 +2700,7 @@ const PacketBoneUse& packetBoneUse(const RenderQueueEntry* entry)
 
 void* packetNewBlock(const void* live, bool cache, bool bones)
 {
-    PacketArena& arena = g_packetArena[g_packetFrame & 1u];
+    PacketArena& arena = g_packetArena[packetArenaIndex()];
     const unsigned int before = static_cast<unsigned int>(arena.blocks.size());
     void* const copy = arena.acquire();
     if (!copy)
@@ -2721,7 +2755,7 @@ void packetExtractQueue(RenderQueue* queue)
 {
     if (!queue)
         return;
-    for (std::vector<RenderQueueEntry*>::iterator it = queue->entries.begin(); it != queue->entries.end(); ++it)
+    for (std::vector<RenderQueueEntry*>::iterator it = queue->entriesNow().begin(); it != queue->entriesNow().end(); ++it)
         packetExtractEntry(*it, true);
 }
 
@@ -2729,7 +2763,8 @@ void packetExtractQueue(RenderQueue* queue)
 
 void renderPacketExtractQueues()
 {
-    g_renderPacketActive = false;
+    PacketLock packetLock;
+    g_renderPacketActiveSide[t_ringSide & 1u] = false;
     if (!::dice::hfe::mt::value(::dice::hfe::mt::Packet))
         return;
     RenderQueueTable* const table = static_cast<RenderQueueTable*>(g_renderQueues);
@@ -2758,19 +2793,36 @@ void renderPacketExtractQueues()
         packetExtractQueue(static_cast<RenderQueue*>(table->defaultShader->queue()));
     g_packetCopies.clear();
     g_packetBoneCopies.clear();
-    g_renderPacketActive = true;     // later adds copy their block when they are queued
+    g_renderPacketActiveSide[t_ringSide & 1u] = true;     // later adds copy their block when they are queued
 }
 
 // Entry added after the extract sweep: a fresh copy each time (the live block can change between two adds, as the
 // terrain patches do), never shared through a map.
 void renderPacketLateEntry(RenderQueueEntry* entry)
 {
+    PacketLock packetLock;
     packetExtractEntry(entry, false);
 }
 
 void renderPacketEndFrame()
 {
-    g_renderPacketActive = false;
+    g_renderPacketActiveSide[t_ringSide & 1u] = false;
+}
+
+// [CHOSEN, not recovered] 005 render 6 (frame ring), row 2: the side and packet arena the calling thread works on.
+void renderRingSetSide(unsigned int side, int arena)
+{
+    t_ringSide = side & 1u;
+    t_ringArena = arena;
+}
+unsigned int renderRingSide() { return t_ringSide & 1u; }
+int renderRingNewestArena() { return static_cast<int>(g_packetFrame & 1u); }
+// Frame end of the drawn side: the pool cursor goes back to zero (the retail frame end wrote the first word of the one pool).
+void renderRingResetPool()
+{
+    void* const pool = (t_ringSide & 1u) && g_renderEntryPoolSide1 ? g_renderEntryPoolSide1 : g_renderEntryPool;
+    if (pool)
+        *static_cast<unsigned int*>(pool) = 0;
 }
 
 } // namespace dx9rend
