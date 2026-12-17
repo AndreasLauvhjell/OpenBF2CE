@@ -72,11 +72,11 @@ BundledMeshState::~BundledMeshState()
     g_bundledMeshStateManager->remove(this);
 }
 
-void BundledMeshState::addRef() { ++m_refCount; }
+void BundledMeshState::addRef() { ::renddx9ref::refInc(m_refCount); }
 int BundledMeshState::getRef() { return m_refCount; }
 int BundledMeshState::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (!remaining)
         destroy(1);
     return remaining;
@@ -129,12 +129,12 @@ BundledMeshStateManager::~BundledMeshStateManager()
     m_texturePrefix.~basic_string();
 }
 
-void BundledMeshStateManager::addRef() { ++m_refCount; }
+void BundledMeshStateManager::addRef() { ::renddx9ref::refInc(m_refCount); }
 int BundledMeshStateManager::getRef() { return m_refCount; }
 // PE 0x10193830
 int BundledMeshStateManager::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (!remaining)
     {
         this->~BundledMeshStateManager();

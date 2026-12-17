@@ -6,6 +6,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "MeshOptimizer.h"
+#include "../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
 
 #include "../RendDX9/RendDX9Base.h"
 #include "../IO/Stream/IStream.h"
@@ -97,7 +98,7 @@ BundledMeshOptimizer::~BundledMeshOptimizer()
 // PE 0x10134EB0
 void BundledMeshOptimizer::addRef()
 {
-    ++m_classRefCount;
+    ::renddx9ref::refInc(m_classRefCount);
 }
 
 // PE 0x10138220
@@ -109,7 +110,7 @@ int BundledMeshOptimizer::getRef()
 // PE 0x10134EC0. The last release runs the virtual deleting destructor.
 int BundledMeshOptimizer::release()
 {
-    const int remaining = --m_classRefCount;
+    const int remaining = ::renddx9ref::refDec(m_classRefCount);
     if (!remaining)
         delete this;
     return remaining;

@@ -4,6 +4,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "DecalManager.h"
+#include "../../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
 #include "DecalTemplate.h"
 
 #include "../../RendDX9/RendDX9Base.h"                // readBoolSetting, readStringSettingDefault
@@ -143,7 +144,7 @@ DecalManager::~DecalManager()
 // the image's shared `+0x0C` counter bodies.
 void DecalManager::addRef()
 {
-    ++m_refCount;
+    ::renddx9ref::refInc(m_refCount);
 }
 
 int DecalManager::getRef()
@@ -156,7 +157,7 @@ int DecalManager::getRef()
 // (sub_1005F360), and returned.
 int DecalManager::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (remaining == 0)
     {
         this->~DecalManager();                                             // DecalManager_dtor

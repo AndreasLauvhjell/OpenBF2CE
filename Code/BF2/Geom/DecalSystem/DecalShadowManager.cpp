@@ -6,6 +6,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "DecalShadowManager.h"
+#include "../../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
 #include "DecalObject.h"
 #include "IDecalManager.h"
 #include "IDecalTemplate.h"
@@ -85,7 +86,7 @@ DecalShadowManager::~DecalShadowManager()
 
 void DecalShadowManager::addRef()
 {
-    ++m_refCount;
+    ::renddx9ref::refInc(m_refCount);
 }
 
 int DecalShadowManager::getRef()
@@ -97,7 +98,7 @@ int DecalShadowManager::getRef()
 // the engine heap takes the block back.
 int DecalShadowManager::release()
 {
-    const int remaining = --m_refCount;
+    const int remaining = ::renddx9ref::refDec(m_refCount);
     if (remaining == 0)
     {
         this->~DecalShadowManager();

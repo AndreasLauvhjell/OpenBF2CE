@@ -6,6 +6,7 @@
 // PE-only renderer. No dedicated ELF body exists.
 #ifdef BF2_IMAGE_RENDDX9
 #include "../../RendDX9Abi/ThunkAbi.h"
+#include "../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
 #include "BundledMesh.h"
 #include "BundledMeshTemplate.h"
 #include "BundledMeshMaterial.h"
@@ -162,11 +163,11 @@ void* bundledMeshDestroyFlags(void* instance,unsigned char flags)
     if (flags&1) ::renddx9abi::engineFree(instance);
     return instance;
 }
-int BundledMesh::addRef() { return ++m_refCount; }
+int BundledMesh::addRef() { return ::renddx9ref::refInc(m_refCount); }
 int BundledMesh::getRef() const { return m_refCount; }
 int BundledMesh::release()
 {
-    const int remaining=--m_refCount;
+    const int remaining=::renddx9ref::refDec(m_refCount);
     if (!remaining) dispatch<void*>(this,0x34,1u);
     return remaining;
 }

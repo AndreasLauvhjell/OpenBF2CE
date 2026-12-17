@@ -7,6 +7,7 @@
 // The template's containers are std containers (issue #7); retail layouts are in the header comments.
 #ifdef BF2_IMAGE_RENDDX9
 #define NOMINMAX
+#include "../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
 #include "BundledMeshTemplate.h"
 #include "../RendDX9/RendDX9Math.h"   // rendmath::unitScale (sub_1007B220)
 #include "BundledMesh.h"
@@ -128,10 +129,10 @@ void BundledMeshTemplate::destroyMembers()
 }
 void* BundledMeshTemplate::destroy(unsigned char flags)
 { destroyMembers(); if(flags&1) ::renddx9abi::engineFree(this); return this; }
-void BundledMeshTemplate::addRef() { ++m_refCount; }
+void BundledMeshTemplate::addRef() { ::renddx9ref::refInc(m_refCount); }
 int BundledMeshTemplate::getRef() { return m_refCount; }
 int BundledMeshTemplate::release()
-{ int n=--m_refCount; if(!n) destroy(1); return n; }
+{ int n=::renddx9ref::refDec(m_refCount); if(!n) destroy(1); return n; }
 unsigned int BundledMeshTemplate::getClassId() const { return 0x870CA651; }
 void BundledMeshTemplate::setName(const std::string& n) { m_name=n; } // PE 0x100E76D0 (tail-jumps to basic_string::operator=)
 IBase* __fastcall createBundledMeshTemplate(unsigned int iid,IBase* outer)
