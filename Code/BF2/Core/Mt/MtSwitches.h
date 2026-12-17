@@ -58,7 +58,9 @@ struct Table
 {
     int value[ItemCount];
     int generation;         // incremented by every console change; threads compare it to notice a change
-    volatile int drawInFlight;      // 1 while the render thread draws a frame the game thread has already left (render 4)
+    // The fields below change while the threads run; they start a new cache line so that the read-mostly switch values above
+    // are not invalidated in the other cores (false sharing).
+    alignas(64) volatile int drawInFlight;      // 1 while the render thread draws a frame the game thread has already left (render 4)
     volatile int deferredDestroys;  // destroyObjects calls that were postponed because of it (count, for the log)
     volatile unsigned long drawThread;  // id of the thread that runs the overlapped draw while drawInFlight is set
     volatile int drawWaits;         // times a game-thread structural change had to wait for that draw (count, for the log)
