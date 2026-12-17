@@ -90,6 +90,7 @@ namespace dx9rend {
 extern IBase* g_Renderer;                     // BF2Render.cpp
 extern void* g_rendererBase;                  // RendDX9Init.cpp (nt_update)
 extern void* g_raShaderConstants;             // RenderQueues.cpp (nt_update)
+unsigned int renderRingSide();                // RenderQueues.cpp (render 6: the ring side of the calling thread)
 }
 
 namespace geom {
@@ -872,7 +873,8 @@ bool NametagManager::registerControlPointIcons(const renddx9abi::HostString& tea
 // object at PE 0x1025CEA8) and destroyed at exit.
 // [CHOSEN, not recovered] 005 step 6: openbf2.mt.nametagUpdate runs update() (game logic) on the game thread, before the draw
 // stage, and draw() then skips it once. The flag is file-local so the retail layout of the class stays as it is.
-static bool s_updatedEarly = false;
+static bool s_updatedEarlySide[2] = { false, false };   // one flag per ring side: the next frame's update runs while this draw still reads its flag
+#define s_updatedEarly (s_updatedEarlySide[::dice::hfe::dx9rend::renderRingSide() & 1u])
 
 void nametagManagerUpdateEarly()
 {

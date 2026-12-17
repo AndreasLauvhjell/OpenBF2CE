@@ -402,6 +402,8 @@ BF2_MT_CONSOLE("mt.nametagUpdate", NametagUpdate)
 BF2_MT_CONSOLE("mt.terrainCullEarly", TerrainCullEarly)
 BF2_MT_CONSOLE("mt.objectsEarly", ObjectsEarly)
 BF2_MT_CONSOLE("mt.ringObjects", RingObjects)
+BF2_MT_CONSOLE("mt.ringUpdate", RingUpdate)
+BF2_MT_CONSOLE("mt.ringNametags", RingNametags)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

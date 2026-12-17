@@ -47,13 +47,15 @@ enum Item
     TerrainCullEarly,   // 0|1  step 6: the terrain culler update (camera only) runs on the game thread before the draw stage
     ObjectsEarly,       // 0|1  step 6: light preparation and the object pass (entry building) run on the game thread before the draw stage
     RingObjects,        // 0|1  render 6 / D2: with the ring the light preparation, the object pass and the packet extract run in front of the wait for the previous draw (not with the expansion pack)
+    RingUpdate,         // 0|1  render 6 / E2: sky, light manager and decal updates run in front of the wait for the previous draw (before the ring object pass)
+    RingNametags,       // 0|1  render 6 / F2: the nametag update runs in front of the wait for the previous draw
     ItemCount
 };
 
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringNametags" };
     return names[item];
 }
 

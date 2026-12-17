@@ -293,6 +293,8 @@ void renderQueueFlush(unsigned int slotByteOffset, int flushArg);
 void renderPacketExtractQueues();    // [TEMP] 005 step 3, RenderQueues.cpp
 // [TEMP] 005 step 6: set by renderFrame when the object pass already ran on the game thread; drawStage then skips it.
 static bool g_objectsExtractedEarlySide[2] = { false, false };   // render 6: one flag per ring side (the next frame's extract runs while this draw still reads its flag)
+static bool g_ringUpdateDone = false;    // render 6 / E2: sky, lights and decals of this frame already updated in front of the wait
+static bool g_ringNametagsDone = false;  // render 6 / F2: the nametag update of this frame already ran in front of the wait
 static bool g_ringExtractDone = false;   // render 6 / D2: this frame's object pass and extract already ran in front of the wait
 // [TEMP] 005 step 7 (openbf2.mt.render 4): the draw overlaps the next game tick. Game logic that drawStage used to run (the three
 // frame events) and the geometry stream tick then run on the game thread, at the start of the next renderFrame.
@@ -2483,7 +2485,7 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRCull);   // [CHOSEN, not recovered] frame timing
         ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
 
-        if (sw(1714))
+        if (sw(1714) && !g_ringUpdateDone)
         {
             if (geom::g_SkyDome)
             {
@@ -2504,7 +2506,7 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         if (sw(1702) && geom::g_UndergrowthSystem)
             static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);   // +0x24
         ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpUndergrowth);   // [TEMP]
-        if (geom::g_LightManager)
+        if (geom::g_LightManager && !g_ringUpdateDone)
         {
             geom::g_LightManager->update(time);
         }
@@ -2514,7 +2516,7 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
             geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(timeF);
         }
         ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpParticles);   // [TEMP]
-        if (geom::g_DecalManager)
+        if (geom::g_DecalManager && !g_ringUpdateDone)
             static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF); // +0x30
         ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpDecals);   // [TEMP]
 
@@ -3129,6 +3131,22 @@ bool Renderer::renderFrame(double time, float deltaTime)
         const long long t0 = ::dice::hfe::mt::nowNs();
         cullStage(timeF);
         g_ringCullDone = true;
+        // render 6 / E2 (openbf2.mt.ringUpdate): the sky, light manager and decal updates, in front of the wait. The light manager and the
+        // decal manager lock their own lists; the draw reads their scalar state (a light may show the next frame's value to the draw's tail).
+        // They run before the object pass below, which is the retail order of lights before entry building.
+        if (::dice::hfe::mt::value(::dice::hfe::mt::RingUpdate))
+        {
+            if (sw(1714) && geom::g_SkyDome)
+            {
+                typedef void (__thiscall* Fn)(void*, float);
+                reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_SkyDome))[4])(geom::g_SkyDome, timeF);
+            }
+            if (geom::g_LightManager)
+                geom::g_LightManager->update(time);
+            if (geom::g_DecalManager)
+                static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF);
+            g_ringUpdateDone = true;
+        }
         // render 6 / D2 (openbf2.mt.ringObjects): the light preparation, the object pass and the packet extract also run in front of the
         // wait. They fill the queues and entry pool of THIS ring side and the other packet arena; the previous draw reads the other side.
         // Not with the expansion pack: its light coordinator (shadow records, geometry pairs) is read by the draw and is not doubled.
@@ -3144,6 +3162,12 @@ bool Renderer::renderFrame(double time, float deltaTime)
             renderPacketExtractQueues();
             objectsExtractedEarly() = true;
             g_ringExtractDone = true;
+        }
+        // render 6 / F2 (openbf2.mt.ringNametags): the nametag update (game logic over the item map) in front of the wait.
+        if (::dice::hfe::mt::value(::dice::hfe::mt::RingNametags) && ::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704))
+        {
+            geom::nametagManagerUpdateEarly();
+            g_ringNametagsDone = true;
         }
         ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t0);
     }
@@ -3288,10 +3312,12 @@ bool Renderer::renderFrame(double time, float deltaTime)
         postProductionModeSelectorUpdate(g_renderTargetSystem);
 
         viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
+        g_ringUpdateDone = false;
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
         // [TEMP] 005 step 6: game logic and entry building that the draw stage used to do move in front of it, on this thread.
-        if (::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704) && !movie)
+        if (::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704) && !movie && !g_ringNametagsDone)
             geom::nametagManagerUpdateEarly();
+        g_ringNametagsDone = false;
         if (::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701) && !movie)
             geom::terrainCullEarly();
         if (::dice::hfe::mt::value(::dice::hfe::mt::ObjectsEarly) && !movie && !g_ringExtractDone)
