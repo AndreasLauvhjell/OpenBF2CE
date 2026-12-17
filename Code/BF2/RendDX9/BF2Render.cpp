@@ -292,7 +292,8 @@ bool unregisterRendererConsoleObjects();
 void renderQueueFlush(unsigned int slotByteOffset, int flushArg);
 void renderPacketExtractQueues();    // [TEMP] 005 step 3, RenderQueues.cpp
 // [TEMP] 005 step 6: set by renderFrame when the object pass already ran on the game thread; drawStage then skips it.
-static bool g_objectsExtractedEarly = false;
+static bool g_objectsExtractedEarlySide[2] = { false, false };   // render 6: one flag per ring side (the next frame's extract runs while this draw still reads its flag)
+static bool g_ringExtractDone = false;   // render 6 / D2: this frame's object pass and extract already ran in front of the wait
 // [TEMP] 005 step 7 (openbf2.mt.render 4): the draw overlaps the next game tick. Game logic that drawStage used to run (the three
 // frame events) and the geometry stream tick then run on the game thread, at the start of the next renderFrame.
 static bool g_eventsDeferred = false;     // set by the game thread before it posts the draw; read by drawStage
@@ -317,6 +318,7 @@ void renderRingSetSide(unsigned int side, int arena);   // [CHOSEN, not recovere
 unsigned int renderRingSide();
 int renderRingNewestArena();
 void renderRingResetPool();
+static bool& objectsExtractedEarly() { return g_objectsExtractedEarlySide[renderRingSide() & 1u]; }
 extern void* g_renderQueues;
 // RenderQueues.cpp - the queue-profiler registry walks behind onlyDrawPlacedObjects.
 void queueProfilersSelectAll(unsigned char selected);
@@ -2548,7 +2550,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
             // PE 0x1002FE52 passes XpLightManager.cpp's coordinator at 0x10259B20, not the
             // LightManager singleton.  The old guard/frontier conflated those two objects.
-            if (!g_objectsExtractedEarly)
+            if (!objectsExtractedEarly())
                 geom::prepareLightFrame(time);
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrShPrepare);   // [TEMP]
             // PE 0x1002FE5F: the mode selector's first-frame step (sub_1004DF10).
@@ -2643,7 +2645,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 postProductionUpdateFog(underwaterDepth());
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObConstants);   // [TEMP]
 
-            if (sw(1693) && drawerOf(m_objectDrawer) && !g_objectsExtractedEarly)
+            if (sw(1693) && drawerOf(m_objectDrawer) && !objectsExtractedEarly())
             {
                 typedef void (__thiscall* TimeFn)(void*, float);
                 reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(drawerOf(m_objectDrawer)))[6])(
@@ -2652,9 +2654,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObDeferred);   // [TEMP]
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRObjects);   // [CHOSEN, not recovered] frame timing
 
-            if (!g_objectsExtractedEarly)
+            if (!objectsExtractedEarly())
                 renderPacketExtractQueues();                 // [TEMP] 005 step 3: packet copy of the queued objects (openbf2.mt.packet)
-            g_objectsExtractedEarly = false;
+            objectsExtractedEarly() = false;
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpZOnly);   // [TEMP]
 
@@ -3126,8 +3128,24 @@ bool Renderer::renderFrame(double time, float deltaTime)
         viewSetNearPlane(getRenderViewDup(), m_f590);
         const long long t0 = ::dice::hfe::mt::nowNs();
         cullStage(timeF);
-        ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t0);
         g_ringCullDone = true;
+        // render 6 / D2 (openbf2.mt.ringObjects): the light preparation, the object pass and the packet extract also run in front of the
+        // wait. They fill the queues and entry pool of THIS ring side and the other packet arena; the previous draw reads the other side.
+        // Not with the expansion pack: its light coordinator (shadow records, geometry pairs) is read by the draw and is not doubled.
+        if (::dice::hfe::mt::value(::dice::hfe::mt::RingObjects) && ::dice::hfe::mt::value(::dice::hfe::mt::ObjectsEarly)
+            && !isExpansionPack())
+        {
+            geom::prepareLightFrame(time);
+            if (sw(1693) && m_objectDrawer)
+            {
+                typedef void (__thiscall* TimeFn)(void*, float);
+                reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(m_objectDrawer, timeF);
+            }
+            renderPacketExtractQueues();
+            objectsExtractedEarly() = true;
+            g_ringExtractDone = true;
+        }
+        ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t0);
     }
 
     // [TEMP] 005 step 4b: with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
@@ -3276,7 +3294,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             geom::nametagManagerUpdateEarly();
         if (::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701) && !movie)
             geom::terrainCullEarly();
-        if (::dice::hfe::mt::value(::dice::hfe::mt::ObjectsEarly) && !movie)
+        if (::dice::hfe::mt::value(::dice::hfe::mt::ObjectsEarly) && !movie && !g_ringExtractDone)
         {
             geom::prepareLightFrame(time);
             if (sw(1693) && m_objectDrawer)
@@ -3285,8 +3303,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(m_objectDrawer, timeF);
             }
             renderPacketExtractQueues();
-            g_objectsExtractedEarly = true;
+            objectsExtractedEarly() = true;
         }
+        g_ringExtractDone = false;
         {
             // [TEMP] 005 step 4: openbf2.mt.render 2 draws on the render thread, the caller waits (rendezvous).
             struct StageCall { Renderer* self; double time; float timeF; MovieRenderer* movie; };

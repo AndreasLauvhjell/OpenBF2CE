@@ -46,13 +46,14 @@ enum Item
     NametagUpdate,      // 0|1  step 6: NametagManager::update() (game logic) runs on the game thread before the draw stage
     TerrainCullEarly,   // 0|1  step 6: the terrain culler update (camera only) runs on the game thread before the draw stage
     ObjectsEarly,       // 0|1  step 6: light preparation and the object pass (entry building) run on the game thread before the draw stage
+    RingObjects,        // 0|1  render 6 / D2: with the ring the light preparation, the object pass and the packet extract run in front of the wait for the previous draw (not with the expansion pack)
     ItemCount
 };
 
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects" };
     return names[item];
 }
 

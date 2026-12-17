@@ -65,7 +65,7 @@ inline void frameEnd(double nowSeconds)
     std::fprintf(file, " | deferred destroys %d draw waits %d lock waits %d", t.deferredDestroys, t.drawWaits, t.lockWaits.load());
     {
         const double perFrame = frames ? 1.0e-6 / frames : 0.0;   // ns in the window -> ms per frame
-        std::fprintf(file, " | ring cull ms/frame %.3f wait ms/frame %.3f", table().ringCullNs.exchange(0) * perFrame,
+        std::fprintf(file, " | ring early (cull + objects) ms/frame %.3f wait ms/frame %.3f", table().ringCullNs.exchange(0) * perFrame,
                      table().ringWaitNs.exchange(0) * perFrame);
     }
     std::fprintf(file, " | job pool workers %d chunks", JobPool::instance().workers());
