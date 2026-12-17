@@ -38,13 +38,15 @@ enum Item
     Workers,            // 0..N step 5: job pool size, 0 = every job runs serially
     Domain,             // 0 auto, 1 cache (one L3 group), 2 all
     Shuffle,            // 0|1  step 5 debug: run jobs in random order
+    NametagUpdate,      // 0|1  step 6: NametagManager::update() (game logic) runs on the game thread before the draw stage
+    ObjectsEarly,       // 0|1  step 6: light preparation and the object pass (entry building) run on the game thread before the draw stage
     ItemCount
 };
 
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "objectsEarly" };
     return names[item];
 }
 

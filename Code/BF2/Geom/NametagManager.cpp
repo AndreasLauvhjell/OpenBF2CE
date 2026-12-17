@@ -869,6 +869,20 @@ bool NametagManager::registerControlPointIcons(const renddx9abi::HostString& tea
 
 // PE 0x10131260: the "Nametags" profiler is registered on first use (guard bit 0 at PE 0x1025D110,
 // object at PE 0x1025CEA8) and destroyed at exit.
+// [CHOSEN, not recovered] 005 step 6: openbf2.mt.nametagUpdate runs update() (game logic) on the game thread, before the draw
+// stage, and draw() then skips it once. The flag is file-local so the retail layout of the class stays as it is.
+static bool s_updatedEarly = false;
+
+void nametagManagerUpdateEarly()
+{
+    s_updatedEarly = false;
+    NametagManager* const manager = nametagManager();
+    if (!manager)
+        return;
+    manager->update();
+    s_updatedEarly = true;
+}
+
 void NametagManager::draw()
 {
     static dx9rend::QueueProfiler profiler(std::string("Nametags"));
@@ -876,7 +890,10 @@ void NametagManager::draw()
     namespace ft = ::dice::hfe::frametiming;   // [TEMP] split probe 2
     long long tempProbe = ft::probeStart();   // [TEMP]
     ft::probeCount(ft::PrNtItemCount, static_cast<long long>(m_items.size()));   // [TEMP]
-    update();                                  // slot +0x14 - a virtual call
+    if (s_updatedEarly)
+        s_updatedEarly = false;               // update() already ran this frame on the game thread (openbf2.mt.nametagUpdate)
+    else
+        update();                              // slot +0x14 - a virtual call
     tempProbe = ft::probeSince(ft::PrNtUpdate, tempProbe);   // [TEMP]
     static const ft::Probe tempRendererProbe[3] = {
         ft::PrNtPlayers, ft::PrNtOrders, ft::PrNtObjects };   // [TEMP]

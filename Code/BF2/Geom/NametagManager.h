@@ -578,6 +578,9 @@ inline NametagManager* nametagManager()
 // timer tick subtracts it. The same raw read BundledMeshDraw.cpp:571 makes.
 double nametagFrameDelta();
 
+// 005 step 6: runs NametagManager::update() now and makes the next draw() skip it. NametagManager.cpp.
+void nametagManagerUpdateEarly();
+
 // Creates the nametag manager interface.
 IBase* __fastcall createNametagManager(unsigned int iid, IBase* outer);
 

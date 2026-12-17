@@ -243,6 +243,8 @@ void roadCompiledRendererSetDepthBias(float value);
 void* roadCompiledRendererListener();
 }
 
+namespace geom { void nametagManagerUpdateEarly(); }   // [TEMP] 005 step 6, Geom/NametagManager.cpp
+
 namespace dx9rend {
 
 // TextureManager.cpp / ResourceManager.cpp - the two calls Renderer::initialize step 16 makes.
@@ -287,6 +289,8 @@ bool unregisterRendererConsoleObjects();
 // RenderQueues.cpp - the mesh sort buckets and the withheld world-infrastructure globals.
 void renderQueueFlush(unsigned int slotByteOffset, int flushArg);
 void renderPacketExtractQueues();    // [TEMP] 005 step 3, RenderQueues.cpp
+// [TEMP] 005 step 6: set by renderFrame when the object pass already ran on the game thread; drawStage then skips it.
+static bool g_objectsExtractedEarly = false;
 void renderPacketEndFrame();
 extern void* g_renderQueues;
 // RenderQueues.cpp - the queue-profiler registry walks behind onlyDrawPlacedObjects.
@@ -2487,7 +2491,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
             // PE 0x1002FE52 passes XpLightManager.cpp's coordinator at 0x10259B20, not the
             // LightManager singleton.  The old guard/frontier conflated those two objects.
-            geom::prepareLightFrame(time);
+            if (!g_objectsExtractedEarly)
+                geom::prepareLightFrame(time);
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrShPrepare);   // [TEMP]
             // PE 0x1002FE5F: the mode selector's first-frame step (sub_1004DF10).
             postProductionModeSelectorFrameStart(g_renderTargetSystem);
@@ -2580,7 +2585,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 postProductionUpdateFog(underwaterDepth());
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObConstants);   // [TEMP]
 
-            if (sw(1693) && m_objectDrawer)
+            if (sw(1693) && m_objectDrawer && !g_objectsExtractedEarly)
             {
                 typedef void (__thiscall* TimeFn)(void*, float);
                 reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(
@@ -2589,7 +2594,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObDeferred);   // [TEMP]
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRObjects);   // [CHOSEN, not recovered] frame timing
 
-            renderPacketExtractQueues();                     // [TEMP] 005 step 3: packet copy of the queued objects (openbf2.mt.packet)
+            if (!g_objectsExtractedEarly)
+                renderPacketExtractQueues();                 // [TEMP] 005 step 3: packet copy of the queued objects (openbf2.mt.packet)
+            g_objectsExtractedEarly = false;
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpZOnly);   // [TEMP]
 
@@ -3153,6 +3160,20 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
         viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
+        // [TEMP] 005 step 6: game logic and entry building that the draw stage used to do move in front of it, on this thread.
+        if (::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704) && !movie)
+            geom::nametagManagerUpdateEarly();
+        if (::dice::hfe::mt::value(::dice::hfe::mt::ObjectsEarly) && !movie)
+        {
+            geom::prepareLightFrame(time);
+            if (sw(1693) && m_objectDrawer)
+            {
+                typedef void (__thiscall* TimeFn)(void*, float);
+                reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(m_objectDrawer, timeF);
+            }
+            renderPacketExtractQueues();
+            g_objectsExtractedEarly = true;
+        }
         {
             // [TEMP] 005 step 4: openbf2.mt.render 2 draws on the render thread, the caller waits (rendezvous).
             struct StageCall { Renderer* self; double time; float timeF; MovieRenderer* movie; };
