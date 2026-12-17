@@ -35,7 +35,7 @@ enum Item
     Render,             // 0|1|2|3  step 4: 2 = the draw stage runs on the render thread (caller waits); 3 = also present and the GPU fence overlap the next game tick (needs a multithreaded device, set at start)
     Pacing,             // 0|1  step 4: late input sampling for the game thread
     FramesInFlight,     // 1..3 step 4: packets in the ring
-    Workers,            // 0..N step 5: job pool size, 0 = every job runs serially
+    Workers,            // -1|0..N step 5: job pool size, 0 = every job runs serially, -1 = auto (physical cores minus 2, at most 3, none below 4 cores)
     Domain,             // 0 auto, 1 cache (one L3 group), 2 all
     Shuffle,            // 0|1  step 5 debug: run jobs in random order
     NametagUpdate,      // 0|1  step 6: NametagManager::update() (game logic) runs on the game thread before the draw stage
@@ -117,7 +117,7 @@ template <int N> int get()                  { return table().value[N]; }
 template <int N> void set(int v)
 {
     // Keep every value in the range its code can handle.
-    if (v < 0) v = 0;
+    if (v < 0 && !(N == Workers && v == -1)) v = 0;   // workers -1 = auto
     if (N == FramesInFlight) { if (v < 1) v = 1; if (v > 3) v = 3; }
     if (N == Workers && v > 16) v = 16;
     table().value[N] = v;

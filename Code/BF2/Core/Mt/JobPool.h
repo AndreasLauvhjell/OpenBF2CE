@@ -45,6 +45,8 @@ public:
     void configure(int wanted)
     {
         int allowed = allowedProcessors();
+        if (wanted < 0)
+            wanted = autoWorkers();      // -1 = auto: physical cores minus two, at most 3, none below 4 cores
         int cap = allowed - 2;
         if (cap < 0)
             cap = 0;
@@ -58,10 +60,52 @@ public:
             return;
         stopWorkers();
         startWorkers(wanted);
-        std::fprintf(stderr, "[TEMP mt] job pool: %d worker(s) (wanted %d, processors allowed %d)\n", wanted, wanted, allowed);
+        std::fprintf(stderr, "[TEMP mt] job pool: %d worker(s) (wanted %d, processors allowed %d, physical cores %d)\n", wanted, wanted, allowed, physicalCores());
     }
 
     int workers() const { return static_cast<int>(m_threads.size()); }
+
+    /// Physical cores this process may use (SMT siblings count once). Falls back to the logical count when the
+    /// processor information is not available. Group 0 only (up to 64 logical processors).
+    static int physicalCores()
+    {
+#if defined(_WIN32)
+        DWORD_PTR processMask = 0, systemMask = 0;
+        GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask);
+        DWORD bytes = 0;
+        GetLogicalProcessorInformationEx(RelationProcessorCore, 0, &bytes);
+        if (bytes)
+        {
+            std::vector<char> buffer(bytes);
+            if (GetLogicalProcessorInformationEx(RelationProcessorCore,
+                    reinterpret_cast<PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX>(&buffer[0]), &bytes))
+            {
+                int cores = 0;
+                for (DWORD offset = 0; offset < bytes;)
+                {
+                    const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX* info =
+                        reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(&buffer[offset]);
+                    if (info->Relationship == RelationProcessorCore && info->Processor.GroupCount > 0
+                        && (info->Processor.GroupMask[0].Mask & processMask))
+                        ++cores;
+                    offset += info->Size;
+                }
+                if (cores > 0)
+                    return cores;
+            }
+        }
+#endif
+        return allowedProcessors();
+    }
+
+    /// The automatic worker count: physical cores minus two (main and render), at most 3, none below 4 cores.
+    static int autoWorkers()
+    {
+        const int cores = physicalCores();
+        if (cores < 4)
+            return 0;
+        return (std::min)(cores - 2, 3);
+    }
 
     /// Splits [0, count) into chunks of at least minChunk items and runs fn over them. Returns when all are done.
     void parallelFor(unsigned count, unsigned minChunk, RangeFn fn, void* context)
