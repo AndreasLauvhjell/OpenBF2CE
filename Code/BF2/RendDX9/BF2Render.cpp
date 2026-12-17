@@ -294,6 +294,8 @@ void renderPacketExtractQueues();    // [TEMP] 005 step 3, RenderQueues.cpp
 // [TEMP] 005 step 6: set by renderFrame when the object pass already ran on the game thread; drawStage then skips it.
 static bool g_objectsExtractedEarlySide[2] = { false, false };   // render 6: one flag per ring side (the next frame's extract runs while this draw still reads its flag)
 static bool g_ringUpdateDone = false;    // render 6 / E2: sky, lights and decals of this frame already updated in front of the wait
+static bool g_ringWeatherDone = false;   // render 6 / G2
+static bool g_ringUndergrowthDone = false;
 static bool g_ringNametagsDone = false;  // render 6 / F2: the nametag update of this frame already ran in front of the wait
 static bool g_ringExtractDone = false;   // render 6 / D2: this frame's object pass and extract already ran in front of the wait
 // [TEMP] 005 step 7 (openbf2.mt.render 4): the draw overlaps the next game tick. Game logic that drawStage used to run (the three
@@ -2498,12 +2500,12 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         }
         ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpSky);   // [TEMP]
 
-        if (m_weatherManager && sw(1695))
+        if (m_weatherManager && sw(1695) && !g_ringWeatherDone)
             geom::asWeatherManager(m_weatherManager)->update(time);                      // +0x18
-        if (m_rainManager && sw(1695))
+        if (m_rainManager && sw(1695) && !g_ringWeatherDone)
             geom::asRainManager(m_rainManager)->update(time);                            // +0x18
         ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpWeather);   // [TEMP]
-        if (sw(1702) && geom::g_UndergrowthSystem)
+        if (sw(1702) && geom::g_UndergrowthSystem && !g_ringUndergrowthDone)
             static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);   // +0x24
         ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpUndergrowth);   // [TEMP]
         if (geom::g_LightManager && !g_ringUpdateDone)
@@ -3147,6 +3149,21 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF);
             g_ringUpdateDone = true;
         }
+        // render 6 / G2: storm, rain and undergrowth wind. Fixed-size state (rain cells, 16 wind waves), no list changes, so the
+        // draw of the previous frame may read the next frame's values. Particles and the terrain cull stay behind the wait.
+        if (::dice::hfe::mt::value(::dice::hfe::mt::RingWeather) && sw(1695))
+        {
+            if (m_weatherManager)
+                geom::asWeatherManager(m_weatherManager)->update(time);
+            if (m_rainManager)
+                geom::asRainManager(m_rainManager)->update(time);
+            g_ringWeatherDone = true;
+        }
+        if (::dice::hfe::mt::value(::dice::hfe::mt::RingUndergrowth) && sw(1702) && geom::g_UndergrowthSystem)
+        {
+            static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);
+            g_ringUndergrowthDone = true;
+        }
         // render 6 / D2 (openbf2.mt.ringObjects): the light preparation, the object pass and the packet extract also run in front of the
         // wait. They fill the queues and entry pool of THIS ring side and the other packet arena; the previous draw reads the other side.
         // Not with the expansion pack: its light coordinator (shadow records, geometry pairs) is read by the draw and is not doubled.
@@ -3313,6 +3330,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
         viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
         g_ringUpdateDone = false;
+        g_ringWeatherDone = false;
+        g_ringUndergrowthDone = false;
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
         // [TEMP] 005 step 6: game logic and entry building that the draw stage used to do move in front of it, on this thread.
         if (::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704) && !movie && !g_ringNametagsDone)
