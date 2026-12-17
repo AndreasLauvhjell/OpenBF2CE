@@ -72,6 +72,7 @@
 #include "../Core/SettingsRepostitory.h"
 
 #include <algorithm>
+#include <mutex>
 #include <cstddef>
 #include <cfloat>
 #include <cmath>
@@ -169,6 +170,22 @@ LightShadowRecord::~LightShadowRecord()
 }
 
 namespace {
+
+// 005 render 4: the draw thread walks the light sets (activeLights, ownedLights, the XpLight coordinator maps) while game code
+// adds, removes, enables and disables lights (muzzle flashes, flashlights, spawned objects). One recursive lock for those sets.
+std::recursive_mutex& lightSetMutex()
+{
+    static std::recursive_mutex mutex;
+    return mutex;
+}
+struct LightSetLock
+{
+    LightSetLock() { lightSetMutex().lock(); }
+    ~LightSetLock() { lightSetMutex().unlock(); }
+private:
+    LightSetLock(const LightSetLock&);
+    LightSetLock& operator=(const LightSetLock&);
+};
 
 extern const void* const kPrimaryVtable[189];
 extern const void* const kDeviceLostVtable[3];
@@ -6092,6 +6109,7 @@ bool lightMatchesMask(world::LightSource* light, unsigned int required, unsigned
 void RD9_THUNK lm_getLightsByMask(void* self RD9_THUNK_EDX, std::vector<world::LightSource*>* out,
                                    unsigned int required, unsigned int forbidden)
 {
+    LightSetLock lightSetLock;
     const std::set<world::LightSource*>& owned = lm(self).ownedLights;
     for (std::set<world::LightSource*>::const_iterator node = owned.begin(); node != owned.end();
          ++node)
@@ -6247,6 +6265,7 @@ void RD9_THUNK lm_gatherLights(void* self RD9_THUNK_EDX, const Vec3* position, f
                                 unsigned int required, unsigned int forbidden,
                                 unsigned char occlusionTest)
 {
+    LightSetLock lightSetLock;
     if (g_gatherFirstCall)
     {
         // Bind the light manager used by the snapshot helper (setSnapshotManager, PE 0x10194A10).
@@ -6334,6 +6353,7 @@ void RD9_THUNK lm_gatherLightsForGeometry(void* self RD9_THUNK_EDX, void* geomet
                                            unsigned int required, unsigned int forbidden,
                                            int occlusionTest)
 {
+    LightSetLock lightSetLock;
     typedef const Mat4* (__thiscall* TransformationFn)(void*);
     typedef float (__thiscall* BoundingRadiusFn)(void*);
 
@@ -6365,6 +6385,7 @@ int RD9_THUNK lm_getShadowMergeLodLimit(void* self RD9_THUNK_EDX)
 // order. Each accepted light is appended to the VC7.1 scratch vector at +0x1D0.
 void RD9_THUNK lm_update(void* self RD9_THUNK_EDX, double time)
 {
+    LightSetLock lightSetLock;
     (void)time;
 
     std::vector<world::LightSource*>& scratch = lm(self).visibleLights;
@@ -6420,6 +6441,7 @@ world::LightSource* RD9_THUNK lm_getSkyLight(void* self RD9_THUNK_EDX)
 // duplicate key is rejected (the shipped duplicate-registration leak).
 void RD9_THUNK lm_addLight(void* self RD9_THUNK_EDX, world::LightSource* light)
 {
+    LightSetLock lightSetLock;
     lm(self).ownedLights.insert(light);
     light->addRef();
 }
@@ -6428,6 +6450,7 @@ void RD9_THUNK lm_addLight(void* self RD9_THUNK_EDX, world::LightSource* light)
 // ownership are independent, so a sky light found in the set is released twice in this call.
 void RD9_THUNK lm_removeLight(void* self RD9_THUNK_EDX, world::LightSource* light)
 {
+    LightSetLock lightSetLock;
     world::LightSource*& special = lm(self).sunLight;
     if (special == light)
         special = 0;
@@ -6452,6 +6475,7 @@ void RD9_THUNK lm_removeLight(void* self RD9_THUNK_EDX, world::LightSource* ligh
 // inserted into the non-owning active set.  The pointer at +0x840 is explicitly excluded.
 void RD9_THUNK lm_enableLight(void* self RD9_THUNK_EDX, world::LightSource* light)
 {
+    LightSetLock lightSetLock;
     if (lm(self).sunLight == light)
         return;
 
@@ -6468,6 +6492,7 @@ void RD9_THUNK lm_enableLight(void* self RD9_THUNK_EDX, world::LightSource* ligh
 // when that node was present.
 void RD9_THUNK lm_disableLight(void* self RD9_THUNK_EDX, world::LightSource* light)
 {
+    LightSetLock lightSetLock;
     if (lm(self).sunLight == light)
         return;
 
@@ -6781,6 +6806,7 @@ bool RD9_THUNK lm_getShadowStaticFeature(void* self RD9_THUNK_EDX)
 // otherwise the shipped transaction.
 void RD9_THUNK lm_renderShadowMaps(void* self RD9_THUNK_EDX)
 {
+    LightSetLock lightSetLock;
     if (!lm(self).skyLight
         || !lm(self).dynamicShadowsEnabled
         || !lm(self).shadowUpdatesEnabled)
