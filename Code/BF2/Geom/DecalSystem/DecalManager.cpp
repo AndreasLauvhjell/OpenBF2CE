@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <list>
+#include <mutex>
 #include <new>
 
 namespace dice {
@@ -45,6 +46,23 @@ extern const unsigned int CID_DecalManager  = 821018u;
 extern const unsigned int IID_IDecalManager = 820018u;
 
 namespace {
+
+// 005 render 4: the draw thread collects the active decals (iterates m_activeInstances) while the game thread adds decals and
+// updates them (insert, erase, vertex writes). One lock for the active set; held by addInstance, update and collectDecals.
+// Decal records created or written outside these calls are not covered.
+std::recursive_mutex& decalMutex()
+{
+    static std::recursive_mutex mutex;
+    return mutex;
+}
+struct DecalLock
+{
+    DecalLock() { decalMutex().lock(); }
+    ~DecalLock() { decalMutex().unlock(); }
+private:
+    DecalLock(const DecalLock&);
+    DecalLock& operator=(const DecalLock&);
+};
 
 // unk_1025BEBC - a file-scope std::string built by the static initialiser 0x101D37C0 (destroyed by
 // the atexit entry 0x101D96B0). loadAtlas and generateTexture prefix it.
@@ -255,6 +273,7 @@ void DecalManager::reserved20(void* argument)
 // PE 0x10124670
 void DecalManager::addInstance(void* instance)
 {
+    DecalLock decalLock;
     DecalObject* const object = static_cast<DecalObject*>(instance);
     if (object->activeFlag())
         ::renddx9abi::logf("DecalManager.cpp:274 Trying to add instance twice");
@@ -294,6 +313,7 @@ void DecalManager::resetPool()
 
 void DecalManager::update(float deltaTime)
 {
+    DecalLock decalLock;
     flushDeletes();
     flushRemovals();
     renderer()->getRenderViewDup();                                        // +0x50, answer unused
@@ -486,6 +506,7 @@ void DecalManager::initPool()
 // active set. Unreachable in 1.50: no code or data references.
 void DecalManager::collectDecals(dx9rend::IRenderView& view)
 {
+    DecalLock decalLock;
     union
     {
         double        alignment;
