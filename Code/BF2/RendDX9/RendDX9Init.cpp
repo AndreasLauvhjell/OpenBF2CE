@@ -44,7 +44,8 @@
 #include <vector>
 #include <cstdio>
 #include <cstdlib>
-#include "../Core/Mt/MtSwitches.h"   // [TEMP] 005 step 4b: openbf2.mt.render 3 needs a multithreaded device
+#include "../Core/Mt/MtSwitches.h"
+#include "../Core/Mt/RenderThread.h"   // [TEMP] 005 step 4b: openbf2.mt.render 3 needs a multithreaded device
 
 namespace dice {
 namespace hfe {
@@ -1971,6 +1972,7 @@ void noteResetSuccess(RendDX9Base* b)
 
 bool resetDevice(void* renderer)
 {
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // 005 render 4: never reset under a running draw
     RendDX9Base* const b = baseOf(renderer);
     const HRESULT hr = b->device->Reset(&b->pp);
 
@@ -2004,6 +2006,7 @@ bool resetDevice(void* renderer)
 
 bool handleLostDevice(void* renderer)
 {
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // 005 render 4: never reset under a running draw
     RendDX9Base* const b = baseOf(renderer);
     DeviceLostResetList& list = b->deviceLostList;
 

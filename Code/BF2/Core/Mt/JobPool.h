@@ -107,6 +107,8 @@ public:
         return (std::min)(cores - 2, 3);
     }
 
+    /// Not reentrant and not safe for two calling threads at once: one thread (the game thread) posts jobs. A job function must not
+    /// throw (a worker would terminate the process).
     /// Splits [0, count) into chunks of at least minChunk items and runs fn over them. Returns when all are done.
     void parallelFor(unsigned count, unsigned minChunk, RangeFn fn, void* context)
     {
@@ -265,7 +267,10 @@ private:
             // Short spin after a job (the next job of the frame usually follows soon), then block.
             unsigned generation = seen;
             for (unsigned spin = 0; spin < 4000 && generation == seen; ++spin)
+            {
                 generation = m_generation.load(std::memory_order_acquire);
+                cpuRelax();             // a spinning worker must not slow its SMT sibling
+            }
             if (generation == seen)
             {
                 std::unique_lock<std::mutex> lock(m_mutex);

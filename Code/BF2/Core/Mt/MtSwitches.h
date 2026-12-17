@@ -10,6 +10,7 @@
 #ifndef CORE_MT_MTSWITCHES_H
 #define CORE_MT_MTSWITCHES_H
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -60,9 +61,9 @@ struct Table
     int generation;         // incremented by every console change; threads compare it to notice a change
     // The fields below change while the threads run; they start a new cache line so that the read-mostly switch values above
     // are not invalidated in the other cores (false sharing).
-    alignas(64) volatile int drawInFlight;      // 1 while the render thread draws a frame the game thread has already left (render 4)
+    alignas(64) std::atomic<int> drawInFlight;      // 1 while the render thread draws a frame the game thread has already left (render 4)
     volatile int deferredDestroys;  // destroyObjects calls that were postponed because of it (count, for the log)
-    volatile unsigned long drawThread;  // id of the thread that runs the overlapped draw while drawInFlight is set
+    std::atomic<unsigned long> drawThread;  // id of the thread that runs the overlapped draw while drawInFlight is set
     volatile int drawWaits;         // times a game-thread structural change had to wait for that draw (count, for the log)
 };
 
@@ -137,13 +138,13 @@ inline int value(Item item)                 { return table().value[item]; }
 
 /// render 4: set by the game thread before it posts a draw it will not wait for, cleared by the render thread when
 /// the draw stage is done with the game objects. ObjectManager::destroyObjects waits while it is set.
-inline bool drawInFlight()                  { return table().drawInFlight != 0; }
-inline void setDrawInFlight(bool on)        { table().drawInFlight = on ? 1 : 0; }
+inline bool drawInFlight()                  { return table().drawInFlight.load(std::memory_order_acquire) != 0; }
+inline void setDrawInFlight(bool on)        { table().drawInFlight.store(on ? 1 : 0, std::memory_order_release); }
 inline void countDeferredDestroy()          { ++table().deferredDestroys; }
 inline void setDrawThread()
 {
 #if BF2_MT_SHARED
-    table().drawThread = GetCurrentThreadId();
+    table().drawThread.store(GetCurrentThreadId(), std::memory_order_relaxed);
 #endif
 }
 
@@ -153,7 +154,7 @@ inline bool onOverlappedDrawThread()
 {
 #if BF2_MT_SHARED
     Table& t = table();
-    return t.drawInFlight && t.drawThread == GetCurrentThreadId();
+    return t.drawInFlight.load(std::memory_order_acquire) && t.drawThread.load(std::memory_order_relaxed) == GetCurrentThreadId();
 #else
     return false;
 #endif
@@ -165,11 +166,11 @@ inline void waitForDraw()
 {
 #if BF2_MT_SHARED
     Table& t = table();
-    if (!t.drawInFlight || t.drawThread == GetCurrentThreadId())
+    if (!t.drawInFlight.load(std::memory_order_acquire) || t.drawThread.load(std::memory_order_relaxed) == GetCurrentThreadId())
         return;
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
-    while (t.drawInFlight && GetTickCount() - start < 200)
+    while (t.drawInFlight.load(std::memory_order_acquire) && GetTickCount() - start < 200)
         SwitchToThread();
 #endif
 }

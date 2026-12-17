@@ -17,6 +17,10 @@
 #include <thread>
 #include <utility>
 
+#if defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))
+#  include <intrin.h>
+#endif
+
 #if defined(_WIN32)
 #  include <windows.h>
 #  include <float.h>
@@ -25,6 +29,16 @@
 namespace dice {
 namespace hfe {
 namespace mt {
+
+/// Hint for spin loops: tells an SMT sibling thread that this one only waits (x86 PAUSE). No-op elsewhere.
+inline void cpuRelax()
+{
+#if defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))
+    _mm_pause();
+#elif defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__))
+    __builtin_ia32_pause();
+#endif
+}
 
 /// One value on its own cache line. Use it for per-thread counters, queue cursors and ring indices.
 template <typename T>

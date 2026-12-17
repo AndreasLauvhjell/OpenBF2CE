@@ -56,7 +56,7 @@ public:
 #if defined(_WIN32) && defined(_M_IX86)
         m_fpuWord = currentFpuControl();
 #endif
-        m_pending = true;
+        m_pending.store(true, std::memory_order_release);
         m_state.store(Posted, std::memory_order_release);
         wake();
     }
@@ -64,21 +64,21 @@ public:
     /// For code that may run on either thread (present): waits only when called from a thread other than the render thread.
     void waitIdleFromOtherThread()
     {
-        if (m_pending && currentThreadId() != m_threadId.load())
+        if (m_pending.load(std::memory_order_acquire) && currentThreadId() != m_threadId.load())
             waitIdle();
     }
 
     /// True while a posted job has not been waited for.
-    bool pending() const { return m_pending; }
+    bool pending() const { return m_pending.load(std::memory_order_acquire); }
 
     /// Waits until the posted job has finished (no-op when nothing is posted).
     void waitIdle()
     {
-        if (!m_pending)
+        if (!m_pending.load(std::memory_order_acquire))
             return;
         waitFor(Done);
         m_state.store(Idle, std::memory_order_relaxed);
-        m_pending = false;
+        m_pending.store(false, std::memory_order_release);
         ++m_jobs;
         if (m_error)
         {
@@ -158,14 +158,23 @@ private:
             if (s == wanted || (orQuit && s == Quit))
                 return;
             if (spin < 2000)
+            {
+                cpuRelax();                 // a spinning thread must not slow its SMT sibling
                 continue;
+            }
             if (spin < 2200)
             {
                 std::this_thread::yield();
                 continue;
             }
             std::unique_lock<std::mutex> lock(m_mutex);
-            m_condition.wait_for(lock, std::chrono::milliseconds(1));
+            // The state is tested again under the lock: wake() takes the same lock after the state change, so a wake-up
+            // between the test above and this wait cannot be lost (it would cost the full timeout).
+            m_condition.wait_for(lock, std::chrono::milliseconds(1), [this, wanted, orQuit]()
+            {
+                const int now = m_state.load(std::memory_order_acquire);
+                return now == wanted || (orQuit && now == Quit);
+            });
         }
     }
 
@@ -183,7 +192,7 @@ private:
     unsigned int                m_fpuWord;
     std::exception_ptr          m_error;
     bool                        m_started;
-    bool                        m_pending;
+    std::atomic<bool>           m_pending;            // read by waitIdleFromOtherThread on either thread
     unsigned long               m_jobs;
     std::atomic<unsigned long>  m_threadId;
     std::thread                 m_thread;
