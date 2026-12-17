@@ -50,6 +50,8 @@ enum Item
     RingUpdate,         // 0|1  render 6 / E2: sky, light manager and decal updates run in front of the wait for the previous draw (before the ring object pass)
     RingWeather,        // 0|1  render 6 / G2: storm and rain update in front of the wait
     RingUndergrowth,    // 0|1  render 6 / G2: undergrowth wind update in front of the wait
+    RingParticles,      // 0|1  render 6 / I2: particle update runs while the previous draw paints nametags and the HUD (after draw phase 2)
+    RingTerrain,        // 0|1  render 6 / I2: terrain cull runs while the previous draw paints nametags and the HUD (after draw phase 2)
     RingNametags,       // 0|1  render 6 / F2: the nametag update runs in front of the wait for the previous draw
     ItemCount
 };
@@ -57,7 +59,7 @@ enum Item
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringNametags" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringNametags" };
     return names[item];
 }
 

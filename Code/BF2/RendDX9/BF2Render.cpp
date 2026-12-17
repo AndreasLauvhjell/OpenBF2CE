@@ -294,6 +294,9 @@ void renderPacketExtractQueues();    // [TEMP] 005 step 3, RenderQueues.cpp
 // [TEMP] 005 step 6: set by renderFrame when the object pass already ran on the game thread; drawStage then skips it.
 static bool g_objectsExtractedEarlySide[2] = { false, false };   // render 6: one flag per ring side (the next frame's extract runs while this draw still reads its flag)
 static bool g_ringUpdateDone = false;    // render 6 / E2: sky, lights and decals of this frame already updated in front of the wait
+static bool g_ringParticlesDone = false;  // render 6 / I2
+static bool g_ringTerrainDone = false;
+static bool g_drawParticleEndDone = false; // draw thread only: particleSystemManagerEndFrame already ran at phase 2
 static bool g_ringWeatherDone = false;   // render 6 / G2
 static bool g_ringUndergrowthDone = false;
 static bool g_ringNametagsDone = false;  // render 6 / F2: the nametag update of this frame already ran in front of the wait
@@ -2513,7 +2516,7 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
             geom::g_LightManager->update(time);
         }
         ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpLights);   // [TEMP]
-        if (sw(1695) && geom::g_ParticleSystemManager)
+        if (sw(1695) && geom::g_ParticleSystemManager && !g_ringParticlesDone)
         {
             geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(timeF);
         }
@@ -2897,6 +2900,17 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
 
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRFirstPerson);   // [CHOSEN, not recovered] frame timing
+            // render 6 / I2: the world is drawn. The particle end-of-frame step moves here (it only resets the sprite and NSA frame state),
+            // and the game thread may now update the particles and cull the terrain while this thread paints the nametags and the HUD.
+            if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
+            {
+                if (::dice::hfe::mt::value(::dice::hfe::mt::RingParticles) && sw(1695) && geom::g_ParticleSystemManager)
+                {
+                    geom::particleSystemManagerEndFrame(geom::asParticleSystemManager(geom::g_ParticleSystemManager));
+                    g_drawParticleEndDone = true;
+                }
+                ::dice::hfe::mt::setDrawPhase(2);
+            }
             if (sw(1704))
             {
                 void* nametags = classManager
@@ -3070,7 +3084,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             if (savedDepthStencil)
                 savedDepthStencil->Release();
 
-            if (sw(1695) && geom::g_ParticleSystemManager)
+            if (g_drawParticleEndDone)
+                g_drawParticleEndDone = false;
+            else if (sw(1695) && geom::g_ParticleSystemManager)
             {
                 ::dice::hfe::frametiming::ProbeScope tempPart(::dice::hfe::frametiming::PrParticleEnd);   // [TEMP]
                 geom::particleSystemManagerEndFrame(
@@ -3187,6 +3203,31 @@ bool Renderer::renderFrame(double time, float deltaTime)
             g_ringNametagsDone = true;
         }
         ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t0);
+
+        // render 6 / I2: particles and the terrain cull. The previous draw reads the particle buckets and the culler's visible lists until the
+        // world, transparent and first-person passes are done (draw phase 2, set before the nametags). The draw then paints nametags and the HUD,
+        // which read neither, so this update and cull run in parallel with that tail instead of after the whole draw.
+        // [CHOSEN, not recovered] Without a copy per side: the phase gate keeps the writer and the reader apart.
+        const bool ringParticles = ::dice::hfe::mt::value(::dice::hfe::mt::RingParticles) && sw(1695) && geom::g_ParticleSystemManager;
+        const bool ringTerrain = ::dice::hfe::mt::value(::dice::hfe::mt::RingTerrain) && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701);
+        if (ringParticles || ringTerrain)
+        {
+            const long long t1 = ::dice::hfe::mt::nowNs();
+            ::dice::hfe::mt::waitForDrawPhase(2);
+            ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - t1);
+            const long long t2 = ::dice::hfe::mt::nowNs();
+            if (ringParticles)
+            {
+                geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(timeF);
+                g_ringParticlesDone = true;
+            }
+            if (ringTerrain)
+            {
+                geom::terrainCullEarly();
+                g_ringTerrainDone = true;
+            }
+            ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t2);
+        }
     }
 
     // [TEMP] 005 step 4b: with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
@@ -3330,6 +3371,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
         viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
         g_ringUpdateDone = false;
+        g_ringParticlesDone = false;
         g_ringWeatherDone = false;
         g_ringUndergrowthDone = false;
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
@@ -3337,8 +3379,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
         if (::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704) && !movie && !g_ringNametagsDone)
             geom::nametagManagerUpdateEarly();
         g_ringNametagsDone = false;
-        if (::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701) && !movie)
+        if (::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701) && !movie && !g_ringTerrainDone)
             geom::terrainCullEarly();
+        g_ringTerrainDone = false;
         if (::dice::hfe::mt::value(::dice::hfe::mt::ObjectsEarly) && !movie && !g_ringExtractDone)
         {
             geom::prepareLightFrame(time);
