@@ -906,6 +906,36 @@ static int __stdcall bf2Main(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR
     return 0;
 }
 
+#if defined(_WIN32) && !DEDICATED
+// [CHOSEN, not recovered] 005 multithreading: the __try in bf2WinMain only covers the main thread's stack.
+// An unhandled exception on the render thread or a job worker reaches this filter instead (an exception on the main
+// thread is handled by that __try and never gets here). It names the thread and writes the same minidump.
+static const wchar_t* s_threadCrashDumpBase;
+
+static LONG WINAPI threadCrashFilter(EXCEPTION_POINTERS* exception)
+{
+    char name[64] = "unnamed";
+    typedef HRESULT (WINAPI* GetThreadDescriptionFn)(HANDLE, PWSTR*);
+    const HMODULE kernel = GetModuleHandleA("kernel32.dll");
+    const GetThreadDescriptionFn describe = kernel
+        ? reinterpret_cast<GetThreadDescriptionFn>(GetProcAddress(kernel, "GetThreadDescription")) : 0;
+    PWSTR wide = 0;
+    if (describe && SUCCEEDED(describe(GetCurrentThread(), &wide)) && wide)
+    {
+        if (wide[0])
+            WideCharToMultiByte(CP_ACP, 0, wide, -1, name, static_cast<int>(sizeof(name)) - 1, 0, 0);
+        LocalFree(wide);
+    }
+    std::fprintf(stderr, "[CRASH] unhandled exception 0x%08lX on thread %lu (%s) at %p; writing the minidump\n",
+                 exception->ExceptionRecord->ExceptionCode, GetCurrentThreadId(), name,
+                 exception->ExceptionRecord->ExceptionAddress);
+    std::fflush(stderr);
+    if (s_threadCrashDumpBase)
+        writeCrashDump(exception, crashDumpTargetName(s_threadCrashDumpBase));
+    return EXCEPTION_EXECUTE_HANDLER;               // ends the process like the main-thread handler
+}
+#endif
+
 // Desktop entry wrapper and SEH frame. Do not create objects with C++ destructors
 // in this function because it contains __try. [INFERRED] name.
 static int bf2WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine)
@@ -944,6 +974,10 @@ static int bf2WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
     {
         strstr(lpCmdLine, "+seh");                  // result discarded as shipped
         const wchar_t* dumpFileName = crashDumpFileName(getCrashDumpDirectory());
+#if defined(_WIN32) && !DEDICATED
+        s_threadCrashDumpBase = dumpFileName;
+        SetUnhandledExceptionFilter(threadCrashFilter);     // [CHOSEN] threads other than main (005)
+#endif
         //  installs the SEH scope before the single call at 0x4017DE.
         __try
         {
