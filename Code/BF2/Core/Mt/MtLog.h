@@ -62,7 +62,7 @@ inline void frameEnd(double nowSeconds)
                  t.generation);
     for (int i = 0; i < ItemCount; ++i)
         std::fprintf(file, " | %s %d", itemName(i), t.value[i]);
-    std::fprintf(file, " | deferred destroys %d draw waits %d", t.deferredDestroys, t.drawWaits);
+    std::fprintf(file, " | deferred destroys %d draw waits %d lock waits %d", t.deferredDestroys, t.drawWaits, t.lockWaits.load());
     std::fprintf(file, " | job pool workers %d chunks", JobPool::instance().workers());
     for (int slot = 0; slot < 17; ++slot)
         if (JobPool::instance().chunksRun(slot))

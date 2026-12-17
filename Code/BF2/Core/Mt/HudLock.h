@@ -7,6 +7,7 @@
 #define CORE_MT_HUDLOCK_H
 
 #include "../BuildConfig.h"
+#include "MtSwitches.h"
 
 #if !DEDICATED
 #  include <mutex>
@@ -27,7 +28,14 @@ inline std::recursive_mutex& hudMutex()
 class HudLock
 {
 public:
-    HudLock() { hudMutex().lock(); }
+    HudLock()
+    {
+        if (!hudMutex().try_lock())
+        {
+            countLockWait();
+            hudMutex().lock();
+        }
+    }
     ~HudLock() { hudMutex().unlock(); }
 private:
     HudLock(const HudLock&);

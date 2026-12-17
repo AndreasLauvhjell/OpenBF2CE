@@ -8,6 +8,7 @@
 #include <cstdlib>
 #if !DEDICATED
 #include <mutex>
+#include "../../Core/Mt/MtSwitches.h"
 #endif
 
 #include "../../Core/Ids.h"
@@ -31,7 +32,14 @@ std::recursive_mutex& cullerMutex()
 }
 struct CullerLock
 {
-    CullerLock() { cullerMutex().lock(); }
+    CullerLock()
+    {
+        if (!cullerMutex().try_lock())
+        {
+            ::dice::hfe::mt::countLockWait();       // the other thread was inside a query or an insert
+            cullerMutex().lock();
+        }
+    }
     ~CullerLock() { cullerMutex().unlock(); }
 private:
     CullerLock(const CullerLock&);

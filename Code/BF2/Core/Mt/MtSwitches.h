@@ -64,6 +64,8 @@ struct Table
     alignas(64) std::atomic<int> drawInFlight;      // 1 while the render thread draws a frame the game thread has already left (render 4)
     volatile int deferredDestroys;  // destroyObjects calls that were postponed because of it (count, for the log)
     std::atomic<unsigned long> drawThread;  // id of the thread that runs the overlapped draw while drawInFlight is set
+    // Contended acquisitions of a shared lock (culler, HUD): another thread held it. Atomic: both threads count.
+    alignas(64) std::atomic<int> lockWaits;
     volatile int drawWaits;         // times a game-thread structural change had to wait for that draw (count, for the log)
 };
 
@@ -141,6 +143,7 @@ inline int value(Item item)                 { return table().value[item]; }
 inline bool drawInFlight()                  { return table().drawInFlight.load(std::memory_order_acquire) != 0; }
 inline void setDrawInFlight(bool on)        { table().drawInFlight.store(on ? 1 : 0, std::memory_order_release); }
 inline void countDeferredDestroy()          { ++table().deferredDestroys; }
+inline void countLockWait()                 { table().lockWaits.fetch_add(1, std::memory_order_relaxed); }
 inline void setDrawThread()
 {
 #if BF2_MT_SHARED
