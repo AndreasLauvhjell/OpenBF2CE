@@ -32,7 +32,7 @@ enum Item
     Log = 0,            // 0|1  one [mt] log line per 10 s (BF2_MT_LOG names the file)
     ViewUpdate,         // 0|1  step 2: the update work of renderFrame runs in its own stage before render
     Packet,             // 0|1  step 3: draw from a FramePacket on the calling thread
-    Render,             // 0|1|2|3  step 4: 2 = the draw stage runs on the render thread (caller waits); 3 = also present and the GPU fence overlap the next game tick (needs a multithreaded device, set at start)
+    Render,             // 0|1|2|3|4  step 4: 4 = the whole draw overlaps the next game tick (experimental); 2 = the draw stage runs on the render thread (caller waits); 3 = also present and the GPU fence overlap the next game tick (needs a multithreaded device, set at start)
     Pacing,             // 0|1  step 4: late input sampling for the game thread
     FramesInFlight,     // 1..3 step 4: packets in the ring
     Workers,            // -1|0..N step 5: job pool size, 0 = every job runs serially, -1 = auto (physical cores minus 2, at most 3, none below 4 cores)
@@ -55,6 +55,8 @@ struct Table
 {
     int value[ItemCount];
     int generation;         // incremented by every console change; threads compare it to notice a change
+    volatile int drawInFlight;      // 1 while the render thread draws a frame the game thread has already left (render 4)
+    volatile int deferredDestroys;  // destroyObjects calls that were postponed because of it (count, for the log)
 };
 
 inline void initialise(Table& t)
@@ -125,6 +127,12 @@ template <int N> void set(int v)
 }
 
 inline int value(Item item)                 { return table().value[item]; }
+
+/// render 4: set by the game thread before it posts a draw it will not wait for, cleared by the render thread when
+/// the draw stage is done with the game objects. ObjectManager::destroyObjects waits while it is set.
+inline bool drawInFlight()                  { return table().drawInFlight != 0; }
+inline void setDrawInFlight(bool on)        { table().drawInFlight = on ? 1 : 0; }
+inline void countDeferredDestroy()          { ++table().deferredDestroys; }
 
 /// A copy of every switch, taken once per frame by the main thread. Frame code reads the snapshot, never the table.
 struct Snapshot

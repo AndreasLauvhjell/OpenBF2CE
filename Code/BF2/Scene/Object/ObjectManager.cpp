@@ -63,6 +63,9 @@
 #include "../../Math/Frustum.h"                        // render-grid Frustum query and six planes
 #include "../../Math/LocalBoundingBox.h"                // render-query aggregate bounds
 #include "ObjectTypes/Game/IPlayerControlObject.h"    // destroyObject: removeChildVehicle on the soldier's PCO
+#if !DEDICATED
+#include "../../Core/Mt/MtSwitches.h"                  // openbf2.mt.render 4: deferred destroyObjects
+#endif
 
 namespace dice {
 namespace hfe {
@@ -2692,6 +2695,15 @@ void ObjectManager::addObjectToDestroyList(IObject* object)
 // queued more, and the recursion ends when a drain finds the current buffer empty.
 void ObjectManager::destroyObjects()
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] 005: openbf2.mt.render 4 lets the render thread draw while the game thread ticks on. Objects and
+    // their geometry are not freed while that draw may still read them; the list is drained by the next call after it ends.
+    if (::dice::hfe::mt::drawInFlight())
+    {
+        ::dice::hfe::mt::countDeferredDestroy();
+        return;
+    }
+#endif
     std::vector<IObject*>* list = m_currentDestroyList;
     if (list->empty())
         return;

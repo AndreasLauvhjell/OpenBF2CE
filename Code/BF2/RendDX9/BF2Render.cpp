@@ -291,6 +291,12 @@ void renderQueueFlush(unsigned int slotByteOffset, int flushArg);
 void renderPacketExtractQueues();    // [TEMP] 005 step 3, RenderQueues.cpp
 // [TEMP] 005 step 6: set by renderFrame when the object pass already ran on the game thread; drawStage then skips it.
 static bool g_objectsExtractedEarly = false;
+// [TEMP] 005 step 7 (openbf2.mt.render 4): the draw overlaps the next game tick. Game logic that drawStage used to run (the three
+// frame events) and the geometry stream tick then run on the game thread, at the start of the next renderFrame.
+static bool g_eventsDeferred = false;     // set by the game thread before it posts the draw; read by drawStage
+static bool g_eventsPending = false;      // drawStage left the frame events to the game thread
+static bool g_destroyDrainPending = false;  // the last frame was overlapped: objects the tick wanted to free may be waiting
+static bool g_streamTickPending = false;  // renderFrame left geometryStreamTick to the next frame
 void renderPacketEndFrame();
 extern void* g_renderQueues;
 // RenderQueues.cpp - the queue-profiler registry walks behind onlyDrawPlacedObjects.
@@ -2901,12 +2907,17 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
                 // the ECRenderer / ECCore frame events - the posts BF2's own menu system draws
                 // from. Delay-zero, so BF2's handlers run inside these calls.
+                if (g_eventsDeferred)
+                    g_eventsPending = true;           // render 4: BF2's handlers run on the game thread, not beside the tick
+                else
+                {
                 ::dice::hfe::eventManager->postEvent(
                     ECPhysics, 0, static_cast<void*>(0), 0.0f);
                 ::dice::hfe::eventManager->postEvent(
                     ECCore, 5, static_cast<void*>(0), 0.0f);
                 ::dice::hfe::eventManager->postEvent(
                     static_cast<EventCategory>(4), 6000, static_cast<void*>(0), 0.0f);
+                }
                 ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRFrameEvents);   // [CHOSEN, not recovered] frame timing
 
                 // PE 0x1003091B..0x10030990: with the DebugRenderer singleton (dword_10247C3C)
@@ -3052,6 +3063,25 @@ bool Renderer::renderFrame(double time, float deltaTime)
     // [TEMP] 005 step 4b: with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
     if (::dice::hfe::mt::RenderThread::instance().pending())
         ::dice::hfe::mt::RenderThread::instance().waitIdle();
+    // [TEMP] 005 step 7: what the overlapped draw left to the game thread (render 4).
+    if (g_eventsPending)
+    {
+        g_eventsPending = false;
+        ::dice::hfe::eventManager->postEvent(ECPhysics, 0, static_cast<void*>(0), 0.0f);
+        ::dice::hfe::eventManager->postEvent(ECCore, 5, static_cast<void*>(0), 0.0f);
+        ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(4), 6000, static_cast<void*>(0), 0.0f);
+    }
+    if (g_destroyDrainPending)
+    {
+        g_destroyDrainPending = false;
+        if (objectManager)
+            reinterpret_cast<world::ObjectManager*>(objectManager)->destroyObjects();   // the deferred frees of render 4
+    }
+    if (g_streamTickPending)
+    {
+        g_streamTickPending = false;
+        geometryStreamTick();
+    }
     ::dice::hfe::detaillog::frameEnd();        // [TEMP] 004: closes the previous frame of the draw log
     ::dice::hfe::frametiming::renderBegin();   // [CHOSEN, not recovered] frame timing
     // BF2Render.cpp:991 - the state-manager sanity check.
@@ -3097,7 +3127,12 @@ bool Renderer::renderFrame(double time, float deltaTime)
     // renders one pass per slice, and the camera is saved here and put back after the passes.
     MovieRenderer* const movie = static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer;
     // [TEMP] 005 step 4b: present and the fence leave this thread when the render thread does the draw and no movie is recorded.
-    const bool asyncTail = ::dice::hfe::mt::value(::dice::hfe::mt::Render) == 3 && !movie;
+    const bool asyncTail = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 3 && !movie;
+    // render 4: the whole draw is posted and this thread goes on with the next tick. Only while a level (terrain) is loaded.
+    const bool overlap = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 4 && !movie && geom::g_Terrain != 0;
+    g_eventsDeferred = overlap;
+    if (overlap)
+        g_destroyDrainPending = true;
     int iterations = 1;
     if (movie && movie->isPanorama())                                             // sub_100032F0
         iterations = movie->sliceCount();                                         // sub_10003300
@@ -3180,7 +3215,23 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // [TEMP] 005 step 4: openbf2.mt.render 2 draws on the render thread, the caller waits (rendezvous).
             struct StageCall { Renderer* self; double time; float timeF; MovieRenderer* movie; };
             StageCall call = { this, time, timeF, movie };
-            if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 2)
+            if (overlap)
+            {
+                struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; };
+                static OverlapCall oc;                // lives on: the render thread reads it after this function returns
+                oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
+                ::dice::hfe::mt::setDrawInFlight(true);
+                ::dice::hfe::mt::RenderThread::instance().post(
+                    [](void* p)
+                    {
+                        OverlapCall* c = static_cast<OverlapCall*>(p);
+                        c->self->drawStage(c->time, c->timeF, 0);
+                        ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
+                        c->self->presentTail(c->doPresent);
+                    },
+                    &oc);
+            }
+            else if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 2)
             {
                 ::dice::hfe::mt::RenderThread::instance().runAndWait(
                     [](void* p) { StageCall* c = static_cast<StageCall*>(p); c->self->drawStage(c->time, c->timeF, c->movie); },
@@ -3199,7 +3250,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
     if (movie)
         rendererGetRenderView()->setViewMatrix(savedCamera.m);                    // +0x48, +0x60
 
-    if (asyncTail)
+    if (overlap)
+    {
+        // [TEMP] 005 step 7: the posted draw also presents; nothing more to post.
+    }
+    else if (asyncTail)
     {
         // [TEMP] 005 step 4b: the render thread presents and waits on the fence while this thread goes on with the next tick.
         struct TailCall { Renderer* self; bool doPresent; };
@@ -3213,7 +3268,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
         presentTail(false);
     ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecGpuFence);   // [CHOSEN, not recovered] frame timing
 
-    geometryStreamTick();
+    if (overlap)
+        g_streamTickPending = true;       // the stream tick may touch buffers the posted draw still uses
+    else
+        geometryStreamTick();
 
     // host System vslot +0x2C: frame end; then the frame's wall time from its clock (+0x18,
     // returns a double) minus the mark at double 276.
