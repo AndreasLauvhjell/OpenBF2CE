@@ -14,6 +14,7 @@
 // preserve the existing caller ordering rather than adding a silent null fallback.
 
 #include "ObjectManager.h"
+#include "CullerLock.h"
 #include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "../../Game/Objects/GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../../Geom/IScaleable.h"
@@ -1116,6 +1117,7 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
                                                bool frustumTestEachObject,
                                                float unused, float fadeStep)
 {
+    CullerLock cullerLock;     // 005 render 4: m_rend* member vectors, main and draw thread
     (void)unused;                       // see the note above - the shipped body never reads it
 
     m_rendAllVisibleObjects.resize(0);  // +0x100, cleared first
@@ -1262,6 +1264,7 @@ void ObjectManager::getObjectsFromGridNoCullConstInternal(bool collisionObjects,
                                                          bool frustumTestEachObject,
                                                          float, float)
 {
+    CullerLock cullerLock;     // 005 render 4: m_rend* member vectors, main and draw thread
     m_rendAllVisibleObjects.resize(0);
     m_rendVisibleObjects.resize(0);
 
@@ -1471,6 +1474,7 @@ void ObjectManager::getObjectsFromGridRendInternal(const Frustum& frustum,
                                                    bool staticObjects,
                                                    bool useCollisionBoundsAndChildren)
 {
+    CullerLock cullerLock;     // 005 render 4: m_rend* member vectors, main and draw thread
     m_rendAllVisibleObjects.resize(0);
     m_rendVisibleObjects.resize(0);
 
@@ -1546,6 +1550,7 @@ void ObjectManager::getObjectsFromGridRendInternal(const Vec3& centre, float rad
                                                    bool staticObjects,
                                                    bool useCollisionBoundsAndChildren)
 {
+    CullerLock cullerLock;     // 005 render 4: m_rend* member vectors, main and draw thread
     m_rendAllVisibleObjects.resize(0);
     m_rendVisibleObjects.resize(0);
 
@@ -1574,6 +1579,7 @@ void ObjectManager::getObjectsFromGridRendInternal(std::vector<IObject*>& out,
                                                    bool staticObjects,
                                                    bool useCollisionBoundsAndChildren)
 {
+    CullerLock cullerLock;     // 005 render 4: m_rend* member vectors, main and draw thread
     // These two source parameters survive in both manglings but the shared retail body never
     // reads them.  Selection/filtering has already happened in the overload above.
     (void)mode;
