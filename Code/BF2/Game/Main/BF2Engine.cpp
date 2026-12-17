@@ -2564,7 +2564,10 @@ bool BF2Engine::mainLoop()
         // and every part the packet does not copy). postRender puts the simulation transforms back, the next tick moves them on:
         // both must wait until the draw has left the objects, or the draw mixes interpolated, restored and next-tick poses
         // (stepping shadows, wheels that jump). Costs the tick/draw overlap; the present and GPU fence still overlap the tick.
-        ::dice::hfe::mt::waitForDraw();
+        if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 5)
+            ::dice::hfe::mt::waitForDrawPhase(1);   // render 5: only the shadow-map pass reads the poses; the rest overlaps the tick
+        else
+            ::dice::hfe::mt::waitForDraw();
         if (game)
             frameInterpolator->postRender();
         if (heldCamera)

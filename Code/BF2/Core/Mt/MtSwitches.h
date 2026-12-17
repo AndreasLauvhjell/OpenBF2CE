@@ -36,7 +36,7 @@ enum Item
     Log = 0,            // 0|1  one [mt] log line per 10 s (BF2_MT_LOG names the file)
     ViewUpdate,         // 0|1  step 2: the update work of renderFrame runs in its own stage before render
     Packet,             // 0|1  step 3: draw from a FramePacket on the calling thread
-    Render,             // 0|1|2|3|4  step 4: 4 = the whole draw overlaps the next game tick (experimental); 2 = the draw stage runs on the render thread (caller waits); 3 = also present and the GPU fence overlap the next game tick (needs a multithreaded device, set at start)
+    Render,             // 0|1|2|3|4|5  step 4: 5 = like 4, but only the shadow-map pass must finish before the poses are restored (the rest of the draw overlaps the tick); 4 = the whole draw overlaps the next game tick (experimental); 2 = the draw stage runs on the render thread (caller waits); 3 = also present and the GPU fence overlap the next game tick (needs a multithreaded device, set at start)
     Pacing,             // 0|1  step 4: late input sampling for the game thread
     FramesInFlight,     // 1..3 step 4: packets in the ring
     Workers,            // -1|0..N step 5: job pool size, 0 = every job runs serially, -1 = auto (physical cores minus 2, at most 3, none below 4 cores)
@@ -67,6 +67,9 @@ struct Table
     // Contended acquisitions of a shared lock (culler, HUD): another thread held it. Atomic: both threads count.
     alignas(64) std::atomic<int> lockWaits;
     volatile int drawWaits;         // times a game-thread structural change had to wait for that draw (count, for the log)
+    // render 5: how far the overlapped draw has come. 0 = still reads the game objects' poses (shadow maps), 1 = the object poses are
+    // no longer read (what follows uses the packet and the render-side data). Reset to 0 by setDrawInFlight(true).
+    alignas(64) std::atomic<int> drawPhase;
 };
 
 inline void initialise(Table& t)
@@ -141,7 +144,14 @@ inline int value(Item item)                 { return table().value[item]; }
 /// render 4: set by the game thread before it posts a draw it will not wait for, cleared by the render thread when
 /// the draw stage is done with the game objects. ObjectManager::destroyObjects waits while it is set.
 inline bool drawInFlight()                  { return table().drawInFlight.load(std::memory_order_acquire) != 0; }
-inline void setDrawInFlight(bool on)        { table().drawInFlight.store(on ? 1 : 0, std::memory_order_release); }
+inline void setDrawInFlight(bool on)
+{
+    if (on)
+        table().drawPhase.store(0, std::memory_order_release);
+    table().drawInFlight.store(on ? 1 : 0, std::memory_order_release);
+}
+/// Called by the draw when it has finished the part that reads the game objects' poses (the shadow-map pass).
+inline void setDrawPhase(int phase)         { table().drawPhase.store(phase, std::memory_order_release); }
 inline void countDeferredDestroy()          { ++table().deferredDestroys; }
 inline void countLockWait()                 { table().lockWaits.fetch_add(1, std::memory_order_relaxed); }
 inline void setDrawThread()
@@ -175,6 +185,24 @@ inline void waitForDraw()
     const unsigned long start = GetTickCount();
     while (t.drawInFlight.load(std::memory_order_acquire) && GetTickCount() - start < 200)
         SwitchToThread();
+#endif
+}
+
+/// render 5: the game thread waits until the overlapped draw has passed `phase` (its object-pose reads are done) or has ended. The
+/// simulation transforms may be restored and the next tick may run after this. Gives up after 200 ms like waitForDraw.
+inline void waitForDrawPhase(int phase)
+{
+#if BF2_MT_SHARED
+    Table& t = table();
+    if (!t.drawInFlight.load(std::memory_order_acquire) || t.drawThread.load(std::memory_order_relaxed) == GetCurrentThreadId())
+        return;
+    ++t.drawWaits;
+    const unsigned long start = GetTickCount();
+    while (t.drawInFlight.load(std::memory_order_acquire) && t.drawPhase.load(std::memory_order_acquire) < phase
+           && GetTickCount() - start < 200)
+        SwitchToThread();
+#else
+    (void)phase;
 #endif
 }
 

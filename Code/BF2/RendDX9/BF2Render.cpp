@@ -2515,6 +2515,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrShMaps);   // [TEMP]
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRShadows);   // [CHOSEN, not recovered] frame timing
+            ::dice::hfe::mt::setDrawPhase(1);    // [TEMP] 005 render 5: the shadow maps were the last part to read the object poses
 
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
             flushRenderTargetsSeam();
