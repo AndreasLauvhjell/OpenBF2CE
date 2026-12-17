@@ -88,6 +88,7 @@
 
 #include "../DemoRecorder/DemoConfig.h"     // playDemo's config-from-name branch
 #include "BF2.h"                            // handleEvent case 16 -> BF2::handleInGameWinMessages
+#include "../../Core/Mt/MtSwitches.h"           // 005 render 4: waitForDraw
 #include "BF2FrameInterpolator.h"           // +0x1C client-only object
 #if !DEDICATED
 #include "../../RendMisc/IRenderView.h"
@@ -2559,6 +2560,11 @@ bool BF2Engine::mainLoop()
         rendered = true;
         // ..0x40D3D7: the demo's +0x08 recorder and the widened frame time, then +0x18.
         bf2Render->render(frameTime, demo->recorder());             // vslot +0x18, 0x453270 [FRONTIER] body
+        // [CHOSEN, not recovered] 005 render 4: the overlapped draw reads the objects' INTERPOLATED transforms (shadow casters, wheels
+        // and every part the packet does not copy). postRender puts the simulation transforms back, the next tick moves them on:
+        // both must wait until the draw has left the objects, or the draw mixes interpolated, restored and next-tick poses
+        // (stepping shadows, wheels that jump). Costs the tick/draw overlap; the present and GPU fence still overlap the tick.
+        ::dice::hfe::mt::waitForDraw();
         if (game)
             frameInterpolator->postRender();
         if (heldCamera)
