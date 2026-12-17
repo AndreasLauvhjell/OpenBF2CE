@@ -1,6 +1,7 @@
 // Path [INFERRED], class descriptor at BF2.exe 0x935348 attests
 // dice::hfe::menu::Ref2System. Client-PE recovery; no dedicated ELF counterpart.
 #include "Ref2System.h"
+#include "../Core/Mt/HudLock.h"          // 005 render 4: paint and update of the HUD tree exclude each other
 #if !DEDICATED
 #include "../Math/Mat4.h"
 #include "../Core/ClassManager.h"
@@ -199,6 +200,7 @@ void Ref2System::refreshHudLayout()
 // BF2.exe 0x007AD100
 bool Ref2System::update(float delta) // only strictly greater than one resets
 {
+    ::dice::hfe::mt::HudLock hudLock;
     refreshHudLayout();
     if (delta > 1.0f) delta = 0.0f;
     return System::update(delta);
@@ -207,6 +209,7 @@ bool Ref2System::update(float delta) // only strictly greater than one resets
 // BF2.exe 0x007AD8B0.
 bool Ref2System::preUpdate(float delta) // 7AD8B0..7AE6A3, all instructions read
 {
+    ::dice::hfe::mt::HudLock hudLock;
     // [INFERRED] Repeat-setting names. A long tick emits one event with the accumulated repeat count.
     // Intermediate states are rounded to float before conversion.
     const float repeatThreshold = 3.0f;
@@ -260,7 +263,11 @@ bool Ref2System::preUpdate(float delta) // 7AD8B0..7AE6A3, all instructions read
 }
 
 // BF2.exe 0x007AD120
-bool Ref2System::paint() { return System::paint(); }
+bool Ref2System::paint()
+{
+    ::dice::hfe::mt::HudLock hudLock;
+    return System::paint();
+}
 meme::OStream* Ref2System::getOutputStream() { return &m_output; }
 // BF2.exe 0x007AD510
 meme::IStream* Ref2System::createInputStream(const char* name)
