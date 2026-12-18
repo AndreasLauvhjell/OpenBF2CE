@@ -2664,6 +2664,7 @@ struct PacketBoneUse
     std::size_t signature;
     bool        geom;
     bool        mat;
+    unsigned    frame;      // g_packetFrame of the last signature check
 };
 std::unordered_map<const Ra::RaShader*, PacketBoneUse> g_packetBoneUse;
 
@@ -2682,15 +2683,19 @@ bool packetBlockUses(const void* block, const std::vector<Ra::RaBoundParameter>&
 
 const PacketBoneUse& packetBoneUse(const RenderQueueEntry* entry)
 {
-    static const PacketBoneUse none = { 0, 0, false, false };
+    static const PacketBoneUse none = { 0, 0, false, false, 0 };
     const Ra::RaShader* const shader = entry->shader;
     if (!shader || !entry->objectParameters)
         return none;
+    PacketBoneUse& use = g_packetBoneUse[shader];
+    // The signature sums 15 list sizes: once per shader and packet frame is enough, entries share shaders.
+    if (use.frame == g_packetFrame && use.signature && use.effect == shader->m_effect)
+        return use;
     std::size_t signature = 0;
     for (int k = 0; k < 5; ++k)
         signature += shader->m_instanceParameters[k].size() + shader->m_templateParameters[k].size()
                    + shader->m_globalParameters[k].size();
-    PacketBoneUse& use = g_packetBoneUse[shader];
+    use.frame = g_packetFrame;
     if (use.effect == shader->m_effect && use.signature == signature && signature)
         return use;
     use.effect = shader->m_effect;
