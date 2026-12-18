@@ -201,6 +201,10 @@ private:
                      m_networkableStateMasks;
     /* +0x80 */ std::list<std::list<std::pair<INetworkableObject*, NetworkableDescriptor*> > >
                      m_scopableRootDescriptors;
+    // [CHOSEN, not recovered] openbf2.mt.lazyScope: only the scope pass and demo recording read the root groups, at
+    // about 10 Hz per client; updateStateMasks runs every send. So the groups are built when they are asked for.
+    void buildScopableRoots();
+    bool m_scopableRootsStale;
 };
 
 extern NetworkManager* networkManager;           // ds:0x8AC3D1C - Core/Globals.cpp

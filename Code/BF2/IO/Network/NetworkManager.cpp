@@ -25,6 +25,11 @@
 #include <sstream>
 #include <string>
 
+#ifndef NOMINMAX
+#define NOMINMAX                                  // JobPool.h includes windows.h
+#endif
+#include "../../Core/Mt/JobPool.h"                // openbf2.mt.lazyScope
+
 namespace dice {
 namespace hfe {
 namespace io {
@@ -62,6 +67,7 @@ NetworkManager::NetworkManager()
     m_byte5C = false;                            // +0x5C
     m_dword6C = 0;                               // +0x6C
     m_ghostNetworkableUpdatesMissing = 0;        // +0x70
+    m_scopableRootsStale = false;
     eventManager->registerEventHandler(static_cast<EventCategory>(5), this, 0);   // +0x2C
 }
 
@@ -108,6 +114,7 @@ void NetworkManager::clear()
     m_staticDescriptors.clear();
     m_networkedTemplates.clear();
     m_scopableRootDescriptors.clear();
+    m_scopableRootsStale = false;
     m_networkableStateMasks.clear();
     m_word12 = 1;
     m_idCounter = 642;
@@ -662,7 +669,12 @@ world::IObject* NetworkManager::getObject(unsigned short netId)
 std::map<unsigned short, world::IObject*>& NetworkManager::getObjectMap()               { return m_networkableObjects; }
 std::map<unsigned short, NetworkableDescriptor*>& NetworkManager::getDescriptorMap()    { return m_descriptors; }
 std::list<std::list<std::pair<INetworkableObject*, NetworkableDescriptor*> > >&
-                                                  NetworkManager::getScopableRootDescriptors() { return m_scopableRootDescriptors; }
+                                                  NetworkManager::getScopableRootDescriptors()
+{
+    if (m_scopableRootsStale)
+        buildScopableRoots();
+    return m_scopableRootDescriptors;
+}
 std::map<unsigned short, NetworkableDescriptor*>& NetworkManager::getStaticDescriptors() { return m_staticDescriptors; }
 
 // the hash chain walk (Core/Hash.h's get).
@@ -735,35 +747,20 @@ void buildStateMask(NetworkableDescriptor* descriptor, NetworkableStateMask& mas
 
 } // namespace
 
-std::vector<std::pair<const NetworkableDescriptor*, NetworkableStateMask> >*
-NetworkManager::updateStateMasks()
+// The root groups of the scope pass: the include rule and the order are those of the walk that used to sit inside
+// updateStateMasks (push_front at the first member of a root, members in descriptor order).
+void NetworkManager::buildScopableRoots()
 {
     typedef std::map<unsigned short, NetworkableDescriptor*>::iterator DescIt;
     typedef std::list<std::pair<INetworkableObject*, NetworkableDescriptor*> > RootList;
 
-    // 1. both outputs are rebuilt from scratch every frame
-    m_networkableStateMasks.clear();
+    m_scopableRootsStale = false;
     m_scopableRootDescriptors.clear();
 
-    // 2. the static descriptors (+0x2C)
-    for (DescIt it = m_staticDescriptors.begin(); it != m_staticDescriptors.end(); ++it)
-    {
-        NetworkableDescriptor* const descriptor = it->second;
-
-        NetworkableStateMask mask;
-        buildStateMask(descriptor, mask);
-
-        if (stateMaskIsNonZero(mask))
-            m_networkableStateMasks.push_back(
-                std::make_pair(static_cast<const NetworkableDescriptor*>(descriptor), mask));
-    }
-
-    // 3. the scopable descriptors (+0x38)
     // The root map is local to this call - it only exists to find the list a root already owns.
     std::map<unsigned int, RootList*> rootLists;
 
-    DescIt it = m_scopableDescriptors.begin();
-    while (it != m_scopableDescriptors.end())
+    for (DescIt it = m_scopableDescriptors.begin(); it != m_scopableDescriptors.end(); ++it)
     {
         NetworkableDescriptor* const descriptor = it->second;
 
@@ -771,24 +768,8 @@ NetworkManager::updateStateMasks()
         INetworkableObject* const netObject = networkable->m_networkableObject;   // +0x18
         world::IObject* const object = netObject->m_object;                       // +0x08
 
-        if (object->getFlags() & 1)              // bit 0 of +0x04 skips the whole body
-        {
-            ++it;
+        if ((object->getFlags() & 1) || object->getTemplate()->getClassID() == world::CID_KitTemplate)
             continue;
-        }
-
-        if (object->getTemplate()->getClassID() == world::CID_KitTemplate)
-        {
-            m_scopableDescriptors.erase(it++);   // erased, not skipped - see the note above
-            continue;
-        }
-
-        NetworkableStateMask mask;
-        buildStateMask(descriptor, mask);
-
-        if (stateMaskIsNonZero(mask))
-            m_networkableStateMasks.push_back(
-                std::make_pair(static_cast<const NetworkableDescriptor*>(descriptor), mask));
 
         // the include rule - see the note above
         world::IPlayerControlObject* const pco = static_cast<world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject));
@@ -816,9 +797,65 @@ NetworkManager::updateStateMasks()
 
             list->push_back(std::make_pair(netObject, descriptor));
         }
+    }
+}
 
+std::vector<std::pair<const NetworkableDescriptor*, NetworkableStateMask> >*
+NetworkManager::updateStateMasks()
+{
+    typedef std::map<unsigned short, NetworkableDescriptor*>::iterator DescIt;
+    typedef std::list<std::pair<INetworkableObject*, NetworkableDescriptor*> > RootList;
+
+    // 1. both outputs are rebuilt from scratch every frame
+    m_networkableStateMasks.clear();
+    m_scopableRootDescriptors.clear();
+
+    // 2. the static descriptors (+0x2C)
+    for (DescIt it = m_staticDescriptors.begin(); it != m_staticDescriptors.end(); ++it)
+    {
+        NetworkableDescriptor* const descriptor = it->second;
+
+        NetworkableStateMask mask;
+        buildStateMask(descriptor, mask);
+
+        if (stateMaskIsNonZero(mask))
+            m_networkableStateMasks.push_back(
+                std::make_pair(static_cast<const NetworkableDescriptor*>(descriptor), mask));
+    }
+
+    // 3. the scopable descriptors (+0x38)
+    DescIt it = m_scopableDescriptors.begin();
+    while (it != m_scopableDescriptors.end())
+    {
+        NetworkableDescriptor* const descriptor = it->second;
+
+        INetworkable* const networkable = *descriptor->properties.begin()->networkables.begin();
+        world::IObject* const object = networkable->m_networkableObject->m_object;    // +0x18, +0x08
+
+        if (object->getFlags() & 1)              // bit 0 of +0x04 skips the whole body
+        {
+            ++it;
+            continue;
+        }
+
+        const unsigned int classId = object->getTemplate()->getClassID();
+        if (classId == world::CID_KitTemplate)
+        {
+            m_scopableDescriptors.erase(it++);   // erased, not skipped - see the note above
+            continue;
+        }
+
+        NetworkableStateMask mask;
+        buildStateMask(descriptor, mask);
+        if (stateMaskIsNonZero(mask))
+            m_networkableStateMasks.push_back(
+                std::make_pair(static_cast<const NetworkableDescriptor*>(descriptor), mask));
         ++it;
     }
+
+    m_scopableRootsStale = true;
+    if (!::dice::hfe::mt::value(::dice::hfe::mt::LazyScope))
+        buildScopableRoots();
 
     return &m_networkableStateMasks;
 }

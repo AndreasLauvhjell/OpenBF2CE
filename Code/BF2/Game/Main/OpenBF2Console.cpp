@@ -414,6 +414,9 @@ BF2_MT_CONSOLE("mt.ringExtractAsync", RingExtractAsync)
 BF2_MT_CONSOLE("mt.cullJobs", CullJobs)
 BF2_MT_CONSOLE("mt.passJobs", PassJobs)
 BF2_MT_CONSOLE("mt.interpJobs", InterpJobs)
+BF2_MT_CONSOLE("mt.lazyScope", LazyScope)
+BF2_MT_CONSOLE("mt.maskJobs", MaskJobs)
+BF2_MT_CONSOLE("mt.tickAlign", TickAlign)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

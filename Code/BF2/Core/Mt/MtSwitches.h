@@ -60,13 +60,16 @@ enum Item
     CullJobs,           // 0|1  client: the frustum query's per-object tests run on the job pool (default 1)
     PassJobs,           // 0|1  client: the per-instance half of the static mesh object pass runs on the job pool (default 1)
     InterpJobs,         // 0|1  client: the matrix maths of the frame interpolation runs on the job pool (default 1)
+    LazyScope,          // 0|1  server: the root groups for the scope pass are built when a scope pass asks (default 1)
+    MaskJobs,           // 0|1  server: the state masks of most networked objects are built on the job pool (default 1)
+    TickAlign,          // 0|1  server: the frame limiter wakes just after the next tick is due (default 1)
     ItemCount
 };
 
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign" };
     return names[item];
 }
 
@@ -112,6 +115,9 @@ inline void initialise(Table& t)
     t.value[CullJobs] = 1;
     t.value[PassJobs] = 1;
     t.value[InterpJobs] = 1;
+    t.value[LazyScope] = 1;
+    t.value[MaskJobs] = 1;
+    t.value[TickAlign] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
