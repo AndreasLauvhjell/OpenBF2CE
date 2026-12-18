@@ -52,6 +52,26 @@ namespace dice {
 namespace hfe {
 namespace world {
 
+// ELF 0x081B7340: default bone 6 and no secondary bone; only these indices remap.
+void getRagDollBoneIndex(int bone, int& primary, int& secondary)
+{
+    primary = 6;
+    secondary = -1;
+    switch (bone)
+    {
+    case 1: primary = 1; break;
+    case 2: case 3: primary = 2; break;
+    case 6: primary = 6; break;
+    case 7: case 8: primary = 7; break;
+    case 11: case 12: primary = 15; secondary = 31; break;
+    case 15: primary = 15; break;
+    case 17: primary = 16; break;
+    case 31: primary = 31; break;
+    case 33: primary = 32; break;
+    case 47: primary = 47; break;
+    }
+}
+
 extern IBase* heightmapCluster;                  // ds:0x8ABAF24 - Core/Globals.cpp
 
 namespace {

@@ -1,0 +1,46 @@
+image,platform,scope,ledger,functions,twin_of,note
+bf2,Linux ia-32,ledger,bf2,48733,,Dedicated server; srv is a subset of this ledger.
+libaidll.so,Linux ia-32,ledger,ai,12170,,Bot AI library.
+BF2.exe,Windows ia-32,ledger,client,39197,,Client program; rend executable rows are a subset of this ledger.
+RendDX9.dll,Windows ia-32,ledger,rend,9762,,Renderer and geometry library.
+SwiffPlayer.dll,Windows ia-32,ledger,swf,2168,,Movie and menu player.
+BF2Audio.dll,Windows ia-32,ledger,audio,1732,,Audio engine.
+BF2VoipServer.dll,Windows ia-32,ledger,voip,1222,,Voice server library.
+BF2VoipServer.exe,Windows ia-32,ledger,voip,1370,,Voice server program.
+TextureAtlasBuilder.dll,Windows ia-32,ledger,atlas,214,,Texture atlas builder.
+Memory.dll,Windows ia-32,ledger,memory,157,,Memory allocation and tracking library.
+BF2ServerLauncher.exe,Windows ia-32,ledger,launcher,6882,,Dedicated server launcher.
+BF2Editor.exe,Windows ia-32 editor,ledger,,,,Editor program; function lists not made yet.
+EditorRendDX9.dll,Windows ia-32 editor,ledger,,,,Editor renderer library; function lists not made yet.
+Other editor libraries,Windows ia-32 editor,ledger,,,,Editor libraries; function lists not made yet.
+Bf2_w32ded.exe,Windows ia-32,twin,,,bf2; BF2.exe,Dedicated server build of shared engine code.
+AIDLL.dll,Windows ia-32,twin,,,libaidll.so,Client AI build.
+AIDLL_w32ded.dll,Windows ia-32,twin,,,libaidll.so,Dedicated AI build.
+BF2VoipServer_w32ded.dll,Windows ia-32,twin,,,BF2VoipServer.dll,Dedicated voice server library build.
+BF2VoipServer_w32ded.exe,Windows ia-32,twin,,,BF2VoipServer.exe,Dedicated voice server program build.
+Memory_w32ded.dll,Windows ia-32,twin,,,Memory.dll,Dedicated memory library build.
+RendDX9x2.dll,Windows ia-32,twin,,,RendDX9.dll,Alternate renderer build.
+bf2,Linux amd-64,twin,,,bf2 (Linux ia-32),64-bit dedicated server build.
+libaidll.so,Linux amd-64,twin,,,libaidll.so (Linux ia-32),64-bit AI library build.
+libdice_py.so,Linux amd-64,twin,,,libdice_py.so (Linux ia-32),64-bit Python interpreter build.
+libdice_py.so,Linux ia-32,library,,,,Python 2.3 interpreter.
+dice_py.dll,Windows ia-32,library,,,,Python 2.3 interpreter.
+BF2OpenAL.dll,Windows ia-32,library,,,,OpenAL audio runtime.
+binkw32.dll,Windows ia-32,library,,,,Bink video and audio runtime.
+d3dx9_24.dll,Windows ia-32,library,,,,DirectX 9 D3DX helper runtime version 24.
+d3dx9_25.dll,Windows ia-32,library,,,,DirectX 9 D3DX helper runtime version 25.
+zlib122.dll,Windows ia-32,library,,,,zlib 1.2.2 compression library.
+MFC71.dll,Windows ia-32,library,,,,Microsoft Foundation Classes 7.1 runtime.
+mfc70.dll,Windows ia-32,library,,,,Microsoft Foundation Classes 7.0 runtime.
+msvc*.dll,Windows ia-32,library,,,,Microsoft Visual C and C++ runtime libraries.
+dbghelp.dll,Windows ia-32,library,,,,Microsoft debugging and symbol helper library.
+vtuneapi.dll,Windows ia-32,library,,,,Intel VTune profiling API library.
+ihdl.dll,Windows ia-32,library,,,,Novint HDAL haptic device runtime.
+PunkBuster files,Windows and Linux,library,,,,PunkBuster anti-cheat client and server components (pbcl/pbsv and associated files).
+PCRegExp.dll,Windows ia-32,none,,,,Small helper library; not measured.
+FireWallDLL.dll,Windows ia-32,none,,,,Small helper library; not measured.
+CoreDLL.dll,Windows ia-32,none,,,,Small helper library; not measured.
+NovintHFX.dll,Windows ia-32,none,,,,Small Novint haptic effects helper library; not measured.
+SD04xx.dll,Windows ia-32,none,,,,Language resources only; no code.
+SD08xx.dll,Windows ia-32,none,,,,Language resources only; no code.
+BF2VoiceSetup.exe,Windows ia-32,none,,,,Voice setup program; not part of the project.

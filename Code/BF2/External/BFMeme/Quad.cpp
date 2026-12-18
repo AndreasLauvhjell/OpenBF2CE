@@ -1,12 +1,28 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 #include "Quad.h"
 #include "Stream.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../../Math/PortableX87.h"
 #endif
 #if !DEDICATED
+#include "../../Platform/X87Compat.h"
 #include <cmath>
 #include <cstddef>
 namespace dice { namespace meme {
+// BF2.exe 0x007C1B60; the two sums stay on the x87 stack until comparison.
+bool pointInRectangle(const float* point, const Rect* bounds)
+{
+    using namespace bf2x87;
+    if (point[0] < bounds->x) return false;
+    if (point[1] < bounds->y) return false;
+    if (add(wide(bounds->width), wide(bounds->x)) < wide(point[0])) return false;
+    if (add(wide(bounds->height), wide(bounds->y)) < wide(point[1])) return false;
+    return true;
+}
+// BF2.exe 0x00773240
 Quad::Quad()
     : clip(nullptr), blend(1), state08(7), state0c(8),
       state10(-1), state14(-1), state18(0), texture2(0)
@@ -17,6 +33,7 @@ Quad::Quad()
     // Retail leaves every position and QuadCorner::unused word untouched.
 }
 
+// BF2.exe 0x007732D0
 Quad::Quad(const Rect* bounds, const Rect* clipping)
     : clip(clipping), blend(1), state08(7), state0c(8),
       state10(-1), state14(-1), state18(0), texture2(0)
@@ -43,6 +60,7 @@ Quad::Quad(const Rect* bounds, const Rect* clipping)
     corners[3].x = static_cast<float>(x);
 }
 
+// BF2.exe 0x007733D0
 Quad::Quad(const Rect* bounds, const Rect* clipping, const Color* color)
     : clip(clipping), blend(1), state08(7), state0c(8),
       state10(-1), state14(-1), state18(0), texture2(0)
@@ -80,9 +98,10 @@ Quad::Quad(const Rect* bounds, const Rect* clipping, const Color* color)
 // Retail also writes the two offsets back into the corner before using them,
 // so the x offset is rounded to float32 while the y offset stays on the x87
 // stack; the named float locals below reproduce the rounding that matters.
+// BF2.exe 0x00800BE0
 void rotateQuad(Quad* quad, const float center[2], float radians)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     float cosine, sine;
 #if defined(_M_IX86)
     __asm {
@@ -106,7 +125,7 @@ void rotateQuad(Quad* quad, const float center[2], float radians)
         quad->corners[i].y = dy * cosine - dx * sine + center[1];
     }
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float cosine, sine;
     // [CHOSEN, not recovered] Preserve x87 float trig stores.
     cosine = bf2x87::store(bf2x87::cosine(bf2x87::wide(radians)));
@@ -121,12 +140,14 @@ void rotateQuad(Quad* quad, const float center[2], float radians)
 }
 
 // Overwrites all four corner colors; no alpha or range handling.
+// BF2.exe 0x00771FA0
 void colorQuad(Quad* quad, const Color* color)
 {
     for (unsigned int i = 0; i < 4; ++i) quad->corners[i].color = *color;
 }
 
 // Offsets every corner; the fourth position word is left alone.
+// BF2.exe 0x007AA750
 void translateQuad(Quad* quad, float dx, float dy, float dz)
 {
     for (unsigned int i = 0; i < 4; ++i) {
@@ -139,6 +160,7 @@ void translateQuad(Quad* quad, float dx, float dy, float dz)
 // Repositions an existing quad without disturbing its render state or
 // colours. The first corner's z is copied to the other three corners; its own
 // z is left untouched.
+// BF2.exe 0x007AA7F0
 void setQuadBounds(Quad* quad, float x, float y, float width, float height)
 {
     const float z = quad->corners[0].z;
@@ -158,6 +180,7 @@ void setQuadBounds(Quad* quad, float x, float y, float width, float height)
 
 // PE 0x101C4E50 (ecx = quad, out on the stack): the mean of the four corner positions, summed in
 // corner order with a float store per addition, then scaled by 0.25.
+// BF2.exe 0x00800B30
 void quadCenter(const Quad* quad, float out[3])
 {
     out[0] = 0.0f;
@@ -178,6 +201,7 @@ void quadCenter(const Quad* quad, float out[3])
 
 // PE 0x101C5060 (ecx = quad, margin on the stack): grows the quad outward by the margin: corner 0
 // moves by (-mx, -my), corner 1 by (+mx, -my), corner 2 by (+mx, +my), corner 3 by (-mx, +my).
+// BF2.exe 0x00800D40
 void expandQuad(Quad* quad, const float margin[2])
 {
     quad->corners[0].x = -margin[0] + quad->corners[0].x;
@@ -208,6 +232,7 @@ void swapCorners(QuadCorner& a, QuadCorner& b)
 }
 
 // PE 0x101C50D0 (ecx = quad): corners 0 and 1, then 2 and 3, exchange position and colour.
+// BF2.exe 0x00800DB0
 void flipQuadHorizontal(Quad* quad)
 {
     swapCorners(quad->corners[0], quad->corners[1]);
@@ -215,6 +240,7 @@ void flipQuadHorizontal(Quad* quad)
 }
 
 // PE 0x101C5210 (ecx = quad): corners 0 and 3, then 1 and 2, exchange position and colour.
+// BF2.exe 0x00800EF0
 void flipQuadVertical(Quad* quad)
 {
     swapCorners(quad->corners[0], quad->corners[3]);
@@ -226,6 +252,7 @@ void flipQuadVertical(Quad* quad)
 // otherwise trims the rect to the bounds' left, top, right and bottom in that order and answers
 // true. [CHOSEN, not recovered] the retail x87 keeps each delta unrounded on the stack; a double
 // delta is used here because no 1.50 path executes the body.
+// BF2.exe 0x008008C0
 bool clipRect(Rect* rect, const Rect* bounds)
 {
     if (!(rect->x + rect->width >= bounds->x)) return false;
@@ -253,6 +280,7 @@ bool clipRect(Rect* rect, const Rect* bounds)
 
 // PE 0x101C4B30 (ecx = colour, stream on the stack): streams "Red", "Green", "Blue" and "Alpha"
 // into the four floats, stopping at the first refusal.
+// BF2.exe 0x00800810
 bool streamColor(Color* color, Stream* stream)
 {
     if (!stream->streamFloat(&color->r, "Red")) return false;
@@ -263,6 +291,7 @@ bool streamColor(Color* color, Stream* stream)
 
 // PE 0x101C4CC0 (ecx = rect, stream on the stack): streams "X", "Y", "Width" and "Height" into the first four floats,
 // stopping at the first refusal.
+// BF2.exe 0x008009A0
 bool streamRect(Rect* rect, Stream* stream)
 {
     if (!stream->streamFloat(&rect->x, "X")) return false;

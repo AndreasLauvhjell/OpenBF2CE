@@ -20,6 +20,8 @@ namespace hfe { namespace world { class IObject; } }
 
 namespace anim {
 
+void smoothSet(float& value, float target, float step);
+
 // TriggerManager and BundleManager are recovered - TriggerManager.h and Bundle.h.
 // They are still forward-declared here rather than included: this header only stores pointers to
 // them, and their own headers include this one for AnimationSystemTemplate.

@@ -13,6 +13,7 @@ namespace {
 
 // [INFERRED] helper name. The shipped reader sizes its allocation and terminator
 // from FileInfo, ignores bytesRead, and leaves both outputs untouched on failure.
+// BF2.exe 0x004AC360.
 bool readMenuFile(const std::string& file, char*& output, unsigned int& size)
 {
     io::FileInfo info;
@@ -33,6 +34,7 @@ bool readMenuFile(const std::string& file, char*& output, unsigned int& size)
 
 // Commands are case-sensitive; quotes are token delimiters, not an
 // escaping/quoting grammar. Every matching itemIndex assignment is applied.
+// BF2.exe 0x004AC430.
 bool parseMenuWeapon(const std::string& file, MenuEquipment& equipment)
 {
     char* buffer = 0;
@@ -59,6 +61,7 @@ bool parseMenuWeapon(const std::string& file, MenuEquipment& equipment)
 
 // This deliberately interprets only the five observed commands. It does
 // not run the object console, process includes, or parse comments specially.
+// BF2.exe 0x004AD9B0.
 bool parseMenuKit(const std::string& file, MenuKit& kit)
 {
     char* buffer = 0;
@@ -175,6 +178,7 @@ bool parseMenuKit(const std::string& file, MenuKit& kit)
 
 // A readable kit is retained even when individual weapon scripts fail
 // to load; only successful weapon reads publish an entry in the equipment catalogue.
+// BF2.exe 0x004AF990.
 bool MenuTeamManager::addKit(const std::string& file)
 {
     if (m_teams.empty())

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Type-2 trail descriptor with property, texture, and UV state.
 // Contains no simulation or per-particle update function.
 

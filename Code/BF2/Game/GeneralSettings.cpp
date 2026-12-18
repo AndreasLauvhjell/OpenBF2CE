@@ -28,6 +28,7 @@
 
 namespace dice { namespace hfe {
 // Demo launches force auto-ready; ordinary launches use the saved setting.
+// BF2.exe 0x004B5140.
 bool GeneralSettings::getAutoReady() const
 {
     if (!settings->stringGet(std::string("GSDemo"), std::string("")).empty())
@@ -36,6 +37,7 @@ bool GeneralSettings::getAutoReady() const
 }
 
 // Duplicate address/port pairs have no side effects. Query the browser before insertion, then remove matching history.
+// BF2.exe 0x004B7B50.
 void GeneralSettings::addFavouriteServer(const std::string& address, int queryPort,
                                          const std::string& name)
 {
@@ -61,6 +63,7 @@ void GeneralSettings::addFavouriteServer(const std::string& address, int queryPo
 
 // PE4B7760 (virtual+130): only the first exact address/queryPort match is removed.
 // Empty and nonmatching lists return false without looking up SwiffHost.
+// BF2.exe 0x004B7760.
 bool GeneralSettings::removeFavouriteServer(const std::string& address, int queryPort)
 {
     for (unsigned int i = 0; i < m_favouriteServers.size(); ++i) {
@@ -84,6 +87,7 @@ bool GeneralSettings::removeFavouriteServer(const std::string& address, int quer
 // Adds a non-favorite server to history. lastPlayed == -1 increments a play count
 // using a case-insensitive address match; other values restore a saved count.
 // Queries the browser and trims the oldest row when the list reaches fifty entries.
+// BF2.exe 0x004B7C50.
 void GeneralSettings::addServerHistory(const std::string& address, int queryPort,
                                        const std::string& name, int lastPlayed)
 {
@@ -141,6 +145,7 @@ void GeneralSettings::addServerHistory(const std::string& address, int queryPort
 
 // Adds a played voice-help name if no case-insensitive match exists.
 // [CHOSEN, not recovered] Non-virtual placement for a withheld virtual slot.
+// BF2.exe 0x004B76F0.
 void GeneralSettings::setPlayedVOHelp(const std::string& name)
 {
     for (unsigned int i = 0; i < m_playedVOHelp.size(); ++i)
@@ -153,6 +158,7 @@ void GeneralSettings::setPlayedVOHelp(const std::string& name)
 
 // Removes a valid history row by address and port; returns whether removal occurred.
 // Preserves the original aliasing: the address reference points into the row being erased.
+// BF2.exe 0x004B6370.
 bool GeneralSettings::removeServerHistoryEntry(unsigned int index)
 {
     if (index >= static_cast<unsigned int>(getServerHistoryCount()))
@@ -164,6 +170,7 @@ bool GeneralSettings::removeServerHistoryEntry(unsigned int index)
 //  (virtual +0x12C), the favourites twin of +0x148 - the count
 // through +0x120, `jb` (unsigned), then the row's own address (+0x1C, by reference into the vector)
 // and port (+0x38) to +0x130, and true. The same aliasing as +0x148.
+// BF2.exe 0x004B63C0.
 bool GeneralSettings::removeFavouriteServerEntry(unsigned int index)
 {
     if (index >= static_cast<unsigned int>(getNumFavouriteServers()))
@@ -174,6 +181,7 @@ bool GeneralSettings::removeFavouriteServerEntry(unsigned int index)
 
 // PE4B6490 (virtual+150): case-sensitive string equality, first matching row,
 // repeated current vector bounds; null when absent. Returned pointer is borrowed.
+// BF2.exe 0x004B6490.
 GeneralServerEntry* GeneralSettings::findServerHistory(const std::string& address, int queryPort)
 {
     for (unsigned int i = 0; i < m_serverHistory.size(); ++i)
@@ -185,6 +193,7 @@ GeneralServerEntry* GeneralSettings::findServerHistory(const std::string& addres
 //  (virtual +0x134), the favourites twin of +0x150, byte for
 // byte - the size recomputed from first/last on every pass (`sar 6`, unsigned `jnb`), std::operator==
 // on the row's address (+0x1C, case-sensitive), then its port (+0x38); the row's address, or null.
+// BF2.exe 0x004B6410.
 GeneralServerEntry* GeneralSettings::findFavouriteServer(const std::string& address, int queryPort)
 {
     for (unsigned int i = 0; i < m_favouriteServers.size(); ++i)
@@ -195,6 +204,7 @@ GeneralServerEntry* GeneralSettings::findFavouriteServer(const std::string& addr
 
 // PE4B7850 (virtual+14C): the history analogue of removeFavouriteServer, including
 // removal before the optional browser call and the missing returned-list null guard.
+// BF2.exe 0x004B7850.
 bool GeneralSettings::removeServerHistory(const std::string& address, int queryPort)
 {
     for (unsigned int i = 0; i < m_serverHistory.size(); ++i) {
@@ -225,6 +235,7 @@ void GeneralSettings::setCoopBotCount(int value) { m_coopBotCount = value; }
 
 // PE4B51C0 (virtual +0x128): the count through +0x120 before the loop and after every failed match
 // (unsigned `jbe` / `jb`), the row through +0x124, std::operator== on its address, then its port.
+// BF2.exe 0x004B51C0.
 bool GeneralSettings::isFavouriteServer(const std::string& address, int queryPort)
 {
     unsigned int index = 0;
@@ -238,6 +249,7 @@ bool GeneralSettings::isFavouriteServer(const std::string& address, int queryPor
 }
 
 // Checks whether a voice-over help entry has been played, comparing names case-insensitively.
+// BF2.exe 0x004B62C0.
 bool GeneralSettings::checkPlayedVOHelp(const std::string& name) const
 {
     for (unsigned int i = 0; i < m_playedVOHelp.size(); ++i)
@@ -261,6 +273,7 @@ struct ServerHistoryPlayedLess
 
 // Sorts server history by ascending play count.
 // [PLATFORM] Equal-count ordering may differ between standard-library implementations because sort is unstable.
+// BF2.exe 0x004B7E60.
 void GeneralSettings::sortServerHistory()
 {
     std::sort(m_serverHistory.begin(), m_serverHistory.end(), ServerHistoryPlayedLess());
@@ -270,6 +283,7 @@ void GeneralSettings::sortServerHistory()
 // (the VC7.1 _Tidy sequence, spelled with the swap idiom as setDefaults does), then - only when the
 // "SwiffHost" singleton exists - its +0x7C "history" list's +0x24 reset(). The list pointer is used
 // without a null test, as shipped (removeServerHistory's browser call has the same gap).
+// BF2.exe 0x004B7940.
 void GeneralSettings::clearServerHistory()
 {
     std::vector<GeneralServerEntry>().swap(m_serverHistory);
@@ -287,6 +301,7 @@ void GeneralSettings::clearServerHistory()
 
 //  (virtual +0x158), the favourites' storage destroyed and freed,
 // and nothing else - unlike +0x154 no browser list is touched.
+// BF2.exe 0x004B79E0.
 void GeneralSettings::clearFavouriteServers()
 {
     std::vector<GeneralServerEntry>().swap(m_favouriteServers);
@@ -295,6 +310,7 @@ void GeneralSettings::clearFavouriteServers()
 namespace {
 // Applies a registered Boolean setting and posts a change event only when its value
 // differs. Returns false for an unregistered name. [INFERRED] Helper name and placement.
+// BF2.exe 0x004B6810.
 bool applyRegisteredBool(io::SettingsManagerBase* manager, const std::string& name, const bool& value)
 {
     if (manager->m_registeredVars.find(name) == manager->m_registeredVars.end())
@@ -314,6 +330,7 @@ const float kByteToUnit = 0.0039215689f;
 // (129 B): refcount 1, the three strings and three lists start empty, the LCD flag and
 // the toggle-filter mask are seeded (both again below), then 4B7460 is called directly - not
 // through the table - and itself dispatches +20 virtually.
+// BF2.exe 0x004B7A90.
 GeneralSettings::GeneralSettings() : m_refCount(1)
 {
     m_lcdDisplayModes = false;
@@ -323,11 +340,13 @@ GeneralSettings::GeneralSettings() : m_refCount(1)
 
 //: history, favourites, played-help list, then the bftv, filter and sort-key strings -
 // the reverse of the member order, which the compiler reproduces.
+// BF2.exe 0x004B7110.
 GeneralSettings::~GeneralSettings() = default;
 
 //: the same shape as the other settings factories. Aggregation is refused, 252 retail
 // bytes are allocated, the object is constructed only when the allocation succeeded, and the
 // result is queried unconditionally (the shipped allocation-null defect is kept).
+// BF2.exe 0x004106BE.
 IBase* GeneralSettings::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -340,6 +359,7 @@ IBase* GeneralSettings::create(unsigned int iid, IBase* outer)
 void GeneralSettings::addRef() { ++m_refCount; }
 int GeneralSettings::getRef() { return m_refCount; }
 //: decrement, destroy through the (withheld) deleting destructor at zero.
+// BF2.exe 0x004B73D0.
 int GeneralSettings::release()
 {
     const int references = --m_refCount;
@@ -347,6 +367,7 @@ int GeneralSettings::release()
     return references;
 }
 //: IBase, then IGeneralSettings (dword_892CA0 = 121049).
+// BF2.exe 0x004B71B0.
 void* GeneralSettings::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IGeneralSettings)
@@ -354,11 +375,13 @@ void* GeneralSettings::queryInterface(unsigned int iid) const
     return nullptr;
 }
 
+// BF2.exe 0x004B5120.
 std::string GeneralSettings::getFileName() { return std::string("General.con"); }
 
 // (2,038 B): thirty-one console rows in this order. List rows insert std::strings;
 // the three scalar strings insert c_str() (no escaping, embedded-NUL truncation); bools print
 // as 0/1; floats through the default ostream precision.
+// BF2.exe 0x004B5AC0.
 std::string GeneralSettings::getSettingsScript()
 {
     std::stringstream stream;
@@ -415,6 +438,7 @@ std::string GeneralSettings::getSettingsScript()
 // (+244, re-fetched for every call) receives the static-map flag and seven 1/255-scaled floats,
 // the messages owner's +08 byte takes the item-selection flag, and the two unrecovered owners
 // follow. The colour components are ints converted before the multiply (fild).
+// BF2.exe 0x004B6890.
 bool GeneralSettings::apply()
 {
     if (!hudManager) return false;
@@ -442,6 +466,7 @@ bool GeneralSettings::apply()
 // the VC7.1 _Tidy sequence, whose source spelling is [UNRESOLVED]; the swap idiom releases the
 // storage the same way. Then the browser, bot, awards-date, ready, connection and LCD values,
 // and finally the virtual +20.
+// BF2.exe 0x004B7460.
 void GeneralSettings::setDefaults()
 {
     std::vector<std::string>().swap(m_playedVOHelp);
@@ -463,6 +488,7 @@ void GeneralSettings::setDefaults()
 }
 
 // (198 B): the option values, in the shipped store order.
+// BF2.exe 0x004B6AB0.
 void GeneralSettings::setDefaultValues()
 {
     m_sortKey = "";
@@ -498,6 +524,7 @@ void GeneralSettings::setDefaultValues()
 // Reloads General.con to discard unsaved options while retaining server-browser and
 // bot choices. Does nothing without a current profile. Lists are cleared before
 // loading, so a missing file leaves them empty. [INFERRED] Method name.
+// BF2.exe 0x004B7540.
 void GeneralSettings::cancel()
 {
     ILocalProfileManager* lpm;

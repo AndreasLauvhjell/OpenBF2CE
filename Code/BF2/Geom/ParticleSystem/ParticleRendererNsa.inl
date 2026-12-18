@@ -5,7 +5,7 @@
 // 1016F07C..1016F0A6 uses fsin/fcos and __ftol2 truncation on the live x87 result.
 static void psmNsaPackRotation(float angle, short& sine, short& cosine)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float scale = 32767.0f;
     __int64 sinValue, cosValue;
 #if defined(_M_IX86)
@@ -29,7 +29,7 @@ static void psmNsaPackRotation(float angle, short& sine, short& cosine)
         fldcw savedControl
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates). The C++ conversions
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in). The C++ conversions
     // truncate toward zero, the rounding control the PE loads around each fistp.
     sinValue = static_cast<__int64>(std::sin(static_cast<double>(angle)) * scale);
     cosValue = static_cast<__int64>(std::cos(static_cast<double>(angle)) * scale);
@@ -37,7 +37,7 @@ static void psmNsaPackRotation(float angle, short& sine, short& cosine)
     sine = static_cast<short>(sinValue);
     cosine = static_cast<short>(cosValue);
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float scale = 32767.0f;
     unsigned short savedControl, truncateControl;
     __int64 sinValue, cosValue;
@@ -101,8 +101,7 @@ static void psmUpdateNsaDrawState(unsigned char* renderer, unsigned char* partic
         }
         else rotation = 0;
     }
-    else rotation = static_cast<float>(std::fmod(static_cast<double>(dt)
-        * psmDrawField<float>(particle, 0x84) + rotation, 6.283185482025146));
+    else rotation = bf2x87::advancePhase(dt, psmDrawField<float>(particle, 0x84), rotation);
     psmNsaPackRotation(rotation, psmDrawField<short>(particle, 0x1C), psmDrawField<short>(particle, 0x1E));
     if (descriptor[0xA0])
     {

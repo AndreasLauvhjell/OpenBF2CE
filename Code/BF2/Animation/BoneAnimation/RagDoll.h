@@ -84,13 +84,15 @@ public:
     void checkCollisionConstraints();
     void checkDistanceConstraints();
     void checkDistanceLessThanConstraints();
+    // Queues a coloured debug cylinder between the endpoints. Requires the DebugRenderer singleton.
     void drawDebugLine(const hfe::Vec3& from, const hfe::Vec3& to,
-                       const hfe::Vec4& colour);                       // [FRONTIER] stop
+                       const hfe::Vec4& colour);
     void checkAngularConstraints();
     void checkLegAngularConstraints();
     void checkDihedralAngleConstraints();
     void satisfyConstraints();
-    void drawConstraints();                                            // [FRONTIER] stop
+    // Queues distance constraints in red; requires DebugRenderer when the list is nonempty.
+    void drawConstraints();
     hfe::Vec3 getForward();
     hfe::Vec3 getRight();
     hfe::Vec3 getUp();

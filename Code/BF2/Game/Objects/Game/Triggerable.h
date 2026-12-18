@@ -60,7 +60,9 @@ private:
     const TriggerableTemplate* m_template;           // +144
     int m_id;                                       // +148
     float m_float14C;                               // [UNRESOLVED name], ctor 5
-    unsigned int m_unresolved150[2];                 // +150/+154 not initialized by either ctor
+    unsigned int m_unresolved150[2];                 // ELF +0x150; +0x150/+0x154 not initialized by either ctor
+    // Their reader updateOnTime (ELF 081C56C0) has no code or data references
+    // in the inspected ELF. No reachable unwritten-read correction is claimed.
     std::vector<IObject*> m_objectsInArea;            // +158, grid-query storage
     ISound* m_startupSound;                          // +164
     ISound* m_finishedSound;                         // +168

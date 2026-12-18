@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Debug torus geometry. Source placement is attested by the PE diagnostic path.
 #ifdef BF2_IMAGE_RENDDX9
 #include "DebugMeshCommon.h"

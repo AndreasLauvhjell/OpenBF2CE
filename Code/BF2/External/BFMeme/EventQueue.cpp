@@ -5,6 +5,7 @@
 #include "System.h"
 #include <new>
 namespace dice { namespace meme {
+// BF2.exe 0x0083B430
 QueuedEvent::QueuedEvent(int eventType, int eventIndex, float a, float b, std::uint32_t payload)
     : next(nullptr), type(eventType), index(eventIndex), first(a), second(b), field14(payload) {}
 namespace {
@@ -14,6 +15,7 @@ QueuedEvent* allocateEvent()
     return allocation ? new(allocation) QueuedEvent(0, 0, 0.0f, 0.0f, 0) : nullptr;
 }
 }
+// BF2.exe 0x0083B7D0
 EventQueue::EventQueue(unsigned int additionalNodes) : m_first(nullptr), m_last(nullptr)
 {
     m_free = allocateEvent();
@@ -26,6 +28,7 @@ EventQueue::EventQueue(unsigned int additionalNodes) : m_first(nullptr), m_last(
         } while (--additionalNodes);
     }
 }
+// BF2.exe 0x0083B850
 EventQueue::~EventQueue()
 {
     QueuedEvent* node = m_free;
@@ -41,6 +44,7 @@ EventQueue::~EventQueue()
         node = next;
     }
 }
+// BF2.exe 0x0083B890
 void EventQueue::enqueue(System*, const QueuedEvent& event)
 {
     if (!m_free) m_free = allocateEvent();
@@ -57,6 +61,7 @@ void EventQueue::enqueue(System*, const QueuedEvent& event)
     }
     *m_last = event; // All six words copied, including next; do not clear it again.
 }
+// BF2.exe 0x0083B980
 void EventQueue::processEvent1(System* system, int first, int index, int second)
 {
     if (second == 1 && first == 1 && !system->getLockCount()) {
@@ -70,6 +75,7 @@ void EventQueue::processEvent1(System* system, int first, int index, int second)
     const Rect* rect = system->getBounds();
     visitor.NodeVisitor::traverse(system, system->getRootNode(), rect, state);
 }
+// BF2.exe 0x0083BA30
 void EventQueue::processEvent2(System* system, int first, int index)
 {
     Event2NodeVisitor visitor(first, index);
@@ -83,6 +89,7 @@ void EventQueue::processEvent2(System* system, int first, int index)
         release.NodeVisitor::traverse(system, system->getRootNode(), rect, state);
     }
 }
+// BF2.exe 0x0083B920
 void EventQueue::processEvent4(System* system, int first, int index, int second)
 {
     Event4NodeVisitor visitor(first, index, second);
@@ -90,6 +97,7 @@ void EventQueue::processEvent4(System* system, int first, int index, int second)
     const Rect* rect = system->getBounds();
     visitor.NodeVisitor::traverse(system, system->getRootNode(), rect, state);
 }
+// BF2.exe 0x0083BAC0
 bool EventQueue::process(System* system)
 {
     while (m_first) {

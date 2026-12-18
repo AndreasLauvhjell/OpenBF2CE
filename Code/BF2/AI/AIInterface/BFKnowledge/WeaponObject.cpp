@@ -49,6 +49,7 @@ const unsigned int kNoInformation = 0xFFFFFFFFu;
 
 // the count, the template and three empty handles. The firearm
 // interface (+0x08), the firing time and the object are left as the allocator returned them.
+// BF2.exe 0x00812F00
 WeaponObject::WeaponObject(WeaponTemplate* weaponTemplate)
     : m_refCount(1), m_template(weaponTemplate)
 {
@@ -196,6 +197,7 @@ void WeaponObject::init(world::IObject* object)
 
 // TSHeatSeeking..TSTVGuided map one for one; TSParabellic and anything
 // else is "no guiding system".
+// BF2.exe 0x008126B0
 WeaponGuidingSystem WeaponObject::targetSystemToWeaponGuidingSystem(world::TargetSystem system) const
 {
     switch (system)

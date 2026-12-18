@@ -8,6 +8,7 @@ namespace hfe {
 namespace io {
 
 // Initializes an empty device registry and one owned reference.
+// BF2.exe 0x0069838B; factory 0x006986F8 installs table 0x00910688.
 NullInputDeviceManager::NullInputDeviceManager()
     : m_refCount(1)             // 0x850BB05, inlined into create
 {
@@ -30,6 +31,7 @@ int NullInputDeviceManager::getRef()
 }
 
 // Releases a reference and destroys the registry at zero. Returns the remaining count.
+// BF2.exe 0x006988C0: EDI preserves the decremented count across deletion.
 int NullInputDeviceManager::release()
 {
     const int count = m_refCount - 1;
@@ -42,6 +44,7 @@ int NullInputDeviceManager::release()
 }
 
 // The uniform two-id shape.
+// BF2.exe 0x006983A7; table 0x00910688 +0x0C, factory 0x006986F8.
 void* NullInputDeviceManager::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase)
@@ -95,6 +98,7 @@ unsigned int NullInputDeviceManager::getActiveInputDevices() const
 }
 
 // Returns a borrowed pointer to the empty device map.
+// BF2.exe 0x006983CB; table 0x00910688 +0x2C.
 void* NullInputDeviceManager::getAllDevices()
 {
     return &m_devices;

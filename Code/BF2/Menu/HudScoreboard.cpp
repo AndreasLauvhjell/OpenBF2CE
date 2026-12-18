@@ -52,6 +52,7 @@ int commanderOrSquad(world::IPlayer* player)
     return player->getIsCommander() ? 10 : player->getSquadId();   // PE +0x110 / +0x108
 }
 }
+// BF2.exe 0x007A4870
 HudScoreboard::HudScoreboard(meme::System* system)
     : m_system(system), m_rowCount(0), m_visibleRows(21), m_squad(0), m_player(-1),
       m_team(2), m_selectedPlayer(-1), m_isSquadLeader(false), m_isCommander(false),
@@ -81,6 +82,7 @@ HudScoreboard::HudScoreboard(meme::System* system)
         for (int i = 0; i < 13; ++i) m_textures[i] = 0;
     }
 }
+// BF2.exe 0x007A4750
 HudScoreboard::~HudScoreboard()
 {
     eventManager->unregisterEventHandler(ECHud, this);
@@ -89,6 +91,7 @@ HudScoreboard::~HudScoreboard()
 }
 void HudScoreboard::setSystem(meme::System* system) { m_system = system; }
 bool HudScoreboard::registerFunctions() { return true; }
+// BF2.exe 0x007A28B0
 void HudScoreboard::resetCounters(int team)
 {
     for (int squad = 0; squad < 11; ++squad) {
@@ -99,6 +102,7 @@ void HudScoreboard::resetCounters(int team)
         m_counters[4][team][squad] = 0;
     }
 }
+// BF2.exe 0x007A2280
 bool HudScoreboard::registerData()
 {
     void* storage = ::operator new(sizeof(meme::BfListBoxData));
@@ -159,10 +163,12 @@ bool HudScoreboard::registerData()
     static_cast<HudInformationLayer*>(g_hudInformationLayer)->registerBool("TeamVoteOnly", &m_teamVoteOnly);
     return true;
 }
+// BF2.exe 0x007A4DA0
 void HudScoreboard::handleEvent(EventCategory category, unsigned int id, EventNode* node, void* data)
 {
     if (category == ECHud) handleHudEvent(id, node, data);
 }
+// BF2.exe 0x007A4BF0
 void HudScoreboard::handleHudEvent(unsigned int id, EventNode*, void* data)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -181,6 +187,7 @@ void HudScoreboard::handleHudEvent(unsigned int id, EventNode*, void* data)
     }
 }
 // Updates the team totals.
+// BF2.exe 0x007A2900
 int HudScoreboard::getTotalScore(int team)
 {
     int total = 0;
@@ -191,6 +198,7 @@ int HudScoreboard::getTotalScore(int team)
         total += m_counters[2][team][10];                    // plane 2, not plane 1
     return total;
 }
+// BF2.exe 0x007A2970
 int HudScoreboard::getTotalField04(int team)
 {
     int total = 0;
@@ -201,6 +209,7 @@ int HudScoreboard::getTotalField04(int team)
         total += m_counters[2][team][10];                    // plane 2, not plane 4
     return total;
 }
+// BF2.exe 0x007A29E0
 int HudScoreboard::getTotalField14(int team)
 {
     int total = 0;
@@ -211,6 +220,7 @@ int HudScoreboard::getTotalField14(int team)
         total += m_counters[2][team][10];                    // the one place this index is right
     return total;
 }
+// BF2.exe 0x007A2A50
 int HudScoreboard::getTotalField10(int team)
 {
     int total = 0;
@@ -223,6 +233,7 @@ int HudScoreboard::getTotalField10(int team)
 }
 
 // Draws a total row for the selected scoreboard group.
+// BF2.exe 0x007A2B60
 void HudScoreboard::paintTotalRow(meme::BfListBoxData* list, int team, int squad)
 {
     if (squad <= -1)
@@ -291,6 +302,7 @@ void HudScoreboard::paintTotalRow(meme::BfListBoxData* list, int team, int squad
 }
 
 // Adds an unselectable commander heading. It clears commander counters without printing a total row.
+// BF2.exe 0x007A3140
 void HudScoreboard::paintCommanderHeader(meme::BfListBoxData* list, int team)
 {
     meme::Color c = {0.7490196228027344f, 0.7490196228027344f, 0.5607843399047852f, 1.0f};
@@ -312,6 +324,7 @@ void HudScoreboard::paintCommanderHeader(meme::BfListBoxData* list, int team)
 }
 
 // Draws the squad header row.
+// BF2.exe 0x007A3310
 void HudScoreboard::paintSquadHeader(meme::BfListBoxData* list, int team, int squad)
 {
     ISquadInfo* const info =
@@ -353,6 +366,7 @@ void HudScoreboard::paintSquadHeader(meme::BfListBoxData* list, int team, int sq
 // squad's band plus its members. All three thread the list through and leave `this` in place.
 // fillFlatRows resets the team's counters first and then lets every row accumulate into them.
 // fillSquadRows emits nothing at all for an empty squad - header included.
+// BF2.exe 0x007A4820
 void HudScoreboard::fillFlatRows(meme::BfListBoxData* list,
     const std::list<world::IPlayer*>& players, int team)
 {
@@ -361,12 +375,14 @@ void HudScoreboard::fillFlatRows(meme::BfListBoxData* list,
          it != players.end(); ++it)
         paintRow(list, *it, team);
 }
+// BF2.exe 0x007A4780
 void HudScoreboard::fillCommanderRow(meme::BfListBoxData* list, int team)
 {
     paintCommanderHeader(list, team);
     paintRow(list, world::playerManager->getPlayerFromId(
         static_cast<ISquadManager*>(squadManager)->getCommander(team)), team);
 }
+// BF2.exe 0x007A47C0
 void HudScoreboard::fillSquadRows(meme::BfListBoxData* list,
     const std::list<world::IPlayer*>& players, int team, int squad)
 {
@@ -379,6 +395,7 @@ void HudScoreboard::fillSquadRows(meme::BfListBoxData* list,
 
 // Rebuilds a team's scoreboard, grouping only the local team when requested.
 // Squads one through nine precede unassigned players; rows use the corresponding score-sorted player lists.
+// BF2.exe 0x007A4B30
 void HudScoreboard::fillSideList(meme::BfListBoxData* list, int team)
 {
     list->clearRows();
@@ -398,6 +415,7 @@ void HudScoreboard::fillSideList(meme::BfListBoxData* list, int team)
 }
 
 // Scrolls the friendly table to show the local player, accounting for squad headings when grouped.
+// BF2.exe 0x007A2850
 void HudScoreboard::updateScrollPosition()
 {
     if (m_rowCount <= m_visibleRows) { m_friendlyList->setFirstVisibleRow(0); return; }
@@ -408,6 +426,7 @@ void HudScoreboard::updateScrollPosition()
 }
 
 // Refreshes the scoreboard from current player and team scores.
+// BF2.exe 0x007A4C80
 void HudScoreboard::update(bool visible)
 {
     if (visible)
@@ -436,6 +455,7 @@ void HudScoreboard::update(bool visible)
 }
 
 // Draws one player row and its score, status and selection indicators.
+// BF2.exe 0x007A38D0
 void HudScoreboard::paintRow(meme::BfListBoxData* list, world::IPlayer* player, int team)
 {
     if (!player) return;
@@ -614,6 +634,7 @@ void HudScoreboard::paintRow(meme::BfListBoxData* list, world::IPlayer* player, 
 }
 
 // Builds the final scoreboard for the completed round.
+// BF2.exe 0x007A3610
 void HudScoreboard::updateFinalList()
 {
     if (!world::scoreManager) return;
@@ -653,15 +674,19 @@ void HudScoreboard::updateFinalList()
         if (rank > 2) break;
     }
 }
+// BF2.exe 0x007A2B20
 meme::BfListBoxData* HudScoreboard::getScoreList(int side)
 { return side == 1 ? m_enemyList : m_friendlyList; }
+// BF2.exe 0x007A2B40
 meme::BfListBoxData* HudScoreboard::getTotalList(int side)
 { return side == 1 ? m_enemyTotalList : m_friendlyTotalList; }
+// BF2.exe 0x007A2AC0
 int HudScoreboard::getSelectedPlayer(int side)
 {
     const std::string text = (side == 1 ? m_enemyList : m_friendlyList)->getSelectedString(10);
     return std::atoi(text.c_str());
 }
+// BF2.exe 0x007A2820
 void HudScoreboard::setPage(int page)
 {
     m_toggleScore = page == 0;
@@ -670,6 +695,7 @@ void HudScoreboard::setPage(int page)
 }
 
 // Handles selection of a scoreboard row.
+// BF2.exe 0x007A4570
 void HudScoreboard::singleClick(int side)
 {
     if (HudVoteMap* const voteMap = hudManager->getVoteMap())                 // +0x228

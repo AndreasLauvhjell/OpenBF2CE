@@ -1,3 +1,6 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
 // [INFERRED] path and shared class name beside the client HUD owners.
 // Complete BF2.exe A1781C list: 228 constructors75C964..77007E and their
 // static initialization order862D41..864291.

@@ -232,6 +232,46 @@ const MapList::Entry* MapList::getEntry(int idx) const
     return &m_entries[idx];
 }
 
+// ELF 0x08062A30. The insertion precedes removeEntry's permission check and dirty
+// notification. Do not replace this sequence with a swap or adjust the selection.
+bool MapList::moveDown(int index)
+{
+    if (!validateIndex(index))
+        return false;
+    const std::size_t count = m_entries.size();
+    if (static_cast<std::size_t>(index) > count - 2 || count <= 1)
+        return false;
+    const Entry* entry = getEntry(index);
+    m_entries.insert(m_entries.begin() + index + 2, *entry);
+    removeEntry(index, false);
+    return true;
+}
+
+// ELF 0x08062BB0. Reports success after insertion even when removal is refused.
+bool MapList::moveUp(int index)
+{
+    if (!validateIndex(index) || index <= 0)
+        return false;
+    const Entry* entry = getEntry(index);
+    m_entries.insert(m_entries.begin() + index - 1, *entry);
+    removeEntry(index + 1, false);
+    return true;
+}
+
+// ELF 0x08063290. The first guard uses this rotation, but metadata lookup uses
+// the published rotation's current entry, including its unchecked name access.
+bool MapList::isCurrentEntryPlasma() const
+{
+    if (!getEntry(m_currentMap))
+        return false;
+    IModInfo* modInfo = static_cast<IModInfo*>(classManager->getSingleton("ModInfo"));
+    if (!modInfo)
+        return false;
+    const IModInfo::Map* map = modInfo->findMapFromCurrentMod(
+        mapList->getEntry(mapList->getCurrentMap())->name);
+    return map ? map->plasma : false;
+}
+
 // maplist.list formatting, recovered from MapList::formatListForConsole (ELF 0x4199b0), the
 // formatter the list executor calls. The false arm emits `<index>: "<name>" <gameMode> <mapSize>`
 // and omits the size when it is zero; the true arm emits the bare `<name> <gameMode> <mapSize>` line.

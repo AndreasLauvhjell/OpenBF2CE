@@ -61,6 +61,7 @@ private:
     bool m_getAmmoActive;                        // +0x15
 };
 
+// BF2.exe 0x0068AB50.
 AbilityHudComp::AbilityHudComp(AbilityHudCompTemplate* componentTemplate)
     : m_refCount(1)
     , m_template(componentTemplate)
@@ -102,6 +103,7 @@ void* AbilityHudComp::queryInterface(unsigned int iid) const
     return 0;
 }
 
+// BF2.exe 0x0068A880.
 unsigned int AbilityHudComp::getInterfaceID() const
 {
     return IID_IAbilityHudComp;
@@ -132,12 +134,14 @@ void AbilityHudComp::handleUpdate(float)
 {
 }
 
+// BF2.exe 0x0068AD60.
 AbilityHudInfo* AbilityHudComp::getHudInfo()
 {
     // Borrowed block beginning at the first authored string; +0x10 in both 32-bit ports.
     return reinterpret_cast<AbilityHudInfo*>(&m_template->m_healingSound);
 }
 
+// BF2.exe 0x0068A8D0.
 void AbilityHudComp::setHealingActive(bool active)
 {
     if (active)
@@ -155,6 +159,7 @@ void AbilityHudComp::setHealingActive(bool active)
     }
 }
 
+// BF2.exe 0x0068A920.
 void AbilityHudComp::setRepairingActive(bool active)
 {
     if (active)
@@ -172,6 +177,7 @@ void AbilityHudComp::setRepairingActive(bool active)
     }
 }
 
+// BF2.exe 0x0068A970.
 void AbilityHudComp::setAmmoActive(bool active)
 {
     if (active)
@@ -189,6 +195,7 @@ void AbilityHudComp::setAmmoActive(bool active)
     }
 }
 
+// BF2.exe 0x0068A9C0.
 void AbilityHudComp::setGetHealActive(bool active)
 {
     if (active)
@@ -206,6 +213,7 @@ void AbilityHudComp::setGetHealActive(bool active)
     }
 }
 
+// BF2.exe 0x0068AA10.
 void AbilityHudComp::setGetRepairActive(bool active)
 {
     if (active)
@@ -223,6 +231,7 @@ void AbilityHudComp::setGetRepairActive(bool active)
     }
 }
 
+// BF2.exe 0x0068AA60.
 void AbilityHudComp::setGetAmmoActive(bool active)
 {
     if (active)
@@ -257,6 +266,7 @@ bool AbilityHudComp::isPlayingAmmoSound() const
 
 // . This is deliberately unconditional and deliberately clears only
 // bytes +0x11, +0x13 and +0x15 in that order. The asymmetric shipped state mutation is preserved.
+// BF2.exe 0x0068AAB0.
 void AbilityHudComp::forceStopAllSound()
 {
     g_bfSound->stopSound(m_template->m_repairingSound);
@@ -269,6 +279,7 @@ void AbilityHudComp::forceStopAllSound()
     m_getAmmoActive = false;
 }
 
+// BF2.exe 0x0065CE10
 AbilityHudCompTemplate::AbilityHudCompTemplate()
     : m_refCount(1)
     , m_needsBuild(true)
@@ -317,16 +328,19 @@ void* AbilityHudCompTemplate::queryInterface(unsigned int iid) const
     return 0;
 }
 
+// BF2.exe 0x0065CC10
 unsigned int AbilityHudCompTemplate::getClassID() const
 {
     return CID_AbilityHudCompTemplate;
 }
 
+// BF2.exe 0x0065CC20
 unsigned int AbilityHudCompTemplate::getInterfaceID()
 {
     return IID_IAbilityHudCompTemplate;
 }
 
+// BF2.exe 0x0065CC30
 IObjectComponent* AbilityHudCompTemplate::createComponent()
 {
     if (m_needsBuild)

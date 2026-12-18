@@ -70,6 +70,16 @@ void PlayerScoreData::setRank(unsigned int rank, IPlayer* player)
     SingletonServer::m_iNametagManager->addTouchItem(player);
 }
 
+// ELF 0x080FA3C0 inserts one on a miss and increments the existing 16-bit value on a hit.
+void PlayerScoreData::addVehicleDestroyed(unsigned int id)
+{
+    std::map<unsigned int, unsigned short>::iterator it = m_destroyedVehicles.find(id);
+    if (it == m_destroyedVehicles.end())
+        m_destroyedVehicles.insert(std::make_pair(id, static_cast<unsigned short>(1)));
+    else
+        it->second = static_cast<unsigned short>(it->second + 1);
+}
+
 // The first insertion deliberately records one regardless of `count`; only an
 // existing entry adds the supplied count. The 16-bit store wraps naturally, with no clamp.
 void PlayerScoreData::addBulletsFired(unsigned int id, int count)
@@ -119,6 +129,36 @@ void PlayerScoreData::addBulletsGivingDamage(unsigned int id, int count, IObject
     {
         it->second = static_cast<unsigned short>(it->second + count);
     }
+}
+
+// ELF 0x080FA5E0: inserts the supplied count or replaces an existing count.
+void PlayerScoreData::setVehicleDestroyed(unsigned int id, unsigned short count)
+{
+    std::map<unsigned int, unsigned short>::iterator it = m_destroyedVehicles.find(id);
+    if (it == m_destroyedVehicles.end())
+        m_destroyedVehicles.insert(std::make_pair(id, count));
+    else
+        it->second = count;
+}
+
+// ELF 0x080FA660: an existing entry accumulates rather than being replaced.
+void PlayerScoreData::setBulletsFired(unsigned int id, unsigned short count)
+{
+    std::map<unsigned int, unsigned short>::iterator it = m_bulletsFired.find(id);
+    if (it == m_bulletsFired.end())
+        m_bulletsFired.insert(std::make_pair(id, count));
+    else
+        it->second = static_cast<unsigned short>(it->second + count);
+}
+
+// ELF 0x080FA6F0: the same accumulating setter on the damaging-hit map.
+void PlayerScoreData::setBulletsGivingDamage(unsigned int id, unsigned short count)
+{
+    std::map<unsigned int, unsigned short>::iterator it = m_bulletsGivingDamage.find(id);
+    if (it == m_bulletsGivingDamage.end())
+        m_bulletsGivingDamage.insert(std::make_pair(id, count));
+    else
+        it->second = static_cast<unsigned short>(it->second + count);
 }
 
 // The three accumulator pairs - . Each addTo* adds to its float (and,

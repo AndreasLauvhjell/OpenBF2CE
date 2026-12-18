@@ -36,6 +36,7 @@ struct Quad
 // Bf2ObjectMarkerNode7CCxxx).
 void rotateQuad(Quad*, const float center[2], float radians);
 void colorQuad(Quad*, const Color*);
+void multiplyColor(Quad*, const Color*); // BF2.exe 0x007C9670; sequential component stores
 void translateQuad(Quad*, float dx, float dy, float dz);
 void setQuadBounds(Quad*, float x, float y, float width, float height);
 
@@ -49,6 +50,8 @@ void flipQuadVertical(Quad*);                               // PE 0x101C5210
 bool clipRect(Rect* rect, const Rect* bounds);              // PE 0x101C4BE0
 bool streamColor(Color* color, Stream*);                    // PE 0x101C4B30
 bool streamRect(Rect* rect, Stream*);                       // PE 0x101C4CC0
+// BF2.exe 0x007C1B60; name [INFERRED]. Edges and unordered comparisons pass.
+bool pointInRectangle(const float* point, const Rect* bounds);
 } }
 #endif
 #endif

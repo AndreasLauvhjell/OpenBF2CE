@@ -50,6 +50,7 @@ public:
     int getNumNoVotesCasted();  // ELF81283E0/client597CA0
     // [INFERRED] accessor names/constness; full PE copies native strings by value.
     std::string getVoteIssuerName() { return m_string14; } // retail+2C
+    // BF2.exe 0x00787610
     std::string getVoteTargetName() { return m_string0C; } // retail+0C
     bool participatesInVoting();                     // ELF8128D10; inlined in client599460
     bool getDisallowedForTimePeriod();                // ELF8128320/client5977B0; ordered >0

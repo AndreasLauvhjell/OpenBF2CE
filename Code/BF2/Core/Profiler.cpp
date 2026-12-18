@@ -7,9 +7,51 @@
 #include "Ids.h"            // IID_IBase, IID_IProfilerClient
 #include "StringUtil.h"     // compareIgnoreCase(const char*, const char*)   0x83D0510
 #include "System.h"         // g_system (ds:0x8AC0D20), System::resetExactTime  0x83D2080
+#include "SystemInfo.h"
+#include "ReportFormatter.h"
+#include "EventManager.h"
+#include "../IO/File/FileManager.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <set>
+#include <vector>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 
 namespace dice {
 namespace hfe {
+
+namespace {
+inline unsigned long long profilerTicks()
+{
+#if defined(_MSC_VER)
+    return __rdtsc();
+#elif defined(__i386__) || defined(__x86_64__)
+    unsigned int low, high;
+    __asm__ __volatile__("rdtsc" : "=a"(low), "=d"(high));
+    return (static_cast<unsigned long long>(high) << 32) | low;
+#elif defined(__aarch64__)
+    // [CHOSEN, not recovered] Use the native counter paired with System's arm64 calibration.
+    unsigned long long ticks;
+    __asm__ __volatile__("mrs %0, cntvct_el0" : "=r"(ticks));
+    return ticks;
+#else
+    // [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: profiler-platform-counter]
+    // Supply the platform counter used by System and validate the calibration before removal.
+    std::fprintf(stderr, "[FRONTIER] dice::hfe::Profiler::doCalibration platform counter\n");
+    std::fflush(stderr);
+    std::abort();
+#endif
+}
+
+// [INFERRED] Helper name. The report instructions load these adjacent words as unsigned qwords.
+inline unsigned long long profilerValue(unsigned int low, unsigned int high)
+{
+    return (static_cast<unsigned long long>(high) << 32) | low;
+}
+} // namespace
 
 // Borrowed name used for the root profiling timer.
 const char* globalTimerName = "GlobalTimer";        // string data at 0x88D12C1
@@ -31,7 +73,6 @@ IBase* Profiler::create(unsigned int iid, IBase* outer)
 }
 
 // Creates timers and profiling state. m_field1120 intentionally reads m_enable before it is initialized.
-// Report formatters remain absent as marked in the initializer list.
 Profiler::Profiler(bool enable)
     : m_refCount(1)                     // +0x0008  0x83C6451: mov dword ptr [edi+8], 1
                                         // m_timerInfo[512] default-constructs here - the
@@ -52,11 +93,9 @@ Profiler::Profiler(bool enable)
     , m_enablePageFaults(false)         // +0x114C
     , m_field114D(false)                // +0x114D
                                         // m_field1150 and m_hole1158 retain their original uninitialized state.
-    , m_field11A4(0)                    // +0x11A4
-    // [UNRESOLVED] Report formatter construction is missing. Replace these nulls with owned
-    // XmlReportFormatter and PlainReportFormatter instances when their implementations are available.
-    , m_xmlFormatter(0)                 // +0x11A8  [UNRESOLVED] should be new XmlReportFormatter()
-    , m_plainFormatter(0)               // +0x11AC  [UNRESOLVED] should be new PlainReportFormatter()
+    , m_reportFormatter(0)              // +0x11A4
+    , m_xmlFormatter(new XmlReportFormatter())       // ELF 0x083C656E..0x083C66F2
+    , m_plainFormatter(new PlainReportFormatter())   // ELF 0x083C66F8..0x083C67F5
 {
     m_rootTimer = new Timer();                          // 0x83C6805 operator new(0x86Cu), 0x83C6811
 
@@ -381,9 +420,9 @@ void Profiler::unregisterThread(unsigned int id)        // empty
     (void)id;
 }
 
-void Profiler::sumTimer(Timer** dst, Timer** src, int count)
+void Profiler::sumTimer(Timer** children, Timer* sum, int id)
 {                                                       // empty
-    (void)dst; (void)src; (void)count;
+    (void)children; (void)sum; (void)id;
 }
 
 void Profiler::drawGraph()                              // empty
@@ -494,8 +533,341 @@ void Profiler::Timer::clear()
     }
 }
 
-// Calibration and detailed report-writing methods remain declaration-only where marked in Profiler.h.
-// Their absence is not necessarily visible to a link check when no implemented caller reaches them.
+// ELF 0x083C6EE0. The first loop pass is excluded from the measured interval.
+void Profiler::doCalibration()
+{
+    if (m_calibrationResult)
+        return;
+    g_system->getWallClockTime();
+    unsigned long long start = 0;
+    const unsigned long long limit = m_calibrationIterations + 1;
+    for (unsigned long long i = 0; i < limit; ++i) {
+        if (i == 1)
+            start = profilerTicks();
+    }
+    m_calibrationResult = profilerTicks() - start;
+}
+
+// ELF 0x083C6FF0 waits strictly past each one-millisecond TSC deadline.
+void Profiler::testCalibration(int iterations)
+{
+    const unsigned long long interval = g_system->m_cpuTicksPerSecond / 1000;
+    for (int i = 0; i < iterations; ++i) {
+        const unsigned long long end = profilerTicks() + interval;
+        while (profilerTicks() <= end) {}
+    }
+}
+
+// ELF 0x083C7310; text at 0x088D12E3..0x088D13C6 and 0x088D14E8..0x088D1590.
+void Profiler::reportSummary()
+{
+    if (m_field1114 && (m_rootTimer->m_field08 || m_rootTimer->m_field0C)) {
+        System* system = g_system;
+        Timer* timer = m_rootTimer;
+        const double minTime = (static_cast<double>(profilerValue(timer->m_field10, timer->m_field14)) /
+                                static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+        double maxTime = (static_cast<double>(profilerValue(timer->m_field18, timer->m_field1C)) /
+                          static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+        if (timer->m_field28)
+            maxTime = (static_cast<double>(profilerValue(timer->m_field20, timer->m_field24) / timer->m_field28) /
+                       static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+        const double seconds = ((static_cast<double>(profilerValue(timer->m_field08, timer->m_field0C)) /
+                                 static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0) / 1000.0;
+        const unsigned int frames = m_field1114;
+        const unsigned int ticks = m_field1118;
+        const double averageFps = static_cast<double>(frames) / seconds;
+        const double minFps = 1000.0 / maxTime;
+        const double maxFps = 1000.0 / minTime;
+        const double ticksPerFrame = static_cast<double>(ticks) / frames;
+        double overhead = static_cast<double>((profilerValue(m_field1124, m_field1128) * 1000) /
+                                               m_calibrationIterations);
+        overhead = (overhead / static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+        m_reportFormatter->infoNode("Time spent per complete scope profiler start/stop (microsecs)", overhead);
+        overhead = static_cast<double>((m_calibrationResult * 1000) / m_calibrationIterations);
+        overhead = (overhead / static_cast<double>(g_system->m_cpuTicksPerSecond)) * 1000.0;
+        m_reportFormatter->infoNode("Time spent per profiler start/stop (microsecs)", overhead);
+        m_reportFormatter->infoNode("------------------", "");
+        m_reportFormatter->infoNode("PageFaults total: ", static_cast<double>(m_rootTimer->m_field3C));
+        m_reportFormatter->infoNode("PageFaults/Sec:   ", static_cast<double>(m_rootTimer->m_field3C) / seconds);
+        m_reportFormatter->infoNode("Frames:           ", static_cast<double>(m_field1114));
+        m_reportFormatter->infoNode("NumTicksPerFrame: ", ticksPerFrame);
+        m_reportFormatter->infoNode("Seconds:          ", seconds);
+        m_reportFormatter->infoNode("------------------", "");
+        m_reportFormatter->infoNode("Average fps:      ", averageFps);
+        m_reportFormatter->infoNode("Min     fps:      ", minFps);
+        m_reportFormatter->infoNode("Max     fps:      ", maxFps);
+        m_reportFormatter->infoNode("------------------", "");
+        m_reportFormatter->infoNode("Average ms/frame: ", (seconds * 1000.0) / m_field1114);
+        m_reportFormatter->infoNode("Min     ms/frame: ", minTime);
+        m_reportFormatter->infoNode("Max     ms/frame: ", maxTime);
+        m_reportFormatter->infoNode("------------------", "");
+    } else {
+        m_field1114 = 1;
+    }
+
+    if (eventManager) {
+        std::vector<std::pair<std::string, std::string> > info;
+        eventManager->postEvent(static_cast<EventCategory>(5), 9, &info, 0.0f);
+        for (unsigned int i = 0; i < info.size(); ++i)
+            m_reportFormatter->infoNode(std::string(info[i].first.c_str()),
+                                        std::string(info[i].second.c_str()));
+    }
+}
+
+// ELF 0x083C8160. The six destinations follow the instructions even where labels appear reversed.
+void Profiler::reportProcessAndThreads()
+{
+    m_reportFormatter->beginThreads();
+    ReportThreadInfo info;
+    info.name = "Process";
+    info.id = 0;
+    float time = static_cast<float>(m_processTime1168 / 10000);
+    const unsigned int frameCount = m_field1114;
+    // The first divide uses the exact uint count still in x87; the second reloads its float spill.
+    const float frames = static_cast<float>(frameCount);
+    info.kernelTime = static_cast<float>(static_cast<double>(time) / frameCount);
+    info.kernelTimeMin = static_cast<float>(m_processTime1178 / 10000);
+    info.kernelTimeMax = static_cast<float>(m_processTime1188 / 10000);
+    time = static_cast<float>(m_processTime1170 / 10000);
+    info.userTime = time / frames;
+    info.userTimeMin = static_cast<float>(m_processTime1180 / 10000);
+    info.userTimeMax = static_cast<float>(m_processTime1190 / 10000);
+    m_reportFormatter->reportThread(info);
+    std::set<int> reported;
+    for (std::map<unsigned int, ThreadInfo>::iterator it = m_threads.begin(); it != m_threads.end(); ++it) {
+        ThreadInfo& thread = it->second;
+        if (thread.m_name.compare("UnknownThread") != 0) {
+            info.name = thread.m_name.c_str();
+            info.id = thread.m_id;
+            time = static_cast<float>(thread.m_time18 / 10000);
+            const unsigned int threadFrameCount = m_field1114;
+            const float threadFrames = static_cast<float>(threadFrameCount);
+            info.kernelTime = static_cast<float>(static_cast<double>(time) / threadFrameCount);
+            info.kernelTimeMin = static_cast<float>(thread.m_time28 / 10000);
+            info.kernelTimeMax = static_cast<float>(thread.m_time38 / 10000);
+            time = static_cast<float>(thread.m_time20 / 10000);
+            info.userTime = time / threadFrames;
+            info.userTimeMin = static_cast<float>(thread.m_time30 / 10000);
+            info.userTimeMax = static_cast<float>(thread.m_time40 / 10000);
+            m_reportFormatter->reportThread(info);
+            reported.insert(thread.m_id);
+        }
+    }
+    for (std::map<unsigned int, ThreadInfo>::iterator it = m_threads.begin(); it != m_threads.end(); ++it) {
+        ThreadInfo& thread = it->second;
+        if (reported.find(thread.m_id) == reported.end() && thread.m_name.compare("UnknownThread") == 0) {
+            info.name = thread.m_name.c_str();
+            info.id = thread.m_id;
+            time = static_cast<float>(thread.m_time18 / 10000);
+            const unsigned int threadFrameCount = m_field1114;
+            const float threadFrames = static_cast<float>(threadFrameCount);
+            info.kernelTime = static_cast<float>(static_cast<double>(time) / threadFrameCount);
+            info.kernelTimeMin = static_cast<float>(thread.m_time28 / 10000);
+            info.kernelTimeMax = static_cast<float>(thread.m_time38 / 10000);
+            time = static_cast<float>(thread.m_time20 / 10000);
+            info.userTime = time / threadFrames;
+            info.userTimeMin = static_cast<float>(thread.m_time30 / 10000);
+            info.userTimeMax = static_cast<float>(thread.m_time40 / 10000);
+            m_reportFormatter->reportThread(info);
+        }
+    }
+    m_reportFormatter->endThreads();
+}
+
+// ELF 0x083C8920; reciprocal normalization, integer max-time averaging and signed memory samples.
+void Profiler::reportCounters(float totalTime, unsigned int depth, bool perFrame)
+{
+    System* system = g_system;
+    Timer* timer = m_rootTimer;
+    double divisor = ((static_cast<double>(profilerValue(timer->m_field08, timer->m_field0C)) /
+                       static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0) / 1000.0;
+    if (perFrame)
+        divisor = static_cast<double>(m_field1114);
+    const double inverseDivisor = 1.0 / divisor;
+    double inverseTicks = 0.0;
+    if (m_field1118)
+        inverseTicks = 1.0 / static_cast<double>(m_field1118);
+    ReportTimerInfo info = {};
+    info.name = "Global Timer";
+    info.pageFaults = timer->m_field3C;
+    timer = m_rootTimer;
+    info.timePerFrame = (static_cast<double>(profilerValue(timer->m_field08, timer->m_field0C)) /
+                         static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0 * inverseDivisor;
+    info.timePerTick = (static_cast<double>(profilerValue(timer->m_field08, timer->m_field0C)) /
+                        static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0 * inverseTicks;
+    info.timePerCall = ((static_cast<double>(profilerValue(timer->m_field08, timer->m_field0C)) /
+                         static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0) / timer->m_field2C;
+    info.callsPerTick = static_cast<double>(m_rootTimer->m_field2C) * inverseTicks;
+    info.callsPerFrame = static_cast<double>(m_rootTimer->m_field2C) * inverseDivisor;
+    timer = m_rootTimer;
+    const double minTime = (static_cast<double>(profilerValue(timer->m_field10, timer->m_field14)) /
+                            static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+    double maxTime = (static_cast<double>(profilerValue(timer->m_field18, timer->m_field1C)) /
+                      static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+    if (timer->m_field28)
+        maxTime = (static_cast<double>(profilerValue(timer->m_field20, timer->m_field24) / timer->m_field28) /
+                   static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+    const double frames = static_cast<double>(m_field1114);
+    info.allocationCalls = static_cast<double>(static_cast<int>(timer->m_field60)) / frames;
+    info.allocatedMemory = static_cast<double>(static_cast<int>(m_rootTimer->m_field58)) / frames;
+    info.allocationCallIncrease = static_cast<double>(static_cast<int>(m_rootTimer->m_field5C)) / frames;
+    info.globalPercent = 100.0;
+    info.allocatedMemoryIncrease = static_cast<double>(static_cast<int>(m_rootTimer->m_field54)) / frames;
+    info.minTime = minTime;
+    info.maxTime = maxTime;
+    m_reportFormatter->beginNode(info);
+    const unsigned long long sum = internalReport(m_rootTimer, totalTime, std::string(""), perFrame, depth, false);
+    if (sum && (m_rootTimer->m_field08 || m_rootTimer->m_field0C)) {
+        double percent = static_cast<double>((sum * 100) /
+            profilerValue(m_rootTimer->m_field08, m_rootTimer->m_field0C));
+        if (percent > 100.0)
+            percent = 100.0;
+        m_reportFormatter->reportCounterSummary("Global Timer", 0, percent);
+    }
+    m_reportFormatter->endNode();
+}
+
+// ELF 0x083C8F00. sumTimer is empty in this image; retain all 512 constructions and calls.
+void Profiler::internalReportPerTimer()
+{
+    const double inverseFrames = 1.0 / static_cast<double>(m_field1114);
+    double inverseTicks = 0.0;
+    if (m_field1118)
+        inverseTicks = 1.0 / static_cast<double>(m_field1118);
+    System* system = g_system;
+    Timer* timer = m_rootTimer;
+    const double minTime = (static_cast<double>(profilerValue(timer->m_field10, timer->m_field14)) /
+                            static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+    double maxTime = (static_cast<double>(profilerValue(timer->m_field18, timer->m_field1C)) /
+                      static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+    if (timer->m_field28)
+        maxTime = (static_cast<double>(profilerValue(timer->m_field20, timer->m_field24) / timer->m_field28) /
+                   static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+    ReportTimerInfo info = {};
+    info.name = "Global Timer";
+    info.pageFaults = timer->m_field3C;
+    timer = m_rootTimer;
+    info.timePerCall = ((static_cast<double>(profilerValue(timer->m_field08, timer->m_field0C)) /
+                         static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0) / timer->m_field2C;
+    timer = m_rootTimer;
+    info.timePerFrame = (static_cast<double>(profilerValue(timer->m_field08, timer->m_field0C)) /
+                         static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0 * inverseFrames;
+    info.callsPerFrame = static_cast<double>(timer->m_field2C) * inverseFrames;
+    info.callsPerTick = static_cast<double>(m_rootTimer->m_field2C) * inverseTicks;
+    info.minTime = minTime;
+    info.maxTime = maxTime;
+    m_reportFormatter->beginNode(info);
+    m_reportFormatter->endNode();
+    for (int id = 0; id < 512; ++id) {
+        Timer sum;
+        if (m_rootTimer->m_children)
+            sumTimer(m_rootTimer->m_children, &sum, id);
+        system = g_system;
+        if (sum.m_field08 || sum.m_field0C) {
+            const double minTime = (static_cast<double>(profilerValue(sum.m_field10, sum.m_field14)) /
+                                    static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+            double maxTime = (static_cast<double>(profilerValue(sum.m_field18, sum.m_field1C)) /
+                              static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+            if (sum.m_field28)
+                maxTime = (static_cast<double>(profilerValue(sum.m_field20, sum.m_field24) / sum.m_field28) /
+                           static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0;
+            ReportTimerInfo info = {};
+            info.id = id;
+            info.name = m_timerInfo[id].name;
+            info.pageFaults = sum.m_field3C;
+            info.timePerTick = (static_cast<double>(profilerValue(sum.m_field08, sum.m_field0C)) /
+                                static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0 * inverseTicks;
+            info.callsPerTick = inverseTicks * static_cast<double>(sum.m_field2C);
+            info.timePerFrame = (static_cast<double>(profilerValue(sum.m_field08, sum.m_field0C)) /
+                                 static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0 * inverseFrames;
+            info.callsPerFrame = inverseFrames * static_cast<double>(sum.m_field2C);
+            info.globalPercent = (((static_cast<double>(profilerValue(sum.m_field08, sum.m_field0C)) /
+                                    static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0) /
+                                  ((static_cast<double>(profilerValue(m_rootTimer->m_field08, m_rootTimer->m_field0C)) /
+                                    static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0)) * 100.0;
+            info.timePerCall = ((static_cast<double>(profilerValue(sum.m_field08, sum.m_field0C)) /
+                                 static_cast<double>(system->m_cpuTicksPerSecond)) * 1000.0) / sum.m_field2C;
+            const double frames = static_cast<double>(m_field1114);
+            info.allocationCalls = static_cast<double>(static_cast<int>(sum.m_field60)) / frames;
+            info.allocatedMemory = static_cast<double>(static_cast<int>(sum.m_field58)) / frames;
+            info.allocationCallIncrease = static_cast<double>(static_cast<int>(sum.m_field5C)) / frames;
+            info.allocatedMemoryIncrease = static_cast<double>(static_cast<int>(sum.m_field54)) / frames;
+            info.minTime = minTime;
+            info.maxTime = maxTime;
+            m_reportFormatter->beginNode(info);
+            m_reportFormatter->endNode();
+        }
+    }
+}
+
+// ELF 0x083C71C0. Probes guard names from 01, then appends the report to the first absent name.
+bool Profiler::reportFileGuards()
+{
+    std::string fileName;
+    int index = 1;
+    do {
+        fileName = formatString("ProfilerGuard%02d.txt", index);
+        ++index;
+    } while (io::fileManager->fileExists(fileName));
+    const std::string report = reportGuards();
+    return io::fileManager->writeFile(fileName, report.c_str(),
+                                     static_cast<unsigned int>(report.size()), true);
+}
+
+// ELF 0x083C9710 returns a string through hidden return storage and selects the formatter first.
+std::string Profiler::generateReport(float totalTime, unsigned int depth, bool xml)
+{
+    m_reportFormatter = xml ? static_cast<ReportFormatter*>(m_xmlFormatter)
+                            : static_cast<ReportFormatter*>(m_plainFormatter);
+    if (!m_rootTimer->m_field2C)
+        return std::string("No profiling data available\n"); // ELF data 0x088D12A4
+
+    m_reportFormatter->beginReport();
+    m_reportFormatter->beginHeader("Summary", "");
+    reportSummary();
+    m_reportFormatter->endHeader();
+    m_reportFormatter->beginHeader("Profile per Frame", "");
+    reportCounters(totalTime, depth, true);
+    m_reportFormatter->endHeader();
+    m_reportFormatter->beginHeader("Report per Timer", "");
+    internalReportPerTimer();
+    m_reportFormatter->endHeader();
+    m_reportFormatter->beginHeader("Process and Threads", "");
+    reportProcessAndThreads();
+    m_reportFormatter->endHeader();
+    m_reportFormatter->endReport();
+    return m_reportFormatter->getReport();
+}
+
+// ELF 0x083C9AB0. The named reportFile overload remains a shipped no-op after name selection.
+bool Profiler::reportFile(float totalTime, unsigned int depth, bool showAll)
+{
+    std::string fileName;
+    int fps = 0;
+    if (m_rootTimer->m_field08 || m_rootTimer->m_field0C) {
+        const double seconds = ((static_cast<double>(profilerValue(m_rootTimer->m_field08, m_rootTimer->m_field0C)) /
+                                 static_cast<double>(g_system->m_cpuTicksPerSecond)) * 1000.0) / 1000.0;
+        fps = static_cast<int>(static_cast<double>(m_field1114) / seconds);
+    }
+    std::string date = systemInfo()->getDateTimeString();
+    for (;;) {
+        const std::string::size_type pos = date.find_first_not_of("0123456789");
+        if (pos == std::string::npos)
+            break;
+        date.replace(pos, 1, "", 0);
+    }
+    int index = 0;
+    do {
+        if (index == 0)
+            fileName = formatString("%sProfile%d_%s_fps%d.txt", "Logs/profiler/", 3153,
+                                    date.c_str(), fps);
+        else
+            fileName = formatString("%sProfile%d_%s_fps%d_%d.txt", "Logs/profiler/", 3153,
+                                    date.c_str(), fps, index);
+        ++index;
+    } while (io::fileManager->fileExists(fileName));
+    return reportFile(fileName, totalTime, depth, showAll);
+}
 
 } // namespace hfe
 } // namespace dice

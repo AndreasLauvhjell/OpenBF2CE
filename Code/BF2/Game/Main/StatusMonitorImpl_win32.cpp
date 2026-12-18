@@ -60,6 +60,7 @@ private:
     bool              m_restoreSize;
 };
 
+// BF2VoipServer.exe 0x00403D00; identity only, this voice copy differs from the current implementation
 StatusMonitorImpl_win32::StatusMonitorImpl_win32()
     : m_out(INVALID_HANDLE_VALUE)
     , m_originY(0)
@@ -87,6 +88,7 @@ StatusMonitorImpl_win32::StatusMonitorImpl_win32()
     }
 }
 
+// BF2VoipServer.exe 0x00403F10; identity only, this voice copy differs from the current implementation
 StatusMonitorImpl_win32::~StatusMonitorImpl_win32()
 {
     if (m_out == INVALID_HANDLE_VALUE)
@@ -160,6 +162,7 @@ void StatusMonitorImpl_win32::readDimensions()
 // and the fact that a keystroke both forwards AND forces a repaint. The key table is the console
 // equivalent of the ncurses one: Windows delivers 0x00/0xE0 followed by a scan code for the keys
 // ncurses reports as KEY_*.
+// BF2VoipServer.exe 0x00404120; identity only, this voice copy differs from the current implementation
 bool StatusMonitorImpl_win32::shouldUpdate(bool duringLoad)
 {
     if (m_out == INVALID_HANDLE_VALUE)
@@ -211,6 +214,7 @@ bool StatusMonitorImpl_win32::shouldUpdate(bool duringLoad)
     return true;
 }
 
+// BF2VoipServer.exe 0x00403AB0; identity only, this voice copy differs from the current implementation
 void StatusMonitorImpl_win32::clearScreen()
 {
     if (m_out == INVALID_HANDLE_VALUE)
@@ -219,12 +223,14 @@ void StatusMonitorImpl_win32::clearScreen()
     m_cells.assign(m_cells.size(), ' ');
 }
 
+// BF2VoipServer.exe 0x00403AD0; identity only, this voice copy differs from the current implementation
 void StatusMonitorImpl_win32::getDimensions(int& width, int& height)
 {
     width  = m_out == INVALID_HANDLE_VALUE ? -1 : m_width;
     height = m_out == INVALID_HANDLE_VALUE ? -1 : m_height;
 }
 
+// BF2VoipServer.exe 0x00403C00; identity only, this voice copy differs from the current implementation
 void StatusMonitorImpl_win32::outputString(int x, int y, const std::string& text)
 {
     if (m_out == INVALID_HANDLE_VALUE || m_cells.empty())
@@ -245,6 +251,7 @@ void StatusMonitorImpl_win32::outputString(int x, int y, const std::string& text
     }
 }
 
+// BF2VoipServer.exe 0x00403B90; identity only, this voice copy differs from the current implementation
 void StatusMonitorImpl_win32::flushToScreen()
 {
     if (m_out == INVALID_HANDLE_VALUE || m_cells.empty())
@@ -269,6 +276,7 @@ void StatusMonitorImpl_win32::flushToScreen()
     }
 }
 
+// BF2VoipServer.exe 0x00403660
 StatusMonitorImpl* StatusMonitorImpl::createInstance()
 {
     return new StatusMonitorImpl_win32();

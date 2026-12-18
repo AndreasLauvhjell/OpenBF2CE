@@ -24,6 +24,7 @@ public:
 
     void   addTrigger(ISoundTemplate* t);           // a 2D, dry Sound of the template
     void   setTrigger(Sound* s);                    // the client's explicit choice
+    // BF2Audio.dll 0x1001B070.
     Sound* getTrigger() const { return m_current; }
     int    numTriggers() const { return (int) m_triggers.size(); }
     void   removeTrigger(ISoundTemplate* t);

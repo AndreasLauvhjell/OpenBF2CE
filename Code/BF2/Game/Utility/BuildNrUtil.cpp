@@ -92,5 +92,10 @@ bool isExpansionPack()
     return compareIgnoreCase(getModName(), std::string("xpack")) == 0;
 }
 
+#if DEDICATED && !defined(_WIN32)
+// ELF 0x08149D70: the dedicated server always accepts the CD-presence query.
+bool isCDInTray() { return true; }
+#endif
+
 } // namespace hfe
 } // namespace dice

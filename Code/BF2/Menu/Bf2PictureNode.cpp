@@ -37,6 +37,7 @@ const float fullTurn = 6.2831855f;
 // The empty-string constant every constructor stores at +28.
 const char* const emptyHudTextureName = "";
 
+// BF2.exe 0x007ACF30
 Bf2PictureNode::Bf2PictureNode(const char* name)
     : PictureNode(0), m_centerSpecified(false), m_centerX(0.0f), m_centerY(0.0f),
       m_name(nullptr), m_rotationBinding(&m_rotation), m_rotation(0.0f),
@@ -53,6 +54,7 @@ Bf2PictureNode::Bf2PictureNode(const char* name)
     m_name = clonePictureName(name);
 }
 
+// BF2.exe 0x007AC9E0
 Bf2PictureNode::~Bf2PictureNode()
 {
     releasePictureName(m_name);
@@ -65,6 +67,7 @@ Bf2PictureNode::~Bf2PictureNode()
         ::operator delete(m_previousTextureName);
 }
 
+// BF2.exe 0x007ACEF0
 TypeDescriptor* Bf2PictureNode::getClassType()
 {
     // Complete eight-slot metadata935108; independent counter A20F4C. Eager
@@ -79,6 +82,7 @@ TypeDescriptor* const registeredBf2PictureNodeType = Bf2PictureNode::getClassTyp
 }
 
 const char* Bf2PictureNode::getName() { return m_name; }
+// BF2.exe 0x007CDFD0
 bool Bf2PictureNode::setName(const char* name)
 {
     releasePictureName(m_name); // retains the shipped free-before-copy aliasing defect
@@ -88,6 +92,7 @@ bool Bf2PictureNode::setName(const char* name)
 bool Bf2PictureNode::slot_0x24() { return true; }
 
 // native +C8..+E8 accessors
+// BF2.exe 0x007AC810
 bool Bf2PictureNode::setTextureNameForHud(const char* name)
 {
     // Pointer identity against the bound name, not a comparison of the text.
@@ -96,20 +101,26 @@ bool Bf2PictureNode::setTextureNameForHud(const char* name)
     m_requestedTextureName = clonePictureName(name);
     return true;
 }
+// BF2.exe 0x007CDFC0
 bool Bf2PictureNode::setTextureForHud(TextureHandle texture)
 { m_texture = texture; return true; }
+// BF2.exe 0x007ACA20
 bool Bf2PictureNode::setSecondaryTextureForHud(TextureHandle texture)
 { m_secondaryTexture = texture; return true; }
+// BF2.exe 0x007AC850
 bool Bf2PictureNode::setTextureNameBindingForHud(const char** binding)
 {
     if (!*binding) return false; // the pointed-to text, not the binding, is checked
     m_textureNameBinding = binding;
     return true;
 }
+// BF2.exe 0x007ACA30
 bool Bf2PictureNode::setRotationBindingForHud(const float* binding)
 { m_rotationBinding = binding; return true; }
+// BF2.exe 0x007ACA40
 bool Bf2PictureNode::setAdditionalRotationForHud(float degrees)
 { m_additionalRotation = degrees; return true; }
+// BF2.exe 0x007ACA50
 bool Bf2PictureNode::setCenterPointForHud(int x, int y)
 {
     m_centerX = static_cast<float>(x);
@@ -117,6 +128,7 @@ bool Bf2PictureNode::setCenterPointForHud(int x, int y)
     m_centerY = static_cast<float>(y);
     return true;
 }
+// BF2.exe 0x007AC7E0
 bool Bf2PictureNode::setBorderForHud(int left, int right, int top, int bottom)
 {
     m_borderLeft = left;
@@ -126,6 +138,7 @@ bool Bf2PictureNode::setBorderForHud(int left, int right, int top, int bottom)
     m_borderBottom = bottom;
     return true;
 }
+// BF2.exe 0x007ACA80
 bool Bf2PictureNode::setBorderColorForHud(float r, float g, float b, float a)
 {
     m_borderRed = r;
@@ -141,6 +154,7 @@ bool dispatchPictureTexture(Bf2PictureNode* node, TextureHandle texture) // 7511
 // loaded names differ, and the comparison source depends on whether a variable
 // texture is bound. Both string compares are plain strcmp on possibly empty
 // text; neither pointer is null-checked.
+// BF2.exe 0x007AC870
 bool Bf2PictureNode::updateSelf(System* system, const NodeState* state,
                                const Rect* bounds, float delta)
 {
@@ -172,6 +186,7 @@ bool Bf2PictureNode::updateSelf(System* system, const NodeState* state,
 // Two quads are built from the same bounds/clip: the picture itself and
 // a scratch quad reused for the four border strips. Rotation is applied to the
 // already-built quads, so the border strips rotate about the same centre.
+// BF2.exe 0x007ACAB0; retail reloads each border thickness between strip callbacks.
 void Bf2PictureNode::paintSelf(System* system, const NodeState* state,
                               const Rect* bounds, const Rect* clip,
                               RenderContext* context)
@@ -222,25 +237,30 @@ void Bf2PictureNode::paintSelf(System* system, const NodeState* state,
     const Color borderColor = {m_borderRed, m_borderGreen, m_borderBlue, m_borderAlpha};
     colorQuad(&border, &borderColor);
 
-    const float insetTop = top + static_cast<float>(m_borderTop);
-    const float insetRight = right - static_cast<float>(m_borderRight);
-    const float insetBottom = bottom - static_cast<float>(m_borderBottom);
-    const float insetLeft = left + static_cast<float>(m_borderLeft);
-    const float strips[4][8] = {
-        {left, top,         right,      top,         right,      insetTop,    left,       insetTop},
-        {insetRight, insetTop, right,    insetTop,    right,      bottom,      insetRight, bottom},
-        {left, insetBottom, insetRight, insetBottom, insetRight, bottom,      left,       bottom},
-        {left, insetTop,    insetLeft,  insetTop,    insetLeft,  bottom,      left,       bottom},
-    };
-    for (unsigned int strip = 0; strip != 4; ++strip) {
+    const auto drawStrip = [&](float x0, float y0, float x1, float y1,
+                               float x2, float y2, float x3, float y3) {
+        const float coordinates[8] = {x0, y0, x1, y1, x2, y2, x3, y3};
         for (unsigned int corner = 0; corner != 4; ++corner) {
-            border.corners[corner].x = strips[strip][corner * 2];
-            border.corners[corner].y = strips[strip][corner * 2 + 1];
+            border.corners[corner].x = coordinates[corner * 2];
+            border.corners[corner].y = coordinates[corner * 2 + 1];
             border.corners[corner].z = 0.0f; // the bounds z is not carried here
         }
         if (radians != 0.0f) rotateQuad(&border, center, radians);
         drawContextTexture(context, system, 0, &border);
-    }
+    };
+    // BF2.exe 0x007ACCFB/0x007ACD00, 0x007ACD93/0x007ACD98 and 0x007ACE27/0x007ACE2C:
+    // callbacks precede the next strip's live thickness reads; border color stays saved in the quad.
+    const float topInset = top + static_cast<float>(m_borderTop);
+    drawStrip(left, top, right, top, right, topInset, left, topInset);
+    const float rightInset = right - static_cast<float>(m_borderRight);
+    const float rightTop = top + static_cast<float>(m_borderTop);
+    drawStrip(rightInset, rightTop, right, rightTop, right, bottom, rightInset, bottom);
+    const float bottomInset = bottom - static_cast<float>(m_borderBottom);
+    const float bottomRight = right - static_cast<float>(m_borderRight);
+    drawStrip(left, bottomInset, bottomRight, bottomInset, bottomRight, bottom, left, bottom);
+    const float leftTop = top + static_cast<float>(m_borderTop);
+    const float leftInset = left + static_cast<float>(m_borderLeft);
+    drawStrip(left, leftTop, leftInset, leftTop, leftInset, bottom, left, bottom);
     if (context->effect)
         context->effect->setColor(saved.r, saved.g, saved.b, saved.a);
 }

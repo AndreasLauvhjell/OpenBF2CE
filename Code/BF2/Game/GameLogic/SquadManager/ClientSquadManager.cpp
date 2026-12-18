@@ -81,18 +81,19 @@ IBase* ClientSquadManager::create(unsigned int iid, IBase* outer)
 
 // . `local` -> SquadManager::setSquadLeader; otherwise a SetSquadLeaderEvent
 // (team, playerId, squadId - the JoinSquadEvent layout) to the server.
-void ClientSquadManager::setSquadLeader(int team, int squadId, int playerId, bool local)
+// ELF 0x08117D40 / BF2.exe 0x4E9CA0 returns the local result, or true after a remote request.
+bool ClientSquadManager::setSquadLeader(int team, int squadId, int playerId, bool local)
 {
     if (local)
     {
-        SquadManager::setSquadLeader(team, squadId, playerId, local);
-        return;
+        return SquadManager::setSquadLeader(team, squadId, playerId, local);
     }
     if (game)
     {
         SetSquadLeaderEvent* event = new SetSquadLeaderEvent(team, playerId, squadId);   // operator new(0x10)
         game->sendGameEvent(kBroadcastPlayerId, event);           // IGame +0x90
     }
+    return true;
 }
 
 // Requires a local human. Local requests return SquadManager's result; remote

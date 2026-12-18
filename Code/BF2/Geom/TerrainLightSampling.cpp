@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // The editable terrain's light sampler (TerrainLightSampling.h), recovered from RendDX9.dll 1.50.
 // The vector<TerrainLightBlock> internals are replaced by the tree's VC7.1 vector helpers (RW-74).
 // Shipped defects kept: the half-texel offset is added in block-normalised units to world

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // World-to-HUD projection. [INFERRED] Source split from Menu/BF2HudManager.cpp.
 #include "BF2HudManager.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
@@ -16,7 +20,7 @@ namespace {
 float affineComponent(float a, float ma, float b, float mb,
                       float c, float mc, float translation)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     float result;
     __asm {
@@ -33,12 +37,12 @@ float affineComponent(float a, float ma, float b, float mb,
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     return static_cast<float>(static_cast<double>(a) * ma + static_cast<double>(b) * mb
                               + static_cast<double>(c) * mc + translation);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float result;
     // [CHOSEN, not recovered] Preserve x87 retained products and additions.
     result = bf2x87::affine(a, ma, b, mb, c, mc, translation);
@@ -61,7 +65,7 @@ Vec3 affineInOrder(const Mat4& matrix, const Vec3& point, int first, int second,
 
 float screenCoordinate(float numerator, float denominator)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     float result;
     __asm {
@@ -71,11 +75,11 @@ float screenCoordinate(float numerator, float denominator)
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     return static_cast<float>(static_cast<double>(numerator) / denominator);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float result;
     // [CHOSEN, not recovered] Preserve x87 division before float store.
     result = bf2x87::store(bf2x87::div(bf2x87::wide(numerator), bf2x87::wide(denominator)));
@@ -85,7 +89,7 @@ float screenCoordinate(float numerator, float denominator)
 
 void projectToScreen(const Vec3& clip, float halfWidth, float height, Vec3& result)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float half = 0.5f;
     // The PE divides by transformed Z, not by a homogeneous W. Unordered,
     // zero and negative Z take the same hidden-point arm; X/Y stay zero.
@@ -113,7 +117,7 @@ void projectToScreen(const Vec3& clip, float halfWidth, float height, Vec3& resu
         fstp outputZ
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     const double halfHeight = static_cast<double>(height) * half;
     const double inverse = 1.0 / z;
     outputX = static_cast<float>(x * inverse * halfWidth);
@@ -124,7 +128,7 @@ void projectToScreen(const Vec3& clip, float halfWidth, float height, Vec3& resu
     result.y = outputY;
     result.z = outputZ;
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float half = 0.5f;
     // The PE divides by transformed Z, not by a homogeneous W. Unordered,
     // zero and negative Z take the same hidden-point arm; X/Y stay zero.
@@ -143,6 +147,7 @@ void projectToScreen(const Vec3& clip, float halfWidth, float height, Vec3& resu
 }
 }
 
+// BF2.exe 0x007B2EB0.
 Vec3 BF2HudManager::screenToWorld(Vec2 position)
 {
     Vec3 result(Vec3::getZero());
@@ -164,6 +169,7 @@ Vec3 BF2HudManager::screenToWorld(Vec2 position)
     return result;
 }
 
+// BF2.exe 0x007B3080; unlike screenToWorld, the local player is required.
 Vec3 BF2HudManager::worldToScreen(Vec3 position)
 {
     Vec3 result(Vec3::getZero());

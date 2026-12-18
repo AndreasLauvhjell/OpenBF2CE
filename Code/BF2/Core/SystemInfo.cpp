@@ -19,12 +19,16 @@ namespace dice {
 namespace hfe {
 
 // Constructs the system-information interface.
+// BF2VoipServer.dll 0x100096C0
+// BF2VoipServer.exe 0x0040F0F0
 ISystemInfo::ISystemInfo()
 {
 }
 
 
 // Base destructor definition used by concrete implementations.
+// BF2VoipServer.dll 0x100096D0
+// BF2VoipServer.exe 0x0040F100
 ISystemInfo::~ISystemInfo()
 {
 }
@@ -130,6 +134,8 @@ bool PosixSystemInfo::getIsDebuggerInstalled() const
 // The accessor
 
 // Returns the process-local system-information instance; original startup initializes it before workers.
+// BF2VoipServer.dll 0x100096E0; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x0040F110; identity only, this voice copy differs from the current implementation
 ISystemInfo* systemInfo()
 {
     static PosixSystemInfo obj;

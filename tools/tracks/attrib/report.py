@@ -76,7 +76,7 @@ def frontier_index(matcher):
     result = collections.defaultdict(list)
     for d in matcher.sources:
         if d["stopping"]:
-            cites = rl.addresses(d["comment"], funcs)
+            cites = rl.addresses(d["comment"], funcs, d["file"])
             if cites:
                 result[cites[0][1]].append("%s:%d %s" % (d["file"], d["line"], d["name"]))
     return result
@@ -197,13 +197,13 @@ def write_report(path, csv_path, records, data, matcher, runtime, console_tables
          "## Scope and result", "",
          "The input ledger has %d RendDX9 rows: %d already cited (`done`/`chosen`/`stop`), %d existing skips, "
          "and %d `todo` rows. [attribution.csv](attribution.csv) contains exactly the %d todo addresses, once each. "
-         "BF2.exe rows are outside this task." % (len(all_rows), len(cited), len(skipped), len(records), len(records)), "",
-         "**`missing` is a conservative review queue, not a proven count of unwritten engine bodies.** "
+         "BF2.exe rows are excluded from renderer attribution." % (len(all_rows), len(cited), len(skipped), len(records), len(records)), "",
+         "**`missing` is an unresolved queue, not a proven count of unwritten engine bodies.** "
          "Its low confidence means that these passes did not establish a safe pairing or exclusion. It can still "
          "contain unrecognized templates, generated wrappers, inlined helpers, upstream library code, and existing "
          "implementations that lack a strong cross-architecture anchor. Do not turn this count into a recovery "
          "percentage or a list of bodies to rewrite without inspecting the recorded evidence.", "",
-         "| class (input todo rows only) | rows | bytes | high | medium | low / review |",
+         "| class (input todo rows only) | rows | bytes | high | medium | low / unresolved |",
          "|---|---:|---:|---:|---:|---:|"]
     for kind in CLASSES:
         L.append("| %s | %d | %d | %d | %d | %d |" % (kind, counts[kind], sizes[kind],
@@ -242,6 +242,10 @@ def write_report(path, csv_path, records, data, matcher, runtime, console_tables
               "erase and vector insert-n kernels. Their sentinel/deallocation or diagnostic/capacity-growth "
               "anchors must agree; classification is never propagated to their arbitrary callees. "
               "Initializer-registered destruction wrappers are traced even when Ghidra omitted the initializer entry.",
+              "Exact per-entry helper classifications additionally require the pinned image SHA256, the exported "
+              "function size and all recorded instruction-range byte hashes. Their import checks complete decoded "
+              "instruction paths, helper-family structure, static references and a closed set of permitted callees. "
+              "Unsupported candidates remain unresolved; the checks and family grammars are documented in the tool README.",
               "5. Generated console constructors require their unique command literal, an actual retail CRT "
               "initializer caller, the current source macro invocation and the corresponding native class "
               "vtable installation in `__StaticInit`. Their constructors are inlined in the native TU initializer. "
@@ -258,7 +262,8 @@ def write_report(path, csv_path, records, data, matcher, runtime, console_tables
               "and an outlined catch does not become a false method match merely by sharing its message.", "",
               "`high` requires two independent agreeing anchors (for example two distinct unique literals, "
               "a table reference plus the matching compiler pattern, or an STL diagnostic plus its exception path). "
-              "`medium` has one accepted identity/scope anchor; `low` is review only. File neighbours and "
+              "Per-entry helper classifications use a checked family shape and exact image/byte binding. "
+              "`medium` has one accepted identity/scope anchor; `low` remains unresolved. File neighbours and "
               "caller-file votes are always marked `[INFERRED]`. Candidate conflicts remain visible in CSV evidence.", "",
               "Pairings identify source definitions and compiler roles; they are not new prototype/layout "
               "recovery. A native signature, chosen helper name or inferred file is not proof of the original "
@@ -287,12 +292,9 @@ def write_report(path, csv_path, records, data, matcher, runtime, console_tables
               "```", "",
               "The output overrides above keep generated ledger/summary changes out of the input documents. "
               "Compare an unflagged run with a flagged run: their status/definition columns must agree. "
-              "`--attribution` only adds a class column and class summary table. " +
-              ("No Code/CMake change: the C++ build gate is not applicable. " if "x86_image_sha256" not in data["inputs"]
-               else "The required macOS build/audit and tool-validation results are recorded in "
-                    "[attrib2 progress](codex/attrib2-progress.md). No engine source was changed. ") +
-              "Runtime: coordinator; this task "
-              "changes no renderer behavior and requests no runtime harness run.", "",
+              "`--attribution` only adds a class column and class summary table. "
+              "These tools perform read-only binary analysis and do not execute the game. "
+              "Classification does not establish build or runtime correctness.", "",
               "Input fingerprints:", ""])
     for key, value in sorted(data["inputs"].items()):
         L.append("- `%s`: `%s`" % (key, value))
@@ -304,7 +306,7 @@ def write_report(path, csv_path, records, data, matcher, runtime, console_tables
                   "This is same-architecture functional attribution, not same-compiler or byte matching. "
                   "Ghidra 12.1.4 imports the local PDB in a private project. Its file/line maps and "
                   "symbol aliases associate instructions with current definitions; ambiguous folded "
-                  "addresses and overloads are retained for review. PDB source paths alone never pair a retail function.", "",
+                  "addresses and overloads remain unresolved. PDB source paths alone never pair a retail function.", "",
                   "The existing passes and category precedence remain intact. The additional pass seeds "
                   "from cited/round-9 source identities, pairs unique literals/imports, then unique "
                   "displacement/virtual-slot/return-cleanup and constant signatures. It propagates through "

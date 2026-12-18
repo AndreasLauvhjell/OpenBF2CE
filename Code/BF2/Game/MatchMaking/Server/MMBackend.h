@@ -13,10 +13,13 @@ class MMBackend
 {
 public:
     virtual ~MMBackend() {}
-    virtual bool isInitialized() = 0;                          // did the backend come up
-    virtual GameSpyCDKeyAuthenticator* getAuthenticator() = 0; // the CD-key authenticator it owns
-    virtual void update() = 0;                                 // per-tick (qr2_think when up)
+    // ELF table 0x0888DDC8 / dedicated PE 0x007EAED4: after the destructor slots,
+    // isInitialized, name, shutdown, update, authenticator retain this order.
+    virtual bool isInitialized() const = 0;                    // did the backend come up
+    virtual const char* getName() const = 0;
     virtual void shutdown() = 0;                               // tear down the backend's services
+    virtual void update() = 0;                                 // per-tick (qr2_think when up)
+    virtual GameSpyCDKeyAuthenticator* getAuthenticator() = 0; // the CD-key authenticator it owns
 };
 
 } // namespace hfe

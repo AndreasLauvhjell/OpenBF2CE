@@ -73,6 +73,7 @@ int PlayerStats::getNumKeys()
     return getKeyMap(0)->getNumKeys();
 }
 KeyMap* PlayerStats::getKeyMap(unsigned int index) { return m_parser.getKeyMap(index); }
+// BF2.exe 0x0047B4A0; PlayerStats table 0x008A0ECC +0x20 (shared body).
 bool PlayerStats::getKey(unsigned int mapIndex, int keyIndex,
                          std::string& key, std::string& value)
 {
@@ -86,6 +87,7 @@ bool PlayerStats::getKey(unsigned int mapIndex, int keyIndex,
     value = entry->value;
     return true;
 }
+// BF2.exe 0x0047D0C0; PlayerStats table 0x008A0ECC +0x24 (shared body).
 std::string PlayerStats::getKeyValue(unsigned int mapIndex, const std::string& name)
 {
     KeyMap* map = getKeyMap(mapIndex);

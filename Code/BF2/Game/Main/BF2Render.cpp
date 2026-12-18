@@ -158,6 +158,7 @@ void assignDisplayMode(renddx9abi::HostDisplayMode& carrier, const RendererDispl
 
 } // anonymous namespace
 
+// BF2.exe 0x00453060.
 BF2Render::BF2Render(BF2Engine* engine)
     : m_engine(engine)
     , m_window(0)
@@ -171,11 +172,13 @@ BF2Render::BF2Render(BF2Engine* engine)
     g_bf2Render = this;
 }
 
+// BF2.exe 0x004548B0.
 BF2Render::~BF2Render()
 {
     shutdown();
 }
 
+// BF2.exe 0x004530A0.
 void BF2Render::beforeFrame()
 {
     // Retail checks the DLL handle but does not check the renderer pointer here.
@@ -183,6 +186,7 @@ void BF2Render::beforeFrame()
         m_renderer->beginFrame();
 }
 
+// BF2.exe 0x004530D0.
 void BF2Render::update(double frameTime)
 {
     if (m_rendererDll && m_renderer && (!gameLogic || gameLogic->isLevelLoaded()))
@@ -191,16 +195,19 @@ void BF2Render::update(double frameTime)
 
 int BF2Render::getDisplayModeIndex() const { return m_displayModeIndex; }
 IBase* BF2Render::getPostProductionFrameWork() { return m_postProductionFrameWork; }
+// BF2.exe 0x00453110.
 bool BF2Render::rendererSlot0x14() // unguarded tail dispatch
 { return m_renderer->slot_0x14(); }
 bool BF2Render::rendererSlot0x18() // unguarded tail dispatch
 { return m_renderer->slot_0x18(); }
 
+// BF2.exe 0x004531B0.
 IBase* BF2Render::getRenderView()
 {
     return m_renderer->getRenderView();
 }
 
+// BF2.exe 0x00454370.
 bool BF2Render::init()
 {
 #if defined(_WIN32)
@@ -304,6 +311,7 @@ void BF2Render::shutdown()
 Mat4 g_demoTraceCameraMatrix;
 bool g_demoTraceCameraValid = false;
 
+// BF2.exe 0x00453270.
 bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 {
     // : the module handle decides, not the renderer pointer.
@@ -434,6 +442,7 @@ unsigned int BF2Render::toggleFullscreen()
 
 // Ensures display modes are collected and checks their depth formats. Produces no
 // listing because the original print path is absent. [INFERRED] Method spelling.
+// BF2.exe 0x00453810.
 void BF2Render::listScreenModes()
 {
     const RendererDisplayModes& modes = rendererDisplayModes(m_renderer);       // +0x3C
@@ -450,6 +459,7 @@ void BF2Render::listScreenModes()
 // posts REChangeResolution after applying the mode. No pre-change event is posted.
 // Requires the renderer, mode carrier, window and event manager; renderer refusal is ignored.
 // [PLATFORM] Native vector operations retain their own allocation semantics.
+// BF2.exe 0x00454930.
 void BF2Render::setDisplayMode(int index)
 {
     const RendererDisplayModes& modes = rendererDisplayModes(m_renderer);       // +0x3C

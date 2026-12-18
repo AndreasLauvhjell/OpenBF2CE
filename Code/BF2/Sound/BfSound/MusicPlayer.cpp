@@ -19,6 +19,7 @@ namespace hfe {
 
 // vptr, m_state = 0, then
 // eventManager->registerEventHandler((EventCategory)10, this, 100);   // vslot +0x2C
+// BF2.exe 0x007E1B40
 MusicPlayer::MusicPlayer()
     : m_state(0)
 {
@@ -32,6 +33,7 @@ MusicPlayer::~MusicPlayer()
 }
 
 // Loads mod music through the facade, then starts the engine. Requires sound globals and ModInfo.
+// BF2.exe 0x007E1920
 void MusicPlayer::startMenuMusic()
 {
     ui::ISwiffHost* host = static_cast<ui::ISwiffHost*>(classManager->getSingleton("SwiffHost"));
@@ -46,6 +48,7 @@ void MusicPlayer::startMenuMusic()
 }
 
 // Strips seven leading characters and the final character without validating a prefix or slash.
+// BF2.exe 0x007E19B0
 void MusicPlayer::startMapMusic(const char* levelPath)
 {
     ui::ISwiffHost* host = static_cast<ui::ISwiffHost*>(classManager->getSingleton("SwiffHost"));
@@ -68,6 +71,7 @@ void MusicPlayer::startMapMusic(const char* levelPath)
 }
 
 // Reports an invalid music event through Debug.
+// BF2.exe 0x007E1AA0
 void MusicPlayer::invalidEvent(int mode)
 {
     Debug(DebugTypeError,
@@ -76,6 +80,7 @@ void MusicPlayer::invalidEvent(int mode)
 }
 
 // Changes music state without a dedicated-mode guard. Requires a valid level-path string.
+// BF2.exe 0x007E1B70
 void MusicPlayer::setState(int mode, const char* levelPath)
 {
     // [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: music-event-trace] Diagnostic
@@ -139,6 +144,7 @@ void MusicPlayer::setState(int mode, const char* levelPath)
 }
 
 // Event 3 requires string data and evaluates c_str before host lookup. Event 1 is ignored.
+// BF2.exe 0x007E1CF0
 void MusicPlayer::handleEvent(EventCategory category, unsigned int id, EventNode*, void* data)
 {
     if (isDedicated() || category != static_cast<EventCategory>(10))

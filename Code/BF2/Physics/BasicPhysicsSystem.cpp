@@ -117,6 +117,11 @@ BF2_CONSOLE_OBJECT("physics", 2, 0)
 BF2_CONSOLE_PROPERTY(gravity, float, static_cast<IPhysicsSystem*>(basicPhysicsSystem),
                      setGravity, getGravity, kPhysicsConsoleTag)
 
+// ELF ConsoleClass141, executor 0x8847680; BF2.exe 0x6DED49/0x6DEE41.
+// The virtual setter and getter deliberately use different vectors.
+BF2_CONSOLE_PROPERTY(wind, Vec3, static_cast<IPhysicsSystem*>(basicPhysicsSystem),
+                     setWind, getWind, kPhysicsConsoleTag)
+
 // airDensityZeroAtHeight - the altitude where air density reaches zero (dedicated PE gate
 // 0x6923B0 on the physics singleton, executor 0x6927E0 dispatches the virtual set/get pair).
 BF2_CONSOLE_PROPERTY(airDensityZeroAtHeight, float, static_cast<IPhysicsSystem*>(basicPhysicsSystem),

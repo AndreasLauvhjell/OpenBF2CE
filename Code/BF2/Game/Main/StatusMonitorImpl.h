@@ -13,6 +13,7 @@ class StatusMonitorImpl
 {
 public:
     // [CHOSEN] Inline base destructor placement; preserve its leading virtual slot.
+// BF2VoipServer.exe 0x00403650
     virtual ~StatusMonitorImpl() {}
 
     // Returns whether the display should redraw, normally at most twice per second.

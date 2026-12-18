@@ -16,8 +16,10 @@ const char* const sourcePath = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Cod
 DIDEVICEOBJECTDATA bufferedEvents[100]; // PE 0xA03E90, shared by all KeyboardDevice instances
 }
 
+// BF2.exe 0x006AE500.
 KeyboardDevice::KeyboardDevice() : m_refCount(1), m_device(0), m_active(false) {}
 
+// BF2.exe 0x006AE400.
 KeyboardDevice::~KeyboardDevice()
 {
     if (m_device) {
@@ -35,12 +37,14 @@ KeyboardDevice::~KeyboardDevice()
 
 void KeyboardDevice::addRef() { ++m_refCount; }
 int KeyboardDevice::getRef() { return m_refCount; }
+// BF2.exe 0x006AE6E0.
 int KeyboardDevice::release()
 {
     const int count = --m_refCount;
     if (count == 0) delete this;
     return count;
 }
+// BF2.exe 0x006AE460.
 void* KeyboardDevice::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IInputDevice || iid == IID_IKeyboardDevice)
@@ -58,6 +62,7 @@ bool KeyboardDevice::setCooperativeMode(InputDeviceMode mode)
     m_mode = mode;
     return true;
 }
+// BF2.exe 0x006ADB00.
 bool KeyboardDevice::setCooperativeModeForWindow(HWND window, InputDeviceMode mode)
 {
     if (m_device->SetCooperativeLevel(window, mode ? 22 : 21) != DI_OK)
@@ -65,6 +70,7 @@ bool KeyboardDevice::setCooperativeModeForWindow(HWND window, InputDeviceMode mo
     m_mode = mode;
     return true;
 }
+// BF2.exe 0x006ADB40.
 bool KeyboardDevice::activate()
 {
     if (!m_device) return false;
@@ -79,6 +85,7 @@ bool KeyboardDevice::activate()
     }
     return true; // Retail reports success even if Acquire failed.
 }
+// BF2.exe 0x006AE3B0.
 bool KeyboardDevice::deActivate()
 {
     if (!m_device) return false;
@@ -90,8 +97,10 @@ bool KeyboardDevice::deActivate()
     }
     return true;
 }
+// BF2.exe 0x006AE4A0.
 bool KeyboardDevice::isActive() const { return m_device && m_active; }
 
+// BF2.exe 0x006ADBE0.
 bool KeyboardDevice::getNextInput(InputDeviceAxes& axis, InputDeviceButtons& button,
                                   InputDeviceKeys& key, bool&)
 {
@@ -105,18 +114,22 @@ bool KeyboardDevice::getNextInput(InputDeviceAxes& axis, InputDeviceButtons& but
     }
     return false;
 }
+// BF2.exe 0x006ADB70.
 bool KeyboardDevice::keyDown(InputDeviceKeys key) const
 { return m_keys[static_cast<unsigned char>(key)] != 0; }
+// BF2.exe 0x006ADB80.
 bool KeyboardDevice::keyPressed(InputDeviceKeys key) const
 {
     const unsigned char k = static_cast<unsigned char>(key);
     return !m_previousKeys[k] && m_keys[k];
 }
+// BF2.exe 0x006ADBB0.
 bool KeyboardDevice::keyReleased(InputDeviceKeys key) const
 {
     const unsigned char k = static_cast<unsigned char>(key);
     return m_previousKeys[k] && !m_keys[k];
 }
+// BF2.exe 0x006ADCA0.
 std::wstring KeyboardDevice::getKeyName(InputDeviceKeys key) const
 {
     DIPROPSTRING property; // Retail leaves its output string uninitialized on error.
@@ -128,6 +141,7 @@ std::wstring KeyboardDevice::getKeyName(InputDeviceKeys key) const
     return std::wstring(property.wsz);
 }
 
+// BF2.exe 0x006ADD50.
 bool KeyboardDevice::initDirectInput()
 {
     const HRESULT hr = DirectInput8Create(GetModuleHandleA(0), 0x800,
@@ -148,6 +162,7 @@ bool KeyboardDevice::initDirectInput()
     return false;
 }
 
+// BF2.exe 0x006AE090.
 bool KeyboardDevice::init()
 {
     if (!inputDeviceManager) return false;
@@ -166,6 +181,7 @@ bool KeyboardDevice::init()
     return true;
 }
 
+// BF2.exe 0x006AE540.
 void KeyboardDevice::updateCurrentState(float dt)
 {
     std::memcpy(m_previousKeys, m_keys, sizeof(m_keys));
@@ -184,6 +200,7 @@ void KeyboardDevice::updateCurrentState(float dt)
     }
 }
 
+// BF2.exe 0x006AE5F0.
 void KeyboardDevice::update(float dt)
 {
     if (!m_active || !m_device) return;

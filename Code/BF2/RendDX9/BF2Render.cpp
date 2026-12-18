@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Path: attested by RendDX9.dll __FILE__ at 0x101E00A0 (initialize, line 437).
 // Renderer implementation for RendDX9.dll, separate from Game/Main/BF2Render.cpp.
 // Recovered from the PE; unread bodies remain named [FRONTIER] stops.
@@ -2865,7 +2869,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 ++m_performanceTest88C;
 #if defined(_MSC_VER) && defined(_M_IX86)
                 m_performanceTest890 += g_totalQueueProfiler->counter(0);
-#elif defined(_MSC_VER)
+#elif defined(_MSC_VER) && !defined(BF2X87_CLIENT_FLOAT)
                 // [CHOSEN, not recovered] Retain the extended sum before the float store.
                 m_performanceTest890 = static_cast<float>(
                     static_cast<double>(g_totalQueueProfiler->counter(0)) + m_performanceTest890);
@@ -3047,9 +3051,9 @@ void rendererSetDrawFps(int value)
         static_cast<unsigned int>(value);
 }
 
-// [CHOSEN, not recovered] Native arithmetic retains x87 intermediates until the
-// listing's float/double/integer stores. MSVC keeps the ordinary source expressions.
-#if defined(_MSC_VER)
+// [CHOSEN, not recovered] Follow the shared numeric arm between the listing's
+// float/double/integer stores. MSVC x86 and extended opt-in keep the ordinary expressions.
+#if defined(_MSC_VER) && !defined(BF2X87_CLIENT_FLOAT)
 using ProfilerReal = long double;
 #define RD9_PROF_WIDE(v) static_cast<ProfilerReal>(v)
 #define RD9_PROF_INT(v) static_cast<int>(v)
@@ -4111,7 +4115,7 @@ unsigned char g_debugBoxMeshDrawEnabled = 1;
 // local. [CHOSEN] placement: the Mat4 rotation helpers have no shared home yet (RW-273).
 void setRotationYDegrees(Mat4& matrix, float degrees)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float radians = 0.01745329238474369f * degrees;
     float sine;
     float cosine;
@@ -4124,7 +4128,7 @@ void setRotationYDegrees(Mat4& matrix, float degrees)
         fstp sine
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates); fsincos is the double
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in); fsincos is the double
     // cos/sin of the float radians, each stored as a float (issue #7).
     cosine = static_cast<float>(::cos(static_cast<double>(radians)));
     sine = static_cast<float>(::sin(static_cast<double>(radians)));
@@ -4140,7 +4144,7 @@ void setRotationYDegrees(Mat4& matrix, float degrees)
     matrix.m[8] = sine;
     matrix.m[10] = cosine;
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float radians = 0.01745329238474369f * degrees;
     float sine;
     float cosine;
@@ -4164,7 +4168,7 @@ namespace {
 // PE 0x10077DA0
 void setRotationXDegrees(Mat4& matrix, float degrees)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float radians = 0.01745329238474369f * degrees;
     float sine;
     float cosine;
@@ -4177,7 +4181,7 @@ void setRotationXDegrees(Mat4& matrix, float degrees)
         fstp sine
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates) (issue #7).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in) (issue #7).
     cosine = static_cast<float>(::cos(static_cast<double>(radians)));
     sine = static_cast<float>(::sin(static_cast<double>(radians)));
 #endif
@@ -4192,7 +4196,7 @@ void setRotationXDegrees(Mat4& matrix, float degrees)
     matrix.m[9] = -sine;
     matrix.m[10] = cosine;
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float radians = 0.01745329238474369f * degrees;
     float sine;
     float cosine;

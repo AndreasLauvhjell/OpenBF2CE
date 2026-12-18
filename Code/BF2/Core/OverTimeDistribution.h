@@ -1,6 +1,8 @@
 // Sampled curve with authored keys and linear interpolation. Header path [INFERRED].
-// Set sample values and their authored-mask bits before generateDistribution(). It fills only
-// gaps between keys; samples outside the authored interval retain their existing values.
+// Set sample values and their authored-mask bits before generateDistribution(). It starts at
+// sample zero and interpolates through each key, rewriting both segment endpoints. A search
+// past the last key extends that value through sample 101; reaching key 100 ends generation
+// immediately, leaving sample 101 as it was. Original: ELF 0x082013A0; BF2.exe 0x00561F8A.
 // The x86 layout is 0x1AC bytes: one leading word, 102 samples indexed 0..101, then a 128-bit mask.
 
 #ifndef CORE_OVERTIMEDISTRIBUTION_H     // [INFERRED] guard style
@@ -18,7 +20,7 @@ public:
     explicit OverTimeDistribution(float defaultValue = 1.0f);
 
 
-    void generateDistribution();                    // fill unauthored samples between authored keys
+    void generateDistribution();                    // interpolate keys and the final unauthored tail
 
     // Convenience for owners, matching what every recovered caller does by hand: write a key and
     // mark it authored. [CHOSEN] helper - the ELF inlines both stores at each call site.

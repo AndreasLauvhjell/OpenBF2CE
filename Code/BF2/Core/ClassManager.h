@@ -63,6 +63,7 @@ public:
 
     // IBase, vtable slots 0x00-0x0C
     virtual void  addRef();                                             // +0x00
+// BF2VoipServer.exe 0x0040C300
     virtual int   getRef();                                             // +0x04
     virtual int   release();                                            // +0x08
     virtual void* queryInterface(unsigned int iid) const;               // +0x0C

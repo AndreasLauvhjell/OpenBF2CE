@@ -13,6 +13,7 @@
 namespace dice { namespace hfe {
 
 //4C34A0 (48 B): the HTTPRequest base first (59C390), the two tables, then a refcount of 1.
+// BF2.exe 0x004C34A0.
 ServerLogoManager::ServerLogoManager() : m_refCount(1) {}
 
 //4C34D0 (32 B): the tables reset, the base's 59C3C0, and the deleting flag frees the 32 bytes.
@@ -21,6 +22,7 @@ ServerLogoManager::~ServerLogoManager() {}
 //410784 (54 B): the settings-factory shape - aggregation refused, 32 retail bytes, construction
 // only on a non-null allocation, unconditional queryInterface (the shipped null defect is kept,
 // exactly as DemoLibrary::create keeps it).
+// BF2.exe 0x00410784.
 IBase* ServerLogoManager::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -40,6 +42,7 @@ int  ServerLogoManager::release()
     return references;
 }
 //4C30E0 (25 B): IBase (1), then IServerLogoManager (121067); anything else null.
+// BF2.exe 0x004C30E0.
 void* ServerLogoManager::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IServerLogoManager)
@@ -53,6 +56,7 @@ void ServerLogoManager::shutdown() {}                              //nullsub
 // set, so it finds a single '/' and skips the two of "http://host/x" to answer "host/x"; a url
 // with no slash is answered whole. A url whose only slash is its last character assigns from one
 // byte past its terminator, as shipped.
+// BF2.exe 0x004C3040.
 static std::string afterScheme(const std::string& url)
 {
     std::string out;
@@ -94,6 +98,7 @@ static bool isUnsafeCacheComponent(const std::string& component)
 // that download() then writes (Luigi Auriemma, "bf2urlz", 2010; B2BF #38).
 // [CHOSEN, not recovered] Retail fix "Server logo URLs cannot leave the logo cache"
 // (docs/retail-fixes.md): such a URL is refused like one with nothing to split.
+// BF2.exe 0x004C3550.
 bool ServerLogoManager::parseUrl(const std::string& url, std::string& directory, std::string& file)
 {
     const std::string stripped = afterScheme(url);
@@ -125,6 +130,7 @@ bool ServerLogoManager::parseUrl(const std::string& url, std::string& directory,
 
 //4C33D0 (205 B): the home directory's "\LogoCache\" plus the parsed directory and file - the
 // on-disk path of a logo. A url that does not parse is a refusal with `out` untouched.
+// BF2.exe 0x004C33D0.
 bool ServerLogoManager::getCachedPath(const std::string& url, std::string& out)
 {
     std::string directory;
@@ -148,6 +154,7 @@ bool ServerLogoManager::getCachedPath(const std::string& url, std::string& out)
 // [CHOSEN, not recovered] Retail fix "Server logo URLs cannot leave the logo cache"
 // (docs/retail-fixes.md): retail ignores parseUrl's answer; a refused URL is now a failed download,
 // so nothing is deleted, created or written. SwiffRender's logo arm then has no texture (-1).
+// BF2.exe 0x004C3120.
 bool ServerLogoManager::download(const std::string& url)
 {
     if (isUpdating())                                              // a get or a post pending

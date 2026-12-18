@@ -5,7 +5,9 @@
 #include "TypeDescriptor.h"
 namespace dice { namespace meme {
 
+// BF2.exe 0x00794DD0
 AndData::AndData(const char* name) : LogicalData(name) {}   // 794DD0, both operands start null
+// BF2.exe 0x0082EF80
 TypeDescriptor* AndData::getClassType()
 {
     // Full metadata, independent static counterA399B0; factory passes null name.
@@ -18,6 +20,7 @@ namespace {
 TypeDescriptor* const registeredAndDataType = AndData::getClassType();
 }
 
+// BF2.exe 0x0082E860
 float AndData::getFloat(System* system)
 {
     if (!m_first || !m_second) return 0.0f; // Both guards precede the first sample.

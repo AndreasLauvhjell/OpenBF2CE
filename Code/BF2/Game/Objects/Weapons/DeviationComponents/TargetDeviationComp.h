@@ -41,8 +41,8 @@ private:
     /* ELF +0x34 */ float m_aiDeviation;
     // Retail libstdc++ places this tree at +0x38 and the template at +0x44.  The rebuilt MSVC STL
     // representation is intentionally allowed to differ; no serialized or external offset uses it.
-    std::map<int, Vec3> m_fixedDeviations;
-    TargetDeviationCompTemplate* m_targetTemplate;
+    /* ELF +0x38 */ std::map<int, Vec3> m_fixedDeviations; // C2 0x825F22D..0x825F24C constructs the empty tree.
+    /* ELF +0x44 */ TargetDeviationCompTemplate* m_targetTemplate; // C2 0x825F252 stores the supplied template.
 };
 
 class TargetDeviationCompTemplate : public DeviationCompTemplate

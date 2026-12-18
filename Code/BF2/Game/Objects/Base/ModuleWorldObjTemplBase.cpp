@@ -7,6 +7,7 @@
 #include "../RotationalBundleTemplate.h"                  // the RB console block
 #include "../CameraTemplate.h"                            // worldFOV / insideFOV
 #include "../OverheadCameraTemplate.h"                    // commander-camera template fields
+#include "../FreeCameraTemplate.h"
 #include "../WindAffectorTemplate.h"                      // undotted wind* component block
 #include "../CompTemplateInterfaces.h"                    // IIkTemplateComponent
 #include "../TemplateLeaves.h"                            // EntryPointTemplate - entryRadius
@@ -35,6 +36,7 @@ enum PhysicsGripFlags : unsigned int
     PGFEngineDummyGrip = 128
 };
 
+// BF2.exe 0x0054FC10.
 std::ostream& operator<<(std::ostream& stream, PhysicsGripFlags value)
 {
     switch (value)
@@ -105,6 +107,40 @@ struct BaseTemplateConsoleAccess
     static void setGrip(PhysicsGripFlags value) { simpleObject()->m_grip = value; }
     static U32 getCollisionGroups() { return simpleObject()->m_collisionGroups; }
     static void setCollisionGroups(U32 value) { simpleObject()->m_collisionGroups = value; }
+    static void setPcoId(int value)
+    {
+        static_cast<CameraTemplate*>(getActiveTemplate(CID_CameraTemplate))->m_pcoId = value;
+    }
+    static Vec3 getPosition()
+    {
+#if DEDICATED
+        BundleTemplate* const bundle = static_cast<BundleTemplate*>(getActiveTemplate(CID_BundleTemplate));
+        return bundle->getPosition(BundleTemplate::mActiveMemberId);
+#else
+        // BF2.exe 0x0055531F reads the cursor before selecting the receiver; ELF does the reverse.
+        const int index = BundleTemplate::mActiveMemberId;
+        return static_cast<BundleTemplate*>(getActiveTemplate(CID_BundleTemplate))->getPosition(index);
+#endif
+    }
+    static Vec3 getPosition(int index)
+    {
+        return static_cast<BundleTemplate*>(getActiveTemplate(CID_BundleTemplate))->getPosition(index);
+    }
+    static Vec3 getRotation()
+    {
+#if DEDICATED
+        BundleTemplate* const bundle = static_cast<BundleTemplate*>(getActiveTemplate(CID_BundleTemplate));
+        return bundle->getRotation(BundleTemplate::mActiveMemberId);
+#else
+        // BF2.exe 0x0055545B has the same client ordering as getPosition.
+        const int index = BundleTemplate::mActiveMemberId;
+        return static_cast<BundleTemplate*>(getActiveTemplate(CID_BundleTemplate))->getRotation(index);
+#endif
+    }
+    static Vec3 getRotation(int index)
+    {
+        return static_cast<BundleTemplate*>(getActiveTemplate(CID_BundleTemplate))->getRotation(index);
+    }
 
     // Typed access to console-bound collision and physics fields.
     static const Math::Vec3& getCenterOfCollisionOffset()          // +108
@@ -128,7 +164,7 @@ struct BaseTemplateConsoleAccess
         { simpleObject()->m_portalPassingPosition = value; }
     // ConsoleClass991 `aiTemplate`: the executor copy-constructs its argument and
     // `assign`s it straight into +296 (ELF +0x128 / PE +0x18C); the get arm copies the field back.
-    static const std::string& getAiTemplate() { return simpleObject()->m_aiTemplate; }   // +296
+    static std::string getAiTemplate() { return simpleObject()->m_aiTemplate; }   // +296
     static void setAiTemplate(const std::string& value) { simpleObject()->m_aiTemplate = value; }
 
     // The animated-UV block (offsets ELF / PE). Every executor stores the parsed value straight
@@ -225,14 +261,34 @@ struct BaseTemplateConsoleAccess
     static void setCamCameraSwayRodLength(float value) { camera()->m_cameraSwayRodLength = value; }
     static float getCamCameraSwaySensitivity() { return camera()->m_cameraSwaySensitivity; } // +596
     static void setCamCameraSwaySensitivity(float value) { camera()->m_cameraSwaySensitivity = value; }
-    static float getCamCameraSwayDofMax() { return camera()->m_cameraSwayDofMax; } // +600
-    static void setCamCameraSwayDofMax(float value) { camera()->m_cameraSwayDofMax = value; }
-    static float getCamCameraSwayDofMin() { return camera()->m_cameraSwayDofMin; } // +604
-    static void setCamCameraSwayDofMin(float value) { camera()->m_cameraSwayDofMin = value; }
-    static float getCamCameraSwayRightMax() { return camera()->m_cameraSwayRightMax; } // +608
-    static void setCamCameraSwayRightMax(float value) { camera()->m_cameraSwayRightMax = value; }
-    static float getCamCameraSwayRightMin() { return camera()->m_cameraSwayRightMin; } // +612
-    static void setCamCameraSwayRightMin(float value) { camera()->m_cameraSwayRightMin = value; }
+    // ELF 0x08695A60/0x08695ED0/0x08696340/0x086967B0; BF2.exe
+    // 0x00558E57/0x00558F80/0x005590A9/0x005591D2; dedicated PE
+    // 0x004ED700/0x004ED8C0/0x004EDA80/0x004EDC40: console angles are degrees,
+    // stored angles are radians. Both conversions use the image's binary32 factors.
+    static float getCamCameraSwayDofMax() { return camera()->m_cameraSwayDofMax * 57.2957763671875f; }
+    static void setCamCameraSwayDofMax(float value)
+    {
+        auto* receiver = camera(); // ELF 0x08695ED0 selects before multiplying.
+        receiver->m_cameraSwayDofMax = value * 0.01745329238474369f;
+    }
+    static float getCamCameraSwayDofMin() { return camera()->m_cameraSwayDofMin * 57.2957763671875f; }
+    static void setCamCameraSwayDofMin(float value)
+    {
+        auto* receiver = camera(); // ELF 0x08695A60 selects before multiplying.
+        receiver->m_cameraSwayDofMin = value * 0.01745329238474369f;
+    }
+    static float getCamCameraSwayRightMax() { return camera()->m_cameraSwayRightMax * 57.2957763671875f; }
+    static void setCamCameraSwayRightMax(float value)
+    {
+        auto* receiver = camera(); // ELF 0x086967B0 selects before multiplying.
+        receiver->m_cameraSwayRightMax = value * 0.01745329238474369f;
+    }
+    static float getCamCameraSwayRightMin() { return camera()->m_cameraSwayRightMin * 57.2957763671875f; }
+    static void setCamCameraSwayRightMin(float value)
+    {
+        auto* receiver = camera(); // ELF 0x08696340 selects before multiplying.
+        receiver->m_cameraSwayRightMin = value * 0.01745329238474369f;
+    }
     static float getCamCameraSwaySpringStrength() { return camera()->m_cameraSwaySpringStrength; } // +616
     static void setCamCameraSwaySpringStrength(float value) { camera()->m_cameraSwaySpringStrength = value; }
     static float getCamCameraSwaySpringDamping() { return camera()->m_cameraSwaySpringDamping; } // +620
@@ -286,6 +342,15 @@ struct BaseTemplateConsoleAccess
     static void setCamHasTarget(bool value) { camera()->setHasTarget(value); }
 
 
+    static FreeCameraTemplate* freeCamera()
+    {
+        return static_cast<FreeCameraTemplate*>(getActiveTemplate(CID_FreeCameraTemplate));
+    }
+    static float getFreeWorldFov() { return freeCamera()->m_defaultFoV; }
+    static void setFreeWorldFov(float value) { freeCamera()->m_defaultFoV = value; }
+    static float getFreeInsideFov() { return freeCamera()->m_activeFoV; }
+    static void setFreeInsideFov(float value) { freeCamera()->m_activeFoV = value; }
+
     static OverheadCameraTemplate* overheadCamera()
     {
         return static_cast<OverheadCameraTemplate*>(
@@ -303,18 +368,42 @@ struct BaseTemplateConsoleAccess
         return static_cast<BundleTemplate*>(getActiveTemplate(CID_BundleTemplate));
     }
     static int activeMemberId() { return BundleTemplate::mActiveMemberId; }
-    static void setPosition(const Math::Vec3& value, int index = BundleTemplate::mActiveMemberId)
+    static void setPosition(const Math::Vec3& value, int index)
     {
         bundle()->setPosition(value, index);
+    }
+    static void setPosition(const Math::Vec3& value)
+    {
+        // ELF 0x08686900 selects before reading the default member. Both PEs read it first
+        // (client 0x00555018, dedicated 0x004E7980).
+#if !DEDICATED || defined(_WIN32)
+        const int index = BundleTemplate::mActiveMemberId;
+        bundle()->setPosition(value, index);
+#else
+        BundleTemplate* receiver = bundle();
+        receiver->setPosition(value, BundleTemplate::mActiveMemberId);
+#endif
     }
     // Console access to protected destruction and missile flags.
     static void setExplodePartAtDestroy(bool value) { bundle()->m_explodePartAtDestroy = value; }
     static bool getKillHeatSeekingMissile() { return bundle()->m_killHeatSeekingMissile; }
     static void setKillHeatSeekingMissile(bool value) { bundle()->m_killHeatSeekingMissile = value; }
 
-    static void setRotation(const Math::Vec3& value, int index = BundleTemplate::mActiveMemberId)
+    static void setRotation(const Math::Vec3& value, int index)
     {
         bundle()->setRotation(value, index);
+    }
+    static void setRotation(const Math::Vec3& value)
+    {
+        // Same default-selection split: ELF 0x08686EA0, client 0x005551C1,
+        // dedicated PE 0x004E7C00.
+#if !DEDICATED || defined(_WIN32)
+        const int index = BundleTemplate::mActiveMemberId;
+        bundle()->setRotation(value, index);
+#else
+        BundleTemplate* receiver = bundle();
+        receiver->setRotation(value, BundleTemplate::mActiveMemberId);
+#endif
     }
 };
 
@@ -376,7 +465,6 @@ BF2_CONSOLE_PROPERTY(destroyableWindowsTemplate, std::string, BaseTemplateConsol
 BF2_CONSOLE_PROPERTY(cullRadiusScale, float, getActiveTemplate(CID_ObjectTemplate), setCullRadiusScale, getCullRadiusScale, kObjTemplBaseConsoleTag)
 
 // Deletes the named component from the active SimpleObjectTemplate.
-// The neighboring createComponent binding currently differs from retail in dynamic metadata.
 namespace {
 void objTemplDeleteComponent(const std::string& name)
 {
@@ -511,6 +599,9 @@ BF2_CONSOLE_PROPERTY_FN(insideDamageThreshold, float, activeCamera() != 0,
                         BaseTemplateConsoleAccess::setCamInsideDamageThreshold, kObjTemplBaseConsoleTag)
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setHasTarget, BaseTemplateConsoleAccess::setCamHasTarget,
                                    activeCamera() != 0, bool, kObjTemplBaseConsoleTag)
+// ELF ConsoleClass267, executor 0x08690D00: CameraTemplate +0x214, no validation.
+BF2_CONSOLE_PROPERTY_FN(pcoId, int, activeCamera() != 0,
+    activeCamera()->getDefaultPcoId(), BaseTemplateConsoleAccess::setPcoId, kObjTemplBaseConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(insideStaticSunColor, Vec3ColorFloatIntensity, activeCamera() != 0,
                         BaseTemplateConsoleAccess::getCamInsideStaticSunColor(),
                         BaseTemplateConsoleAccess::setCamInsideStaticSunColor, kObjTemplBaseConsoleTag)
@@ -538,6 +629,15 @@ BF2_CONSOLE_PROPERTY_FN(cockpitSubGeom, int, activeCamera() != 0,
 BF2_CONSOLE_PROPERTY_FN(cameraId, int, activeCamera() != 0,
                         BaseTemplateConsoleAccess::getCameraId(),
                         BaseTemplateConsoleAccess::setCameraId, kObjTemplBaseConsoleTag)
+
+// ELF ConsoleClass320/321, executors 0x0869CCE0/0x0869D140: FreeCameraTemplate
+// fields +0x180/+0x184, separate from CameraTemplate's worldFOV/insideFOV registrations.
+BF2_CONSOLE_PROPERTY_FN(worldFOV, float, BaseTemplateConsoleAccess::freeCamera() != 0,
+                        BaseTemplateConsoleAccess::getFreeWorldFov(),
+                        BaseTemplateConsoleAccess::setFreeWorldFov, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(insideFOV, float, BaseTemplateConsoleAccess::freeCamera() != 0,
+                        BaseTemplateConsoleAccess::getFreeInsideFov(),
+                        BaseTemplateConsoleAccess::setFreeInsideFov, kObjTemplBaseConsoleTag)
 
 // OverheadCameraTemplate - PE generated executors 0x4F0840 / 0x4F0A00 / 0x4F0BC0, with active
 // gates from the corresponding 0x4F07C0 block. The first spelling is deliberately `fOV`.
@@ -592,10 +692,8 @@ BF2_CONSOLE_PROPERTY_FN(collisionGroups, U32,
 
 // objectTemplate.physicsType - ConsoleClass127 of this TU (ctor site 0x8671293). GET reads the
 // field raw through the recovered enum vocabulary; the range guard lives on the SET side only.
-BF2_CONSOLE_PROPERTY_FN(physicsType, PhysicsType,
-                        getActiveTemplate(CID_SimpleObjectTemplate) != 0,
-                        static_cast<PhysicsType>(activeSimple()->m_physicsType),
-                        objTemplPhysicsTypeSet, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_RANGED(physicsType, PhysicsType,
+    getActiveTemplate(CID_SimpleObjectTemplate) != 0, static_cast<PhysicsType>(activeSimple()->m_physicsType), objTemplPhysicsTypeSet, 0, 4, kObjTemplBaseConsoleTag)
 
 // The common mobile-physics scalars are direct-field properties on SimpleObjectTemplate. The
 // generated executors agree in both shipped ports: drag writes ELF +0x40 / PE +0x70
@@ -740,7 +838,8 @@ BF2_CONSOLE_PROPERTY_FN(animatedUVRotationReverse, bool, getActiveTemplate(CID_S
 BF2_CONSOLE_PROPERTY_FN(rotateAsAnimatedUV, bool, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
                         BaseTemplateConsoleAccess::getRotateAsAnimatedUV(),
                         BaseTemplateConsoleAccess::setRotateAsAnimatedUV, kObjTemplBaseConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(rotateAsAnimatedUVObject, std::string, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+// ELF 0x08683B80, client 0x0055436E and dedicated PE 0x004E6650 copy input before selection.
+BF2_CONSOLE_PROPERTY_FN_VALUE(rotateAsAnimatedUVObject, std::string, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
                         BaseTemplateConsoleAccess::getRotateAsAnimatedUVObject(),
                         BaseTemplateConsoleAccess::setRotateAsAnimatedUVObject, kObjTemplBaseConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(rotateAsAnimatedUVReverse, bool, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
@@ -766,6 +865,10 @@ BF2_CONSOLE_PROPERTY_FN(portalPassingPosition, Vec3, getActiveTemplate(CID_Simpl
 // ConsoleClass124  treeCollisionDiameter   float   NON-virtual pair, 0x81F2BE0 / 0x81F2C00, and
 // the setter clamps negatives to 0
 BF2_CONSOLE_PROPERTY(anchorOffset, Vec3, activeSimple(), setAnchorOffset, getAnchorOffset, kObjTemplBaseConsoleTag)
+// ELF ConsoleClass113, executor 0x086794A0: inherited virtual slots +0xB4/+0xB8.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 1)
+BF2_CONSOLE_PROPERTY(isOvergrowth, bool, activeSimple(), setIsOvergrowth, getIsOvergrowth, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 23)
 BF2_CONSOLE_PROPERTY(relativePositionOffset, Vec3, activeSimple(), setRelativePositionOffset, getRelativePositionOffset, kObjTemplBaseConsoleTag)
 BF2_CONSOLE_PROPERTY(treeCollisionDiameter, float, activeSimple(), setTreeCollisionDiameter, getTreeCollisionDiameter, kObjTemplBaseConsoleTag)
 
@@ -780,7 +883,9 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(collisionMesh, objTemplCollisionMeshSet, getA
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setCollisionMesh, objTemplCollisionMeshSet, getActiveTemplate(CID_SimpleObjectTemplate) != 0, std::string, kObjTemplBaseConsoleTag)
 
 // Reads or sets the AI-template name used by object and weapon lookup in bot games.
-BF2_CONSOLE_PROPERTY_FN(aiTemplate, std::string, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
+// ELF 0x08676D00, client 0x00550C48 and dedicated PE 0x004E1370 copy SET input before
+// selection and return an owned string from GET.
+BF2_CONSOLE_PROPERTY_FN_VALUE(aiTemplate, std::string, getActiveTemplate(CID_SimpleObjectTemplate) != 0,
                         BaseTemplateConsoleAccess::getAiTemplate(),
                         BaseTemplateConsoleAccess::setAiTemplate, kObjTemplBaseConsoleTag)
 
@@ -830,7 +935,8 @@ void objTemplBundleAddTemplate(const std::string& templateName)
     static_cast<BundleTemplate*>(getActiveTemplate(CID_BundleTemplate))->addTemplate(templateName);
 }
 } // namespace
-BF2_CONSOLE_METHOD_1_ACTIVE(addTemplate, objTemplBundleAddTemplate, getActiveTemplate(CID_BundleTemplate) != 0, std::string, kObjTemplBaseConsoleTag)
+// ELF 0x08685D30; BF2.exe 0x00554C4F; dedicated PE 0x004E7380.
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(addTemplate, objTemplBundleAddTemplate, getActiveTemplate(CID_BundleTemplate) != 0, std::string, kObjTemplBaseConsoleTag)
 
 // objectTemplate.setPosition / setRotation - ConsoleClass193/194, generated executors
 // / 0x8686EA0. Both accept one Math::Vec3 plus an optional child index, and the one-arg
@@ -841,6 +947,11 @@ BF2_CONSOLE_METHOD_1_ACTIVE(addTemplate, objTemplBundleAddTemplate, getActiveTem
 // while turret barrels, cameras and entry points likewise lose their authored placement/rotation.
 BF2_CONSOLE_METHOD_1_2_STATIC_ACTIVE(setPosition, BaseTemplateConsoleAccess::setPosition, getActiveTemplate(CID_BundleTemplate) != 0, Math::Vec3, int, kObjTemplBaseConsoleTag)
 BF2_CONSOLE_METHOD_1_2_STATIC_ACTIVE(setRotation, BaseTemplateConsoleAccess::setRotation, getActiveTemplate(CID_BundleTemplate) != 0, Math::Vec3, int, kObjTemplBaseConsoleTag)
+// ELF ConsoleClass195/196, executors 0x08687390/0x08687880: omitted index uses the shared cursor.
+BF2_CONSOLE_METHOD_0_1_RET_ACTIVE(getPosition, BaseTemplateConsoleAccess::getPosition, Math::Vec3,
+    getActiveTemplate(CID_BundleTemplate) != 0, int, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_METHOD_0_1_RET_ACTIVE(getRotation, BaseTemplateConsoleAccess::getRotation, Math::Vec3,
+    getActiveTemplate(CID_BundleTemplate) != 0, int, kObjTemplBaseConsoleTag)
 
 // BF2.exe 0x554A6E/0x554AEF/0x554B3C; dedicated PE 0x4E7090/0x4E7180/0x4E71E0.
 // The omitted index reads the shared child selection.
@@ -928,7 +1039,9 @@ void objTemplCreateComponent(const std::string& name)
     static_cast<SimpleObjectTemplate*>(getActiveTemplate(CID_SimpleObjectTemplate))->createComponent(name);
 }
 } // namespace
-BF2_CONSOLE_METHOD_1_ACTIVE(createComponent, objTemplCreateComponent, getActiveTemplate(CID_SimpleObjectTemplate) != 0, std::string, kObjTemplBaseConsoleTag)
+// ELF 0x086755A0; BF2.exe 0x0055064C; dedicated PE 0x004E0A60.
+// The PE constructors 0x005505DB/0x004E0970 explicitly publish a file-static command.
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(createComponent, objTemplCreateComponent, getActiveTemplate(CID_SimpleObjectTemplate) != 0, std::string, kObjTemplBaseConsoleTag)
 
 // Rotational settings also determine whether network properties may be shared between vehicle members.
 // PlayerInputMap arguments use the input-map stream parser.
@@ -942,9 +1055,12 @@ RotationalBundleTemplate* activeRotBundle()
 // ConsoleClass225 - the pivot the whole bundle rotates about, +404, raw store. ;
 // the field was already in the public island and carried the console name in its comment.
 BF2_CONSOLE_FIELD(PivotPosition,  Math::Vec3,         activeRotBundle(), m_pivotPosition,  kObjTemplBaseConsoleTag)
-BF2_CONSOLE_FIELD(inputToYaw,     io::PlayerInputMap, activeRotBundle(), m_inputToYaw,     kObjTemplBaseConsoleTag)
-BF2_CONSOLE_FIELD(inputToPitch,   io::PlayerInputMap, activeRotBundle(), m_inputToPitch,   kObjTemplBaseConsoleTag)
-BF2_CONSOLE_FIELD(inputToRoll,    io::PlayerInputMap, activeRotBundle(), m_inputToRoll,    kObjTemplBaseConsoleTag)
+BF2_CONSOLE_FIELD_RANGED(inputToYaw, io::PlayerInputMap,
+    activeRotBundle(), m_inputToYaw, 0, 64, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_FIELD_RANGED(inputToPitch, io::PlayerInputMap,
+    activeRotBundle(), m_inputToPitch, 0, 64, kObjTemplBaseConsoleTag)
+BF2_CONSOLE_FIELD_RANGED(inputToRoll, io::PlayerInputMap,
+    activeRotBundle(), m_inputToRoll, 0, 64, kObjTemplBaseConsoleTag)
 BF2_CONSOLE_FIELD(minRotation,    Math::Vec3,         activeRotBundle(), m_minRotation,    kObjTemplBaseConsoleTag)
 BF2_CONSOLE_FIELD(maxRotation,    Math::Vec3,         activeRotBundle(), m_maxRotation,    kObjTemplBaseConsoleTag)
 BF2_CONSOLE_FIELD(maxSpeed,       Math::Vec3,         activeRotBundle(), m_maxSpeed,       kObjTemplBaseConsoleTag)
@@ -988,7 +1104,10 @@ LightSourceTemplate* activeLightSource()
 } // namespace
 
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 18)
-BF2_CONSOLE_FIELD(geometry,                    std::string,             activeLightSource(), m_geometry, kObjTemplBaseConsoleTag)
+// ELF 0x086A0D60, client 0x0055BC40, dedicated 0x004F1D50: copy before selection.
+BF2_CONSOLE_PROPERTY_FN_VALUE(geometry, std::string, activeLightSource() != 0,
+    activeLightSource()->m_geometry,
+    ([](const std::string& value) { activeLightSource()->m_geometry = value; }), kObjTemplBaseConsoleTag)
 BF2_CONSOLE_PROPERTY(lightType,                std::string,             activeLightSource(), setLightType,                getLightType,                kObjTemplBaseConsoleTag)
 BF2_CONSOLE_PROPERTY(affectingType,            int,                     activeLightSource(), setAffectingType,            getAffectingType,            kObjTemplBaseConsoleTag)
 BF2_CONSOLE_PROPERTY(isDynamic,                bool,                    activeLightSource(), setIsDynamic,                getIsDynamic,                kObjTemplBaseConsoleTag)

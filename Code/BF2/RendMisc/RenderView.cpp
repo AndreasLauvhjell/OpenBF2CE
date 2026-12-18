@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Owns camera and projection state used by renderer views.
 // The renderer constructs its primary view and obtains a separate secondary instance.
 
@@ -240,7 +244,7 @@ void RenderView::setViewport(float x, float y, float w, float h)
 // PE 0x101C2500
 void RenderView::setFov(float fovRadians)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     if (!s_referenceFovValid)
     {
         s_referenceFov      = fovRadians;
@@ -295,7 +299,7 @@ void RenderView::setFov(float fovRadians)
             fstp st(0)
         }
 #else
-        // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates). Same order: the half
+        // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in). Same order: the half
         // fov stays unrounded, the half reference is stored as a float, both cotangents use the
         // double cos/sin, and the reciprocal divides the unrounded quotient (issue #7).
         const double halfFov = static_cast<double>(fovRadians) * static_cast<double>(halfScale);
@@ -320,7 +324,7 @@ void RenderView::setFov(float fovRadians)
     m_dirty42C = 1;
     m_dirty42D = 1;
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     if (!s_referenceFovValid)
     {
         s_referenceFov      = fovRadians;
@@ -392,7 +396,7 @@ void RenderView::setAdjustedFov(float radians)
     // [CHOSEN, not recovered] Extend the wide-screen cap to 2560:1080 (issue #33),
     // following marekzajac97/BF2-HUD-fix. Keep the existing narrow-screen behavior.
     constexpr float wideAspect = 2560.0f / 1080.0f;
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     float scale;
     if (m_aspect <= 1.0f / wideAspect)
         scale = wideAspect;
@@ -412,13 +416,13 @@ void RenderView::setAdjustedFov(float radians)
         fstp radians
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates) (issue #7).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in) (issue #7).
     radians = static_cast<float>(static_cast<double>(radians) * static_cast<double>(aspect) *
                                  static_cast<double>(scale));
 #endif
     setFov(radians);
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float scale;
     if (m_aspect <= 1.0f / wideAspect)
         scale = wideAspect;
@@ -674,23 +678,17 @@ void RenderView::rebuildProjection()
     }
     else
     {
-        const double cotHalf = 1.0 / ::tan(static_cast<double>(m_fov) * 0.5);
-        const float  m00     = static_cast<float>(cotHalf * m_aspect);
+        float m00, cotHalf;
+        bf2x87::perspectiveScales(m_fov, m_aspect, m00, cotHalf);
         // (near + far) / far stays on the x87 stack until the store (0x101C293A..0x101C29A3).
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-        // [CHOSEN, not recovered] the extended sum and quotient.
-        const float  q       = bf2x87::store(bf2x87::div(
-            bf2x87::add(bf2x87::wide(m_nearPlane), bf2x87::wide(m_farPlane)), bf2x87::wide(m_farPlane)));
-#else
-        const float  q       = static_cast<float>(
-            (static_cast<double>(m_nearPlane) + m_farPlane) / m_farPlane);
-#endif
+        const float q = rendmath::st((rendmath::ld(m_nearPlane) + rendmath::ld(m_farPlane))
+                                     / rendmath::ld(m_farPlane));
 
         float* m = m_matrix[4].m;
         for (int i = 0; i < 16; ++i)
             m[i] = 0.0f;
         m[0]  = m00;
-        m[5]  = static_cast<float>(cotHalf);
+        m[5]  = cotHalf;
         m[10] = q;
         m[11] = 1.0f;
         m[14] = -(q * m_nearPlane);

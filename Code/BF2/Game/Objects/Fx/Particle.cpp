@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Client-instantiated physics debris; original source path is attested and also holds ParticleTemplate.
 // [PLATFORM] Follows client relative-sign draw order and unguarded collision-mesh access.
 // Geometry setup is client-only. Preserve NaN lifetime handling and fatal checks for invalid lifetime,
@@ -6,10 +10,7 @@
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
 #endif
-#if defined(BF2_STATIC_PLUGINS) && !defined(_MSC_VER)
-// [CHOSEN, not recovered] One native scale-interface declaration in every image.
 #include "../../../Geom/IScaleable.h"
-#endif
 #include "Particle.h"
 #include "ParticleTemplate.h"
 #include "Emitter.h"                               // fx2_emitter's world::Emitter (playParticleCollisionSound)
@@ -46,18 +47,6 @@ namespace world {
 int Particle::mNoParticlesDebug = 0;
 
 namespace {
-
-// geom::IScaleable - the IBase quartet plus setScale at +0x10, exactly the view GenericProjectile.cpp
-// declares for the same IID. ELF 0x82090A4 / PE 0x64A1B1 call +0x10 with the address of a Vec3.
-#if defined(BF2_STATIC_PLUGINS) && !defined(_MSC_VER)
-using IScaleable = geom::IScaleable;
-#else
-class IScaleable : public IBase
-{
-public:
-    virtual void setScale(const Vec3& scale) = 0;
-};
-#endif
 
 // the RandomDistribution sampler, client order
 // BF2.exe 0x5E74B0 (121 B) on the process-global Random (ds:977F88; the ELF's Rand 0x8ABBCB0, this
@@ -497,7 +486,8 @@ void Particle::handleUpdate(float deltaTime, unsigned int)
                     scale.y = size * sizeModifier.y;
                 if (sizeModifier.z > 0.0f)
                     scale.z = size * sizeModifier.z;
-                static_cast<IScaleable*>(m_scaleable)->setScale(scale);
+                // ELF 0x82090A4 / PE 0x64A1B1: IBase quartet, then setScale (+0x10).
+                static_cast<geom::IScaleable*>(m_scaleable)->setScale(scale);
             }
         }
 

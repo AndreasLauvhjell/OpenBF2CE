@@ -7,13 +7,14 @@
 #include <string>
 
 #include "Base/SimpleObjectTemplate.h"
+#include "IObjectSpawnerTemplate.h"
 #include "../../Math/Vec3.h"
 
 namespace dice {
 namespace hfe {
 namespace world {
 
-class ObjectSpawnerTemplate : public SimpleObjectTemplate /* , IObjectSpawnerTemplate @ +0x164 */
+class ObjectSpawnerTemplate : public SimpleObjectTemplate, public IObjectSpawnerTemplate
 {
 public:
     ObjectSpawnerTemplate();                         // read in full; replaces the implicit
@@ -78,8 +79,8 @@ protected:
 
     // layout +0x164..+0x1C7, every default from the 316-byte ctor; accessor bodies corroborate
     // every offset. SimpleObjectTemplate occupies 0x000..0x163.
-    /* +0x164 */ void* pVMT_IObjectSpawnerTemplate;  // the second base's vptr - raw slot, the
-                                                     // interface class is unrecovered
+    // The compiler constructs the IObjectSpawnerTemplate vptr at original +0x164.
+    // ELF C2 0x8190EF0; BF2.exe 0x5D1D8C; dedicated PE 0x57158C.
     /* +0x168 */ int   m_refCount;                   // ctor 1
     /* +0x16C */ std::string m_effectOnSpawn;        // ctor empty; set/getEffectOnSpawn's target
 

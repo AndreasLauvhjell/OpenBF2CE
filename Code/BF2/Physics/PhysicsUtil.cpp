@@ -310,6 +310,7 @@ void togglePhysicsOnOff(world::IObject* object, bool includePlayerControlObjects
 // disabled children prune their whole subtree. includeControlObjects controls descent into
 // player-control objects, soldiers and parachutes. Vehicle occupants that are soldiers also update.
 // Requires an acyclic hierarchy; preserve the repeated player-control interface query.
+// BF2.exe 0x005B2F30.
 void performHandleUpdate(float deltaTime, world::IObject* object, unsigned int flags,
                          bool includeControlObjects)
 {
@@ -357,6 +358,7 @@ void performHandleUpdate(float deltaTime, world::IObject* object, unsigned int f
 // Updates mobile physics in post-order through PhysicsNodeManager.
 // A nonmobile node prunes its whole subtree; a node-less parent still visits children.
 // Disabled/control-object child filters match the other subtree-update helpers.
+// BF2.exe 0x005B30A0.
 void performMobilePhysicsUpdate(float deltaTime, world::IObject* object, bool includeControlObjects)
 {
     if (!object)
@@ -465,6 +467,25 @@ void performYawStabilisation(world::IObject* object)
         performYawStabilisation(child);
     }
 }
+
+// PhysicsUpdate.cpp, ELF 0x08087D50 / 0x08087D90 / 0x08087DF0.
+// This TU also contains performHandleUpdate from the original PhysicsUpdate.cpp.
+void dumpObjectHierarchy(world::IObject* object)
+{
+    for (world::IObject* child = object->getChild(); child;
+         child = world::object_detail::LayoutAccess::sibling(child))
+        dumpObjectHierarchy(child);
+}
+
+void dumpFlags(world::IObject* object)
+{
+    object->queryComponent(world::IID_IResponsePhysics, world::IID_IResponsePhysics);
+    for (world::IObject* child = object->getChild(); child;
+         child = world::object_detail::LayoutAccess::sibling(child))
+        dumpFlags(child);
+}
+
+void printSpringStates(world::IObject*) {}
 
 } // namespace hfe
 } // namespace dice

@@ -97,6 +97,7 @@ struct SwiffPlayerStatsRecord
     std::vector<SwiffPlayerStatsMapRow> maps; // +3688
     time_t      fetchedAt;                    // +3704
     int         de6, de7, de8;                // +3708..+3716
+    // BF2.exe 0x00492EC0.
     SwiffPlayerStatsRecord()
         : playerId(0), scor(0), wins(0), loss(0),
           twsc(0), cpcp(0), cacp(0), dfcp(0), kila(0), heal(0), rviv(0), rsup(0), rpar(0), tgte(0),
@@ -171,6 +172,7 @@ struct SwiffLeaderboardCache
     SwiffLeaderboardGroup<SwiffLeaderboardWeaponRow>     weapons[12];   // 12..23      requests 19..30
     SwiffLeaderboardGroup<SwiffLeaderboardRow>           vehicles[7];   // 24..30      requests 12..18
     int                                                  position;      // +1612
+    // BF2.exe 0x00495C10.
     SwiffLeaderboardCache() : position(0) {}
 };
 
@@ -180,6 +182,7 @@ struct SwiffHostMessage
     int         code;
     std::string text;
     SwiffHostMessage() : type(0), code(0) {}
+    // BF2.exe 0x00402F90; renderMenu and ProfileManager::reportError pass this to postMessage.
     SwiffHostMessage(int aType, const std::string& aText, int aCode) : type(aType), code(aCode), text(aText) {}
 };
 
@@ -313,6 +316,7 @@ struct SwiffEndOfRoundInfo                        // 0x664 = 1636 bytes
     int                      victoryType;         // +0x660  (unsigned char) scoreManager->getVictoryType() - unwritten by 0x497980
     // The ints the constructor leaves unwritten are zeroed here because C++ must give them a value;
     // the assignment copies them exactly as 0x498EA0 does.
+    // BF2.exe 0x00497980.
     SwiffEndOfRoundInfo() : maxPlayers(0), mapSize(0), winner(0), victoryType(0) {}
 };
 

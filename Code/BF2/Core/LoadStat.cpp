@@ -5,6 +5,7 @@
 #include "System.h"     // g_system and its getWallClockTime - executeLoadCallback's clock source
 #include "SystemInfo.h" // systemInfo() - setNextLoadPart's discarded getMemoryUsage call
 #include <cstring>     // strlen - setNextLoadPart
+#include <sstream>
 
 namespace dice {
 namespace hfe {
@@ -111,6 +112,21 @@ void LoadStat::executeLoadCallback()
 void LoadStat::setSecondsBetweenCallbacks(double seconds)
 {
     secondsBetweenUpdate = seconds;
+}
+
+// ELF 0x083C49E0.
+double LoadStat::getSecondsBetweenCallbacks() const
+{
+    return secondsBetweenUpdate;
+}
+
+// ELF 0x083C4B30: the stream contains one newline and no trailing newline.
+std::string LoadStat::report()
+{
+    std::ostringstream out;
+    out << "LoadStat report" << std::endl;
+    out << "NumberOfNonLinearJumps:" << m_unknown30;
+    return out.str();
 }
 
 // Replaces the load callback, stamping wall-clock time only when the previous slot was empty.

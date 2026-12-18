@@ -35,11 +35,14 @@ inline std::string registryKey(const ConsoleObject* object)
 // RendDX9.dll copy PE 0x1007B7E0, unreached there (no code or data reference): Hash (stack functor
 // byte, 3011 = 0xBC3 buckets) via 0x1007B840, the multimap head (0x1007BAF0; nil byte +0x2D set,
 // links to itself, size 0), the list head (0x1007B890, size 0), in member order.
+// BF2VoipServer.dll 0x1000D260
+// BF2VoipServer.exe 0x0040E990
 ConsoleObjects::ConsoleObjects()
 {
 }
 
 // Registers bindings for lookup and ordered enumeration. Duplicate object.method keys are retained.
+// BF2VoipServer.exe 0x0040E720
 bool ConsoleObjects::registerConsoleObjects(ConsoleObjectList& objects)
 {
     for (ConsoleObjectList::iterator it = objects.begin(); it != objects.end(); ++it)
@@ -55,6 +58,7 @@ bool ConsoleObjects::registerConsoleObjects(ConsoleObjectList& objects)
 
 // Removes all lookup entries sharing each binding's key, but only its exact pointer from the ordered list.
 // A same-key binding from another module can therefore remain enumerable but cease to be found.
+// BF2VoipServer.exe 0x0040E880
 bool ConsoleObjects::unregisterConsoleObjects(ConsoleObjectList& objects)
 {
     for (ConsoleObjectList::iterator it = objects.begin(); it != objects.end(); ++it)
@@ -78,6 +82,8 @@ bool ConsoleObjects::unregisterConsoleObjects(ConsoleObjectList& objects)
 }
 
 // - `lea eax, [this+24]; ret`.
+// BF2VoipServer.dll 0x1000CD40
+// BF2VoipServer.exe 0x0040DF00
 const ConsoleObjects::ConsoleObjectList& ConsoleObjects::getConsoleObjects() const
 {
     return m_consoleObjects;
@@ -85,8 +91,11 @@ const ConsoleObjects::ConsoleObjectList& ConsoleObjects::getConsoleObjects() con
 
 // Returns the first active binding in the key's equal range, or null.
 // Inactive bindings stay registered and allow later duplicates to match.
+// ELF 0x083BF1E0: vslot +0x30 filters each equal-range entry before returning it.
 // RendDX9.dll copy PE 0x1007B320 (lower_bound 0x101C0A60, upper_bound 0x1007BA80, vslot +0x2C per
 // entry); unreached there (only its dead caller 0x1007B3B0 refers to it).
+// BF2VoipServer.dll 0x1000D010
+// BF2VoipServer.exe 0x0040E440
 ConsoleObject* ConsoleObjects::findInMultiMap(const std::string& key)
 {
     std::multimap<std::string, ConsoleObject*, NoCaseStringCompare>::iterator it =
@@ -109,6 +118,8 @@ ConsoleObject* ConsoleObjects::findInMultiMap(const std::string& key)
 // dispatcher's read/write polarity; preserve those constants until both call paths justify a change.
 // RendDX9.dll copy PE 0x1007B3B0 (`retn 8`; _strnicmp, substr(3, size - 3), vslot +0x10 getType),
 // unreached there (no code or data reference).
+// BF2VoipServer.dll 0x1000D0A0
+// BF2VoipServer.exe 0x0040E4D0
 ConsoleObject* ConsoleObjects::getConsoleObject(const std::string& objectName,
                                                 const std::string& methodName)
 {
@@ -153,6 +164,8 @@ bool ConsoleObjects::registerTypeConversion(const std::string& from, const std::
 // leading `_InterlockedAdd(&_S_empty_rep_storage.refcount, 1)` in the decompilation is libstdc++
 // constructing an empty std::string, i.e. compiler scaffolding, not a member being touched.
 // RendDX9.dll copy PE 0x1007B2C0 over the Hash::get copy PE 0x1007BA20; unreached there.
+// BF2VoipServer.dll 0x1000CE40
+// BF2VoipServer.exe 0x0040E0D0
 std::string ConsoleObjects::typeAsString(const std::string& type) const
 {
     std::string converted;

@@ -26,6 +26,7 @@ void releaseTransformListName(char*& owned)
 // The name slot is released before it is ever written - the shipped
 // body zeroes the surrounding members first, then releases +14 and clones into
 // it - so that release always frees a null pointer.
+// BF2.exe 0x007D1B50
 Bf2TransformListNode::Bf2TransformListNode(const char* name, float x, float y, int count)
     : Node(), m_children(), m_name(nullptr), m_field018(0),
       m_positionBinding0(nullptr), m_positionBinding1(nullptr),
@@ -41,11 +42,13 @@ Bf2TransformListNode::Bf2TransformListNode(const char* name, float x, float y, i
 // 7D1C00 -> 7D1C30. A plain operator delete on the name, not the nulling
 // helper, and the list's elements are never freed: they are borrowed nodes the
 // registry owns.
+// BF2.exe 0x007D1C30
 Bf2TransformListNode::~Bf2TransformListNode()
 {
     ::operator delete(m_name);
 }
 
+// BF2.exe 0x007D18B0
 TypeDescriptor* Bf2TransformListNode::getClassType()       // 7D18B0, singletonA23C8C
 {
     static ClassTypeDescriptor<Bf2TransformListNode, Node>
@@ -64,6 +67,7 @@ bool Bf2TransformListNode::setName(const char* name)
 bool Bf2TransformListNode::slot_0x24() { return true; }
 
 // Arrange the borrowed transforms before the ordinary Node update traversal.
+// BF2.exe 0x007D18F0
 bool Bf2TransformListNode::update(System* system, const NodeState* state,
                                   const Rect* bounds, float delta)
 {
@@ -117,15 +121,18 @@ TypeDescriptor* const registeredBf2TransformListNodeType = Bf2TransformListNode:
 }
 
 // 7D1840, +C8. The same pair the constructor's second and third arguments reach.
+// BF2.exe 0x007D1840
 bool Bf2TransformListNode::setPositionForHud(float x, float y)
 { m_positionX = x; m_positionY = y; return true; }
 
 // 7D1BE0, +CC. No range test of any kind.
+// BF2.exe 0x007D1BE0
 bool Bf2TransformListNode::setOffsetForHud(int x, int y)
 { m_offsetX = x; m_offsetY = y; return true; }
 
 // 7C8A90, +D0. not an array: the shipped body tests the index against zero and
 // sends everything else - negatives included - to the second slot.
+// BF2.exe 0x007C8A90
 bool Bf2TransformListNode::setPositionBindingForHud(int index, int* binding)
 {
     if (!binding) return false;
@@ -136,6 +143,7 @@ bool Bf2TransformListNode::setPositionBindingForHud(int index, int* binding)
 
 // 7D1C60, +D4. The shipped body splices a fresh link in before the list head,
 // which is push_back; the child is borrowed.
+// BF2.exe 0x007D1C60
 bool Bf2TransformListNode::addChildForHud(Bf2TransformNode* child)
 {
     if (!child) return false;

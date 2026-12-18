@@ -2,6 +2,8 @@
 
 #include "AITemplatePlugInManager.h"
 
+#include <set>
+
 #include "AITemplateArmament.h"
 #include "AITemplateControlInfo.h"
 #include "AITemplateCover.h"
@@ -132,6 +134,31 @@ AITemplatePlugIn* AITemplatePlugInManager::getTemplatePlugIn(std::string name)
         return it->second->m_plugIn;
 
     return 0;
+}
+
+// ELF 0x08428620.
+void AITemplatePlugInManager::getAllUsedTemplates(std::list<AITemplatePlugIn*>& out) const
+{
+    for (std::map<AITemplatePlugIn*, std::string>::const_iterator it = m_workingFiles.begin();
+         it != m_workingFiles.end(); ++it)
+        out.insert(out.end(), it->first);
+}
+
+// ELF 0x08428680. The shipped lookup does not check for end().
+std::string AITemplatePlugInManager::getWorkingFileAndPath(AITemplatePlugIn* object) const
+{
+    return m_workingFiles.find(object)->second;
+}
+
+// ELF 0x084286D0.
+void AITemplatePlugInManager::getAllUsedTemplateFiles(std::list<std::string>& out) const
+{
+    std::set<std::string> files;
+    for (std::map<AITemplatePlugIn*, std::string>::const_iterator it = m_workingFiles.begin();
+         it != m_workingFiles.end(); ++it)
+        files.insert(it->second);
+    for (std::set<std::string>::const_iterator it = files.begin(); it != files.end(); ++it)
+        out.insert(out.end(), *it);
 }
 
 } // namespace ai

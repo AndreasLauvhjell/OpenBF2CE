@@ -107,6 +107,11 @@ public:
     // Converts absolute poses to local bone transforms, applying transformation to each root.
     void calculateRelativeTransforms(const hfe::Mat4& transformation);
 
+    // Replaces or blends a local rotation; a null position preserves translation.
+    // Bone indices must address the allocated bone array. Weights are not clamped.
+    void setRelativeBoneTransform(int boneIndex, const hfe::Quat& rotation,
+                                  const hfe::Vec3* position, float weight);
+
     // The collision-bone authoring chain used by SoldierTemplate's five-argument console method.
     // getBoneIndex returns a short (both callers explicitly sign-extend AX), despite indexing an
     // int-sized bone count. The string overload narrows BoneManager's name id before delegating.
@@ -160,6 +165,13 @@ public:
     // vehicle does have a collision skeleton, so this runs on every vehicle entry. See the header
     // note above on why a post-absolute channel exists at all.
     void removeAllPostAbsoluteBoneTransforms();
+    // Retail hit-point and blend-info hooks perform no operation.
+    void addHitPoint(int boneIndex, const hfe::Vec3& position);
+    void debugDrawBlendInfo();
+    // Queues hierarchy cylinders and parent axes through the DebugRenderer singleton.
+    void debugDraw(const hfe::Mat4& transformation) const;
+    // Queues collision capsules, optionally restricted by the cskel-bone variable.
+    void debugDrawCollisionBones(const hfe::Mat4& transformation) const;
     static void initMemory();
     static void closeMemory();
 

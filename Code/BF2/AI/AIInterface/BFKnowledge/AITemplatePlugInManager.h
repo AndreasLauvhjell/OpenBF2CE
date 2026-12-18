@@ -47,6 +47,13 @@ public:
     // Name by value, not const - as getTemplate.
     AITemplatePlugIn* getTemplatePlugIn(std::string name);
 
+    // Appends plug-ins with recorded defining files, in pointer-map order.
+    void getAllUsedTemplates(std::list<AITemplatePlugIn*>& out) const;
+    // Requires a plug-in with a recorded defining file.
+    std::string getWorkingFileAndPath(AITemplatePlugIn* object) const;
+    // Appends distinct defining files in case-sensitive lexical order.
+    void getAllUsedTemplateFiles(std::list<std::string>& out) const;
+
     static AITemplatePlugInManager* m_instance;      // ds:
 
 private:

@@ -24,6 +24,7 @@
 #include "../Math/LocalBoundingBox.h"
 #include "../Math/Mat4.h"
 #include "../Math/Ray3.h"
+#include "../Platform/X87Compat.h"
 #include "BasicPhysicsSystem.h"                       // gravity - the buoyancy arm
 #include "CollisionManager.h"                        // optional checkObjectVsObject ray debug
 #include "CollisionStats.h"
@@ -826,12 +827,15 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
 void ResponsePhysics::solveImpulse(IPhysicsNode* node)
 {
     typedef object_detail::LayoutAccess L;
+    using namespace bf2x87;
+    using bf2x87::abs;
+    using bf2x87::div;
 
     if (!m_enabled)
         return;
 
     m_hardPush = 0.0f;
-    int level = m_pushLevel - 1;
+    int level = static_cast<int>(static_cast<unsigned int>(m_pushLevel) - 1u);
     m_pushLevel = level;
     int clamped = -1;
     if (level >= -1)
@@ -846,11 +850,19 @@ void ResponsePhysics::solveImpulse(IPhysicsNode* node)
         L::objectTemplate(getObject())->getClassID() == CID_SpringTemplate)
     {
         // 1. a wheel
-        const float nn = m_averageNormal.y * m_averageNormal.y + m_averageNormal.x * m_averageNormal.x
-                       + m_averageNormal.z * m_averageNormal.z;
-        if (fabsf(nn - 1.0f) >= FLT_EPSILON)
+        // BF2.exe 6E6D03 -> 4639B0 / dedicated PE 69AF70 -> 45BFA0;
+        // ELF 836663D..83666E8 retains nn but spills nn-1 for the epsilon test.
+        Real nn = add(add(mul(m_averageNormal.y, m_averageNormal.y), mul(m_averageNormal.x, m_averageNormal.x)),
+                      mul(m_averageNormal.z, m_averageNormal.z));
+#if !DEDICATED || defined(_WIN32)
+        nn = wide(store(nn));
+        const Real unitDifference = sub(nn, 1.0f);
+#else
+        const Real unitDifference = wide(store(sub(nn, 1.0f)));
+#endif
+        if (!(abs(unitDifference) < wide(FLT_EPSILON)))
         {
-            if (fabsf(nn) < FLT_EPSILON)
+            if (abs(nn) < wide(FLT_EPSILON))
             {
                 m_averageNormal.x = 0.0f;
                 m_averageNormal.y = 1.0f;
@@ -858,10 +870,10 @@ void ResponsePhysics::solveImpulse(IPhysicsNode* node)
             }
             else
             {
-                const float inv = 1.0f / sqrtf(nn);
-                m_averageNormal.x = inv * m_averageNormal.x;
-                m_averageNormal.y = m_averageNormal.y * inv;
-                m_averageNormal.z = m_averageNormal.z * inv;
+                const Real inv = div(1.0f, squareRoot(nn));
+                m_averageNormal.x = store(mul(inv, m_averageNormal.x));
+                m_averageNormal.y = store(mul(m_averageNormal.y, inv));
+                m_averageNormal.z = store(mul(m_averageNormal.z, inv));
             }
         }
         const float* dir;
@@ -869,17 +881,34 @@ void ResponsePhysics::solveImpulse(IPhysicsNode* node)
             dir = &m_averageNormal.x;
         else
             dir = getRootParent(m_object)->getAbsoluteTransformation().m + 4;   // row 1: up
-        float t = m_positionalAdjusts.y * dir[1] + m_positionalAdjusts.x * dir[0] + m_positionalAdjusts.z * dir[2]
-                - (m_rootPositionalAdjusts.x * dir[0] + m_rootPositionalAdjusts.y * dir[1] + m_rootPositionalAdjusts.z * dir[2]);
-        if (!(1.0f > t))
+        // BF2.exe 6E6D48..6E6D84 / dedicated PE 69AFA8..69AFE4 use y+z+x;
+        // ELF 836671B..8366784 uses y+x+z for P and x+y+z for R.
+#if !DEDICATED || defined(_WIN32)
+        const Real p = add(add(mul(m_positionalAdjusts.y, dir[1]), mul(m_positionalAdjusts.z, dir[2])),
+                           mul(m_positionalAdjusts.x, dir[0]));
+        const Real r = add(add(mul(m_rootPositionalAdjusts.y, dir[1]), mul(m_rootPositionalAdjusts.z, dir[2])),
+                           mul(m_rootPositionalAdjusts.x, dir[0]));
+#else
+        const Real p = add(add(mul(m_positionalAdjusts.y, dir[1]), mul(m_positionalAdjusts.x, dir[0])),
+                           mul(m_positionalAdjusts.z, dir[2]));
+        const Real r = add(add(mul(m_rootPositionalAdjusts.x, dir[0]), mul(m_rootPositionalAdjusts.y, dir[1])),
+                           mul(m_rootPositionalAdjusts.z, dir[2]));
+#endif
+        Real t = sub(p, r);
+        if (!(wide(1.0f) > t))
             t = 1.0f;
-        if (t <= 0.0f)
+        if (t < wide(0.0f))
             t = 0.0f;
+        const Real ax = mul(dir[0], t), ay = mul(dir[1], t), az = mul(dir[2], t);
         Vec3 adjust;
-        adjust.x = dir[0] * t;
-        adjust.y = dir[1] * t;
-        adjust.z = dir[2] * t;
+        adjust.x = store(ax);
+        adjust.y = store(ay);
+        adjust.z = store(az);
+#if !DEDICATED || defined(_WIN32)
         if (adjust.x != 0.0f || adjust.y != 0.0f || adjust.z != 0.0f)
+#else
+        if (ax != wide(0.0f) || ay != wide(0.0f) || az != wide(0.0f))
+#endif
         {
             const Vec3& p = node->getAbsolutePosition();                  // +0x48
             Vec3 moved;
@@ -897,22 +926,41 @@ void ResponsePhysics::solveImpulse(IPhysicsNode* node)
         {
             if (gameLogic->isServer() == true)
             {
-                const float adjustSq = adjust.x * adjust.x + adjust.y * adjust.y + adjust.z * adjust.z;
-                if (adjustSq > s_hardPushAdjust * s_hardPushAdjust)
+#if !DEDICATED || defined(_WIN32)
+                const Real adjustSq = add(add(mul(adjust.y, adjust.y), mul(adjust.x, adjust.x)), mul(adjust.z, adjust.z));
+#else
+                const Real adjustSq = add(add(mul(adjust.x, adjust.x), mul(adjust.y, adjust.y)), mul(adjust.z, adjust.z));
+#endif
+                if (adjustSq > mul(s_hardPushAdjust, s_hardPushAdjust))
                     m_pushLevel += 2;
-                float peak = m_peakAdjustSq;
+                Real peak = wide(m_peakAdjustSq);
                 if (m_pushLevel >= s_hardPushLevel)
                 {
-                    float p = peak;
-                    if (peak <= adjustSq)
+                    Real p = peak;
+#if !DEDICATED || defined(_WIN32)
+                    if (adjustSq > peak)
+#else
+                    if (!(peak > adjustSq))
+#endif
                         p = adjustSq;
-                    m_hardPush = (sqrtf(p) - s_hardPushAdjust) * s_hardPushScale;
+                    m_hardPush = store(mul(sub(squareRoot(p), s_hardPushAdjust), s_hardPushScale));
                 }
-                if (peak <= adjustSq)
+#if !DEDICATED || defined(_WIN32)
+                if (adjustSq > peak)
+#else
+                if (!(peak > adjustSq))
+#endif
                     peak = adjustSq;
-                m_peakAdjustSq = peak;
+                m_peakAdjustSq = store(peak);
             }
-            if (getObject() != getRootParent(getObject()))
+#if !DEDICATED || defined(_WIN32)
+            const IObject* const root = getRootParent(getObject());
+            const IObject* const object = getObject();
+#else
+            const IObject* const object = getObject();
+            const IObject* const root = getRootParent(getObject());
+#endif
+            if (object != root)
                 node = static_cast<IPhysicsNode*>(L::physicsNode(getRootParent(getObject())));
             const Vec3& p = node->getAbsolutePosition();
             Vec3 moved;
@@ -922,78 +970,142 @@ void ResponsePhysics::solveImpulse(IPhysicsNode* node)
             node->setAbsolutePosition(moved);
 
             const int count = static_cast<int>(m_contacts.size());
-            float total = 0.0f;
+            // BF2.exe 6E6FAA..6E70CE / dedicated PE 69B20A..69B32E retain
+            // the sum and first reciprocal; ELF 8365CD0..8365D17 stores each addition.
+            Real total = wide(0.0f);
             for (int i = 0; i < count; ++i)
             {
                 float w = m_contacts[i].normalSpeed;
-                if (w <= 0.0f)
+#if !DEDICATED || defined(_WIN32)
+                if (w < 0.0f)
+#else
+                if (!(w > 0.0f))
+#endif
                     w = 0.0f;
-                total = w + total;
+                total = add(w, total);
+#if DEDICATED && !defined(_WIN32)
+                total = wide(store(total));
+#endif
             }
-            float inv = total;
-            if (total > 0.000099999997f)
-                inv = 1.0f / total;
+            Real inv = total;
+            if (total > wide(0.000099999997f))
+                inv = div(1.0f, total);
+            const float invStored = store(inv);
+#if DEDICATED && !defined(_WIN32)
+            inv = wide(invStored);
+#endif
 
             for (int i = 0; i < count; ++i)
             {
                 const Contact& c = m_contacts[i];
                 float w = c.normalSpeed;
-                if (w <= 0.0f)
+#if !DEDICATED || defined(_WIN32)
+                if (w < 0.0f)
+#else
+                if (!(w > 0.0f))
+#endif
                     w = 0.0f;
-                Vec3 v;
-                v.x = c.negativeSpeed.x * w * inv;
-                v.y = c.negativeSpeed.y * w * inv;
-                v.z = c.negativeSpeed.z * w * inv;
-                const float s = w * c.normalSpeed * inv;
+                Real vx = mul(mul(c.negativeSpeed.x, w), inv);
+                Real vy = mul(mul(c.negativeSpeed.y, w), inv);
+#if !DEDICATED || defined(_WIN32)
+                Real vz = mul(store(mul(c.negativeSpeed.z, w)), inv);
+#if !DEDICATED
+                const Real s = wide(store(mul(mul(w, c.normalSpeed), inv)));
+#else
+                // Dedicated PE 69B2F7..69B2FC multiplies w by inv first;
+                // BF2.exe 6E714B..6E714E multiplies w by normalSpeed first.
+                const Real s = wide(store(mul(mul(w, inv), c.normalSpeed)));
+#endif
+#else
+                Real vz = mul(mul(c.negativeSpeed.z, w), inv);
+                const Real s = mul(mul(w, c.normalSpeed), inv);
+#endif
+                const Vec3 v = {store(vx), store(vy), store(vz)};
                 Vec3 tangent;
-                tangent.x = v.x - c.normal.x * s;
-                tangent.y = v.y - c.normal.y * s;
-                tangent.z = v.z - c.normal.z * s;
-                const float tangentSq = tangent.z * tangent.z + tangent.y * tangent.y + tangent.x * tangent.x;
+#if !DEDICATED || defined(_WIN32)
+                const Real tx = sub(v.x, mul(c.normal.x, s));
+                const Real ty = sub(v.y, mul(c.normal.y, s));
+                const Real tz = sub(v.z, store(mul(c.normal.z, s)));
+                const Real tangentSq = add(add(mul(tz, tz), mul(ty, ty)), mul(store(tx), store(tx)));
+#else
+                const Real tx = sub(vx, mul(c.normal.x, s));
+                const Real ty = sub(vy, mul(c.normal.y, s));
+                const Real tz = sub(vz, mul(c.normal.z, s));
+                const Real tangentSq = add(mul(tz, tz), add(mul(ty, ty), mul(tx, tx)));
+#endif
+                tangent = {store(tx), store(ty), store(tz)};
                 float friction = c.friction;
-                if (tangentSq <= 0.001f)
+                if (!(tangentSq > wide(0.001f)))
                 {
                     tangent.x = tangent.y = tangent.z = 0.0f;
                 }
                 else
                 {
-                    const float it = 1.0f / sqrtf(tangentSq);
-                    tangent.x = tangent.x * it;
-                    tangent.y = tangent.y * it;
-                    tangent.z = it * tangent.z;
+                    const Real it = div(1.0f, squareRoot(tangentSq));
+                    tangent.x = store(mul(tangent.x, it));
+#if !DEDICATED || defined(_WIN32)
+                    // BF2.exe 6E71BD..6E71CE / dedicated PE 69B36F..69B380:
+                    // x reloads its float store, y/z still occupy registers.
+                    tangent.y = store(mul(ty, it));
+                    tangent.z = store(mul(it, tz));
+#else
+                    tangent.y = store(mul(tangent.y, it));
+                    tangent.z = store(mul(it, tangent.z));
+#endif
                     Vec3 vn = v;
-                    const float vv = v.z * v.z + v.y * v.y + v.x * v.x;
-                    if (fabsf(vv - 1.0f) >= FLT_EPSILON)
+                    Real vv = add(add(mul(v.x, v.x), mul(v.y, v.y)), mul(v.z, v.z));
+#if !DEDICATED || defined(_WIN32)
+                    vv = wide(store(vv));
+                    const Real difference = sub(vv, 1.0f);
+#else
+                    const Real difference = wide(store(sub(vv, 1.0f)));
+#endif
+                    if (!(abs(difference) < wide(FLT_EPSILON)))
                     {
-                        if (fabsf(vv) >= FLT_EPSILON)
+                        if (!(abs(vv) < wide(FLT_EPSILON)))
                         {
-                            const float iv = 1.0f / sqrtf(vv);
-                            vn.x = vn.x * iv;
-                            vn.y = vn.y * iv;
-                            vn.z = iv * vn.z;
+                            const Real iv = div(1.0f, squareRoot(vv));
+                            vn.x = store(mul(vn.x, iv));
+                            vn.y = store(mul(vn.y, iv));
+                            vn.z = store(mul(iv, vn.z));
                         }
                         else
                         {
                             vn.x = vn.y = vn.z = 0.0f;
                         }
                     }
-                    const float d = c.normal.y * vn.y + c.normal.x * vn.x + c.normal.z * vn.z;
-                    friction = (1.0f - d * (d * d)) * friction * s_frictionScale;
+#if !DEDICATED || defined(_WIN32)
+                    const Real d = add(add(mul(c.normal.z, vn.z), mul(c.normal.y, vn.y)), mul(c.normal.x, vn.x));
+#else
+                    const Real d = add(add(mul(c.normal.x, vn.x), mul(c.normal.y, vn.y)), mul(c.normal.z, vn.z));
+#endif
+                    friction = store(mul(mul(sub(1.0f, mul(mul(d, d), d)), friction), s_frictionScale));
                 }
-                const float scale = s * (c.elasticity * s_elasticityScale + 1.0f);
+                const Real scale = mul(add(mul(c.elasticity, s_elasticityScale), 1.0f), s);
                 Vec3 impulse;
-                impulse.x = (friction * tangent.x + c.normal.x) * scale;
-                impulse.y = (friction * tangent.y + c.normal.y) * scale;
-                impulse.z = scale * (friction * tangent.z + c.normal.z);
-                const float impulseSq = impulse.y * impulse.y + impulse.x * impulse.x + impulse.z * impulse.z;
-                if (impulseSq > s_maxImpulseSq * s_maxImpulseSq)
+                Real ix = add(mul(friction, tangent.x), c.normal.x);
+                Real iy = add(mul(friction, tangent.y), c.normal.y);
+                Real iz = add(mul(friction, tangent.z), c.normal.z);
+#if !DEDICATED || defined(_WIN32)
+                ix = wide(store(ix));
+                iz = wide(store(add(store(mul(friction, tangent.z)), c.normal.z)));
+#endif
+                ix = mul(ix, scale); iy = mul(iy, scale); iz = mul(iz, scale);
+                impulse = {store(ix), store(iy), store(iz)};
+#if !DEDICATED || defined(_WIN32)
+                const Real impulseSq = add(add(mul(impulse.z, impulse.z), mul(impulse.y, impulse.y)), mul(impulse.x, impulse.x));
+#else
+                const Real impulseSq = add(add(mul(iy, iy), mul(ix, ix)), mul(iz, iz));
+#endif
+                if (impulseSq > mul(s_maxImpulseSq, s_maxImpulseSq))
                 {
-                    const float k = sqrtf(s_maxImpulseSq / impulseSq);
-                    impulse.x = impulse.x * k;
-                    impulse.y = impulse.y * k;
-                    impulse.z = k * impulse.z;
+                    const Real k = squareRoot(div(s_maxImpulseSq, impulseSq));
+                    impulse.x = store(mul(impulse.x, k));
+                    impulse.y = store(mul(impulse.y, k));
+                    impulse.z = store(mul(k, impulse.z));
                 }
                 node->addRelativeImpulse(c.position, impulse);            // +0x160
+                inv = wide(invStored);
             }
             if (node->getShouldGravityCompensateOnContact() && count >= s_contactsForHasContact)   // +0x1A0
                 node->setHasContact(true);                                // +0x1A4
@@ -1040,9 +1152,13 @@ void ResponsePhysics::solveImpulse(IPhysicsNode* node)
             {
                 sound->setSoundFlags(1);                                  // slot +0x08 on both ports
                 Vec3 at;
-                at.x = m_effect1.normal.x * 0.050000001f + m_effect1.position.x;
-                at.y = m_effect1.normal.y * 0.050000001f + m_effect1.position.y;
-                at.z = 0.050000001f * m_effect1.normal.z + m_effect1.position.z;
+                at.x = store(add(mul(m_effect1.normal.x, 0.050000001f), m_effect1.position.x));
+                at.y = store(add(mul(m_effect1.normal.y, 0.050000001f), m_effect1.position.y));
+#if !DEDICATED || defined(_WIN32)
+                at.z = store(add(store(mul(0.050000001f, m_effect1.normal.z)), m_effect1.position.z));
+#else
+                at.z = store(add(mul(0.050000001f, m_effect1.normal.z), m_effect1.position.z));
+#endif
                 sound->playAt(at, 1);                                     // ELF +0x1C, PE +0x18
                 m_effect1.active = 2;
             }
@@ -1705,6 +1821,13 @@ void ResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, float
                 if (!collisionFound)
                     continue;
 
+                // Tree contacts push only horizontally: the box-entry normal loses its vertical
+                // component before it is normalized, so an entry through the box's top or bottom
+                // face becomes the zero vector. ELF 0x83668B0 stores 0 to normal.y after
+                // LocalBoundingBox::intersectRay (its g_drawCollisionLines arm only builds debug
+                // line vectors); BF2.exe 0x6E8B14 and dedicated PE 0x69CCCF do the same before
+                // their normalize call.
+                normal.y = 0.0f;
                 collisionNormalize(normal);
                 normal.x = -normal.x;
                 normal.y = -normal.y;
@@ -1903,8 +2026,11 @@ void ResponsePhysics::checkObjectVsObject(IObject* object, IObject* other, float
 
 // Returns signed friction from slip magnitude: linear rise to one at peakAt, then
 // a fall toward minDynamic at slip one, floored at minDynamic.
-float frictionCurve(float slip, float peakAt, float minDynamic)
+bf2x87::Real frictionCurve(float slip, float peakAt, float minDynamic)
 {
+    using namespace bf2x87;
+    using bf2x87::abs;
+    using bf2x87::div;
     float sign = 1.0f;
     if (!(slip > 0.0f))
     {
@@ -1912,30 +2038,49 @@ float frictionCurve(float slip, float peakAt, float minDynamic)
         if (slip < 0.0f)
             sign = -1.0f;
     }
-    const float magnitude = fabsf(slip);
-    float value;
-    if (peakAt < magnitude)
+    const Real magnitude = abs(wide(slip));
+    Real value;
+    // BF2.exe 6E3BEE / dedicated PE 69881E / ELF 836B0DE:
+    // unordered selects the falling arm as well.
+    if (!(wide(peakAt) >= magnitude))
     {
-        value = (1.0f - minDynamic) / (peakAt - 1.0f) * (magnitude - 1.0f) + minDynamic;
+        value = add(mul(div(sub(1.0f, minDynamic), sub(peakAt, 1.0f)),
+                        sub(magnitude, 1.0f)), minDynamic);
+#if !DEDICATED || defined(_WIN32)
         if (value <= minDynamic)
+#else
+        if (!(value > wide(minDynamic)))
+#endif
             value = minDynamic;
     }
     else
     {
-        value = magnitude / peakAt;
+        value = div(magnitude, peakAt);
     }
-    return value * sign;
+    return mul(value, sign);
 }
 
 // Returns wheel torque from gravity projected onto the contact plane and forward axis,
 // scaled by radius and massTerm.
-float computeSlopeTorque(const Vec3& normal, const Vec3& forward, float radius, float massTerm)
+bf2x87::Real computeSlopeTorque(const Vec3& normal, const Vec3& forward, float radius, float massTerm)
 {
-    const float zero = 0.0f;
-    const float g = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() * massTerm;
-    const float along = g * normal.y + normal.x * zero + normal.z * zero;
-    return ((g - normal.y * along) * forward.y + (zero - normal.x * along) * forward.x
-            + (zero - normal.z * along) * forward.z) * radius;
+    using namespace bf2x87;
+    using bf2x87::div;
+    // BF2.exe 6E3EA0 / dedicated PE 698AD0 / ELF 836B420.
+    const Real g = mul(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity(), massTerm);
+#if !DEDICATED || defined(_WIN32)
+    const Real along = add(add(mul(g, normal.y), mul(normal.z, 0.0f)), mul(normal.x, 0.0f));
+    const Real x = -mul(normal.x, along);
+    const float y = store(mul(normal.y, along));
+    const float z = store(mul(normal.z, along));
+    return mul(add(add(mul(-wide(z), forward.z), mul(sub(g, y), forward.y)),
+                   mul(store(x), forward.x)), radius);
+#else
+    const Real along = add(add(mul(g, normal.y), mul(normal.x, 0.0f)), mul(normal.z, 0.0f));
+    return mul(add(add(mul(sub(g, mul(normal.y, along)), forward.y),
+                       mul(sub(0.0f, mul(normal.x, along)), forward.x)),
+                   mul(sub(0.0f, mul(normal.z, along)), forward.z)), radius);
+#endif
 }
 
 // world::addTorque(float, float) - 0x836B490, 11 B.
@@ -1944,23 +2089,94 @@ float addTorque(float a, float b)
     return b + a;
 }
 
-// world::computeWheelSpeed(spin, torque, frictionTorque, inertia, dt) - 0x836B3C0, 90 B, read in
-// full. One Euler step of the wheel's angular speed under the drive torque, then the friction
-// torque taken off the magnitude (never past zero), sign preserved.
+namespace {
+struct WheelVector
+{
+    bf2x87::Real x, y, z;
+    Vec3 stored() const { return {bf2x87::store(x), bf2x87::store(y), bf2x87::store(z)}; }
+};
+
+// BF2.exe 5CA2D0 / dedicated PE 569AC0; ELF inlines this at
+// 836B56E..836B60E, 836BF10 and 836C322. The ELF epsilon test uses a float spill.
+WheelVector wheelProjection(WheelVector v, const Vec3& n)
+{
+    using namespace bf2x87;
+    using bf2x87::abs;
+    using bf2x87::div;
+    const Real nn = add(add(mul(n.x, n.x), mul(n.y, n.y)), mul(n.z, n.z));
+#if !DEDICATED || defined(_WIN32)
+    const Real test = abs(nn);
+    const Real dot = add(add(mul(v.x, n.x), mul(v.z, n.z)), mul(v.y, n.y));
+#else
+    const Real test = abs(wide(store(nn)));
+    const Real dot = add(add(mul(v.y, n.y), mul(v.x, n.x)), mul(v.z, n.z));
+#endif
+    // BF2.exe 5CA300 TEST AH,41 / JP and ELF UCOMISS / JB project unordered lengths.
+    if (test <= wide(FLT_EPSILON))
+        return {wide(0.0f), wide(0.0f), wide(0.0f)};
+    const Real k = div(dot, nn);
+    return {mul(n.x, k), mul(n.y, k), mul(n.z, k)};
+}
+
+WheelVector wheelProjection(const Vec3& v, const Vec3& n)
+{
+    return wheelProjection(WheelVector{bf2x87::wide(v.x), bf2x87::wide(v.y), bf2x87::wide(v.z)}, n);
+}
+
+// BF2.exe 4639B0 / dedicated PE 45BFA0; ELF 836B879..836B8F0 / 836BEC0.
+void normalizeWheelDirection(Vec3& v)
+{
+    using namespace bf2x87;
+    using bf2x87::abs;
+    using bf2x87::div;
+    Real nn = add(add(mul(v.x, v.x), mul(v.y, v.y)), mul(v.z, v.z));
+#if !DEDICATED || defined(_WIN32)
+    nn = wide(store(nn));
+#endif
+    if (abs(sub(nn, 1.0f)) < wide(FLT_EPSILON))
+        return;
+    if (abs(nn) < wide(FLT_EPSILON))
+        v = {0, 0, 0};
+    else
+    {
+        const Real inv = div(1.0f, squareRoot(nn));
+        v = {store(mul(v.x, inv)), store(mul(v.y, inv)), store(mul(v.z, inv))};
+    }
+}
+
+// BF2.exe 0x6E3E10 / dedicated PE 0x698A40 / ELF 0x0836B3C0.
+// Keep the returned ST0 value through addFrictionNew's first vector multiply;
+// its second call spills the result before querying the gear ratio.
+bf2x87::Real wheelSpeedValue(float spin, float torque, float frictionTorque, float inertia, float dt)
+{
+#if !DEDICATED || defined(_WIN32)
+    // Both PEs retain the reciprocal for drive, then reload its float spill for resistance.
+    const bf2x87::Real inverse = bf2x87::div(1.0f, inertia);
+    const float inverseStored = bf2x87::store(inverse);
+    const bf2x87::Real advanced = bf2x87::add(bf2x87::mul(bf2x87::mul(inverse, torque), dt), spin);
+    const float next = bf2x87::store(advanced);
+    const float sign = advanced > bf2x87::wide(0.0f) ? 1.0f : next < 0.0f ? -1.0f : 0.0f;
+    bf2x87::Real magnitude = bf2x87::sub(bf2x87::abs(bf2x87::wide(next)),
+        bf2x87::mul(bf2x87::mul(inverseStored, frictionTorque), dt));
+    if (magnitude < bf2x87::wide(0.0f))
+        magnitude = bf2x87::wide(0.0f);
+#else
+    // ELF divides each torque by inertia and retains both intermediate values.
+    const bf2x87::Real next = bf2x87::add(bf2x87::mul(bf2x87::div(torque, inertia), dt), spin);
+    const float sign = next > bf2x87::wide(0.0f) ? 1.0f : next < bf2x87::wide(0.0f) ? -1.0f : 0.0f;
+    bf2x87::Real magnitude = bf2x87::sub(bf2x87::abs(next),
+        bf2x87::mul(bf2x87::div(frictionTorque, inertia), dt));
+    // FUCOMI/FCMOVBE also selects zero for unordered magnitude.
+    if (!(magnitude > bf2x87::wide(0.0f)))
+        magnitude = bf2x87::wide(0.0f);
+#endif
+    return bf2x87::mul(magnitude, sign);
+}
+}
+
 float computeWheelSpeed(float spin, float torque, float frictionTorque, float inertia, float dt)
 {
-    float sign = 1.0f;
-    const float next = torque / inertia * dt + spin;
-    if (next <= 0.0f)
-    {
-        sign = -1.0f;
-        if (next >= 0.0f)
-            sign = 0.0f;
-    }
-    float magnitude = fabsf(next) - dt * (frictionTorque / inertia);
-    if (magnitude <= 0.0f)
-        magnitude = 0.0f;
-    return magnitude * sign;
+    return bf2x87::store(wheelSpeedValue(spin, torque, frictionTorque, inertia, dt));
 }
 
 // Computes tyre friction along wheel forward/right axes, with optional normalized slip and driven-wheel scaling.
@@ -1970,44 +2186,82 @@ void ResponsePhysics::computeFriction(Vec3* out, float* outLong, float* outLat,
                                       const Vec3& relativeSpeed, float forwardSpeed,
                                       const Vec3& forward, const Vec3& right, bool drive)
 {
+    using namespace bf2x87;
+    using bf2x87::div;
+    // BF2.exe 6E3C40 / dedicated PE 698870 / ELF 836B130.
     float ny = 0.0f;
-    if (m_averageNormal.y >= 0.0f)
+#if !DEDICATED || defined(_WIN32)
+    if (m_averageNormal.y > 0.0f)
+#else
+    if (!(m_averageNormal.y < 0.0f))
+#endif
         ny = m_averageNormal.y;
     float power = ny;
+    Real powerValue = wide(ny);
     for (int i = s_normalPowerExtra; i > 0; --i)
-        power = power * ny;
+    {
+        powerValue = mul(powerValue, ny);
+#if DEDICATED && !defined(_WIN32)
+        powerValue = wide(store(powerValue));
+#endif
+    }
+    power = store(powerValue);
 
-    float longSlip = forward.y * relativeSpeed.y + forward.x * relativeSpeed.x + forward.z * relativeSpeed.z;
+#if !DEDICATED || defined(_WIN32)
+    Real longSlip = add(add(mul(forward.z, relativeSpeed.z), mul(forward.y, relativeSpeed.y)),
+                        mul(forward.x, relativeSpeed.x));
+#else
+    Real longSlip = add(add(mul(forward.y, relativeSpeed.y), mul(forward.x, relativeSpeed.x)),
+                        mul(forward.z, relativeSpeed.z));
+#endif
     if (s_normaliseSlipBySpeed == 1)
     {
         const float speed = fabsf(forwardSpeed);
         if (speed > 1.0f)
-            longSlip = longSlip / speed;
+            longSlip = div(longSlip, speed);
     }
-    float longForce = frictionCurve(longSlip * engineTemplate->m_newCar2WheelLongScale,
+    Real longForce = wide(store(mul(frictionCurve(store(mul(longSlip, engineTemplate->m_newCar2WheelLongScale)),
                                     engineTemplate->m_newCar2WheelLongPeakAt,
-                                    engineTemplate->m_newCar2WheelLongMinDynamicFriction)
-                    * engineTemplate->m_newCar2WheelLongFrictionMod;
-    const float latSlip = (relativeSpeed.y * right.y + relativeSpeed.x * right.x + relativeSpeed.z * right.z)
-                        * engineTemplate->m_newCar2WheelLatScale;
-    float latForce = frictionCurve(latSlip, engineTemplate->m_newCar2WheelLatPeakAt,
-                                   engineTemplate->m_newCar2WheelLatMinDynamicFriction)
-                   * engineTemplate->m_newCar2WheelLatFrictionMod;
+                                    engineTemplate->m_newCar2WheelLongMinDynamicFriction),
+                    engineTemplate->m_newCar2WheelLongFrictionMod)));
+#if !DEDICATED || defined(_WIN32)
+    const Real latDot = add(add(mul(relativeSpeed.y, right.y), mul(relativeSpeed.z, right.z)),
+                           mul(relativeSpeed.x, right.x));
+#else
+    const Real latDot = add(add(mul(relativeSpeed.x, right.x), mul(relativeSpeed.y, right.y)),
+                           mul(relativeSpeed.z, right.z));
+#endif
+    const float latSlip = store(mul(latDot, engineTemplate->m_newCar2WheelLatScale));
+    Real latForce = mul(frictionCurve(latSlip, engineTemplate->m_newCar2WheelLatPeakAt,
+                                   engineTemplate->m_newCar2WheelLatMinDynamicFriction),
+                        engineTemplate->m_newCar2WheelLatFrictionMod);
     if (drive)
     {
-        latForce = latForce * engineTemplate->m_newCar2WheelLatDriveFrictionMod;
-        longForce = longForce * engineTemplate->m_newCar2WheelLongDriveFrictionMod;
+        latForce = mul(latForce, engineTemplate->m_newCar2WheelLatDriveFrictionMod);
+        // BF2.exe 6E3D6A / dedicated PE 69899A keep this product in ST0;
+        // ELF 836B2AC..836B2C2 stores it before vector multiplication.
+        longForce = mul(longForce, engineTemplate->m_newCar2WheelLongDriveFrictionMod);
+#if DEDICATED && !defined(_WIN32)
+        longForce = wide(store(longForce));
+#endif
     }
     // [CHOSEN, not recovered] The curve's result is a per-step velocity change tuned at 30 Hz; scaled
     // by 30 / rate (1.0 at 30 Hz) so the force per second is unchanged.
-    const float scale = power * m_averageFriction * s_frictionForceScale * tickrate::retailTickScale();
-    out->x = (forward.x * longForce + right.x * latForce) * scale;
-    out->y = (forward.y * longForce + right.y * latForce) * scale;
-    out->z = scale * (forward.z * longForce + right.z * latForce);
+#if !DEDICATED || defined(_WIN32)
+    const Real scale = mul(mul(mul(m_averageFriction, s_frictionForceScale), power), tickrate::retailTickScale());
+    out->x = store(mul(store(add(mul(forward.x, longForce), mul(right.x, latForce))), scale));
+    out->y = store(mul(add(store(mul(forward.y, longForce)), mul(right.y, latForce)), scale));
+    out->z = store(mul(store(add(store(mul(forward.z, longForce)), store(mul(right.z, latForce)))), scale));
+#else
+    const Real scale = mul(mul(mul(power, m_averageFriction), s_frictionForceScale), tickrate::retailTickScale());
+    out->x = store(mul(add(mul(forward.x, longForce), mul(right.x, latForce)), scale));
+    out->y = store(mul(add(mul(forward.y, longForce), mul(right.y, latForce)), scale));
+    out->z = store(mul(add(mul(forward.z, longForce), mul(right.z, latForce)), scale));
+#endif
     if (outLong)
-        *outLong = longForce;
+        *outLong = store(longForce);
     if (outLat)
-        *outLat = latForce;
+        *outLat = store(latForce);
 }
 
 // Applies spring-wheel traction and rolling resistance to the root physics node.
@@ -2129,15 +2383,39 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
         else
         {
             // the tracked drive
-            const float ratio = 3.5f * engine->m_template->m_differential                 // +0x1B0 -> +0x3CC
-                              / engine->getGearRatio(engine->m_gear);                     // +0x1A4 (+0x1E8)
-            const float rpm = engine->getCurrentDifferentialRPM(node->getRelativePosition().x) * ratio;   // +0x5C
+#if !DEDICATED || defined(_WIN32)
+            // BF2.exe 6E5839..6E584B / dedicated PE 69A329..69A342:
+            // differential RPM is called/stored first, then the live ratio is multiplied.
+            const float differentialRpm = bf2x87::store(bf2x87::engineRegister(
+                engine->getCurrentDifferentialRPM(node->getRelativePosition().x)));
+            const float numerator = bf2x87::store(bf2x87::mul(3.5f, engine->m_template->m_differential));
+            const bf2x87::Real ratio = bf2x87::div(numerator,
+                bf2x87::engineRegister(engine->getGearRatio(engine->m_gear)));
+            const float rpm = bf2x87::store(bf2x87::mul(ratio, differentialRpm));
+#else
+            // ELF 836D6B2..836D721 stores the numerator and quotient, but consumes
+            // both getter returns live. RPM stays in ST0 through forward scaling.
+            const float numerator = bf2x87::store(bf2x87::mul(3.5f, engine->m_template->m_differential));
+            const float ratio = bf2x87::store(bf2x87::div(numerator,
+                bf2x87::engineRegister(engine->getGearRatio(engine->m_gear))));
+            const bf2x87::Real rpm = bf2x87::mul(bf2x87::engineRegister(
+                engine->getCurrentDifferentialRPM(node->getRelativePosition().x)), ratio);
+#endif
             if (engine->m_byte1DC != true)                                                // +0x1DC
             {
-                const float k = 1.0f - engine->m_soundInput * 0.5f;                       // +0x1E4
-                force.x = forward.x * rpm * k;
-                force.y = forward.y * rpm * k;
-                force.z = k * (rpm * forward.z);
+#if !DEDICATED || defined(_WIN32)
+                // Dedicated PE 69A35E..69A397: x/y products spill, z stays live.
+                const float k = bf2x87::store(bf2x87::sub(1.0f, bf2x87::mul(engine->m_soundInput, 0.5f)));
+                force.x = bf2x87::store(bf2x87::mul(bf2x87::store(bf2x87::mul(forward.x, rpm)), k));
+                force.y = bf2x87::store(bf2x87::mul(bf2x87::store(bf2x87::mul(forward.y, rpm)), k));
+                force.z = bf2x87::store(bf2x87::mul(k, bf2x87::mul(rpm, forward.z)));
+#else
+                // ELF 836D745..836D7BF retains k and each forward*RPM product.
+                const bf2x87::Real k = bf2x87::sub(1.0f, bf2x87::mul(engine->m_soundInput, 0.5f));
+                force.x = bf2x87::store(bf2x87::mul(bf2x87::mul(forward.x, rpm), k));
+                force.y = bf2x87::store(bf2x87::mul(bf2x87::mul(forward.y, rpm), k));
+                force.z = bf2x87::store(bf2x87::mul(k, bf2x87::mul(rpm, forward.z)));
+#endif
             }
             Vec3 alongForward;
             {
@@ -2403,6 +2681,9 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
 void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
 {
     typedef object_detail::LayoutAccess L;
+    using namespace bf2x87;
+    using bf2x87::abs;
+    using bf2x87::div;
 
     Vec3 force;
     force.x = force.y = force.z = 0.0f;
@@ -2414,9 +2695,23 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
     PhysicsSpring* const wheel = static_cast<PhysicsSpring*>(L::physicsNode(m_object));   // +0x44
 
     Vec3 speed = m_averageSpeed;
-    speed.y = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / tickrate::ticksPerSecondF() + speed.y;
-    Vec3 normalPart;
-    alongNormal(speed, m_averageNormal, normalPart);
+    const float gravity = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity();
+    // BF2.exe 6E4DE2 / dedicated PE 6998D2 multiply by binary32 1/30;
+    // ELF 836B536 divides by 30 before the float store.
+#if !DEDICATED || defined(_WIN32)
+    speed.y = tickrate::isRetailRate()
+        ? store(add(mul(gravity, 0.033333335f), speed.y)) : gravity / tickrate::ticksPerSecondF() + speed.y;
+#else
+    // ELF 836B54A..836B568 uses FST, keeping the sum for 836C380's projection.
+    const Real speedY = tickrate::isRetailRate()
+        ? add(div(gravity, 30.0f), speed.y) : wide(gravity / tickrate::ticksPerSecondF() + speed.y);
+    speed.y = store(speedY);
+#endif
+#if !DEDICATED || defined(_WIN32)
+    const Vec3 normalPart = wheelProjection(speed, m_averageNormal).stored();
+#else
+    const Vec3 normalPart = wheelProjection(WheelVector{wide(speed.x), speedY, wide(speed.z)}, m_averageNormal).stored();
+#endif
     Vec3 tangent;
     tangent.x = speed.x - normalPart.x;
     tangent.y = speed.y - normalPart.y;
@@ -2427,7 +2722,15 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
                                    : m_object->getAbsoluteTransformation();
     const Vec3& forward = *reinterpret_cast<const Vec3*>(&transform.m[8]);
     const Vec3& right   = *reinterpret_cast<const Vec3*>(&transform.m[0]);
-    const float forwardSpeed = transform.m[10] * tangent.z + (transform.m[9] * tangent.y + transform.m[8] * tangent.x);
+#if !DEDICATED || defined(_WIN32)
+    const float forwardSpeed = store(add(add(mul(forward.y, tangent.y), mul(forward.x, tangent.x)),
+                                         mul(forward.z, tangent.z)));
+#else
+    // ELF 836B644..836B69D stores the two partial sums, retaining each new product.
+    const float forwardX = store(mul(forward.x, tangent.x));
+    const float forwardXY = store(add(mul(forward.y, tangent.y), forwardX));
+    const float forwardSpeed = store(add(mul(forward.z, tangent.z), forwardXY));
+#endif
 
     Vec3 friction;
     friction.x = friction.y = friction.z = 0.0f;
@@ -2440,32 +2743,48 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
     if ((grip & 8) != 0)
     {
         Vec3 dir = forward;
-        Vec3 np;
-        alongNormal(forward, m_averageNormal, np);
+        const WheelVector projection = wheelProjection(forward, m_averageNormal);
+        Vec3 np = projection.stored();
         if (fabsf(np.x) < 0.001f) np.x = 0.0f;
         if (fabsf(np.y) < 0.001f) np.y = 0.0f;
         if (fabsf(np.z) < 0.001f) np.z = 0.0f;
-        dir.x = dir.x - np.x;
-        dir.y = dir.y - np.y;
-        dir.z = dir.z - np.z;
+        const WheelVector difference = {sub(dir.x, np.x), sub(dir.y, np.y), sub(dir.z, np.z)};
+        dir = difference.stored();
+        // ELF 836B81E..836B873 tests the differences before narrowing.
+#if !DEDICATED || defined(_WIN32)
         if (fabsf(dir.x) < 0.001f) dir.x = 0.0f;
         if (fabsf(dir.y) < 0.001f) dir.y = 0.0f;
         if (fabsf(dir.z) < 0.001f) dir.z = 0.0f;
-        normalizeInPlace(dir.x, dir.y, dir.z);
+#else
+        if (abs(difference.x) < wide(0.001f)) dir.x = 0.0f;
+        if (abs(difference.y) < wide(0.001f)) dir.y = 0.0f;
+        if (abs(difference.z) < wide(0.001f)) dir.z = 0.0f;
+#endif
+        normalizeWheelDirection(dir);
 
         const float massTerm = rootNode->getMass() * 0.25f;                 // +0xDC
-        const float gearRatio = engine->getGearRatio(engine->m_gear);      // +0x1A4 (+0x1E8)
+        const float gearRatio = store(bf2x87::engineRegister(engine->getGearRatio(engine->m_gear)));
         const EngineTemplate* const engineTemplate = engine->m_template;   // +0x1B0
-        const float driveFactor = 3.5f * engineTemplate->m_differential * gearRatio;
-        const float driveTorque = engine->getCurrentTorque() * driveFactor * 0.5f;   // +0x1A8
+#if !DEDICATED || defined(_WIN32)
+        // BF2.exe 6E4FB2..6E4FE0 / dedicated PE 699AA2..699AD0.
+        const float driveTorque = store(mul(mul(mul(bf2x87::engineRegister(engine->getCurrentTorque()), gearRatio),
+                                                   engineTemplate->m_differential), 1.75f));
+#else
+        const float driveFactor = store(mul(mul(3.5f, engineTemplate->m_differential), gearRatio));
+        const float driveTorque = store(mul(mul(bf2x87::engineRegister(engine->getCurrentTorque()), driveFactor), 0.5f));
+#endif
         const float spin = wheel->m_wheelSpin;                            // +0x250
         float slopeMod = engineTemplate->m_newCar2SlopeTorqueMod;         // +0x644
         if (engine->m_gear == 1)
             slopeMod = slopeMod * s_firstGearSlopeTorqueMod;
         const float radius = wheel->getWheelRadius();
-        const float slopeTorque =
-            computeSlopeTorque(m_averageNormal, forward, radius, massTerm) * slopeMod;
-        const float torque = addTorque(driveTorque, slopeTorque);
+        const Real slopeValue = mul(computeSlopeTorque(m_averageNormal, forward, radius, massTerm), slopeMod);
+        const float slopeTorque = store(slopeValue);
+#if !DEDICATED || defined(_WIN32)
+        const float torque = store(add(slopeValue, driveTorque));
+#else
+        const float torque = store(add(slopeTorque, driveTorque));
+#endif
         float resist = engineTemplate->m_newCar2FrictionTorque;           // +0x63C
         if (engine->m_rotationInput.z == 0.0f)                            // +0x160 - no throttle
             resist = resist + engineTemplate->m_newCar2EngineBrakeTorque; // +0x638
@@ -2473,54 +2792,75 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
             resist = resist + engineTemplate->m_newCar2BrakeTorque;       // +0x634
         const float inertia = engineTemplate->m_newCar2WheelInertia + engineTemplate->m_newCar2WheelInertia;   // +0x62C
 
-        const float spin1 = computeWheelSpeed(spin, torque, resist, inertia, tickrate::tickSeconds());
+        // BF2.exe 6E507E..6E509E / dedicated PE 699B6E..699B8E /
+        // ELF 836BA83..836BAC3 multiply the retained helper result before each float store.
+        const bf2x87::Real spin1 = wheelSpeedValue(spin, torque, resist, inertia, tickrate::tickSeconds());
         Vec3 w;
-        w.x = dir.x * spin1;
-        w.y = dir.y * spin1;
-        w.z = spin1 * dir.z;
-        const float radius2 = wheel->getWheelRadius();
-        force.x = w.x * radius2;
-        force.y = w.y * radius2;
-        force.z = radius2 * w.z;
-        relative.x = force.x - tangent.x;
-        relative.y = force.y - tangent.y;
-        relative.z = force.z - tangent.z;
+        w.x = bf2x87::store(bf2x87::mul(dir.x, spin1));
+        w.y = bf2x87::store(bf2x87::mul(dir.y, spin1));
+        w.z = bf2x87::store(bf2x87::mul(spin1, dir.z));
+        const Real radius2 = wide(wheel->getWheelRadius());
+        const WheelVector rolling = {mul(w.x, radius2), mul(w.y, radius2), mul(w.z, radius2)};
+        force = rolling.stored();
+#if !DEDICATED || defined(_WIN32)
+        // BF2.exe 6E50B9/6E50C7 store x/y; z stays in ST0 until subtraction.
+        relative.x = store(sub(force.x, tangent.x));
+        relative.y = store(sub(force.y, tangent.y));
+#else
+        relative.x = store(sub(rolling.x, tangent.x));
+        relative.y = store(sub(rolling.y, tangent.y));
+#endif
+        relative.z = store(sub(rolling.z, tangent.z));
         computeFriction(&friction, &longForce, &latForce, engineTemplate, relative, forwardSpeed,
                         forward, right, true);
         const float frictionMod = engineTemplate->m_newCar2FrictionMod;   // +0x640
-        friction.x = friction.x * frictionMod;
-        friction.y = friction.y * frictionMod;
-        friction.z = frictionMod * friction.z;
-        const float feedback = -engineTemplate->m_newCar2EngineFeedbackMod                // +0x630
-                             * (friction.z * forward.z + friction.y * forward.y + friction.x * forward.x)
-                             * tickrate::ticksPerSecondF() * massTerm;
-        const float feedbackTorque = wheel->getWheelRadius() * feedback + slopeTorque;
-        const float torque2 = addTorque(driveTorque, feedbackTorque);
+        WheelVector scaledFriction = {mul(friction.x, frictionMod), mul(friction.y, frictionMod),
+                                      mul(friction.z, frictionMod)};
+        friction = scaledFriction.stored();
+#if !DEDICATED || defined(_WIN32)
+        scaledFriction = {wide(friction.x), wide(friction.y), wide(friction.z)};
+        const Real feedbackRadius = wide(wheel->getWheelRadius());
+#endif
+        // BF2.exe 6E513F..6E516C / dedicated PE 699C2F..699C5C /
+        // ELF 836BBF0..836BC43: y+x, then z; the images retain different chains.
+        const Real feedbackDot = add(add(mul(scaledFriction.y, forward.y),
+                                         mul(scaledFriction.x, forward.x)), mul(scaledFriction.z, forward.z));
+#if !DEDICATED || defined(_WIN32)
+        const float torque2 = store(add(add(mul(mul(mul(mul(feedbackDot, feedbackRadius),
+            engineTemplate->m_newCar2EngineFeedbackMod), massTerm), -tickrate::ticksPerSecondF()), slopeTorque), driveTorque));
+#else
+        const float feedback = store(mul(mul(mul(-wide(engineTemplate->m_newCar2EngineFeedbackMod),
+                                                 feedbackDot), tickrate::ticksPerSecondF()), massTerm));
+        const float feedbackTorque = store(add(mul(wheel->getWheelRadius(), feedback), slopeTorque));
+        const float torque2 = store(add(feedbackTorque, driveTorque));
+#endif
         const float spin2 = computeWheelSpeed(spin, torque2, resist, inertia, tickrate::tickSeconds());
 
-        const float gearRatio2 = engine->getGearRatio(engine->m_gear);
-        const float rpmFactor = 3.5f * engineTemplate->m_differential * gearRatio2 * 9.5492964f;
-        const float maxSpin = engineTemplate->m_newCar2MaxRpm / rpmFactor;   // +0x624
-        float sign = 1.0f;
-        if (spin2 <= 0.0f)
-        {
-            sign = -1.0f;
-            if (spin2 >= 0.0f)
-                sign = 0.0f;
-        }
-        float magnitude = fabsf(spin2);
-        if (!(magnitude <= maxSpin))
+        const Real gearRatio2 = wide(bf2x87::engineRegister(engine->getGearRatio(engine->m_gear)));
+#if !DEDICATED || defined(_WIN32)
+        const Real rpmFactor = wide(store(mul(mul(mul(gearRatio2, engineTemplate->m_differential), 3.5f), 9.5492964f)));
+        const Real maxSpin = wide(store(div(engineTemplate->m_newCar2MaxRpm, rpmFactor)));
+#else
+        const Real rpmFactor = mul(mul(mul(3.5f, engineTemplate->m_differential), gearRatio2), 9.5492964f);
+        const Real maxSpin = div(engineTemplate->m_newCar2MaxRpm, rpmFactor);
+#endif
+        const float sign = spin2 > 0.0f ? 1.0f : spin2 < 0.0f ? -1.0f : 0.0f;
+        Real magnitude = abs(wide(spin2));
+        if (maxSpin < magnitude)
             magnitude = maxSpin;
-        float kept = sign * magnitude;
-        float rpm = rpmFactor * kept;
-        const bool agrees = engine->m_gear <= 0 ? (rpm <= 0.0f) : (rpm >= 0.0f);
+        Real kept = mul(sign, magnitude);
+        Real rpm = mul(rpmFactor, kept);
+        const bool agrees = engine->m_gear <= 0 ? !(rpm > wide(0.0f)) : !(rpm < wide(0.0f));
         if (!agrees)
         {
             rpm = 0.0f;
             kept = 0.0f;
         }
-        wheel->m_wheelSpin = kept;
-        engine->m_dword1EC = rpm + engine->m_dword1EC;                     // +0x1EC (a float)
+        wheel->m_wheelSpin = store(kept);
+#if !DEDICATED || defined(_WIN32)
+        rpm = wide(store(rpm));
+#endif
+        engine->m_dword1EC = store(add(rpm, engine->m_dword1EC));
         ++engine->m_dword1F0;                                             // +0x1F0
     }
     else
@@ -2531,9 +2871,15 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
             if ((getPermanentGrip() & 0x80) == 0)
             {
                 lateralArm = false;
+#if !DEDICATED || defined(_WIN32)
+                relative.x = -tangent.x;
+                relative.y = -tangent.y;
+                relative.z = -tangent.z;
+#else
                 relative.x = 0.0f - tangent.x;
                 relative.y = 0.0f - tangent.y;
                 relative.z = 0.0f - tangent.z;
+#endif
                 computeFriction(&friction, &longForce, &latForce, engine->m_template, relative,
                                 forwardSpeed, forward, right, false);
             }
@@ -2545,26 +2891,29 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
             nodeRight.x = nodeTransform.m[0];
             nodeRight.y = nodeTransform.m[1];
             nodeRight.z = nodeTransform.m[2];
-            Vec3 np;
-            alongNormal(nodeRight, m_averageNormal, np);
+            const Vec3 np = wheelProjection(nodeRight, m_averageNormal).stored();
             const Mat4& nodeTransform2 = node->getAbsoluteTransformation();
+#if !DEDICATED || defined(_WIN32)
             Vec3 lateral;
             lateral.x = nodeTransform2.m[0] - np.x;
             lateral.y = nodeTransform2.m[1] - np.y;
             lateral.z = nodeTransform2.m[2] - np.z;
-            Vec3 lateralPart;
-            const float ll = lateral.z * lateral.z + lateral.y * lateral.y + lateral.x * lateral.x;
-            if (fabsf(ll) > FLT_EPSILON)
+            const Vec3 lateralPart = wheelProjection(tangent, lateral).stored();
+#else
+            // ELF 836C0E7..836C31A retains the differences through this projection.
+            const WheelVector lateral = {sub(nodeTransform2.m[0], np.x),
+                sub(nodeTransform2.m[1], np.y), sub(nodeTransform2.m[2], np.z)};
+            const Real ll = add(mul(lateral.z, lateral.z),
+                add(mul(lateral.y, lateral.y), mul(lateral.x, lateral.x)));
+            Vec3 lateralPart = {0, 0, 0};
+            // ELF 836C18D takes JB for greater or unordered |ll|.
+            if (!(abs(wide(store(ll))) <= wide(FLT_EPSILON)))
             {
-                const float k = (tangent.y * lateral.y + tangent.x * lateral.x + tangent.z * lateral.z) / ll;
-                lateralPart.x = lateral.x * k;
-                lateralPart.y = lateral.y * k;
-                lateralPart.z = lateral.z * k;
+                const Real k = div(add(add(mul(tangent.y, lateral.y), mul(tangent.x, lateral.x)),
+                    mul(tangent.z, lateral.z)), ll);
+                lateralPart = {store(mul(lateral.x, k)), store(mul(lateral.y, k)), store(mul(lateral.z, k))};
             }
-            else
-            {
-                lateralPart.x = lateralPart.y = lateralPart.z = 0.0f;
-            }
+#endif
             relative.x = -lateralPart.x;
             relative.y = -lateralPart.y;
             relative.z = -lateralPart.z;
@@ -2573,8 +2922,9 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
             force.z = tangent.z - lateralPart.z;
             if (L::objectTemplate(getObject())->getClassID() == CID_SpringTemplate)
             {
-                const float along = forward.y * force.y + forward.x * force.x + forward.z * force.z;
-                static_cast<PhysicsSpring*>(node)->m_wheelSpin = along / wheel->getWheelRadius();
+                const float along = store(add(add(mul(forward.x, force.x), mul(forward.y, force.y)),
+                                              mul(forward.z, force.z)));
+                static_cast<PhysicsSpring*>(node)->m_wheelSpin = store(div(along, wheel->getWheelRadius()));
             }
             if ((m_grip & 4) != 0)
                 computeFriction(&friction, &longForce, &latForce, engine->m_template, relative,
@@ -2595,8 +2945,8 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
         where.z = m_averagePosition.z + at.z;
         rootNode->addFrictionAtAbsolutePosition(where, impulse);          // +0x98
     }
-    if (m_averageSpeed.x * m_averageSpeed.x + m_averageSpeed.y * m_averageSpeed.y
-            + m_averageSpeed.z * m_averageSpeed.z > 0.1f
+    if (add(add(mul(m_averageSpeed.x, m_averageSpeed.x), mul(m_averageSpeed.y, m_averageSpeed.y)),
+            mul(m_averageSpeed.z, m_averageSpeed.z)) > wide(0.1f)
         && rootNode->getSleepiness() >= 0)
         rootNode->setIsAwake();
     m_contactCount = 0;

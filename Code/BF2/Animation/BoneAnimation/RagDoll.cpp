@@ -16,6 +16,7 @@
 #include "../../Game/Utility/Vars.h"               // the rd_* cvar handles
 #include "../../Game/Objects/IObject.h"
 #include "../../Game/Objects/IObjectTemplate.h"
+#include "../../Game/Objects/GeometryPartAccess.h"
 #include "../../Game/Objects/ObjectLayoutAccess.h" // the raw Object offsets the ELF reads
 #include "../../Scene/Object/ObjectManager.h"      // objectManager->getObjectsFromGrid
 #include "../../Scene/Object/ObjectPredicator.h"   // ObjectFlagPredicator - the predicator's base
@@ -29,6 +30,7 @@
 #include "../../Core/IBase.h"
 #include "../../Core/SmartItf.h"                 // classManager - the DebugRenderer singleton
 #include "../../Core/ClassManager.h"
+#include "../../GeomMisc/DebugRenderer.h"
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
@@ -804,101 +806,28 @@ void RagDoll::checkDistanceLessThanConstraints()
 // between its two points, 0.002 thick, coloured through the mesh's IID 80007 interface.
 namespace {
 
-// "DebugRenderer" (geom::IDebugRenderer, GeomMisc/DebugRenderer.h): the slots used here, in table
-// order. Declared locally, as AI's DebugRenderer.cpp does for its writer.
-class IDebugGeometryQueue : public hfe::IBase
+// The cylinder publishes an explicit geometry table, not a complete C++ interface.
+// BF2.exe 0x7E744A calls +0xF8; ELF 0x8344368 / 0x8345E27 call +0xFC.
+// Native static geometry tables retain PE order, selected by geometry_part::slot.
+void setDebugCylinderColour(void* mesh, const hfe::Vec4& colour)
 {
-public:
-    virtual void flush() = 0;                                                           // +0x10
-    virtual void queueGeometry(unsigned int classId, const hfe::Mat4& transform,
-                               const std::string& technique) = 0;                       // +0x14
-    virtual hfe::IBase* acquireGeometry(unsigned int classId) = 0;                           // +0x18
+    typedef void (__thiscall* SetColour)(void*, const hfe::Vec4&);
+    hfe::world::geometry_part::slot<SetColour>(mesh, 0xF8, 0xFC)(mesh, colour);
+}
 
-protected:
-    ~IDebugGeometryQueue() {}
-};
-
-// The debug mesh's table up to its colour setter: entry 62 (+0xF8) of the DebugCylinderMesh table
-// (RendDX9 PE 0x1020BD00, GeomMisc/DebugCylinderMesh.cpp). The entries before it are not called.
-class IDebugMeshColour : public hfe::IBase
-{
-public:
-    virtual void unused10() = 0;
-    virtual void unused14() = 0;
-    virtual void unused18() = 0;
-    virtual void unused1C() = 0;
-    virtual void unused20() = 0;
-    virtual void unused24() = 0;
-    virtual void unused28() = 0;
-    virtual void unused2C() = 0;
-    virtual void unused30() = 0;
-    virtual void unused34() = 0;
-    virtual void unused38() = 0;
-    virtual void unused3C() = 0;
-    virtual void unused40() = 0;
-    virtual void unused44() = 0;
-    virtual void unused48() = 0;
-    virtual void unused4C() = 0;
-    virtual void unused50() = 0;
-    virtual void unused54() = 0;
-    virtual void unused58() = 0;
-    virtual void unused5C() = 0;
-    virtual void unused60() = 0;
-    virtual void unused64() = 0;
-    virtual void unused68() = 0;
-    virtual void unused6C() = 0;
-    virtual void unused70() = 0;
-    virtual void unused74() = 0;
-    virtual void unused78() = 0;
-    virtual void unused7C() = 0;
-    virtual void unused80() = 0;
-    virtual void unused84() = 0;
-    virtual void unused88() = 0;
-    virtual void unused8C() = 0;
-    virtual void unused90() = 0;
-    virtual void unused94() = 0;
-    virtual void unused98() = 0;
-    virtual void unused9C() = 0;
-    virtual void unusedA0() = 0;
-    virtual void unusedA4() = 0;
-    virtual void unusedA8() = 0;
-    virtual void unusedAC() = 0;
-    virtual void unusedB0() = 0;
-    virtual void unusedB4() = 0;
-    virtual void unusedB8() = 0;
-    virtual void unusedBC() = 0;
-    virtual void unusedC0() = 0;
-    virtual void unusedC4() = 0;
-    virtual void unusedC8() = 0;
-    virtual void unusedCC() = 0;
-    virtual void unusedD0() = 0;
-    virtual void unusedD4() = 0;
-    virtual void unusedD8() = 0;
-    virtual void unusedDC() = 0;
-    virtual void unusedE0() = 0;
-    virtual void unusedE4() = 0;
-    virtual void unusedE8() = 0;
-    virtual void unusedEC() = 0;
-    virtual void unusedF0() = 0;
-    virtual void unusedF4() = 0;
-    virtual void setColour(const hfe::Vec4& colour) = 0;                                // +0xF8
-
-protected:
-    ~IDebugMeshColour() {}
-};
-
-const unsigned int kDebugCylinderMesh  = 81016u;   // CID_DebugCylinderMesh (BF2.exe ds:0x94F660)
+const unsigned int kDebugCylinderTemplate = 81016u; // BF2.exe ds:0x94F660; ELF ds:0x8983DD4
 const unsigned int kIDebugCylinderMesh = 80007u;   // IID_IDebugCylinderMesh (BF2.exe ds:0x94F5D0)
 
-IDebugGeometryQueue* debugRenderer()
+hfe::geom::IDebugRenderer* debugRenderer()
 {
-    return static_cast<IDebugGeometryQueue*>(hfe::classManager->getSingleton(std::string("DebugRenderer")));
+    // BF2.exe 0x7E718E: ClassManager +0x48; ELF 0x8343F81 / 0x8345911: +0x4C.
+    return static_cast<hfe::geom::IDebugRenderer*>(hfe::classManager->getSingleton(std::string("DebugRenderer")));
 }
 
 // The shared segment body (BF2.exe 0x7E71B0..0x7E7450, ELF 0x8343F40): scale(0.002, 0.002, |d|)
 // times the orthonormal basis built from d, translated to the midpoint, queued and coloured. The
 // renderer and the acquired geometry are used unchecked; only the colour interface is tested.
-void queueSegment(IDebugGeometryQueue* renderer, const hfe::Vec3& from, const hfe::Vec3& to,
+void queueSegment(hfe::geom::IDebugRenderer* renderer, const hfe::Vec3& from, const hfe::Vec3& to,
                   const hfe::Vec4& colour)
 {
     hfe::Vec3 d;
@@ -929,11 +858,12 @@ void queueSegment(IDebugGeometryQueue* renderer, const hfe::Vec3& from, const hf
     const hfe::Mat4 scaled = transform;
     transform.mult(scaled, basis);
 
-    renderer->queueGeometry(kDebugCylinderMesh, transform, std::string(""));
-    hfe::IBase* geometry = renderer->acquireGeometry(kDebugCylinderMesh);
-    IDebugMeshColour* mesh = static_cast<IDebugMeshColour*>(geometry->queryInterface(kIDebugCylinderMesh));
+    // Both images: queue +0x14, acquire +0x18, queryInterface +0x0C; no ownership change.
+    renderer->queueGeometry(kDebugCylinderTemplate, transform, std::string(""));
+    hfe::IBase* geometry = static_cast<hfe::IBase*>(renderer->acquireGeometry(kDebugCylinderTemplate));
+    void* mesh = geometry->queryInterface(kIDebugCylinderMesh);
     if (mesh)
-        mesh->setColour(colour);
+        setDebugCylinderColour(mesh, colour);
 }
 
 } // namespace
@@ -949,7 +879,7 @@ void RagDoll::drawDebugLine(const Vec3& from, const Vec3& to, const hfe::Vec4& c
 // particles. The renderer is looked up once, before the loop.
 void RagDoll::drawConstraints()
 {
-    IDebugGeometryQueue* renderer = debugRenderer();
+    hfe::geom::IDebugRenderer* renderer = debugRenderer();
     hfe::Vec4 red;
     red.x = 1.0f; red.y = 0.0f; red.z = 0.0f; red.w = 1.0f;
     for (std::list<RagDollTemplate::Constraint>::iterator it = m_template->m_distanceConstraints.begin();

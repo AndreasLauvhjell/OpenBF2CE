@@ -28,6 +28,7 @@
 
 #include <cmath>
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -41,6 +42,7 @@ int GrapplingHookRope::globalGrapplingHookRopeId = 0; // ds:0x8AAD020
 float GrapplingHookRope::m_frameRate = tickrate::kRetailTickSeconds; // ds:0x8987A14, raw 0x3D088889
 float GrapplingHookRope::m_kineticFriction = 0.1f; // ds:0x8987A04; PE 0x8301EC
 float GrapplingHookRope::m_staticFriction = 0.0001f; // ds:0x8987A08; PE 0x8301F0
+Vec3 GrapplingHookRope::m_gravity = { 0.0f, -0.03f, 0.0f };
 
 // ELF C2 0x8177350 / C1 0x81775D0; PE constructor independently confirms the scalar sheet and
 // updateFlags(0x3000, 0). Members omitted from this list are deliberately uninitialized in retail.
@@ -262,8 +264,8 @@ void GrapplingHookRope::initialize()
 
     grapplingHookRopeMap.insert(std::make_pair(m_networkableId, this));
 
-    _float164 = m_ropeTemplate->_float174;
-    _dword168 = m_ropeTemplate->_dword178;
+    _float164 = m_ropeTemplate->m_maxRopeLength;
+    _dword168 = m_ropeTemplate->m_numberOfLinks;
     _dword170 = static_cast<int>(static_cast<float>(_dword168) * 0.8f);
     m_ropeLinks.clear();
     _dword16C = _dword168 + 1;
@@ -598,15 +600,13 @@ void GrapplingHookRope::setRopeLinksTransformations()
 // configurable physics gravity. Pinned/event particles are skipped.
 void GrapplingHookRope::applyForces()
 {
-    static const Vec3 ropeGravity = { 0.0f, -0.03f, 0.0f }; // ds:0x8AAD030..38
     for (std::vector<RopeParticle>::iterator it = m_particles.begin();
          it != m_particles.end(); ++it)
     {
         if (!it->m_eventFlag)
         {
-            it->m_force.x += ropeGravity.x;
-            it->m_force.y += ropeGravity.y;
-            it->m_force.z += ropeGravity.z;
+            it->m_force.y = bf2x87::store(bf2x87::add(
+                bf2x87::wide(m_gravity.y), bf2x87::wide(it->m_force.y)));
         }
     }
 }

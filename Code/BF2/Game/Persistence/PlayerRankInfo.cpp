@@ -64,12 +64,14 @@ int PlayerRankInfo::getNumKeys()
     return getKeyMap(0)->getNumKeys();
 }
 KeyMap* PlayerRankInfo::getKeyMap(unsigned int index) { return m_parser.getKeyMap(index); }
+// BF2.exe 0x0047D0C0; PlayerRankInfo table 0x008A109C +0x20 (shared body).
 std::string PlayerRankInfo::getKeyValue(unsigned int index, const std::string& name)
 {
     KeyMap* map = getKeyMap(index);
     if (map && map->findKey(name)) return map->findKey(name)->value;
     return "";
 }
+// BF2.exe 0x0047B4A0; PlayerRankInfo table 0x008A109C +0x24 (shared body).
 bool PlayerRankInfo::getKey(unsigned int index, int keyIndex, std::string& key, std::string& value)
 {
     KeyMap* map = getKeyMap(index);
@@ -143,7 +145,10 @@ void PlayerRankInfo::onGetComplete(const std::string& response)
         }
     }
 }
+// BF2.exe 0x0047D0A0; secondary table 0x008A1080 +0x08 (shared forwarding body).
 void PlayerRankInfo::onGetFailure(const std::string& error) { HTTPRequest::onGetFailure(error); }
+// BF2.exe 0x0047D0B0; secondary table 0x008A1080 +0x10/+0x14 (shared forwarding body).
 void PlayerRankInfo::onPostComplete(const std::string& response) { HTTPRequest::onPostComplete(response); }
+// BF2.exe 0x0047D0B0.
 void PlayerRankInfo::onPostFailure(const std::string& error) { HTTPRequest::onPostFailure(error); }
 } }

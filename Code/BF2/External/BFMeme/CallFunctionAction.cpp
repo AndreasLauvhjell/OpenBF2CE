@@ -5,8 +5,10 @@
 #include "Stream.h"
 #include "TypeDescriptor.h"
 namespace dice { namespace meme {
+// BF2.exe 0x00834AD0
 CallFunctionAction::CallFunctionAction() : m_function(nullptr) {}
 CallFunctionAction::~CallFunctionAction() {}                     // 835660, shared with SetVariableAction
+// BF2.exe 0x00834A50
 TypeDescriptor* CallFunctionAction::getClassType()
 {
     static ClassTypeDescriptor<CallFunctionAction, Action> type("dice::meme::CallFunctionAction");
@@ -17,6 +19,7 @@ unsigned int CallFunctionAction::getObjectSize() { return sizeof(CallFunctionAct
 
 // The tail normalises the stream result with setne, so a nonzero that
 // is not 1 still reports true; reproduced by the explicit comparison.
+// BF2.exe 0x008348D0
 bool CallFunctionAction::streamProperties(System* system, Stream* stream)
 {
     if (!Action::streamProperties(system, stream)) return false;
@@ -26,6 +29,7 @@ bool CallFunctionAction::streamProperties(System* system, Stream* stream)
 
 // No diagnostic on the empty arm - an action with no Function simply
 // reports false, and only the first argument reaches the Function.
+// BF2.exe 0x00834910
 bool CallFunctionAction::execute(System* system, const Rect*, const NodeState*,
                                  const NodeInputEvent*)
 {

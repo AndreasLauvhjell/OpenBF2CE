@@ -44,6 +44,7 @@ public:
     int getMapZoom(); // 0x785B40; same four native stores as setMapZoom
     void setMapStatic(bool); // 0x785BA0; posts ECHud 10 synchronously
     void setCloseToMine(bool); // 0x7893D0; forwards to setBool and discards its result
+    void setDisplayTickets(bool); // nonvirtual 0x75E703; both Boolean setter results discarded
     void setTeam(int team);  // 0x787260; team selector, not a Boolean
     void setHudMode(int mode); // 0x786260, nonvirtual; [INFERRED] source name/void return
     void setSelectedTeam(int team); // 0x785F80, nonvirtual; both Boolean results discarded

@@ -7,6 +7,7 @@
 
 namespace dice { namespace hfe { namespace hud {
 
+// BF2.exe 0x00750F10
 bool BF2HudManager::setPointerSize(int width, int height)
 {
     m_field154 = static_cast<float>(width);
@@ -16,77 +17,91 @@ bool BF2HudManager::setPointerSize(int width, int height)
 
 // Each shipped setter owns its string argument, conditionally loads a texture,
 // and returns true even when the UI system is absent. No old-handle release.
+// BF2.exe 0x00750F40
 bool BF2HudManager::setMouseTextureEmpty(std::string name)
 {
     if (ref2System) m_field164 = ref2System->loadTexture(name.c_str(), true);
     return true;
 }
+// BF2.exe 0x00750F80
 bool BF2HudManager::setMouseTextureFull(std::string name)
 {
     if (ref2System) m_field168 = ref2System->loadTexture(name.c_str(), true);
     return true;
 }
+// BF2.exe 0x00750FC0
 bool BF2HudManager::setMouseTextureArtillery(std::string name)
 {
     if (ref2System) m_field16c = ref2System->loadTexture(name.c_str(), true);
     return true;
 }
+// BF2.exe 0x00751000
 bool BF2HudManager::setMouseTextureUAV(std::string name)
 {
     if (ref2System) m_field170 = ref2System->loadTexture(name.c_str(), true);
     return true;
 }
+// BF2.exe 0x00751040
 bool BF2HudManager::setMouseTextureSupply(std::string name)
 {
     if (ref2System) m_field174 = ref2System->loadTexture(name.c_str(), true);
     return true;
 }
+// BF2.exe 0x00751080
 bool BF2HudManager::setMouseTextureCancel(std::string name)
 {
     if (ref2System) m_field178 = ref2System->loadTexture(name.c_str(), true);
     return true;
 }
 
+// BF2.exe 0x00751940
 bool BF2HudManager::setCommMouseSensitivity(int value)
 {
     m_field17c = value;
     return true;
 }
+// BF2.exe 0x00751960
 bool BF2HudManager::setPointerMouseSensitivity(int value)
 {
     m_field180 = value;
     return true;
 }
+// BF2.exe 0x00751E90
 bool BF2HudManager::setCommPos(int x, int y)
 {
     m_field208 = static_cast<float>(x);
     m_field20c = static_cast<float>(y);
     return true;
 }
+// BF2.exe 0x00751EB0
 bool BF2HudManager::setCommSize(int width, int height)
 {
     m_field200 = static_cast<float>(width);
     m_field204 = static_cast<float>(height);
     return true;
 }
+// BF2.exe 0x00751ED0
 bool BF2HudManager::setCommMousePos(int x, int y)
 {
     m_field1f8 = static_cast<float>(x);
     m_field1fc = static_cast<float>(y);
     return true;
 }
+// BF2.exe 0x00751EF0
 bool BF2HudManager::setSpottedMenuPos(int x, int y)
 {
     m_field220 = static_cast<float>(x);
     m_field224 = static_cast<float>(y);
     return true;
 }
+// BF2.exe 0x00751F10
 bool BF2HudManager::setSpottedMenuSize(int width, int height)
 {
     m_field218 = static_cast<float>(width);
     m_field21c = static_cast<float>(height);
     return true;
 }
+// BF2.exe 0x00751F30
 bool BF2HudManager::setSpottedMousePos(int x, int y)
 {
     m_field210 = static_cast<float>(x);
@@ -102,9 +117,12 @@ int BF2HudManager::getMaximumNrOfCPs() // 5FFEE0; [INFERRED] name
     return m_field150;
 }
 
+// BF2.exe 0x007519B0
 bool BF2HudManager::getPaint() { return m_field248; }
+// BF2.exe 0x007519C0
 bool BF2HudManager::getUpdate() { return m_field249; }
 
+// BF2.exe 0x007AF130
 meme::BfEditData* BF2HudManager::getEditData(int selector)
 {
     switch (selector) {
@@ -114,6 +132,7 @@ meme::BfEditData* BF2HudManager::getEditData(int selector)
     default: return 0;
     }
 }
+// BF2.exe 0x007AF2D0
 meme::Data* BF2HudManager::getStringData(int selector)
 {
     switch (selector) {
@@ -124,6 +143,7 @@ meme::Data* BF2HudManager::getStringData(int selector)
     }
 }
 
+// BF2.exe 0x0074FD50
 void BF2HudManager::setMode(int mode, bool savePrevious)
 {
     if (mode == getMode()) return;
@@ -134,28 +154,35 @@ void BF2HudManager::setMode(int mode, bool savePrevious)
 }
 
 // Keep virtual dispatch and the repeated mode queries used by these wrappers.
+// BF2.exe 0x0074FF40
 void BF2HudManager::toggleMode(int first, int second)
 {
     if (getMode() == first) setMode(second, true);
     else setMode(first, true);
 }
+// BF2.exe 0x00751A00
 int BF2HudManager::getMode() { return m_field250; }
+// BF2.exe 0x00751A10
 int BF2HudManager::getPreviousMode() { return m_field254; }
+// BF2.exe 0x0074FDA0
 bool BF2HudManager::unknown1E8()
 {
     getMode(); // Shipped discarded virtual call precedes unconditional true.
     return true;
 }
+// BF2.exe 0x0074FDD0
 bool BF2HudManager::isCommanderShown() // 74FDD0, no adapter null guard
 {
     return m_field104->getBool("CommanderShow");
 }
+// BF2.exe 0x0074FE00
 bool BF2HudManager::wasCommanderMode()
 {
     const int mode = getPreviousMode();
     return mode == 15 || mode == 21 || mode == 16 || mode == 22 ||
            mode == 24 || mode == 25 || mode == 23;
 }
+// BF2.exe 0x0074FE40
 bool BF2HudManager::isCommanderMode(int mode)
 {
     return mode == 15 || mode == 21 || mode == 16 || mode == 22 ||
@@ -163,16 +190,19 @@ bool BF2HudManager::isCommanderMode(int mode)
            ((mode == 27 || isChatActive() || mode == 9 || mode == 12) &&
             wasCommanderMode());
 }
+// BF2.exe 0x0074FDB0
 bool BF2HudManager::isScoreboardMode()
 {
     const int mode = getMode();
     return mode == 9 || mode == 12;
 }
+// BF2.exe 0x0074FED0
 bool BF2HudManager::isOrderMode()
 {
     const int mode = getMode();
     return mode == 27 || mode == 21 || mode == 16 || mode == 20 || mode == 19;
 }
+// BF2.exe 0x0074FF80
 bool BF2HudManager::activateRadio(HudRadio* radio)
 {
     if (!radio) return false;
@@ -181,17 +211,20 @@ bool BF2HudManager::activateRadio(HudRadio* radio)
     radio->setEnabled(false);
     return true;
 }
+// BF2.exe 0x00750230
 void BF2HudManager::resetRadio(HudRadio* radio) // 750230, no radio null guard
 {
     if (getMode() != 15) setMode(0, true);
     radio->setEnabled(true);
     radio->setActive(false);
 }
+// BF2.exe 0x007AFDC0
 void BF2HudManager::setSpottedMenuActive()
 {
     setMode(6, false);
 }
 
+// BF2.exe 0x00750020
 bool BF2HudManager::updateRadioMode()
 {
     // The first disabled/inactive radio terminates the search even when no mode
@@ -233,12 +266,14 @@ Bf2HudBuilder* BF2HudManager::getBuilder() { return m_field0fc; }
 HudScoreboard* BF2HudManager::getScoreboard() { return m_field120; }
 HudVoip* BF2HudManager::getVoip() { return m_field124; }
 HudVoteMap* BF2HudManager::getVoteMap() { return m_field128; }
+// BF2.exe 0x00751A40
 HudRadio* BF2HudManager::getSquadRadio() { return m_field110; }
 HudRadio* BF2HudManager::getVehicleRadio() { return m_field10c; }
 HudRadio* BF2HudManager::getInfantryRadio() { return m_field108; }
 HudRadio* BF2HudManager::getSquadLeaderRadio() { return m_field114; }
 HudRadio* BF2HudManager::getCommanderRadio() { return m_field118; }
 HudKitSelection* BF2HudManager::getKitSelection() { return m_field11c; }
+// BF2.exe 0x00751A60
 HudInformationAdapter* BF2HudManager::getInformationAdapter() { return m_field104; }
 
 } } }

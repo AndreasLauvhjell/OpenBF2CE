@@ -29,6 +29,7 @@ struct VoipPlayerMuteNotification
 
 // NO OUT-OF-line ELF address - executeServer builds one inline at 0x8081789. These are its
 // stores.
+// BF2.exe 0x00541F60.
 VoipPlayerMuteEvent::VoipPlayerMuteEvent(bool muted, int mutedPlayerId, int targetPlayerId)
     : GameEvent()
     , m_muted(muted)                                                      // +0x0C

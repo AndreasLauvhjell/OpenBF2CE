@@ -14,6 +14,7 @@ public:
     virtual void init();
     virtual void handleFrameUpdate(float);
     void addAbsolutePoint();
+    void renderLines();
 
 private:
     const AreaObjectTemplate* m_areaTemplate; // ELF +0x13C / PE +0x154

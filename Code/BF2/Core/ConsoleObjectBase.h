@@ -19,13 +19,16 @@ public:
     virtual ~ConsoleObjectBaseImpl();                        // +0x00 / +0x04
 
     // ConsoleObject overrides in ABI order. Accessors read binding metadata unless noted.
+    // BF2VoipServer.dll 0x1000DB1B
     virtual void*         getObject() const;                 // +0x08 0x83be770  base returns 0
+    // BF2VoipServer.dll 0x1000DB1E
     virtual const char*   getObjectName() const;             // +0x0C / +0x08
     virtual const char*   getFunctionName() const;           // +0x10 / +0x0C
 
     // Returns the binding kind: 0 method, 1 read/write, 2 read-only, 3 write-only.
     // Property reads use zero arguments; writes use one. ConsoleObjects' get/set prefix lookup
     // uses the inverse type-2/type-3 tests; preserve that distinction from command execution.
+    // BF2VoipServer.dll 0x1000DB26
     virtual int           getType() const;                   // +0x14 / +0x04
 
     virtual int           getAccess() const;                 // +0x18 / +0x10
@@ -33,6 +36,7 @@ public:
 
     // Returns borrowed type-name strings for the result and indexed argument.
     virtual const char*   getReturnType() const;             // +0x20 / +0x4C
+    // BF2VoipServer.dll 0x1000DB36
     virtual const char*   getArgType(int index) const;       // +0x24 0x83be7e0  -> +0x50 + index*4
 
     virtual int           getMinNoArgs() const;              // +0x28 / +0x18
@@ -46,17 +50,23 @@ public:
     // mutable range-bound members, not float values; see Core/ConsoleObject.h.
     virtual bool          isActive() const;                  // +0x30
     virtual bool          hasRange() const;                  // +0x34
+    // BF2VoipServer.dll 0x1000DB56
     virtual std::pair<const void*, const void*> getRange() const; // +0x38
+    // BF2VoipServer.dll 0x1000DBDA
     virtual std::pair<std::string, std::string> getRangeAsString() const;  // +0x3C
+    // BF2VoipServer.dll 0x1000DB68
     virtual std::string   getDeltaAsString() const;          // +0x40
 
     virtual bool          hasReturnValue() const;            // +0x44 0x83be990  -> +0xA0 (byte)
+// BF2VoipServer.dll 0x1000DB81
     virtual bool          isDynamic() const;                 // +0x48 0x83be9a0  -> +0xA1 (byte)
 
     // Returns whether getType() identifies a set/get property (value one).
     virtual bool          isSetGet() const;                  // +0x4C
 
+// BF2VoipServer.dll 0x1000DB90
     virtual bool          hasBundledType() const;            // +0x50
+    // BF2VoipServer.dll 0x1000DB95
     virtual std::string   getTypeDescription() const;        // +0x54
 
     // Executes the binding: converts the arguments, calls the C++ function, formats the result.
@@ -70,10 +80,12 @@ public:
                                          const std::string&); // +0x68 0x83beaa0  stub, empty (5 bytes)
     virtual bool        objectHasRange() const;               // +0x6C 0x83be840  stub -> 0
     virtual std::pair<const void*, const void*> getObjectRange() const; // +0x70
+    // BF2VoipServer.dll 0x1000DBAA
     virtual std::string getObjectDeltaAsString() const;       // +0x74
     virtual std::pair<std::string, std::string> getObjectRangeAsString() const; // +0x78
     virtual void        checkObjectRange(bool);               // +0x7C 0x83beab0  stub -> 0
     virtual bool        objectHasBundledType() const;         // +0x80 0x83be9d0  stub -> 0
+    // BF2VoipServer.dll 0x1000DBC2
     virtual std::string getObjectTypeDescription() const;     // +0x84
 
 protected:

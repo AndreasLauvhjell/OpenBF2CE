@@ -184,6 +184,7 @@ void Spring::handleUpdate(float dt, unsigned int flags)
 
 // 2 (entered) -> occupied; 3 (left) -> not occupied, rotation speed 0; then
 // Bundle::handleMessage for every message.
+// BF2.exe 0x006834B0.
 void Spring::handleMessage(TemplateMessage message, IPlayer* player, bool flag)
 {
     const int m = static_cast<int>(message);

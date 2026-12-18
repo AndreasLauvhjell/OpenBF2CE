@@ -133,8 +133,7 @@ bool EffectProperties::makeScript(io::IStream* stream)
     std::ostringstream out;
     bool enabled = effectPropertiesUsed();
     if (!enabled)
-        for (unsigned int property = 0; property < 6; ++property)
-            if (m_used[property]) { enabled = true; break; }
+        enabled = effectPropertiesForceUsed();
     if (enabled)
     {
         out << "rem begin Auto-generated effectProperties-part." << std::endl;
@@ -156,6 +155,15 @@ bool EffectProperties::makeScript(io::IStream* stream)
     }
     const std::string text = out.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.size())) == text.size();
+}
+
+// ELF 0x081FDC50.
+bool EffectProperties::effectPropertiesForceUsed() const
+{
+    for (unsigned int property = 0; property < 6; ++property)
+        if (m_used[property])
+            return true;
+    return false;
 }
 
 } // namespace world

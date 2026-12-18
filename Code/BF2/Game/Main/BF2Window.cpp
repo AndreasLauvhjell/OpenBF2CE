@@ -21,6 +21,7 @@ Window* mainWindow = 0;                             // dword_9EB078
 
 // . Builds the handler list (0x58DE30, size 0), zeroes the handle, constructs the
 // title, zeroes width/height and every flag except m_visible, and publishes `this`.
+// BF2.exe 0x0058E4B0.
 Window::Window()
     : m_hwnd(0)
     , m_width(0)
@@ -35,6 +36,7 @@ Window::Window()
 
 // . Resets the vptr (implicit here), hides and destroys the window if one exists -
 // the handle is re-tested inside, as shipped - clears the global, destroys the title and the list.
+// BF2.exe 0x0058E500.
 Window::~Window()
 {
     if (m_hwnd)
@@ -52,6 +54,7 @@ Window::~Window()
 
 // . The title doubles as the window class name. x / y == -1 mean 50. The `this`
 // passed as lpParam is never read back: the wndproc finds the window through `mainWindow`.
+// BF2.exe 0x0058E270.
 bool Window::create(const std::string& title, int width, int height, bool fullscreen,
                     bool hideCursor, int iconId, int x, int y)
 {
@@ -130,6 +133,7 @@ bool               Window::getVisible() const     { return m_visible; }
 bool               Window::getFullscreen() const  { return m_fullscreen; }
 HWND               Window::getHwnd() const        { return m_hwnd; }
 
+// BF2.exe 0x0058DDC0.
 void Window::destroy()
 {
     if (m_hwnd)
@@ -141,6 +145,7 @@ void Window::destroy()
 }
 
 // . The flag is written whether or not a window exists.
+// BF2.exe 0x0058DDF0.
 void Window::show(bool visible)
 {
     m_visible = visible;
@@ -152,15 +157,18 @@ void Window::show(bool visible)
     }
 }
 
-// : an insert at the list's end (0x58DEC0) and a size bump. 0x58E490, 19 B: the
-// 77-byte erase-by-value helper at 0x72FC40. [INFERRED] that the helper removes one entry; a
-// std::list::remove drops every equal one, which only differs if a handler was added twice.
+// Adds a handler at the list's end and increments the size.
+// Removal traverses the entire list, deleting every equal entry; duplicate handlers
+// are removed together, matching std::list::remove.
+// BF2.exe 0x0058E560.
 void Window::addMessageHandler(MessageHandler handler)      { m_handlers.push_back(handler); }
+// BF2.exe 0x0058E490.
 void Window::removeMessageHandler(MessageHandler handler)   { m_handlers.remove(handler); }
 
 // . `handled` starts true and is cleared on the fall-through path; only the messages
 // that jump straight to the dispatch keep it. Every registered handler is called regardless of the
 // message, and its return value is ignored (the call at 0x58E098 discards eax).
+// BF2.exe 0x0058DF40.
 LRESULT CALLBACK Window::wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
     if (!hwnd)
@@ -187,7 +195,7 @@ LRESULT CALLBACK Window::wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
             break;
 
         case WM_COMMAND:                            // 0x111
-            if (wParam != 2)                        // idcancel
+            if (static_cast<unsigned short>(wParam) != 2) // BF2.exe 58E075: LOWORD, idcancel
                 break;
             DestroyWindow(hwnd);
             goto dispatch;
@@ -266,6 +274,7 @@ dispatch:
 
 // BF2Window - the derived class. Bodies at 0x45D770..0x45D8B0.
 
+// BF2.exe 0x0045D770.
 BF2Window::BF2Window()                              // Window() then the vptr
     : Window()
 {
@@ -277,6 +286,7 @@ BF2Window::~BF2Window()                             // vptr, Window::~Window, fr
 
 // . y is read before x, and create() is called directly (a non-virtual call to the
 // base body), not through the vtable.
+// BF2.exe 0x0045D7A0.
 bool BF2Window::createFromSettings(const std::string& title, int width, int height,
                                    bool fullscreen, bool hideCursor, int iconId)
 {
@@ -291,6 +301,7 @@ void BF2Window::setHwnd(HWND hwnd)                  //  (folded)
 }
 
 // . Client size -> outer size with the frame metrics, keeping the position.
+// BF2.exe 0x0045D7F0.
 void BF2Window::resizeClient(int width, int height)
 {
     const int outerWidth  = width + 2 * GetSystemMetrics(SM_CXFRAME);           // 32
@@ -300,6 +311,7 @@ void BF2Window::resizeClient(int width, int height)
 }
 
 // . Reads the current flag to pick the other style, then flips the flag last.
+// BF2.exe 0x0045D840.
 void BF2Window::toggleFullscreenStyle()
 {
     if (m_fullscreen)

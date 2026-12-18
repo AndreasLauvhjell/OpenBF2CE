@@ -1,0 +1,3 @@
+address,symbol,file,line,reason
+0x10006E40,"BF2VoipServer::CDebugRoutingState::OutputFullState(CBF2VoipServerInstance*, unsigned char)",Code/BF2/VoipServer/VoipDebug.cpp,167,multiple function/definition candidates
+0x10006E40,"BF2VoipServer::{anon}::writeRoutingFields(ostream&, const SetPlayerData&)",Code/BF2/VoipServer/VoipDebug.cpp,54,multiple function/definition candidates

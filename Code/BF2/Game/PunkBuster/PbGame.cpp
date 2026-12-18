@@ -61,6 +61,7 @@ IGameServer* gameServer() { return static_cast<IGameServer*>(game->queryInterfac
 } // namespace
 
 // 0x4D94D0 / ELF 0x84F7340: the working directory (filled once).
+// BF2.exe 0x004D94D0.
 char* PB_basepath()
 {
     if (!s_pbPath[0]) currentDirectory(s_pbPath, 0x200);
@@ -68,6 +69,7 @@ char* PB_basepath()
 }
 #if !DEDICATED
 // 0x4D9500: the working directory too, in the same buffer.
+// BF2.exe 0x004D9500.
 char* PB_homepath()
 {
     if (!s_pbPath[0]) currentDirectory(s_pbPath, 0x200);
@@ -207,6 +209,7 @@ void PB_sv_sendToClient(int index, char* data, int length)
 #if !DEDICATED
 // 0x4D9B30: a PB packet to the joined server: "\xff\xff\xff\xff" + data, sent to the host and port of
 // the client's server address.
+// BF2.exe 0x004D9B30.
 void PB_cl_sendToServer(char* data, int length)
 {
     if (!game) return;
@@ -258,6 +261,7 @@ int PB_GlQuery(char*) { return 0; }
 // 0x4D9DE0 / ELF 0x84F88B0: a "\xff\xff\xff\xff" PB datagram from `from`. Types other than S 2 G I Y B L
 // go to the client glue (client image); types other than C 1 J go to the server glue with the index of
 // the player whose connection address matches (the player count when none does).
+// BF2.exe 0x004D9DE0.
 void PB_handlePacket(char* data, int length, const char* from)
 {
     std::string playerAddress;

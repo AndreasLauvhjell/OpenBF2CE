@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Implementation belongs to the attested Geom/BundledMesh.cpp TU (1021B300).
 // [INFERRED] source split keeps its main draw beside the recovered instance owner.
 // RendDX9.dll 1.50: 10104F70..101063A9, all instructions read. No dedicated ELF body.
@@ -301,8 +305,8 @@ void BundledMesh::draw(void*,void*,void*)
                 if(cameraGate->getInsideDamageThreshold()>=ratio)
                 {
                     const double time=g_system->getExactTime();
-                    const double period=2.0/cameraGate->getInsideDamageFrequency();
-                    const float phase=static_cast<float>(std::fmod(time,period));
+                    const double period=bf2x87::div(2.0f,cameraGate->getInsideDamageFrequency());
+                    const float phase=bf2x87::store(bf2x87::runtimeRemainder(bf2x87::wideExact(time),period));
                     damagePulse=cameraGate->getInsideDamageFrequency()*phase;
                     if(damagePulse>1.0f)damagePulse=2.0f-damagePulse;
                 }

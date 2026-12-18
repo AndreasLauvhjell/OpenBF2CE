@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Bit-level serialization and compressed vector and quaternion codecs.
 
 #include "BitStream.h"

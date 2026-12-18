@@ -177,6 +177,8 @@ public:
     virtual void removeVehicleMod(VehicleMod);               // s150 0x819DBE0 -
     virtual int  getVehicleMod(VehicleMod);                  // s151 0x819DC50 -
     virtual const std::string& getSoundFilter() const;       // s152 (the template's string)
+    // Returns the ground-contact material, or zero without a ground-contact sound.
+    int getContactMaterial() const;
     virtual int  getCockpitLod();                            // s153
     virtual int  getCockpitSubGeom();                        // s154
     virtual float getShakeFactor() const;                    // s155
@@ -295,12 +297,12 @@ protected:
     /* 0x1FC */ bool  m_objectSpawnerHolding;        // ctor 0
     /* 0x200 */ float m_altExitPosition[3];          // ctor <- template's alternate exit
     /* 0x20C */ bool  _byte20C;                      // [UNRESOLVED] ctor 0
-    /* 0x210 */ IObject* m_driverDecalObject;        // ctor 0
+    /* 0x210 */ int _dword210;                      // no image constructor store or class-family consumer
     /* 0x214 */ IObject* m_seatParentObject;         // (IDB: dword214; init resolves the
                                                      // seatParent template) [CHOSEN name]
     /* 0x218 */ anim::IAnimationSystem* m_activeAnimationSystem; // ctor 0; init resolves it; reset / dtor release it.
     /* 0x21C */ int   m_vehicleMods[9];              // (IDB: VehicleMod1..8 + dword21C) ctor 0
-    /* 0x240 */ int   _dword240;                     // [UNRESOLVED]
+    /* 0x240 */ IObject* m_driverDecalObject;        // PE +0x27C; ELF setter 0x81810A9, getter 0x81810D7
     /* 0x244 */ std::vector<Mat4> m_driverDecalTransformations;  // (64-byte elements per the dtor)
     // One 32-bit decal ID per driver-decal transformation.
     /* 0x250 */ std::vector<unsigned int> m_driverDecalIds;
@@ -313,28 +315,30 @@ protected:
     /* 0x284 */ void* m_ambientDamagedSoundFromTemplate;   // ...("AmbientDamaged")
     /* 0x288 */ float m_listener3DObstruction;       // (IDB name) - handleUpdate: clamp((speed - 5) / 20, 0, 1) - RE-
     /* 0x28C */ GroundContactSound* m_groundContactSound; // owns sound/controller/node carrier
-    /* 0x290 */ float m_inputTime;                   // ctor 0 (IDB name)
+    // ELF getIsDucking 0x8181217 and setIsDucking 0x819B30F read/write one byte.
+    /* 0x290 */ bool m_isDucking;                    // ctor false
+    /* 0x291 */ unsigned char m_unresolved291;       // ctor 0; no ELF reader identified
     /* 0x294 */ int   m_ammoStatus; // Defaults to all four bits set.
     // Weak references to the two drive wheels.
     /* 0x298 */ WeakPtr<world::IObject> m_driveWheelFirst;   // (was _dword298 - dtor's release-loop bound)
     /* 0x29C */ WeakPtr<world::IObject> m_driveWheelSecond;  // (was _dword29C - ctor 0)
     /* 0x2A0 */ unsigned int m_unmannedInputTick;    // [INFERRED] name; unsigned gate in ELF
                                                      // (+0x2E4), ctor/reset 0
-    /* 0x2A1 */ bool  m_isDucking;                   // ctor 0 - offsets in this run are IDB-name
-                                                     // approximations; the raw pass pins them
-                                                     // when a reader needs them
-    /* 0x2A4 */ int   _inputState[64];               // (IDB: gap2A4, 0x100 bytes zeroed) - the
-                                                     // per-frame input block [UNRESOLVED shape]
-    /* 0x3A4 */ bool  m_giveUnmannedInput;           // ctor 0
-    /* 0x3A8 */ int   _dword3A8;                     // ctor 0 [UNRESOLVED] (was mis-named the animation system)
-    /* 0x3AC */ int   _dword3AC;                     // [UNRESOLVED]
-    /* 0x3B0 */ int   _dword3B0;                     // [UNRESOLVED]
-    /* 0x3B4 */ int   _dword3B4;                     // [UNRESOLVED]
-    /* 0x3B8 */ bool  _byte3B8;                      // [UNRESOLVED]
+    // ELF 0x819CF54 passes this complete record to getUnmannedInput and handlePlayerInput.
+    // ELF offsets: flag +0x3B4 is followed by three bytes of tail padding; the mapping
+    // mask starts at +0x3A4. MSVC x86 places the 8-aligned record at +0x2E8
+    // and its separate enable byte at +0x400; native offsets also differ.
+    /* 0x2A4 */ io::PlayerInput m_unmannedInput;
+    /* 0x3B8 */ bool m_giveUnmannedInput;            // ctor false; ELF setter 0x8181289
     /* 0x3B9 */ bool  _byte3B9;                      // ctor 0; reset clears
     /* 0x3BA */ bool  m_firstGhost;                  // ctor 1
     /* 0x3BB */ char  _pad3BB;
 };
+
+// Walks siblings before children; the starting object must be nonnull.
+void debug(IObject* object);
+// On the server, damages soldiers in the subtree; accepts a null starting object.
+void damageAllAttachedSoldiers(IObject* object, float damage);
 
 } // namespace world
 } // namespace hfe

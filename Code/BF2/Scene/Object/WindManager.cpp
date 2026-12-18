@@ -306,6 +306,9 @@ IBase* WindManager::create(unsigned int iid, IBase* outer)
     return static_cast<IBase*>(itf);
 }
 
+// ELF 0x0831FDC0: initialization adds no state beyond construction.
+void WindManager::init() {}
+
 } // namespace world
 } // namespace hfe
 } // namespace dice

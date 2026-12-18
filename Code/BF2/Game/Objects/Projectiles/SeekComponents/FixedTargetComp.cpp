@@ -129,6 +129,7 @@ void FixedTargetComp::checkTarget()
 
 // TargetType streaming. Numeric spellings are accepted only when the token is exactly one byte;
 // invalid and unknown spellings leave the destination untouched and do not manufacture failbit.
+// BF2.exe 0x00506941.
 std::ostream& operator<<(std::ostream& stream, TargetType type)
 {
     switch (static_cast<int>(type))

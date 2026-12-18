@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // The mesh light sampler (MeshLightSampling.h), recovered from RendDX9.dll 1.50. The three record
 // vectors are std::vectors: the generator reads the triangle vector through
 // LightSampleBlock::triangles.

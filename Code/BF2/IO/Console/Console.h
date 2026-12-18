@@ -90,7 +90,9 @@ public:
     virtual void setAccess(int) = 0;                                                   // +152
     virtual int getAccess() const = 0;                                                 // +156
     virtual void setCurrentLine(std::string&) = 0;                                     // +160
+    // BF2VoipServer.exe 0x0040F700
     virtual void setConsoleActive(bool active);
+    // BF2VoipServer.exe 0x0040F710
     virtual bool getConsoleActive();
                                                                                        // not const
     virtual void loadCommandHistory(const std::string&);
@@ -110,66 +112,107 @@ bool console_expr(const std::string& lhs, const std::string& op, const std::stri
 class OldConsole : public Console
 {
 public:
+    // BF2VoipServer.exe 0x00416460
     OldConsole();
+    // BF2VoipServer.exe 0x004161F0
     ~OldConsole() override;
 
     // Vtable order (offsets are the slot, and callers dispatch by it)
+    // BF2VoipServer.exe 0x0040F790
     void setConsoleCompiler(ConsoleCompiler*) override;
+    // BF2VoipServer.exe 0x004141A0
     virtual void executeLine(const std::string& cmd, std::string& out,
                              bool outputToConsole, bool outputError,
                              bool addToHistory, bool, bool) override;
     // Executes the lines and appends their results, forwarding the three execution flags.
+    // BF2VoipServer.exe 0x00416080
     void executeLines(const std::list<std::string>&, std::list<std::string>&,
                       bool, bool, bool) override;
+    // BF2VoipServer.exe 0x00411990
     void output(const std::string&) override;
+    // BF2VoipServer.exe 0x00415BC0
     void updateAsciiKey(char) override;
+    // BF2VoipServer.exe 0x0040FD90
     void updateGameInput(const GameInput&) override;
+    // BF2VoipServer.exe 0x0040F720
     void updateKeyMacros(const GameInput&) override;                               // +32  0x844d5c0  empty (5 B)
+    // BF2VoipServer.exe 0x00415E50
     void getLines(int, std::vector<std::string>&) const override;
+    // BF2VoipServer.exe 0x00414640
     bool run(const std::string& file, const std::string& a1, const std::string& a2,
              const std::string& a3, const std::string& a4, const std::string& a5,
              const std::string& a6, const std::string& a7, const std::string& a8,
              std::string& out) override;
+    // BF2VoipServer.exe 0x0040F830
     bool runFullAccess(const std::string& file, const std::string& a1, const std::string& a2,
                        const std::string& a3, const std::string& a4, const std::string& a5,
                        const std::string& a6, const std::string& a7, const std::string& a8,
                        std::string& out) override;
+    // BF2VoipServer.exe 0x00410F10
     bool include(const std::string& file, const std::string& a1, const std::string& a2,
                  const std::string& a3, const std::string& a4, const std::string& a5,
                  const std::string& a6, const std::string& a7, const std::string& a8,
                  std::string& out) override;
     // bool, not void - `v3 = 0; if (in range) { store; return 1; } return v3;`. Same correction
     // as the rest of this class's answer-a-question members.
+    // BF2VoipServer.exe 0x0040F880
     bool bindKeyToConsoleScript(int key, const std::string& script) override;
+    // BF2VoipServer.exe 0x00416330
     void setExitCallBack(void (*fn)(void*), void* userData) override;
+    // BF2VoipServer.exe 0x00415F40
     void update(char, std::string&, std::vector<std::string>&) override;
     // addVariable replaces existing values; addConstant preserves them. Both return true only for a new declaration.
+    // BF2VoipServer.exe 0x00411C90
     bool addVariable(const std::string& name, const std::string& value) override;
+    // BF2VoipServer.exe 0x00411D40
     bool addConstant(const std::string& name, const std::string& value) override;
     // Returns formatted lines for variables matching filter.
+    // BF2VoipServer.exe 0x00410810
     std::string listVariables(const std::string& filter) override;
+    // BF2VoipServer.exe 0x004109C0
     std::string listConstants(const std::string& filter) override;
+    // BF2VoipServer.exe 0x00416350
     void setEchoErrors(bool) override;                                             // +80
+    // BF2VoipServer.exe 0x00416360
     bool getEchoErrors() const override;                                           // +84
+    // BF2VoipServer.exe 0x00416370
     void setEcho(bool) override;                                                   // +88
+    // BF2VoipServer.exe 0x00416380
     bool getEcho() const override;                                                 // +92
+    // BF2VoipServer.exe 0x00416390
     void setMaxLineSize(int) override;                                             // +96
+    // BF2VoipServer.exe 0x004163A0
     int getMaxLineSize() const override;                                           // +100
     // Sets the history limit and trims retained entries. This setter has no return value.
+    // BF2VoipServer.exe 0x004115A0
     void setMaxHistorySize(int) override;
+    // BF2VoipServer.exe 0x004163B0
     int getMaxHistorySize() const override;                                        // +108
+    // BF2VoipServer.exe 0x004115F0
     void setMaxCommandHistorySize(int) override;
+    // BF2VoipServer.exe 0x004163C0
     int getMaxCommandHistorySize() const override;                                 // +116
+    // BF2VoipServer.exe 0x004163D0
     void setUseRelativePaths(bool) override;                                       // +120
+    // BF2VoipServer.exe 0x004163E0
     bool getUseRelativePaths() const override;                                     // +124
+    // BF2VoipServer.exe 0x004163F0
     void setAllowMultipleFileLoad(bool) override;                                  // +128
+    // BF2VoipServer.exe 0x00416400
     bool getAllowMultipleFileLoad() const override;                                // +132
+    // BF2VoipServer.exe 0x00416410
     const std::string& getWorkingPath() const override;                            // +136
+    // BF2VoipServer.exe 0x00416420
     void setWorkingPath(const std::string&) override;                              // +140
+    // BF2VoipServer.exe 0x00416430
     const std::string& getWorkingFile() const override;                            // +144
+    // BF2VoipServer.exe 0x0040F8C0
     std::string getWorkingFileAndLine() const override;
+    // BF2VoipServer.exe 0x0040F820
     void setAccess(int) override;
+    // BF2VoipServer.exe 0x00416440
     int getAccess() const override;                                                // +156
+    // BF2VoipServer.exe 0x0040F7D0
     void setCurrentLine(std::string&) override;
     // +164 / +168 are Console::setConsoleActive / getConsoleActive, inherited
     void loadCommandHistory(const std::string&) override;                          // +172 stub (5 B)
@@ -180,15 +223,23 @@ public:
     // not unimplemented here. See Console.cpp.
     void addAutoComplArgument(const std::string&) override;                        // +180 stub (5 B)
     void removeAutoComplArgument(const std::string&) override;                     // +184 stub (5 B)
+    // BF2VoipServer.exe 0x00416450
     void setHandleCommandHook(bool (*hook)(const char*, int)) override;
 
     // non-virtual
+    // Executes one script line, including local declarations, scope return and binding-result capture.
+    // Status: 0 result, 1 silent, 2 error, 3 echo. Other dispatcher paths remain partial.
+    // BF2VoipServer.exe 0x00412080
     int  handleCommand(const std::string& cmd, std::string& result, AccessType access);
+    // BF2VoipServer.exe 0x00410CF0
     int  getArgs(std::istringstream& in, std::string* out, std::string* raw,
                  int maxArgs, std::string& error, int expandFrom);
+    // BF2VoipServer.exe 0x00410B70
     bool exchangeVarsAndConsts(const std::string& token, std::string& out,
                                std::string& error);
+    // BF2VoipServer.exe 0x004107B0
     bool exchangeVariable(const std::string& name, std::string& out);
+    // BF2VoipServer.exe 0x00410750
     bool exchangeConstant(const std::string& name, std::string& out);
     // [CHOSEN, not recovered] Shared helper for bounded output-line insertion; no public API or virtual slot.
     void pushOutputLine(const std::string& line);
@@ -201,25 +252,33 @@ public:
     bool isDispatchingArchiveScript() const { return m_fromArchive && m_depth > 0; }
 
     // Assigns a console variable and returns whether the assignment succeeds.
+    // BF2VoipServer.exe 0x00410C90
     bool setVariable(const std::string& name, const std::string& value);
+    // BF2VoipServer.exe 0x0040F7A0
     bool calcBooleanExpr(const std::string& lhs, const std::string& op,
                          const std::string& rhs, bool& result, std::string& error);
-    void addAlias(std::string&, std::string&, std::string&);
+    int addAlias(std::string&, std::string&, std::string&);
+    // BF2VoipServer.exe 0x00411DE0
     void addToCommandHistory(const std::string&);
     // Tab completion. Called only from updateAsciiKey's key-9 case, which sandboxes it at access 1.
     // fully it drives m_autoComplLength / m_autoComplNoDot /
     // m_autoComplPresses and m_autoComplArguments, all declared below.
+    // BF2VoipServer.exe 0x00414E70
     void autoCompletion();
     void setPrompt(const std::string&);
     // Returns whether the requested console-depth change was accepted.
+    // BF2VoipServer.exe 0x00411FE0
     bool incDepth();
+    // BF2VoipServer.exe 0x00412030
     bool decDepth();
 
     // Saved parser state for one nesting level. Unidentified fields remain [UNRESOLVED].
     // STL sizes vary across toolchains; the original byte size is not a native layout contract.
     struct Level
     {
+    // BF2VoipServer.exe 0x00415FF0
         Level();
+    // BF2VoipServer.exe 0x00411F20
         void reset();
 
         // Level + 0  — searched by exchangeVariable
@@ -230,12 +289,11 @@ public:
         // [UNRESOLVED] Neither construction nor reset initializes this field.
         int  m_unknown14;
 
-        // +0x18. reset() zeroes it; the constructor does not. [UNRESOLVED] role.
+        // +0x18. Loop recording gate, read by handleCommand (ELF 8440387).
+        // reset() zeroes it; handleCommand does not enable it.
         bool m_unknown18;
 
-        // +0x1C. Constructed empty, cleared by reset(). [UNRESOLVED] role - it sits beside the
-        // while-nesting counter below, which invites the guess that it records a loop body, but
-        // nothing in these two bodies shows what is pushed into it, so the guess is not made here.
+        // +0x1C. Recorded raw lines, appended before the sentinel (ELF 8440391..84403B8).
         std::list<std::string> m_lines1C;
 
         // +0x20  while-block nesting depth - not an iteration count (see the block above).
@@ -250,7 +308,7 @@ public:
         int  m_beginRemDepth;
         int  m_beginNoExecutionDepth;
 
-        // +0x38. Zeroed by reset(). [UNRESOLVED] role.
+        // +0x38. Dead nested-if depth; each branch delimiter consumes one (ELF 8449F6B).
         int  m_unknown38;
 
         // Level + 0x3C..0x3F, per the flag notes above. reset() clears all four with a single
@@ -260,8 +318,8 @@ public:
         bool m_ifOpen;
         bool m_elseSeen;
 
-        // +0x40. Zeroed by reset() as a byte. [UNRESOLVED] role.
-        bool m_unknown40;
+        // ELF +0x40 / BF2.exe +0x90: return suppresses later statements in this scope.
+        bool m_returning;
     };
 
 private:
@@ -334,6 +392,8 @@ private:
     /*  372 */ int              m_currentScriptLine;        // +0x174
 
     /* 1064 */ bool             m_fromArchive; // Whether run opened the script from an archive.
+    // ELF +0x42C: alias insertion preserves the first case-insensitive declaration.
+    std::map<std::string, std::string, NoCaseStringCompare> m_aliases;
     // Case-sensitive completion-argument map; dedicated-build mutators leave it empty.
     /* 1096 */ std::map<std::string, bool> m_autoComplArguments;
 

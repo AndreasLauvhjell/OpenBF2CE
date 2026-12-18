@@ -12,12 +12,14 @@ class ToggleDataDescriptor : public ClassTypeDescriptor<ToggleData, Data>
 {
 public:
     ToggleDataDescriptor() : ClassTypeDescriptor("dice::meme::ToggleData") {}
+    // BF2.exe 0x00835D00
     const char* getDescription() override
     { return "If 'Toggle data' is 0 'Data 1' will be returned, otherwise 'Data 2'"; }
 };
 }
 ToggleData::ToggleData() : Data(nullptr), m_toggle(nullptr), m_first(nullptr),
     m_second(nullptr) {}                                // 835CD1..CEE; inherited dtor835D40
+// BF2.exe 0x00835D70
 TypeDescriptor* ToggleData::getClassType()
 {
     static ToggleDataDescriptor type;
@@ -30,6 +32,7 @@ namespace {
 // and storesA3A078. Native static lifetime shares the getter's descriptor.
 TypeDescriptor* const registeredToggleDataType = ToggleData::getClassType();
 }
+// BF2.exe 0x00835C50
 bool ToggleData::streamProperties(System* system, Stream* stream)
 {
     if (!Data::streamProperties(system, stream)) return false;
@@ -37,6 +40,7 @@ bool ToggleData::streamProperties(System* system, Stream* stream)
     if (!stream->streamData(system, m_first, "Data 1", nullptr)) return false;
     return stream->streamData(system, m_second, "Data 2", nullptr) != false;
 }
+// BF2.exe 0x00835AA0
 bool ToggleData::setString(System* system, const char* value)
 {
     // The selected reference is loaded after the selector callback. Missing,
@@ -44,17 +48,20 @@ bool ToggleData::setString(System* system, const char* value)
     Data* selected = m_toggle && m_toggle->getFloat(system) == 0.0f ? m_first : m_second;
     return selected ? selected->setString(system, value) : false;
 }
+// BF2.exe 0x00835B10
 bool ToggleData::setFloat(System* system, float value)
 {
     Data* selected = m_toggle && m_toggle->getFloat(system) == 0.0f ? m_first : m_second;
     return selected ? selected->setFloat(system, value) : false;
 }
+// BF2.exe 0x00835B80
 float ToggleData::getFloat(System* system)
 {
     Data* selected = m_toggle && m_toggle->getFloat(system) == 0.0f ? m_first : m_second;
     if (!selected) return 0.0f;
     return selected->getFloat(system);
 }
+// BF2.exe 0x00835BE0
 int ToggleData::getCharacter(System* system, int character)
 {
     Data* selected = m_toggle && m_toggle->getFloat(system) == 0.0f ? m_first : m_second;

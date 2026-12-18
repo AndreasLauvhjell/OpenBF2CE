@@ -87,6 +87,7 @@ long long getCurrentTime()
 } // namespace
 
 // C1 0x83D1FF0 / C2 0x83D1FA0 (byte-identical), 65 B each.
+// BF2VoipServer.exe 0x00404540
 System::System()
     : m_refCount(1)             // [this+0x04] = 1        0x83D1FAE
     , m_simulationRate(100)     // [this+0x08] = 100      0x83D1FB5 (percent; 100 = realtime)
@@ -101,6 +102,7 @@ System::System()
 
 // D2 0x83D2040 / D1 0x83D2050 reset the vptr only -> empty user body.
 // D0 0x83D2060 is the compiler-generated deleting variant (D1 + operator delete).
+// BF2VoipServer.exe 0x00404530
 System::~System()
 {
 }
@@ -295,6 +297,7 @@ void System::advanceExactTime(unsigned int deltaMicroSeconds)   // [INFERRED] pa
 }
 
 // Returns the published simulation time as a double.
+// BF2VoipServer.exe 0x004044A0
 double System::getExactTime()
 {
     return m_exactTime;
@@ -302,6 +305,7 @@ double System::getExactTime()
 
 // Real seconds since resetExactTime, unscaled. double return attested
 // (StatusMonitorImpl_posix::shouldUpdate stores it with fstp qword).
+// BF2VoipServer.exe 0x004044B0; identity only, signed clock range remains unverified
 double System::getWallClockTime()
 {
     return (double)((unsigned long long)getCurrentTime() - g_startTime)   // sub/sbb 0x83D246B/71
@@ -310,6 +314,7 @@ double System::getWallClockTime()
 
 // Result of the OS sleep ignored; no eintr retry loop - a signal shortens the
 // sleep on the recovered (POSIX) side. Kept verbatim.
+// BF2VoipServer.exe 0x004044F0
 void System::sleep(int milliSeconds)
 {
 #if defined(_WIN32)
@@ -330,6 +335,7 @@ void System::setSimulationRate(int rate)
 }
 
 
+// BF2VoipServer.exe 0x00404500
 int System::getSimulationRate()
 {
     return m_simulationRate;
@@ -337,6 +343,7 @@ int System::getSimulationRate()
 
 // getSimulationRate goes through the vtable ([edx+0x24], 0x83D260E) - a plain
 // member call in source; int -> float via cvtsi2ss (0x83D2611), then fdiv by 100.0f (flt_88844B8).
+// BF2VoipServer.exe 0x00404480; identity only, this voice copy differs from the current implementation
 float System::getSimulationRatio()
 {
     return getSimulationRate() / 100.0f;
@@ -344,7 +351,11 @@ float System::getSimulationRatio()
 
 // all on [this+0x20].
 void System::increaseFpuErrorCount() { ++m_fpuErrorCount; }
+// BF2VoipServer.dll 0x1000D2E0
+// BF2VoipServer.exe 0x00404510
 int  System::getFpuErrorCount()      { return m_fpuErrorCount; }
+// BF2VoipServer.dll 0x1000D2F0
+// BF2VoipServer.exe 0x00404520
 void System::resetFpuErrorCount()    { m_fpuErrorCount = 0; }
 
 // 0x83D2560 / 0x83D2570 - 5-byte empty stubs on the Linux server (the PE versions do real FPU
@@ -375,6 +386,7 @@ int System::release()
 }
 
 // Compares against the dword value of dice::hfe::IID_IBase (0x88E8DC8); cmovz.
+// BF2VoipServer.exe 0x00404460
 void* System::queryInterface(unsigned int iid) const
 {
     return iid == IID_IBase ? (void*)const_cast<System*>(this) : 0;
@@ -386,16 +398,47 @@ void System::setUseSeh(bool useSeh)
     m_unknown24 = useSeh;
 }
 
-// World time derived from the tick count by tick updates and reset operations. [CHOSEN] Storage name.
-static double s_worldTime = 0.0;       // ds:0x8AC0D60
-
 namespace WorldPref
 {
+// ELF data symbols, 0x0898BFC8..0x0898BFD4 and 0x08AC0D58..0x08AC0D60.
+float mWorldMapSizeX = 4096.0f;
+float mWorldMapSizeZ = 4096.0f;
+int mWorldMapIntSizeX = 4096;
+int mWorldMapIntSizeZ = 4096;
+double mFrameTime = 0.0;
+double mWorldTime = 0.0;
+
+// ELF 0x083D26B0..0x083D2720: retain the fractional size and a truncating integer copy.
+void setWorldMapSizeX(float size)
+{
+    mWorldMapSizeX = size;
+    mWorldMapIntSizeX = static_cast<int>(size);
+}
+void setWorldMapSizeZ(float size)
+{
+    mWorldMapSizeZ = size;
+    mWorldMapIntSizeZ = static_cast<int>(size);
+}
+float getWorldMapSizeX() { return mWorldMapSizeX; }
+float getWorldMapSizeZ() { return mWorldMapSizeZ; }
+int getWorldMapIntSizeX() { return mWorldMapIntSizeX; }
+int getWorldMapIntSizeZ() { return mWorldMapIntSizeZ; }
+
+// ELF 0x083D2750 / 0x083D2760.
+double getFrameTime() { return mFrameTime; }
+void advanceTime(double time)
+{
+    if (time < 0.0)
+        return;
+    mFrameTime = time;
+    mWorldTime += time;
+}
+
 double getWorldTime()
 {
     // Client PE4C4400 reads9A7420. Its reset/tick writers4410/4440/4470 match
     // ELF83D2740/2790/27E0.
-    return s_worldTime;
+    return mWorldTime;
 }
 
 // Shared world tick count, advanced and reset by the WorldPref helpers.
@@ -429,7 +472,7 @@ void incTickCount(unsigned int count)
 // `fld qword [esp+4]; fstp qword ds:8AC0D60h` - the world clock's reset writer.
 void resetWorldTime(double time)
 {
-    s_worldTime = time;
+    mWorldTime = time;
 }
 
 // the count into mTickCount, then the clock re-derived from it - the x87 sequence

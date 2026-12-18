@@ -15,6 +15,7 @@ namespace dice { namespace hfe { extern hud::BF2HudManager* hudManager; } }
 namespace dice { namespace hfe { namespace hud {
 namespace {
 // 79F3A0 and its inlined7A04FD copy. Do not substitute the Object descriptor.
+// BF2.exe 0x0079F3A0
 meme::System* castChatSystem(meme::System* system)
 {
     if (!system) return nullptr;
@@ -24,13 +25,16 @@ meme::System* castChatSystem(meme::System* system)
     return nullptr;
 }
 }
+// BF2.exe 0x007A08C0
 HudChat::HudChat(meme::System* system) : m_system(system), m_data(nullptr), m_field3bc(), m_historyOutput(true)
 {
     for (meme::Color& color : m_field008) color = {1,1,1,1};
     for (auto& variant : m_colors) for (meme::Color& color : variant) color = {1,1,1,1};
     for (int i = 0; i < 9; ++i) { m_capacity[i] = 0; m_spacing[i] = 0; m_duration[i] = 5; }
 }
+// BF2.exe 0x007A0AF0
 HudChat::~HudChat() { if (m_data) delete m_data; }
+// BF2.exe 0x0079E740
 bool HudChat::init(std::string name, int firstWidth, int secondWidth)
 {
     void* allocation = ::operator new(sizeof(meme::BfListBoxData));
@@ -45,11 +49,16 @@ bool HudChat::init(std::string name, int firstWidth, int secondWidth)
     return true;
 }
 void HudChat::update(float delta) { advanceTimers(delta); }
+// BF2.exe 0x007A0A20
 void HudChat::setDuration(int kind, float value) { m_duration[kind] = value; }
+// BF2.exe 0x007A0A40
 void HudChat::setColor(int kind, int variant, float r, float g, float b, float a)
 { m_colors[variant][kind] = {r,g,b,a}; }
+// BF2.exe 0x0079F220
 void HudChat::setCapacity(int kind, int value) { m_capacity[kind] = value; m_field3b8 = false; }
+// BF2.exe 0x0079F240
 void HudChat::setSpacing(int kind, int value) { m_spacing[kind] = value; m_field3b8 = false; }
+// BF2.exe 0x0079F1B0
 int HudChat::getRowsUsed()
 {
     int result = m_spacing[8];
@@ -57,6 +66,7 @@ int HudChat::getRowsUsed()
     for (int i = 8; i >= 0; --i) result += m_capacity[i];
     return result;
 }
+// BF2.exe 0x0079F260
 std::string HudChat::getHistoryInfo()
 {
     std::string result;
@@ -68,6 +78,7 @@ std::string HudChat::getHistoryInfo()
     result += formatString("request message history size: %d\n", m_capacity[8]);
     return result;
 }
+// BF2.exe 0x0079E7D0
 void HudChat::addMessage(std::string text, int kind)
 {
     switch (kind) {
@@ -78,6 +89,7 @@ void HudChat::addMessage(std::string text, int kind)
     case 6: addRequest(hudManager->toWideString(text), 0); break;
     }
 }
+// BF2.exe 0x0079FD80
 void HudChat::addGameMessage(std::wstring text, world::IPlayer* player, int team)
 {
     const int capacity = m_capacity[1];
@@ -143,6 +155,7 @@ void HudChat::addPlayerMessage(std::wstring text, world::IPlayer* player, int)
     }
     restoreColors(0);
 }
+// BF2.exe 0x0079EC30
 void HudChat::addKillMessage(std::wstring text, world::IPlayer* player, int team)
 {
     const int capacity = m_capacity[0];
@@ -151,6 +164,7 @@ void HudChat::addKillMessage(std::wstring text, world::IPlayer* player, int team
     if (!text.empty()) appendMessage(text, 0, team, m_firstRow[0], &m_count[0], capacity, &m_remaining[0], 0, nullptr);
     restoreColors(0);
 }
+// BF2.exe 0x0079ECC0
 void HudChat::addRankMessage(std::wstring text, world::IPlayer* player, int, int alternate)
 {
     const int kind = alternate ? 7 : 1;
@@ -158,16 +172,19 @@ void HudChat::addRankMessage(std::wstring text, world::IPlayer* player, int, int
     m_remaining[kind] = m_duration[kind];
     appendMessage(text, 4, 0, m_firstRow[kind], &m_count[kind], capacity, &m_remaining[kind], kind, player);
 }
+// BF2.exe 0x0079ED30
 void HudChat::addPersonalMessage(std::wstring text, world::IPlayer* player, int)
 {
     m_remaining[7] = m_duration[7];
     appendMessage(text, 5, 0, m_firstRow[7], &m_count[7], m_capacity[7], &m_remaining[7], 7, player);
 }
+// BF2.exe 0x0079ED90
 void HudChat::addNotice(std::wstring text, int)
 {
     m_remaining[7] = m_duration[7];
     appendMessage(text, 7, 0, m_firstRow[7], &m_count[7], m_capacity[7], &m_remaining[7], 7, nullptr);
 }
+// BF2.exe 0x0079EDF0
 void HudChat::addRequest(std::wstring text, int team)
 {
     const int capacity = m_capacity[8];
@@ -176,6 +193,7 @@ void HudChat::addRequest(std::wstring text, int team)
     if (converted.empty()) converted = text;
     appendMessage(converted, 8, team, m_firstRow[8], &m_count[8], capacity, &m_remaining[8], 8, nullptr);
 }
+// BF2.exe 0x0079E8E0
 void HudChat::selectPlayerColors(int kind, world::IPlayer* player, int)
 {
     if (player && player->getIsCommander()) {
@@ -202,6 +220,7 @@ void HudChat::selectPlayerColors(int kind, world::IPlayer* player, int)
         restoreColors(kind);
     }
 }
+// BF2.exe 0x0079EB80
 void HudChat::restoreColors(int kind)
 {
     // Reload each mutable color after the preceding virtual callback.
@@ -209,6 +228,7 @@ void HudChat::restoreColors(int kind)
         setColor(kind, variant, defaultChatColors[variant].r, defaultChatColors[variant].g,
             defaultChatColors[variant].b, defaultChatColors[variant].a);
 }
+// BF2.exe 0x0079FF00
 void HudChat::appendMessage(std::wstring text, int kind, int team, int first,
     int* count, int capacity, float*, int, world::IPlayer* player)
 {
@@ -249,6 +269,7 @@ void HudChat::appendMessage(std::wstring text, int kind, int team, int first,
     }
     }
 }
+// BF2.exe 0x007A03F0
 void HudChat::wrapMessage(int kind, std::wstring text, int team, int first,
     int* count, int capacity, int row)
 {
@@ -292,13 +313,16 @@ void HudChat::wrapMessage(int kind, std::wstring text, int team, int first,
         ++*count;
     } while (offset < text.size()); // no zero-progress guard in the retail loop
 }
+// BF2.exe 0x0079EEC0
 int HudChat::nextRow(int first, int* count, int capacity)
 {
     const int saved = *count;
     if (saved >= capacity) { dropRow(first, count); return first + saved - 1; }
     return first + saved;
 }
+// BF2.exe 0x0079EEF0
 void HudChat::resetRows() { m_data->clearRows(); rebuildRows(); }
+// BF2.exe 0x0079EF10
 void HudChat::dropRow(int first, int* count)
 {
     std::wstring wide = m_data->getWideCell(1, first);
@@ -316,6 +340,7 @@ void HudChat::dropRow(int first, int* count)
         --*count;
     }
 }
+// BF2.exe 0x0079F150
 void HudChat::advanceTimers(float delta)
 {
     for (int i = 0; i < 9; ++i) if (m_count[i] > 0) {
@@ -323,6 +348,7 @@ void HudChat::advanceTimers(float delta)
         if (m_remaining[i] <= 0) { dropRow(m_firstRow[i], &m_count[i]); m_remaining[i] = 0; }
     }
 }
+// BF2.exe 0x007A06B0
 void HudChat::rebuildRows()
 {
     m_firstRow[1] = m_spacing[1];
@@ -347,6 +373,7 @@ void HudChat::rebuildRows()
     }
     m_data->m_visibleRows = total();
 }
+// BF2.exe 0x0079F060
 void HudChat::clearMessages()
 {
     for (int row = 0; row < m_data->getRowCount(); ++row) {
@@ -358,9 +385,13 @@ void HudChat::clearMessages()
     for (int i = 0; i < 9; ++i) m_count[i] = 0;
     for (int i = 0; i < 9; ++i) m_remaining[i] = 0;
 }
+// BF2.exe 0x007A0A80
 void HudChat::setHistoryOutput(bool enabled) { m_historyOutput = enabled; }
+// BF2.exe 0x007A0A90
 int HudChat::getCapacity(int kind) { return m_capacity[kind]; }
+// BF2.exe 0x007A0AB0
 int HudChat::getFirstRow(int kind) { return m_firstRow[kind]; }
+// BF2.exe 0x007A0AD0
 int* HudChat::getCount(int kind) { return &m_count[kind]; }
 meme::BfListBoxData* HudChat::getData() { return m_data; }
 } } }

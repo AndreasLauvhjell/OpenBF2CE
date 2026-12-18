@@ -80,6 +80,7 @@ namespace {
 // NetClient::NetClient - 6BE4D0, 213 B. The stores in address order. Like NetServer's, this
 // constructor leaves the ping ring, the two accept-seeded scalars (+0x08 / +0x0C) and the request
 // stamp uninitialised - handleConnectAccept seeds them before anything reads them. Kept.
+// BF2.exe 0x006BE4D0
 NetClient::NetClient()
     : m_refCount(1)                                   // +0x004
     , m_syncClock(false)                              // +0x010
@@ -137,6 +138,7 @@ int NetClient::release()
         delete this;                                  // the +0x74 deleting destructor
     return r;
 }
+// BF2.exe 0x006BC960.
 void* NetClient::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_INetClient)
@@ -148,6 +150,7 @@ void* NetClient::queryInterface(unsigned int iid) const
 // NetServer::init - shipped), the one SWConnection, the receive buffer, the two staging streams
 // (out first, then in), the send buffer, the PunkBuster filter agent, then the flags. 6 when the
 // socket manager refuses, 7 for any allocation, 0 up.
+// BF2.exe 0x006BC9C0.
 int NetClient::init(bool threaded)
 {
     if (!socketManager->init())                       // vt +0x00 on ds:9FFCC4, unguarded
@@ -180,6 +183,7 @@ int NetClient::init(bool threaded)
 
 // shutDown - 6BC0B0, 190 B. The thread first (only when one was wanted), a disconnect with reason
 // 13 through the vtable, then the buffers, the streams, the socket and the connection.
+// BF2.exe 0x006BC0B0.
 void NetClient::shutDown()
 {
     if (m_threaded)
@@ -205,6 +209,7 @@ void NetClient::shutDown()
 
 // Closes the client connection, sending its disconnect three times.
 // The Windows mutex wait is unconditional, including non-threaded operation.
+// BF2.exe 0x006BD3B0.
 int NetClient::closeConnection(unsigned int reason)
 {
     if (!m_socket)
@@ -226,6 +231,7 @@ int NetClient::closeConnection(unsigned int reason)
 }
 
 // bufferPacket - 6BBB90 (a stream: its buffer and its high-water byte count) / 6BBB30 (raw bytes).
+// BF2.exe 0x006BBB90.
 int NetClient::bufferPacket(BitStream* stream, unsigned int extra)
 {
     lockIf(m_threaded, m_mutex);
@@ -233,6 +239,7 @@ int NetClient::bufferPacket(BitStream* stream, unsigned int extra)
     unlockIf(m_threaded, m_mutex);
     return r;
 }
+// BF2.exe 0x006BBB30.
 int NetClient::bufferPacket(unsigned char* src, unsigned int n, unsigned int extra)
 {
     lockIf(m_threaded, m_mutex);
@@ -242,6 +249,7 @@ int NetClient::bufferPacket(unsigned char* src, unsigned int n, unsigned int ext
 }
 
 // send - 6BBC00, 100 B: 9 before init or without a socket, else SWConnection::send(socket).
+// BF2.exe 0x006BBC00.
 int NetClient::send()
 {
     if (!m_bInit || !m_socket)
@@ -253,6 +261,7 @@ int NetClient::send()
 }
 
 // getPacketDeliveryStatus - 6BBCF0, 78 B.
+// BF2.exe 0x006BBCF0.
 bool NetClient::getPacketDeliveryStatus(bool& delivered)
 {
     lockIf(m_threaded, m_mutex);
@@ -264,6 +273,7 @@ bool NetClient::getPacketDeliveryStatus(bool& delivered)
 // receive(BitStream*) - 6BBA50, 126 B: the queue's next entry; a data packet (0) lands the stream
 // over the ring slice - setBuffer, both cursors zeroed, read mode - and the code is the answer
 // either way (8 = empty, else a connection event).
+// BF2.exe 0x006BBA50.
 int NetClient::receive(BitStream* stream)
 {
     lockIf(m_threaded, m_mutex);
@@ -279,6 +289,7 @@ int NetClient::receive(BitStream* stream)
     return r;
 }
 // receive(bytes) - 6BBAD0, 82 B.
+// BF2.exe 0x006BBAD0.
 int NetClient::receive(unsigned char* dest, unsigned int* length)
 {
     lockIf(m_threaded, m_mutex);
@@ -289,7 +300,9 @@ int NetClient::receive(unsigned char* dest, unsigned int* length)
 
 void         NetClient::setConnectionTimeOut(unsigned int timeout) { m_connectionTimeOut = timeout; }
 unsigned int NetClient::getConnectionTimeOut() const               { return m_connectionTimeOut; }      // 6BBD40 (folded)
+// BF2.exe 0x006BE9B0
 void         NetClient::setVersion(unsigned int version)           { m_version = version; }             // the PE stores enc(version)
+// BF2.exe 0x006BE9D0
 unsigned int NetClient::getVersion() const                         { return m_version; }                // and returns dec(stored)
 
 // elapsedMs - 6B73D0, 80 B: (QPC - start) / frequency * 1000, truncated. getTime - 6B7370, 85 B:
@@ -312,28 +325,34 @@ int NetClient::getTime() const
 }
 
 unsigned int NetClient::getMaxPacketSize() const { return 1472; }
+// BF2.exe 0x006BBC70.
 float NetClient::getPacketDropRatio() const
 {
     return m_socket ? m_socket->getPacketDropRatio() : 0.0f;
 }
+// BF2.exe 0x006BBC90.
 void NetClient::setPacketDropRatio(float ratio)
 {
     if (m_socket)
         m_socket->setPacketDropRatio(ratio);
 }
+// BF2.exe 0x006BBCB0.
 void NetClient::setStatsGatheringEnabled(bool enabled)                                                 // 6BBCB0: +0x30 of the connection
 {
     if (m_connection)
         m_connection->m_byte30 = enabled;
 }
+// BF2.exe 0x006BBCD0.
 bool NetClient::getStatsGatheringEnabled() const
 {
     return m_connection ? m_connection->m_byte30 : false;
 }
+// BF2.exe 0x006BBD80.
 bool NetClient::isConnected() const                                                                    // the handshake state is 2
 {
     return m_connection != 0 && m_connection->m_handshakeState == 2;
 }
+// BF2.exe 0x006BBD50.
 bool NetClient::getPing(int* ping) const                                                               // 6BBD50: +0x88 of the connection
 {
     if (!m_connection)
@@ -343,6 +362,7 @@ bool NetClient::getPing(int* ping) const                                        
 }
 // getConnectionStatus - 6BC170, 152 B: SWConnection::getConnectionStats into the seven fields, in
 // NetServer::getConnectionStatus's order (the two loss rates cross over, as there).
+// BF2.exe 0x006BC170.
 bool NetClient::getConnectionStatus(ConnectionStatus& status)
 {
     CONNSTATSENTRY stats = {};
@@ -357,6 +377,7 @@ bool NetClient::getConnectionStatus(ConnectionStatus& status)
     status.ping                      = stats.ping;
     return true;
 }
+// BF2.exe 0x006BC990.
 const std::string& NetClient::getDisconnectText() const { return m_disconnectText; }                   // +0x13C
 
 // joinServer - 6BEE80, 275 B. Blocking: connect() is called again for as long as it answers 18
@@ -364,6 +385,7 @@ const std::string& NetClient::getDisconnectText() const { return m_disconnectTex
 // the receive thread (a failed start shuts the client down and answers 9) and sleeps 50 ms.
 // The sixth argument is the reconnect password (sendConnectRequest writes it as the 32-bit field);
 // GameClient passes "". The mod name comes from GSModDirectory, not from a parameter.
+// BF2.exe 0x006BEE80
 int NetClient::joinServer(const std::string& address, int port, bool blocking,
                           const std::string& password, unsigned int timeoutMs,
                           const std::string& reconnectPassword, bool punkBuster)
@@ -396,6 +418,7 @@ int NetClient::joinServer(const std::string& address, int port, bool blocking,
 
 // Starts or advances a join to address:port. Returns a protocol result code; 18 requests another attempt.
 // Retries pending requests and polls for accept or denial within the timeout window.
+// BF2.exe 0x006BEB80
 int NetClient::connect(const std::string& address, int port, bool blocking, const std::string& password,
                        unsigned int timeoutMs, const std::string& reconnectPassword, bool punkBuster)
 {
@@ -485,6 +508,7 @@ int NetClient::connect(const std::string& address, int port, bool blocking, cons
 // the build version, the PunkBuster bit, the 4-byte reconnect password, the 32-byte password and
 // the 32-byte GSModDirectory (default "mods/bf2") - exactly the six fields NetServer::
 // handleConnectRequest reads. No hasError test before the send; 0 sent, 6 not.
+// BF2.exe 0x006BE9E0
 int NetClient::sendConnectRequest(bool punkBuster, const std::string& password,
                                   const std::string& reconnectPassword)
 {
@@ -517,6 +541,7 @@ int NetClient::sendConnectRequest(bool punkBuster, const std::string& password,
 // a stream error is 6; the clock is re-based onto the server's (m_timeBase += serverTime - now);
 // the connection takes the socket's peer; the ack goes out (a failed send is 6); state 2, the id
 // on the connection, the handshake stamp, and the ping ring / clock-sync scalars seeded.
+// BF2.exe 0x006BD410.
 int NetClient::handleConnectAccept()
 {
     unsigned int id = 0;
@@ -572,6 +597,7 @@ int NetClient::handleConnectAccept()
 
 // Clears connection state and reads the denial reason and optional wrong-mod name, returning the reason.
 // The local name buffer adds a terminator beyond the 32-byte wire field.
+// BF2.exe 0x006BCCA0.
 int NetClient::handleConnectDenied()
 {
     m_connection->m_handshakeState = 0;
@@ -593,6 +619,7 @@ int NetClient::handleConnectDenied()
 }
 
 // sendConnectAcceptAck - 6BCD30, 124 B: type 4 with the assigned id; 9 when the header failed.
+// BF2.exe 0x006BCD30.
 int NetClient::sendConnectAcceptAck()
 {
     m_bitStreamOut->setBuffer(m_packetOutBuffer, 1473u);
@@ -604,6 +631,7 @@ int NetClient::sendConnectAcceptAck()
 
 // sendDisconnect - 6BCDB0, 171 B: type 5 and the reason. Only the reason - the client's disconnect
 // carries none of the text NetServer::sendDisconnect appends. A stream error answers 9.
+// BF2.exe 0x006BCDB0.
 int NetClient::sendDisconnect(unsigned int reason)
 {
     m_bitStreamOut->setBuffer(m_packetOutBuffer, 1473u);
@@ -621,6 +649,7 @@ int NetClient::sendDisconnect(unsigned int reason)
 
 // sendPingRequest - 6BCBE0, 186 B: the stamp on the connection first, SWConnection::sendPingRequest
 // into the out stream, the socket re-aimed at the connection's peer, then the send.
+// BF2.exe 0x006BCBE0.
 int NetClient::sendPingRequest()
 {
     const unsigned int now = elapsedMs();
@@ -634,6 +663,7 @@ int NetClient::sendPingRequest()
 }
 
 // sendPingResponse - 6BCB20, 187 B: the echoed stamp and our own elapsed ms.
+// BF2.exe 0x006BCB20.
 int NetClient::sendPingResponse(unsigned int echoTimeStamp)
 {
     const unsigned int now = elapsedMs();
@@ -647,6 +677,7 @@ int NetClient::sendPingResponse(unsigned int echoTimeStamp)
 }
 
 // pingConfirmation - 6BBDA0, 126 B: NetServer::pingConfirmation's body on the one connection.
+// BF2.exe 0x006BBDA0.
 int NetClient::pingConfirmation(unsigned int ackSequence)
 {
     SWConnection* const c = m_connection;
@@ -669,6 +700,7 @@ int NetClient::pingConfirmation(unsigned int ackSequence)
 }
 
 // storeConnectionEvent - 6BBE20, 34 B: the event code into the packet and onto the receive ring.
+// BF2.exe 0x006BBE20.
 int NetClient::storeConnectionEvent(unsigned int reason)
 {
     m_dataPacket.connectionEventType = reason;
@@ -678,6 +710,7 @@ int NetClient::storeConnectionEvent(unsigned int reason)
 // handlePingRequest - 6BCE60, 244 B (named). NetServer::handlePingRequest's shape with the client's
 // two differences: a ping response that cannot be sent stores event 6 (the server does the same),
 // and an unconfirmed ack closes the connection with 13 where the server only stores 13.
+// BF2.exe 0x006BCE60.
 int NetClient::handlePingRequest(int)
 {
     m_dataPacket.size = 0;
@@ -711,6 +744,7 @@ int NetClient::handlePingRequest(int)
 // stamp and the server's stamp; the round trip is elapsedMs() - echo (the request stamped elapsedMs);
 // the connection's ping statistics (the five +0x88..+0x98 fields, NetServer's inline arithmetic is a
 // call here, 6B7420); with clock sync on, updatePingStatistics(rtt, serverStamp, getTime()).
+// BF2.exe 0x006BE370
 int NetClient::handlePingResponse(int)
 {
     m_dataPacket.size = 0;
@@ -763,6 +797,7 @@ int NetClient::handlePingResponse(int)
 // ring; a full ring (the flag stays up) is sorted (6BE000 - an introsort; the order is all that
 // matters) and its 10th / 15th / 26th entries kept; when this round trip is at or under the low
 // mark the clock is re-based by (serverStamp + rtt/2 - now) if that exceeds the threshold.
+// BF2.exe 0x006BE1E0
 void NetClient::updatePingStatistics(unsigned int rtt, unsigned int serverStamp, int now)
 {
     if (rtt < 1000 && rtt)
@@ -794,6 +829,7 @@ void NetClient::updatePingStatistics(unsigned int rtt, unsigned int serverStamp,
 // unconfirmed ack closes the connection (13) rather than storing an event, a full ring queues event
 // 14 and answers 14, and a queue that refuses the packet logs "RecvQueue overflow" (Debug 6, line
 // 1320) - the server does not log. The sequence numbers are named as the server names them.
+// BF2.exe 0x006BCF60.
 int NetClient::handleDataPacket(int, unsigned int size)
 {
     SWConnection* const c = m_connection;
@@ -847,6 +883,7 @@ int NetClient::handleDataPacket(int, unsigned int size)
 // handleDisconnect - 6BE0C0, 109 B (named). The reason (32 bits) and a length-prefixed text (16-bit
 // length, then the bytes - 54B290) into m_disconnectText; the reason queued as an event, then 13
 // queued as another; 13 is the answer. No stream-error test, as shipped.
+// BF2.exe 0x006BE0C0
 int NetClient::handleDisconnect(int)
 {
     unsigned int reason = 0;
@@ -870,6 +907,7 @@ int NetClient::handleDisconnect(int)
 
 // Receives and dispatches client packets while maintaining timeout and keepalive state.
 // Runs under the connection mutex and returns protocol result codes to the receive thread.
+// BF2.exe 0x006BE5B0
 int NetClient::_update(int*)
 {
     if (!m_totalTimeSentinel)
@@ -957,6 +995,7 @@ int NetClient::_update(int*)
 // Startup creates and registers the thread; shutdown signals, joins and closes its handles.
 #if defined(_WIN32)
 namespace {
+    // BF2.exe 0x006BE130
     DWORD WINAPI netClientThreadProc(LPVOID parameter)
     {
         NetClient* const client = static_cast<NetClient*>(parameter);
@@ -1007,6 +1046,7 @@ namespace {
 }
 #endif
 
+// BF2.exe 0x006BE290
 bool NetClient::startReceiveThread()
 {
 #if defined(_WIN32)
@@ -1037,6 +1077,7 @@ bool NetClient::startReceiveThread()
     return false;
 }
 
+// BF2.exe 0x006BBE50.
 void NetClient::stopReceiveThread()
 {
 #if defined(_WIN32)
@@ -1072,6 +1113,7 @@ void NetClient::stopReceiveThread()
 // sendRawPacket - 6BBEB0, 160 B. NetServer::sendRawPacket's client twin under the mutex: an AF_INET
 // sockaddr from inet_addr / htons, the socket aimed at it, one send. No socket null test, as
 // shipped; IGame::sendUDPPacket only reaches it while a NetClient exists.
+// BF2.exe 0x006BBEB0.
 void NetClient::sendRawPacket(const char* address, unsigned short port, const void* data, int size)
 {
 #if defined(_WIN32)

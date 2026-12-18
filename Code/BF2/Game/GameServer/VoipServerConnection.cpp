@@ -464,8 +464,15 @@ void VoipServerConnection::Update(float dt)
         return;
 
     FullRoutingUpdate(dt);
+#if !defined(_WIN32)
+    UpdateDebugLogging(dt); // ELF 0x08127918; PE Update has no debug-hook call.
+#endif
     Receive();
 }
+
+// ELF 0x08125FF0 / 0x081275C0.
+bool VoipServerConnection::IsServerID(int id) const { return id == 255 || id == -1; }
+void VoipServerConnection::UpdateDebugLogging(float) {}
 
 // PE 0x54B700, 502 B. Decrements the resend timer; on expiry, and while a PlayerManager exists,
 // rebuilds the 65-slot routing table, appends the invariant version/session header, tags message
@@ -518,7 +525,7 @@ void VoipServerConnection::FullRoutingUpdate(float dt)
         const unsigned int entry = (static_cast<unsigned int>(sessionId) << 16) | flags;
 
         const int id = player->getId();
-        if (id == 255 || id == -1)
+        if (IsServerID(id))
             table[64] = entry;
         else if (id >= 0 && id < 64)
             table[id] = entry;

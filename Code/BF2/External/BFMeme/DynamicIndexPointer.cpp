@@ -13,6 +13,7 @@ DynamicIndexPointer::DynamicIndexPointer()                // factory837940 inlin
     m_indexOrder[0] = m_indexOrder[1] = m_indexOrder[2] = m_indexOrder[3] = 100;
 }
 DynamicIndexPointer::~DynamicIndexPointer() {}            // 82B8D0 ->Pointer; no ownership
+// BF2.exe 0x00837A80
 TypeDescriptor* DynamicIndexPointer::getClassType()
 {
     static ClassTypeDescriptor<DynamicIndexPointer, Pointer> type("dice::meme::DynamicIndexPointer");
@@ -20,6 +21,7 @@ TypeDescriptor* DynamicIndexPointer::getClassType()
 }
 TypeDescriptor* DynamicIndexPointer::getType() { return getClassType(); }
 unsigned int DynamicIndexPointer::getObjectSize() { return sizeof(DynamicIndexPointer); }
+// BF2.exe 0x00837840
 bool DynamicIndexPointer::visit0x3c(System* system, Stream* stream)
 {
     if (!Pointer::visit0x3c(system, stream)) return false;
@@ -27,11 +29,13 @@ bool DynamicIndexPointer::visit0x3c(System* system, Stream* stream)
         if (!stream->streamInt(&m_indexOrder[i], "Index order")) return false;
     return stream->streamBool(&m_locked, "Is locked");
 }
+// BF2.exe 0x008378C0
 bool DynamicIndexPointer::update(System* system, float delta)
 {
     if (m_timer > 0.0f) m_timer -= delta;
     return Pointer::update(system, delta); // direct base call even while disabled
 }
+// BF2.exe 0x00837730
 bool DynamicIndexPointer::event1(System* system, int first, int index, int second)
 {
     m_lastInputIndex = index ? index - 1 : 0;
@@ -52,6 +56,7 @@ bool DynamicIndexPointer::event1(System* system, int first, int index, int secon
     }
     return true; // actual body always enqueues; there is no Pointer enabled guard
 }
+// BF2.exe 0x00837800
 bool DynamicIndexPointer::event2(System* system, int first, int index)
 {
     // Deliberately stronger index test than event1, still no upper bound.

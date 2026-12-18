@@ -13,7 +13,7 @@ namespace world {
 class UAVVehicleTemplate;
 class UAVVehicleManager;
 
-// Flying UAV bundle. The spawning manager must initialize team and turn rate before updates.
+// Flying UAV bundle. The spawning manager supplies its flight parameters before updates.
 class UAVVehicle : public Bundle
 {
 public:
@@ -38,11 +38,10 @@ public:
 
 private:
     friend class UAVVehicleManager;
-    /* 0x13C */ const UAVVehicleTemplate* m_template;    // the only ctor-written field
+    /* 0x13C */ const UAVVehicleTemplate* m_template;
     /* 0x140 */ float m_turnRate;                    // initUAVVehicle writes the bank-derived yaw
                                                      // rate; update feeds it to rotational speed Y
-    /* 0x144 */ int   m_team;                        // [CHOSEN] - NOT written by the ctor;
-                                                     // destroy/update key on it
+    /* 0x144 */ int   m_team;                        // destroy/update select this team
 };
 
 } // namespace world

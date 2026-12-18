@@ -261,9 +261,9 @@ class DefaultDetonationCompTemplate : public IProjectileCompTemplate, public io:
           void  setFlashbangMotionBlurMinHealTime(float v) { m_flashbang[19] = v; }
           void  setFlashbangMotionBlurMaxHealTime(float v) { m_flashbang[20] = v; }
 
-          // The two effect-template names. The resolved pointers are filled lazily by the
-          // component constructor, so setting a name must clear the cache alongside it.
-          void setEndEffectName(const std::string& v)      { m_endEffectName = v; m_endEffect = 0; }
+          // The console name assignment preserves the resolved pointer (ELF 0x086076C0,
+          // client PE 0x0051EC3A, dedicated PE 0x004A3740).
+          void setEndEffectName(const std::string& v)      { m_endEffectName = v; }
           void setWaterEndEffectName(const std::string& v) { m_waterEndEffectName = v; m_waterEndEffect = 0; }
 
           // effectRotation arrives as three floats; the console binds it as a Vec3.

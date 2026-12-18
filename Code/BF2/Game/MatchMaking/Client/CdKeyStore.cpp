@@ -37,6 +37,7 @@ std::string g_cdKeyMarker("x9392");
 
 // Converts lowercase hex pairs without validation; out must hold hexText.size()/2 bytes.
 // The unused stringstream's construction and destruction are preserved.
+// BF2.exe 0x005B0260.
 void hexToBytes(const std::string& hexText, unsigned char* out)
 {
     const unsigned int count = static_cast<unsigned int>(hexText.size()) >> 1;
@@ -68,6 +69,7 @@ ProtectedData::ProtectedData()
 {
 }
 
+// BF2.exe 0x005B0190.
 ProtectedData::~ProtectedData()
 {
     release();
@@ -92,6 +94,7 @@ void ProtectedData::release()
 
 // Encrypts the terminating NUL with the text. Empty input returns false without allocating a blob.
 // Calling writeHex after that failure dereferences null, as in the original.
+// BF2.exe 0x005B01C0.
 bool ProtectedData::protect(const std::string& plainText)
 {
     DATA_BLOB in;
@@ -123,6 +126,7 @@ bool ProtectedData::protect(const std::string& plainText)
 
 // Decodes a dpapi-protected hexadecimal value in place. Assigns plaintext only on
 // success; failure preserves the original text and leaks the temporary decode buffer.
+// BF2.exe 0x005B0320.
 bool ProtectedData::unprotect(std::string& hexText)
 {
 #if defined(_WIN32)
@@ -181,6 +185,7 @@ bool ProtectedData::unprotect(std::string& hexText)
 }
 
 // Writes the encrypted blob as hex. Requires a non-null blob from successful protection.
+// BF2.exe 0x005B0400.
 void ProtectedData::writeHex(std::ostream& stream)
 {
     for (unsigned int i = 0; i < m_blob->cbData; ++i)
@@ -190,6 +195,7 @@ void ProtectedData::writeHex(std::ostream& stream)
 
 // Reads ergc from the product's registry folder, returning empty when absent.
 // An empty product name selects Battlefield 2.
+// BF2.exe 0x0059F4E0.
 std::string getRegistryCdKey(std::string productName)
 {
     std::string key("");
@@ -199,6 +205,7 @@ std::string getRegistryCdKey(std::string productName)
 
 // Decrypts marked keys and encrypts unmarked keys. Both dpapi results are ignored;
 // failed decryption leaves the payload unchanged.
+// BF2.exe 0x0059F6A0.
 std::string translateCdKey(const std::string& storedKey)
 {
     std::string result("");

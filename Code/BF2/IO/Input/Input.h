@@ -426,7 +426,9 @@ public:
     /* +N*4+8 */ unsigned int       dword0;         // [UNRESOLVED]
                  unsigned int       dword1;         // [UNRESOLVED]
                  unsigned char      flag;           // [UNRESOLVED] - the last byte the memset covers
-                 unsigned char      byte1;          // [UNRESOLVED] - outside the memset
+                 // Tail padding represented explicitly. The ELF copies 0x111 bytes
+                 // for PlayerInput (0x819BF5A/0x819BFC5), ending after flag.
+                 unsigned char      byte1;
                  unsigned char      byte2;
                  unsigned char      byte3;
 

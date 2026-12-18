@@ -5,6 +5,7 @@
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 
 #include <cmath>
+#include "../../../Platform/X87Compat.h"
 
 namespace dice { namespace hfe { namespace world {
 AreaObject::AreaObject(const AreaObjectTemplate* objectTemplate)
@@ -79,7 +80,15 @@ void AreaObject::handleFrameUpdate(float)
 void AreaObject::addAbsolutePoint()
 {
     const Vec3& position = getAbsolutePosition();
-    const Vec2 point = {-position.x, -position.z};
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF subtracts from positive zero; the PE images use FCHS.
+    const Vec2 point = {bf2x87::store(bf2x87::sub(bf2x87::wide(0.0f), bf2x87::wide(position.x))),
+                        bf2x87::store(bf2x87::sub(bf2x87::wide(0.0f), bf2x87::wide(position.z)))};
+    (void)bf2x87::store(bf2x87::sub(bf2x87::wide(0.0f), bf2x87::wide(position.y)));
+#else
+    const Vec2 point = {bf2x87::store(-bf2x87::wideQuiet(position.x)),
+                        bf2x87::store(-bf2x87::wideQuiet(position.z))};
+#endif
     const_cast<AreaObjectTemplate*>(m_areaTemplate)->addLinePoint(point);
     IObjectTemplate* arrowTemplate = objectTemplateManager->getTemplate("DirectionArrow");
     if (arrowTemplate)
@@ -87,9 +96,20 @@ void AreaObject::addAbsolutePoint()
         IObject* arrow = arrowTemplate->createObject(); // no object-null check in either port
         arrow->init();
         const Vec3& updatedPosition = getAbsolutePosition();
-        const Vec3 arrowPosition = {point.x + updatedPosition.x, updatedPosition.y,
+#if DEDICATED && !defined(_MSC_VER)
+        const Vec3 arrowPosition = {
+            bf2x87::store(bf2x87::add(bf2x87::wide(point.x), bf2x87::wide(updatedPosition.x))),
+            bf2x87::store(bf2x87::add(bf2x87::wide(0.0f), bf2x87::wide(updatedPosition.y))),
+            bf2x87::store(bf2x87::add(bf2x87::wide(point.y), bf2x87::wide(updatedPosition.z)))};
+#else
+        const Vec3 arrowPosition = {point.x + updatedPosition.x,
+                                    bf2x87::store(bf2x87::wideQuiet(updatedPosition.y)),
                                     point.y + updatedPosition.z};
+#endif
         arrow->setAbsolutePosition(arrowPosition);
     }
 }
+// ELF 0x0816B1F0: no rendering in the dedicated image.
+void AreaObject::renderLines() {}
+
 } } }

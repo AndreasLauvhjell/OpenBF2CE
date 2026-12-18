@@ -178,7 +178,8 @@ BF2_CONSOLE_METHOD_0_RET_ACTIVE(listBannedAddresses, adminListBannedAddresses, s
                                 BanList::getInstance() != 0, kBanListConsoleTag)
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(listBannedKeys, adminListBannedKeys, std::string,
                                 BanList::getInstance() != 0, kBanListConsoleTag)
-BF2_CONSOLE_METHOD_1_RET_ACTIVE(kickPlayer, adminKickPlayer, std::string,
+// ELF 0x8555190 / BF2.exe 0x43F0B9: own the ID before querying the server interface.
+BF2_CONSOLE_METHOD_1_VALUE_RET_ACTIVE(kickPlayer, adminKickPlayer, std::string,
                                 adminGameServer() != 0, std::string, kBanListConsoleTag)
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(listPlayers, adminListPlayers, std::string,
                                 adminGame() != 0, kBanListConsoleTag)

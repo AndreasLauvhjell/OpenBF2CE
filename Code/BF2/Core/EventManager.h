@@ -27,6 +27,7 @@ public:
     EventNode() : m_next(0) {}                  // the ELF ctor stores only the vptr and m_next = 0
 
     virtual ~EventNode() {}                     // +0x00 / +0x04
+// BF2VoipServer.exe 0x0040C9C0
     virtual void release() { if (this) delete this; }   // +0x08   0x8077EB0 - `if (this)` is in the
                                                 //                  binary, redundant and preserved
     virtual int  getType() const = 0;           // +0x0C   pure (__cxa_pure_virtual in the vtable)
@@ -49,6 +50,7 @@ public:
                                                                 // way and postEvent fills it later
     NotificationEventNode(unsigned int id, void* data) : m_id(id), m_data(data) {}
 
+// BF2VoipServer.exe 0x0040C9D0
     virtual int getType() const { return -1; }
 
     unsigned int m_id;     // +0x1C (ELF)  the event id handed to IEventListener::handleEvent

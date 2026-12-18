@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // gameswf_impl.cpp	-- Thatcher Ulrich <tu@tulrich.com> 2003
 
 // This source code has been donated to the Public Domain.  Do
@@ -3329,7 +3333,7 @@ namespace gameswf
 			static profile_record counter("sprite_get_width");
 			if (s_profiling) counter.begin();
 			const rect bounds = get_bound_copy();
-			const float width = (float)(((long double)bounds.m_x_max - bounds.m_x_min) * 0.05f);
+			const float width = (float)(((bf2x87::Real)bounds.m_x_max - bounds.m_x_min) * 0.05f);
 			counter.end();
 			return width;
 		}
@@ -3340,7 +3344,7 @@ namespace gameswf
 			static profile_record counter("sprite_get_height");
 			if (s_profiling) counter.begin();
 			const rect bounds = get_bound_copy();
-			const float height = (float)(((long double)bounds.m_y_max - bounds.m_y_min) * 0.05f);
+			const float height = (float)(((bf2x87::Real)bounds.m_y_max - bounds.m_y_min) * 0.05f);
 			counter.end();
 			return height;
 		}
@@ -5858,10 +5862,10 @@ namespace gameswf
 		const float height = (float)value.to_number();
 		box->get_member("r", &value);
 		const float rotation = (float)value.to_number();
-		input.m_[0][2] = (float)(((long double)width * 0.5f + x) * 20.0f);
-		input.m_[1][2] = (float)(((long double)height * 0.5f + y) * 20.0f);
-		input.m_[0][0] = (float)(1.0L / (32768.0f / ((long double)width * 20.0f)));
-		input.m_[1][1] = (float)(1.0L / (32768.0f / ((long double)height * 20.0f)));
+		input.m_[0][2] = (float)(((bf2x87::Real)width * 0.5f + x) * 20.0f);
+		input.m_[1][2] = (float)(((bf2x87::Real)height * 0.5f + y) * 20.0f);
+		input.m_[0][0] = (float)(bf2x87::Real(1.0f) / (32768.0f / ((bf2x87::Real)width * 20.0f)));
+		input.m_[1][1] = (float)(bf2x87::Real(1.0f) / (32768.0f / ((bf2x87::Real)height * 20.0f)));
 
 		fill_style style;
 		matrix gradient;
@@ -5902,7 +5906,7 @@ namespace gameswf
 			const float alpha = (float)alphas[i].to_number();
 			const Uint8 ratio = (Uint8)bf2x87::toInt64Truncate(ratios[i].to_number());
 			// The PE multiplies by 2.56f and retains the low byte, without clamping.
-			const Uint8 opacity = (Uint8)bf2x87::toInt64Truncate((long double)alpha * 2.56f);
+			const Uint8 opacity = (Uint8)bf2x87::toInt64Truncate((bf2x87::Real)alpha * 2.56f);
 			gradient_record record;
 			record.m_ratio = ratio;
 			record.m_color = rgba((Uint8)(rgb >> 16), (Uint8)(rgb >> 8), (Uint8)rgb, opacity);

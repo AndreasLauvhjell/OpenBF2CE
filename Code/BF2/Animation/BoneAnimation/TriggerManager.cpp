@@ -258,5 +258,12 @@ std::string TriggerManager::listTriggers() const
     return output.str();
 }
 
+// ELF 0x08356120: the names are appended to a by-value vector.
+void TriggerManager::getTriggers(std::vector<std::string> names) const
+{
+    for (auto it = m_triggers.begin(); it != m_triggers.end(); ++it)
+        names.push_back(it->first);
+}
+
 } // namespace anim
 } // namespace dice

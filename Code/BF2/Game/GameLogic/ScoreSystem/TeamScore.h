@@ -9,7 +9,7 @@ struct qr2_buffer_s;
 
 namespace dice {
 namespace hfe {
-namespace io { class IStream; }
+namespace io { class BitStream; }
 class ServerGameLogic;   // spawnPlayer reads m_tickets directly - see the friend
 class HudInformationLayer;
 class SwiffHost;         // Menu/SwiffHost.h - setEndOfRoundInfo reads m_roundsWon, see the friend
@@ -39,8 +39,10 @@ public:
     void setTicketState(int);
     void setTicketBleed(bool);
 
-    void writeStateToStream(io::IStream*);   //   [UNRESOLVED] signature
-    void readStateFromStream(io::IStream*);  //   [UNRESOLVED] signature
+    // History codec: signed three-bit magnitudes followed by ticket bleed.
+    // Returns false after reporting and clearing a stream error; partial state is retained.
+    bool writeStateToStream(io::BitStream*);
+    bool readStateFromStream(io::BitStream*);
 
 private:
     // ScoreManager::reset (0x8107A50) writes this object's fields directly - nine dwords of the

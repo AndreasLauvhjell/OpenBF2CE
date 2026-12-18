@@ -52,13 +52,18 @@ float projectedAngle(const Vec3& a, const Vec3& b, int firstAxis, int secondAxis
 } // namespace
 
 // RemoteControlledObject(template); the vptrs; the own block (count 1, the
-// template, -1.0 at +0x184, zeros; +0x170..+0x180 untouched).
+// template, -1.0 at +0x184, zeros; the shipped +0x170..+0x180 block is unwritten).
 TurnableRemoteControlledObject::TurnableRemoteControlledObject(const TurnableRemoteControlledObjectTemplate* objectTemplate)
     : RemoteControlledObject(objectTemplate)
     , m_refCount(1)                                                                  // +0x150
     , m_template(objectTemplate)                                                     // +0x154
     , m_targetDirection(Vec3::getZero())                                             // +0x158
     , m_initialHostForward(Vec3::getZero())                                          // +0x164
+    // [CHOSEN, not recovered] Defined storage; the artillery helper filter selects only
+    // types whose initMission writes these indices. See docs/tracks/README.md.
+    , m_projectionAxis(0)
+    , m_rotationAxis(0)
+    , m_fixedAxis(0)
     , m_previousAngle(-1.0f)                                                         // +0x184
     , m_lastRotation(Vec3::getZero())                                                // +0x188
     , m_status(0)                                                                    // +0x194

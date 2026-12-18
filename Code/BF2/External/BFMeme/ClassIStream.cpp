@@ -6,11 +6,13 @@
 #include <cstring>
 #include <new>
 namespace dice { namespace meme {
+// BF2.exe 0x0083B2A0
 ForwardingIStream::ForwardingIStream(IStream* input, bool ownsInput)
     : IStream(nullptr), m_input(input), m_ownsInput(ownsInput)
 {
     if (m_input) m_input->m_source = this;
 }
+// BF2.exe 0x0083B0E0
 ForwardingIStream::~ForwardingIStream()
 {
     if (m_input) {
@@ -18,32 +20,57 @@ ForwardingIStream::~ForwardingIStream()
         else m_input->m_source = m_source; // Actual upstream link, not the old child's link.
     }
 }
+// BF2.exe 0x0083B170
 bool ForwardingIStream::streamUByte(unsigned char* p, const char* label) { return m_input->streamUByte(p,label); }
+// BF2.exe 0x0083B180
 bool ForwardingIStream::streamByte(char* p, const char* label) { return m_input->streamByte(p,label); }
+// BF2.exe 0x0083B190
 bool ForwardingIStream::streamUShort(unsigned short* p, const char* label) { return m_input->streamUShort(p,label); }
+// BF2.exe 0x0083B1A0
 bool ForwardingIStream::streamShort(short* p, const char* label) { return m_input->streamShort(p,label); }
+// BF2.exe 0x0083B1B0
 bool ForwardingIStream::streamULong(unsigned long* p, const char* label) { return m_input->streamULong(p,label); }
+// BF2.exe 0x0083B1C0
 bool ForwardingIStream::streamLong(long* p, const char* label) { return m_input->streamLong(p,label); }
+// BF2.exe 0x0083B1D0
 bool ForwardingIStream::streamFloat(float* p, const char* label) { return m_input->streamFloat(p,label); }
+// BF2.exe 0x0083B1E0
 bool ForwardingIStream::streamBool(bool* p, const char* label) { return m_input->streamBool(p,label); }
+// BF2.exe 0x0083B1F0
 bool ForwardingIStream::streamInt(int* p, const char* label) { return m_input->streamInt(p,label); }
+// BF2.exe 0x0083B200
 bool ForwardingIStream::streamString(char** p, const char* label) { return m_input->streamString(p,label); }
+// BF2.exe 0x0083B210
 bool ForwardingIStream::streamWideString(wchar_t** p, const char* label) { return m_input->streamWideString(p,label); }
+// BF2.exe 0x0083B220
 bool ForwardingIStream::streamCharacter(wchar_t* p, const char* label) { return m_input->streamCharacter(p,label); }
+// BF2.exe 0x0083B230
 bool ForwardingIStream::streamTexture(System* s, TextureHandle* p, const char* label) { return m_input->streamTexture(s,p,label); }
+// BF2.exe 0x0083B240
 bool ForwardingIStream::streamFont(System* s, FontHandle* p, const char* label) { return m_input->streamFont(s,p,label); }
+// BF2.exe 0x0083B250
 bool ForwardingIStream::streamSound(System* s, int* p, const char* label) { return m_input->streamSound(s,p,label); }
+// BF2.exe 0x0083B260
 bool ForwardingIStream::streamCollection(System* s, ObjectCollection* p, const char* label) { return m_input->streamCollection(s,p,label); }
+// BF2.exe 0x0083B270
 bool ForwardingIStream::streamEnum(int* p, EnumNext next, EnumName name, const char* label) { return m_input->streamEnum(p,next,name,label); }
+// BF2.exe 0x0083B290
 bool ForwardingIStream::streamObject(System* s, Object*& p, const char* label, TypeDescriptor* type) { return m_input->streamObject(s,p,label,type); }
+// BF2.exe 0x0083B120
 int ForwardingIStream::getAvailableBytes() { return m_input->getAvailableBytes(); }
+// BF2.exe 0x0083B130
 int ForwardingIStream::skip(int count) { return m_input->skip(count); }
 int ForwardingIStream::read(void* p, int count) { return m_input->read(p,count); }
+// BF2.exe 0x0083B150
 int ForwardingIStream::getPosition() { return m_input->getPosition(); }
+// BF2.exe 0x0083B160
 bool ForwardingIStream::setPosition(int position) { return m_input->setPosition(position); }
+// BF2.exe 0x0083B280
 bool ForwardingIStream::readShortString(System* s, char* p, int capacity, const char* label) { return m_input->readShortString(s,p,capacity,label); }
+// BF2.exe 0x0083BFF0
 ClassIStream::ClassIStream(IStream* input) : ForwardingIStream(input,true), m_payloadStart(0)
 { m_strings[0] = nullptr; }
+// BF2.exe 0x0083C020
 ClassIStream::~ClassIStream()
 {
     char** entry = m_strings;
@@ -51,13 +78,16 @@ ClassIStream::~ClassIStream()
 }
 // 83C2B0: guarded "dice::meme::ClassIStream" descriptor; base slot 83C1D0 jumps to IStream's
 // getter, factory 83C1E0 allocates 0x814 bytes and runs ClassIStream(nullptr) inline.
+// BF2.exe 0x0083C2B0
 TypeDescriptor* ClassIStream::getClassType()
 {
     static ClassTypeDescriptor<ClassIStream, IStream> type("dice::meme::ClassIStream");
     return &type;
 }
 TypeDescriptor* ClassIStream::getType() { return getClassType(); }
+// BF2.exe 0x0083C250
 unsigned int ClassIStream::getObjectSize() { return sizeof(ClassIStream); }
+// BF2.exe 0x0083C050
 bool ClassIStream::init(System* system)
 {
     char version[256];
@@ -82,8 +112,11 @@ bool ClassIStream::init(System* system)
     m_payloadStart = ForwardingIStream::getPosition();
     return true;
 }
+// BF2.exe 0x0083C140
 int ClassIStream::getPosition() { return m_input->getPosition() - m_payloadStart; }
+// BF2.exe 0x0083C160
 bool ClassIStream::setPosition(int position) { return m_input->setPosition(m_payloadStart + position); }
+// BF2.exe 0x0083C180
 bool ClassIStream::readShortString(System*, char* buffer, int, const char*)
 {
     buffer[0] = 0; // Cleared even if the following ushort read fails.
@@ -92,6 +125,7 @@ bool ClassIStream::readShortString(System*, char* buffer, int, const char*)
     if (id) std::strcpy(buffer,m_strings[id - 1]); // Capacity and index are not checked.
     return true;
 }
+// BF2.exe 0x0082AD50
 bool readNamedObject(System* system, Object*& value, IStream* input, const char* path)
 {
     char className[64];
@@ -119,6 +153,7 @@ bool readNamedObject(System* system, Object*& value, IStream* input, const char*
     }
     return true;
 }
+// BF2.exe 0x0082AEC0
 bool loadNamedObject(System* system, Object*& value, const char* path)
 {
     if (!path) return false;
@@ -145,6 +180,7 @@ bool loadNamedObject(System* system, Object*& value, const char* path)
     system->deleteInputStream(input);
     return result;
 }
+// BF2.exe 0x0082AFF0
 bool readObject(System* system, Object*& value, IStream* input)
 {
     DeletionStream deletion(false);

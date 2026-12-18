@@ -46,8 +46,13 @@ static void ordering()
 {
 	tess::fill_segment a(point(0, -16777216.0f), point(0, 0), 3, 4, 5);
 	tess::fill_segment b(point(0, -16777216.0f), point(0, 1), 3, 4, 5);
+#if defined(BF2X87_CLIENT_FLOAT)
+	check(tess::compare_segment_y(&a, &b) == 0, "PC24 rounds both heights to 16777216");
+	check(tess::compare_segment_y(&b, &a) == 0, "PC24 height tie is symmetric");
+#else
 	check(tess::compare_segment_y(&a, &b) == -1, "heights compare before float rounding");
 	check(tess::compare_segment_y(&b, &a) == 1, "reverse height order");
+#endif
 	check(tess::compare_segment_y(&a, &a) == 0, "equal y and height");
 	b.m_begin.m_x = 1;
 	check(tess::compare_segment_x(&a, &b) == -1, "begin x order");
@@ -81,10 +86,17 @@ static void paths_and_curves()
 	tess::add_curve_segment(16777218.0f, 8, 16777218.0f, 0);
 	tess::end_path();
 	check(out.line_calls == 1 && out.line_style == 7, "line callback style");
+#if defined(BF2X87_CLIENT_FLOAT)
+	// PC24 rounds (16777216 + 16777218) before halving, reducing each half's error below two.
+	check(out.line.size() == 3, "PC24 midpoint rounding accepts both curve halves");
+	check(out.line[0] == point(16777216.0f, 0) && out.line[1] == point(16777216.0f, 4)
+		&& out.line[2] == point(16777218.0f, 0), "PC24 curve points preserve half order");
+#else
 	check(out.line.size() == 4, "curve subdivision retains register midpoint precision");
 	check(out.line[0] == point(16777216.0f, 0) && out.line[1] == point(16777216.0f, 3)
 		&& out.line[2] == point(16777218.0f, 4) && out.line[3] == point(16777218.0f, 0),
 		"curve points preserve first-half then second-half order");
+#endif
 	tess::end_shape();
 	check(out.fills.empty(), "line-only shape has no fills");
 
@@ -132,8 +144,13 @@ static void clipping()
 	tess::add_line_segment(33554432.0f, 3);
 	tess::peel_off_and_emit(0, 2, 0, 1);
 	check(out.fills.size() == 1 && out.fill_styles[0] == 2, "left fill callback");
-	check(out.fills[0].m_lx1 == 5592405.5f, "interpolation quotient stays wide until intersection store");
-	check(tess::s_current_segments[0].m_begin == point(5592405.5f, 1), "remaining segment starts at cut");
+#if defined(BF2X87_CLIENT_FLOAT)
+	const float cut_x = 5592405.0f; // PC24 rounds 1/3 before scaling the 2^25-wide segment.
+#else
+	const float cut_x = 5592405.5f;
+#endif
+	check(out.fills[0].m_lx1 == cut_x, "interpolation quotient follows the selected numeric arm");
+	check(tess::s_current_segments[0].m_begin == point(cut_x, 1), "remaining segment starts at cut");
 	tess::peel_off_and_emit(0, 2, 1, 1);
 	check(out.fills.size() == 1, "zero-height slab emits nothing");
 	// Finish this deliberately partial shape without re-emitting its upper interval.

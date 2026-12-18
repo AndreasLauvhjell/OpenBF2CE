@@ -33,6 +33,7 @@ bool VoiceMessages::isHelpVOPlaying() const
 
 // Normalizes all supplied paths with trailing slashes, clears the speech table to
 // 1, and initializes sound state with a 15 m voice range.
+// BF2.exe 0x004F9770.
 VoiceMessages::VoiceMessages(const std::string& team1RadioPath, const std::string& team2RadioPath,
                              const std::string& voPath)
     : m_voVolume(1.0f),                                      // +0x0C
@@ -86,6 +87,7 @@ void VoiceMessages::appendSlash(std::string& path)
 
 // setVolumes - ELF 0x8121580, 72 B. Both clamped to [0, 1] with the x87 compare-and-select the
 // decompiler shows; VoiceMessages.con sets 1.0 1.0.
+// BF2.exe 0x004F7530.
 void VoiceMessages::setVolumes(float voVolume, float radioVolume)
 {
     float vo;
@@ -106,6 +108,7 @@ void VoiceMessages::setVolumes(float voVolume, float radioVolume)
 // addMessage - ELF 0x81215D0, 391 B. The new id is the current count; the 257th message is refused
 // (`cmp count, 0FFh; ja` - unsigned). A name already present is reassigned the new id: the
 // lower_bound / insert_unique pair is followed by an unconditional store into the node's value.
+// BF2.exe 0x004F8860.
 int VoiceMessages::addMessage(const std::string& name)
 {
     const unsigned int id = static_cast<unsigned int>(m_messages.size());   // dword 7
@@ -470,6 +473,7 @@ int VoiceMessages::playSoldierVO(int team, int message, int voice, const Vec3& l
 // Selects one of two voice slots. Reclaims silent/dead speakers first; otherwise
 // evicts only a speaker farther from the listener than the requester. Ties return
 // 1. Both team sounds are tested, and eviction does not stop them immediately.
+// BF2.exe 0x004F7820.
 int VoiceMessages::getFreeVOSoundIndex(const Vec3& listener, world::Soldier* soldier)
 {
     for (int slot = 0; slot <= 1; ++slot)

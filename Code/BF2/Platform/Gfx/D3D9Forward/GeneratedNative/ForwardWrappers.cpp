@@ -3,8 +3,11 @@
 
 #include "ForwardSdk.h"
 #include "../ForwardRuntime.h"
+#include "../../../Host/ClientHost.h"
 
 namespace bf2fwd {
+
+bool LostToFocus(sub::IDirect3DDevice9* device);
 
 // Wrap / unwrap. Adopt_X takes over ONE reference of the real object; Real_X borrows.
 sub::IDirect3D9* Adopt_IDirect3D9(real::IDirect3D9* r);
@@ -495,6 +498,13 @@ class Fwd_IDirect3DSwapChain9 final : public FwdBase<Fwd_IDirect3DSwapChain9, su
 public:
     explicit Fwd_IDirect3DSwapChain9(real::IDirect3DSwapChain9* r) : FwdBase(r) {}
     HRESULT STDMETHODCALLTYPE Present(const RECT* a0, const RECT* a1, HWND a2, const RGNDATA* a3, DWORD a4) override {
+        // The renderer presents the swap chain directly; share its device's latch.
+        real::IDirect3DDevice9* device = nullptr;
+        const HRESULT hr = real_->GetDevice(&device);
+        if (FAILED(hr)) return hr;
+        if (!device) Fatal("null device for", "IDirect3DSwapChain9::Present");
+        Borrowed<sub::IDirect3DDevice9> owner(Adopt_IDirect3DDevice9(device));
+        if (LostToFocus(owner.get())) return D3DERR_DEVICELOST;
         auto r = real_->Present(a0, a1, a2, a3, a4);
         return r;
     }
@@ -584,8 +594,31 @@ public:
 
 class Fwd_IDirect3DDevice9 final : public FwdBase<Fwd_IDirect3DDevice9, sub::IDirect3DDevice9, real::IDirect3DDevice9> {
 public:
-    explicit Fwd_IDirect3DDevice9(real::IDirect3DDevice9* r) : FwdBase(r) {}
+    // [CHOSEN, not recovered] DXVK does not lose a full-screen device on deactivation.
+    // Match D3D9 and the Metal device so QuadDrawer resumes through its reset listener
+    // after CEActivateApp(false) suspends HUD/menu drawing (RendDX9 PE 0x1008B0B0).
+    // Count transitions, not inactivity: a device created unfocused can still reset.
+    unsigned int focusLosses;
+    bool focusLost = false, windowed = true;
+    explicit Fwd_IDirect3DDevice9(real::IDirect3DDevice9* r) : FwdBase(r) {
+        focusLosses = dice::hfe::host::ClientHost::instance().deactivationCount();
+        real::IDirect3DSwapChain9* chain = nullptr;
+        real::D3DPRESENT_PARAMETERS params{};
+        HRESULT hr = r->GetSwapChain(0, &chain);
+        if (SUCCEEDED(hr) && chain) hr = chain->GetPresentParameters(&params);
+        else Fatal("cannot get primary swap chain for", "IDirect3DDevice9");
+        chain->Release();
+        if (FAILED(hr)) Fatal("cannot get presentation parameters for", "IDirect3DDevice9");
+        windowed = params.Windowed != FALSE;
+    }
+    bool lostToFocus() {
+        if (!windowed && dice::hfe::host::ClientHost::instance().deactivationCount() != focusLosses)
+            focusLost = true;
+        return focusLost;
+    }
     HRESULT STDMETHODCALLTYPE TestCooperativeLevel() override {
+        if (lostToFocus()) return dice::hfe::host::ClientHost::instance().isAppActive()
+            ? D3DERR_DEVICENOTRESET : D3DERR_DEVICELOST;
         auto r = real_->TestCooperativeLevel();
         return r;
     }
@@ -643,10 +676,18 @@ public:
         return r;
     }
     HRESULT STDMETHODCALLTYPE Reset(sub::D3DPRESENT_PARAMETERS* a0) override {
+        if (lostToFocus() && !dice::hfe::host::ClientHost::instance().isAppActive())
+            return D3DERR_DEVICELOST;
         auto r = real_->Reset(reinterpret_cast<real::D3DPRESENT_PARAMETERS*>(a0));
+        if (SUCCEEDED(r)) {
+            windowed = a0->Windowed != FALSE;
+            focusLost = false;
+            focusLosses = dice::hfe::host::ClientHost::instance().deactivationCount();
+        }
         return r;
     }
     HRESULT STDMETHODCALLTYPE Present(const RECT* a0, const RECT* a1, HWND a2, const RGNDATA* a3) override {
+        if (lostToFocus()) return D3DERR_DEVICELOST;
         auto r = real_->Present(a0, a1, a2, a3);
         return r;
     }
@@ -1095,6 +1136,10 @@ public:
         return r;
     }
 };
+
+bool LostToFocus(sub::IDirect3DDevice9* device) {
+    return static_cast<Fwd_IDirect3DDevice9*>(device)->lostToFocus();
+}
 
 sub::IDirect3D9* Adopt_IDirect3D9(real::IDirect3D9* r) { return AdoptT<Fwd_IDirect3D9, sub::IDirect3D9>(r); }
 real::IDirect3D9* Real_IDirect3D9(sub::IDirect3D9* p) { return p ? static_cast<Fwd_IDirect3D9*>(p)->real_ : nullptr; }

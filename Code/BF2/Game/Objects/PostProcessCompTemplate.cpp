@@ -42,6 +42,7 @@ private:
     IObject* m_object;                       // +0x0C ctor deliberately leaves indeterminate
 };
 
+// BF2.exe 0x00689EB0.
 PostProcessComp::PostProcessComp(PostProcessCompTemplate* componentTemplate)
     : m_refCount(1)
     , m_template(componentTemplate)
@@ -77,6 +78,7 @@ void* PostProcessComp::queryInterface(unsigned int iid) const
     return 0;
 }
 
+// BF2.exe 0x00689E50.
 unsigned int PostProcessComp::getInterfaceID() const
 {
     return IID_IPostProcessComp;
@@ -107,6 +109,7 @@ void PostProcessComp::handleUpdate(float)
 {
 }
 
+// BF2.exe 0x0068ABD0.
 PostProcessInfo* PostProcessComp::getInfo()
 {
     // Borrowed four-float block: ELF returns template+0x18; VC7.1's larger strings put the same
@@ -114,6 +117,7 @@ PostProcessInfo* PostProcessComp::getInfo()
     return reinterpret_cast<PostProcessInfo*>(&m_template->m_tvInterference);
 }
 
+// BF2.exe 0x0065A290
 PostProcessCompTemplate::PostProcessCompTemplate()
     : m_refCount(1)
     , m_needsBuild(true)
@@ -163,16 +167,19 @@ void* PostProcessCompTemplate::queryInterface(unsigned int iid) const
     return 0;
 }
 
+// BF2.exe 0x0065A080
 unsigned int PostProcessCompTemplate::getClassID() const
 {
     return CID_PostProcessCompTemplate;
 }
 
+// BF2.exe 0x0065A090
 unsigned int PostProcessCompTemplate::getInterfaceID()
 {
     return IID_IPostProcessCompTemplate;
 }
 
+// BF2.exe 0x0065A0C0
 IObjectComponent* PostProcessCompTemplate::createComponent()
 {
     if (m_needsBuild)
@@ -212,6 +219,7 @@ void PostProcessCompTemplate::setTvDistortionRoll(float value)
     m_tvDistortionRoll = value;
 }
 
+// BF2.exe 0x0065A0B0
 float PostProcessCompTemplate::getTvDistortionRoll()
 {
     return m_tvDistortionRoll;

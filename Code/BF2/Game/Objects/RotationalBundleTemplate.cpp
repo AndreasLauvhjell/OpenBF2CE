@@ -128,6 +128,26 @@ bool RotationalBundleTemplate::makeScript(io::IStream* stream)
     return stream->write(text.c_str(), static_cast<unsigned int>(text.size())) == text.size();
 }
 
+// ELF 0x081EE000 / 0x081EE020 / 0x081EE040 / 0x081EE100.
+void RotationalBundleTemplate::setInputToYaw(io::PlayerInputMap input) { m_inputToYaw = input; }
+// BF2.exe 0x0063CB00
+void RotationalBundleTemplate::setInputToPitch(io::PlayerInputMap input) { m_inputToPitch = input; }
+// BF2.exe 0x0063CB10
+void RotationalBundleTemplate::setInputToRoll(io::PlayerInputMap input) { m_inputToRoll = input; }
+// BF2.exe 0x0063D3E0
+void RotationalBundleTemplate::setAcceleration(const Vec3& acceleration) { m_acceleration = acceleration; }
+
+// ELF 0x081ECE50: unsigned ranges recognize bindings 1, 2, 4 and 5 on any axis.
+bool RotationalBundleTemplate::getPotentiallyMouseControlled()
+{
+    return static_cast<unsigned int>(m_inputToYaw) - 1u < 2u ||
+           static_cast<unsigned int>(m_inputToPitch) - 1u < 2u ||
+           static_cast<unsigned int>(m_inputToRoll) - 1u < 2u ||
+           static_cast<unsigned int>(m_inputToYaw) - 4u < 2u ||
+           static_cast<unsigned int>(m_inputToPitch) - 4u < 2u ||
+           static_cast<unsigned int>(m_inputToRoll) - 4u < 2u;
+}
+
 } // namespace world
 } // namespace hfe
 } // namespace dice

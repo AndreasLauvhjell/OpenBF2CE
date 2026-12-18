@@ -17,6 +17,8 @@ namespace io {
 
 // Owns one stream reference and releases it on destruction.
 // ELF 0x48CA20, 0x48CA30.
+// BF2VoipServer.dll 0x1001EB70
+// BF2VoipServer.exe 0x0041E7E0
 File::File()
     : m_file(0)
 {
@@ -33,6 +35,8 @@ File::File(const std::string& path, IFileSystem::FileMode mode, IFileSystem::Fil
 }
 
 // ELF 0x48CAE0, 0x48CB00.
+// BF2VoipServer.dll 0x1001EB80
+// BF2VoipServer.exe 0x0041E7F0
 File::~File()
 {
     if (m_file)
@@ -41,6 +45,8 @@ File::~File()
 
 // Closes the previous stream and opens path through FileManager.
 // A failed open leaves this File closed.
+// BF2VoipServer.dll 0x1001EBE0
+// BF2VoipServer.exe 0x0041E850
 bool File::open(const std::string& path, IFileSystem::FileMode mode, IFileSystem::FileAccess access, unsigned int flags)
 {
     close();
@@ -79,11 +85,15 @@ void File::close()
 // The raw pair: straight forwards, no null check on m_file
 //  neither guards m_file. read/write on a closed File dereferences null in the original too;
 // isOpen() exists precisely because these do not check.
+// BF2VoipServer.dll 0x1001EB90
+// BF2VoipServer.exe 0x0041E800
 unsigned int File::read(void* buffer, unsigned int size)
 {
     return m_file->read(buffer, size);          // IStream vptr +0x10
 }
 
+// BF2VoipServer.dll 0x1001EBA0
+// BF2VoipServer.exe 0x0041E810
 unsigned int File::write(const void* buffer, unsigned int size)
 {
     return m_file->write(buffer, size);         // IStream vptr +0x14
@@ -92,6 +102,8 @@ unsigned int File::write(const void* buffer, unsigned int size)
 int File::seek(SeekOrigin origin, int offset) { return m_file->seek(origin, offset); }  // +0x30
 int File::getPosition()                       { return m_file->getPosition(); }         // +0x34
 int File::getAvailableBytes()                 { return m_file->getAvailableBytes(); }   // +0x1C
+// BF2VoipServer.dll 0x1001EBB0
+// BF2VoipServer.exe 0x0041E820
 int File::getSize()                           { return m_file->getSize(); }             // +0x38
 
 IStream* File::getStream()                      { return m_file; }
@@ -159,6 +171,8 @@ bool File::read(std::wstring& out, wchar_t delimiter)
 }
 
 bool File::write(unsigned int v)   { return write(&v, sizeof(v)) == sizeof(v); }
+// BF2VoipServer.dll 0x1001EBC0
+// BF2VoipServer.exe 0x0041E830
 bool File::write(int v)            { return write(&v, sizeof(v)) == sizeof(v); }
 bool File::write(unsigned short v) { return write(&v, sizeof(v)) == sizeof(v); }
 bool File::write(short v)          { return write(&v, sizeof(v)) == sizeof(v); }

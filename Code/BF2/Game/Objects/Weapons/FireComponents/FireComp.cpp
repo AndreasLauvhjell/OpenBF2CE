@@ -106,6 +106,7 @@ void FireCompTemplate::setRoundsPerMinute(int roundsPerMinute)
 }
 
 // PE 0x5BF9E0.  Both ports truncate toward zero after multiplying seconds by 30.
+// BF2.exe 0x00622610
 void FireCompTemplate::setFireLaunchDelay(float delay)
 {
     m_fireLaunchDelay = delay;
@@ -295,7 +296,7 @@ void IWeaponTargetComp::stoppedTracking() {}
 void IWeaponTargetComp::postChangeTarget(IObject*) {}
 IWeaponDeviationComp::~IWeaponDeviationComp() {}
 
-// ELF C2/C1 0x8262B90/0x8262DE0, PE constructor cross-check at the contiguous 0x5BFxxx run.
+// ELF C2/C1 0x8262B90/0x8262DE0, client 0x621120, dedicated PE 0x5C0510.
 FireComp::FireComp(FireCompTemplate* objectTemplate)
     : m_projectiles()
     , m_weaponState(0)
@@ -305,7 +306,9 @@ FireComp::FireComp(FireCompTemplate* objectTemplate)
     , m_reloadAtTick(0)
     , m_sequenceNumber(0)
     , m_maxShots(0)
-    // m_fireData is deliberately untouched in both shipped constructors.
+    // [CHOSEN, not recovered] Retail fix: "Fire components have a defined initial magazine count".
+    , m_cachedMagazineCount(0)
+    // The remaining m_fireData bytes have no mapped consumer and stay untouched.
     , m_fireCompletionState(0)
     , m_lastFiredProjectileId(-1)
     , m_fireStartDelay(false)
@@ -387,13 +390,11 @@ unsigned int FireComp::getSignalCompleteAtTick() { return m_signalCompleteAtTick
 FireRate FireComp::getFireRate() const { return m_fireRate; }
 void FireComp::setFireRate(FireRate rate) { m_fireRate = rate; }
 
-// / PE cross-check.  The second argument belongs to the first dword of the otherwise
-// unresolved +0x34 fire-data aggregate; ExplosivesFireComp reads that same dword as the current
-// magazine/charge count.  It is not the earlier +0x1C last-magazine-index member.
+// ELF 0x82626D0, client 0x6F3C00 and PE 0x5A2800 (secondary receiver): two signed counts.
 void FireComp::setMaxShots(int maximum, int magazineCount)
 {
     m_maxShots = maximum;
-    *reinterpret_cast<int*>(m_fireData) = magazineCount;
+    m_cachedMagazineCount = magazineCount;
 }
 
 bool FireComp::getFireStartDelay() const { return m_fireStartDelay; }

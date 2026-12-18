@@ -29,6 +29,7 @@ protected:
     // The object reads its two FOVs directly, the same arrangement OverheadCameraTemplate has
     // with OverheadCamera.
     friend class FreeCamera;
+    friend struct BaseTemplateConsoleAccess;
 
     /* 380 */ int   m_refCount;
     /* 384 */ float m_defaultFoV;

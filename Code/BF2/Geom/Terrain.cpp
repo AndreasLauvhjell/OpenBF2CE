@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Path: attested by RendDX9.dll __FILE__ at 0x10219E48 (lines 772 and 3313).
 // Terrain creation, loading, water setup and teardown, recovered from RendDX9.dll 1.50.
 // Per-frame drawing lives in TerrainDraw.cpp. Memory belongs to the engine heap.

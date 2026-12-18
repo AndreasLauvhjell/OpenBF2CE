@@ -15,6 +15,8 @@ public:
     virtual ~PortalEvent();
 
     PortalEventType getType() const;
+    IObject* getPassingObject() const;
+    IObject* getPortalObject() const;
     unsigned int getPortalId() const;
 
 private:

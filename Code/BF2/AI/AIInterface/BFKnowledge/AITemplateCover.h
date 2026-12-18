@@ -11,6 +11,8 @@ namespace hfe {
 
 // Portal-mesh and plane-polygon interfaces are declared in PlanePolygon.h.
 class IPlanePolygon;
+class BoundingBox;
+struct Mat4;
 
 namespace ai {
 
@@ -28,6 +30,10 @@ public:
     };
 
     AITemplateCover();
+    explicit AITemplateCover(float coverValue);
+    // Takes ownership of polygon; initialization remains deferred.
+    AITemplateCover(float coverValue, IPlanePolygon* polygon);
+    AITemplateCover(float coverValue, BoundingBox* box, Mat4& transformation);
     virtual ~AITemplateCover();
 
     virtual IAIObjectPlugIn* createPlugIn(IAIObject* object, AITemplate* aiTemplate);
@@ -49,6 +55,10 @@ public:
     /* +0x1C */ int   m_pathfindingPlaneCount;
     /* +0x20 */ Vec3* m_pathfindingPlaneCorners;
 };
+
+#if defined(_M_IX86) || defined(__i386__)
+static_assert(sizeof(AITemplateCover) == 0x24, "AITemplateCover ia-32 layout");
+#endif
 
 } // namespace ai
 } // namespace hfe

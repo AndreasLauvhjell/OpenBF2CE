@@ -12,47 +12,32 @@ void psmType2EmissionDirection(float* output,void* descriptor,void* self)
 // PE 0x1017C490
 float* psmType2EmissionSphere(float* output,void* descriptor,void* self,float* particle)
 {
-    const float phi=static_cast<float>(psmEmissionRandomInteger()*static_cast<double>(3.7450703871400037e-7f));
-    const double theta=psmEmissionRandomInteger()*static_cast<double>(1.8725351935700019e-7f);
-    const float savedTheta=static_cast<float>(theta);
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    const float sineTheta=bf2x87::store(bf2x87::sinValue(bf2x87::wide(theta)));
-#else
-    const float sineTheta=static_cast<float>(::sin(theta));
-#endif
-    const float yRandom=static_cast<float>(psmEmissionUnit()), xRandom=static_cast<float>(psmEmissionUnit());
-    const double zRadius=psmEmissionRandomInteger()*static_cast<double>(psmDescriptor2<float>(descriptor,0x1C))
-        *0.000000059604644775390625;
-    const double xRadius=static_cast<double>(xRandom)*psmDescriptor2<float>(descriptor,0x14);
-    const double yRadius=static_cast<double>(yRandom)*psmDescriptor2<float>(descriptor,0x18);
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain FSIN/FCOS results through the final products.
-    using bf2x87::wide;
-    particle[1]=bf2x87::store(bf2x87::cosValue(wide(phi))*wide(xRadius)*wide(sineTheta));
-    particle[2]=bf2x87::store(bf2x87::sinValue(wide(phi))*wide(yRadius)*wide(sineTheta));
-    particle[3]=bf2x87::store(bf2x87::cosValue(wide(savedTheta))*wide(zRadius));
-#else
-    particle[1]=static_cast<float>(::cos(phi)*xRadius*sineTheta);
-    particle[2]=static_cast<float>(::sin(phi)*yRadius*sineTheta);
-    particle[3]=static_cast<float>(::cos(savedTheta)*zRadius);
-#endif
+    using namespace bf2x87;
+    const float phi = store(mul(wideExact(psmEmissionRandomInteger()), 3.7450703871400037e-7f));
+    const Real theta = mul(wideExact(psmEmissionRandomInteger()), 1.8725351935700019e-7f);
+    const float savedTheta = store(theta);
+    const float sineTheta = store(sineOperand(theta));
+    const float yRandom = static_cast<float>(psmEmissionUnit());
+    const float xRandom = static_cast<float>(psmEmissionUnit());
+    const Real zRadius = mul(mul(wideExact(psmEmissionRandomInteger()),
+        psmDescriptor2<float>(descriptor,0x1C)), 0.000000059604644775390625f);
+    const Real xRadius = mul(xRandom, psmDescriptor2<float>(descriptor,0x14));
+    const Real yRadius = mul(yRandom, psmDescriptor2<float>(descriptor,0x18));
+    particle[1] = cosineProduct(wide(phi), xRadius, sineTheta);
+    particle[2] = sineProduct(wide(phi), yRadius, sineTheta);
+    particle[3] = cosineProduct(wide(savedTheta), zRadius);
     psmType2EmissionDirection(output,descriptor,self);
     return output;
 }
 // PE 0x1017C5C0
 float* psmType2EmissionCylinder(float* output,void* descriptor,void* self,float* particle)
 {
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] The angle has no float/double spill before FSIN/FCOS.
-    using bf2x87::wide;
-    const bf2x87::Real angle=(wide(psmEmissionSymmetric())*wide(psmDescriptor2<float>(descriptor,0x5C))
-        +wide(psmDescriptor2<float>(descriptor,0x60)))*wide(0.01745329238474369f);
-    const float cosine=bf2x87::store(bf2x87::cosValue(angle)), sine=bf2x87::store(bf2x87::sinValue(angle));
-#else
-    const double angle=(psmEmissionSymmetric()*psmDescriptor2<float>(descriptor,0x5C)
-        +psmDescriptor2<float>(descriptor,0x60))*0.01745329238474369f;
-    const float cosine=static_cast<float>(::cos(angle)), sine=static_cast<float>(::sin(angle));
-#endif
+    using namespace bf2x87;
+    const Real angle = mul(add(mul(wideExact(psmEmissionSymmetric()),
+        psmDescriptor2<float>(descriptor,0x5C)), psmDescriptor2<float>(descriptor,0x60)),
+        0.01745329238474369f);
+    const float cosine = store(cosineOperand(angle));
+    const float sine = store(sineOperand(angle));
     unsigned int axis=0;
     for(unsigned int i=0;i<3;++i)
     {

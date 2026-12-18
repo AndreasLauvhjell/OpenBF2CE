@@ -20,6 +20,7 @@ CombatAreaManager* CombatAreaManager::m_instance = 0;   // ds:0x8AAC96C
 
 // Create an empty area registry with default timers and damage. Only the first manager
 // becomes the singleton; constructing another does not replace or own that instance.
+// BF2.exe 0x004EB900.
 CombatAreaManager::CombatAreaManager()
     : m_activeArea(0)
     , m_areas()
@@ -53,6 +54,7 @@ CombatAreaManager::~CombatAreaManager()
 
 // Delete all areas and restore the default filters, damage, and category timers for a new level.
 // The singleton remains installed.
+// BF2.exe 0x004EB9D0.
 void CombatAreaManager::reset()
 {
     for (unsigned int i = 0; i < m_areas.size(); ++i)
@@ -268,6 +270,7 @@ void CombatAreaManager::deleteActiveCombatArea()
 }
 
 // Return the active area name, or an empty string when no area is active.
+// BF2.exe 0x004EA6D0.
 std::string CombatAreaManager::getActiveCombatAreaName()
 {
     if (m_activeArea)
@@ -276,6 +279,7 @@ std::string CombatAreaManager::getActiveCombatAreaName()
 }
 
 // Set the damage override for a vehicle category, replacing any previous value.
+// BF2.exe 0x004EB6A0.
 void CombatAreaManager::addVehicleDamage(int vehicleCategory, float damage)
 {
     std::map<int, float>::iterator entry = m_vehicleDamage.find(vehicleCategory);   // +0x1C
@@ -286,6 +290,7 @@ void CombatAreaManager::addVehicleDamage(int vehicleCategory, float damage)
 }
 
 // Set the grace period in seconds for a vehicle category, replacing any previous value.
+// BF2.exe 0x004EB640.
 void CombatAreaManager::addVehicleTimer(int vehicleCategory, float seconds)
 {
     std::map<int, float>::iterator entry = m_vehicleTimers.find(vehicleCategory);   // +0x28
@@ -296,6 +301,7 @@ void CombatAreaManager::addVehicleTimer(int vehicleCategory, float seconds)
 }
 
 // ELF 0x8125A00. The caller owns clearing the output vector.
+// BF2.exe 0x004EB700.
 bool CombatAreaManager::getAiCombatAreas(std::vector<CombatArea*>& areas) const
 {
     for (unsigned int i = 0; i < m_areas.size(); ++i)
@@ -347,6 +353,21 @@ bool CombatAreaManager::isAiPositionInside(const Vec3& position,
         }
     }
     return inside;
+}
+
+// ELF ia-32 0x08125AB0 / AMD64 0x004CA330: float result; closing requires a repeated first vertex.
+float CombatAreaManager::calculateCircumferenceSqrs(CombatArea* area) const
+{
+    if (area->m_points.empty())
+        return -1.0f;
+    float sum = 0.0f;
+    for (auto point = area->m_points.begin(); point + 1 != area->m_points.end(); ++point)
+    {
+        const float x = point->x - (point + 1)->x;
+        const float z = point->y - (point + 1)->y;
+        sum += x * x + z * z;
+    }
+    return sum;
 }
 
 } // namespace hfe

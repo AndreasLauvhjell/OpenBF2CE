@@ -21,6 +21,10 @@
 namespace dice {
 namespace hfe {
 
+// Borrowed engine/template interfaces; null when their owning facade/template is absent.
+ISoundTemplate* getActiveSoundObjectTemplate();
+ISoundEngine* getSoundEngineAccess();
+
 struct Mat4;                           // dice::hfe::Mat4 (Math/Mat4.h) - hfe scope, unlike Vec3
 class ConsoleObject;                   // Core/ConsoleObject.h - the console rows below
 typedef std::list<ConsoleObject*> ConsoleObjectList;   // the same typedef Core/ConsoleObjectMacro.h has

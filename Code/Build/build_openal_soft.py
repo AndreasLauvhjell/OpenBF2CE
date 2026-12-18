@@ -3,17 +3,20 @@
 
 [CHOSEN, not recovered] Retail BF2 ships Creative's 32-bit OpenAL wrapper renamed BF2OpenAL.dll,
 which an x64 process cannot load (docs/building.md, "Native x64 client"). Both Windows client
-packages (x86 and x64) carry an unmodified OpenAL Soft build under that name instead, so both use
-the same provider (docs/ci-releases.md). Run inside the MSVC developer environment of the target
-architecture (Code/Build/vsdevcmd.cmd x86|x64) with CMake and Ninja on PATH, and pass --arch.
+packages (x86 and x64) carry an OpenAL Soft build under that name instead, so both use the same
+provider (docs/ci-releases.md). The build applies the patches in Code/Build/openal-soft-patches/,
+each of which gives OpenAL Soft one behaviour of Creative's library that BF2 relied on. Run inside
+the MSVC developer environment of the target architecture (Code/Build/vsdevcmd.cmd x86|x64) with
+CMake, Ninja and git on PATH, and pass --arch.
 
-Outputs in --stage-dir: BF2OpenAL.dll, COPYING, BUILD.txt (version, source, options) and the exact
-source tarball. With --client-dir the DLL is also copied there. A stage directory whose BUILD.txt
-matches this script's pins is reused as it is (the CI cache).
+Outputs in --stage-dir: BF2OpenAL.dll, COPYING, BUILD.txt (version, source, patches, options), the
+exact source tarball and the patches. With --client-dir the DLL is also copied there. A stage
+directory whose BUILD.txt matches this script's pins is reused as it is (the CI cache).
 """
 
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -26,6 +29,14 @@ TARBALL = "openal-soft-{}.tar.bz2".format(VERSION)
 URL = "https://openal-soft.org/openal-releases/" + TARBALL
 # The official tarball; its contents match the upstream tag 1.25.2 (github.com/kcat/openal-soft).
 SHA256 = "1dbaac44e7579d5bc8847ca8db4b2e8b9fd3961041f35ee20def4958301e1089"
+
+# [CHOSEN, not recovered] Source patches, applied in this order with `git apply -p1` inside the
+# extracted tree. 0001: Creative's OpenAL never sent a multi-channel source to the EAX environment
+# (BF2OpenAL.dll 0x100464D0 forces Room/RoomHF to -10000 mB for it in the software mixer;
+# 0x1001B110 plays it as a 2D DirectSound buffer with no active FX slot); without it the menu
+# music, a stereo stream, picks up the indoor reverb (issue 82).
+PATCH_DIR = Path(__file__).resolve().parent / "openal-soft-patches"
+PATCHES = ["0001-eax-no-sends-for-multichannel-sources.patch"]
 
 # Shared library with the legacy EAX extensions BF2's "+ EAX" providers ask for, the static MSVC
 # runtime (no VC++ redistributable needed for this DLL), and no utilities, examples or tests.
@@ -48,12 +59,14 @@ CMAKE_OPTIONS = [
 
 
 def build_info(arch):
+    changes = ", ".join("{} (SHA-256 {})".format(name, sha256(PATCH_DIR / name)) for name in PATCHES)
     return ("OpenAL Soft {version}\n"
             "Source: {url}\n"
             "Source SHA-256: {sha}\n"
-            "Source changes: none\n"
+            "Source changes: {changes}\n"
             "Built with: MSVC {arch}, CMake/Ninja, target OpenAL (OpenAL32.dll renamed BF2OpenAL.dll)\n"
             "CMake options: {options}\n").format(version=VERSION, url=URL, sha=SHA256, arch=arch,
+                                                 changes=changes or "none",
                                                  options=" ".join(CMAKE_OPTIONS))
 
 
@@ -89,6 +102,21 @@ def extract(tarball, destination):
     return root / "openal-soft-{}".format(VERSION)
 
 
+def patched_files(patch, source):
+    """The files a -p1 unified diff changes, below source; each must exist."""
+    files = []
+    for line in patch.read_text(encoding="utf-8").splitlines():
+        if line.startswith("+++ "):
+            name = line[4:].split("\t")[0].strip()
+            if not name.startswith("b/"):
+                sys.exit("{}: expected a b/ path, found {}".format(patch.name, name))
+            path = source / name[2:]
+            if not path.is_file():
+                sys.exit("{}: {} is not in the source tree".format(patch.name, name[2:]))
+            files.append(path)
+    return files
+
+
 def check_runtime(dll):
     """The DLL must not need the VC++ redistributable (static runtime)."""
     if not shutil.which("dumpbin"):
@@ -113,14 +141,32 @@ def main():
 
     stage = args.stage_dir
     info = build_info(args.arch)
-    staged = all((stage / name).is_file() for name in ("BF2OpenAL.dll", "COPYING", "BUILD.txt", TARBALL))
+    staged = all((stage / name).is_file()
+                 for name in ["BF2OpenAL.dll", "COPYING", "BUILD.txt", TARBALL] + PATCHES)
     if staged and (stage / "BUILD.txt").read_text() == info and sha256(stage / TARBALL) == SHA256:
         print("Reusing", stage)
     else:
+        if PATCHES and not shutil.which("git"):
+            sys.exit("git is not on PATH; it applies Code/Build/openal-soft-patches/ (install Git for Windows "
+                     "or run from a prompt that has it)")
         args.work_dir.mkdir(parents=True, exist_ok=True)
         tarball = args.work_dir / TARBALL
         fetch(tarball)
         source = extract(tarball, args.work_dir / "src")
+        # The ceiling keeps `git apply` from treating the source tree as part of a checkout the
+        # work directory may sit in (where it can skip paths it considers outside it); the content
+        # check catches a patch git reports as applied that changed nothing.
+        env = dict(os.environ, GIT_CEILING_DIRECTORIES=str(source.parent.resolve()))
+        for name in PATCHES:
+            before = {path: path.read_bytes() for path in patched_files(PATCH_DIR / name, source)}
+            result = subprocess.run(["git", "apply", "--verbose", "-p1", str(PATCH_DIR / name)],
+                                    cwd=str(source), env=env)
+            if result.returncode != 0:
+                sys.exit("{}: does not apply to {}".format(name, source))
+            unchanged = [str(path) for path, data in before.items() if path.read_bytes() == data]
+            if not before or unchanged:
+                sys.exit("{}: git apply reported success but left {} unchanged".format(
+                    name, ", ".join(unchanged) or "every file"))
         build = args.work_dir / "build"
         compilers = ["-DCMAKE_C_COMPILER=cl", "-DCMAKE_CXX_COMPILER=cl"] if sys.platform == "win32" else []
         subprocess.run(["cmake", "-S", str(source), "-B", str(build), "-G", "Ninja"] + compilers + CMAKE_OPTIONS,
@@ -134,6 +180,8 @@ def main():
         shutil.copyfile(dll, stage / "BF2OpenAL.dll")
         shutil.copyfile(source / "COPYING", stage / "COPYING")
         shutil.copyfile(tarball, stage / TARBALL)
+        for name in PATCHES:
+            shutil.copyfile(PATCH_DIR / name, stage / name)    # LGPL: the changes ship with the DLL
         (stage / "BUILD.txt").write_text(info)
     if args.client_dir:
         args.client_dir.mkdir(parents=True, exist_ok=True)

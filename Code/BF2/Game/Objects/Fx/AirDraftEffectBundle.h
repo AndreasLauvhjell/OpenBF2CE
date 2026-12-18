@@ -41,7 +41,8 @@ protected:
     EngineBase* m_engine;                  // +0x15C borrowed, resolved once after parenting.
     bool m_needsEngine;                     // +0x160
     int m_material;                         // +0x164, initially -1.
-    unsigned char m_unaccessed168[4];        // +0x168 [UNRESOLVED] untouched extent, no source type claimed.
+    // ELF +0x150 / PE +0x168: C2 0x81F39F0 skips these bytes between material and position.
+    unsigned char m_unaccessed168[4];        // [UNRESOLVED] untouched extent, no source type claimed.
     Vec3 m_effectPosition;                  // +0x16C
     Mat4 m_effectTransformation;            // +0x178
     EffectBundle* m_currentEffect;          // +0x1B8 alias into m_effects.

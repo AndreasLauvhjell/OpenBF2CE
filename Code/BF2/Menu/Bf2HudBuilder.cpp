@@ -63,6 +63,7 @@ const char* const builderSource =
 // [INFERRED] name: the class is local to this translation unit and has no
 // descriptor of its own, so its getType still answers "dice::meme::Function".
 class HudStringFunction : public meme::Function {
+// BF2.exe 0x00794D00
 public:
     HudStringFunction(HudInformationLayer::StringFunction function,
                       const char* name, std::string text)
@@ -70,6 +71,7 @@ public:
     ~HudStringFunction() override {}
     // 82E480, the +40 override. The System the base body would print to
     // is accepted and ignored; only the stored text reaches the function.
+    // BF2.exe 0x0082E480
     bool call(meme::System*) override { return m_function(m_text); }
     // 794D40, the added +44 slot - a tail jump straight into operator=. Nothing
     // in this image calls it; [INFERRED] void return.
@@ -83,10 +85,12 @@ private:
 // dice::meme::Function whose call (82E470) runs one of the information layer's registered functions.
 // [INFERRED] name; no descriptor of its own.
 class HudFunction : public meme::Function {
+// BF2.exe 0x00794CD0
 public:
     HudFunction(HudInformationLayer::Function function, const char* name)
         : meme::Function(name), m_function(function) {}
     ~HudFunction() override {}
+    // BF2.exe 0x0082E470
     bool call(meme::System*) override { return m_function(); }
 private:
     HudInformationLayer::Function m_function;               // +08
@@ -143,6 +147,7 @@ meme::BoolRefData* allocateBoolReference(bool* value)
 }
 }
 
+// BF2.exe 0x00794E30
 Bf2HudBuilder::Bf2HudBuilder()
     : m_system(nullptr), m_field008(0), m_field00c(0), m_field010(0), m_field014(0),
       m_field018("NULL"), m_field034("NULL"), m_field050("NULL"), m_field06c("NULL"),
@@ -150,6 +155,7 @@ Bf2HudBuilder::Bf2HudBuilder()
 {
     // Retail+89..9B, including four trailing words, remain untouched.
 }
+// BF2.exe 0x00794E90
 Bf2HudBuilder::~Bf2HudBuilder()
 {
     // Four strings destroy in reverse declaration order. No handle/System
@@ -162,6 +168,7 @@ void Bf2HudBuilder::setSystem(meme::System* system)
 
 // PE79C420..79C54D. Lookup makes another pair of by-value copies before
 // allocation. The allocation-null arm still calls registerNode with null.
+// BF2.exe 0x0079C420
 bool Bf2HudBuilder::createSplitNode(std::string parent, std::string name)
 {
     // [CHOSEN, not recovered] Issue #33: named edge groups need a movable transform.
@@ -182,6 +189,7 @@ bool Bf2HudBuilder::createSplitNode(std::string parent, std::string name)
 }
 
 // Creates and registers a map node.
+// BF2.exe 0x00796530
 bool Bf2HudBuilder::createMapNode(std::string parent, std::string name)
 {
     if (!m_system) return false;
@@ -198,6 +206,7 @@ bool Bf2HudBuilder::createMapNode(std::string parent, std::string name)
 
 // Creates a picture inside a named transform node and registers it beneath parent.
 // The transform uses name; its picture child uses the PictureNode suffix.
+// BF2.exe 0x0079D050
 bool Bf2HudBuilder::createPictureNode(std::string parent, std::string name,
                                      int x, int y, int width, int height)
 {
@@ -224,6 +233,7 @@ bool Bf2HudBuilder::createPictureNode(std::string parent, std::string name,
 
 // PE798ED0..798F87. Unlike most rows it requires the System before the cast; the colour goes to the
 // button's +104 by value.
+// BF2.exe 0x00798ED0
 bool Bf2HudBuilder::setButtonNodeMouseOverColor(float r, float g, float b, float a)
 {
     if (m_system) {
@@ -242,6 +252,7 @@ bool Bf2HudBuilder::setButtonNodeMouseOverColor(float r, float g, float b, float
 // PE799040..7991A8. A call-function action wrapping the layer's registered function goes to the
 // button's +F0. An unknown function name returns false with no diagnostic (the action is leaked);
 // no System, an empty name or a non-button reports line 1494 ("Actionon", as shipped).
+// BF2.exe 0x00799040
 bool Bf2HudBuilder::setButtonNodeFunction(std::string function, int index)
 {
     if (m_system && function != "") {
@@ -264,6 +275,7 @@ bool Bf2HudBuilder::setButtonNodeFunction(std::string function, int index)
 // PE797C30..797CF6. The selected registry object is cast to the picture class;
 // a miss reports and returns false. The argument's own text pointer is handed
 // to the node, which compares it by identity against its bound name.
+// BF2.exe 0x00797C30
 bool Bf2HudBuilder::setPictureNodeTexture(std::string texture)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
@@ -275,6 +287,7 @@ bool Bf2HudBuilder::setPictureNodeTexture(std::string texture)
 
 // PE797D00..797DE3. The mask texture loads through the System (menu path) and becomes the picture's
 // secondary texture (+D0); no System, no texture or no picture all report line 1118.
+// BF2.exe 0x00797D00
 bool Bf2HudBuilder::setPictureNodeAlphaMask(std::string texture)
 {
     if (m_system) {
@@ -291,6 +304,7 @@ bool Bf2HudBuilder::setPictureNodeAlphaMask(std::string texture)
 
 // PE797DF0..797EE1. The HUD string variable supplies a pointer the node keeps;
 // an unknown name falls through to the same diagnostic as a wrong node type.
+// BF2.exe 0x00797DF0
 bool Bf2HudBuilder::setPictureNodeVariableTexture(std::string variable)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
@@ -305,6 +319,7 @@ bool Bf2HudBuilder::setPictureNodeVariableTexture(std::string variable)
 }
 
 // PE798160..798251; the float-variable twin of the texture binding above.
+// BF2.exe 0x00798160
 bool Bf2HudBuilder::setPictureNodeRotateVariable(std::string variable)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
@@ -319,6 +334,7 @@ bool Bf2HudBuilder::setPictureNodeRotateVariable(std::string variable)
 }
 
 // PE798260..79830B. The console integer becomes the node's degree rotation.
+// BF2.exe 0x00798260
 bool Bf2HudBuilder::setPictureNodeRotation(int degrees)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
@@ -329,6 +345,7 @@ bool Bf2HudBuilder::setPictureNodeRotation(int degrees)
 }
 
 
+// BF2.exe 0x007980B0
 bool Bf2HudBuilder::setPictureNodeCenterPoint(int x, int y)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
@@ -341,6 +358,7 @@ bool Bf2HudBuilder::setPictureNodeCenterPoint(int x, int y)
 // PE797EF0..797FE1. The console order is top/bottom/left/right, and the node
 // takes left/right/top/bottom. The named-object lookup before the call has no
 // use for its result; it is in the shipped body, so it stays.
+// BF2.exe 0x00797EF0
 bool Bf2HudBuilder::setPictureNodeBorder(int top, int bottom, int left, int right)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
@@ -356,6 +374,7 @@ bool Bf2HudBuilder::setPictureNodeBorder(int top, int bottom, int left, int righ
 }
 
 // PE797FF0..7980A1; the same borrowed diagnostic text as the border row.
+// BF2.exe 0x00797FF0
 bool Bf2HudBuilder::setPictureNodeBorderColor(float r, float g, float b, float a)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
@@ -368,6 +387,7 @@ bool Bf2HudBuilder::setPictureNodeBorderColor(float r, float g, float b, float a
 // PE79D7D0..79D992 (460 B). Same shape as createPictureNode: a Bf2BarNode named
 // "<name>BarNode" carrying the direction, then a Bf2TransformNode named after the
 // second argument, then registerNode with the bar as the data object.
+// BF2.exe 0x0079D7D0
 bool Bf2HudBuilder::createBarNode(std::string parent, std::string name, int direction,
                                  int x, int y, int width, int height)
 {
@@ -392,6 +412,7 @@ bool Bf2HudBuilder::createBarNode(std::string parent, std::string name, int dire
 
 // PE799590..79965A. Index1 is the bar's own picture texture, anything else the
 // fill texture. The compass row forwards straight into this body.
+// BF2.exe 0x00799590
 bool Bf2HudBuilder::setBarNodeTexture(int index, std::string texture)
 {
     meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
@@ -403,6 +424,7 @@ bool Bf2HudBuilder::setBarNodeTexture(int index, std::string texture)
 
 // PE799660..799751. Unlike the other rows this one checks the System first and
 // refuses an empty variable name before the cast.
+// BF2.exe 0x00799660
 bool Bf2HudBuilder::setBarNodeVariableTexture(int index, std::string variable)
 {
     if (m_system && variable != "") {
@@ -420,6 +442,7 @@ bool Bf2HudBuilder::setBarNodeVariableTexture(int index, std::string variable)
 
 // PE799780..799831. The console order is top/bottom/left/right and the node
 // stores it unchanged. The compass row is a straight jump into this body.
+// BF2.exe 0x00799780
 bool Bf2HudBuilder::setBarNodeBorder(int top, int bottom, int left, int right)
 {
     meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
@@ -430,6 +453,7 @@ bool Bf2HudBuilder::setBarNodeBorder(int top, int bottom, int left, int right)
 }
 
 
+// BF2.exe 0x00799840
 bool Bf2HudBuilder::setBarNodeSnap(int snap)
 {
     meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
@@ -440,6 +464,7 @@ bool Bf2HudBuilder::setBarNodeSnap(int snap)
 }
 
 
+// BF2.exe 0x007998F0
 bool Bf2HudBuilder::setBarNodeSnapDir(bool towardsEnd)
 {
     meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
@@ -451,6 +476,7 @@ bool Bf2HudBuilder::setBarNodeSnapDir(bool towardsEnd)
 
 // PE7999A0..799A97. The float variable is bound and range-checked by the node,
 // which zeroes an out-of-range value in place and answers false.
+// BF2.exe 0x007999A0
 bool Bf2HudBuilder::setBarNodeValueVariable(std::string variable)
 {
     meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
@@ -467,9 +493,10 @@ bool Bf2HudBuilder::setBarNodeValueVariable(std::string variable)
 // PE79D9A0..79DB86 (468 B). The compass takes the direction and the two flags;
 // the transform still takes the rectangle. Note the compass node is also named
 // "<name>BarNode", not "<name>CompassNode".
+// BF2.exe 0x0079D9A0
 bool Bf2HudBuilder::createCompassNode(std::string parent, std::string name, int direction,
                                      int x, int y, int width, int height,
-                                     bool snap, bool wrap)
+                                     bool wrap, bool snap)
 {
     if (findNodePredecessor(parent, name)) {
         Debug(DebugTypeError, builderSource, 1670, "")
@@ -480,7 +507,7 @@ bool Bf2HudBuilder::createCompassNode(std::string parent, std::string name, int 
     meme::Bf2CompassNode* compass = nullptr;
     if (allocation) {
         const std::string compassName = name + "BarNode";
-        compass = new(allocation) meme::Bf2CompassNode(compassName.c_str(), direction, snap, wrap);
+        compass = new(allocation) meme::Bf2CompassNode(compassName.c_str(), direction, wrap, snap);
     }
     allocation = ::operator new(sizeof(meme::Bf2TransformNode));
     meme::Bf2TransformNode* transform = allocation
@@ -492,20 +519,25 @@ bool Bf2HudBuilder::createCompassNode(std::string parent, std::string name, int 
 
 // PE799AA0..799AD1, 799B20 and 799CE0: three compass rows are pure forwards into
 // the bar bodies, so they also report the bar rows' line numbers.
+// BF2.exe 0x00799AA0
 bool Bf2HudBuilder::setCompassNodeTexture(int index, std::string texture)
 { return setBarNodeTexture(index, texture); }
+// BF2.exe 0x00799B20
 bool Bf2HudBuilder::setCompassNodeBorder(int top, int bottom, int left, int right)
 { return setBarNodeBorder(top, bottom, left, right); }
 // PE799AE0..799B11: a copy of the variable handed to setBarNodeVariableTexture (799660); the compass
 // row reuses the bar node's body.
+// BF2.exe 0x00799AE0
 bool Bf2HudBuilder::setCompassNodeVariableTexture(int index, std::string variable)
 {
     return setBarNodeVariableTexture(index, variable);
 }
+// BF2.exe 0x00799CE0
 bool Bf2HudBuilder::setCompassNodeValueVariable(std::string variable)
 { return setBarNodeValueVariable(variable); }
 
 
+// BF2.exe 0x00799B30
 bool Bf2HudBuilder::setCompassNodeSnapOffset(int a, int b, int c, int d)
 {
     meme::Bf2CompassNode* compass = builderCast<meme::Bf2CompassNode>(m_field014);
@@ -517,6 +549,7 @@ bool Bf2HudBuilder::setCompassNodeSnapOffset(int a, int b, int c, int d)
 
 // PE799BF0..799CD1. The texture is loaded before the node is resolved, and a
 // zero handle is refused as firmly as a wrong node type.
+// BF2.exe 0x00799BF0
 bool Bf2HudBuilder::setCompassNodeSnapTexture(bool primary, std::string texture)
 {
     if (m_system) {
@@ -532,6 +565,7 @@ bool Bf2HudBuilder::setCompassNodeSnapTexture(bool primary, std::string texture)
 }
 
 // PE799D10..799DB1; the same diagnostic text as the snap-offset row.
+// BF2.exe 0x00799D10
 bool Bf2HudBuilder::setCompassNodeOffset(int offset)
 {
     meme::Bf2CompassNode* compass = builderCast<meme::Bf2CompassNode>(m_field014);
@@ -542,6 +576,7 @@ bool Bf2HudBuilder::setCompassNodeOffset(int offset)
 }
 
 // PE799DC0..799E71. Both console integers become floats before the call.
+// BF2.exe 0x00799DC0
 bool Bf2HudBuilder::setCompassNodeTextureSize(int width, int height)
 {
     meme::Bf2CompassNode* compass = builderCast<meme::Bf2CompassNode>(m_field014);
@@ -555,6 +590,7 @@ bool Bf2HudBuilder::setCompassNodeTextureSize(int width, int height)
 
 // PE79A440..79A69A. Resolve the HUD variable before checking System. The
 // lookup uses formatted C text, whereas allocation concatenates the full name.
+// BF2.exe 0x0079A440
 bool Bf2HudBuilder::setNodeShowVariable(std::string name)
 {
     bool* value = static_cast<HudInformationLayer*>(g_hudInformationLayer)
@@ -587,6 +623,7 @@ bool Bf2HudBuilder::setNodeShowVariable(std::string name)
 }
 
 // Assigns the comparison used to control a node's visibility from a variable.
+// BF2.exe 0x0079A6A0
 bool Bf2HudBuilder::setNodeLogicShowVariable(std::string operation, std::string variable, int value)
 {
     meme::Data* operand = nullptr;
@@ -727,6 +764,7 @@ failed:
 // inserted with mode 1 (not 0), and the node is given a fresh IntData(0) as its
 // "type" so paintSelf's gate passes. The body also compares the parent with
 // "KilledInfo" and discards the result; keep the shipped comparison.
+// BF2.exe 0x0079D220
 bool Bf2HudBuilder::createTextNode(std::string parent, std::string name,
                                   int x, int y, int width, int height)
 {
@@ -759,6 +797,7 @@ bool Bf2HudBuilder::createTextNode(std::string parent, std::string name,
 // and attached, and then the same node's data is immediately overwritten with the
 // HUD manager's localised text for that key. The row returns the second setter's
 // result, not the attach.
+// BF2.exe 0x00798310
 bool Bf2HudBuilder::setTextNodeString(std::string text)
 {
     if (m_system && text != "") {
@@ -785,6 +824,7 @@ bool Bf2HudBuilder::setTextNodeString(std::string text)
 // then the alignment picks one of the three style classes. An alignment outside
 // 0..2 reports "Invalid style!" on line1275 with no node text; a font that will
 // not load reports line1283 with the path; no System reports line1286.
+// BF2.exe 0x007984E0
 bool Bf2HudBuilder::setTextNodeStyle(std::string font, int alignment)
 {
     if (m_system && font != "") {
@@ -828,6 +868,7 @@ bool Bf2HudBuilder::setTextNodeStyle(std::string font, int alignment)
 // PE798760..7988D7. The font is loaded and cached on the builder, then handed to the text node's
 // style as its shadow (outline) font (+5C). A font that will not load, or a style that is not a
 // Bf2Style, reports the font on line 1306 and then falls through to the node diagnostic on 1309.
+// BF2.exe 0x00798760
 bool Bf2HudBuilder::setTextNodeOutLine(std::string font)
 {
     meme::Bf2TextNode* node = builderCast<meme::Bf2TextNode>(m_field014);
@@ -850,6 +891,7 @@ bool Bf2HudBuilder::setTextNodeOutLine(std::string font)
 
 // PE7988E0..7989A0. The offset reaches the node's style, not the node, and the
 // row answers a hard true once it finds one - never the setter's own result.
+// BF2.exe 0x007988E0
 bool Bf2HudBuilder::setTextNodeOutLineOffset(float x, float y)
 {
     meme::Bf2TextNode* node = builderCast<meme::Bf2TextNode>(m_field014);
@@ -867,6 +909,7 @@ bool Bf2HudBuilder::setTextNodeOutLineOffset(float x, float y)
 
 // PE7989A0..798A91 (389 B). A narrow information-layer slot becomes a
 // StringRefData and a wide one a WstringRefData; neither found is the failure.
+// BF2.exe 0x007989A0
 bool Bf2HudBuilder::setTextNodeStringVariable(std::string variable)
 {
     meme::Bf2TextNode* node = builderCast<meme::Bf2TextNode>(m_field014);
@@ -898,6 +941,7 @@ bool Bf2HudBuilder::setTextNodeStringVariable(std::string variable)
 // path returns true unconditionally - not the setter's own result - while the
 // creation path returns whether the new effect node registered. Neither
 // allocation-null arm is guarded afterwards.
+// BF2.exe 0x0079A210
 bool Bf2HudBuilder::setNodeColor(float r, float g, float b, float a)
 {
     if (m_system) {
@@ -936,6 +980,7 @@ bool Bf2HudBuilder::setNodeColor(float r, float g, float b, float a)
 
 // PE79AEA0..79B0A2. Existing-node setter result is returned directly. Creation
 // precedes the child check; failure leaves the allocation alive, as in retail.
+// BF2.exe 0x0079AEA0
 bool Bf2HudBuilder::setNodeInTime(float seconds)
 {
     if (m_system) {
@@ -960,6 +1005,7 @@ bool Bf2HudBuilder::setNodeInTime(float seconds)
 }
 
 // PE79B0B0..79B2B2; same ordering as in-time, with the distinct +D0 setter.
+// BF2.exe 0x0079B0B0
 bool Bf2HudBuilder::setNodeOutTime(float seconds)
 {
     if (m_system) {
@@ -985,6 +1031,7 @@ bool Bf2HudBuilder::setNodeOutTime(float seconds)
 
 // PE79DB80..79DD98. The effect is linked but not named or registered. The
 // duplicate-name diagnostic falls through to the second error when nonfatal.
+// BF2.exe 0x0079DB80
 bool Bf2HudBuilder::addNodeAlphaShowEffect()
 {
     if (m_system) {
@@ -1021,6 +1068,7 @@ bool Bf2HudBuilder::addNodeAlphaShowEffect()
 
 // Adds an unnamed blend effect to the active tree.
 // Duplicate effects report both diagnostics before returning false.
+// BF2.exe 0x0079B530
 bool Bf2HudBuilder::addNodeBlendEffect(int source, int destination)
 {
     if (m_system) {
@@ -1062,6 +1110,7 @@ bool Bf2HudBuilder::addNodeBlendEffect(int source, int destination)
 
 // Binds a node's alpha to variable. Requires m_system.
 // Creates a white color effect when absent and retries once after successful creation.
+// BF2.exe 0x0079BA90
 bool Bf2HudBuilder::setNodeAlphaVariable(std::string variable)
 {
     meme::Object* object = m_system->findNamedObject(
@@ -1088,6 +1137,7 @@ bool Bf2HudBuilder::setNodeAlphaVariable(std::string variable)
 
 // Binds red, green and blue variables to the selected color effect. Requires m_system.
 // All three lookups run before missing bindings are tested.
+// BF2.exe 0x0079BC40
 bool Bf2HudBuilder::setNodeRGBVariables(std::string red, std::string green, std::string blue)
 {
     meme::Object* object = m_system->findNamedObject(
@@ -1118,6 +1168,7 @@ bool Bf2HudBuilder::setNodeRGBVariables(std::string red, std::string green, std:
 }
 
 // Binds one position component to an integer variable. Requires m_system and the named node.
+// BF2.exe 0x0079A020
 bool Bf2HudBuilder::setNodePosVariable(int index, std::string variable)
 {
     meme::Object* object = m_system->findNamedObject(m_field050.c_str());
@@ -1138,6 +1189,7 @@ bool Bf2HudBuilder::setNodePosVariable(int index, std::string variable)
 // builds the marker as "<name>ObjectMarkerNode", wraps it in a transform named
 // after the second argument and registers with mode 0. Unlike createTextNode it
 // does test the System first.
+// BF2.exe 0x0079CCC0
 bool Bf2HudBuilder::createObjectMarkerNode(std::string parent, std::string name,
                                           int x, int y, int width, int height)
 {
@@ -1165,6 +1217,7 @@ bool Bf2HudBuilder::createObjectMarkerNode(std::string parent, std::string name,
 // and the handle is loaded with the menu path flag.
 // There is no m_system guard: once the cast succeeds the load dispatches on
 // whatever the field holds.
+// BF2.exe 0x00797500
 bool Bf2HudBuilder::setObjectMarkerNodeTexture(int index, std::string texture)
 {
     if (texture != "") {
@@ -1181,6 +1234,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeTexture(int index, std::string texture)
 
 // PE797600..7976D0 (209 B). Both integers become floats before the slot sees
 // them; the slot silently drops an index of 4 or more and still answers true.
+// BF2.exe 0x00797600
 bool Bf2HudBuilder::setObjectMarkerNodeTextureSize(int index, int width, int height)
 {
     meme::Bf2ObjectMarkerNode* marker =
@@ -1195,6 +1249,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeTextureSize(int index, int width, int hei
 }
 
 // PE797870..79791C (175 B). A negative count is refused; nothing caps it.
+// BF2.exe 0x00797870
 bool Bf2HudBuilder::setObjectMarkerNodeObjects(int objects)
 {
     if (objects >= 0) {
@@ -1209,6 +1264,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeObjects(int objects)
 
 // PE797790..797864 (213 B). The prefix reaches the node by value; the slot
 // registers four information-layer entries per marker slot only when enabled.
+// BF2.exe 0x00797790
 bool Bf2HudBuilder::setObjectMarkerNodeLockText(bool enabled, std::string prefix)
 {
     meme::Bf2ObjectMarkerNode* marker =
@@ -1220,6 +1276,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeLockText(bool enabled, std::string prefix
 }
 
 
+// BF2.exe 0x007976E0
 bool Bf2HudBuilder::setObjectMarkerNodeLockTextOffset(int x, int y)
 {
     meme::Bf2ObjectMarkerNode* marker =
@@ -1232,6 +1289,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeLockTextOffset(int x, int y)
 
 // PE7979D0..797AB5 (230 B). The named node must already be registered and be a
 // Bf2TransformNode; the marker keeps a borrowed pointer to it.
+// BF2.exe 0x007979D0
 bool Bf2HudBuilder::addObjectMarkerNodeLockTextNode(std::string name)
 {
     meme::Bf2ObjectMarkerNode* marker =
@@ -1249,6 +1307,7 @@ bool Bf2HudBuilder::addObjectMarkerNodeLockTextNode(std::string name)
 }
 
 // PE797AC0..797B98 (168 B). No range test of any kind on the type.
+// BF2.exe 0x00797AC0
 bool Bf2HudBuilder::setObjectMarkerNodeLockOnType(int type)
 {
     meme::Bf2ObjectMarkerNode* marker =
@@ -1261,6 +1320,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeLockOnType(int type)
 
 // PE797920..7979C8 (175 B). A negative weapon index is refused, as in the
 // object-count row.
+// BF2.exe 0x00797920
 bool Bf2HudBuilder::setObjectMarkerNodeWeapon(int weapon)
 {
     if (weapon >= 0) {
@@ -1276,6 +1336,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeWeapon(int weapon)
 // PE79C110..79C2D4. Like createTransformNode, but the transform node carries a Bf2TileNode named
 // "<name>TileNode" (count 0) as child 1 and both are registered (mode 0). An existing name reports
 // line 632.
+// BF2.exe 0x0079C110
 bool Bf2HudBuilder::createTileNode(std::string parent, std::string name, int x, int y, int width, int height)
 {
     if (findNodePredecessor(parent, name)) {
@@ -1299,6 +1360,7 @@ bool Bf2HudBuilder::createTileNode(std::string parent, std::string name, int x, 
 
 // PE795CC0..795D75. The selected object must be a Bf2TileNode (+C8); else line 642 names the selected
 // object by its own getName.
+// BF2.exe 0x00795CC0
 bool Bf2HudBuilder::setTileNodeOptions(int count, int thickness, int horizontal)
 {
     meme::Bf2TileNode* tile = builderCast<meme::Bf2TileNode>(m_field014);
@@ -1315,6 +1377,7 @@ bool Bf2HudBuilder::setTileNodeOptions(int count, int thickness, int horizontal)
 // still calls registerNode with a null node.
 // The console row declares an INT return type, and its invoker stores the
 // zero-extended bool in an int slot; the builder body itself answers bool.
+// BF2.exe 0x0079C2E0
 bool Bf2HudBuilder::createTransformNode(std::string parent, std::string name,
                                        int x, int y, int width, int height)
 {
@@ -1340,6 +1403,7 @@ bool Bf2HudBuilder::createTransformNode(std::string parent, std::string name,
 }
 
 // Adds a show effect with pixel displacement and an angle in radians.
+// BF2.exe 0x0079B2C0
 bool Bf2HudBuilder::addNodeMoveShowEffect(float direction, int length)
 {
     if (m_system) {
@@ -1385,6 +1449,7 @@ bool Bf2HudBuilder::addNodeMoveShowEffect(float direction, int length)
 // variables (float / int by name) through reference data. Unlike the constant row, the cull node must
 // already have a first child. An existing effect reports line 2197 and, like every other failure,
 // line 2223.
+// BF2.exe 0x0079B780
 bool Bf2HudBuilder::addNodeVariableMoveShowEffect(std::string direction, std::string length)
 {
     if (m_system) {
@@ -1437,6 +1502,7 @@ bool Bf2HudBuilder::addNodeVariableMoveShowEffect(std::string direction, std::st
 // The third console argument is the seat, not a coordinate: the transform takes arguments 4..7
 // as its geometry while the node takes 3, 6 and 7. There is no System test, and neither
 // allocation-null arm is guarded afterwards.
+// BF2.exe 0x0079D420
 bool Bf2HudBuilder::createOccupiedNode(std::string parent, std::string name, int seat,
                                       int x, int y, int width, int height)
 {
@@ -1463,6 +1529,7 @@ bool Bf2HudBuilder::createOccupiedNode(std::string parent, std::string name, int
 // PE798C50..798D4?. (198 B). The console integer is a selector into the HUD
 // manager's own vehicle-occupancy data, not a handle: the row asks the manager
 // for the matching BfOccupiedVehicleData and hands the node that object.
+// BF2.exe 0x00798C50
 bool Bf2HudBuilder::setOccupiedNodeData(int selector)
 {
     if (m_system) {
@@ -1481,6 +1548,7 @@ bool Bf2HudBuilder::setOccupiedNodeData(int selector)
 // PE798B30..798C41 (273 B). An empty variable name is refused before the cast.
 // The binding is an INT that paintSelf FILDs into the icon position each frame.
 // No m_system guard: the cast and the lookup both run regardless.
+// BF2.exe 0x00798B30
 bool Bf2HudBuilder::setOccupiedNodePosVariable(int index, std::string variable)
 {
     if (variable != "") {
@@ -1498,6 +1566,7 @@ bool Bf2HudBuilder::setOccupiedNodePosVariable(int index, std::string variable)
 }
 
 // Sets the node's position and dimensions.
+// BF2.exe 0x00799E80
 bool Bf2HudBuilder::setNodePos(int x, int y)                  // 799E80, line 1754
 {
     meme::Object* object = m_system->findNamedObject(m_field050.c_str());
@@ -1511,6 +1580,7 @@ bool Bf2HudBuilder::setNodePos(int x, int y)                  // 799E80, line 17
     return false;
 }
 
+// BF2.exe 0x00799F50
 bool Bf2HudBuilder::setNodeOffset(int x, int y)               // 799F50, line 1767
 {
     meme::Object* object = m_system->findNamedObject(m_field050.c_str());
@@ -1523,6 +1593,7 @@ bool Bf2HudBuilder::setNodeOffset(int x, int y)               // 799F50, line 17
     return false;
 }
 
+// BF2.exe 0x0079A140
 bool Bf2HudBuilder::setNodeSize(int width, int height)        // 79A140, line 1808
 {
     meme::Object* object = m_system->findNamedObject(m_field050.c_str());
@@ -1543,6 +1614,7 @@ bool Bf2HudBuilder::setNodeSize(int width, int height)        // 79A140, line 18
 // argument, and registers with mode 0. It does test the System first.
 // The duplicate message reads "Node: <name> already exists!!" with a space where every other
 // create row in this file writes a comma. Both spellings are shipped.
+// BF2.exe 0x0079CE80
 bool Bf2HudBuilder::createObjectSelectionNode(std::string parent, std::string name,
                                              int x, int y, int width, int height)
 {
@@ -1567,6 +1639,7 @@ bool Bf2HudBuilder::createObjectSelectionNode(std::string parent, std::string na
 
 // PE797B70..797C2? (180 B). Both console integers become floats before the slot
 // sees them. No m_system guard, and no range test of any kind.
+// BF2.exe 0x00797B70
 bool Bf2HudBuilder::setObjectSelectionNodePointerSize(int width, int height)
 {
     meme::Bf2ObjectSelectionNode* node =
@@ -1586,6 +1659,7 @@ bool Bf2HudBuilder::setObjectSelectionNodePointerSize(int width, int height)
 // transform gets them as its own position and size, and the node keeps its own float copy.
 // Its duplicate message uses a space, like createObjectSelectionNode's, not the comma the rest
 // of the create rows write.
+// BF2.exe 0x0079C900
 bool Bf2HudBuilder::createHoverNode(std::string parent, std::string name,
                                    int x, int y, int width, int height)
 {
@@ -1610,6 +1684,7 @@ bool Bf2HudBuilder::createHoverNode(std::string parent, std::string name,
 }
 
 // PE796EA0..796F5? (178 B). Two plain integers, stored in argument order.
+// BF2.exe 0x00796EA0
 bool Bf2HudBuilder::setHoverInMiddlePos(int x, int y)
 {
     if (m_system) {
@@ -1622,6 +1697,7 @@ bool Bf2HudBuilder::setHoverInMiddlePos(int x, int y)
 }
 
 // PE796F60..796FF? (174 B).
+// BF2.exe 0x00796F60
 bool Bf2HudBuilder::setHoverMaxValue(float value)
 {
     if (m_system) {
@@ -1635,6 +1711,7 @@ bool Bf2HudBuilder::setHoverMaxValue(float value)
 
 // PE797010..79706? (178 B). The slot it calls stores the arguments crossed:
 // the width lands at +18 and the length at +14.
+// BF2.exe 0x00797010
 bool Bf2HudBuilder::setHoverWidthLength(float width, float length)
 {
     if (m_system) {
@@ -1651,6 +1728,7 @@ bool Bf2HudBuilder::setHoverWidthLength(float width, float length)
 // insertion cursors and answers a hard true, so the next create row starts a new
 // chain under its parent instead of appending to the previous one. Nothing else
 // is touched: no System test, no diagnostic, no failure path at all.
+// BF2.exe 0x00794EC0
 bool Bf2HudBuilder::newLayer()
 {
     m_field00c = nullptr;
@@ -1659,6 +1737,7 @@ bool Bf2HudBuilder::newLayer()
 }
 
 // PE795E30..795E79. No System-null guard; callers enforce it where observed.
+// BF2.exe 0x00795E30
 meme::Node* Bf2HudBuilder::findNode(std::string name)
 {
     meme::Object* object = m_system->findNamedObject(name.c_str());
@@ -1669,6 +1748,7 @@ meme::Node* Bf2HudBuilder::findNode(std::string name)
 // PE795E80..795FB5. The parent named by +50 must be a Node with a first child. The child is announced
 // ("Deleting <name>", line 2291, the error channel as shipped), must accept +24, is replaced by its own
 // first child and deleted. No System guard.
+// BF2.exe 0x00795E80
 bool Bf2HudBuilder::deleteNode()
 {
     meme::Node* parent = nullptr;
@@ -1691,6 +1771,7 @@ bool Bf2HudBuilder::deleteNode()
 // PE79BEC0..79C10B. Return the predecessor of the matching named successor.
 // Leading '*' prints named successors and returns the last traversed node if
 // any name was printed. Shipped error diagnostics can abort when enabled.
+// BF2.exe 0x0079BEC0
 meme::Node* Bf2HudBuilder::findNodePredecessor(std::string parent, std::string name)
 {
     bool listed = false;
@@ -1729,6 +1810,7 @@ meme::Node* Bf2HudBuilder::findNodePredecessor(std::string parent, std::string n
 // PE795FC0..7960A3. A branching parent starts at child1; otherwise start at
 // the parent. The extra named-successor child read has a discarded result in
 // retail; preserve the virtual call rather than treating it as dead code.
+// BF2.exe 0x00795FC0
 meme::Node* Bf2HudBuilder::findLastNode(std::string parent)
 {
     meme::Object* object = m_system->findNamedObject(parent.c_str());
@@ -1752,6 +1834,7 @@ meme::Node* Bf2HudBuilder::findLastNode(std::string parent)
 // PE7960C0..7963EB. Cursor/link writes precede later casts and possible false
 // results. There is no rollback, node-null guard or ownership cleanup. Mode2
 // leaves the cursor pair unchanged after its initial lookup.
+// BF2.exe 0x007960C0
 bool Bf2HudBuilder::insertNode(std::string parent, meme::Node* node, int mode)
 {
     if (parent != m_field06c) {
@@ -1818,6 +1901,7 @@ bool Bf2HudBuilder::insertNode(std::string parent, meme::Node* node, int mode)
 
 // PE7963F0..796523. Insert first, register without a container, then select by
 // data name or node name. Registration failure leaves the inserted node alive.
+// BF2.exe 0x007963F0
 bool Bf2HudBuilder::registerNode(std::string parent, meme::Node* node, meme::Object* data, int mode)
 {
     m_field050 = "NULL";
@@ -1835,6 +1919,7 @@ bool Bf2HudBuilder::registerNode(std::string parent, meme::Node* node, meme::Obj
 // PE795480..795591. Parent is selection metadata; registry lookup uses name
 // alone. A null System preserves the old selected pointer; a miss stores null.
 // Both failure paths preserve m_field050.
+// BF2.exe 0x00795480
 bool Bf2HudBuilder::setActiveObject(std::string parent, std::string name)
 {
     m_field018 = name + "_notFound";
@@ -1850,6 +1935,7 @@ bool Bf2HudBuilder::setActiveObject(std::string parent, std::string name)
 
 // Creates a named button beneath a positioned transform. Requires m_system and a unique node name.
 // The button stores width and height; the transform stores the complete rectangle.
+// BF2.exe 0x0079D5F0
 bool Bf2HudBuilder::createButtonNode(std::string parent, std::string name,
                                      int x, int y, int width, int height)
 {
@@ -1876,6 +1962,7 @@ bool Bf2HudBuilder::createButtonNode(std::string parent, std::string name,
 // cast, so a wrong selected node still costs a load, and the handle is parked on
 // the builder at retail +8C on its way through. The diagnostic is the
 // picture row's: it says "Picture", not "button texture".
+// BF2.exe 0x00798D20
 bool Bf2HudBuilder::setButtonNodeTexture(int index, std::string texture)
 {
     if (m_system) {
@@ -1889,6 +1976,7 @@ bool Bf2HudBuilder::setButtonNodeTexture(int index, std::string texture)
 }
 
 
+// BF2.exe 0x00798E10
 bool Bf2HudBuilder::setButtonNodeMouseArea(int x, int y, int width, int height)
 {
     if (m_system) {
@@ -1901,6 +1989,7 @@ bool Bf2HudBuilder::setButtonNodeMouseArea(int x, int y, int width, int height)
 }
 
 
+// BF2.exe 0x00798F90
 bool Bf2HudBuilder::setButtonNodeDebug(bool enabled)
 {
     if (m_system) {
@@ -1913,6 +2002,7 @@ bool Bf2HudBuilder::setButtonNodeDebug(bool enabled)
 }
 
 // Builds the console command executed by a button action.
+// BF2.exe 0x007991B0
 bool Bf2HudBuilder::setButtonNodeConCmd(std::string command, int index)
 {
     if (m_system && index < 4 && command != "") {
@@ -1948,6 +2038,7 @@ bool Bf2HudBuilder::setButtonNodeConCmd(std::string command, int index)
 
 // PE7993A0..79958B (493 B). The same body against the button's second action
 // array (+FC/+F4 instead of +F8/+F0), with its own diagnostic and line number.
+// BF2.exe 0x007993A0
 bool Bf2HudBuilder::setButtonNodeAltConCmd(std::string command, int index)
 {
     if (m_system && index < 4 && command != "") {
@@ -1982,6 +2073,7 @@ bool Bf2HudBuilder::setButtonNodeAltConCmd(std::string command, int index)
 }
 
 // Creates a list node and loads its font. Requires m_system; duplicate names are not checked.
+// BF2.exe 0x00796710
 bool Bf2HudBuilder::createListNode(std::string parent, std::string name, int x, int y,
                                    int width, int height, int rowHeight, bool selectable)
 {
@@ -2025,6 +2117,7 @@ bool Bf2HudBuilder::createListNode(std::string parent, std::string name, int x, 
 }
 
 // Selects list data using the supplied selector. The existing contradictory bounds test admits every value.
+// BF2.exe 0x007958D0
 bool Bf2HudBuilder::setListNodeData(int selector)
 {
     if (m_system) {
@@ -2048,11 +2141,11 @@ bool Bf2HudBuilder::setListNodeData(int selector)
     return false;
 }
 
-// PE7959A0..795C9? (786 B). The same shape as setButtonNodeConCmd, against the
-// list's two action slots: `which == 1` picks the focus action (+50), anything
-// else the select action (+48). Same four shipped behaviours: a silent false
+// PE7959A0..795C9? (786 B). Selectors 1/2/3/4 use +50/+48/+4C/+54;
+// other selectors reach the failure diagnostic. Same four shipped behaviours: a silent false
 // when the layer has no "executeConsoleCommand", the first-pass leak, the
 // self-recursion, and an empty command refused before any allocation.
+// BF2.exe 0x007959A0
 bool Bf2HudBuilder::setListNodeConCmd(int which, std::string command)
 {
     if (m_system && command != "") {
@@ -2069,17 +2162,27 @@ bool Bf2HudBuilder::setListNodeConCmd(int which, std::string command)
             ? new(allocation) HudStringFunction(execute, "", command + "\n") : nullptr;
         action->setFunction(function);
         meme::Bf2NewListBoxNode* node = builderCast<meme::Bf2NewListBoxNode>(m_field014);
-        if (node) {
-            meme::Action* const installed = which == 1 ? node->getFocusActionForHud()
-                                                       : node->getSelectActionForHud();
+        if (node && which >= 1 && which <= 4) {
+            meme::Action* installed = nullptr;
+            // BF2.exe 795A77/795AE0/795B49/795BAE, getter slots F0/EC/F4/F8.
+            switch (which) {
+            case 1: installed = node->getFocusActionForHud(); break;
+            case 2: installed = node->getSelectActionForHud(); break;
+            case 3: installed = node->getFieldE0ForHud(); break;
+            case 4: installed = node->getFieldE8ForHud(); break;
+            }
             if (installed)
                 return static_cast<meme::Bf2ActionListAction*>(installed)
                     ->addAction(m_system, action);
             allocation = ::operator new(sizeof(meme::Bf2ActionListAction));
             meme::Bf2ActionListAction* const list = allocation
                 ? new(allocation) meme::Bf2ActionListAction() : nullptr;
-            if (which == 1) node->setFocusActionForHud(list);
-            else node->setSelectActionForHud(list);
+            switch (which) {
+            case 1: node->setFocusActionForHud(list); break;
+            case 2: node->setSelectActionForHud(list); break;
+            case 3: node->setFieldE0ForHud(list); break;
+            case 4: node->setFieldE8ForHud(list); break;
+            }
             return setListNodeConCmd(which, command);
         }
     }
@@ -2090,6 +2193,7 @@ bool Bf2HudBuilder::setListNodeConCmd(int which, std::string command)
 // PE795600/795660/7956C0/795810/795870 (88 B each). Four separate one-float
 // slots per colour, in argument order. No m_system test and no diagnostic:
 // a failed cast is a bare false.
+// BF2.exe 0x00795600
 bool Bf2HudBuilder::setListNodeBackgroundColor(float r, float g, float b, float a)
 {
     meme::Bf2NewListBoxNode* node = builderCast<meme::Bf2NewListBoxNode>(m_field014);
@@ -2100,6 +2204,7 @@ bool Bf2HudBuilder::setListNodeBackgroundColor(float r, float g, float b, float 
     node->setBackgroundAlphaForHud(a);
     return true;
 }
+// BF2.exe 0x00795660
 bool Bf2HudBuilder::setListNodeSelectColor(float r, float g, float b, float a)
 {
     meme::Bf2NewListBoxNode* node = builderCast<meme::Bf2NewListBoxNode>(m_field014);
@@ -2110,6 +2215,7 @@ bool Bf2HudBuilder::setListNodeSelectColor(float r, float g, float b, float a)
     node->setSelectionAlphaForHud(a);
     return true;
 }
+// BF2.exe 0x007956C0
 bool Bf2HudBuilder::setListNodeBorderColor(float r, float g, float b, float a)
 {
     meme::Bf2NewListBoxNode* node = builderCast<meme::Bf2NewListBoxNode>(m_field014);
@@ -2122,6 +2228,7 @@ bool Bf2HudBuilder::setListNodeBorderColor(float r, float g, float b, float a)
 }
 // Row 52 is named "scrollbar" but writes the +D8..E4 colour the header used to
 // call m_text; row 53 writes +E8..F4, which the constructor never touches.
+// BF2.exe 0x00795810
 bool Bf2HudBuilder::setListNodeScrollbarColor(float r, float g, float b, float a)
 {
     meme::Bf2NewListBoxNode* node = builderCast<meme::Bf2NewListBoxNode>(m_field014);
@@ -2132,6 +2239,7 @@ bool Bf2HudBuilder::setListNodeScrollbarColor(float r, float g, float b, float a
     node->setScrollbarAlphaForHud(a);
     return true;
 }
+// BF2.exe 0x00795870
 bool Bf2HudBuilder::setListNodeScrollbarBackgroundColor(float r, float g, float b, float a)
 {
     meme::Bf2NewListBoxNode* node = builderCast<meme::Bf2NewListBoxNode>(m_field014);
@@ -2145,6 +2253,7 @@ bool Bf2HudBuilder::setListNodeScrollbarBackgroundColor(float r, float g, float 
 
 // PE795720..795783 (100 B). It turns the border on with a constant before it
 // stores any of the four widths.
+// BF2.exe 0x00795720
 bool Bf2HudBuilder::setListNodeBorder(int top, int bottom, int left, int right)
 {
     meme::Bf2NewListBoxNode* node = builderCast<meme::Bf2NewListBoxNode>(m_field014);
@@ -2158,6 +2267,7 @@ bool Bf2HudBuilder::setListNodeBorder(int top, int bottom, int left, int right)
 }
 
 // PE7957C0..795801 (66 B). Both integers are fild'd; the width slot runs first.
+// BF2.exe 0x007957C0
 bool Bf2HudBuilder::setListNodeScrollbar(int width, int offset)
 {
     meme::Bf2NewListBoxNode* node = builderCast<meme::Bf2NewListBoxNode>(m_field014);
@@ -2168,6 +2278,7 @@ bool Bf2HudBuilder::setListNodeScrollbar(int width, int offset)
 }
 
 // PE795790..7957BB (44 B). The smallest row in the family.
+// BF2.exe 0x00795790
 bool Bf2HudBuilder::setListNodeRowSpacing(int spacing)
 {
     meme::Bf2NewListBoxNode* node = builderCast<meme::Bf2NewListBoxNode>(m_field014);
@@ -2178,6 +2289,7 @@ bool Bf2HudBuilder::setListNodeRowSpacing(int spacing)
 
 // PE7955A0..7955FD (94 B). No m_system test even though it loads through it,
 // and the node's own index guard lets a negative index through.
+// BF2.exe 0x007955A0
 bool Bf2HudBuilder::setListNodeFont(std::string font, int index)
 {
     meme::Bf2NewListBoxNode* node = builderCast<meme::Bf2NewListBoxNode>(m_field014);
@@ -2188,6 +2300,7 @@ bool Bf2HudBuilder::setListNodeFont(std::string font, int index)
 
 // PE796970..796A2? (187 B). The only row in the family that reaches the data
 // rather than the node, and the only one besides the two above with a guard.
+// BF2.exe 0x00796970
 bool Bf2HudBuilder::setListNodeOutline(bool enabled)
 {
     if (m_system) {
@@ -2203,6 +2316,7 @@ bool Bf2HudBuilder::setListNodeOutline(bool enabled)
 }
 
 // Creates a named edit node beneath a positioned transform. Requires m_system and a unique node name.
+// BF2.exe 0x0079CAF0
 bool Bf2HudBuilder::createEditNode(std::string parent, std::string name,
                                    int x, int y, int width, int height)
 {
@@ -2228,6 +2342,7 @@ bool Bf2HudBuilder::createEditNode(std::string parent, std::string name,
 // PE7970D0..797124 (212 B). The data comes from the HUD singleton's +1C8 slot, and
 // the node is written back into the data's own +14. The selector test here is
 // `>= 0`, where setEditNodeString's is `> 0` - the two rows disagree about zero.
+// BF2.exe 0x007970D0
 bool Bf2HudBuilder::setEditNodeData(int selector)
 {
     if (m_system && selector >= 0) {
@@ -2248,6 +2363,7 @@ bool Bf2HudBuilder::setEditNodeData(int selector)
 
 // PE7971B0..79727? (205 B). This one refuses a selector of zero, unlike the
 // data row above.
+// BF2.exe 0x007971B0
 bool Bf2HudBuilder::setEditNodeString(int selector)
 {
     if (m_system && selector > 0) {
@@ -2263,6 +2379,7 @@ bool Bf2HudBuilder::setEditNodeString(int selector)
 }
 
 // PE797280..79732? (174 B).
+// BF2.exe 0x00797280
 bool Bf2HudBuilder::setEditNodeMaxLength(int characters)
 {
     if (m_system) {
@@ -2275,6 +2392,7 @@ bool Bf2HudBuilder::setEditNodeMaxLength(int characters)
 }
 
 // PE797330..7973E? (186 B). One call, four floats.
+// BF2.exe 0x00797330
 bool Bf2HudBuilder::setEditNodeColor(float r, float g, float b, float a)
 {
     if (m_system) {
@@ -2289,12 +2407,16 @@ bool Bf2HudBuilder::setEditNodeColor(float r, float g, float b, float a)
 // PE7973F0..7974F? (261 B). The row is called `setEditNodeFont` but its second
 // argument is the node's outline flag, and the font is loaded before the receiver
 // is cast - so a wrong selection still costs a load.
+// BF2.exe 0x007973F0
 bool Bf2HudBuilder::setEditNodeFont(std::string font, bool outline)
 {
     if (m_system && font != "") {
-        const meme::FontHandle handle = m_system->loadFont(font.c_str());
-        meme::Bf2EditNode* node = builderCast<meme::Bf2EditNode>(m_field014);
-        if (node) return node->setFontForHud(handle, outline);
+        // BF2.exe 797430..797438 stores the load result even on refusal.
+        m_field090 = m_system->loadFont(font.c_str());
+        if (m_field090) {
+            meme::Bf2EditNode* node = builderCast<meme::Bf2EditNode>(m_field014);
+            if (node) return node->setFontForHud(m_field090, outline);
+        }
     }
     Debug(DebugTypeError, builderSource, 938, "")
         << "Failed setting font on node: " << m_field018;
@@ -2303,6 +2425,7 @@ bool Bf2HudBuilder::setEditNodeFont(std::string font, bool outline)
 
 // Creates a minimap beneath a transform named from parent. Returns false when m_system is absent.
 // The node retains name without a suffix; duplicate names are not checked.
+// BF2.exe 0x00796620
 bool Bf2HudBuilder::createMiniMapNode(std::string parent, std::string name,
                                       int x, int y, int width, int height)
 {
@@ -2321,6 +2444,7 @@ bool Bf2HudBuilder::createMiniMapNode(std::string parent, std::string name,
 
 // Creates a transform-list node with the supplied position and count beneath a sized transform.
 // Requires m_system and a unique name; node position uses floats.
+// BF2.exe 0x0079C550
 bool Bf2HudBuilder::createTransformListNode(std::string parent, std::string name,
                                             int x, int y, int width, int height, int count)
 {
@@ -2347,6 +2471,7 @@ bool Bf2HudBuilder::createTransformListNode(std::string parent, std::string name
 // PE796A30..796A91 (230 B). No m_system test at all, even though it looks the
 // name up through it. The node it finds must be a Bf2TransformNode; anything else
 // - or a miss - reports.
+// BF2.exe 0x00796A30
 bool Bf2HudBuilder::addTransformListNode(std::string name)
 {
     meme::Bf2TransformListNode* node = builderCast<meme::Bf2TransformListNode>(m_field014);
@@ -2364,6 +2489,7 @@ bool Bf2HudBuilder::addTransformListNode(std::string name)
 
 // PE796B20..796B9? (251 B). The binding comes from the information layer's
 // getIntByName, so the variable must already be registered.
+// BF2.exe 0x00796B20
 bool Bf2HudBuilder::setTranformListNodePosVariable(int index, std::string variable)
 {
     meme::Bf2TransformListNode* node = builderCast<meme::Bf2TransformListNode>(m_field014);
@@ -2379,6 +2505,7 @@ bool Bf2HudBuilder::setTranformListNodePosVariable(int index, std::string variab
 }
 
 // PE795D80..795DB? (171 B). No m_system test; a failed cast is the only refusal.
+// BF2.exe 0x00795D80
 bool Bf2HudBuilder::setTranformListNodeOffset(int x, int y)
 {
     meme::Bf2TransformListNode* node = builderCast<meme::Bf2TransformListNode>(m_field014);
@@ -2390,6 +2517,7 @@ bool Bf2HudBuilder::setTranformListNodeOffset(int x, int y)
 
 // Creates a slider together with its transform node.
 // The float arguments configure its range, thumb span and step; geometry is set separately.
+// BF2.exe 0x0079C730
 bool Bf2HudBuilder::createSliderNode(std::string parent, std::string name, float minimum,
                                      float maximum, float thumbSpan, float step)
 {
@@ -2415,6 +2543,7 @@ bool Bf2HudBuilder::createSliderNode(std::string parent, std::string name, float
 
 // Binds the active slider to a named information-layer float.
 // Returns false for an incompatible node or missing variable; requires an initialized HUD system.
+// BF2.exe 0x00796C20
 bool Bf2HudBuilder::setSliderNodeData(std::string variable)
 {
     meme::Bf2FixedSliderNode* node = builderCast<meme::Bf2FixedSliderNode>(m_field014);
@@ -2434,6 +2563,7 @@ bool Bf2HudBuilder::setSliderNodeData(std::string variable)
 }
 
 // Relinks child zero beneath the slider; the child is moved, not copied.
+// BF2.exe 0x00796D40
 bool Bf2HudBuilder::setSliderNodeChild(std::string name)
 {
     meme::Object* const object = m_system->findNamedObject(name.c_str());

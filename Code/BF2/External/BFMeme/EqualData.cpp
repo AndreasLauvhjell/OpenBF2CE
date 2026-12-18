@@ -5,7 +5,9 @@
 #include "TypeDescriptor.h"
 namespace dice { namespace meme {
 
+// BF2.exe 0x00794D70
 EqualData::EqualData(const char* name) : LogicalData(name) {} // Both operands null.
+// BF2.exe 0x0082EE40
 TypeDescriptor* EqualData::getClassType()
 {
     // Complete eight-slot descriptor; independent counterA3999C.
@@ -19,6 +21,7 @@ namespace {
 TypeDescriptor* const registeredEqualDataType = EqualData::getClassType();
 }
 
+// BF2.exe 0x0082E6B0
 float EqualData::getFloat(System* system)
 {
     if (!m_first || !m_second) return 0.0f;

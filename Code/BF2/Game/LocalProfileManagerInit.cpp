@@ -20,6 +20,7 @@ namespace {
 bool s_defaultProfileCreatedThisRun = false;
 }
 
+// BF2.exe 0x004AA310.
 bool LocalProfileManager::hasDefaultProfile()
 {
     // PE4AA339 discards the enumeration result and samples flag20 before the
@@ -30,6 +31,7 @@ bool LocalProfileManager::hasDefaultProfile()
 }
 
 // Resets all six settings singletons in order, rereading each global and discarding results.
+// BF2.exe 0x004A80C0.
 bool LocalProfileManager::createDefaultProfile()
 {
     // PE4A80C3..4A80CC: the already-current-profile arm really returns false.
@@ -65,6 +67,7 @@ bool LocalProfileManager::createDefaultProfile()
     return true;
 }
 
+// BF2.exe 0x004A8980.
 bool LocalProfileManager::init()
 {
     // Keep the two distinct virtual calls and short-circuit order, PE4A8983..98.

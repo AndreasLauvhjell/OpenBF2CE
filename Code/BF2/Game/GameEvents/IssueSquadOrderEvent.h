@@ -31,6 +31,7 @@ public:
     virtual bool executeServer(int connectionId);
     virtual bool deSerialize(io::BitStream* stream);
     virtual bool serialize(io::BitStream* stream);
+    virtual void logInfo(bool, int);
 
 protected:
     /* +0x0C */ unsigned char  m_teamId;

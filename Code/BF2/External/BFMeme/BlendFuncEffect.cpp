@@ -6,6 +6,7 @@
 #include "TypeDescriptor.h"
 namespace dice { namespace meme {
 
+// BF2.exe 0x00800AA0
 const char* __fastcall blendFuncName(int value)
 {
     // A twelve-entry jump table; everything outside0..11 answers null.
@@ -25,6 +26,7 @@ const char* __fastcall blendFuncName(int value)
     default: return nullptr;
     }
 }
+// BF2.exe 0x00839620
 int __fastcall blendFuncNext(int value)
 {
     // Zero terminates the walk, so a caller that starts at0 and steps forward
@@ -37,6 +39,7 @@ BlendFuncEffect::BlendFuncEffect(int source, int destination)
     : m_source(source), m_destination(destination) {}
 BlendFuncEffect::~BlendFuncEffect() {}                     // 835660 -> Object destructor
 
+// BF2.exe 0x008396E0
 TypeDescriptor* BlendFuncEffect::getClassType()            // 8396E0 / factory839720
 {
     static ClassTypeDescriptor<BlendFuncEffect, Effect> type("dice::meme::BlendFuncEffect");
@@ -45,6 +48,7 @@ TypeDescriptor* BlendFuncEffect::getClassType()            // 8396E0 / factory83
 TypeDescriptor* BlendFuncEffect::getType() { return getClassType(); }
 unsigned int BlendFuncEffect::getObjectSize() { return sizeof(BlendFuncEffect); }
 
+// BF2.exe 0x00839670
 bool BlendFuncEffect::streamProperties(System* system, Stream* stream)
 {
     if (!Effect::streamProperties(system, stream)) return false;
@@ -54,6 +58,7 @@ bool BlendFuncEffect::streamProperties(System* system, Stream* stream)
                               "Destination blend func");
 }
 
+// BF2.exe 0x008395B0
 bool BlendFuncEffect::drawCharacter(System* system, int character, FontHandle font,
                                     int elementIndex, Quad* quad, RenderContext* context)
 {
@@ -63,6 +68,7 @@ bool BlendFuncEffect::drawCharacter(System* system, int character, FontHandle fo
     quad->state0c = m_destination;
     return Effect::drawCharacter(system, character, font, elementIndex, quad, context);
 }
+// BF2.exe 0x008395F0
 bool BlendFuncEffect::drawTexture(System* system, TextureHandle texture, Quad* quad,
                                   RenderContext* context)
 {

@@ -22,6 +22,7 @@ class ISoundObstructionEvaluator;     // parameter-only [UNRESOLVED]
 class ISoundFileIO;
 class ISoundTrace;
 class IProfilerClient;                // Parameter-only; unused by the audio DLL.
+class SoundFile;
 
 
 // The per-sound-template interface - 53 slots, order from the NullSoundTemplate vtable (full dump).
@@ -29,8 +30,8 @@ class IProfilerClient;                // Parameter-only; unused by the audio DLL
 class ISoundTemplate
 {
 public:
-    virtual void  addRef() = 0;                                              // +0x00
-    virtual void  release() = 0;                                             // +0x04
+    virtual int   addRef() = 0;                                              // +0x00
+    virtual int   release() = 0;                                             // +0x04
     virtual void  setFilename(const char*) = 0;                              // +0x08
     virtual const char* getFilename() const = 0;                             // +0x0C
     virtual void  setFilenames(const char**, int) = 0;                       // +0x10
@@ -90,7 +91,8 @@ public:
     virtual void  setFlags(unsigned int) = 0;                                // +0xC4 the pair SOT
     virtual unsigned int getFlags() const = 0;                               // +0xC8 :templateIni
                                                                              // tialize or-2s
-    virtual bool  checkSampleAvailable(int) const = 0;                       // +0xCC
+    // Selected file, or null; may load it on demand (BF2Audio.dll 0x10016FB0).
+    virtual SoundFile* checkSampleAvailable(int) const = 0;                  // +0xCC
     virtual ISound* createSound() = 0;                                       // +0xD0 the shared
                                                                              // NullSound on server
 };
@@ -195,9 +197,8 @@ class NullSoundTemplate : public ISoundTemplate
 public:
     NullSoundTemplate();                       // static-init TU, 16-byte object
 
-    virtual void  addRef();
-    virtual void  release();                   // refcount only, no delete (the singleton
-                                               // is shared by every SoundObjectTemplate)
+    virtual int   addRef();
+    virtual int   release();
     virtual void  setFilename(const char*) {}                       // all setters: 5 B empty
     virtual const char* getFilename() const;
     virtual void  setFilenames(const char**, int) {}
@@ -235,7 +236,7 @@ public:
     virtual void  setReverbLevel(float) {}
     virtual float getReverbLevel() const { return 0.0f; }           // fldz
     virtual void  setPosition(const Vec3&) {}
-    virtual const Vec3& getPosition() const;                        // a static zero vector
+    virtual const Vec3& getPosition() const;
     virtual void  setDirection(const Vec3&) {}
     virtual const Vec3& getDirection() const;
     virtual void  setRadius(float) {}
@@ -253,13 +254,11 @@ public:
     virtual int   getMaxSamples(SoundQuality) const { return 0; }
     virtual void  setFlags(unsigned int) {}
     virtual unsigned int getFlags() const { return 0; }
-    virtual bool  checkSampleAvailable(int) const { return false; }
+    virtual SoundFile* checkSampleAvailable(int) const { return 0; }
     virtual ISound* createSound();
     // Returns the shared null sound.
 
-    int m_refCount;                            // +0x04 the ctor zeroes +0x04/+0x08/+0x0C
-    int m_field08;                             // [UNRESOLVED] - zeroed, no recovered reader
-    int m_field0C;                             // [UNRESOLVED]
+    Vec3 m_zeroVector;                         // +0x04 shared by both vector getters
 };
 
 class NullSoundEngine : public ISoundEngine
@@ -324,6 +323,8 @@ public:
     virtual void  setIsUnderwater(bool) {}
     virtual float getUnderwaterOcclusion() const { return 0.0f; }           // fldz
     virtual void  setUnderwaterOcclusion(float) {}
+    // ELF 0x083DCE30: the null engine's extra slot leaves software reverb unchanged.
+    virtual void  setSWReverb(float, float, float, float, float) {}
     // Shared zero vector returned by all four listener getters. [INFERRED] Name.
     Vec3 m_zeroVector;
 };

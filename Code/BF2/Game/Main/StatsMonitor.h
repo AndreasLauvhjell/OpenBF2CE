@@ -2,6 +2,8 @@
 #ifndef GAME_MAIN_STATSMONITOR_H
 #define GAME_MAIN_STATSMONITOR_H
 
+#include <string>
+
 namespace dice {
 namespace hfe {
 
@@ -9,6 +11,13 @@ namespace hfe {
 class StatsMonitor
 {
 };
+
+// Replaces characters other than alphanumerics, underscore, dot and path separators.
+void convertToValidFilename(std::string* filename);
+// Appends the build number, computer name and timestamp, then sanitizes the path.
+// Only makeFilename appends the .bin extension. Prefix must be non-null.
+std::string makeFilename(const char* prefix);
+std::string makePerfFilename(const char* prefix);
 
 } // namespace hfe
 } // namespace dice

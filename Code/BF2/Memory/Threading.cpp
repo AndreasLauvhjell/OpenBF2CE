@@ -124,8 +124,8 @@ bool Event::wait(unsigned int milliseconds)
 #endif
 }
 
-// PE 0x10002700. Runs the thread body; the exit code is always 0.
 #if defined(_WIN32)
+// Memory.dll 0x10002700. Runs the thread body; the exit code is always 0.
 DWORD WINAPI Thread::threadProc(void* thread)
 {
     static_cast<Thread*>(thread)->run();

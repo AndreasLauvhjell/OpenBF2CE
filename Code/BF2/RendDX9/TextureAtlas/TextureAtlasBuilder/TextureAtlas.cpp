@@ -64,6 +64,7 @@ bool __fastcall compareSize(const TextureInfo& a, const TextureInfo& b)
 }
 
 // Sorts format names descending. The ABI takes both TextureInfo records by value.
+// TextureAtlasBuilder.dll 0x100023C0.
 bool __fastcall compareFormat(TextureInfo a, TextureInfo b)
 {
     return a.format > b.format;
@@ -142,6 +143,7 @@ bool TextureAtlas::save(const char* taiPath)
 // the base constructor: the vptr, the empty string and vectors, sort mode 0 and
 // nullsub_1 as both sinks.
 
+// TextureAtlasBuilder.dll 0x10002770.
 TextureAtlas::TextureAtlas()
     : m_sortMode(0),
       m_error(ignoreMessage),
@@ -279,6 +281,7 @@ bool TextureAtlas::buildTextures()
     return true;
 }
 
+// TextureAtlasBuilder.dll 0x100073D0.
 // no body of its own - the members are destroyed in reverse order (the pending
 // list, the pages, the output path) and the interface's vptr restored. 0x100073A0 is the scalar
 // deleting destructor the vftable holds.

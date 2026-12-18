@@ -24,6 +24,7 @@ bool writeResourceName(OStream* output, const char* name)
 OStream::~OStream() {}
 // 8383E0: guarded "dice::meme::OStream" descriptor, base slot 82B9E0 (RuntimeObject), factory
 // 838420 (four bytes, table 9352A0), size slot 8149E0 (4).
+// BF2.exe 0x008383E0
 TypeDescriptor* OStream::getClassType()
 {
     static ClassTypeDescriptor<OStream, RuntimeObject> type("dice::meme::OStream");
@@ -31,23 +32,29 @@ TypeDescriptor* OStream::getClassType()
 }
 TypeDescriptor* OStream::getType() { return getClassType(); }
 unsigned int OStream::getObjectSize() { return sizeof(OStream); }
+// BF2.exe 0x00837FD0
 bool OStream::streamUByte(unsigned char* value, const char*) { return write(value, 1) == 1; }
 bool OStream::streamByte(char* value, const char*) { return write(value, 1) == 1; }
+// BF2.exe 0x00837FF0
 bool OStream::streamUShort(unsigned short* value, const char*) { return write(value, 2) == 2; }
 bool OStream::streamShort(short* value, const char*) { return write(value, 2) == 2; }
+// BF2.exe 0x00838010
 bool OStream::streamULong(unsigned long* value, const char*) { return write(value, 4) == 4; }
 bool OStream::streamLong(long* value, const char*) { return write(value, 4) == 4; }
 bool OStream::streamFloat(float* value, const char*) { return write(value, 4) == 4; }
+// BF2.exe 0x00838030
 bool OStream::streamBool(bool* value, const char* label)
 {
     unsigned char byte = *reinterpret_cast<unsigned char*>(value) ? 1 : 0;
     return streamUByte(&byte, label) != false;
 }
+// BF2.exe 0x00838060
 bool OStream::streamInt(int* value, const char* label)
 {
     long temporary = *value;
     return streamLong(&temporary, label) != false;
 }
+// BF2.exe 0x00838090
 bool OStream::streamString(char** value, const char*) // 838090, shipped comparison defect
 {
     int length = *value ? static_cast<int>(std::strlen(*value)) : 0;
@@ -55,6 +62,7 @@ bool OStream::streamString(char** value, const char*) // 838090, shipped compari
     if (*value && static_cast<int>(write(*value, length) == 0) == length) return false;
     return true;
 }
+// BF2.exe 0x00838100
 bool OStream::streamWideString(wchar_t** value, const char*)
 {
     int length = *value ? static_cast<int>(std::wcslen(*value)) : 0;
@@ -77,27 +85,35 @@ bool OStream::streamWideString(wchar_t** value, const char*)
 #endif
     return true;
 }
+// BF2.exe 0x00838170
 bool OStream::streamCharacter(wchar_t* value, const char* label) // 838170 uses32-bit serialization
 {
     int temporary = *value;
     return streamInt(&temporary, label);
 }
+// BF2.exe 0x00838190
 bool OStream::streamTexture(System* system, TextureHandle* texture, const char*)
 { return writeResourceName(this, system->getTextureName(*texture)); }
+// BF2.exe 0x00838210
 bool OStream::streamFont(System* system, FontHandle* font, const char*)
 { return writeResourceName(this, system->getFontName(*font)); }
+// BF2.exe 0x00838290
 bool OStream::streamSound(System* system, int* sound, const char*)
 { return writeResourceName(this, system->getSoundName(*sound)); }
+// BF2.exe 0x0083D1C0
 bool OStream::streamCollection(System* system, ObjectCollection* collection, const char*)
 { return collection->write(system, this); }
+// BF2.exe 0x00838310
 bool OStream::streamEnum(int* value, EnumNext, EnumName, const char* label)
 { return streamInt(value, label); }
+// BF2.exe 0x0083D1E0
 bool OStream::streamObject(System* system, Object*& value, const char*, TypeDescriptor*)
 { return writeObject(system, value, this); }
 int OStream::write(const void*, int) { return 0; } // 6212F0, real base default
 void OStream::flush() {} // 83D270, real base default
 int OStream::getPosition() { return 0; }
 bool OStream::setPosition(int) { return false; }
+// BF2.exe 0x00838330
 bool OStream::writeShortString(System*, const char* value, const char*)
 {
     unsigned char length = value ? static_cast<unsigned char>(std::strlen(value)) : 0;
@@ -105,6 +121,7 @@ bool OStream::writeShortString(System*, const char* value, const char*)
     if (!length) return true;
     return write(value, length) == length;
 }
+// BF2.exe 0x0082AA00
 bool writeObject(System* system, Object*& value, OStream* output)
 {
     const int start = output->getPosition();

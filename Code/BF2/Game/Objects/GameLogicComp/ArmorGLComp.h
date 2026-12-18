@@ -133,9 +133,9 @@ public:
     // the DamageEffects of
     // the damage state just entered, 0 without a state change. `state` is read by neither image.
     DamageEffects* getEffect(int state);
-    // dead IN both images: the ELF body (0x821AD50, 349 B) has zero references and BF2.exe has
-    // no copy at all - the client never reads m_wreckEffects. Declared only, deliberately unwritten.
-    DamageEffects* getWreckEffect(int state);            // [FRONTIER] - no caller
+    // Selects the smallest wreck-effect key >= a positive state, or an exact nonpositive key
+    // with key zero as fallback. Returns null for an empty table or above its greatest key.
+    DamageEffects* getWreckEffect(int state);
     // NO caller IN either image (ELF 0x821B780: zero references; BF2.exe carries no copy). It is
     // the only writer that raises m_byte25C, so playEffect's m_byte25C test never fires on a
     // reset in practice - only on the constructor's leftover byte.
@@ -183,7 +183,7 @@ protected:
     /* +0x28 */ WeakPtr<IObject> m_lastHitWeapon;            // null block
     /* +0x2C */ WeakPtr<IObject> m_lastHitVehicle;           // null block
     /* +0x30 */ Vec3  m_lastHitPlace;                        // (0,0,0) - returned BY address
-    /* +0x3C */ float m_lastHitTimeout;                      // NOT written by ctor. handleUpdate: -= dt;
+    /* +0x3C */ float m_lastHitTimeout;                      // Retail ctor leaves unwritten; defined zero here. handleUpdate: -= dt;
                                                              // below 0 -> 0, drop m_lastHitPlayer, and
                                                              // m_lastHitCanTK = true. [CHOSEN name]
     /* +0x40 */ bool  m_lastHitCanTK;                        // 1
@@ -238,7 +238,7 @@ protected:
     /* +0x220 */ std::list<DamageFromPlayer>  m_damageFromPlayers;
     /* +0x224 */ std::list<DamageFromPlayer>  m_vehicleDamageFromPlayers;
     /* +0x228 */ std::list<WeakPtr<IPlayer> > m_teamDamagePlayers;
-    /* +0x22C */ float m_dword22C;                           // NOT written by ctor. damage() accumulates (a float
+    /* +0x22C */ float m_dword22C;                           // Retail ctor leaves unwritten. damage() accumulates (a float
                                                              // add) the amounts of hits on the forward half that
                                                              // land left (local x <= 0); LightSource tests < 10
     /* +0x230 */ float m_dword230;                           // ... and right (local x > 0); projector mask's z
@@ -260,8 +260,7 @@ protected:
                                                              // it restarts. [INFERRED name] (was m_dword24C)
     /* +0x250 */ std::map<int, std::vector<HandledCollision*>*> m_handledCollisions;   // +0x250/+0x254
     /* +0x258 */ int   m_dword258;                           // NOT written by ctor [UNRESOLVED]
-    /* +0x25C */ bool  m_byte25C;                            // NOT written by ctor in either image (heap
-                                                             // leftovers - bf_malloc does not zero).
+    /* +0x25C */ bool  m_byte25C;                            // Retail constructor leaves unwritten; defined false here.
                                                              // setHitPoints clears it after its own
                                                              // playEffect; reset sets it, but reset has no
                                                              // caller in either image. playEffect's client

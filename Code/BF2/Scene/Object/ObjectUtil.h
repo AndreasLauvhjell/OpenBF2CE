@@ -11,6 +11,7 @@
 
 namespace dice {
 namespace hfe {
+namespace geom { class IGeometry; }
 namespace world {
 
 class IObjectTemplate;
@@ -53,6 +54,14 @@ void updateFlagsRecursive(IObject* object, unsigned int set, unsigned int clear)
 // Returns the portal mesh or null; on success the optional output receives its owning object.
 // No parent traversal occurs. The pointer is borrowed.
 IBase* getPortalMesh(IObject* object, IObject** portalObject);
+
+// Returns cached geometry, querying IObject when absent. Only a direct cache hit
+// writes geometryObject; object and its queried interface must be valid.
+geom::IGeometry* getGeometry(IObject* object, IObject** geometryObject);
+
+// Tests the first object's vertex rays against the second object's collision mesh.
+// Soldier targets use the soldier-volume helper. Both object pointers must be valid.
+bool checkIfObjectIntersectsObject(IObject* object, IObject* other);
 
 } // namespace world
 

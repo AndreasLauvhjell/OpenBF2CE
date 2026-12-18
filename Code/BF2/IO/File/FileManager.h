@@ -1,11 +1,11 @@
 ﻿// Virtual filesystem with search paths, mod overloads and mounted archives. [INFERRED] Header placement.
 // The first search path is the write path. Merge directories are unsupported.
-// [UNRESOLVED] FileResolveMode enumerator names.
 
 #ifndef IO_FILE_FILEMANAGER_H     // [INFERRED] guard style
 #define IO_FILE_FILEMANAGER_H
 
 #include <list>
+#include <iosfwd>
 #include <map>
 #include <string>
 #include <vector>
@@ -15,6 +15,9 @@
 namespace dice {
 namespace hfe {
 namespace io {
+
+enum FileResolveMode { FRM_Any = 0, FRM_ArchivesOnly = 1 };
+std::ostream& operator<<(std::ostream&, FileResolveMode);
 
 // IArchive, ZipArchive and NoCaseStringCompare come from IFileSystem.h.
 
@@ -71,8 +74,8 @@ public:
 
     virtual const std::string& getHomeSubstitution() const;                 // +0x48
     virtual const std::string& getRootSubstitution() const;                 // +0x4C
-    // Creates the minidump directory.
-    void createMiniDumpDirectory();
+    // Linux returns an empty wide path without creating a directory.
+    const wchar_t* createMiniDumpDirectory();
 
     // FileManager's own slots begin here
 
@@ -178,6 +181,7 @@ private:
     // Unused merge-directory record with borrowed target pointers. [UNRESOLVED] Target type.
     // addMergeDirectory refuses requests, so production code does not populate this list.
     struct MergeDirectory { std::string path; std::vector<void*> targets; };
+    bool findMergeDir(const std::string&, std::string&, MergeDirectory*&);
     /* 0x24 */ std::list<MergeDirectory> m_mergeDirectories;
 
     // identified from addPathOverload's mangled _Rb_tree instantiation. A multimap - insert_equal,

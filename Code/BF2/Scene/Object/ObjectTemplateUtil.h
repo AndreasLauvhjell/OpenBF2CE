@@ -1,10 +1,11 @@
 // Active-template/component lookup and stream proxy helpers.
-// [CHOSEN] Filename; the original translation-unit grouping is known but its path is not attested.
+// ELF FILE symbol: Utils.cpp. [CHOSEN, not recovered] Consolidated filename; full original path is [INFERRED].
 
 #ifndef SCENE_OBJECT_OBJECTTEMPLATEUTIL_H     // [INFERRED] guard style
 #define SCENE_OBJECT_OBJECTTEMPLATEUTIL_H
 
 #include <iosfwd>
+#include "../../Math/Vec3.h"
 
 namespace dice {
 namespace hfe {
@@ -13,6 +14,8 @@ namespace world {
 class IObject;
 class IObjectTemplate;
 class IObjectTemplateComponent;
+class IPlayer;
+class IEntryPointObject;
 
 // The bridge every generated ObjectTemplate.* property binding stands on: ConsoleClass127's
 // isObjectActive is `getActiveTemplate(CID) != 0` and its executor applies the property through
@@ -45,6 +48,16 @@ std::istream& operator>>(std::istream& in, IObjectTemplate_ptrproxy& proxy);
 std::ostream& operator<<(std::ostream& out, const IObjectTemplate_ptrproxy& proxy);
 std::istream& operator>>(std::istream& in, IObject_ptrproxy& proxy);
 std::ostream& operator<<(std::ostream& out, const IObject_ptrproxy& proxy);
+
+// Players format their name or NoPlayer; parsing resolves one name through playerManager.
+std::ostream& operator<<(std::ostream& out, const IPlayer* player);
+std::istream& operator>>(std::istream& in, IPlayer*& player);
+
+// Finds the closest entry interface other than the player's current one, using squared distance.
+IEntryPointObject* findEntryPoint(IPlayer* player, const Vec3& position, float radius);
+// Switches entry points, preserving the previous vehicle transform when selecting a different entry.
+// Requires the current and requested entry interfaces and their object faces to exist.
+void togglePlayerEntryPoint(IPlayer* player, IEntryPointObject* entry, float radius);
 
 } // namespace world
 } // namespace hfe

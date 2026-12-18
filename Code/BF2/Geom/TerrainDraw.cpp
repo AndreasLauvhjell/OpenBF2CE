@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Terrain visibility, shader constants, diffuse passes and water rendering.
 // The grid-water path is selected when ShaderVersion is zero, as in stock shaders.
 // Ra water and spot-light profiling retain named boundaries. Older per-frame paths still omit
@@ -13,6 +17,7 @@
 #include "../../RendDX9Abi/Frontier.h"
 #include <string>
 #include "Terrain.h"
+#include "TerrainArithmetic.h"
 #include "QuadPatch.h"
 #include "XpLightManager.h"
 #include "StaticMesh.h"
@@ -483,9 +488,7 @@ void Terrain::applyFrameConstants()
         const float cameraY = m_cameraPosition[1];
         const Vec3* const p = terrainOriginScratch(*reinterpret_cast<const Vec3*>(m_cameraPosition));
         const double h = m_heightmapCluster->getHeightInWorldCoords(*p);   // vslot +0x68
-        const double d = fabs(static_cast<double>(cameraY) - h);
-        m_cameraHeightAboveTerrain = static_cast<float>(d);
-        m_cameraPosition[3] = static_cast<float>(d + 1.0);
+        terrainarith::cameraHeight(cameraY, h, m_cameraHeightAboveTerrain, m_cameraPosition[3]);
     }
     param(m_hCameraPos)->setValue(m_cameraPosition, 0);
     param(m_hAmbientColor)->setValue(&m_ambientColor, 0);
@@ -518,8 +521,8 @@ void Terrain::applyFrameConstants()
     float seaLevel = cluster->getSeaWaterLevel();                         // +0x60
     {
         const float* const m = view->getViewMatrixPtr()->m;
-        constantF(464) = static_cast<float>(
-            (20.0 - m[13] + seaLevel) * 0.050000001 * m_waterAlphaHeightMul + m_waterAlphaAdd);   // WaterColor.w
+        constantF(464) = terrainarith::waterAlpha(m[13], seaLevel,
+            m_waterAlphaHeightMul, m_waterAlphaAdd);                    // WaterColor.w
     }
     {
         float rgb[3] = { constantF(452), constantF(456), constantF(460) };
@@ -527,7 +530,7 @@ void Terrain::applyFrameConstants()
         float value[4] = { packed[0], packed[1], packed[2], packed[3] };
         param(m_hTerrainWaterColor)->setValue(value, 0);
     }
-    seaLevel = static_cast<float>(seaLevel * 0.33333334);
+    seaLevel = bf2x87::store(bf2x87::mul(seaLevel, 0.3333333432674408f));
     param(m_hWaterHeight)->setValue(&seaLevel, 0);
     if (constantP(420))
         param(m_hCausticsMap)->setValue(constantP(420), 0);
@@ -549,35 +552,9 @@ void Terrain::applyFrameConstants()
     param(m_hTexLayer[4])->setValue(m_lowDetailTexture, 0);
     {
         const TerrainCuller* const culler = m_culler;
-        const double lod = static_cast<double>(culler->lodDistance);
-        const float near0 = static_cast<float>(lod * culler->lodFactor20);
-        const float far0  = static_cast<float>(lod * culler->lodFactor24);
-        const float near1 = static_cast<float>(lod * culler->lodFactor28);
-        const double far1 = lod * culler->lodFactor2C;
-        const double inv0 = 1.0 / (far0 - near0);
-        if (kSquaredMorphLimits)
-        {
-            const double a = inv0;
-            const double b = near0 * inv0;
-            m_morphLimits[0] = static_cast<float>(a * a);
-            m_morphLimits[1] = static_cast<float>(b * b);
-            const double inv1 = 1.0 / (far1 - near1);
-            const double c = near1 * inv1;
-            m_morphLimits[2] = static_cast<float>(inv1 * inv1);
-            m_morphLimits[3] = static_cast<float>(c * c);
-            m_morphLimits[4] = 0.0f;
-            m_morphLimits[5] = 0.0f;
-        }
-        else
-        {
-            m_morphLimits[0] = static_cast<float>(inv0);
-            m_morphLimits[1] = static_cast<float>(inv0 * near0);
-            const double inv1 = 1.0 / (far1 - near1);
-            m_morphLimits[2] = static_cast<float>(inv1);
-            m_morphLimits[3] = static_cast<float>(inv1 * near1);
-            m_morphLimits[4] = -1.0f;
-            m_morphLimits[5] = -1.0f;
-        }
+        terrainarith::morphLimits(m_morphLimits, culler->lodDistance,
+            culler->lodFactor20, culler->lodFactor24, culler->lodFactor28,
+            culler->lodFactor2C, kSquaredMorphLimits != 0);
     }
     m_currentLod = -1;
     if (m_drawMain)
@@ -610,7 +587,7 @@ void Terrain::applyFrameConstants()
             param(m_hScaleTransY)->setValue(scaleTransY, 0);
         }
         float texScale[4];
-        texScale[0] = static_cast<float>(255.0 / static_cast<double>(m_patchSize));
+        texScale[0] = bf2x87::store(bf2x87::div(255.0f, bf2x87::wideExact(m_patchSize)));
         texScale[1] = -0.0061514801f;
         texScale[2] = texScale[0];
         texScale[3] = 0.0f;
@@ -625,11 +602,9 @@ void Terrain::applyFrameConstants()
             param(m_hYPlaneTexScaleAndFarTile)->setValue(yPlane, 0);
         }
         {
-            const double w = static_cast<double>(
-                static_cast<dx9rend::EngineTexture*>(m_patches[0]->lightmap)->width);
             float colorLightTex[2] = { 0.0f, 0.0f };
-            colorLightTex[0] = static_cast<float>((w - 1.0) / w);
-            colorLightTex[1] = static_cast<float>(1.0 / (w + w));
+            terrainarith::textureScaleOffset(
+                static_cast<dx9rend::EngineTexture*>(m_patches[0]->lightmap)->width, colorLightTex);
             dx9rend::effectGetShaderParameterBorrowedTyped(fx, std::string("COLORLIGHTTEX"))->setValue(colorLightTex, 0);
         }
         if (m_patchCount * m_patchCount > 0)
@@ -647,11 +622,9 @@ void Terrain::applyFrameConstants()
             }
             if (found)
             {
-                const double w = static_cast<double>(
-                    static_cast<dx9rend::EngineTexture*>(m_patches[i]->detailMap[0])->width);
                 float detailTex[2] = { 0.0f, 0.0f };
-                detailTex[0] = static_cast<float>((w - 1.0) / w);
-                detailTex[1] = static_cast<float>(1.0 / (w + w));
+                terrainarith::textureScaleOffset(
+                    static_cast<dx9rend::EngineTexture*>(m_patches[i]->detailMap[0])->width, detailTex);
                 dx9rend::effectGetShaderParameterBorrowedTyped(fx, std::string("DETAILTEX"))->setValue(detailTex, 0);
             }
         }
@@ -664,21 +637,15 @@ void Terrain::applyFrameConstants()
         }
         {
             float stTexScale[4];
-            stTexScale[0] = static_cast<float>(1.0 / static_cast<double>(m_patchSize) / m_secondaryWorldScale.x);
-            stTexScale[1] = static_cast<float>(m_secondaryWorldScale.y * 400.0 * 0.0000153787);
-            stTexScale[2] = stTexScale[0];
-            stTexScale[3] = 0.0f;
+            terrainarith::surroundingTextureScale(m_patchSize,
+                m_secondaryWorldScale.x, m_secondaryWorldScale.y, stTexScale);
             param(m_hStTexScale)->setValue(stTexScale, 0);
         }
         {
-            const double patches = static_cast<double>(m_patchCount);
-            const double quarter = m_secondaryWorldScale.x * 0.25;
             float stFar[4];
-            stFar[0] = static_cast<float>(patches * m_farSideTiling.x / quarter);
-            stFar[1] = m_farSideTiling.y;
-            stFar[2] = static_cast<float>(
-                ((m_lowQualityB == 0) ? patches * m_farTopTilingHi : patches * m_farTopTilingLow) / quarter);
-            stFar[3] = m_farYOffset;
+            terrainarith::surroundingFarTiling(m_patchCount, m_secondaryWorldScale.x,
+                m_farSideTiling.x, m_farSideTiling.y,
+                (m_lowQualityB == 0) ? m_farTopTilingHi : m_farTopTilingLow, m_farYOffset, stFar);
             param(m_hStFarTexTiling)->setValue(stFar, 0);
         }
         int s = 0;
@@ -689,19 +656,15 @@ void Terrain::applyFrameConstants()
                 return;
         }
         {
-            const double w = static_cast<double>(
-                static_cast<dx9rend::EngineTexture*>(m_surrounding[s]->colormap)->width);
             float value[2] = { 0.0f, 0.0f };
-            value[0] = static_cast<float>((w - 1.0) / w);
-            value[1] = static_cast<float>(1.0 / (w + w));
+            terrainarith::textureScaleOffset(
+                static_cast<dx9rend::EngineTexture*>(m_surrounding[s]->colormap)->width, value);
             dx9rend::effectGetShaderParameterBorrowedTyped(fx, std::string("STCOLORLIGHTTEX"))->setValue(value, 0);
         }
         {
-            const double w = static_cast<double>(
-                static_cast<dx9rend::EngineTexture*>(m_surrounding[s]->lowDetailmap)->width);
             float value[2] = { 0.0f, 0.0f };
-            value[0] = static_cast<float>((w - 1.0) / w);
-            value[1] = static_cast<float>(1.0 / (w + w));
+            terrainarith::textureScaleOffset(
+                static_cast<dx9rend::EngineTexture*>(m_surrounding[s]->lowDetailmap)->width, value);
             dx9rend::effectGetShaderParameterBorrowedTyped(fx, std::string("STLOWDETAILTEX"))->setValue(value, 0);
         }
     }
@@ -925,9 +888,8 @@ void Terrain::drawMain()
     {
         m_shadowExtrusionScale = m_shadowGatherThreshold;
         const Vec3 sun = g_LightManager->getSunDirection();               // +0x1A4
-        const double v = 0.64300001 - (-static_cast<double>(sun.y));      // flt_1021A31C
         int cursor = 0;
-        m_shadowExtrusionScale = static_cast<float>((v + 1.0) * m_shadowExtrusionScale);
+        m_shadowExtrusionScale = terrainarith::shadowExtrusion(sun.y, m_shadowExtrusionScale);
         lockDynamicIndexBuffer();
         it = list->data();
         TerrainCullerNode** const end = list->data() + list->size();
@@ -1139,12 +1101,8 @@ float terrainScaledInverseRangeSquared(float radius, float scale)
 float terrainConeCosine(float degrees)
 {
     const float radians = 0.01745329238474369049f; // PE 0x1021A318
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain the multiply through the native x87 cosine policy.
-    return bf2x87::store(bf2x87::cosValue(bf2x87::mul(bf2x87::wide(degrees), bf2x87::wide(radians))));
-#else
-    return static_cast<float>(std::cos(degrees * radians));
-#endif
+    // PE 0x100E05C2..0x100E05CC / 0x100E05FD..0x100E0611: FCOS, then float store.
+    return bf2x87::store(bf2x87::cosineOperand(bf2x87::mul(degrees, radians)));
 }
 
 // PE 0x100DF900 and 0x100E2BD0: append every record of each overlapping dynamic wrapper.

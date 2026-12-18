@@ -3,6 +3,7 @@
 // The dedicated initLogFiles is a shipped true-returning stub; do not add file creation there.
 
 #include "BF2Log.h"
+#include <cctype>
 #include "../../Core/System.h"
 
 #include <cstdlib>       // exit - displayErrorWindow and the window-suppressed path
@@ -19,6 +20,19 @@
 
 namespace dice {
 namespace hfe {
+
+namespace {
+// ELF 0x0813E9B0. Directory separators and dots are retained.
+void convertToValidFilename(std::string* name)
+{
+    for (unsigned int i = 0; i < name->size(); ++i)
+    {
+        const char c = (*name)[i];
+        if (!std::isalnum(c) && c != '_' && c != '.' && c != '/' && c != '\\')
+            (*name)[i] = '_';
+    }
+}
+}
 
 namespace memory {
 // Release-image memory instrumentation hook is intentionally empty.
@@ -98,6 +112,19 @@ void BF2Log::setDoNotDisplayErrorWindow(bool v)  { m_doNotDisplayErrorWindow = v
 bool BF2Log::getDoNotDisplayErrorWindow() const  { return m_doNotDisplayErrorWindow; }
 void BF2Log::setExitInsteadOfErrorWindow(bool)   { m_exitInsteadOfErrorWindow = false; }
 bool BF2Log::getExitInsteadOfErrorWindow() const { return m_exitInsteadOfErrorWindow; }
+
+// ELF 0x0813EAE0 / 0x0813EAF0.
+void BF2Log::setDebugOutputOnlyToFile(bool value) { m_debugOutputOnlyToFile = value; }
+bool BF2Log::getDebugOutputOnlyToFile() const { return m_debugOutputOnlyToFile; }
+
+// ELF 0x0813FBE0. Disabling replaces the filename with an empty string.
+void BF2Log::setLogInsteadOfAssert(bool enabled, const std::string& fileName)
+{
+    if (enabled)
+        m_logFileName = fileName;
+    else
+        m_logFileName = "";
+}
 
 // Routes the supported debug types into this logger in their original registration
 // order. Fatal diagnostics are logged before the Debug destructor aborts. Returns true.

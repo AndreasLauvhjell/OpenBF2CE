@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Loads, generates and selects vegetation instances for camera cells.
 // [CHOSEN, not recovered] split from OverGrowth.cpp. Record/field names are [INFERRED].
 // Game instances come from level objects; procedural generation requires editorEnable.

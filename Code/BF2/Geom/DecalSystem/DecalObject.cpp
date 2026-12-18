@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Builds and owns decals in object space, projecting onto collision faces or terrain.
 // Geometry uses float rounding and the per-site arithmetic order of the renderer.
 
@@ -407,18 +411,11 @@ void setupQuad(QuadSetup& setup, const DecalRecord* record, const IDecalTemplate
     const float rotationDraw = randomSymmetric();
     const float randomRotation = decalTemplate->getRandomRotation() * rotationDraw;   // +0x44
     // The product stays in st(0) through fcos / fsin (never stored first).
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] FCOS and FSIN receive the retained angle, not its float rounding.
     using bf2x87::wide;
     using bf2x87::store;
     const bf2x87::Real angle = (wide(decalTemplate->getRotation()) + wide(randomRotation)) * wide(s_degreesToRadians);
-    setup.cosine = store(bf2x87::cosValue(angle));
-    setup.sine = store(bf2x87::sinValue(angle));
-#else
-    const float angle = (decalTemplate->getRotation() + randomRotation) * s_degreesToRadians;   // +0x4C
-    setup.cosine = static_cast<float>(std::cos(static_cast<double>(angle)));
-    setup.sine = static_cast<float>(std::sin(static_cast<double>(angle)));
-#endif
+    setup.cosine = store(bf2x87::cosineOperand(angle));
+    setup.sine = store(bf2x87::sineOperand(angle));
 
     const float sizeDraw = randomSymmetric();
     setup.randomSize = decalTemplate->getRandomSize() * sizeDraw;                     // +0x14
@@ -1172,24 +1169,13 @@ bool DecalObject::buildClipPlanes(unsigned int face, const Vec3& direction, floa
 
     if (maxAngle > 0.0f)                                                   // `test ah, 41h; jnz`
     {
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-        // [CHOSEN, not recovered] Spill the clamp argument; retain the angle limit product.
+        // PE 0x101AD41E: spill the clamp argument; compare the retained _CIacos result.
         const float cosine = clampValue(clampValue(bf2x87::store(
-            bf2x87::wide(normal.z) * bf2x87::wide(direction.z)
-            + bf2x87::wide(normal.y) * bf2x87::wide(direction.y)
-            + bf2x87::wide(normal.x) * bf2x87::wide(direction.x)), -1.0f, 1.0f), -1.0f, 1.0f);
-        const double angle = std::acos(static_cast<double>(cosine));
-        if (bf2x87::wide(s_degreesToRadians) * bf2x87::wide(maxAngle) < bf2x87::wide(angle))
+            bf2x87::add(bf2x87::add(bf2x87::mul(normal.z, direction.z),
+                bf2x87::mul(normal.y, direction.y)), bf2x87::mul(normal.x, direction.x))),
+            -1.0f, 1.0f), -1.0f, 1.0f);
+        if (bf2x87::clampedArcCosineExceeds(cosine, maxAngle, &s_degreesToRadians))
             return false;
-#else
-        const float cosine = clampValue(
-            clampValue(normal.z * direction.z + normal.y * direction.y + normal.x * direction.x,
-                       -1.0f, 1.0f),
-            -1.0f, 1.0f);
-        const double angle = std::acos(static_cast<double>(cosine));       // _CIacos
-        if (static_cast<double>(s_degreesToRadians * maxAngle) < angle)    // unordered keeps it
-            return false;
-#endif
     }
 
     Plane3 edge0;
@@ -1291,20 +1277,12 @@ void DecalObject::collectClipPlanes(unsigned int face, const Vec3& direction, fl
         const DecalFace& other = faces[next];
         const Vec3 neighbourNormal = planeFromPoints(vertices[other.v0], vertices[other.v1],
                                                      vertices[other.v2]).normal;
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
+        // PE 0x101ADEF1: the same clamp/runtime comparison for the adjacent face.
         const float cosine = clampValue(clampValue(bf2x87::store(
-            bf2x87::wide(neighbourNormal.z) * bf2x87::wide(direction.z)
-            + bf2x87::wide(neighbourNormal.y) * bf2x87::wide(direction.y)
-            + bf2x87::wide(neighbourNormal.x) * bf2x87::wide(direction.x)), -1.0f, 1.0f), -1.0f, 1.0f);
-        const double angle = std::acos(static_cast<double>(cosine));
-        const bool steep = bf2x87::wide(s_degreesToRadians) * bf2x87::wide(maxAngle) < bf2x87::wide(angle);
-#else
-        const float cosine = clampValue(
-            clampValue(neighbourNormal.z * direction.z + neighbourNormal.y * direction.y
-                       + neighbourNormal.x * direction.x, -1.0f, 1.0f), -1.0f, 1.0f);
-        const double angle = std::acos(static_cast<double>(cosine));                // _CIacos
-        const bool steep = static_cast<double>(s_degreesToRadians * maxAngle) < angle;
-#endif
+            bf2x87::add(bf2x87::add(bf2x87::mul(neighbourNormal.z, direction.z),
+                bf2x87::mul(neighbourNormal.y, direction.y)), bf2x87::mul(neighbourNormal.x, direction.x))),
+            -1.0f, 1.0f), -1.0f, 1.0f);
+        const bool steep = bf2x87::clampedArcCosineExceeds(cosine, maxAngle, &s_degreesToRadians);
         if (steep)
             s_clipPlanes.planes.push_back(edges[k]);
         else if (depth > 0 && s_visitedFaces.find(next) == s_visitedFaces.end())

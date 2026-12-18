@@ -45,6 +45,12 @@ void disablePhysics(world::IObject* object, bool includePlayerControlObjects);
 void reenablePhysics(world::IObject* object, bool includePlayerControlObjects);
 void resetPhysics(world::IObject* object, bool includePlayerControlObjects);
 
+// Dedicated diagnostic traversals. The hierarchy walk produces no text; dumpFlags also
+// queries the response-physics component on every visited object and discards the result.
+void dumpObjectHierarchy(world::IObject* object);
+void dumpFlags(world::IObject* object);
+void printSpringStates(world::IObject* object);
+
 // , and it is one comparison: the object's update frequency
 // type (slot +0xC0) equal to 10. That resolves the magic 10 this file already flagged: the
 // disable path sets frequency type 10 and the enable path sets 0, so the "type" doubles as the

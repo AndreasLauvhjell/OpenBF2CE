@@ -1,6 +1,11 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Attested source: BF2.exe0x94EA50, External/BFMeme/Style.cpp.
 // Every written body was read instruction-by-instruction.
 #include "Style.h"
+#include "SingleLineStyle.h"
 #if !DEDICATED
 #include "Data.h"
 #include "System.h"
@@ -8,6 +13,8 @@
 #include "Stream.h"
 #include "Effect.h"
 #include "TypeDescriptor.h"
+#include "../../Core/Debug.h"
+#include "../../Platform/X87Compat.h"
 #include "../../Menu/Font.h"
 #include "../../Menu/DifFontMetadata.h"
 #include <cmath>
@@ -16,6 +23,7 @@
 
 namespace dice { namespace meme {
 namespace {
+// BF2.exe 0x00737DC0
 char* cloneStyleName(const char* name)               // shared helper0x737DC0
 {
     if (!name) return 0;
@@ -26,17 +34,20 @@ char* cloneStyleName(const char* name)               // shared helper0x737DC0
 }
 }
 
+// BF2.exe 0x00838CD0
 Style::Style(const char* name, FontHandle font)
     : m_font(font), m_name(cloneStyleName(name))
 {
     // Retail deliberately leaves m_shadowFont and both scale fields untouched.
 }
+// BF2.exe 0x00838440
 Style::~Style()
 {
     ::operator delete(m_name);
     m_name = 0;
 }
 unsigned int Style::getObjectSize() { return sizeof(Style); }
+// BF2.exe 0x00838C90
 TypeDescriptor* Style::getClassType()               // 838C90, factory838D40
 {
     static ClassTypeDescriptor<Style, Object> type("dice::meme::Style");
@@ -44,6 +55,7 @@ TypeDescriptor* Style::getClassType()               // 838C90, factory838D40
 }
 TypeDescriptor* Style::getType() { return getClassType(); }
 const char* Style::getName() { return m_name; }
+// BF2.exe 0x008385B0
 bool Style::setName(const char* name)
 {
     ::operator delete(m_name);
@@ -51,11 +63,13 @@ bool Style::setName(const char* name)
     m_name = cloneStyleName(name); // Preserve free-before-copy, including aliasing defect.
     return true;
 }
+// BF2.exe 0x008385D0
 bool Style::streamProperties(System* system, Stream* stream)
 {
     if (!Object::streamProperties(system, stream)) return false;
     return stream->streamFont(system, &m_font, "Font handle") != false;
 }
+// BF2.exe 0x00838610
 void Style::prepareFont()
 {
     hfe::menu::Font* font = reinterpret_cast<hfe::menu::Font*>(m_font);
@@ -67,6 +81,7 @@ void Style::prepareFont()
     m_reciprocalScale = static_cast<float>(1.0 / m_scale);
 }
 
+// BF2.exe 0x00838870
 float Style::getCharacterWidth(System* system, int character)
 {
     GlyphMetrics metrics; // Failure leaves the retail output uninitialized.
@@ -74,6 +89,7 @@ float Style::getCharacterWidth(System* system, int character)
     return static_cast<float>((static_cast<double>(metrics.leftBearing) +
                                metrics.rightBearing) + metrics.width);
 }
+// BF2.exe 0x008384A0; BF2.exe 0x008388C0
 float Style::getStringWidth(System* system, const char* text)
 {
     if (!this) return 0.0f;
@@ -87,6 +103,7 @@ float Style::getStringWidth(System* system, const char* text)
     }
     return width;
 }
+// BF2.exe 0x00838510; BF2.exe 0x008388E0
 float Style::getDataWidth(System* system, Data* data, int elementIndex)
 {
     if (!this) return 0.0f;
@@ -105,6 +122,7 @@ float Style::getDataWidth(System* system, Data* data, int elementIndex)
     return width;
 }
 
+// BF2.exe 0x00838900
 void Style::drawText(System* system, Data* data, int elementIndex,
                      const Rect* bounds, const Rect* clip, RenderContext* context)
 {
@@ -164,6 +182,7 @@ void Style::drawText(System* system, Data* data, int elementIndex,
     }
 }
 
+// BF2.exe 0x008386F0
 void Style::positionGlyph(Rect* output, const GlyphMetrics* metrics,
                           float* x, float* y)
 {
@@ -189,6 +208,7 @@ void Style::positionGlyph(Rect* output, const GlyphMetrics* metrics,
     // arm adds the vertical offset, whereas this arm subtracts it.
 }
 
+// BF2.exe 0x00838690
 void Style::positionGlyphInt(Rect* output, const GlyphMetrics* metrics,
                              int* x, int* y)
 {
@@ -199,7 +219,71 @@ void Style::positionGlyphInt(Rect* output, const GlyphMetrics* metrics,
     *y = static_cast<int>(floatY);
 }
 
+// BF2.exe 0x00838D70, inlined Style constructor. Other Style fields remain untouched.
+SingleLineStyle::SingleLineStyle() : Style(nullptr, 0) {}
+// BF2.exe 0x00838D00
+TypeDescriptor* SingleLineStyle::getClassType()
+{
+    // Table 0x0094EA10: BF2.exe 0x00838D70 create;
+    // BF2.exe 0x00838800 addInstance; BF2.exe 0x00838810 removeInstance;
+    // BF2.exe 0x00838820 getInstanceCount.
+    static ClassTypeDescriptor<SingleLineStyle, Style> type("dice::meme::SingleLineStyle");
+    return &type;
+}
+// BF2.exe 0x00838D00
+TypeDescriptor* SingleLineStyle::getType() { return getClassType(); }
+namespace {
+// BF2.exe 0x00871A10.
+TypeDescriptor* const registeredSingleLineStyleType = SingleLineStyle::getClassType();
+}
+// BF2.exe 0x00838AD0
+void SingleLineStyle::drawText(System* system, Data* data, int element,
+                               const Rect* bounds, const Rect* clip, RenderContext* context)
+{
+    hfe::Debug(hfe::DebugTypeError,
+        "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\External\\BFMeme\\Style.cpp",
+        367, "") << "TL: Who/Where/Why uses this??";
+    using namespace bf2x87;
+    float x = bounds->x, y = bounds->y;
+    const float right = store(add(wide(x), wide(bounds->width)));
+    const float bottom = store(add(wide(y), wide(bounds->height)));
+    const Real height = wide(system->getFontHeight(m_font));
+    const float lineHeight = store(height);
+    y = store(add(height, wide(y)));
+    Rect glyphBounds{0.0f, 0.0f, 0.0f, 0.0f, bounds->z};
+    int index = 0;
+    int character = data->getCharacterElement(system, element, index);
+    while (character)
+    {
+        if (character == 10) character = 32;
+        else if (character == 13)
+        {
+            character = data->getCharacterElement(system, element, ++index);
+            continue;
+        }
+        GlyphMetrics metrics;
+        system->getGlyphMetrics(character, m_font, &metrics);
+        x = store(add(wide(metrics.leftBearing), wide(x)));
+        glyphBounds.x = x;
+        glyphBounds.width = metrics.width;
+        glyphBounds.height = metrics.height;
+        glyphBounds.y = store(sub(wide(y), wide(metrics.verticalOffset)));
+        Quad glyph(&glyphBounds, clip);
+        if (!drawContextCharacter(context, system, character, m_font, index, &glyph)) return;
+        const Real nextX = add(add(wide(metrics.rightBearing), wide(metrics.width)), wide(x));
+        x = store(nextX);
+        if (nextX >= wide(right))
+        {
+            const Real nextY = add(wide(lineHeight), wide(y));
+            x = bounds->x;
+            y = store(nextY);
+            if (nextY >= wide(bottom)) return;
+        }
+        character = data->getCharacterElement(system, element, ++index);
+    }
+}
 #if defined(_M_IX86)
+static_assert(sizeof(SingleLineStyle) == 24, "client SingleLineStyle storage");
 static_assert(sizeof(Style) == 24, "PE Style allocation");
 #endif
 static_assert(sizeof(GlyphMetrics) == 20, "five scalar glyph metrics");

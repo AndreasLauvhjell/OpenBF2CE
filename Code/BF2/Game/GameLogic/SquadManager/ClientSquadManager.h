@@ -34,7 +34,7 @@ public:
     virtual void inviteToSquad(int team, int squadId, int playerId, bool invited, bool suppress);        // +0x2C
     virtual bool addToSquad(int team, int squadId, int playerId);                                        // +0x30
     virtual void removeFromSquad(int team, int squadId, int playerId, bool clearInvite);                 // +0x34
-    virtual void setSquadLeader(int team, int squadId, int playerId, bool local);                        // +0x38
+    virtual bool setSquadLeader(int team, int squadId, int playerId, bool local);                        // +0x38
     virtual int  getFirstUnusedSquad(int team) const;                                                    // +0x40   - Debug(), -1
     virtual void issueSquadOrder(int team, int squadId, SquadOrder& order, bool local);                  // +0x44
     virtual void issueCommanderOrder(int team, int squadId, SquadOrder& order, bool local);              // +0x48

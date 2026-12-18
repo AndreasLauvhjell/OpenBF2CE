@@ -29,6 +29,7 @@ struct ControllerEnumeration
 };
 
 // stop at the selected index even if CreateDevice failed.
+// BF2.exe 0x006D74C0
 BOOL CALLBACK enumController(const DIDEVICEINSTANCEA* instance, void* context)
 {
     ControllerEnumeration& state = *static_cast<ControllerEnumeration*>(context);
@@ -50,6 +51,7 @@ struct AxisEnumeration
 
 // GetFocus's return is discarded, and each GUID comparison is made
 // independently after setting the per-object range. Failure stops enumeration.
+// BF2.exe 0x006D7500
 BOOL CALLBACK enumAxis(const DIDEVICEOBJECTINSTANCEA* object, void* context)
 {
     AxisEnumeration& state = *static_cast<AxisEnumeration*>(context);
@@ -97,6 +99,7 @@ void addPovButton(std::uint32_t& buttons, DWORD direction, unsigned int base)
 }
 
 // m_mode, m_numAxes, m_povs and m_directInput remain untouched.
+// BF2.exe 0x006D7840
 GameControllerDevice::GameControllerDevice()
 {
     m_refCount = 1;
@@ -122,6 +125,7 @@ GameControllerDevice::GameControllerDevice()
 }
 
 // Initialization failures leave cleanup to this exact ownership path.
+// BF2.exe 0x006D69D0
 GameControllerDevice::~GameControllerDevice()
 {
     if (m_capabilities)
@@ -145,12 +149,14 @@ GameControllerDevice::~GameControllerDevice()
 
 void GameControllerDevice::addRef() { ++m_refCount; }
 int GameControllerDevice::getRef() { return m_refCount; }
+// BF2.exe 0x006D7130
 int GameControllerDevice::release()
 {
     const int refs = --m_refCount;
     if (!refs) delete this;
     return refs;
 }
+// BF2.exe 0x006D6A40
 void* GameControllerDevice::queryInterface(unsigned int iid) const
 {
     if (iid == 1 || iid == IID_IInputDevice || iid == IID_IAdvancedInputDevice)
@@ -159,6 +165,7 @@ void* GameControllerDevice::queryInterface(unsigned int iid) const
 }
 InputDeviceTypes GameControllerDevice::getType() const { return IDTGameController; }
 InputDeviceMode GameControllerDevice::getCooperativeMode() const { return m_mode; }
+// BF2.exe 0x006D6AB0
 bool GameControllerDevice::setCooperativeMode(InputDeviceMode mode)
 {
     const DWORD flags = mode ? DISCL_NONEXCLUSIVE | DISCL_FOREGROUND
@@ -167,12 +174,14 @@ bool GameControllerDevice::setCooperativeMode(InputDeviceMode mode)
     m_mode = mode;
     return true;
 }
+// BF2.exe 0x006D6B10
 bool GameControllerDevice::activate()
 {
     if (!m_device) return false;
     m_active = m_device->Acquire() == DI_OK;
     return true;
 }
+// BF2.exe 0x006D6B40
 bool GameControllerDevice::deActivate()
 {
     if (!m_device) return false;
@@ -180,43 +189,56 @@ bool GameControllerDevice::deActivate()
     m_active = false;
     return true;
 }
+// BF2.exe 0x006D6A90
 bool GameControllerDevice::isActive() const { return m_device && m_active; }
 int GameControllerDevice::getNumAxes() const { return m_numAxes; }
 void GameControllerDevice::peakXYAxis(float& x, float& y) { y = 0; x = 0; }
 
 // Axis setters/getters deliberately keep the signed <= bound and missing lower
 // bound. readAxis has no bound at all, ignores its bool and does not scale again.
+// BF2.exe 0x006D6BA0
 void GameControllerDevice::setInvertAxis(InputDeviceAxes axis, bool invert)
 { if (axis <= m_numAxes) m_invertAxis[axis] = invert; }
+// BF2.exe 0x006D6BC0
 bool GameControllerDevice::getInvertAxis(InputDeviceAxes axis) const
 { return axis <= m_numAxes ? m_invertAxis[axis] : false; }
+// BF2.exe 0x006D6C20
 void GameControllerDevice::setAxisScale(InputDeviceAxes axis, float scale)
 { if (axis <= m_numAxes) m_axisScale[axis] = scale; }
+// BF2.exe 0x006D6C40
 float GameControllerDevice::getAxisScale(InputDeviceAxes axis) const
 { return axis <= m_numAxes ? m_axisScale[axis] : 0.0f; }
+// BF2.exe 0x006D6BE0
 void GameControllerDevice::setAxisAdd(InputDeviceAxes axis, float add)
 { if (axis <= m_numAxes) m_axisAdd[axis] = add; }
+// BF2.exe 0x006D6C00
 float GameControllerDevice::getAxisAdd(InputDeviceAxes axis) const
 { return axis <= m_numAxes ? m_axisAdd[axis] : 0.0f; }
+// BF2.exe 0x006D6C60
 float GameControllerDevice::readAxis(InputDeviceAxes axis, bool) const
 { return m_invertAxis[axis] ? m_axisAdd[axis] - m_axes[axis] : m_axisAdd[axis] + m_axes[axis]; }
+// BF2.exe 0x006D7110
 int GameControllerDevice::getNumButtons() const
 { return m_povsAsButtons ? int(m_numButtons + 4u * m_numPOVs) : int(m_numButtons); }
 bool GameControllerDevice::buttonDown(InputDeviceButtons button) const
 { return (std::uint32_t(button) & m_buttons) != 0; }
+// BF2.exe 0x006D6B60
 bool GameControllerDevice::buttonPressed(InputDeviceButtons button) const
 { return !(std::uint32_t(button) & m_previousButtons) && (std::uint32_t(button) & m_buttons); }
+// BF2.exe 0x006D6B80
 bool GameControllerDevice::buttonReleased(InputDeviceButtons button) const
 { return (std::uint32_t(button) & m_previousButtons) && !(std::uint32_t(button) & m_buttons); }
 float GameControllerDevice::buttonPressedSampleLatency(InputDeviceButtons) const
 { return 0.0f; }
 int GameControllerDevice::getNumPOVs() const { return m_numPOVs; }
+// BF2.exe 0x006D74A0
 int GameControllerDevice::readPOV(InputDevicePOVs pov) const
 { return pov < m_numPOVs ? m_povs[pov] : -1; }
 bool GameControllerDevice::slot_0x70() const { return false; }              // 0x5AB2B0, real retail body
 int GameControllerDevice::getDeviceIndex() const { return m_deviceIndex; }
 
 // Buttons take precedence and leave the caller's direction bool alone.
+// BF2.exe 0x006D6C90
 bool GameControllerDevice::getNextInput(InputDeviceAxes& axis, InputDeviceButtons& button,
                                          InputDeviceKeys& key, bool& negative)
 {
@@ -251,6 +273,7 @@ bool GameControllerDevice::getNextInput(InputDeviceAxes& axis, InputDeviceButton
 
 // Poll/reacquire, immediate state, then buffered-press merge. No focus
 // or m_active guard, no capability clamping, and no bounded retry were shipped.
+// BF2.exe 0x006D6D90
 void GameControllerDevice::update(float deltaTime)
 {
     if (deltaTime < 0.0f || !m_device) return;
@@ -304,6 +327,7 @@ void GameControllerDevice::update(float deltaTime)
 
 // each controller owns a separate DirectInput8 instance. Error
 // diagnostics are real severity-6 Debug calls; their filtering/abort is shared.
+// BF2.exe 0x006D7160
 bool GameControllerDevice::initDirectInput()
 {
     const HRESULT result = DirectInput8Create(GetModuleHandleA(nullptr), 0x0800,
@@ -325,6 +349,7 @@ bool GameControllerDevice::initDirectInput()
     return false;
 }
 
+// BF2.exe 0x006D7610
 bool GameControllerDevice::init(int index)
 {
     if (inputDeviceManager)

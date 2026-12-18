@@ -9,6 +9,7 @@
 #include <set>
 #include <string>
 #include "../IGameLogic.h"
+#include "../../Core/Ids.h"
 #include "../../Math/Vec3.h"      // completes Vec3 for the pre-spawn camera members
 #include "../IEventListener.h"     // the second base - see the note on the class below
 #include "../../IO/File/IFileSystem.h"   // NoCaseStringCompare for the reverse team-name map
@@ -20,6 +21,7 @@ namespace world { class ObjectSpawnerTemplate; }   // convertOneDynamicObject's 
 namespace world { class IPlayerControlObject; }    // switchToWeaponFromIndex's receiver
 namespace world { class StrategicObjectHolder; }   // the strategic-object map's value
 class VoiceMessages;
+class GameEvent;
 
 // Shared game-logic implementation and local event listener.
 // The distinct IEventListener base receives load/lifecycle events; one handleEvent
@@ -27,6 +29,22 @@ class VoiceMessages;
 class GameLogic : public IGameLogic, public IEventListener
 {
 public:
+    // ELF 0x080DC8E0..0x080DC95F: the shared base has its own reference count.
+    virtual void addRef() { ++m_baseRefCount; }
+    virtual int getRef() { return m_baseRefCount; }
+    virtual int release()
+    {
+        const int refs = --m_baseRefCount;
+        if (refs == 0)
+            delete this;
+        return refs;
+    }
+    virtual void* queryInterface(unsigned int iid) const
+    {
+        if (iid == IID_IBase || iid == IID_IGameLogic)
+            return static_cast<IGameLogic*>(const_cast<GameLogic*>(this));
+        return 0;
+    }
     //  (D2) / 0x80CB120 (D1), 2,570 B - (the clean-exit path, through
     // ServerGameLogic::release's `delete this`). Unregisters the three event handlers the ctor
     // registered, deletes the five level managers, resets the VoIP block, releases the vote
@@ -58,9 +76,20 @@ public:
     // Reports whether spawn-point initialization/destruction is inside precaching.
     virtual bool isPrecaching() const;
 
+    virtual void playEffect(Vec3 position, const world::IObjectTemplate* effect, Vec3 direction);
+    virtual void checkPlayerTriggers(world::IPlayer* player, world::IObject* object,
+                                     io::PlayerInput input, bool flag);
+    using IGameLogic::spawnObject;
+    world::IObject* spawnObject(const std::string& name, Vec3 position, Vec3 direction);
+    world::IObject* spawnObject(const world::IObjectTemplate* objectTemplate,
+                                Vec3 position, Vec3 direction);
+    int handleGameEventManagerEvent(world::IPlayer* player, GameEvent* event);
+
     // The stock GameLogicInit.con property. Both ports store/read the byte immediately after
     // m_isPrecaching; the setter is nonvirtual and the getter occupies IGameLogic +0x22C.
     void setEnableVoHelp(bool enable);
+    // Stores the aircraft mouse inversion flag without changing input-device state.
+    void setAirMouseInverted(bool inverted);
 
     // slots +0x194 / +0x19C, (the PCO helper burn-down)
     // PlayerControlObject's root lifecycle: init registers, reset deregisters. addPco 0x80D6450
@@ -209,7 +238,7 @@ public:
     virtual void  addPreStoredTemplate(unsigned int, unsigned int,
                                        unsigned int);                       // +0x34
     virtual void  addTargetObject(world::IObject*);                         // +0x1AC
-    virtual void  becomeSquadLeader(bool);                                  // +0x274
+    virtual bool  becomeSquadLeader(bool);                                  // +0x274
     virtual void  clearConsole();                                           // +0x2E0
     virtual bool  close();                              // +0x1C [S]
     virtual void  doImpact(int, int, world::MaterialCollisionType,
@@ -324,6 +353,7 @@ public:
     virtual void  triggerSpecialGameEvent(SpecialGameEventType, void*);     // +0x120 [S]
 
 protected:
+    int m_baseRefCount = 1;          // ELF +0x08; constructor 0x080C84FF.
     // Recorded offsets are from ELF; MSVC lays these fields out differently.
     bool        m_isLevelLoaded;      // +0x38   = 0. load() refuses re-entry while set
     // THE reader IS Player::reset (ELF 0x80F3700 / PE 0x4725A0) asks

@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-__declspec(noreturn) inline void unexpected(const char* name)
+[[noreturn]] inline void unexpected(const char* name)
 {
     std::fprintf(stderr, "UNEXPECTED %s\n", name);
     std::fflush(stderr);

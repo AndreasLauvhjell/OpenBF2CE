@@ -223,6 +223,7 @@ void GameLogicCollision::doImpact(int, int, MaterialCollisionType, const Vec3&, 
 {
 }
 #else
+// BF2.exe 0x005CADF0.
 void GameLogicCollision::doImpact(int materialA, int materialB, MaterialCollisionType collisionType,
                                   const Vec3& position, const Vec3& normal, const Vec3& direction,
                                   IObject* objectA, IObject* objectB, IProjectileObject* projectile,
@@ -367,6 +368,7 @@ IObject* GameLogicCollision::playCollisionEffect(const IObjectTemplate*, const M
     return 0;                                                                  // ELF: xor eax, eax
 }
 #else
+// BF2.exe 0x005CA9C0.
 IObject* GameLogicCollision::playCollisionEffect(Vec3 position, const IObjectTemplate* effectTemplate,
                                                  Vec3 up, Vec3 normal)
 {
@@ -701,6 +703,7 @@ void GameLogicCollision::serverHandleCollisionObjectVsSoldier(IObject* other, IO
 
 // Forwards projectile impact arguments in doImpact's order, supplying a zero vector
 // and false for the final parameters. Dedicated images do not render the effect.
+// BF2.exe 0x005CB0A0.
 void GameLogicCollision::doProjectileImpact(int materialA, int materialB,
                                             MaterialCollisionType collisionType,
                                             const Vec3& contact, const Vec3& normal,
@@ -921,6 +924,7 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
 
 // Applies heal/ammo service at the world contact. Accepted service penetrates
 // and returns true; refusal ricochets and returns that result.
+// BF2.exe 0x005CB630.
 bool GameLogicCollision::serverHandleCollisionForReplenisher(bool isHeal, IObject* projectile,
                                                               IObject* hitObject,
                                                               const Vec3& velocity,
@@ -978,6 +982,7 @@ bool GameLogicCollision::serverHandleCollisionForReplenisher(bool isHeal, IObjec
 // Unlike replenishment, the scalar passed to resurrect is projectile damage at the contact point.
 // The bounce/penetration result is discarded here; only ServerGameLogic::resurrect's bool is
 // returned. The two following floats retain their shipped order: resurrectDamage, then restoreHP.
+// BF2.exe 0x005CB830.
 bool GameLogicCollision::serverHandleCollisionForResurrecter(IObject* projectile,
                                                               IObject* hitObject,
                                                               float resurrectDamage,

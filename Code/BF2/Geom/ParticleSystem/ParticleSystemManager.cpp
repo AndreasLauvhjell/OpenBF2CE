@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Owns particle templates, runtime queues, pools and four embedded renderers.
 // Coordinates wind, pause and resource lifecycle events.
 
@@ -13,9 +17,7 @@
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
 #endif
 #include "ParticleSystemManager.h"
-#if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../../Math/PortableX87.h"
-#endif
 #include "../XpLightManager.h"
 #include "../StaticMesh.h"
 #include "../HemiMapManager/HemiMapManager.h"
@@ -531,7 +533,7 @@ void* RD9_THUNK psm_deletingDtor(void* rawSelf RD9_THUNK_EDX, int flags)
 // singleton is required and is read again for the second callback.
 void psmRecomputeDerivedSettings(ParticleSystemManager* self)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     for (unsigned int i = 0; i < 3; ++i)
     {
         const float lodScale = self->m_lodScales[i];
@@ -574,7 +576,7 @@ void psmRecomputeDerivedSettings(ParticleSystemManager* self)
             fstp st(0)
         }
 #else
-        // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates). The products stay
+        // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in). The products stay
         // unrounded doubles; only the published copies are rounded to float, as with FST.
         const double product = static_cast<double>(lodScale) * view;
         *base = static_cast<float>(product);
@@ -600,7 +602,7 @@ void psmRecomputeDerivedSettings(ParticleSystemManager* self)
             it->second->refreshDerivedState();
     }
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     for (unsigned int i = 0; i < 3; ++i)
     {
         const float lodScale = self->m_lodScales[i];
@@ -804,27 +806,14 @@ bool psmCreateTrailSide(unsigned char* renderer, unsigned int sides)
             233, "") << "Failed to craete originalVertices";
         return false;
     }
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Preserve the x87 division and live cosine argument.
-    const float step = bf2x87::store(bf2x87::wide(360.0f) / bf2x87::wide(2u * sides));
-#else
-    const float step = static_cast<float>(360.0 / static_cast<double>(2u * sides));
-#endif
+    const float step = bf2x87::store(bf2x87::div(360.0f, bf2x87::wideExact(2u * sides)));
     for (unsigned int side = 0; side < sides; ++side)
     {
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-        const bf2x87::Real angle = (bf2x87::wide(side) * bf2x87::wide(step) + bf2x87::wide(step)) *
-            bf2x87::wide(0.01745329238474369049f);
-        const float sine = bf2x87::store(bf2x87::sinValue(bf2x87::wide(bf2x87::store(angle))));
-        const float cosine = bf2x87::store(bf2x87::cosValue(angle));
-#else
-        const double angle = (static_cast<double>(side) * step + step) *
-                             static_cast<double>(0.01745329238474369049f);
-        // The PE rounds the sin argument through a float local, while cos consumes the
-        // retained x87 intermediate. Keep that otherwise surprising asymmetry.
-        const float sine = static_cast<float>(std::sin(static_cast<float>(angle)));
-        const float cosine = static_cast<float>(std::cos(angle));
-#endif
+        // PE 0x10172C70..0x10172C93: cosine retains the angle; sine reloads its float store.
+        const bf2x87::Real angle = bf2x87::mul(
+            bf2x87::add(bf2x87::mul(bf2x87::wideExact(side), step), step), 0.01745329238474369049f);
+        const float cosine = bf2x87::store(bf2x87::cosineOperand(angle));
+        const float sine = bf2x87::store(bf2x87::sineOperand(bf2x87::wide(bf2x87::store(angle))));
         vertices[side * 2u] = Vec3{ cosine, sine, 0.0f };
         vertices[side * 2u + 1u] = Vec3{ cosine, sine, 0.0f };
     }
@@ -1235,8 +1224,8 @@ void RD9_THUNK psm_onPathDraw(void* rawSelf RD9_THUNK_EDX, bool firstPerson, boo
         fstp effective
     }
 #else
-#if defined(_WIN32)
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates). Only an ordered
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in). Only an ordered
     // 200 < product keeps the product; NaN selects 200, as the C0/C2 parity test does.
     const double product = static_cast<double>(rendererDistance) * globalViewDistance * distanceFactor;
     effective = static_cast<double>(minimumDistance) < product ? static_cast<float>(product)

@@ -319,6 +319,37 @@ void BinTreeCuller::getAllObjects(std::vector<IObject*>& out)
         getAllObjects(m_root);
 }
 
+// ELF 0x08304D90. This separate iterative overload does not consult the predicator.
+void BinTreeCuller::getAllObjects(Node* node, int depth)
+{
+    m_traversalChild[depth + 1] = 0;
+    m_traversalNode[depth] = node;
+    int current = depth;
+    do
+    {
+        Node* const entry = m_traversalNode[current];
+        if (!entry || m_traversalChild[current + 1] == 2)
+        {
+            --current;
+            ++m_traversalChild[current + 1];
+        }
+        else if (!entry->left)
+        {
+            m_queryOut->push_back(entry->payload.object);
+            --current;
+            ++m_traversalChild[current + 1];
+        }
+        else
+        {
+            m_traversalNode[current + 1] = m_traversalChild[current + 1] == 0
+                ? entry->left : entry->right;
+            ++current;
+            m_traversalChild[current + 1] = 0;
+        }
+    }
+    while (current >= depth);
+}
+
 unsigned short BinTreeCuller::nodeWeight(const Node* node)
 {
     return node->isInternal() ? node->payload.metrics.weight : 1;
@@ -709,6 +740,32 @@ void BinTreeCuller::getAllObjectsNonPred(Node* node)
         return;
     }
     m_queryOut->push_back(node->payload.object);
+}
+
+// ELF 0x08305870 / 0x08305880: the shipped dedicated bodies do no work.
+void BinTreeCuller::saveObject(io::INonlinearStream*, IObject*) {}
+void BinTreeCuller::saveTree(io::INonlinearStream*, Node*, int&) {}
+
+// ELF 0x08305890: acknowledges the save without opening the path.
+int BinTreeCuller::save(const std::string&)
+{
+    return 1;
+}
+
+// ELF 0x083058A0: only xor eax,eax; no allocation or stream access.
+unsigned int BinTreeCuller::loadObject(io::INonlinearStream*, const IObjectTemplate*)
+{
+    return 0;
+}
+
+// ELF 0x083058B0: no work.
+void BinTreeCuller::loadTree(io::INonlinearStream*, Node*, std::vector<IObject*>*,
+                            std::vector<Node*>*) {}
+
+// ELF 0x083058C0: acknowledges the load without opening the path.
+int BinTreeCuller::load(const std::string&)
+{
+    return 1;
 }
 
 } // namespace world

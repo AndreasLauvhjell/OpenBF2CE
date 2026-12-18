@@ -1,6 +1,12 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Path:     [INFERRED] - beside its header. Contents: recovered from bf2.i64.
 
 #include "ParticleTemplate.h"
+#include "../../../Platform/X87Compat.h"
+#include "Emitter.h"
 #include "../../../IO/Stream/IStream.h"
 #include "../../../Core/OverTimeDistribution.h"
 #include "../../../Core/StringUtil.h"
@@ -399,6 +405,138 @@ const IObjectTemplate* ParticleTemplate::getCollisionEffectTemplate() const
     if (!m_collisionEffectTemplate && !m_collisionEffectName.empty())
         m_collisionEffectTemplate = objectTemplateManager->getTemplate(m_collisionEffectName);   // +0x24 PE +0x34
     return m_collisionEffectTemplate;
+}
+
+// ELF 820B6B0.
+void ParticleTemplate::setTimeToLive(ContRandDist distribution, float value, float variation, bool)
+{
+    clipParams(value, variation);
+    m_timeToLive.distribution = distribution;
+    m_timeToLive.value = value;
+    m_timeToLive.relative = false;
+    m_timeToLive.variation = variation;
+}
+
+// ELF 820B700.
+void ParticleTemplate::setSize(ContRandDist distribution, float value, float variation, bool)
+{
+    clipParams(value, variation);
+    m_size.distribution = distribution;
+    m_size.value = value;
+    m_size.relative = false;
+    m_size.variation = variation;
+}
+
+// ELF 820B750: sample first, then draw the relative sign. The embedded Random is untouched.
+void ParticleTemplate::setGravityModifier(ContRandDist distribution, float value, float variation,
+                                         bool relative)
+{
+    m_gravityModifier.distribution = distribution;
+    m_gravityModifier.value = value;
+    m_gravityModifier.relative = relative;
+    m_gravityModifier.variation = variation;
+    // [CHOSEN, not recovered] Use the shared numeric arm: binary32 on clients except MSVC x86.
+    float sample;
+    switch (distribution)
+    {
+    case CRD_NONE:
+        sample = value;
+        break;
+    case CRD_UNIFORM:
+        sample = static_cast<float>((static_cast<bf2x87::Real>(variation) - value)
+            * (static_cast<float>(static_cast<int>((Rand.getRaw() >> 7 | 1u) + 1u))
+               * bf2x87::Real(0.000000059604644775390625f)) + value);
+        break;
+    case CRD_EXPONENTIAL:
+    {
+        const float logarithm = static_cast<float>(std::log(static_cast<double>(
+            static_cast<float>(static_cast<int>((Rand.getRaw() >> 7 | 1u) + 1u)))
+            * 0.000000059604644775390625));
+        sample = -value * logarithm;
+        break;
+    }
+    case CRD_NORMAL:
+        sample = static_cast<float>(static_cast<bf2x87::Real>(Rand.getNormal()) * variation + value);
+        break;
+    default:
+        sample = 0.0f;
+        break;
+    }
+    if (relative && static_cast<float>(static_cast<int>((Rand.getRaw() >> 7 | 1u) + 1u))
+                     * bf2x87::Real(0.000000059604644775390625f) <= 0.5f)
+        sample = -sample;
+    m_sampledValue = sample;
+}
+
+// ELF 820B980.
+void ParticleTemplate::setDrag(ContRandDist distribution, float value, float variation, bool relative)
+{
+    m_drag.distribution = distribution;
+    m_drag.value = value;
+    m_drag.variation = variation;
+    m_drag.relative = relative;
+}
+
+// ELF 820BA10: clear the sign bit even for zero and NaN.
+void ParticleTemplate::setSizeOverTime(int index, float value)
+{
+    value = std::fabs(value);
+    if (static_cast<unsigned int>(index) > 101) return;
+    m_sizeOverTime.setKey(index, value);
+    m_sizeOverTime.generateDistribution();
+}
+
+// ELF 820BA70.
+void ParticleTemplate::setGravityModifierOverTime(int index, float value)
+{
+    if (static_cast<unsigned int>(index) > 101) return;
+    m_gravityModifierOverTime.setKey(index, value);
+    m_gravityModifierOverTime.generateDistribution();
+}
+
+// ELF 820BAB0.
+void ParticleTemplate::setDragOverTime(int index, float value)
+{
+    if (static_cast<unsigned int>(index) > 101) return;
+    m_dragOverTime.setKey(index, value);
+    m_dragOverTime.generateDistribution();
+}
+
+// ELF 820BAF0.
+void ParticleTemplate::clearSizeOverTime(int first, int last)
+{
+    if (first > last || first < 0 || last > 101) return;
+    for (int index = first; index <= last; ++index)
+    {
+        std::memcpy(&m_sizeOverTime.m_samples[index], &m_sizeOverTime.m_field00, sizeof(float));
+        m_sizeOverTime.m_authored[index >> 5] &= ~(1u << (index & 31));
+        m_sizeOverTime.generateDistribution();
+    }
+}
+
+// ELF 820BB80.
+void ParticleTemplate::clearGravityModifierOverTime(int first, int last)
+{
+    if (first > last || first < 0 || last > 101) return;
+    for (int index = first; index <= last; ++index)
+    {
+        std::memcpy(&m_gravityModifierOverTime.m_samples[index],
+                    &m_gravityModifierOverTime.m_field00, sizeof(float));
+        m_gravityModifierOverTime.m_authored[index >> 5] &= ~(1u << (index & 31));
+        m_gravityModifierOverTime.generateDistribution();
+    }
+}
+
+// ELF 820BC10.
+void ParticleTemplate::clearDragOverTime(int first, int last)
+{
+    if (first > last || first < 0 || last > 101) return;
+    for (int index = first; index <= last; ++index)
+    {
+        std::memcpy(&m_dragOverTime.m_samples[index], &m_dragOverTime.m_field00, sizeof(float));
+        m_dragOverTime.m_authored[index >> 5] &= ~(1u << (index & 31));
+        m_dragOverTime.generateDistribution();
+    }
 }
 
 // Serializes random distributions and sampled curves through their typed interfaces.

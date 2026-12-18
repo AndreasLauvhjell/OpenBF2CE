@@ -74,7 +74,8 @@ GrapplingHookRopeContainer::GrapplingHookRopeContainer(
     const GrapplingHookRopeContainerTemplate* objectTemplate)
     : PlayerControlObject(objectTemplate)
     , m_refCount(1)
-    , _float3C0(0.03f)
+    // ELF 0817D713; BF2.exe 005D4350; dedicated PE 005748F0: 0x3D088889.
+    , _float3C0(1.0f / 30.0f)
     , m_containerTemplate(objectTemplate)
     , m_rope(0)
     , m_soldier(0)

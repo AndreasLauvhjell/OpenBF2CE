@@ -4,6 +4,7 @@
 #if !DEDICATED
 #include "TypeDescriptor.h"
 namespace dice { namespace meme {
+// BF2.exe 0x0083C320
 TypeDescriptor* Action::getClassType()
 {
     static ClassTypeDescriptor<Action, Object> type("dice::meme::Action");

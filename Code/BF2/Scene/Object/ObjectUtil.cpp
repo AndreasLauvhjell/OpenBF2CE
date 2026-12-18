@@ -9,6 +9,9 @@
 #include "../../Game/Objects/IObject.h"
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/ObjectTemplate.h"
+#include "../../Game/Objects/ObjectLayoutAccess.h"
+#include "../../Physics/IResponsePhysics.h"
+#include "../../Physics/ICollisionMesh.h"
 #include "../../Game/Objects/Base/BundleTemplate.h"           // IBundleTemplate - the child walk
 #include "ObjectTypes/Base/ObjectTemplateManager.h"           // objectTemplateManager->getTemplate
 #include "../../IO/Network/INetworkable.h"
@@ -194,6 +197,82 @@ IBase* getPortalMesh(IObject* object, IObject** portalObject)
     object->queryInterface(IID_IObject);
     return 0;
 }
+
+// ELF 0x0831B8F0: the fallback query does not write the optional owning-object output.
+geom::IGeometry* getGeometry(IObject* object, IObject** geometryObject)
+{
+    void* geometry = object_detail::LayoutAccess::geometry(object);
+    if (!geometry)
+    {
+        IObject* queried = static_cast<IObject*>(object->queryInterface(IID_IObject));
+        geometry = object_detail::LayoutAccess::geometry(queried);
+    }
+    else if (geometryObject)
+        *geometryObject = object;
+    return static_cast<geom::IGeometry*>(geometry);
+}
+
+// ELF 0x0831BDD0: the count comes from LOD 2 but vertices and ray queries use LOD 1.
+// Preserve repeated response-class queries and the otherwise unused root-parent calls.
+bool checkIfObjectIntersectsObject(IObject* object, IObject* other)
+{
+    typedef object_detail::LayoutAccess L;
+    IResponsePhysics* response = static_cast<IResponsePhysics*>(L::responsePhysics(object));
+    IResponsePhysics* otherResponse = static_cast<IResponsePhysics*>(L::responsePhysics(other));
+    if (response && otherResponse)
+    {
+        if (otherResponse->getClassID() == CID_SoldierResponsePhysics)
+            return checkIfObjectIntersectsSoldier(object, other, false);
+        if (otherResponse->getClassID() != CID_ResponsePhysics
+            && otherResponse->getClassID() != CID_StaticResponsePhysics)
+            return false;
+        response->getClassID();
+        if (!object->hasCollisionLod(1))
+            return false;
+        ICollisionMesh* mesh = static_cast<ICollisionMesh*>(L::collisionMesh(object));
+        if (L::objectTemplate(object)->getClassID() == CID_GenericProjectileTemplate)
+            return false;
+        if (!other->hasCollisionLod(1))
+            return false;
+        ICollisionMesh* otherMesh = static_cast<ICollisionMesh*>(L::collisionMesh(other));
+        getRootParent(object);
+        getRootParent(other);
+        const Mat4& otherToWorld = other->getAbsoluteTransformation();
+        const Mat4& worldToOther = other->getInvAbsoluteTransformation();
+        const Mat4& transform = object->getAbsoluteTransformation();
+        const Vec3 origin = {transform.m[12], transform.m[13], transform.m[14]};
+        const int count = static_cast<int>(mesh->getVertexCount(2));
+        if (!count)
+            return false;
+
+        // Four-byte face record: LOD and geometry bytes followed by a 16-bit face index.
+        // [UNRESOLVED] source field names. [RETIRE-WHEN: scene-collision-face-info]
+        // Replace the carrier with the verified Physics type and validate collision checks.
+        unsigned int faceInfoStorage = 0;
+        Vec3 normal = {0.0f, 0.0f, 0.0f};
+        Vec3 delta = {0.0f, 0.0f, 0.0f};
+        Vec3 position = {0.0f, 0.0f, 0.0f};
+        Vec3 start = {0.0f, 0.0f, 0.0f};
+        int material = 1;
+        float planeDistance, along;
+        for (int i = 0; i < count; ++i)
+        {
+            const float* vertex = static_cast<const float*>(mesh->getVertexVector(1)) + 3 * i;
+            const float x = vertex[0], y = vertex[1], z = vertex[2];
+            delta.x = transform.m[4] * y + transform.m[0] * x + transform.m[8] * z;
+            delta.y = transform.m[5] * y + transform.m[1] * x + transform.m[9] * z;
+            delta.z = transform.m[6] * y + transform.m[2] * x + transform.m[10] * z;
+            start = origin;
+            if (otherMesh->getDistance(1, false, otherToWorld, worldToOther,
+                                      start, delta, normal, position, planeDistance, along,
+                                      &material, reinterpret_cast<CollisionFaceInfo*>(&faceInfoStorage),
+                                      true, false))
+                return true;
+        }
+    }
+    return false;
+}
+
 } // namespace world
 } // namespace hfe
 } // namespace dice

@@ -13,6 +13,7 @@
 #include "../Game/Common/ClientVoteManager.h"    // the active vote's type and target
 #include <new>
 namespace dice { namespace hfe { namespace hud {
+// BF2.exe 0x00785780
 HudVoteMap::HudVoteMap(meme::System* system)
     : m_system(system), m_field00c(0), m_rowCount(0), m_visible(false),
       m_visibleRows(15), m_selected(false), m_rowOffset(2), m_field034("")
@@ -21,12 +22,14 @@ HudVoteMap::HudVoteMap(meme::System* system)
     m_field028 = 12;
     m_columnWidth = 160;
 }
+// BF2.exe 0x00785220
 HudVoteMap::~HudVoteMap()
 {
     eventManager->unregisterEventHandler(ECHud, this);
     // 785220 only destroys the string; the list-data pointer is not released.
 }
 void HudVoteMap::setSystem(meme::System* system) { m_system = system; }
+// BF2.exe 0x00785250
 bool HudVoteMap::registerData()
 {
     void* allocation = ::operator new(sizeof(meme::BfListBoxData));
@@ -43,6 +46,7 @@ bool HudVoteMap::registerData()
     return true;
 }
 bool HudVoteMap::registerFunctions() { return true; } // Retail5A5E20, MOV AL,1; RET.
+// BF2.exe 0x00785840
 void HudVoteMap::handleEvent(EventCategory category, unsigned int, EventNode*, void*)
 {
     if (category == ECHud) world::playerManager->getLocalHumanPlayer();
@@ -57,6 +61,7 @@ void appendEmpty(meme::BfListBoxData* list, int column)
 }
 
 // Refreshes the map-vote list.
+// BF2.exe 0x00785350
 void HudVoteMap::refresh()
 {
     if (!world::playerManager->getLocalHumanPlayer()) return;
@@ -116,6 +121,7 @@ void HudVoteMap::refresh()
 }
 
 // Shows or hides the selected map vote panel. Without a selected map, visible state is unchanged.
+// BF2.exe 0x00785800
 void HudVoteMap::show(bool visible)
 {
     if (!m_selected) return;
@@ -123,6 +129,7 @@ void HudVoteMap::show(bool visible)
     m_visible = visible;
 }
 
+// BF2.exe 0x007856B0
 std::string HudVoteMap::getSelectedMap()
 {
     const std::string selected = m_data->getSelectedString(3);
@@ -130,6 +137,7 @@ std::string HudVoteMap::getSelectedMap()
 }
 
 // Shows or hides the map-vote menu.
+// BF2.exe 0x00785300
 void HudVoteMap::setVoteMapShow(int show)
 {
     if (show) {
@@ -145,6 +153,7 @@ void HudVoteMap::setVoteMapShow(int show)
 }
 
 // Handles a click on a map-vote row.
+// BF2.exe 0x00785700
 void HudVoteMap::singleClick(int)
 {
     if (!m_selected)                                                            // +24

@@ -1,5 +1,10 @@
 // [TEMP] [CHOSEN, not recovered] Numeric boundary fixture; links the real codec.
 // No network, game content, or alternate production bodies.
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma fenv_access(on)
+#else
+#pragma STDC FENV_ACCESS ON
+#endif
 #include "../BF2/IO/BitStream.h"
 #include <cfenv>
 #include <cmath>
@@ -7,7 +12,6 @@
 #include <cstdlib>
 #include <limits>
 
-#pragma STDC FENV_ACCESS ON
 namespace {
 unsigned checks;
 void check(bool condition, int line)

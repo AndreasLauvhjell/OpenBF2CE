@@ -9,6 +9,7 @@
 #include <new>
 namespace dice { namespace meme {
 
+// BF2.exe 0x0082DFC0
 FloatData::FloatData(float value, const char* name)
     : Data(name), m_value(value), m_cachedValue(0.0f), m_text(nullptr) {}
 FloatData::~FloatData()
@@ -16,6 +17,7 @@ FloatData::~FloatData()
     ::operator delete(m_text);
     m_text = nullptr;
 }
+// BF2.exe 0x0082E380
 TypeDescriptor* FloatData::getClassType()
 {
     // Full eight-slot metadata, Data parent and independent counterA39944.
@@ -29,11 +31,13 @@ namespace {
 TypeDescriptor* const registeredFloatDataType = FloatData::getClassType();
 }
 
+// BF2.exe 0x0082E090
 bool FloatData::streamProperties(System* system, Stream* stream)
 {
     if (!Data::streamProperties(system, stream)) return false;
     return stream->streamFloat(&m_value, "Value <do not edit>") != false;
 }
+// BF2.exe 0x0082DFF0
 bool FloatData::setFloat(System*, float value)
 {
     m_value = value; // Text/cache refresh is deferred until character access.
@@ -44,7 +48,9 @@ bool FloatData::setString(System* system, const char* value)
     // No null guard or validation; preserve prefix parsing and virtual result.
     return setFloat(system, static_cast<float>(std::atof(value)));
 }
+// BF2.exe 0x0082E000
 float FloatData::getFloat(System*) { return m_value; }
+// BF2.exe 0x0082E010
 int FloatData::getCharacter(System*, int character)
 {
     if (!m_text) {

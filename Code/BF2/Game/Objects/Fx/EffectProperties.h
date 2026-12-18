@@ -119,6 +119,8 @@ public:
     virtual Vec2 getProperty(EffectProperty p, EffectAffector a) const;
 
     bool effectPropertiesUsed() const; // / client PE 0x67EB30, nonvirtual
+    // Reports whether any property has its explicit-use flag set.
+    bool effectPropertiesForceUsed() const;
 
     // storage (offsets within this subobject; ctor defaults noted)
     Vec2          m_range[6];                  // +0x04 all (1,1) except StartAge (0,0)

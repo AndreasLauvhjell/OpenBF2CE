@@ -260,7 +260,11 @@ int main()
 	profile_record* glyph = counter("formatText");
 	check(glyph && glyph->m_count == 1, "glyph formatting counts with profiling disabled");
 	const text_glyph_record& empty = field->m_text_glyph_records[0];
+#if defined(BF2X87_CLIENT_FLOAT)
+	check(empty.m_style.m_y_offset == -1.0f, "PC24 rounds the baseline product before cancellation");
+#else
 	check(empty.m_style.m_y_offset == std::nextafter(-1.0f, -2.0f), "baseline retains product through cancellation");
+#endif
 	check(field->m_caret_y == 40, "initial glyph caret adds descent and padding before truncation");
 	set_profiling(true);
 	field->format_text();

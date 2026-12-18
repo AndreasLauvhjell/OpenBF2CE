@@ -30,7 +30,8 @@ EffectBundleTemplate::EffectBundleTemplate()
     // nothing more - CRD_NONE / 1.0f / 0.0f / false / seed 0x759DC150, twice. The members now carry
     // that themselves, so the ctor writes nothing; the emitted stores are identical.
     // (The 0x759DC150 that was read as a float sentinel is Random's default Lehmer seed.)
-    m_field308 = 500.0f;
+    // ELF 0x81FBAC3 / BF2.exe 0x6436D9 / dedicated PE 0x5FAFA9: LOD distance 501.0f.
+    m_field308 = 501.0f;
     m_emitFrequencyScaleFactorLowerBound = 0.05f;
     m_field310 = -1.0f;
     m_byte314 = 0;
@@ -143,13 +144,9 @@ bool EffectBundleTemplate::makeScript(io::IStream* stream)
         out << "ObjectTemplate.emitFrequencyScaleFactorLowerBound " << m_emitFrequencyScaleFactorLowerBound << std::endl;
     if (m_field310 >= 0.0f)
         out << "ObjectTemplate.startLodPercentageOfLodDistance " << m_field310 << std::endl;
-    // [PLATFORM] PE compares bits 0x43FA0000 (500); ELF constant 88A9868 is 501.
-#if defined(_WIN32)
-    const float omittedLodDistance = 500.0f;
-#else
-    const float omittedLodDistance = 501.0f;
-#endif
-    if (m_field308 != omittedLodDistance) out << "ObjectTemplate.lodDistance " << m_field308 << std::endl;
+    // ELF 0x81FCB94 (constant 0x88A9868), BF2.exe 0x64296A and dedicated PE
+    // 0x5FA2DA compare against 501 (0x43FA8000), matching the constructor.
+    if (m_field308 != 501.0f) out << "ObjectTemplate.lodDistance " << m_field308 << std::endl;
     const std::string text = out.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.size())) == text.size();
  }

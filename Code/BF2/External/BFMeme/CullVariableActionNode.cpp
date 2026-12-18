@@ -18,6 +18,7 @@ class CullVariableActionNodeTypeDescriptor final : public TypeDescriptor
 public:
     CullVariableActionNodeTypeDescriptor() : TypeDescriptor("dice::meme::CullVariableActionNode") {}
     TypeDescriptor* getBaseType() override { return ActionNode::getClassType(); }
+    // BF2.exe 0x00831190
     RuntimeObject* create() override
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -26,9 +27,13 @@ public:
         return allocation ? new(allocation) CullVariableActionNode : nullptr;
     }
     // Inherited destructor/description preserve the recovered no-unlink/null bodies.
+    // BF2.exe 0x00830F80
     void addInstance() override { ++cullVariableActionNodeInstances; }
+    // BF2.exe 0x00830F90
     void removeInstance() override { --cullVariableActionNodeInstances; }
+    // BF2.exe 0x00830FA0
     int getInstanceCount() override { return cullVariableActionNodeInstances; }
+    // BF2.exe 0x008346F0
     unsigned int getInstanceSize() override { return sizeof(CullVariableActionNode); }
 };
 #if defined(_M_IX86)
@@ -39,6 +44,7 @@ static_assert(sizeof(CullVariableActionNodeTypeDescriptor) == 16, "CullVariableA
 CullVariableActionNode::CullVariableActionNode() : m_variable(nullptr) {}
 CullVariableActionNode::~CullVariableActionNode() {}
 unsigned int CullVariableActionNode::getObjectSize() { return sizeof(CullVariableActionNode); }
+// BF2.exe 0x00831350
 TypeDescriptor* CullVariableActionNode::getClassType()
 {
     static CullVariableActionNodeTypeDescriptor type;
@@ -51,12 +57,14 @@ namespace {
 TypeDescriptor* const registeredCullVariableActionNodeType = CullVariableActionNode::getClassType();
 }
 
+// BF2.exe 0x00830C00
 bool CullVariableActionNode::streamProperties(System* system, Stream* stream)
 {
     if (!ActionNode::streamProperties(system, stream)) return false;
     return stream->streamData(system, m_variable, "Variable", nullptr) != false;
 }
 
+// BF2.exe 0x00830C60
 bool CullVariableActionNode::dispatchEvent(System* system, const Rect* bounds,
                                            const NodeState* state, const NodeInputEvent* event)
 {

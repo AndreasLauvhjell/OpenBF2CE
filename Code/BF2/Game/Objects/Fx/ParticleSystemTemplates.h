@@ -41,6 +41,8 @@ class ParticleSystemTemplateBase : public ObjectTemplate
 public:
     ParticleSystemTemplateBase();
     virtual ~ParticleSystemTemplateBase();
+    virtual bool writeBinary(io::IStream*) const;
+    virtual bool readBinary(io::IStream*);
     virtual bool makeScript(io::IStream* stream);
 
     // Base particle-system virtual methods.
@@ -150,6 +152,11 @@ protected:
     /* +0x34 */ std::string m_emitterTypeName;        // setEmitterType's copy of the parsed token
     /* +0x38 */ std::string m_string38;               // [UNRESOLVED role] ctor "", dtor-only
     friend class EffectBundleTemplate; // instance creation reads impl and view flags
+    friend class MeshParticleSystem;
+    friend class NonScreenAlignedParticleSystem;
+    friend class ParticleSystemEmitter;
+    friend class SpriteParticleSystem;
+    friend class TrailSystem;
     /* +0x3C */ geom::IParticleSystemTemplate* m_impl; // render-side impl; null on dedicated
 public:
     // Direct console fields: ELF ConsoleClass301/302; client flags at +A0/+A1.
@@ -165,6 +172,8 @@ class SpriteParticleSystemTemplateBase : public ParticleSystemTemplateBase
 public:
     SpriteParticleSystemTemplateBase();
     virtual ~SpriteParticleSystemTemplateBase();
+    virtual bool writeBinary(io::IStream*) const;
+    virtual bool readBinary(io::IStream*);
     virtual bool makeScript(io::IStream* stream);
 
     virtual void setIsStaticSystem(bool);             // +0x124 impl-forward
@@ -206,6 +215,8 @@ protected:
 #define BF2_PARTICLE_TEMPLATE_LEAF(cls)                                                     \
     cls();                                                                                  \
     virtual ~cls();                                                                         \
+    virtual bool writeBinary(io::IStream*) const;                                            \
+    virtual bool readBinary(io::IStream*);                                                   \
     virtual void  addRef();                                                                 \
     virtual int   getRef();                                                                 \
     virtual int   release();                                                                \
@@ -253,6 +264,10 @@ public:
     unsigned int getAnimationFrameCount() const;
     void setAnimationFrameCountX(unsigned int value);
     unsigned int getAnimationFrameCountX() const;
+    void setAnimationFrameWidth(unsigned int value);
+    unsigned int getAnimationFrameWidth() const;
+    void setAnimationFrameHeight(unsigned int value);
+    unsigned int getAnimationFrameHeight() const;
     void setAnimationFrameWidthRelative(float value);
     void setAnimationFrameHeightRelative(float value);
     void setWindSpeedAgeDistance(float value);
@@ -329,6 +344,10 @@ public:
     unsigned int getAnimationFrameCount() const;
     void setAnimationFrameCountX(unsigned int value);
     unsigned int getAnimationFrameCountX() const;
+    void setAnimationFrameWidth(unsigned int value);
+    unsigned int getAnimationFrameWidth() const;
+    void setAnimationFrameHeight(unsigned int value);
+    unsigned int getAnimationFrameHeight() const;
     void setAnimationFrameWidthRelative(float value);
     void setAnimationFrameHeightRelative(float value);
 protected:

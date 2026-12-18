@@ -37,6 +37,7 @@
 #endif
 #include <cfloat>
 #include <cmath>
+#include <cstring>
 
 namespace dice {
 namespace hfe {
@@ -44,6 +45,166 @@ namespace hfe {
 extern BF2Engine* bf2Engine;                                // Core/Globals.cpp; PE ds:0x986F48
 #endif
 namespace world {
+
+// ELF 8200DE0; Emitter.cpp is attested by the ELF file symbol and neighbouring initializers.
+void clipParams(float& value, float& variation)
+{
+    if (value < 0.0f)
+        value = 0.0f;
+    variation = std::fabs(variation);
+    if (value > variation)
+    {
+        const float oldVariation = variation;
+        variation = value;
+        value = oldVariation;
+    }
+}
+
+// ELF 8200E30: relative sampling is disabled regardless of the argument.
+void EmitterTemplate::setIntensity(ContRandDist distribution, float value, float variation, bool)
+{
+    clipParams(value, variation);
+    m_intensity.distribution = distribution;
+    m_intensity.value = value;
+    m_intensity.relative = false;
+    m_intensity.variation = variation;
+}
+
+// ELF 8200E80: relative sampling is disabled regardless of the argument.
+void EmitterTemplate::setDelay(ContRandDist distribution, float value, float variation, bool)
+{
+    clipParams(value, variation);
+    m_delay.distribution = distribution;
+    m_delay.value = value;
+    m_delay.relative = false;
+    m_delay.variation = variation;
+}
+
+// ELF 8200ED0: relative sampling is disabled regardless of the argument.
+void EmitterTemplate::setTimeToLive(ContRandDist distribution, float value, float variation, bool)
+{
+    clipParams(value, variation);
+    m_timeToLive.distribution = distribution;
+    m_timeToLive.value = value;
+    m_timeToLive.relative = false;
+    m_timeToLive.variation = variation;
+}
+
+// ELF 8200F20: signed parameters are stored without normalization.
+void EmitterTemplate::setRelativePositionInDof(ContRandDist distribution, float value,
+                                            float variation, bool relative)
+{
+    m_relativePosition[0].distribution = distribution;
+    m_relativePosition[0].value = value;
+    m_relativePosition[0].variation = variation;
+    m_relativePosition[0].relative = relative;
+}
+
+// ELF 8200F50: signed parameters are stored without normalization.
+void EmitterTemplate::setRelativePositionInUp(ContRandDist distribution, float value,
+                                            float variation, bool relative)
+{
+    m_relativePosition[1].distribution = distribution;
+    m_relativePosition[1].value = value;
+    m_relativePosition[1].variation = variation;
+    m_relativePosition[1].relative = relative;
+}
+
+// ELF 8200F80: signed parameters are stored without normalization.
+void EmitterTemplate::setRelativePositionInRight(ContRandDist distribution, float value,
+                                            float variation, bool relative)
+{
+    m_relativePosition[2].distribution = distribution;
+    m_relativePosition[2].value = value;
+    m_relativePosition[2].variation = variation;
+    m_relativePosition[2].relative = relative;
+}
+
+// ELF 8200FB0: signed parameters are stored without normalization.
+void EmitterTemplate::setPositionalSpeedInDof(ContRandDist distribution, float value,
+                                            float variation, bool relative)
+{
+    m_positionalSpeed[0].distribution = distribution;
+    m_positionalSpeed[0].value = value;
+    m_positionalSpeed[0].variation = variation;
+    m_positionalSpeed[0].relative = relative;
+}
+
+// ELF 8200FE0: signed parameters are stored without normalization.
+void EmitterTemplate::setPositionalSpeedInUp(ContRandDist distribution, float value,
+                                            float variation, bool relative)
+{
+    m_positionalSpeed[1].distribution = distribution;
+    m_positionalSpeed[1].value = value;
+    m_positionalSpeed[1].variation = variation;
+    m_positionalSpeed[1].relative = relative;
+}
+
+// ELF 8201010: signed parameters are stored without normalization.
+void EmitterTemplate::setPositionalSpeedInRight(ContRandDist distribution, float value,
+                                            float variation, bool relative)
+{
+    m_positionalSpeed[2].distribution = distribution;
+    m_positionalSpeed[2].value = value;
+    m_positionalSpeed[2].variation = variation;
+    m_positionalSpeed[2].relative = relative;
+}
+
+// ELF 8201040: signed parameters are stored without normalization.
+void EmitterTemplate::setRotationalSpeedInDof(ContRandDist distribution, float value,
+                                            float variation, bool relative)
+{
+    m_rotationalSpeed[0].distribution = distribution;
+    m_rotationalSpeed[0].value = value;
+    m_rotationalSpeed[0].variation = variation;
+    m_rotationalSpeed[0].relative = relative;
+}
+
+// ELF 8201070: signed parameters are stored without normalization.
+void EmitterTemplate::setRotationalSpeedInUp(ContRandDist distribution, float value,
+                                            float variation, bool relative)
+{
+    m_rotationalSpeed[1].distribution = distribution;
+    m_rotationalSpeed[1].value = value;
+    m_rotationalSpeed[1].variation = variation;
+    m_rotationalSpeed[1].relative = relative;
+}
+
+// ELF 82010A0: signed parameters are stored without normalization.
+void EmitterTemplate::setRotationalSpeedInRight(ContRandDist distribution, float value,
+                                            float variation, bool relative)
+{
+    m_rotationalSpeed[2].distribution = distribution;
+    m_rotationalSpeed[2].value = value;
+    m_rotationalSpeed[2].variation = variation;
+    m_rotationalSpeed[2].relative = relative;
+}
+
+// ELF 82010D0: indices 0 through 101 are valid; negative keys become positive magnitudes.
+void EmitterTemplate::setIntensityOverTime(int index, float value)
+{
+    value = std::fabs(value);
+    if (static_cast<unsigned int>(index) < 102)
+    {
+        m_intensityOverTime.m_samples[index] = value;
+        m_intensityOverTime.m_authored[index >> 5] |= 1u << (index & 31);
+        m_intensityOverTime.generateDistribution();
+    }
+}
+
+// ELF 8201120: restore each default and regenerate before removing the next key.
+void EmitterTemplate::clearIntensityOverTime(int first, int last)
+{
+    if (first > last || first < 0 || last > 101)
+        return;
+    for (int index = first; index <= last; ++index)
+    {
+        std::memcpy(&m_intensityOverTime.m_samples[index], &m_intensityOverTime.m_field00,
+                    sizeof(float));
+        m_intensityOverTime.m_authored[index >> 5] &= ~(1u << (index & 31));
+        m_intensityOverTime.generateDistribution();
+    }
+}
 
 extern IBase* materialManager;                              // ds:0x8AD2820 / PE ds:0x9C6C88 - Core/Globals.cpp
 #if !DEDICATED

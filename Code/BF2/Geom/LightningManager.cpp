@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // LightningManager, recovered from RendDX9.dll 1.50 (0x10155CB0..0x101575F0 and its factory).
 // [INFERRED] file placement: the image carries no __FILE__ string or symbol for the class.
 // A strike is a camera-facing textured strip (Shaders/Lightning) of 101 vertex pairs whose x is

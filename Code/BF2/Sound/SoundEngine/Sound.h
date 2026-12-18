@@ -28,8 +28,8 @@ public:
     SoundTemplate();
     virtual ~SoundTemplate();
 
-    virtual void  addRef();
-    virtual void  release();
+    virtual int   addRef();
+    virtual int   release();
     virtual void  setFilename(const char* name);
     virtual const char* getFilename() const;
     virtual void  setFilenames(const char** names, int count);
@@ -83,7 +83,7 @@ public:
     virtual int   getMaxSamples(SoundQuality q) const { return m_maxSamples[q]; }
     virtual void  setFlags(unsigned int f) { m_flags = f; }
     virtual unsigned int getFlags() const { return m_flags; }
-    virtual bool  checkSampleAvailable(int index) const;
+    virtual SoundFile* checkSampleAvailable(int index) const;
     virtual ISound* createSound();
 
     // Non-virtual helpers the engine and the samples use.
@@ -128,8 +128,11 @@ class SoundNodeSnapshot : public ISoundObstructionEvaluator, public ISoundNode
 {
 public:
     SoundNodeSnapshot();
-    virtual float evaluate(ISound*, const Math::Vec3*) { return m_obstruction; }   // [INFERRED body]
+    // BF2Audio.dll 0x10017AA0.
+    virtual float evaluate(ISound*, const Math::Vec3*) { return m_obstruction; }
+    // BF2Audio.dll 0x10017AB0.
     virtual const Mat4& getTransform() { return m_matrix; }
+    // BF2Audio.dll 0x10017AC0.
     virtual const Math::Vec3* getVelocity() { return &m_velocity; }
 
     Mat4  m_matrix;         // +0x08 identity until filled
@@ -178,10 +181,13 @@ public:
     virtual ISoundTemplate* getTemplate() const { return m_template; }
 
     // Non-virtual helpers.
+    // BF2Audio.dll 0x10015A50.
     SoundTemplate* getTemplateImpl() const { return m_template; }           // (21 callers)
     const Mat4*    getParentMatrix() const;
     const Vec3*    getParentVelocity() const;
+    // BF2Audio.dll 0x10015AC0.
     void           addPlaying() { ++m_playingCount; }
+    // BF2Audio.dll 0x100159C0.
     int            getLoopOverride() const { return m_loopOverride; }
     float          computeVolume(float x, int sample);
     float          computePitch(float x, int sample);

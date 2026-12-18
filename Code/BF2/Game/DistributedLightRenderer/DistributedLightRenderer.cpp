@@ -5,8 +5,9 @@
 //                       the null generator) and, for a missing object, sends 0xF and still traces with
 //                       a null active object before sending the trace's own result; the ELF returns
 //                       after the diagnostic and after the 0xF.
-//   update              the ELF writer table is ordered differently (queueText at +0x38, as the AI
-//                       DebugRenderer notes); the calls are the same.
+//   update              ELF 0x080C3200/0x080C3260/0x080C32E2/0x080C3344/0x080C3412 calls
+//                       queueText at +0x24, not PE +0x40. That image has no writer provider table.
+//                       The native provider implements the shared PE-order IDebugTextWriter.
 #include "DistributedLightRenderer.h"
 #if !DEDICATED
 #include "../../Core/ClassManager.h"
@@ -14,6 +15,8 @@
 #include "../../Core/Ids.h"
 #include "../../Core/StringUtil.h"                    // formatString (4310D0)
 #include "../../Geom/LightmapGeneration/ILightmapGeneration.h"
+#include "../../Geom/Terrain.h"
+#include "../../GeomMisc/DebugTextWriter.h"
 #include "../../Scene/Object/ObjectManager.h"         // world::objectManager (ds:A08F58)
 #include "../Common/GameEvent.h"                      // PostRemoteEvent (53CFA0)
 #include "../GameServer/GameServer.h"                 // sendDataBlock (4C57B0)
@@ -36,48 +39,6 @@ extern ClassManager* classManager;
 
 namespace {
 
-// The "DebugTextWriter" slots update uses (geom::DebugTextWriter, GeomMisc/DebugTextWriter.cpp),
-// declared locally in table order as the AI DebugRenderer does. [INFERRED] interface name.
-class DebugTextWriterView : public IBase
-{
-public:
-    virtual bool setFont(const std::string&) = 0;                                       // +10
-    virtual bool isEnabled() const = 0;                                                 // +14
-    virtual void setEnabled(bool) = 0;                                                  // +18
-    virtual unsigned int getColour() const = 0;                                         // +1C
-    virtual void setColour(unsigned int colour) = 0;                                    // +20
-    virtual void queueWorldGroupColoured(const Vec3&, unsigned int, const std::vector<std::string>&,
-                                         int, int, int) = 0;                            // +24
-    virtual void queueWorldTextColoured(const Vec3&, unsigned int, const std::string&, int) = 0; // +28
-    virtual void queueGroupColoured(int, int, unsigned int, const std::vector<std::string>&,
-                                    int, int, int) = 0;                                 // +2C
-    virtual void queueTextColoured(int, int, unsigned int, const std::string&, int) = 0;// +30
-    virtual void queueWorldGroup(const Vec3&, const std::vector<std::string>&, int, int, int) = 0; // +34
-    virtual void queueWorldText(const Vec3&, const std::string&, int) = 0;              // +38
-    virtual void queueGroup(int, int, const std::vector<std::string>&, int, int, int) = 0; // +3C
-    virtual void queueText(int x, int y, const std::string& text, int alignment) = 0;  // +40
-protected:
-    ~DebugTextWriterView() {}
-};
-
-// The "Terrain" singleton's primary table up to the patch count (geom::Terrain, Geom/Terrain.h),
-// declared locally so game code does not pull in the renderer's terrain header.
-class TerrainView : public IBase
-{
-public:
-    virtual unsigned int getReflectionTypeId() = 0;     // +10
-    virtual void init() = 0;                            // +14
-    virtual void load(const std::string&) = 0;          // +18
-    virtual void slot07() = 0;                          // +1C
-    virtual void setRenderStyle(int) = 0;               // +20
-    virtual int  getRenderStyle() = 0;                  // +24
-    virtual void update() = 0;                          // +28
-    virtual void slot11() = 0;                          // +2C
-    virtual int  getPatchCount() = 0;                   // +30, patches per side
-protected:
-    ~TerrainView() {}
-};
-
 void sendLightmapResult(unsigned int code)                // ECNetwork 0xE done / 0xF failed
 {
     GameEvent* const event = new (std::nothrow) PostRemoteEvent(ECNetwork, code, false, 0, 0, 0.0f); // 0x54
@@ -87,6 +48,7 @@ void sendLightmapResult(unsigned int code)                // ECNetwork 0xE done 
 } // namespace
 
 // 40FF0E: an aggregate outer is refused; a failed interface query releases the new object.
+// BF2.exe 0x0040FF0E.
 IBase* DistributedLightRenderer::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -102,6 +64,7 @@ IBase* DistributedLightRenderer::create(unsigned int iid, IBase* outer)
 DistributedLightRenderer::DistributedLightRenderer() : m_refCount(1), m_nextJobId(0) {}
 
 // 46C120: the containers are cleared; the queued and assigned work items are not freed.
+// BF2.exe 0x0046C120.
 DistributedLightRenderer::~DistributedLightRenderer() {}
 
 void DistributedLightRenderer::addRef() { ++m_refCount; }
@@ -151,7 +114,8 @@ void DistributedLightRenderer::traceAllObjects()
 }
 
 // 46C3F0: one job per terrain patch (the count is per side). The patch count is read through the
-// singleton itself, not the editable interface it is checked for.
+// singleton itself, not the editable interface it is checked for. PE 0x46C511/0x46C567 and
+// ELF 0x080C2725 call +0x30 once per loop condition, then square that one result.
 void DistributedLightRenderer::traceTerrain()
 {
     IBase* const terrain = classManager->getSingleton(std::string("Terrain"));        // +48
@@ -163,9 +127,13 @@ void DistributedLightRenderer::traceTerrain()
         Debug(DEBUGTYPE_6, DLR_FILE, 0x60, "") << "IID_ITerrainEditable not found for terrain";
         return;
     }
-    TerrainView* const view = static_cast<TerrainView*>(terrain);
-    for (unsigned int patch = 0; patch < static_cast<unsigned int>(view->getPatchCount() * view->getPatchCount()); ++patch)
+    geom::Terrain* const view = static_cast<geom::Terrain*>(terrain);
+    for (unsigned int patch = 0; ; ++patch) {
+        const int count = view->getPatchCount();
+        if (patch >= static_cast<unsigned int>(count * count))
+            break;
         addObjectToJobQueue(nullptr, static_cast<int>(patch));
+    }
 }
 
 // 46BDC0: a known client is reported, then (re)inserted idle with no job.
@@ -267,12 +235,15 @@ void DistributedLightRenderer::update()
         m_jobs.pop_front();
         assignWorkItem(resource, item);
     }
-    DebugTextWriterView* const writer =
-        static_cast<DebugTextWriterView*>(classManager->getSingleton(std::string("DebugTextWriter"))); // +48
+    geom::IDebugTextWriter* const writer =
+        static_cast<geom::IDebugTextWriter*>(classManager->getSingleton(std::string("DebugTextWriter"))); // +48
     if (!writer)
         return;
+    // PE 0x46BF9B queries the game before colour get (+0x1C), set (+0x20) and text (+0x40).
+    // ELF 0x080C319E does likewise; its colour slots agree, but its text slot is +0x24.
+    const bool server = game->queryInterface(IID_IGameServer) != nullptr;
     const unsigned int colour = writer->getColour();
-    if (game->queryInterface(IID_IGameServer)) {
+    if (server) {
         writer->setColour(0xFFFFFFFFu);
         writer->queueText(20, 500, formatString("Distributed lightmapGeneration in progress..."), 0);
         writer->queueText(20, 510, formatString("Using %d nodes", static_cast<int>(m_resources.size())), 0);

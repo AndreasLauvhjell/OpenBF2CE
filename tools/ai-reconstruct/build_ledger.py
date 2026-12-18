@@ -599,13 +599,16 @@ def attached_comment_start(text, line_starts, name_line):
     return line_starts[k + 1] if k + 1 < len(line_starts) else 0
 
 
-def parse_file(rel):
+def parse_file(rel, text=None):
+    """Parse a source file, or supplied source text with the same file identity."""
     path = os.path.join(REPO, rel)
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            raw = f.read()
-    except OSError:
-        return [], [], []
+    if text is None:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            return [], [], []
+    raw = text
     text = apply_object_macros(raw)
     code, comments = blank_code(text)
     line_starts = [0] + [i + 1 for i, c in enumerate(text) if c == "\n"]

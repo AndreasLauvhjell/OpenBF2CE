@@ -27,6 +27,7 @@ class AmbientPlayer : public ISoundObstructionEvaluator
 {
 public:
     AmbientPlayer();
+    // BF2Audio.dll 0x100010C0, table 0x10039360 slot 0; absent from the ledger inventory.
     virtual float evaluate(ISound*, const Math::Vec3*) { return m_smoother.value; }
     virtual ~AmbientPlayer();
 
@@ -37,6 +38,9 @@ public:
     void update();                                                      // once per engine update
 
 private:
+    // Retained out-of-line helpers; existing callers keep their inlined operations.
+    void queuePending(ISound* sound, float fadeSeconds);
+    void configureFade(ISound* sound, bool fadeIn);
     void crossfadeTo(ISound* sound, float fadeSeconds);
     void stopSlot(ISound** slot);
     void finishFade(ISound* sound);

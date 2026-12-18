@@ -1,0 +1,158 @@
+image,address,size,symbol,file,status,commit,file_inferred,library,cited,evidence
+Memory.dll,0x10001000,6,KERNEL32.DLL::GetCurrentThreadId,,skip,,,,,ghidra-thunk
+Memory.dll,0x10001010,42,hashCallstack,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001040,60,initAllocInfoHash,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001100,521,dumpAllocInfo,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001360,347,findAllocInfo,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100014D0,226,AllocInfo::update,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100015C0,25,dumpLeaks,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100015E0,23,dumpAllAllocInfo,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001600,42,dumpTraceAllocInfo,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001630,58,writeAllocInfoNotActive,Code/BF2/Memory/AllocInfo.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001670,6,isCallstackActive,Code/BF2/Memory/Callstack.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001690,1,shutdownCallstack,Code/BF2/Memory/Callstack.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100016A0,3,captureCallstack,Code/BF2/Memory/Callstack.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100016D0,29,ChunkPool::addToFreeList,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001740,47,MemoryPool::~MemoryPool,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001770,64,MemoryPool::init,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100017B0,22,MemoryPool::free,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100017D0,150,ChunkPools::shutdown,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001870,197,ChunkPools::getStatus,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001940,123,ChunkPools::free,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100019C0,75,ChunkPools::setInternalPoolByIndex,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001A10,300,MemoryPool::alloc,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001B40,429,ChunkPools::init,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001D00,118,ChunkPools::alloc,Code/BF2/Memory/ChunkPools.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001D80,33,FUN_10001d80,,generated,,,,,scalar-deleting-destructor:dtor 0x10001740; flag &1; conditional deallocation at 0x10001D92; returns this; ret 4
+Memory.dll,0x10001DB0,6,memoryCurrentThreadId,Code/BF2/Memory/Memory.cpp,skip,,0,,,ghidra-thunk
+Memory.dll,0x10001DC0,40,defaultErrorCallback,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001DF0,81,"DllMain(HINSTANCE, DWORD, LPVOID)",Code/BF2/Memory/Memory.cpp,done,3bb05c91,0,,,tie-calls:caller 0x10003FBB; site 0x10004027; CRT DLL entry calls three-argument user entry; attach initializes pools/current-thread; detach shuts pools and conditionally dumps leaks
+Memory.dll,0x10001E70,67,MemoryNameStats::alloc,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001EC0,17,MemoryNameStats::free,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001EE0,33,memoryError,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10001F10,282,bf_malloc,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002030,40,getSizeOfAllocation,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002060,184,bf_free,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002120,5,histogramCurrentUsedMemory,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002130,5,histogramPeakUsedMemory,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002140,9,histogramDumpToFile,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002150,5,histogramClearPeaks,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002160,5,histogramClearCurrent,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002170,6,getStatus,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002180,1,memory_update_modules,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002190,1,set_all_allocations_to_zero,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100021A0,6,dump_allocations_to_file,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100021B0,6,dump_active_allocations_to_file,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100021C0,6,memoryTraceReport,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100021D0,1,memoryTraceReportToFile,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100021E0,1,startMemoryTrace,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100021F0,1,endMemoryTrace,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002200,1,memoryTraceReset,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002210,1,nextVisualFrame,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002220,1,nextPhysicFrame,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002230,3,addMemoryName,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002240,9,resourceTraceAllocate,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002250,9,resourceTraceFree,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002260,27,get_callstack_debug_str,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002280,1,register_err_callback,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002290,13,set_max_alloc_size,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100022A0,6,get_max_alloc_size,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100022B0,11,reset_max_alloc_size,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100022C0,3,get_total_bytes_allocated,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100022D0,5,get_accumulated_bytes_allocated,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100022E0,3,get_total_allocation_call_count,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100022F0,3,get_accumulated_allocation_call_count,Code/BF2/Memory/Memory.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002300,31,histogramCurrentTotal,Code/BF2/Memory/Histogram.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002320,31,histogramPeakTotal,Code/BF2/Memory/Histogram.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002340,277,histogramDump,Code/BF2/Memory/Histogram.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002460,42,histogramResetPeaks,Code/BF2/Memory/Histogram.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100024C0,42,histogramResetCurrent,Code/BF2/Memory/Histogram.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002530,162,histogramAlloc,Code/BF2/Memory/Histogram.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100025E0,99,histogramFree,Code/BF2/Memory/Histogram.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002650,31,Mutex::Mutex,Code/BF2/Memory/Threading.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002670,10,Mutex::lock,Code/BF2/Memory/Threading.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002680,10,Mutex::unlock,Code/BF2/Memory/Threading.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100026D0,36,Event::wait,Code/BF2/Memory/Threading.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002700,17,Thread::threadProc,Code/BF2/Memory/Threading.cpp,done,c46162ba,0,,,address-comment
+Memory.dll,0x10002720,49,Thread::Thread,Code/BF2/Memory/Threading.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002780,181,Thread::start,Code/BF2/Memory/Threading.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002850,93,Thread::join,Code/BF2/Memory/Threading.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100028B0,26,Mutex::~Mutex,Code/BF2/Memory/Threading.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100028D0,28,Event::~Event,Code/BF2/Memory/Threading.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100028F0,46,Thread::~Thread,Code/BF2/Memory/Threading.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002920,14,FUN_10002920,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10002930,51,FUN_10002930,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10002970,39,FUN_10002970,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x100029A0,39,FUN_100029a0,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x100029D0,6,threadingCurrentThreadId,Code/BF2/Memory/Threading.cpp,skip,,0,,,ghidra-thunk
+Memory.dll,0x100029E0,146,formatNumber,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002A90,42,TraceIdentifier::TraceIdentifier,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002AC0,194,findTraceIdentifier,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002B90,106,pushMemoryTrace,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002C00,79,popMemoryTrace,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002C50,145,traceAlloc,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002CF0,36,traceFree,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002D20,31,compareTraceBytes,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002D40,127,traceFileName,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002DC0,149,resourceAllocate,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002E60,68,resourceFree,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10002EB0,876,buildTraceReport,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x10003270,86,traceReportToFile,Code/BF2/Memory/MemoryTrace.cpp,done,2445d0c0,0,,,address-comment
+Memory.dll,0x100032D0,34,FUN_100032d0,,library,,,stl,,complete-template-instructions:Memory.dll 0x100032D0; all instructions equal with internal branch labels and nil-member offset parameterized; no calls
+Memory.dll,0x10003300,32,FUN_10003300,,library,,,stl,,complete-template-instructions:Memory.dll 0x10003300; all instructions equal with internal branch labels and nil-member offset parameterized; no calls
+Memory.dll,0x10003320,88,FUN_10003320,,library,,,stl,,complete-template-instructions:Memory.dll 0x10003320; all instructions equal with internal branch labels and nil-member offset parameterized; no calls
+Memory.dll,0x10003380,77,FUN_10003380,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x100033D0,86,FUN_100033d0,,library,,,stl,,complete-template-instructions:Memory.dll 0x100033D0; all instructions equal with internal branch labels and nil-member offset parameterized; no calls
+Memory.dll,0x10003430,90,FUN_10003430,,library,,,stl,,complete-template-instructions:Memory.dll 0x10003430; all instructions equal with internal branch labels and nil-member offset parameterized; no calls
+Memory.dll,0x10003490,106,FUN_10003490,,library,,,stl,,complete-template-instructions:Memory.dll 0x10003490; all instructions equal with internal branch labels and nil-member offset parameterized; no calls
+Memory.dll,0x10003500,78,FUN_10003500,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003550,120,FUN_10003550,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x100035C8,21,Catch@100035c8,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x100035E0,147,FUN_100035e0,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003673,21,Catch@10003673,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003690,413,FUN_10003690,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003830,44,FUN_10003830,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003860,50,FUN_10003860,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x100038A0,211,FUN_100038a0,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003980,803,FUN_10003980,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003CB0,27,FUN_10003cb0,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003CD0,50,FUN_10003cd0,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003D10,71,FUN_10003d10,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003D60,121,FUN_10003d60,,library,,,stl,,identified-template-body:MSVC tree/standard-exception instantiation; nil +0x145; colour +0x144; node 0x148; exception tables 0x10005810|0x10005818|0x10005820
+Memory.dll,0x10003DD9,5,thunk_FUN_10003dde,,skip,,,stl,,ghidra-thunk
+Memory.dll,0x10003DDE,37,FUN_10003dde,,library,,,crt,,checked-runtime-body:allocation retry loop; malloc/new-handler imports
+Memory.dll,0x10003E04,6,MSVCR71.DLL::malloc,,skip,,,,,ghidra-thunk
+Memory.dll,0x10003E10,38,__onexit,,library,,,crt,,ghidra-runtime-name
+Memory.dll,0x10003E36,18,_atexit,,library,,,crt,,ghidra-runtime-name
+Memory.dll,0x10003E48,6,MSVCR71.DLL::operator_delete,,skip,,,,,ghidra-thunk
+Memory.dll,0x10003E4E,6,MSVCR71.DLL::purecall,,skip,,,,,ghidra-thunk
+Memory.dll,0x10003E54,6,MSVCR71.DLL::exception::exception,,skip,,,,,ghidra-thunk
+Memory.dll,0x10003EA6,6,MSVCR71.DLL::_CxxThrowException,,skip,,,,,ghidra-thunk
+Memory.dll,0x10003EAC,6,MSVCR71.DLL::__CxxFrameHandler,,skip,,,,,ghidra-thunk
+Memory.dll,0x10003EC0,61,__chkstk,,library,,,crt,,ghidra-runtime-name
+Memory.dll,0x10003EFD,190,__CRT_INIT@12,,library,,,crt,,ghidra-runtime-name
+Memory.dll,0x10003FBB,208,entry,,library,,,crt,,crt-startup-body:CRT initialization call or argument/environment setup import; not entry name alone
+Memory.dll,0x100040A0,6,MSVCR71.DLL::_callnewh,,skip,,,,,ghidra-thunk
+Memory.dll,0x100040A6,6,MSVCR71.DLL::__dllonexit,,skip,,,crt,,ghidra-thunk
+Memory.dll,0x100040AC,47,__ArrayUnwind,,library,,,crt,,ghidra-runtime-name
+Memory.dll,0x1000410A,72,`eh_vector_destructor_iterator',,library,,,crt,,ghidra-runtime-name
+Memory.dll,0x10004152,24,FUN_10004152,,library,,,crt,,checked-runtime-body:vector-destructor iterator exception arm; direct __ArrayUnwind call 0x100040AC
+Memory.dll,0x1000416A,6,MSVCR71.DLL::type_info::~type_info,,skip,,,crt,,ghidra-thunk
+Memory.dll,0x10004170,6,MSVCR71.DLL::initterm,,skip,,,crt,,ghidra-thunk
+Memory.dll,0x10004176,61,__RTC_Initialize,,library,,,crt,,ghidra-runtime-name
+Memory.dll,0x100041BA,61,FUN_100041ba,,library,,,crt,,checked-runtime-body:RTC termination; registered by __CRT_INIT
+Memory.dll,0x100041FE,6,MSVCR71.DLL::__CppXcptFilter,,skip,,,,,ghidra-thunk
+Memory.dll,0x10004204,59,__SEH_prolog,,library,,,crt,,ghidra-runtime-name
+Memory.dll,0x1000423F,17,__SEH_epilog,,library,,,crt,,ghidra-runtime-name
+Memory.dll,0x10004250,6,MSVCR71.DLL::except_handler3,,skip,,,,,ghidra-thunk
+Memory.dll,0x10004256,6,MSVCR71.DLL::terminate,,skip,,,,,ghidra-thunk
+Memory.dll,0x10004260,10,FUN_10004260,,generated,,,,,eh-handler:reviewed-body:0x10004260; FuncInfo 0x100059AC; __CxxFrameHandler via 0x10003EAC; frame registration 0x10003555 and SafeSEH 0x10005944; sha256 6940da10520c59ba857144efc0541f399d2c1f659ea8e2abd5fcde0fb670689f
+Memory.dll,0x10004270,10,FUN_10004270,,generated,,,,,eh-handler:reviewed-body:0x10004270; FuncInfo 0x100059FC; __CxxFrameHandler via 0x10003EAC; frame registration 0x100035E5 and SafeSEH 0x10005948; sha256 6940da10520c59ba857144efc0541f399d2c1f659ea8e2abd5fcde0fb670689f
+Memory.dll,0x10004280,22,FUN_10004280,,generated,,,,,crt-initializer:slot 0x10007004; bounds 0x10007000..0x10007018; call 0x10003F67
+Memory.dll,0x100042A0,22,FUN_100042a0,,generated,,,,,crt-initializer:slot 0x10007008; bounds 0x10007000..0x10007018; call 0x10003F67
+Memory.dll,0x100042C0,17,FUN_100042c0,,generated,,,,,crt-initializer:slot 0x1000700C; bounds 0x10007000..0x10007018; call 0x10003F67
+Memory.dll,0x100042E0,22,FUN_100042e0,,generated,,,,,crt-initializer:slot 0x10007010; bounds 0x10007000..0x10007018; call 0x10003F67
+Memory.dll,0x10004300,31,FUN_10004300,,generated,,,,,crt-initializer:slot 0x10007014; bounds 0x10007000..0x10007018; call 0x10003F67
+Memory.dll,0x10004320,10,FUN_10004320,,generated,,,,,crt-exit-callback:initializer 0x10004280; slot 0x10007004; constant argument 0x10004320; registration 0x1000428F
+Memory.dll,0x10004330,10,FUN_10004330,,generated,,,,,crt-exit-callback:initializer 0x100042A0; slot 0x10007008; constant argument 0x10004330; registration 0x100042AF
+Memory.dll,0x10004340,10,FUN_10004340,,generated,,,,,crt-exit-callback:initializer 0x100042E0; slot 0x10007010; constant argument 0x10004340; registration 0x100042EF

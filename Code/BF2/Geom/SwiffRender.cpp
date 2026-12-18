@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Flash rasterizer for menu frames, textures, masks, glyphs and credits.
 // [INFERRED] source placement. ModuleGeom publishes the singleton on core event (10,1)
 // and removes it on (10,2); beginFrame/endFrame bracket the menu's presentation.
@@ -27,6 +31,7 @@
 #include "../Menu/ISwiffRender.h"
 #include "../RendDX9/ShaderParameter.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#include "SwiffTextureLoadPolicy.h"
 // RW-266: the host interfaces this file dispatches into, typed in this flavour - the
 // SwiffHost, the Swiff player and the server-logo manager (see hostSlot's wrappers below).
 #include "../Menu/ISwiffHost.h"
@@ -45,7 +50,7 @@
 #include <time.h>
 #include <vector>
 #include "../Platform/MsvcRand.h"   // [CHOSEN, not recovered] MSVCR71 rand/srand (RAND_MAX 0x7FFF)
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2_NATIVE_X87)
 #include "../Platform/X87Compat.h"
 #endif
 
@@ -595,9 +600,28 @@ int registryGetOrLoad(SwiffTextureRegistry& reg, const std::string& name,
     const unsigned int read = stream.read(bytes, size);
     stream.close();
     D3DXIMAGE_INFO info;
-    D3DXGetImageInfoFromFileInMemory(bytes, read, &info);
-    const HRESULT hr = D3DXCreateTextureFromFileInMemory(static_cast<IDirect3DDevice9*>(device),
-                                                         bytes, read, &texture);
+    const HRESULT infoStatus = D3DXGetImageInfoFromFileInMemory(bytes, read, &info);
+    (void)infoStatus;
+    HRESULT hr;
+#if defined(_WIN32) && defined(_WIN64) && !defined(BF2_GFX_SEAM)
+    // [CHOSEN, not recovered] Keep a full mip chain without invoking the x64 DXT1 encoder.
+    // Retail RendDX9 0x101BA291 ignores image-info status; 0x101BA29C..0x101BA2A0
+    // calls the simple loader through 0x101C4AD4 / IAT 0x101DB4B4.
+    // d3dx9_25 x64 +0x1667AF indexes a table with zero-extended 0xFFFFFFFF.
+    // See docs/reconstruction-choices.md, "Uncompressed mipmaps for single-level DXT1 menu pictures".
+    if (swiffTextureNeedsUncompressedMips(true, infoStatus == D3D_OK, info))
+    {
+        hr = D3DXCreateTextureFromFileInMemoryEx(static_cast<IDirect3DDevice9*>(device),
+            bytes, read, D3DX_DEFAULT, D3DX_DEFAULT, D3DX_DEFAULT, 0,
+            D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, D3DX_DEFAULT, D3DX_DEFAULT, 0,
+            0, 0, &texture);
+    }
+    else
+#endif
+    {
+        hr = D3DXCreateTextureFromFileInMemory(static_cast<IDirect3DDevice9*>(device),
+                                               bytes, read, &texture);
+    }
     if (hr != 0)
     {
         if (bytes) ::renddx9abi::engineFree(bytes);
@@ -1134,7 +1158,7 @@ void applyStyleState(SwiffRender* s, SwiffStyle* style)
         }
         paramSetValue(s->paramDiffuse, diffuse, 0);
 
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2X87_CLIENT_FLOAT)
         // [CHOSEN, not recovered] FILD reads signed dimensions; reciprocals
         // remain in x87 registers until each texgen product is stored.
         const bf2x87::Real invW = bf2x87::div(bf2x87::wide(1), bf2x87::wide(style->texW));
@@ -1503,7 +1527,7 @@ void RD9_THUNK sr_beginDisplay(void* self RD9_THUNK_EDX, int bgUnused, int vpX, 
         device->Clear(count, margins, D3DCLEAR_TARGET, 0xff000000, 1.0f, 0);
     s->stencilRef = 1;
 
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2X87_CLIENT_FLOAT)
     // [CHOSEN, not recovered] Preserve the retail FILD precision and explicit
     // single-precision spills on native processors.
     using namespace bf2x87;

@@ -112,9 +112,9 @@ public:
     // unauthenticated datagram; a non-10 length is dropped instead (intentional departure).
     void HandlePacketChallengeString(char* data, int length);
 
-    // Declared from the ELF per-tick path; the PE Update calls only the two above, so no body is
-    // recovered for it yet.
-    static void UpdateDebugLogging();
+    bool IsServerID(int id) const;
+    // The ELF per-tick path calls this empty debug hook; PE omits the call.
+    void UpdateDebugLogging(float dt);
 };
 
 } // namespace hfe

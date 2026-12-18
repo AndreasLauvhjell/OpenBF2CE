@@ -8,6 +8,7 @@ namespace dice { namespace meme {
 namespace {
 // 737DC0/737EE0, the shared clone and release the other Bf2 node units each
 // spell locally.
+// BF2.exe 0x00737DC0
 char* cloneListBoxName(const char* name)
 {
     if (!name) return nullptr;
@@ -16,6 +17,7 @@ char* cloneListBoxName(const char* name)
     std::memcpy(copy, name, bytes);
     return copy;
 }
+// BF2.exe 0x00737EE0
 void releaseListBoxName(char*& owned)
 {
     ::operator delete(owned);
@@ -24,6 +26,7 @@ void releaseListBoxName(char*& owned)
 }
 
 // Copies name into owned storage after initializing the name slot to null.
+// BF2.exe 0x007CDEB0
 Bf2NewListBoxNode::Bf2NewListBoxNode(const char* name) : BfNewListBoxNode()
 {
     m_name = nullptr;
@@ -34,6 +37,7 @@ Bf2NewListBoxNode::Bf2NewListBoxNode(const char* name) : BfNewListBoxNode()
 
 Bf2NewListBoxNode::~Bf2NewListBoxNode() { releaseListBoxName(m_name); }
 
+// BF2.exe 0x007CDF80
 TypeDescriptor* Bf2NewListBoxNode::getClassType()
 {
     static ClassTypeDescriptor<Bf2NewListBoxNode, BfNewListBoxNode>
@@ -41,8 +45,10 @@ TypeDescriptor* Bf2NewListBoxNode::getClassType()
     return &type;
 }
 TypeDescriptor* Bf2NewListBoxNode::getType() { return getClassType(); }
+// BF2.exe 0x007CDD50
 unsigned int Bf2NewListBoxNode::getObjectSize() { return sizeof(Bf2NewListBoxNode); }
 const char* Bf2NewListBoxNode::getName() { return m_name; }
+// BF2.exe 0x007CDE40
 bool Bf2NewListBoxNode::setName(const char* name)
 {
     releaseListBoxName(m_name);
@@ -60,33 +66,44 @@ TypeDescriptor* const registeredBf2NewListBoxNodeType = Bf2NewListBoxNode::getCl
 // class that has a member at the same offset - which is why so many of these
 // addresses sit nowhere near the rest of this class.
 
+// BF2.exe 0x007CDD60
 bool Bf2NewListBoxNode::setDataForHud(BfListBoxData* data)       // 7CDD60, +CC
 { m_data = data; return true; }
 BfListBoxData* Bf2NewListBoxNode::getDataForHud() { return m_data; }
 // 7CDD70, +D4: the data's own back-pointer to this node. No null guard.
+// BF2.exe 0x007CDD70
 void Bf2NewListBoxNode::bindDataToSelfForHud() { m_data->m_node = this; }
 
 // 7CDD80, +D8. Two shipped quirks: a negative index is accepted and writes
 // before the array, and the return value is the index's low byte - so index 0
 // reports false even though the write happened.
+// BF2.exe 0x007CDD80
 bool Bf2NewListBoxNode::setFontForHud(FontHandle font, int index)
 {
     if (index < 5) m_fonts[index] = font;
     return index != 0;
 }
 
+// BF2.exe 0x007CDDA0
 bool Bf2NewListBoxNode::setSelectActionForHud(Action* action)    // 7CDDA0, +DC
 { m_selectAction = action; return true; }
+// BF2.exe 0x007CDDB0
 bool Bf2NewListBoxNode::setFieldE0ForHud(Action* action)         // 7CDDB0, +E0
 { m_field04c = action; return true; }
+// BF2.exe 0x007CDDC0
 bool Bf2NewListBoxNode::setFocusActionForHud(Action* action)     // 7CDDC0, +E4
 { m_focusAction = action; return true; }
+// BF2.exe 0x007CDDD0
 bool Bf2NewListBoxNode::setFieldE8ForHud(Action* action)         // 7CDDD0, +E8
 { m_field054 = action; return true; }
 // The two getters are crossed against the setter order: +EC answers the +48
 // member and +F0 the +50 one, where the setters run +48, +4C, +50, +54.
 Action* Bf2NewListBoxNode::getSelectActionForHud() { return m_selectAction; }
 Action* Bf2NewListBoxNode::getFocusActionForHud() { return m_focusAction; }
+// BF2.exe 0x005466C0, vtable 938418 +F4.
+Action* Bf2NewListBoxNode::getFieldE0ForHud() { return m_field04c; }
+// BF2.exe 0x0054B0F0, vtable 938418 +F8.
+Action* Bf2NewListBoxNode::getFieldE8ForHud() { return m_field054; }
 
 void Bf2NewListBoxNode::setSound070ForHud(int sound) { m_sound070 = sound; }
 void Bf2NewListBoxNode::setWidthForHud(float width) { m_width = width; }
@@ -95,6 +112,14 @@ void Bf2NewListBoxNode::setSound06cForHud(int sound) { m_sound06c = sound; }
 void Bf2NewListBoxNode::setRowHeightForHud(float h) { m_rowHeight = h; }
 void Bf2NewListBoxNode::setRowSpacingForHud(float s) { m_spacing = s; }
 void Bf2NewListBoxNode::setBorderEnabledForHud(bool e) { m_border = e; }
+// BF2.exe 0x007CDDF0
+void Bf2NewListBoxNode::setBorderSizeForHud(int value)
+{
+    m_right = value;
+    m_left = value;
+    m_bottom = value;
+    m_top = value;
+}
 void Bf2NewListBoxNode::setBorderTopForHud(int v) { m_top = v; }
 void Bf2NewListBoxNode::setBorderBottomForHud(int v) { m_bottom = v; }
 void Bf2NewListBoxNode::setBorderLeftForHud(int v) { m_left = v; }
@@ -122,6 +147,7 @@ void Bf2NewListBoxNode::setScrollbarBackRedForHud(float v) { m_scrollbarBackgrou
 void Bf2NewListBoxNode::setScrollbarBackGreenForHud(float v) { m_scrollbarBackground.g = v; }
 void Bf2NewListBoxNode::setScrollbarBackBlueForHud(float v) { m_scrollbarBackground.b = v; }
 void Bf2NewListBoxNode::setScrollbarBackAlphaForHud(float v) { m_scrollbarBackground.a = v; }
+// BF2.exe 0x007CDE30
 void Bf2NewListBoxNode::setField109ForHud(bool v) { m_field109 = v; }
 } }
 #endif

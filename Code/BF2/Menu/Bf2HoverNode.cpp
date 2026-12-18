@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // HUD hover-node layout and updates. [INFERRED] Source placement.
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
@@ -25,14 +29,18 @@ class Bf2HoverNodeTypeDescriptor final : public TypeDescriptor
 public:
     Bf2HoverNodeTypeDescriptor() : TypeDescriptor("dice::meme::Bf2HoverNode") {}
     TypeDescriptor* getBaseType() override { return Node::getClassType(); }
+    // BF2.exe 0x007CB540
     RuntimeObject* create() override // operator new(0x54), then two nulls
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
         void* allocation = ::operator new(sizeof(Bf2HoverNode));
         return allocation ? new(allocation) Bf2HoverNode(nullptr, nullptr) : nullptr;
     }
+    // BF2.exe 0x007CB1F0
     void addInstance() override { ++bf2HoverNodeInstances; }
+    // BF2.exe 0x007CB200
     void removeInstance() override { --bf2HoverNodeInstances; } // 7CB200, no zero guard
+    // BF2.exe 0x007CB210
     int getInstanceCount() override { return bf2HoverNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(Bf2HoverNode); }
 };
@@ -57,6 +65,7 @@ void freeHoverName(char*& name)
 // The System argument is accepted and never stored - the registrations go
 // through the g_hudInformationLayer global instead.
 // +24 is never written by the shipped constructor.
+// BF2.exe 0x007CB220
 Bf2HoverNode::Bf2HoverNode(System* system, const char* name)
     : m_name(nullptr), m_shownTime(0.0f), m_maxValue(0.5f), m_length(0.0f), m_width(0.0f),
       m_anchorX(0.0f), m_anchorZ(0.0f), m_xPos(0), m_yPos(0), m_middleX(0), m_middleY(0),
@@ -87,9 +96,11 @@ bool Bf2HoverNode::setName(const char* name)
 }
 bool Bf2HoverNode::slot_0x24() { return true; }
 
+// BF2.exe 0x007CE240
 bool Bf2HoverNode::setMaxValueForHud(float value)          // 7CE240, +C8
 { m_maxValue = value; return true; }
 
+// BF2.exe 0x007CB180
 bool Bf2HoverNode::setWidthLengthForHud(float width, float length) // 7CB180, +CC
 {
     // crossed, as shipped: the first argument lands at +18 and the second
@@ -99,10 +110,12 @@ bool Bf2HoverNode::setWidthLengthForHud(float width, float length) // 7CB180, +C
     return true;
 }
 
+// BF2.exe 0x007CB1A0
 bool Bf2HoverNode::setMiddlePositionForHud(int x, int y)
 { m_middleX = x; m_middleY = y; return true; }
 
 // Sets HUD bounds and retains the integer width and height used by scaling.
+// BF2.exe 0x007CB1C0
 bool Bf2HoverNode::setBoundsForHud(int x, int y, int width, int height) // 7CB1C0, +D4
 {
     m_boundsX = static_cast<float>(x);        // fild, +4C
@@ -117,6 +130,7 @@ bool Bf2HoverNode::setBoundsForHud(int x, int y, int width, int height) // 7CB1C
 // Updates the hover indicator while the vehicle moves slowly on both horizontal axes.
 // The indicator stays visible until it leaves its bounds; losing the vehicle leaves its last values intact.
 // The Z calculation adds a nonnegative anchor rather than subtracting it. Preserve this behavior.
+// BF2.exe 0x007CB370
 bool Bf2HoverNode::updateSelf(System*, const NodeState*, const Rect*, float delta)
 {
     hfe::world::IPlayer* const player = hfe::world::playerManager->getLocalHumanPlayer(); // +0x30
@@ -198,6 +212,7 @@ bool Bf2HoverNode::updateSelf(System*, const NodeState*, const Rect*, float delt
     return true;
 }
 
+// BF2.exe 0x007CB560
 TypeDescriptor* Bf2HoverNode::getClassType()
 {
     static Bf2HoverNodeTypeDescriptor type;

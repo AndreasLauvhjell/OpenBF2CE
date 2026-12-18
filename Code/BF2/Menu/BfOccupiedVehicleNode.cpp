@@ -19,6 +19,7 @@ public:
     BfOccupiedVehicleNodeTypeDescriptor()
         : TypeDescriptor("dice::meme::BfOccupiedVehicleNode") {}
     TypeDescriptor* getBaseType() override { return Node::getClassType(); }
+    // BF2.exe 0x007C8BA0
     RuntimeObject* create() override // operator new(0x2C), then (null, 0, 0, 0)
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -26,8 +27,11 @@ public:
         void* allocation = ::operator new(sizeof(BfOccupiedVehicleNode));
         return allocation ? new(allocation) BfOccupiedVehicleNode(nullptr, 0, 0, 0) : nullptr;
     }
+    // BF2.exe 0x007C8AE0
     void addInstance() override { ++bfOccupiedVehicleNodeInstances; }
+    // BF2.exe 0x007C8AF0
     void removeInstance() override { --bfOccupiedVehicleNodeInstances; } // 7C8AF0, no zero guard
+    // BF2.exe 0x007C8B00
     int getInstanceCount() override { return bfOccupiedVehicleNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(BfOccupiedVehicleNode); }
 };
@@ -41,6 +45,7 @@ char* cloneOccupiedName(const char* name)
     return copy;
 }
 // 737EE0 takes the address of the pointer: it frees the clone and nulls it.
+// BF2.exe 0x00737EE0
 void freeOccupiedName(char*& name)
 {
     ::operator delete(name);
@@ -50,6 +55,7 @@ void freeOccupiedName(char*& name)
 
 // Both position pointers start at the node's OWN zero word, so an
 // element that never gets a pos-variable row still paints at the bounds origin.
+// BF2.exe 0x007C8B40
 BfOccupiedVehicleNode::BfOccupiedVehicleNode(const char* name, int seat,
                                              int width, int height)
     : m_data(nullptr), m_seat(0), m_drawDebugPicture(false), m_name(nullptr),
@@ -69,6 +75,7 @@ BfOccupiedVehicleNode::~BfOccupiedVehicleNode() {}
 unsigned int BfOccupiedVehicleNode::getObjectSize()
 { return sizeof(BfOccupiedVehicleNode); }
 const char* BfOccupiedVehicleNode::getName() { return m_name; }
+// BF2.exe 0x007D1860
 bool BfOccupiedVehicleNode::setName(const char* name)
 {
     freeOccupiedName(m_name);
@@ -77,6 +84,7 @@ bool BfOccupiedVehicleNode::setName(const char* name)
 }
 bool BfOccupiedVehicleNode::slot_0x24() { return true; }
 
+// BF2.exe 0x007C8C50
 bool BfOccupiedVehicleNode::streamProperties(System* system, Stream* stream)
 {
     if (!Node::streamProperties(system, stream)) return false;
@@ -87,9 +95,11 @@ bool BfOccupiedVehicleNode::streamProperties(System* system, Stream* stream)
                               BfOccupiedVehicleData::getClassType());
 }
 
+// BF2.exe 0x007CDFC0
 bool BfOccupiedVehicleNode::setDataForHud(BfOccupiedVehicleData* data) // 7CDFC0, +C8
 { m_data = data; return true; }
 
+// BF2.exe 0x007C8A90
 bool BfOccupiedVehicleNode::setPositionBindingForHud(int index, int* value) // 7C8A90, +CC
 {
     if (!value) return false;
@@ -100,6 +110,7 @@ bool BfOccupiedVehicleNode::setPositionBindingForHud(int index, int* value) // 7
 
 // The seat's icon, drawn at the bound position offset from the element's
 // own bounds. A node with no data paints nothing and reports nothing.
+// BF2.exe 0x007C8D10
 void BfOccupiedVehicleNode::paintSelf(System* system, const NodeState*,
                                       const Rect* bounds, const Rect* clip,
                                       RenderContext* context)
@@ -127,6 +138,7 @@ void BfOccupiedVehicleNode::paintSelf(System* system, const NodeState*,
     drawContextTexture(context, system, texture, &quad);
 }
 
+// BF2.exe 0x007C8BD0
 TypeDescriptor* BfOccupiedVehicleNode::getClassType()
 {
     static BfOccupiedVehicleNodeTypeDescriptor type;

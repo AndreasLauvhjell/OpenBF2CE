@@ -56,6 +56,7 @@ const wchar_t emptyWideString[] = L"";
 }
 // PE40FECC: reject aggregation, construct, query the requested interface, and
 // release on mismatch. The retail body has no post-allocation null guard.
+// BF2.exe 0x0040FECC.
 IBase* HudInformationLayer::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -68,6 +69,7 @@ IBase* HudInformationLayer::create(unsigned int iid, IBase* outer)
 
 // PE4644A0..464610, complete instructions read. Preserve all32 scalar copies
 // and their family order; the records are shared mutable palette storage.
+// BF2.exe 0x004644A0.
 void HudInformationLayer::refreshColors()
 {
     m_state.FriendlyTeamTopRed = hud::teamTopColors[2].r;
@@ -105,6 +107,7 @@ void HudInformationLayer::refreshColors()
 }
 
 // ..463BCA; complete instructions [INFERRED] name.
+// BF2.exe 0x00463A40.
 void HudInformationLayer::activateHud()
 {
     // Preserve the stores and the game lookup preceding the optional HUD guard.
@@ -137,6 +140,7 @@ void HudInformationLayer::activateHud()
 }
 
 // ..463D2F. Deliberately no hudManager null guard.
+// BF2.exe 0x00463C80.
 void HudInformationLayer::deactivateHud()
 {
     m_state.ShowIngameHud = false;
@@ -152,6 +156,7 @@ void HudInformationLayer::deactivateHud()
 
 // ..464352. The sentinel tests compare address identity, not emptiness;
 // the GeneralSettings lookup occurs even when an unset string will return early.
+// BF2.exe 0x00464270.
 void HudInformationLayer::setServerFavorite(bool favourite)
 {
     GeneralSettings* generalSettings;
@@ -199,6 +204,7 @@ int normalizeHudDirection(Math::Vec3& value)
 }
 
 // . The X difference is stored to float; Y and Z remain on x87.
+// BF2.exe 0x00464660.
 double hudControlPointDistance(const Math::Vec3& a, const Math::Vec3& b)
 {
     const float x = static_cast<float>(static_cast<double>(b.x) - a.x);
@@ -210,6 +216,7 @@ double hudControlPointDistance(const Math::Vec3& a, const Math::Vec3& b)
 
 // shared by update and ECHud52. The vehicle and armor checks are
 // present; the subsequent camera pointer is deliberately unchecked.
+// BF2.exe 0x00464AA0.
 void HudInformationLayer::updateHitDirection(bool show, float delta)
 {
     m_state.HitDirectionShow = show;
@@ -240,6 +247,7 @@ void HudInformationLayer::updateHitDirection(bool show, float delta)
 
 // . Native map type also attested by GameLogic::getControlPointMap
 // ELF80D5B10/PE464F30; never reinterpret a retail STL node.
+// BF2.exe 0x004658E0.
 void HudInformationLayer::findClosestControlPoint()
 {
     m_state.weakTarget = WeakPtr<world::IObject>();
@@ -269,6 +277,7 @@ void HudInformationLayer::findClosestControlPoint()
 }
 
 // . Allied means numeric team2 here, even if the local player is1.
+// BF2.exe 0x00465A70.
 void HudInformationLayer::setCloseToControlPointTeam(int team)
 {
     m_state.CloseToAlliedCP = team == 2;
@@ -286,6 +295,7 @@ void HudInformationLayer::setCloseToControlPointTeam(int team)
 }
 
 // . Events2..51,53..69 and every out-of-range ID do nothing.
+// BF2.exe 0x00465B50.
 void HudInformationLayer::handleHudEvent(unsigned int id, EventNode*, void* data)
 {
     switch (id) {
@@ -323,6 +333,7 @@ void HudInformationLayer::handleHudEvent(unsigned int id, EventNode*, void* data
 
 
 // PE464C60; name inferred. No receiver state is read by the original helper.
+// BF2.exe 0x00464C60.
 world::WeaponHudCompTemplate* HudInformationLayer::getKitWeaponHud(
     world::KitTemplate* kit, int level)
 {
@@ -347,6 +358,7 @@ world::WeaponHudCompTemplate* HudInformationLayer::getKitWeaponHud(
 }
 
 // PE468510, complete instruction list. All STL objects below are native.
+// BF2.exe 0x00468510.
 void HudInformationLayer::updateKits(int team)
 {
     world::IPlayer* const player = world::playerManager->getLocalHumanPlayer();
@@ -477,6 +489,7 @@ void HudInformationLayer::updateKits(int team)
 
 
 // Complete client PE instructions read. Names [INFERRED].
+// BF2.exe 0x00465520.
 void HudInformationLayer::updateControlPointCounts() // PE465520
 {
     int friendly = 0, enemy = 0, total = 0;
@@ -542,6 +555,7 @@ void HudInformationLayer::updateControlPointCounts() // PE465520
         + enemyNeutralShare - m_state.EnemyFriendlyCPs);
 }
 
+// BF2.exe 0x00464870.
 void HudInformationLayer::updateLevelTime() // PE464870
 {
     if (!gameLogic) return;
@@ -565,6 +579,7 @@ void HudInformationLayer::updateLevelTime() // PE464870
         formatString("%s%s%s", hoursString.c_str(), minutesString.c_str(), secondsString.c_str()).c_str());
 }
 
+// BF2.exe 0x004646B0.
 void HudInformationLayer::updateTickets() // PE4646B0
 {
     updateString(&m_state.FriendlyTicketsString, formatString("%d",
@@ -589,6 +604,7 @@ void HudInformationLayer::updateTickets() // PE4646B0
     }
 }
 
+// BF2.exe 0x00463D30.
 void HudInformationLayer::updateKitUnlockBlink(float dt) // PE463D30
 {
     if (m_state.field2b0) return;
@@ -608,6 +624,7 @@ void HudInformationLayer::updateKitUnlockBlink(float dt) // PE463D30
     }
 }
 
+// BF2.exe 0x00464CF0.
 void HudInformationLayer::updateControlPointProgress() // PE464CF0
 {
     world::IObject* object = m_state.weakTarget.get();
@@ -632,6 +649,7 @@ void HudInformationLayer::updateControlPointProgress() // PE464CF0
         m_state.TimePreCPIsTaken = 0;
 }
 
+// BF2.exe 0x00464360.
 void HudInformationLayer::refreshServerFavorite() // PE464360
 {
     auto* settings = static_cast<GeneralSettings*>(classManager->getSingleton("GeneralSettings"));
@@ -642,6 +660,7 @@ void HudInformationLayer::refreshServerFavorite() // PE464360
 
 
 // PE4668D0..467725; complete instructions read.
+// BF2.exe 0x004668D0.
 void HudInformationLayer::update(float dt)
 {
     if (!gameLogic) return;
@@ -827,6 +846,7 @@ void HudInformationLayer::update(float dt)
 }
 
 
+// BF2.exe 0x00468DD0.
 HudInformationLayer::HudInformationLayer() : m_refCount(1), m_nextId(0)
 {
 #if defined(_M_IX86)
@@ -1230,12 +1250,14 @@ HudInformationLayer::HudInformationLayer() : m_refCount(1), m_nextId(0)
 
 void HudInformationLayer::addRef() { ++m_refCount; }
 int HudInformationLayer::getRef() { return m_refCount; }
+// BF2.exe 0x00468180.
 int HudInformationLayer::release()
 {
     const int remaining = --m_refCount;
     if (!remaining) delete this;
     return remaining;
 }
+// BF2.exe 0x004680F0.
 void* HudInformationLayer::queryInterface(unsigned int iid) const
 {
     return iid == 1 || iid == 120008 ? const_cast<HudInformationLayer*>(this) : 0;
@@ -1268,56 +1290,71 @@ template<class T> T* HudInformationLayer::findValue(Storage<T>& storage, int id)
     if (storage.current != storage.values.end()) result = storage.current->second;
     return result;
 }
+// BF2.exe 0x00466240.
 int HudInformationLayer::registerBool(const std::string& name, bool* value)
 { return registerValue(m_bools, name, value, 107); }
+// BF2.exe 0x004682E0.
 bool* HudInformationLayer::getBoolById(int id)
 { return findValue(m_bools, id); }
+// BF2.exe 0x004681A0.
 bool* HudInformationLayer::getBoolByName(const std::string& name)
 {
     const auto it = m_names.find(name);
     return it == m_names.end() ? 0 : getBoolById(it->second);
 }
 
+// BF2.exe 0x00466390.
 int HudInformationLayer::registerInt(const std::string& name, int* value)
 { return registerValue(m_ints, name, value, 108); }
+// BF2.exe 0x00468350.
 int* HudInformationLayer::getIntById(int id)
 { return findValue(m_ints, id); }
+// BF2.exe 0x004681E0.
 int* HudInformationLayer::getIntByName(const std::string& name)
 {
     const auto it = m_names.find(name);
     return it == m_names.end() ? 0 : getIntById(it->second);
 }
 
+// BF2.exe 0x004664E0.
 int HudInformationLayer::registerFloat(const std::string& name, float* value)
 { return registerValue(m_floats, name, value, 109); }
+// BF2.exe 0x004683C0.
 float* HudInformationLayer::getFloatById(int id)
 { return findValue(m_floats, id); }
+// BF2.exe 0x00468220.
 float* HudInformationLayer::getFloatByName(const std::string& name)
 {
     const auto it = m_names.find(name);
     return it == m_names.end() ? 0 : getFloatById(it->second);
 }
 
+// BF2.exe 0x00466630.
 int HudInformationLayer::registerString(const std::string& name, const char** value)
 { return registerValue(m_strings, name, value, 110); }
 const char** HudInformationLayer::getStringById(int id)
 { return findValue(m_strings, id); }
+// BF2.exe 0x00468260.
 const char** HudInformationLayer::getStringByName(const std::string& name)
 {
     const auto it = m_names.find(name);
     return it == m_names.end() ? 0 : getStringById(it->second);
 }
 
+// BF2.exe 0x00466780.
 int HudInformationLayer::registerWideString(const std::string& name, const wchar_t** value)
 { return registerValue(m_wideStrings, name, value, 111); }
+// BF2.exe 0x004684A0.
 const wchar_t** HudInformationLayer::getWideStringById(int id)
 { return findValue(m_wideStrings, id); }
+// BF2.exe 0x004682A0.
 const wchar_t** HudInformationLayer::getWideStringByName(const std::string& name)
 {
     const auto it = m_names.find(name);
     return it == m_names.end() ? 0 : getWideStringById(it->second);
 }
 
+// BF2.exe 0x00465CE0.
 void HudInformationLayer::handleEvent(EventCategory category, unsigned int id, EventNode* node, void* data)
 {
     if (category == ECHud) handleHudEvent(id, node, data);
@@ -1326,8 +1363,10 @@ void HudInformationLayer::handleEvent(EventCategory category, unsigned int id, E
 // source names are unresolved; the PE contains no parameter cleanup at either slot.
 bool HudInformationLayer::unknown58() { return false; }
 bool HudInformationLayer::unknown5C() { return false; }
+// BF2.exe 0x00468120.
 void HudInformationLayer::setDeathMessage(std::wstring message)
 { updateWideString(&m_state.DeathMessage, message.c_str()); }
+// BF2.exe 0x00468150.
 void HudInformationLayer::setDisconnectMessage(std::wstring message)
 { updateWideString(&m_state.DisconnectMessage, message.c_str()); }
 bool HudInformationLayer::isWithinRadius(Math::Vec3 a, Math::Vec3 b, float radius)
@@ -1338,6 +1377,7 @@ bool HudInformationLayer::isWithinRadius(Math::Vec3 a, Math::Vec3 b, float radiu
     const double z = static_cast<double>(b.z) - a.z;
     return std::sqrt(z * z + x * x + y * y) <= radius;
 }
+// BF2.exe 0x00467730.
 bool HudInformationLayer::registerFunction(const std::string& name, Function function)
 {
     if (m_functions.find(name) == m_functions.end()) {
@@ -1348,11 +1388,13 @@ bool HudInformationLayer::registerFunction(const std::string& name, Function fun
         << "Re registration of already registred identifier " << name;
     return false;
 }
+// BF2.exe 0x00465AF0.
 HudInformationLayer::Function HudInformationLayer::getFunction(const std::string& name)
 {
     const auto it = m_functions.find(name);
     return it == m_functions.end() ? 0 : it->second;
 }
+// BF2.exe 0x00467840.
 bool HudInformationLayer::registerStringFunction(const std::string& name, StringFunction function)
 {
     if (m_stringFunctions.find(name) == m_stringFunctions.end()) {
@@ -1363,11 +1405,13 @@ bool HudInformationLayer::registerStringFunction(const std::string& name, String
         << "Re registration of already registred identifier " << name;
     return false;
 }
+// BF2.exe 0x00465B20.
 HudInformationLayer::StringFunction HudInformationLayer::getStringFunction(const std::string& name)
 {
     const auto it = m_stringFunctions.find(name);
     return it == m_stringFunctions.end() ? 0 : it->second;
 }
+// BF2.exe 0x00463BD0.
 void HudInformationLayer::setServerInfo(std::string name, std::string address, int port)
 {
     // ..0x463C56 loads the settings port before the first string update.
@@ -1380,6 +1424,7 @@ void HudInformationLayer::setServerInfo(std::string name, std::string address, i
     updateString(&m_state.ServerPortString, text.c_str());
     m_state.field588 = currentPort;
 }
+// BF2.exe 0x004643E0.
 void HudInformationLayer::updateString(const char** destination, const char* value)
 {
     // The missing destination/*destination guards and comparison-before-release
@@ -1395,6 +1440,7 @@ void HudInformationLayer::updateString(const char** destination, const char* val
         *destination = copy;
     }
 }
+// BF2.exe 0x00464450.
 void HudInformationLayer::updateWideString(const wchar_t** destination, const wchar_t* value)
 {
     if (value && std::wcscmp(value, *destination)) {
@@ -1408,6 +1454,7 @@ void HudInformationLayer::updateWideString(const wchar_t** destination, const wc
         *destination = copy;
     }
 }
+// BF2.exe 0x00467AD0 (deleting wrapper).
 HudInformationLayer::~HudInformationLayer()
 {
     delete m_blinkers;

@@ -20,6 +20,9 @@ typedef void           ALvoid;
 typedef struct ALCdevice_struct  ALCdevice;
 typedef struct ALCcontext_struct ALCcontext;
 
+// Queries the OpenAL error entry point, which must already be resolved.
+ALenum getOpenALError();
+
 enum
 {
     AL_NONE                     = 0,

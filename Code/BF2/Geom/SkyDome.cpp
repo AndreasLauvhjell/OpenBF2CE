@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Path: [INFERRED] from the registered class; no __FILE__ or Linux witness.
 // SkyDome implementation, recovered from RendDX9.dll 1.50.
 // Dome drawing uses the listener subobject at +4; flare drawing uses the primary.

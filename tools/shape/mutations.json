@@ -1,0 +1,258 @@
+[
+  {
+    "address": "0x08258450",
+    "file": "Code/BF2/Game/Objects/Weapons/AmmoComponents/AmmoComp.cpp",
+    "function": "AmmoCompTemplate::setReloadTime",
+    "kind": "multiply_to_add",
+    "before": "seconds * 30.0f",
+    "after": "seconds + 30.0f"
+  },
+  {
+    "address": "0x08258480",
+    "file": "Code/BF2/Game/Objects/Weapons/AmmoComponents/AmmoComp.cpp",
+    "function": "AmmoCompTemplate::setExtraReloadTimeFirst",
+    "kind": "multiply_to_add",
+    "before": "seconds * 30.0f",
+    "after": "seconds + 30.0f"
+  },
+  {
+    "address": "0x082584b0",
+    "file": "Code/BF2/Game/Objects/Weapons/AmmoComponents/AmmoComp.cpp",
+    "function": "AmmoCompTemplate::setExtraReloadTimeLast",
+    "kind": "multiply_to_add",
+    "before": "seconds * 30.0f",
+    "after": "seconds + 30.0f"
+  },
+  {
+    "address": "0x082584e0",
+    "file": "Code/BF2/Game/Objects/Weapons/AmmoComponents/AmmoComp.cpp",
+    "function": "AmmoCompTemplate::setMinimumTimeToReload",
+    "kind": "multiply_to_add",
+    "before": "seconds * 30.0f",
+    "after": "seconds + 30.0f"
+  },
+  {
+    "address": "0x08257d10",
+    "file": "Code/BF2/Game/Objects/Weapons/AmmoComponents/AmmoComp.cpp",
+    "function": "AmmoComp::getAcceptDelay",
+    "kind": "add_to_multiply",
+    "before": "getMinimumTimeUntilReload() + m_template",
+    "after": "getMinimumTimeUntilReload() * m_template"
+  },
+  {
+    "address": "0x08338e00",
+    "file": "Code/BF2/Animation/BoneAnimation/BoneAnimation.cpp",
+    "function": "BoneAnimation::setLength",
+    "kind": "divide_to_multiply",
+    "before": "1.0f / length_",
+    "after": "1.0f * length_"
+  },
+  {
+    "address": "0x0825b790",
+    "file": "Code/BF2/Game/Objects/Weapons/AmmoComponents/ReplenishingAmmoComp.cpp",
+    "function": "ReplenishingAmmoCompTemplate::setAbilityDrain",
+    "kind": "divide_to_multiply",
+    "before": "value / 30.0f",
+    "after": "value * 30.0f"
+  },
+  {
+    "address": "0x0825b7b0",
+    "file": "Code/BF2/Game/Objects/Weapons/AmmoComponents/ReplenishingAmmoComp.cpp",
+    "function": "ReplenishingAmmoCompTemplate::setAbilityStrength",
+    "kind": "divide_to_multiply",
+    "before": "value / 30.0f",
+    "after": "value * 30.0f"
+  },
+  {
+    "address": "0x0829ca30",
+    "file": "Code/BF2/Game/Objects/Weapons/ZoomComponents/DefaultZoomComp.cpp",
+    "function": "DefaultZoomCompTemplate::setZoomDelay",
+    "kind": "constant",
+    "before": "value * 30.0f",
+    "after": "value * 60.0f"
+  },
+  {
+    "address": "0x0829ca60",
+    "file": "Code/BF2/Game/Objects/Weapons/ZoomComponents/DefaultZoomComp.cpp",
+    "function": "DefaultZoomCompTemplate::setChangeFovDelay",
+    "kind": "constant",
+    "before": "value * 30.0f",
+    "after": "value * 60.0f"
+  },
+  {
+    "address": "0x08270230",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp",
+    "function": "ThrownFireCompTemplate::setFireLaunchDelaySoft",
+    "kind": "constant",
+    "before": "value * 30.0f",
+    "after": "value * 60.0f"
+  },
+  {
+    "address": "0x08270260",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp",
+    "function": "ThrownFireCompTemplate::setShowWeaponAfterReloadDelay",
+    "kind": "constant",
+    "before": "value * 30.0f",
+    "after": "value * 60.0f"
+  },
+  {
+    "address": "0x082702c0",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp",
+    "function": "ThrownFireCompTemplate::setPullbackTime",
+    "kind": "constant",
+    "before": "value * 30.0f",
+    "after": "value * 60.0f"
+  },
+  {
+    "address": "0x082702f0",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp",
+    "function": "ThrownFireCompTemplate::setTimeToReachMaxStrengthSlow",
+    "kind": "constant",
+    "before": "value * 30.0f",
+    "after": "value * 60.0f"
+  },
+  {
+    "address": "0x08267040",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/LPFireComp.cpp",
+    "function": "LPFireCompTemplate::setRadioMessageDelay",
+    "kind": "constant",
+    "before": "seconds * 30.0f",
+    "after": "seconds * 60.0f"
+  },
+  {
+    "address": "0x08294eb0",
+    "file": "Code/BF2/Game/Objects/Projectiles/SeekComponents/SeekClosestTargetComp.cpp",
+    "function": "SeekClosestTargetCompTemplate::setMaxAngleLock",
+    "kind": "constant",
+    "before": "degrees * 0.01745329238474369049f",
+    "after": "degrees * 0.03490658476948738098f"
+  },
+  {
+    "address": "0x082a62e0",
+    "file": "Code/BF2/Game/Objects/EngineTemplate.cpp",
+    "function": "EngineTemplate::setMaxAngleOfAttack",
+    "kind": "neighbour_store",
+    "before": "m_maxAngleOfAttack = v",
+    "after": "m_defaultAngleOfAttack = v"
+  },
+  {
+    "address": "0x082a6330",
+    "file": "Code/BF2/Game/Objects/EngineTemplate.cpp",
+    "function": "EngineTemplate::setDefaultAngleOfAttack",
+    "kind": "neighbour_store",
+    "before": "m_defaultAngleOfAttack = v",
+    "after": "m_maxAngleOfAttack = v"
+  },
+  {
+    "address": "0x082a6430",
+    "file": "Code/BF2/Game/Objects/EngineTemplate.cpp",
+    "function": "EngineTemplate::setHorizontalSpeedMagnifier",
+    "kind": "neighbour_store",
+    "before": "m_horizontalSpeedMagnifier = v",
+    "after": "m_maxAngleOfAttack = v"
+  },
+  {
+    "address": "0x082a63e0",
+    "file": "Code/BF2/Game/Objects/EngineTemplate.cpp",
+    "function": "EngineTemplate::setPureRotational",
+    "kind": "neighbour_store",
+    "before": "m_pureRotational = v",
+    "after": "m_accumulate = v"
+  },
+  {
+    "address": "0x082a6290",
+    "file": "Code/BF2/Game/Objects/EngineTemplate.cpp",
+    "function": "EngineTemplate::setPropRotAxis",
+    "kind": "ignored_argument",
+    "before": "m_propRotAxis = v",
+    "after": "m_propRotAxis = 0"
+  },
+  {
+    "address": "0x0812bc10",
+    "file": "Code/BF2/Game/GameServer/Vote.cpp",
+    "function": "Vote::setMajority",
+    "kind": "ignored_argument",
+    "before": "m_majority = majority",
+    "after": "m_majority = 0.0f"
+  },
+  {
+    "address": "0x0826cac0",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp",
+    "function": "SingleFireCompTemplate::setShowWeaponAfterReloadDelay",
+    "kind": "ignored_argument",
+    "before": "WAShow, value",
+    "after": "WAShow, 0.0f"
+  },
+  {
+    "address": "0x08274d60",
+    "file": "Code/BF2/Game/Objects/Weapons/TargetComponents/LPTargetComp.cpp",
+    "function": "LPTargetCompTemplate::setUpdateInterval",
+    "kind": "ignored_argument",
+    "before": "m_updateInterval = seconds;\n    m_updateIntervalTicks = static_cast<int>(seconds * 30.0f);",
+    "after": "m_updateInterval = 0.0f;\n    m_updateIntervalTicks = 0;"
+  },
+  {
+    "address": "0x082a5e70",
+    "file": "Code/BF2/Game/Objects/EngineTemplate.cpp",
+    "function": "EngineTemplate::setEngineType",
+    "kind": "compare_flip",
+    "before": "<= 0xC3u",
+    "after": "> 0xC3u"
+  },
+  {
+    "address": "0x0812ba90",
+    "file": "Code/BF2/Game/GameServer/Vote.cpp",
+    "function": "Vote::voteInProgress",
+    "kind": "compare_flip",
+    "before": "m_endTime > now",
+    "after": "m_endTime < now"
+  },
+  {
+    "address": "0x0826f440",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp",
+    "function": "ThrownFireComp::getAcceptDelay",
+    "kind": "compare_flip",
+    "before": "delay <= m_thrownTemplate",
+    "after": "delay > m_thrownTemplate"
+  },
+  {
+    "address": "0x08285f50",
+    "file": "Code/BF2/Game/Objects/Projectiles/GenericProjectileTemplate.cpp",
+    "function": "GenericProjectileTemplate::getMinDamage",
+    "kind": "compare_flip",
+    "before": "m_minDamage == -1.0f",
+    "after": "m_minDamage != -1.0f"
+  },
+  {
+    "address": "0x0826ca60",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp",
+    "function": "SingleFireCompTemplate::setDropWeaponAfterFiringDelay",
+    "kind": "call_removed",
+    "before": "addWeaponTimeEvent(WTPostFire, WADrop, value);",
+    "after": ""
+  },
+  {
+    "address": "0x0826ca90",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp",
+    "function": "SingleFireCompTemplate::setHideWeaponAfterFiringDelay",
+    "kind": "call_removed",
+    "before": "addWeaponTimeEvent(WTPostFire, WAHide, value);",
+    "after": ""
+  },
+  {
+    "address": "0x0826caf0",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp",
+    "function": "SingleFireCompTemplate::setHideWeaponAfterReloadDelay",
+    "kind": "call_removed",
+    "before": "addWeaponTimeEvent(WTReload, WAHide, value);",
+    "after": ""
+  },
+  {
+    "address": "0x0826cb20",
+    "file": "Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp",
+    "function": "SingleFireCompTemplate::setDropWeaponAfterReloadDelay",
+    "kind": "call_removed",
+    "before": "addWeaponTimeEvent(WTReload, WADrop, value);",
+    "after": ""
+  }
+]

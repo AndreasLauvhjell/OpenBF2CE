@@ -10,6 +10,7 @@ namespace dice { namespace meme {
 LogicalData::LogicalData(const char* name) : Data(name), m_first(nullptr),
     m_second(nullptr) {}                                 // 82E9D0, inlined794DD0/794E00
 LogicalData::~LogicalData() {}                            // 835D40; only Data owns its name
+// BF2.exe 0x0082EE00
 TypeDescriptor* LogicalData::getClassType()
 {
     // Complete eight-slot metadata; independent static counterA39998.
@@ -26,12 +27,14 @@ TypeDescriptor* const registeredLogicalDataType = LogicalData::getClassType();
 
 // 794D50, emitted in the Bf2HudBuilder translation unit's comdat group with
 // the derived constructors; a straight pair of stores with no null handling.
+// BF2.exe 0x00794D50
 void LogicalData::setData(Data* first, Data* second)
 {
     m_first = first;
     m_second = second;
 }
 
+// BF2.exe 0x0082E5A0
 bool LogicalData::streamProperties(System* system, Stream* stream)
 {
     if (!Data::streamProperties(system, stream)) return false;
@@ -39,6 +42,7 @@ bool LogicalData::streamProperties(System* system, Stream* stream)
     return stream->streamData(system, m_second, "Data 2", nullptr) != false;
 }
 
+// BF2.exe 0x0082EDC0
 int LogicalData::getCharacter(System* system, int character)
 {
     // The virtual sample occurs for every character, even an invalid index.

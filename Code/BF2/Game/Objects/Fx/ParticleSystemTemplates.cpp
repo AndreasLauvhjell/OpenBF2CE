@@ -1007,6 +1007,15 @@ bool TrailSystemTemplate::makeScript(io::IStream* stream)
     return stream->write(text.c_str(), static_cast<unsigned int>(text.size())) == text.size();
 }
 
+// ELF 0x08203E70/0x08203E80, 0x0820D500/0x0820D510, 0x082147E0/0x082147F0.
+// These binary hooks refuse serialization without accessing the stream.
+bool MeshParticleSystemTemplate::writeBinary(io::IStream*) const { return false; }
+bool MeshParticleSystemTemplate::readBinary(io::IStream*) { return false; }
+bool ParticleSystemEmitterTemplate::writeBinary(io::IStream*) const { return false; }
+bool ParticleSystemEmitterTemplate::readBinary(io::IStream*) { return false; }
+bool TrailSystemTemplate::writeBinary(io::IStream*) const { return false; }
+bool TrailSystemTemplate::readBinary(io::IStream*) { return false; }
+
 } // namespace world
 } // namespace hfe
 } // namespace dice

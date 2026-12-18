@@ -285,7 +285,8 @@ void SeekClosestTargetComp::checkTarget()
 SeekClosestTargetCompTemplate::SeekClosestTargetCompTemplate()
     : m_refCount(1)
     , m_maxAngleLock(0.78539818525314331055f) // exact float 0x3F490FDB
-    , m_maxTargetDistance(10000.0f)
+    // ELF 0x8294D41 / BF2.exe 0x61AFD6 / dedicated PE 0x5BA596: 0x461C3C00.
+    , m_maxTargetDistance(9999.0f)
     , m_targetType(static_cast<TargetType>(2)) // TTHeat
     , m_directionBonus(0.0f)
 {

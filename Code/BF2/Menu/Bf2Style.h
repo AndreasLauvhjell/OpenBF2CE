@@ -21,10 +21,10 @@ public:
     static TypeDescriptor* getClassType();               // 7C1B20, metadata935E90
 protected:
     // [INFERRED] spelling for the shadow and highlight passes every drawText
-    // body performs once per glyph; retail inlines the identical code at all
-    // three sites. Nonvirtual, so the published table is unchanged.
+    // body performs once per glyph. Each caller supplies its retail shadow test.
+    // Nonvirtual, so the published table is unchanged.
     bool paintGlyph(System*, int character, int position, Quad& glyphQuad,
-                    RenderContext*, bool highlight);
+                    RenderContext*, bool highlight, bool shadow);
     bool m_wordWrap;                // +18, true from the constructor
     unsigned char m_padding19[3];   // untouched
     FontHandle m_shadowFont;        // +1C, zero means reuse the ordinary font

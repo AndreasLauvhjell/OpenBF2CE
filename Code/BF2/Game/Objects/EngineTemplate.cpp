@@ -17,18 +17,42 @@ namespace hfe {
 
 namespace world {
 
+// ELF 0x082A3C10 / BF2.exe 0x00650AE0: unknown engine values append nothing.
+std::ostream& operator<<(std::ostream& stream, EngineType type)
+{
+    switch (static_cast<int>(type))
+    {
+    case 1: stream << "c_ETPlane"; break;
+    case 2: stream << "c_ETCar"; break;
+    case 6: stream << "c_ETTank"; break;
+    case 9: stream << "c_ETShip"; break;
+    case 17: stream << "c_ETRocket"; break;
+    case 25: stream << "c_ETTorpedo"; break;
+    case 33: stream << "c_ETHelicopter"; break;
+    case 66: stream << "c_ETNewCar"; break;
+    case 70: stream << "c_ETNewTank"; break;
+    case 194: stream << "c_ETNewCar2"; break;
+    }
+    return stream;
+}
+
+bool EngineTemplate::m_alwaysPlaySound = false;
+
 // Initializes engine tuning and seeds each authored distribution key before generating its curve.
+// ELF 0x082A3CE0 / BF2.exe 0x00651FE0 / dedicated PE 0x0060A410.
 EngineTemplate::EngineTemplate()
 {
     m_refCount = 1;
 
-    // Both distributions start blank.
+    // Keep the distributions' 1.0f default words; only the authored masks start blank.
     for (int i = 0; i < 4; ++i) { m_distributionA.m_authored[i] = 0; m_distributionB.m_authored[i] = 0; }
-    m_distributionA.m_field00 = 0;
-    m_distributionB.m_field00 = 0;
-    m_distributionA.m_samples[0] = 1.0f;         // +0x21C ctor seed
+    // ELF 82A3D1B/82A3DA3; BF2.exe 652036/652078; dedicated PE 60A464/60A4AE: both
+    // distributions keep 1.0f in their leading default-value word.
+    m_distributionA.m_field00 = 0x3F800000;
+    m_distributionB.m_field00 = 0x3F800000;
+    m_distributionA.m_samples[0] = 1.0f;         // +0x220 sample zero
     for (int i = 1; i < 102; ++i) m_distributionA.m_samples[i] = m_distributionA.m_samples[0];
-    m_distributionB.m_samples[0] = 1.0f;         // +0x3E0 ctor seed
+    m_distributionB.m_samples[0] = 1.0f;         // +0x3E4 sample zero
     for (int i = 1; i < 102; ++i) m_distributionB.m_samples[i] = m_distributionB.m_samples[0];
 
     // Initialize the represented engine parameters and their authored defaults.
@@ -38,7 +62,8 @@ EngineTemplate::EngineTemplate()
     m_gearUp = 0.7f;                             // +0x3D4
     m_gearDown = 0.3f;                           // +0x3D8
     m_gearChangeTime = 1.0f;                     // +0x3DC
-    m_noPropellerEffectAtSpeed = 500.0f;         // +0x58C
+    // BF2.exe 0x652089 / dedicated PE 0x60A55E / ELF 0x082A3E4A.
+    m_noPropellerEffectAtSpeed = 100.0f;         // +0x58C
     m_heatIncrement = -1.0f;                     // +0x594
     m_coolingFactor = 0.0f;                      // +0x598
     m_heatBarType = 4;                           // +0x59C
@@ -70,7 +95,13 @@ EngineTemplate::EngineTemplate()
     m_newCar2MinRpm = 1000.0f;                   // +0x620
     m_newCar2MaxRpm = 4000.0f;                   // +0x624
     m_newCar2UseClutchedTorque = 0;              // +0x628
-    m_newCar2WheelInertia = 12.253398f;          // +0x62C
+    // [PLATFORM] BF2.exe 0x6521A7 / dedicated PE 0x60A5ED store 0x41440520;
+    // ELF 0x82A3EFA stores 0x4144051F at +0x62C (PE +0x6DC).
+#if !DEDICATED || defined(_WIN32)
+    m_newCar2WheelInertia = 12.251251220703125f;
+#else
+    m_newCar2WheelInertia = 12.25125026702880859375f;
+#endif
     m_newCar2EngineFeedbackMod = 0.2f;           // +0x630
     m_newCar2BrakeTorque = 2000.0f;              // +0x634
     m_newCar2EngineBrakeTorque = 0.0f;           // +0x638
@@ -171,16 +202,20 @@ void EngineTemplate::setEngineType(int v)               // , 27 B
         m_engineType = v;
 }
 int  EngineTemplate::getEngineType() const              { return m_engineType; }
+// BF2.exe 0x00650D40: IEngineTemplate face +0x2C4, store at face +0x390.
 void EngineTemplate::setPropRotAxis(int v)              { m_propRotAxis = v; }
 int  EngineTemplate::getPropRotAxis() const             { return m_propRotAxis; }
+// BF2.exe 0x00650D60: secondary-face store at +0x39C.
 void EngineTemplate::setMaxAngleOfAttack(float v)       { m_maxAngleOfAttack = v; }
 float EngineTemplate::getMaxAngleOfAttack() const       { return m_maxAngleOfAttack; }
+// BF2.exe 0x00650D70: secondary-face store at +0x3A0.
 void EngineTemplate::setDefaultAngleOfAttack(float v)   { m_defaultAngleOfAttack = v; }
 float EngineTemplate::getDefaultAngleOfAttack() const   { return m_defaultAngleOfAttack; }
 void EngineTemplate::setAccumulate(float v)             { m_accumulate = (v != 0.0f); }
 float EngineTemplate::getAccumulate() const             { return m_accumulate ? 1.0f : 0.0f; }
 void EngineTemplate::setPureRotational(bool v)          { m_pureRotational = v; }
 bool EngineTemplate::getPureRotational() const          { return m_pureRotational != 0; }
+// BF2.exe 0x00650DE0: secondary-face store at +0x398.
 void EngineTemplate::setHorizontalSpeedMagnifier(float v){ m_horizontalSpeedMagnifier = v; }
 float EngineTemplate::getHorizontalSpeedMagnifier() const{ return m_horizontalSpeedMagnifier; }
 
@@ -195,6 +230,7 @@ IObject* EngineTemplate::createObject() const
 // . Author five keys at 20/40/60/80/100,
 // regenerating after each write, as in both shipped bodies. Gear count does not
 // change these key positions; getGearRatio samples the resulting curve below.
+// BF2.exe 0x00651E10
 void EngineTemplate::setGearRatios(float a, float b, float c, float d, float e)
 {
     m_distributionB.setKey(20, a);
@@ -210,30 +246,49 @@ void EngineTemplate::setGearRatios(float a, float b, float c, float d, float e)
 }
 
 // The two curve samplers - 0x82A5EB0 (154 B) / 0x82A5F50 (142 B).
-float EngineTemplate::getGearRatio(int gear) const
+bf2x87::EngineValue EngineTemplate::getGearRatio(int gear) const
 {
+    using namespace bf2x87;
     const int n = m_numberOfGears;                                        // +0x3C8
     int g = 0;
     if (gear >= 0)
         g = gear > n ? n : gear;
-    float f = static_cast<float>(g) / static_cast<float>(n);              // (n == 0 divides by zero, as shipped)
-    if (f > 1.0f)
+    // BF2.exe 651E90 / dedicated PE 60A380 -> 6090E0; ELF 82A5EB0.
+    // The PEs pass a float quotient to the sampler; the ELF retains its quotient.
+#if !DEDICATED || defined(_WIN32)
+    Real f = wide(store(bf2x87::div(wideExact(g), wideExact(n))));
+#else
+    Real f = bf2x87::div(static_cast<float>(g), static_cast<float>(n));
+#endif
+    if (f > wide(1.0f))
         f = 1.0f;
-    f *= 100.0f;
-    const int   index = static_cast<int>(f);
-    const float frac  = f - static_cast<float>(index);
-    return frac * m_distributionB.m_samples[index + 1] + (1.0f - frac) * m_distributionB.m_samples[index];
+    f = mul(f, 100.0f);
+#if !DEDICATED || defined(_WIN32)
+    const int index = toIntTruncate(f);
+#else
+    const int index = toIntTruncate(wide(store(f)));
+#endif
+    const Real frac = sub(f, wideExact(index));
+    return add(mul(sub(1.0f, frac), m_distributionB.m_samples[index]),
+               mul(frac, m_distributionB.m_samples[index + 1]));
 }
 
-float EngineTemplate::getTorque(float rpm) const
+bf2x87::EngineValue EngineTemplate::getTorque(float rpm) const
 {
+    using namespace bf2x87;
     float f = std::fabs(rpm);
-    if (f >= 1.0f)
+    // BF2.exe 651EF4 / dedicated PE 60A3E6 / ELF 82A5F94: unordered selects one.
+    if (!(f < 1.0f))
         f = 1.0f;
-    f *= 100.0f;
-    const int   index = static_cast<int>(f);
-    const float frac  = f - static_cast<float>(index);
-    return (frac * m_distributionA.m_samples[index + 1] + (1.0f - frac) * m_distributionA.m_samples[index]) * m_torque;
+    const Real axis = mul(f, 100.0f);
+#if !DEDICATED || defined(_WIN32)
+    const int index = toIntTruncate(axis);
+#else
+    const int index = toIntTruncate(wide(store(axis)));
+#endif
+    const Real frac = sub(axis, wideExact(index));
+    return mul(add(mul(sub(1.0f, frac), m_distributionA.m_samples[index]),
+                   mul(frac, m_distributionA.m_samples[index + 1])), m_torque);
 }
 
 // ELF 82A47A0 / dedicated PE 6093B0. Default checks intentionally differ from
@@ -243,20 +298,7 @@ bool EngineTemplate::makeScript(io::IStream* stream)
     std::ostringstream out;
     if (!RotationalBundleTemplate::makeScript(stream)) return false;
     out << "ObjectTemplate.setEngineType ";
-    // Inlined token writer: ELF 82A3C10 / PE 609140. Unknown values emit no token.
-    switch (m_engineType)
-    {
-    case 1: out << "c_ETPlane"; break;
-    case 2: out << "c_ETCar"; break;
-    case 6: out << "c_ETTank"; break;
-    case 9: out << "c_ETShip"; break;
-    case 17: out << "c_ETRocket"; break;
-    case 25: out << "c_ETTorpedo"; break;
-    case 33: out << "c_ETHelicopter"; break;
-    case 66: out << "c_ETNewCar"; break;
-    case 70: out << "c_ETNewTank"; break;
-    case 194: out << "c_ETNewCar2"; break;
-    }
+    out << static_cast<EngineType>(m_engineType);
     out << std::endl;
     out << "ObjectTemplate.setTorque " << m_torque << std::endl;
     out << "ObjectTemplate.setDifferential " << m_differential << std::endl;
@@ -285,6 +327,9 @@ bool EngineTemplate::makeScript(io::IStream* stream)
     if (m_accumulate) out << "ObjectTemplate.accumulate " << m_accumulate << std::endl;
     if (m_decreaseAngleToZero) out << "ObjectTemplate.decreaseAngleToZero " << m_decreaseAngleToZero << std::endl;
     if (m_decreaseAngleToZeroVerticalVel != 0.0f) out << "ObjectTemplate.decreaseAngleToZeroVerticalVel " << m_decreaseAngleToZeroVerticalVel << std::endl;
+    // ELF 0x82A4DDE..0x82A4E16: written through the PlayerInputMap stream operator (0x84A18C0), so the
+    // saved line carries the input's name although the console command takes an int (0..64). The
+    // original has this mismatch between its writer and its command; no shipped template sets it.
     if (m_remoteEngineInput != io::PINone) out << "ObjectTemplate.remoteEngineInput " << m_remoteEngineInput << std::endl;
     if (m_pureRotational) out << "ObjectTemplate.pureRotational " << m_pureRotational << std::endl;
     if (m_constantRpm) out << "ObjectTemplate.constantRpm " << m_constantRpm << std::endl;

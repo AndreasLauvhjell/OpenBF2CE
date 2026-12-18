@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // [INFERRED] path. Complete client primary table938600, metadata94E134,
 // factory836060 and every differing existing-prefix body read. The native
 // 33-slot prefix uses the owner-approved startup exception; inherited
@@ -21,6 +25,7 @@ class CullNodeTypeDescriptor final : public TypeDescriptor
 public:
     CullNodeTypeDescriptor() : TypeDescriptor("dice::meme::CullNode") {}
     TypeDescriptor* getBaseType() override { return Node::getClassType(); }
+    // BF2.exe 0x00836060
     RuntimeObject* create() override
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -29,8 +34,11 @@ public:
         return allocation ? new(allocation) CullNode : nullptr;
     }
     // Inherited destructor/description are the recovered no-unlink/null bodies.
+    // BF2.exe 0x00836030
     void addInstance() override { ++cullNodeInstances; }
+    // BF2.exe 0x00836040
     void removeInstance() override { --cullNodeInstances; } // 836040, no zero guard
+    // BF2.exe 0x00836050
     int getInstanceCount() override { return cullNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(CullNode); }
 };
@@ -43,7 +51,7 @@ static_assert(sizeof(CullNodeTypeDescriptor) == 16, "CullNode metadata storage")
 // and the sign of values that round to zero. Helper names are [INFERRED].
 float decreaseFade(float current, float delta, float duration)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     float result;
     const float zero = 0.0f;
@@ -61,13 +69,13 @@ float decreaseFade(float current, float delta, float duration)
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // Only an ordered negative unrounded result is replaced by +0.
     const double unrounded = static_cast<double>(current) - static_cast<double>(delta) / duration;
     return unrounded < 0.0 ? 0.0f : static_cast<float>(unrounded);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float result;
     const float zero = 0.0f;
     // [CHOSEN, not recovered] Preserve x87 fade decrease.
@@ -77,7 +85,7 @@ float decreaseFade(float current, float delta, float duration)
 }
 float increaseFade(float current, float delta, float duration)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     float result;
     const float one = 1.0f;
@@ -95,13 +103,13 @@ float increaseFade(float current, float delta, float duration)
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // Only an ordered unrounded result above one is clamped; equal and unordered keep it.
     const double unrounded = static_cast<double>(delta) / duration + current;
     return unrounded > 1.0 ? 1.0f : static_cast<float>(unrounded);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float result;
     const float one = 1.0f;
     // [CHOSEN, not recovered] Preserve x87 fade increase.
@@ -115,6 +123,7 @@ CullNode::CullNode() : m_data(nullptr), m_inTime(0.0f),
     m_outTime(0.0f), m_fade(0.0f) {}
 CullNode::~CullNode() {}
 unsigned int CullNode::getObjectSize() { return sizeof(CullNode); }
+// BF2.exe 0x008360A0
 TypeDescriptor* CullNode::getClassType()
 {
     static CullNodeTypeDescriptor type;
@@ -127,6 +136,7 @@ namespace {
 TypeDescriptor* const registeredCullNodeType = CullNode::getClassType();
 }
 
+// BF2.exe 0x00835FC0
 bool CullNode::streamProperties(System* system, Stream* stream)
 {
     if (!Node::streamProperties(system, stream)) return false;
@@ -135,6 +145,7 @@ bool CullNode::streamProperties(System* system, Stream* stream)
     return stream->streamFloat(&m_outTime, "Out time") != false;
 }
 
+// BF2.exe 0x00835DB0
 void CullNode::visitChildren(System* system, NodeState* state,
                              const Rect* rect, NodeVisitor* visitor)
 {
@@ -142,6 +153,7 @@ void CullNode::visitChildren(System* system, NodeState* state,
     if (m_fade != 0.0f) visitor->visit(system, m_next, rect, state);
 }
 
+// BF2.exe 0x00835DF0
 void CullNode::paint(System* system, const NodeState* state, const Rect* bounds,
                      const Rect* clip, RenderContext* context)
 {
@@ -162,6 +174,7 @@ void CullNode::paint(System* system, const NodeState* state, const Rect* bounds,
     }
 }
 
+// BF2.exe 0x00835ED0
 bool CullNode::update(System* system, const NodeState* state,
                       const Rect* bounds, float delta)
 {

@@ -261,9 +261,14 @@ Player::Player(int index, world::CPersistentExplosionEffectManager* explosionEff
     , m_isSquadLeader(false)
     , m_uavIsReady(false)
     , m_satelliteIsReady(false)
-    // +0xF8..+0x107 IS NOT initialised BY THE ELF's constructor and is not initialised here.
-    // See the header: the six commander-toy mirror fields in that hole are written only by
-    // updateCommanderStatus, and only for a commander. Reproduced as found.
+    // [CHOSEN, not recovered] Retail fix: "First replication comparisons use defined records".
+    // Non-commanders also publish these fields (ELF 080EE1CA..080EE35A).
+    , m_fieldF8(false)
+    , m_fieldF9(false)
+    , m_fieldFA(false)
+    , m_fieldFC(0)
+    , m_field100(0)
+    , m_field104(0)
     , m_isInsideCP(false)
     , m_lastTimeCommander(-99999.0)             // a double
     , m_commanderReapplyWaitTime(0.0)
@@ -418,7 +423,10 @@ bool Player::init(void* param)
 {
     (void)param;    // the constructor passes 0 and the body never reads it
 
-    NetUpdateSlot* buffer = new NetUpdateSlot[kNetUpdateSlots];   // 4 x 0xBC; typed, but filled by offset
+    // [CHOSEN, not recovered] Retail fix: "First replication comparisons use defined records".
+    // ELF 080EC8B0 leaves comparison fields unwritten, including +5 (read at 080ED566).
+    // Windows 004FB310 / 00473370 likewise skip the alive byte at record +8.
+    NetUpdateSlot* buffer = new NetUpdateSlot[kNetUpdateSlots]();
 
     // The pre-pass: two fields per slot, before any snapshot goes in.
     for (int i = 0; i < kNetUpdateSlots; ++i)
@@ -1950,6 +1958,18 @@ bool Player::getNightVision() const
     return m_nightVision;
 }
 
+// ELF 0x080F7860: the state changes before the virtual setter, even if it refuses.
+void Player::toggleNightVision()
+{
+    m_nightVision = !m_nightVision;
+    setNightVision(m_nightVision, false);
+}
+
+// ELF 0x080F31B0: the shipped dedicated function has no effects.
+void Player::setCallForEngineer(bool /*enabled*/)
+{
+}
+
 // Advance render-frame effects, FOV interpolation, and local HUD state using deltaTime.
 // This is separate from fixed-step update; setFov only supplies the target and rate.
 void Player::handleFrameUpdate(float deltaTime)
@@ -2535,6 +2555,7 @@ void Player::setNightVisionHudItem(bool enabled)
 }
 
 // BF2.exe 0x4FB000 (client): the same latch and slot with the .tga overlay spelling; no gauge.
+// BF2.exe 0x004FB000.
 void Player::setNightVisionMaskOverlay(bool enabled)
 {
     if (isDedicated() || enabled == m_byte32C)
@@ -3003,12 +3024,14 @@ int Player::getRef()
 // IT destroys through THE vtable. At zero it calls slot +0x18 - the deleting destructor - rather
 // than `delete this` directly, so a subclass's D0 runs. The `this != 0` guard before that call is
 // the original's and cannot fire from a member function; reproduced.
+// ELF 0x080F8E50 keeps the decremented count in a register and returns that; it does not read
+// the member again after the object is gone.
 int Player::release()
 {
-    --m_refs;
-    if (m_refs == 0)
+    const int refs = --m_refs;
+    if (refs == 0)
         delete this;                // vtable +0x18, the D0 slot
-    return m_refs;
+    return refs;
 }
 
 void* Player::queryInterface(unsigned int iid) const

@@ -4,6 +4,7 @@
 
 namespace dice { namespace hfe { namespace hud {
 
+// BF2.exe 0x007718A0
 HudBlinker::HudBlinker(float* source, bool* output, float maximum, float minimum,
                        float period, float otherPeriod, bool adaptive)
     : m_source(source), m_output(output), m_maximum(maximum), m_minimum(minimum),
@@ -14,6 +15,7 @@ HudBlinker::HudBlinker(float* source, bool* output, float maximum, float minimum
 // Preserve strict >, reset-to-zero (no remainder), and the
 // source-less oscillator. The x87 keeps the elapsed sum and period in registers
 // across the float store; double temporaries retain that excess precision here.
+// BF2.exe 0x007718E0
 void HudBlinker::update(float dt)
 {
     if (!m_output)
@@ -57,6 +59,7 @@ void HudBlinker::update(float dt)
 
 // 0x771B50 (64 bytes), table 0x92FDD4. The inherited maximum/minimum words serve
 // as lower/upper bounds in this variant; keep the shipped adaptive denominator.
+// BF2.exe 0x00771B50
 HudHighBlinker::HudHighBlinker(float* source, bool* output, float lower, float upper,
                                float period, float otherPeriod, bool adaptive)
     : HudBlinker(source, output, lower, upper, period, otherPeriod, adaptive)
@@ -64,6 +67,7 @@ HudHighBlinker::HudHighBlinker(float* source, bool* output, float lower, float u
 }
 
 // 0x771B90 (236 bytes). Unlike HudBlinker, the open interval is (lower, upper).
+// BF2.exe 0x00771B90
 void HudHighBlinker::update(float dt)
 {
     if (!m_output)
@@ -104,6 +108,7 @@ void HudHighBlinker::update(float dt)
 }
 
 // Initializes the float-output blinker with adaptive mode enabled. [UNRESOLVED] Original enabling expression.
+// BF2.exe 0x007719D0
 HudFloatBlinker::HudFloatBlinker(bool* gate, float* output, bool gateValue,
                                  float period, bool smooth)
     : HudBlinker(nullptr, nullptr, 0.0f, 0.0f, period, 0.0f, true),
@@ -114,6 +119,7 @@ HudFloatBlinker::HudFloatBlinker(bool* gate, float* output, bool gateValue,
 
 // Updates the float blink output. Smooth cycles reverse at >= and discard excess time; discrete cycles turn at >.
 // Elapsed time is rounded to float before comparison.
+// BF2.exe 0x00771A30
 void HudFloatBlinker::update(float dt)
 {
     if (!m_floatOutput)
@@ -162,6 +168,7 @@ HudBlinkManager::HudBlinkManager() : m_blinkers() {}
 
 // nonvirtual deletion of each controller, then vector destruction.
 // In particular, do not turn this into a virtual destructor dispatch.
+// BF2.exe 0x00771EF0
 HudBlinkManager::~HudBlinkManager()
 {
     for (auto it = m_blinkers.begin(); it != m_blinkers.end(); ++it)
@@ -169,12 +176,14 @@ HudBlinkManager::~HudBlinkManager()
 }
 
 // ordinary push_back; null is not filtered out.
+// BF2.exe 0x00771F50
 void HudBlinkManager::add(HudBlinker* blinker)
 {
     m_blinkers.push_back(blinker);
 }
 
 // tests the current end on every iteration, with no null-element guard.
+// BF2.exe 0x00771C80
 void HudBlinkManager::update(float dt)
 {
     for (auto it = m_blinkers.begin(); it != m_blinkers.end(); ++it)

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Portal registration and sector transitions; ELF FILE symbol attests PortalManager.cpp.
 
 #include "PortalManager.h"
@@ -310,8 +314,8 @@ inline PortalReal portalWide(float value) { return value; }
 inline float portalStore(PortalReal value) { return value; }
 inline PortalReal portalAbs(PortalReal value) { return std::fabs(value); }
 inline PortalReal portalSqrt(PortalReal value) { return std::sqrt(value); }
-#elif defined(_MSC_VER)
-// [CHOSEN, not recovered] Follow the existing native MSVC binary64 numeric policy.
+#elif defined(_MSC_VER) && !defined(BF2X87_CLIENT_FLOAT)
+// [CHOSEN, not recovered] Keep the MSVC dedicated/AI and opt-in binary64 policy.
 typedef double PortalReal;
 inline PortalReal portalWide(float value) { return value; }
 inline float portalStore(PortalReal value) { return static_cast<float>(value); }
@@ -483,29 +487,30 @@ Vec3 advancePortalPoint(const Vec3& point, const Vec3& direction)
 // [UNRESOLVED] IPortalCollider's source method name and full interface. Both call sites prove
 // the first slot after IBase, eight addresses/Boolean arguments, and an AL Boolean result:
 // PE 0x0072E15E..0x0072E188, ELF 0x08326932..0x08326978. No destructor precedes this slot.
-// [RETIRE-WHEN: scene-portal-collider-interface] Replace this view/adapter when Geom's shared
+// [RETIRE-WHEN: scene-portal-collider-interface] Replace this adapter when Geom's shared
 // interface and implementing vtables are recovered, then validate crossings on both native ABIs.
-#if !defined(_MSC_VER)
-// [CHOSEN, not recovered] Native ABI view of the proven prefix, not the original interface's
-// source declaration. Pointer arguments express the observed stack addresses without guessing
-// source-level reference types or constness. No implementation or extra slots are supplied.
-class PortalColliderView : public IBase
+// [CHOSEN, not recovered] Named explicit-self adapter for the caller-proven prefix.
+// Pointer parameters express the observed addresses, without inventing a C++ base relationship
+// or source-level reference types. The provider and the remainder of its table are unknown.
+void** portalColliderTable(IBase* collider)
 {
-public:
-    virtual bool intersectPortal(int* portalId, Vec3* normal, Vec3* position, float* distance,
-                                  const Mat4* transform, const Vec3* from, const Vec3* to,
-                                  bool twoSided) = 0;
-};
+    return *reinterpret_cast<void***>(collider);
+}
+
+#if defined(_MSC_VER) && defined(_M_IX86)
+#define BF2_PORTAL_COLLIDER_CALL __thiscall
 #else
+#define BF2_PORTAL_COLLIDER_CALL
+#endif
 bool intersectPortal(IBase* collider, void** table, int& portalId, Vec3& normal, Vec3& position, float& distance,
                      const Mat4& transform, const Vec3& from, const Vec3& to, bool twoSided)
 {
-    typedef bool (__thiscall* Intersect)(IBase*, int*, Vec3*, Vec3*, float*, const Mat4*,
+    typedef bool (BF2_PORTAL_COLLIDER_CALL* Intersect)(IBase*, int*, Vec3*, Vec3*, float*, const Mat4*,
                                         const Vec3*, const Vec3*, bool);
     return reinterpret_cast<Intersect>(table[4])(collider, &portalId, &normal, &position, &distance,
                                                 &transform, &from, &to, twoSided);
 }
-#endif
+#undef BF2_PORTAL_COLLIDER_CALL
 
 } // namespace
 
@@ -529,16 +534,14 @@ PortalManager::PortalCollision* PortalManager::checkAddPortalCollision(
     Sector* sector = static_cast<Sector*>(object->queryComponent(IID_ISector, IID_ISector));
 #if defined(_MSC_VER)
     // [PLATFORM] PE captures the collider table before obtaining the transformation.
-    void** table = *reinterpret_cast<void***>(collider);
+    void** table = portalColliderTable(collider);
     const Mat4& transform = object->getAbsoluteTransformation();
-    const bool hit = intersectPortal(collider, table, portalId, intersectionNormal, intersectionPosition,
-                                     distance, transform, from, to, twoSided);
 #else
     const Mat4& transform = object->getAbsoluteTransformation();
-    PortalColliderView* view = reinterpret_cast<PortalColliderView*>(collider);
-    const bool hit = view->intersectPortal(&portalId, &intersectionNormal, &intersectionPosition,
-                                          &distance, &transform, &from, &to, twoSided);
+    void** table = portalColliderTable(collider);
 #endif
+    const bool hit = intersectPortal(collider, table, portalId, intersectionNormal, intersectionPosition,
+                                     distance, transform, from, to, twoSided);
     if (!hit)
         return 0;
 #if defined(_WIN32)

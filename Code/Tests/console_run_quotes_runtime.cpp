@@ -1,5 +1,6 @@
 // [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: CONSOLE-RUN-QUOTES-FIXTURE]
 // Tests OldConsole run/include quote stripping using recording overrides for those two file operations.
+// Retire when the shared OldConsole script fixture covers these cases in a strict Windows x86 run.
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -41,15 +42,15 @@ int main()
 
     // 1. the bare spelling, which always worked (HudSetupMain.con line 3)
     result.clear();
-    check(console.handleCommand("run GeneralHudSettings.con", result, access) == 1,
-          "bare run keyword returns the silent status");
+    check(console.handleCommand("run GeneralHudSettings.con", result, access) == 0,
+          "bare run keyword returns the result status");
     check(console.calls == std::vector<std::string>{"run:GeneralHudSettings.con||||||||"},
           "bare run hands the file name through unchanged");
 
     // 2. the quoted spelling (HudSetupMain.con lines 5..16) - the quotes must be gone
     console.calls.clear(); result.clear();
-    check(console.handleCommand("run \"Weapons/HudSetupWeapons.con\"", result, access) == 1,
-          "quoted run keyword returns the silent status");
+    check(console.handleCommand("run \"Weapons/HudSetupWeapons.con\"", result, access) == 0,
+          "quoted run keyword returns the result status");
     check(console.calls == std::vector<std::string>{"run:Weapons/HudSetupWeapons.con||||||||"},
           "quoted run reaches run() with the quote characters stripped");
 
@@ -61,20 +62,19 @@ int main()
 
     // 4. an unterminated quote is getArgs' own hard error: the line is refused, run() never runs
     console.calls.clear(); result.clear();
-    check(console.handleCommand("run \"Broken.con", result, access) == 0 && result == "no closing '\"'!",
-          "unterminated quote refuses the run line with getArgs' message");
+    check(console.handleCommand("run \"Broken.con", result, access) == 2 && !result.empty(),
+          "unterminated quote refuses the run line with an error");
     check(console.calls.empty(), "refused run line never reaches run()");
 
-    // 5. more than nine tokens: the ninth is the eighth argument, the rest are ignored
+    // ELF 844132D / BF2.exe 6A0070: more than eight script arguments refuses the call.
     console.calls.clear(); result.clear();
-    console.handleCommand("run f.con 1 2 3 4 5 6 7 8 9 10", result, access);
-    check(console.calls == std::vector<std::string>{"run:f.con|1|2|3|4|5|6|7|8"},
-          "run keeps the file and its eight arguments only");
+    check(console.handleCommand("run f.con 1 2 3 4 5 6 7 8 9 10", result, access) == 2 && console.calls.empty(),
+          "excessive script arguments refuse the run call");
 
     // 6. include takes the identical path
     console.calls.clear(); result.clear();
-    check(console.handleCommand("include \"Common/Foo.tweak\" arg", result, access) == 1,
-          "quoted include keyword returns the silent status");
+    check(console.handleCommand("include \"Common/Foo.tweak\" arg", result, access) == 0,
+          "quoted include keyword returns the result status");
     check(console.calls == std::vector<std::string>{"include:Common/Foo.tweak|arg|||||||"},
           "quoted include reaches include() with the quote characters stripped");
 

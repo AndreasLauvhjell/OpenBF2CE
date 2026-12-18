@@ -91,6 +91,7 @@ const int kCaptureRoom = 0x3FE;     // gvCapturePacket's room: two bytes are kep
 
 // ---- VoipBandPassFilter ----------------------------------------------------------------------------
 
+// BF2.exe 0x00737B60
 VoipBandPassFilter::VoipBandPassFilter()
     : m_b0(0.0), m_b1(0.0), m_b2(0.0), m_a1(0.0), m_a2(0.0),
       m_x1(0.0), m_x2(0.0), m_y1(0.0), m_y2(0.0),
@@ -98,6 +99,7 @@ VoipBandPassFilter::VoipBandPassFilter()
 {
 }
 
+// BF2.exe 0x00737BE0
 void VoipBandPassFilter::reset()
 {
     m_x2 = 0.0;
@@ -106,6 +108,7 @@ void VoipBandPassFilter::reset()
     m_y1 = 0.0;
 }
 
+// BF2.exe 0x00737C10
 double VoipBandPassFilter::process(double sample, double limit)
 {
     if (!m_enabled)
@@ -123,6 +126,7 @@ double VoipBandPassFilter::process(double sample, double limit)
     return out;
 }
 
+// BF2.exe 0x00737C90
 void VoipBandPassFilter::setup(double gain, double frequency, double sampleRate, double bandwidth,
                                bool enabled)
 {
@@ -157,6 +161,7 @@ std::uint32_t VoipClient::tickCount()
 #endif
 }
 
+// BF2.exe 0x007379C0
 VoipClient::VoipClient()
     : m_active(false), m_testing(false), m_playerId(0),
       m_serverAddress(0), m_serverPort(0), m_localPort(0), m_useMixer(true),
@@ -174,17 +179,20 @@ VoipClient::VoipClient()
     s_instance = this;                                                  // 0x737A98
 }
 
+// BF2.exe 0x00737AB0
 VoipClient::~VoipClient()
 {
     shutdown();                                                         // 0x737B0C
 }
 
+// BF2.exe 0x00736CD0
 void VoipClient::setServerAddress(std::uint32_t address, std::uint16_t port)
 {
     m_serverAddress = address;
     m_serverPort = port;
 }
 
+// BF2.exe 0x00736CF0
 bool VoipClient::openSocket()
 {
     startupSockets();
@@ -210,6 +218,7 @@ bool VoipClient::openSocket()
 
 // Starts GameSpy Voice, selects the codec and opens the first eligible capture and playback
 // devices (one device may serve both). Success needs both; macOS requires the default input.
+// BF2.exe 0x007376F0
 bool VoipClient::initVoice()
 {
 #if defined(_WIN32)
@@ -282,6 +291,7 @@ bool VoipClient::initVoice()
     return m_captureDevice && m_playbackDevice;
 }
 
+// BF2.exe 0x00736D80
 bool VoipClient::setCodec(int quality)
 {
     if (!gvSetCodec(codecForQuality(quality)))                          // 0x58DC10
@@ -292,6 +302,7 @@ bool VoipClient::setCodec(int quality)
     return true;
 }
 
+// BF2.exe 0x00736EA0
 bool VoipClient::setCaptureThreshold(float threshold)
 {
     if (!m_captureDevice || outsideUnitRange(threshold))
@@ -300,6 +311,7 @@ bool VoipClient::setCaptureThreshold(float threshold)
     return true;
 }
 
+// BF2.exe 0x00736EF0
 bool VoipClient::getCaptureThreshold(double* threshold)
 {
     if (!m_captureDevice)
@@ -308,6 +320,7 @@ bool VoipClient::getCaptureThreshold(double* threshold)
     return true;
 }
 
+// BF2.exe 0x00736E00
 bool VoipClient::setPlaybackVolume(float volume)
 {
     if (!m_playbackDevice || outsideUnitRange(volume))
@@ -316,6 +329,7 @@ bool VoipClient::setPlaybackVolume(float volume)
     return true;
 }
 
+// BF2.exe 0x00736E50
 bool VoipClient::setCaptureVolume(float volume)
 {
     if (!m_captureDevice || outsideUnitRange(volume))
@@ -324,9 +338,11 @@ bool VoipClient::setCaptureVolume(float volume)
     return true;
 }
 
+// BF2.exe 0x00451060.
 double VoipClient::getCaptureVolume()  { return gvGetDeviceVolume(m_captureDevice, GV_CAPTURE); }
 double VoipClient::getPlaybackVolume() { return gvGetDeviceVolume(m_playbackDevice, GV_PLAYBACK); }
 
+// BF2.exe 0x007374F0
 bool VoipClient::startSession(std::uint32_t address, std::uint16_t port, std::uint16_t localPort,
                               int quality, bool useMixer)
 {
@@ -356,6 +372,7 @@ bool VoipClient::startSession(std::uint32_t address, std::uint16_t port, std::ui
     return true;
 }
 
+// BF2.exe 0x00737590
 bool VoipClient::startTest(int quality, bool useMixer)
 {
     if (m_active || m_testing)
@@ -376,18 +393,21 @@ bool VoipClient::startTest(int quality, bool useMixer)
 bool VoipClient::isTesting() { return m_testing; }
 bool VoipClient::isActive()  { return m_active; }
 
+// BF2.exe 0x00737040
 bool VoipClient::getCaptureLevel(double* level)
 {
     *level = m_captureLevel;
     return m_capturing;
 }
 
+// BF2.exe 0x00451080.
 void VoipClient::setHeaderMode(std::uint8_t mode, std::uint8_t channel)
 {
     m_headerMode = mode;
     m_channel = channel;
 }
 
+// BF2.exe 0x00737610
 bool VoipClient::useChannelListHeader()
 {
     if (m_channelList.empty())
@@ -398,8 +418,10 @@ bool VoipClient::useChannelListHeader()
 }
 
 void VoipClient::setSendEnabled(bool enabled)    { m_sendEnabled = enabled; }
+// BF2.exe 0x004510B0.
 void VoipClient::setReceiveEnabled(bool enabled) { m_receiveEnabled = enabled; }
 
+// BF2.exe 0x00451040.
 bool VoipClient::setEnabled(bool enabled)
 {
     m_receiveEnabled = enabled;
@@ -407,9 +429,11 @@ bool VoipClient::setEnabled(bool enabled)
     return true;
 }
 
+// BF2.exe 0x004510C0.
 void VoipClient::setKeepAliveEnabled(bool enabled) { m_keepAliveEnabled = enabled; }
 
 // A three-byte datagram { session id, 6 } that keeps the server's routing entry for this player.
+// BF2.exe 0x007373C0
 bool VoipClient::sendKeepAlive()
 {
     if (!m_active)
@@ -423,8 +447,10 @@ bool VoipClient::sendKeepAlive()
 }
 
 void VoipClient::setKeepAliveInterval(float seconds) { m_keepAliveInterval = seconds; }
+// BF2.exe 0x004510D0.
 void VoipClient::setPlayerId(std::uint16_t id)       { m_playerId = id; }
 
+// BF2.exe 0x00737640
 bool VoipClient::update()
 {
     if (!m_active && !m_testing)
@@ -446,6 +472,7 @@ bool VoipClient::update()
     return true;
 }
 
+// BF2.exe 0x00737440
 bool VoipClient::shutdown()
 {
     if (!m_active && !m_testing)
@@ -469,6 +496,7 @@ bool VoipClient::shutdown()
     return true;
 }
 
+// BF2.exe 0x00736FA0
 int VoipClient::sendCaptured(std::uint8_t* packet, int* length)
 {
     if (!m_sendEnabled)
@@ -478,6 +506,7 @@ int VoipClient::sendCaptured(std::uint8_t* packet, int* length)
 
 // Incoming datagram: voice frames, then the frame-stamp word and the sender's session-id dword.
 // The base plays every sender. Malformed lengths are rejected before reading the trailer.
+// BF2.exe 0x00736F60
 bool VoipClient::handleIncoming(std::uint8_t* packet, int length, std::uint16_t* sender)
 {
     if (!m_playbackDevice)
@@ -499,6 +528,7 @@ bool VoipClient::handleIncoming(std::uint8_t* packet, int length, std::uint16_t*
     return true;
 }
 
+// BF2.exe 0x007370C0
 bool VoipClient::think(int* receiveError, int* sendError)
 {
     if ((!m_active && !m_testing) || !m_captureDevice)
@@ -555,6 +585,7 @@ bool VoipClient::think(int* receiveError, int* sendError)
     return true;
 }
 
+// BF2.exe 0x00737930
 int VoipClient::sendPacket(std::uint8_t* packet, int* length)
 {
     if ((!m_active && !m_testing) || !m_sendEnabled)
@@ -573,6 +604,7 @@ int VoipClient::sendPacket(std::uint8_t* packet, int* length)
                                      reinterpret_cast<const sockaddr*>(m_serverSockAddr.bytes), 0x10));
 }
 
+// BF2.exe 0x00736FC0
 void VoipClient::onCaptureLevel(double level)
 {
     m_capturing = true;
@@ -582,6 +614,7 @@ void VoipClient::onCaptureLevel(double level)
     m_captureLevel = level;
 }
 
+// BF2.exe 0x00737020
 void VoipClient::onVoiceEnded()
 {
     m_capturing = false;
@@ -592,14 +625,17 @@ void VoipClient::onVoiceEnded()
 
 void VoipClient::onIncomingHandled(std::uint16_t*) {}
 
+// BF2.exe 0x004510E0.
 float VoipClient::getVoiceTimeout()                   { return m_voiceTimeout; }
 void  VoipClient::setVoiceTimeout(float milliseconds) { m_voiceTimeout = milliseconds; }
 
+// BF2.exe 0x00736F10
 void VoipClient::setUnpluggedCallback(GVDevice device, gvUnpluggedCallback callback)
 {
     gvSetUnpluggedCallback(device, callback);                           // 0x58DD10
 }
 
+// BF2.exe 0x00737420
 void VoipClient::closeSocket()
 {
     if (m_socket == kInvalidSocket)
@@ -611,6 +647,7 @@ void VoipClient::closeSocket()
 // Opens the mixer, selects the microphone as the recording source at full volume, mutes the
 // microphone's speaker monitor and remembers that mute and the boost for shutdown. The answer is the
 // monitor-mute call's; both callers ignore it.
+// BF2.exe 0x00736C30
 bool VoipClient::initMixer()
 {
     if (!VoipMixer::getInstance()->open())                              // 0x736BD0
@@ -628,6 +665,7 @@ bool VoipClient::initMixer()
 }
 
 // Local test without a server: capture is drained (and played back unless silent).
+// BF2.exe 0x00737240
 void VoipClient::localLoopbackThink()
 {
     if ((!m_active && !m_testing) || !m_captureDevice)
@@ -665,6 +703,7 @@ void VoipClient::localLoopbackThink()
     }
 }
 
+// BF2.exe 0x00737330
 bool VoipClient::writeHeader(std::uint8_t* packet, int* length)
 {
     if (!m_active && !m_testing)
@@ -676,6 +715,7 @@ bool VoipClient::writeHeader(std::uint8_t* packet, int* length)
     return true;
 }
 
+// BF2.exe 0x00737370
 bool VoipClient::writeChannelHeader(std::uint8_t* packet, int* length)
 {
     if (!m_active && !m_testing)
@@ -690,6 +730,7 @@ bool VoipClient::writeChannelHeader(std::uint8_t* packet, int* length)
 }
 
 // The squad list, its count, the session id and the mode, after the voice frames.
+// BF2.exe 0x00737880
 bool VoipClient::writeChannelListHeader(std::uint8_t* packet, int* length)
 {
     if ((!m_active && !m_testing) || m_channelList.empty())
@@ -708,6 +749,7 @@ bool VoipClient::writeChannelListHeader(std::uint8_t* packet, int* length)
     return true;
 }
 
+// BF2.exe 0x00737060
 bool VoipClient::keepAliveTick()
 {
     if (!m_keepAliveEnabled)
@@ -722,6 +764,7 @@ bool VoipClient::keepAliveTick()
     return true;
 }
 
+// BF2.exe 0x00736F30
 void VoipClient::deviceUnplugged(GVDevice device)
 {
     if (device == m_captureDevice)
@@ -733,6 +776,7 @@ void VoipClient::deviceUnplugged(GVDevice device)
     m_active = false;
 }
 
+// BF2.exe 0x007375E0
 void VoipClient::unpluggedCallback(GVDevice device)
 {
     VoipClient* client = s_instance;

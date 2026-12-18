@@ -128,6 +128,7 @@ unsigned int EndOfRoundInfo::getNetBufferSize()
 // Restores script payload, delay, known-player scores, and ticket history. Stream
 // overread is reported after consumption; advertised zlib lengths are allocated
 // without a size preflight, and decompression failure aborts.
+// BF2.exe 0x005C0DF0.
 void EndOfRoundInfo::setFromDataBlock(const void* data, unsigned int size)
 {
     unsigned char* const input = new unsigned char[size + 5];

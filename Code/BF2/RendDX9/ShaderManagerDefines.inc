@@ -127,3 +127,15 @@ const ShaderDefine kShaderDefines[121] =
     { "D3DXFX_DONOTSAVESHADERSTATE", "2" },
     { 0, 0 },
 };
+
+// The terrain-quality pair updateShaderDefines (PE 0x10023730) appends for terrain =
+// VideoOptions getQuality(0) - 1: 0 adds nothing, 1 is mid terrain, 2 is high terrain.
+// Returns the number of entries written (0 or 2), or -1 for any other value (its :980 diagnostic).
+inline int terrainQualityDefines(int terrain, ShaderDefine (&out)[2])
+{
+    if (terrain == 0) return 0;
+    if (terrain != 1 && terrain != 2) return -1;
+    out[0] = ShaderDefine{ "HIGHTERRAIN", terrain == 2 ? "1" : "0" };
+    out[1] = ShaderDefine{ "MIDTERRAIN", terrain == 1 ? "1" : "0" };
+    return 2;
+}

@@ -149,6 +149,9 @@ public:
     virtual void  setNeverDrawAs1p(bool);                            // +0x240
     virtual bool  getNeverDrawAs1p() const; // +0x244
 
+    // Tests whether the target type occurs in the watched-type set.
+    bool watchesTargetObjectType(int type) const;
+
 protected:
     // layout, offsets 380..775. BundleTemplate occupies 0..379.
     // +380 is the real IPlayerControlObjectTemplate secondary base vptr (PE +0x22C); C++ supplies it.
@@ -166,7 +169,7 @@ protected:
     // default 1.0f, from the ctor (0x819E8A0) which writes 0x3F800000 here. Four fields in this
     // class default to 1.0f - see the block comment at m_regWhenMinInput below.
     /* 516 */ float m_ridingWithDistMod;                // = 1.0f
-    /* 520 */ float m_damageForBeingOutSideWorld; // Defaults to 1000000.0f damage.
+    /* 520 */ float m_damageForBeingOutSideWorld; // Defaults to 999999.0f damage.
 
     /* 524 */ bool  m_dontClearTeamOnExit;
     /* 525 */ bool  m_destroyOnExit;

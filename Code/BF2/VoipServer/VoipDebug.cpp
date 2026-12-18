@@ -68,6 +68,7 @@ CDebugStandard::CDebugStandard()
 {
 }
 
+// BF2VoipServer.dll 0x10007750
 CDebugStandard::~CDebugStandard()
 {
     if (m_stream)
@@ -78,6 +79,7 @@ CDebugStandard::~CDebugStandard()
     }
 }
 
+// BF2VoipServer.dll 0x10007780
 CDebugStandard* CDebugStandard::GetInstance()
 {
     if (!s_standardInstance)
@@ -85,6 +87,7 @@ CDebugStandard* CDebugStandard::GetInstance()
     return s_standardInstance;
 }
 
+// BF2VoipServer.dll 0x10007890
 void CDebugStandard::Close()
 {
     if (s_standardInstance)
@@ -95,6 +98,7 @@ void CDebugStandard::Close()
 }
 
 // The shipped Output is a single retn; every message is discarded.
+// BF2VoipServer.dll 0x100077B0
 void CDebugStandard::Output(StandardDebugOutputType type, const char* message)
 {
     (void)type;
@@ -112,11 +116,13 @@ std::string CDebugStandard::CTimeDateStringNoSpaces() const
 
 // ---- CDebugRoutingState ----
 
+// BF2VoipServer.dll 0x10006B40
 CDebugRoutingState::CDebugRoutingState()
     : m_stream(0)
 {
 }
 
+// BF2VoipServer.dll 0x10006B50
 CDebugRoutingState::~CDebugRoutingState()
 {
     if (m_stream)
@@ -127,6 +133,7 @@ CDebugRoutingState::~CDebugRoutingState()
     }
 }
 
+// BF2VoipServer.dll 0x10006B90
 bool CDebugRoutingState::Enabled()
 {
     return m_stream != 0;
@@ -164,6 +171,7 @@ bool CDebugRoutingState::OutputRDMismatch(CBF2VoipServerInstance* instance, int 
     return true;
 }
 
+// BF2VoipServer.dll 0x10006E40
 bool CDebugRoutingState::OutputFullState(CBF2VoipServerInstance* instance, unsigned char packetType)
 {
     if (!instance || !Enabled())
@@ -245,11 +253,13 @@ bool CDebugRoutingState::OutputFullState(CBF2VoipServerInstance* instance, unsig
 
 // ---- CDebugVoiceTrace ----
 
+// BF2VoipServer.dll 0x100078E0
 CDebugVoiceTrace::CDebugVoiceTrace()
     : m_stream(0), m_connectionId(0), m_frameCount(0)
 {
 }
 
+// BF2VoipServer.dll 0x10007A80
 CDebugVoiceTrace::~CDebugVoiceTrace()
 {
     Reset();
@@ -307,6 +317,7 @@ bool CDebugVoiceTrace::Output(unsigned int fromConnection, unsigned int toConnec
     return true;
 }
 
+// BF2VoipServer.dll 0x10007A40
 void CDebugVoiceTrace::Reset()
 {
     if (m_stream)
@@ -319,6 +330,7 @@ void CDebugVoiceTrace::Reset()
     m_connectionId = 0;
 }
 
+// BF2VoipServer.dll 0x10007AC0
 bool CDebugVoiceTrace::Stop(unsigned int connectionId)
 {
     if (!m_stream || m_connectionId != connectionId)

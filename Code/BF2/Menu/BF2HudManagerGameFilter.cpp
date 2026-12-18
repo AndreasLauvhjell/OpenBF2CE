@@ -66,6 +66,7 @@ world::IPlayerControlObject* findParentControlObject(world::IObject* object)
 }
 }
 
+// BF2.exe 0x00758770
 bool BF2HudManager::filterGameInput(io::GameInput& input)
 {
     if (m_field0bf || !m_field248 || !game) return true;

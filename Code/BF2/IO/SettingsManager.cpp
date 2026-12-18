@@ -27,6 +27,8 @@ void initSettingsManager()
 }
 
 // Initializes the setting containers. This class has no virtual interface.
+// BF2VoipServer.dll 0x1001CAC0
+// BF2VoipServer.exe 0x0041ED00
 SettingsManagerBase::SettingsManagerBase()
 {
     // The fourteen members default-construct. That is the binary's entire body.

@@ -15,6 +15,9 @@ namespace world {
 class EmitterTemplate;
 class EffectBundle;
 
+// Clamps value to zero, takes variation's magnitude, and orders the endpoints.
+void clipParams(float& value, float& variation);
+
 class Emitter : public SimpleObject
 {
 public:

@@ -29,14 +29,14 @@ public:
     virtual void inviteToSquad(int, int, int, bool, bool)                         = 0; // +0x2C
     virtual bool addToSquad(int, int, int)                                        = 0; // +0x30; BFSquad tests AL
     virtual void removeFromSquad(int, int, int, bool)                             = 0; // +0x34
-    virtual void setSquadLeader(int, int, int, bool)                              = 0; // +0x38
+    virtual bool setSquadLeader(int, int, int, bool)                              = 0; // +0x38; ELF 0x0811D0A0 returns 0/1
     virtual int  getSquadLeader(int, int)                                         = 0; // +0x3C
     virtual int  getFirstUnusedSquad(int) const                                   = 0; // +0x40
     virtual void issueSquadOrder(int, int, SquadOrder&, bool)                     = 0; // +0x44
     virtual void issueCommanderOrder(int, int, SquadOrder&, bool)                 = 0; // +0x48
     virtual void issueRequest(int, int, SquadOrder&, bool)                        = 0; // +0x4C
     virtual void resetSquad(int, int)                                             = 0; // +0x50
-    virtual void findNewSquadLeader(int, int, int)                                = 0; // +0x54
+    virtual bool findNewSquadLeader(int, int, int)                                = 0; // +0x54; ELF 0x0811EF60 returns 0/1
     virtual void applyForCommander(int, int)                                      = 0; // +0x58
     virtual int  popNextCommanderApplicant(int)                                   = 0; // +0x5C
     virtual void acceptCommander(int, int)                                        = 0; // +0x60

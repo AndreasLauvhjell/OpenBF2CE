@@ -44,6 +44,10 @@ IArmorGLComp* depotArmor(IObject* object)
 SupplyDepotTemplate::SupplyDepotTemplate()
     : m_radius(2.0f), m_team(0), m_workOnVehicles(false), m_workOnSoldiers(true),
       m_healRate(0.5f), m_inverseHealRate(2.0f), m_initialHealth(-1.0f),
+      // [CHOSEN, not recovered] Deterministic storage; unobservable while health is -1.
+      // ELF setHealth 0x81BBC90/0x81BBC98 writes both initial health and the limit before
+      // update's health != -1 guard (0x81BA98F..0x81BA9A8) permits a limit read.
+      m_maxHealth(0.0f),
       m_healthRegeneration(0.25f), m_updateInterval(0.5f)
 {}
 SupplyDepotTemplate::~SupplyDepotTemplate() {}
@@ -384,6 +388,132 @@ bool SupplyDepot::hasVehicleType(unsigned int id)
 bool SupplyDepot::isHealing() { return m_depotTemplate->m_healRate > 0.0f; }
 bool SupplyDepot::isRepairing() { return !m_depotTemplate->m_repairRate.empty(); }
 bool SupplyDepot::isReloading() { return !m_depotTemplate->m_ammoRate.empty(); }
+
+// ELF 0x081BAAE0. Unordered distances pass the original greater-than rejection.
+bool SupplyDepot::showRepairIconInMenu(IPlayer* player)
+{
+    if (!m_depotTemplate->m_workOnVehicles) return false;
+    IObject* soldier = player->getDefaultVehicle();
+    if (soldier == player->getVehicle()) return false;
+    if (player->getTeam() != m_team && m_team != 0) return false;
+    const Vec3& position = getAbsolutePosition();
+    const Vec3& target = player->getVehicle()->getAbsolutePosition();
+    const float dx = target.x - position.x, dy = target.y - position.y, dz = target.z - position.z;
+    if (std::sqrt(dx*dx + dy*dy + dz*dz) > m_depotTemplate->m_radius) return false;
+    return !m_depotTemplate->m_repairRate.empty();
+}
+
+// ELF 0x081BAC10. A seated soldier must share the depot's root before team/range checks.
+bool SupplyDepot::showHealIconInMenu(IPlayer* player)
+{
+    if (!m_depotTemplate->m_workOnSoldiers) return false;
+    IObject* soldier = player->getDefaultVehicle();
+    if (soldier != player->getVehicle())
+    {
+        const IObject* soldierRoot = getRootParent(player->getDefaultVehicle());
+        if (soldierRoot != getRootParent(this)) return false;
+    }
+    if (player->getTeam() != m_team && m_team != 0) return false;
+    const Vec3& position = getAbsolutePosition();
+    const Vec3& target = player->getDefaultVehicle()->getAbsolutePosition();
+    const float dx = target.x - position.x, dy = target.y - position.y, dz = target.z - position.z;
+    if (std::sqrt(dx*dx + dy*dy + dz*dz) > m_depotTemplate->m_radius) return false;
+    return m_depotTemplate->m_healRate > 0.0f;
+}
+
+// ELF 0x081BAD60. A soldier on foot uses getWeapons(0); a vehicle root scans all
+// seats, while a child seat and the fallback soldier use the flat weapon vector.
+// Matching checks the type only, independently of stock or the weapon's ammo count.
+bool SupplyDepot::showAmmoIconInMenu(IPlayer* player)
+{
+    if (player->getTeam() != m_team && m_team != 0) return false;
+    IObject* soldier = player->getDefaultVehicle();
+    if (soldier == player->getVehicle())
+    {
+        if (!m_depotTemplate->m_workOnSoldiers) return false;
+        const Vec3& position = getAbsolutePosition();
+        const Vec3& target = player->getVehicle()->getAbsolutePosition();
+        const float dx = target.x - position.x, dy = target.y - position.y, dz = target.z - position.z;
+        if (std::sqrt(dx*dx + dy*dy + dz*dz) > m_depotTemplate->m_radius) return false;
+        IPlayerControlObject* pco = depotPco(player->getVehicle());
+        if (!pco) return false;
+        const auto& weapons = *static_cast<const std::vector<IObject*>*>(pco->getWeapons(0));
+        for (auto it = weapons.begin(); it != weapons.end(); ++it)
+        {
+            IObject* object = *it;
+            IWeaponObject* weapon = object ? static_cast<IWeaponObject*>(object->queryInterface(IID_IWeaponObject)) : 0;
+            for (std::size_t i = 0; i < m_ammo.size(); ++i)
+                if (weapon->getAmmoType() == m_depotTemplate->m_ammoTypes[i]) return true;
+        }
+        return false;
+    }
+
+    if (m_depotTemplate->m_workOnVehicles == true)
+    {
+        const Vec3& position = getAbsolutePosition();
+        const Vec3& target = getRootParent(player->getVehicle())->getAbsolutePosition();
+        const float dx = target.x - position.x, dy = target.y - position.y, dz = target.z - position.z;
+        if (std::sqrt(dx*dx + dy*dy + dz*dz) > m_depotTemplate->m_radius) return false;
+        IObject* vehicle = player->getVehicle();
+        if (vehicle)
+        {
+            IPlayerControlObject* pco = depotPco(player->getVehicle());
+            if (pco)
+            {
+                if (!vehicle->getParent())
+                {
+                    const auto& seats = *pco->getPcos();
+                    for (auto seat = seats.begin(); seat != seats.end(); ++seat)
+                    {
+                        const auto& weapons = *static_cast<const std::vector<IObject*>*>(seat->second->getWeapons());
+                        for (auto it = weapons.begin(); it != weapons.end(); ++it)
+                        {
+                            IObject* object = *it;
+                            IWeaponObject* weapon = object ? static_cast<IWeaponObject*>(object->queryInterface(IID_IWeaponObject)) : 0;
+                            for (std::size_t i = 0; i < m_ammo.size(); ++i)
+                                if (weapon->getAmmoType() == m_depotTemplate->m_ammoTypes[i]) return true;
+                        }
+                    }
+                }
+                else
+                {
+                    const auto& weapons = *static_cast<const std::vector<IObject*>*>(pco->getWeapons());
+                    for (auto it = weapons.begin(); it != weapons.end(); ++it)
+                    {
+                        IObject* object = *it;
+                        IWeaponObject* weapon = object ? static_cast<IWeaponObject*>(object->queryInterface(IID_IWeaponObject)) : 0;
+                        for (std::size_t i = 0; i < m_ammo.size(); ++i)
+                            if (weapon->getAmmoType() == m_depotTemplate->m_ammoTypes[i]) return true;
+                    }
+                }
+            }
+        }
+    }
+
+    if (m_depotTemplate->m_workOnSoldiers == true)
+    {
+        const IObject* soldierRoot = getRootParent(player->getDefaultVehicle());
+        if (soldierRoot != getRootParent(this)) return false;
+        const Vec3& position = getAbsolutePosition();
+        const Vec3& target = player->getDefaultVehicle()->getAbsolutePosition();
+        const float dx = target.x - position.x, dy = target.y - position.y, dz = target.z - position.z;
+        if (std::sqrt(dx*dx + dy*dy + dz*dz) > m_depotTemplate->m_radius) return false;
+        IPlayerControlObject* pco = depotPco(player->getDefaultVehicle());
+        if (pco)
+        {
+            const auto& weapons = *static_cast<const std::vector<IObject*>*>(pco->getWeapons());
+            for (auto it = weapons.begin(); it != weapons.end(); ++it)
+            {
+                IObject* object = *it;
+                IWeaponObject* weapon = object ? static_cast<IWeaponObject*>(object->queryInterface(IID_IWeaponObject)) : 0;
+                for (std::size_t i = 0; i < m_ammo.size(); ++i)
+                    if (weapon->getAmmoType() == m_depotTemplate->m_ammoTypes[i]) return true;
+            }
+        }
+    }
+    return false;
+}
+
 void SupplyDepot::debugInfo()
 {
     for (std::size_t i = 0; i < m_ammoTime.size(); ++i) {}

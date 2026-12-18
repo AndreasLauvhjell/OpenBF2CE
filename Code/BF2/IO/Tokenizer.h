@@ -1,7 +1,7 @@
 // C-like scanner and token cursor. Line and column numbers are one-based.
 // Token indices are unsigned; m_tokens[m_count] is the end token.
-// The selected Windows build places bodies in RendDX9. [CHOSEN, not recovered] build placement
-// and native STL containers keep these objects local to their image; PE and ELF sizes differ.
+// The Windows build places bodies in RendDX9; the original Linux server also contains this unit.
+// Native STL containers keep these objects local to their image; PE and ELF sizes differ.
 // Member names are [INFERRED] where the ELF carries no symbol.
 #ifndef BF2_IO_TOKENIZER_H
 #define BF2_IO_TOKENIZER_H
@@ -67,6 +67,9 @@ public:
     // The integer starting at token, consuming its tokens: a "-" or "+" token is glued to the next
     // token, then the text is converted with _atoi64.
     static long long getInt64Number(Token& token);
+    // Consume an optional sign and, for getNumber, a separate decimal point and fraction token.
+    static float getNumber(Token& token);
+    static int getIntNumber(Token& token);
 
     // [INFERRED] accessors: the shipped users inline these reads (the water loader reads
     // m_tokens[0] and m_tokens[m_count]); the ELF carries no out-of-line accessor.

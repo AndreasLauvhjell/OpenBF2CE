@@ -125,7 +125,8 @@ Heightmap::Heightmap()
     m_materialData = 0;                          // +0xBC
     m_waterQuadTree = 0;                         // +0xC0
     m_waterData = 0;                             // +0xC4
-    m_rayHitKind = 0;
+    // ELF 0837DD8F; BF2.exe 006F4A0B; dedicated PE 006A92DB.
+    m_rayHitKind = -1;
 }
 
 // ELF D1 0x837E040 / PE 0x6A8290. Free height samples, both trees' levels, both pointer
@@ -1282,15 +1283,20 @@ void Heightmap::getSize(int& x, int& z) const { x = m_sizeX; z = m_sizeZ; }
 void Heightmap::setPos(int x, int z) { m_posX = x; m_posZ = z; }
 void Heightmap::getPos(int& x, int& z) const { x = m_posX; z = m_posZ; }
 
-// (pos - half) * scale / (pos + half) * scale, per axis - raw-read shape.
+// World-space tile edges: pos -/+ half * scale per axis. The position is already in world units
+// (HeightmapCluster::addHeightmap; every *InWorldCoords query subtracts it unscaled), so only the
+// half size is scaled. ELF 0x8384AB0 / 0x8384AE0 / 0x8384B10 / 0x8384B40 (cvtsi2ss pos,
+// cvtsi2ss half, fmuls scale, fsubrp / faddp); BF2.exe 0x6F3AF0 / 0x6F3B00 / 0x6F3B10 / 0x6F3B20
+// and dedicated PE 0x6AC060 / 0x6AC070 / 0x6AC080 / 0x6AC090 (fild half, fmuls scale, then
+// fild pos + fsubrp or fiadd pos).
 float Heightmap::getLowBoundaryX() const
-{ return (static_cast<float>(m_posX) - static_cast<float>(m_halfSizeX)) * m_scale.x; }
+{ return static_cast<float>(m_posX) - static_cast<float>(m_halfSizeX) * m_scale.x; }
 float Heightmap::getHighBoundaryX() const
-{ return (static_cast<float>(m_posX) + static_cast<float>(m_halfSizeX)) * m_scale.x; }
+{ return static_cast<float>(m_posX) + static_cast<float>(m_halfSizeX) * m_scale.x; }
 float Heightmap::getLowBoundaryZ() const
-{ return (static_cast<float>(m_posZ) - static_cast<float>(m_halfSizeZ)) * m_scale.z; }
+{ return static_cast<float>(m_posZ) - static_cast<float>(m_halfSizeZ) * m_scale.z; }
 float Heightmap::getHighBoundaryZ() const
-{ return (static_cast<float>(m_posZ) + static_cast<float>(m_halfSizeZ)) * m_scale.z; }
+{ return static_cast<float>(m_posZ) + static_cast<float>(m_halfSizeZ) * m_scale.z; }
 
 void Heightmap::setBitResolution(int bits) { m_bitResolution = bits; }
 int  Heightmap::getBitResolution() const   { return m_bitResolution; }

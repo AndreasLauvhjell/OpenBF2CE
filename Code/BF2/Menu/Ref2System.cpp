@@ -31,16 +31,22 @@ class Ref2SystemTypeDescriptor final : public meme::TypeDescriptor
 {
 public:
     Ref2SystemTypeDescriptor() : meme::TypeDescriptor("dice::hfe::menu::Ref2System") {}
+    // BF2.exe 0x007AD4C0
     meme::TypeDescriptor* getBaseType() override { return meme::System::getClassType(); }
+    // BF2.exe 0x007AF110
     meme::RuntimeObject* create() override
     {
         void* allocation = ::operator new(sizeof(Ref2System));
         return allocation ? new(allocation) Ref2System(0.0f, 0.0f) : nullptr;
     }
     const char* getDescription() override { return nullptr; }
+    // BF2.exe 0x007AD4D0
     void addInstance() override { ++instanceCount; }
+    // BF2.exe 0x007AD4E0
     void removeInstance() override { --instanceCount; }
+    // BF2.exe 0x007AD4F0
     int getInstanceCount() override { return instanceCount; }
+    // BF2.exe 0x007AD500
     unsigned int getInstanceSize() override { return sizeof(Ref2System); } // 7AD500, retail 0x690
 private:
     static int instanceCount;
@@ -71,6 +77,7 @@ void destroyRef2SystemTypeDescriptor()
 std::map<std::string, Font*> sharedFonts;
 }
 
+// BF2.exe 0x007D3760
 int Ref2OutputStream::write(const void* buffer, int count)
 {
     // Retail constructs a NUL-terminated string, then destroys it. The count
@@ -79,6 +86,7 @@ int Ref2OutputStream::write(const void* buffer, int count)
     return count;
 }
 
+// BF2.exe 0x007AF010
 Ref2System::Ref2System(float width, float height)
     : meme::System(width, height), m_textureList(nullptr)
 {
@@ -105,6 +113,7 @@ Ref2System::Ref2System(float width, float height)
 
 // only +684 is released here. The map destroys its strings/nodes,
 // not its Font* payloads. Fonts/textures/renderView belong to separate close.
+// BF2.exe 0x007AEEB0
 Ref2System::~Ref2System()
 {
     hud::widescreen::detach(this);
@@ -112,6 +121,7 @@ Ref2System::~Ref2System()
         m_field684->release();
 }
 
+// BF2.exe 0x007AD870
 meme::TypeDescriptor* Ref2System::getType()
 {
     if ((ref2SystemTypeGuard & 1u) == 0)
@@ -123,6 +133,7 @@ meme::TypeDescriptor* Ref2System::getType()
     return ref2SystemTypeDescriptor();
 }
 
+// BF2.exe 0x007AD030
 bool Ref2System::init() // 7AD030, retain the base result without early-out
 {
     const bool result = System::init();
@@ -136,6 +147,7 @@ bool Ref2System::init() // 7AD030, retain the base result without early-out
     m_blankTexture->setTexture("", "", 0); // No allocation-result guard in retail.
     return result;
 }
+// BF2.exe 0x007AEF10
 bool Ref2System::close()
 {
     hud::widescreen::detach(this);
@@ -157,12 +169,14 @@ bool Ref2System::close()
 }
 
 unsigned int Ref2System::getObjectSize() { return sizeof(Ref2System); }
+// BF2.exe 0x007AD360
 void Ref2System::setInput(const io::GameInput& input, int user)
 {
     if (user >= 0 && user < 4)
         std::memcpy(&m_inputs[user], &input, sizeof(input)); // Includes native320-byte padding.
 }
 void Ref2System::setSize(float, float) {} // 5A59F0, shipped empty override
+// BF2.exe 0x007AD410
 void Ref2System::sizeChanged(const float* oldSize, const float* newSize)
 {
     if (newSize[0] != oldSize[0] || newSize[1] != oldSize[1]) {
@@ -182,6 +196,7 @@ void Ref2System::refreshHudLayout()
         static_cast<dx9rend::IRenderView*>(m_renderView)->setOrthoWidth(hud::widescreen::width(this));
     }
 }
+// BF2.exe 0x007AD100
 bool Ref2System::update(float delta) // only strictly greater than one resets
 {
     refreshHudLayout();
@@ -189,6 +204,7 @@ bool Ref2System::update(float delta) // only strictly greater than one resets
     return System::update(delta);
 }
 
+// BF2.exe 0x007AD8B0.
 bool Ref2System::preUpdate(float delta) // 7AD8B0..7AE6A3, all instructions read
 {
     // [INFERRED] Repeat-setting names. A long tick emits one event with the accumulated repeat count.
@@ -246,8 +262,10 @@ bool Ref2System::preUpdate(float delta) // 7AD8B0..7AE6A3, all instructions read
     return true; // Explicit mov al,1 at7AE69A; no InputManager poll occurs here.
 }
 
+// BF2.exe 0x007AD120
 bool Ref2System::paint() { return System::paint(); }
 meme::OStream* Ref2System::getOutputStream() { return &m_output; }
+// BF2.exe 0x007AD510
 meme::IStream* Ref2System::createInputStream(const char* name)
 {
     std::string path;
@@ -260,6 +278,7 @@ meme::IStream* Ref2System::createInputStream(const char* name)
     return storage ? new(storage) meme::FileIStream(path.c_str()) : nullptr;
 }
 
+// BF2.exe 0x007AD630
 meme::OStream* Ref2System::createOutputStream(const char* name)
 {
     const std::string path = std::string("menu/") + name;
@@ -267,6 +286,7 @@ meme::OStream* Ref2System::createOutputStream(const char* name)
     return storage ? new(storage) meme::FileOStream(path.c_str()) : nullptr;
 }
 
+// BF2.exe 0x007AE850
 bool Ref2System::drawCharacter(int character, meme::FontHandle handle, meme::Quad* quad)
 {
     Font* font = reinterpret_cast<Font*>(handle);
@@ -276,27 +296,32 @@ bool Ref2System::drawCharacter(int character, meme::FontHandle handle, meme::Qua
     }
     return font->drawCharacter(character, quad);
 }
+// BF2.exe 0x007AE880
 bool Ref2System::getGlyphMetrics(int character, meme::FontHandle handle, meme::GlyphMetrics* out)
 {
     Font* font = reinterpret_cast<Font*>(handle);
     if (!font) font = m_fonts.begin()->second; // Shipped missing empty-map guard.
     return font->getGlyphMetrics(character, out);
 }
+// BF2.exe 0x007AE8B0
 float Ref2System::getKerning(int previous, int current, meme::FontHandle handle)
 {
     Font* font = reinterpret_cast<Font*>(handle);
     if (!font) font = m_fonts.begin()->second;
     return font->getKerning(previous, current);
 }
+// BF2.exe 0x007AE8E0
 float Ref2System::getFontHeight(meme::FontHandle handle)
 {
     Font* font = reinterpret_cast<Font*>(handle);
     if (!font) font = m_fonts.begin()->second;
     return font->getHeight();
 }
+// BF2.exe 0x007AD150
 const char* Ref2System::getFontName(meme::FontHandle handle)
 { return handle ? reinterpret_cast<Font*>(handle)->getName() : nullptr; }
 
+// BF2.exe 0x007AEBB0
 meme::FontHandle Ref2System::loadFont(const char* name)
 {
     const auto own = m_fonts.find(std::string(name));
@@ -325,6 +350,7 @@ meme::FontHandle Ref2System::loadFont(const char* name)
     return reinterpret_cast<meme::FontHandle>(font);
 }
 
+// BF2.exe 0x007AD180
 bool Ref2System::drawTexture(meme::TextureHandle texture, meme::Quad* request)
 {
     if (texture) {
@@ -337,6 +363,7 @@ bool Ref2System::drawTexture(meme::TextureHandle texture, meme::Quad* request)
     }
     return m_blankTexture->drawOther(nullptr, request);
 }
+// BF2.exe 0x007AD240
 meme::TextureHandle Ref2System::loadTexture(const char* name, bool menuPath)
 {
     geom::IMemeTexture* texture = m_textureList;
@@ -353,6 +380,7 @@ meme::TextureHandle Ref2System::loadTexture(const char* name, bool menuPath)
     }
     return reinterpret_cast<meme::TextureHandle>(texture);
 }
+// BF2.exe 0x007AD1D0
 void Ref2System::releaseTexture(meme::TextureHandle handle)
 {
     if (!handle) return;
@@ -370,20 +398,24 @@ void Ref2System::releaseTexture(meme::TextureHandle handle)
     texture->setUserObject(nullptr);
     texture->release();
 }
+// BF2.exe 0x007AD2E0
 const char* Ref2System::getTextureName(meme::TextureHandle handle)
 {
     return handle ? reinterpret_cast<geom::IMemeTexture*>(handle)->getName() : nullptr;
 }
+// BF2.exe 0x007AD330
 float Ref2System::getTextureWidth(meme::TextureHandle handle) // 7AD330, signed integer conversion
 {
     return handle ? static_cast<float>(reinterpret_cast<geom::IMemeTexture*>(handle)->getPixelWidth()) : 0.0f;
 }
+// BF2.exe 0x007AD300
 float Ref2System::getTextureHeight(meme::TextureHandle handle)
 {
     return handle ? static_cast<float>(reinterpret_cast<geom::IMemeTexture*>(handle)->getPixelHeight()) : 0.0f;
 }
 
 // Repeated retail calls retained; issue #33 optionally widens the 800x600 projection.
+// BF2.exe 0x007AD450
 void Ref2System::prepareRenderView()
 {
     static_cast<dx9rend::IRenderView*>(m_renderView)->setProjectionMode(1);
@@ -396,6 +428,7 @@ void Ref2System::prepareRenderView()
 
 // 0x7AD6D0 calls 0x6D9990, the client's setRotateXDeg. The complete identity
 // setup precedes that helper even though the helper writes identity again.
+// BF2.exe 0x007AD6D0
 void Ref2System::prepareViewMatrix()
 {
     Mat4 matrix = {{ 1, 0, 0, 0, 0, 1, 0, 0,
@@ -405,6 +438,7 @@ void Ref2System::prepareViewMatrix()
     static_cast<dx9rend::IRenderView*>(m_renderView)->setViewMatrix(matrix.m);
 }
 
+// BF2.exe 0x007AE6B0
 void Ref2System::beginPaint()
 {
     refreshHudLayout();
@@ -416,6 +450,7 @@ void Ref2System::beginPaint()
     drawer->beginFrame();
     drawer->resetState();
 }
+// BF2.exe 0x007AD3B0
 void Ref2System::endPaint()
 {
     geom::IQuadDrawer* drawer = static_cast<geom::IQuadDrawer*>(

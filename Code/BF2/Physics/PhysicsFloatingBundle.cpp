@@ -19,6 +19,7 @@ extern IBase* basicPhysicsSystem;                                // ds:0x8B2784C
 extern IBase* heightmapCluster;                                  // ds:0x8ABAF24 - Core/Globals.cpp
 
 // PhysicsNode(); the vptr; count 1; the three own words 0; the template.
+// BF2.exe 0x00682A20.
 PhysicsFloatingBundle::PhysicsFloatingBundle(const FloatingBundleTemplate* floatingTemplate, const IObject*)
     : PhysicsNode()
     , m_refCount(1)                                                                  // +0x22C

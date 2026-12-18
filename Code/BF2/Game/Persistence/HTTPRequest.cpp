@@ -138,7 +138,9 @@ bool HTTPRequest::getFile(const std::string& url, const std::string& file, bool 
 void HTTPRequest::onGetComplete(const std::string&) { ++m_revision; m_getPending = false; }
 void HTTPRequest::onGetFailure(const std::string&) { ++m_revision; m_getPending = false; }
 void HTTPRequest::onGetFileComplete() { ++m_revision; m_getPending = false; }
+// BF2.exe 0x0059C650.
 void HTTPRequest::onPostComplete(const std::string&) { m_postData = 0; m_postPending = false; }
+// BF2.exe 0x0059C650.
 void HTTPRequest::onPostFailure(const std::string&) { m_postData = 0; m_postPending = false; }
 void HTTPRequest::onProgress(float) {} // Shipped empty: ELF 0x82BE7F0 / PE 0x5614F0.
 int HTTPRequest::getRevision() { return m_revision; }

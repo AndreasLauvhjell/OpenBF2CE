@@ -30,6 +30,52 @@ namespace io {
 
 typedef std::vector<IArchive*>::const_iterator ArcIter;
 
+#if !defined(_WIN32)
+// ELF 0x08488D10 returns L"" at 0x0888A920; makeWide 0x083D145E passes the same
+// literal to basic_string<wchar_t>'s wchar_t-const* constructor.
+const wchar_t* FileManager::createMiniDumpDirectory()
+{
+    return L"";
+}
+#endif
+
+// ELF 0x08488B00. Unknown modes leave the stream unchanged.
+std::ostream& operator<<(std::ostream& out, FileResolveMode mode)
+{
+    if (mode == FRM_Any)
+        out << "FRM_Any";
+    else if (mode == FRM_ArchivesOnly)
+        out << "FRM_ArchivesOnly";
+    return out;
+}
+
+// ELF 0x08488710. The original emits a fatal diagnostic before the legacy lookup.
+bool FileManager::findMergeDir(const std::string& path, std::string& remainder,
+                                MergeDirectory*& directory)
+{
+    Debug(DebugTypeError, "IO/File/FileManager.cpp", 1124, "")
+        << "DO NOT USE findMergeDir, use findArchive() instead!";
+    std::string fixed(path);
+    fixPathDelimiters(fixed, '/');
+    for (std::list<MergeDirectory>::iterator it = m_mergeDirectories.begin();
+         it != m_mergeDirectories.end(); ++it)
+    {
+        if (it->path.empty())
+        {
+            remainder = fixed;
+            directory = &*it;
+            return true;
+        }
+        if (equalsIgnoreCase(it->path, fixed, static_cast<int>(it->path.size())))
+        {
+            remainder = fixed.substr(it->path.size());
+            directory = &*it;
+            return true;
+        }
+    }
+    return false;
+}
+
 // [UNRESOLVED] value. addPathOverload substitutes this file-scope string when the source path fixes
 // down to a bare "/". IDA reports the global only as `filename`; the empty string is the plausible
 // reading but is not proven, so it is named rather than guessed inline.
@@ -43,13 +89,10 @@ namespace {
 // leading '/' (SwiffPlayer's "$/Levels/<level>/Info/loadMap.png" reaches open() as "/Levels/...").
 
 // `base` is the search-path entry being tried. `out` receives the expanded result.
-void expandPath(std::string& path, const std::string& base, std::string* out,
+// ELF 0x084831C0: path is a by-value working copy, not caller-owned storage.
+void expandPath(std::string path, const std::string& base, std::string* out,
                 IFileSystem* fileSys)
 {
-    static const std::string homePrefix = "@HOME@";     // guard 0x8AC3D50
-    static const std::string rootPrefix = "@ROOT@";     // guard 0x8AC3D58
-    static const std::string modPrefix  = "@MOD@";      // guard 0x8AC3D60
-
 #if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT)) && !DEDICATED
     if (isHostAbsolutePath(path))
 #else
@@ -59,6 +102,10 @@ void expandPath(std::string& path, const std::string& base, std::string* out,
         out->assign(path);
         return;
     }
+
+    static const std::string homePrefix = "@HOME@";     // guard 0x8AC3D50
+    static const std::string rootPrefix = "@ROOT@";     // guard 0x8AC3D58
+    static const std::string modPrefix  = "@MOD@";      // guard 0x8AC3D60
 
     std::string prefix;
     bool modSeen = false;
@@ -477,8 +524,7 @@ IStream* FileManager::open(const std::string& name, IFileSystem::FileMode mode,
     m_isLastFileOpenedFromArchive = false;
 
     std::string path;
-    // expandPath takes its path by non-const reference; the temporaries the previous spelling bound
-    // to it are an MSVC extension. Named here, with the same lifetime and the same discarded result.
+    // Expand a working copy of the stripped path for the archive lookup.
     std::string strippedName = stripModPath(name);
     const std::string emptyBase;
     expandPath(/*path*/ strippedName, /*base*/ emptyBase, &path, m_fileSystem);

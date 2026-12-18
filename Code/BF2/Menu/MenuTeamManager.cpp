@@ -18,10 +18,13 @@ void runMenuTeamScript(const char* file)
 }
 
 // Native STL owns its own layout; retail sizeof is 44.
+// BF2.exe 0x004B0310.
 MenuTeamManager::MenuTeamManager() : m_refCount(1), m_initialized(false) {}
+// BF2.exe 0x004B0390.
 MenuTeamManager::~MenuTeamManager() {}
 
 // Retail rejects aggregation and queries even a null allocation result.
+// BF2.exe 0x0041053B.
 IBase* MenuTeamManager::create(unsigned int iid, IBase* outer)
 {
     if (outer)
@@ -43,6 +46,7 @@ int MenuTeamManager::release()
         delete this;
     return count;
 }
+// BF2.exe 0x004B0340.
 void* MenuTeamManager::queryInterface(unsigned int iid) const
 {
     if (iid == 1 || iid == IID_IMenuTeamManager)
@@ -50,6 +54,7 @@ void* MenuTeamManager::queryInterface(unsigned int iid) const
     return 0;
 }
 
+// BF2.exe 0x004B0400.
 bool MenuTeamManager::init()
 {
     if (m_initialized)
@@ -62,6 +67,7 @@ bool MenuTeamManager::init()
     return true;
 }
 
+// BF2.exe 0x004B07F0.
 bool MenuTeamManager::addTeam(const std::string& name, const std::string& path)
 {
     MenuTeam team;
@@ -73,6 +79,7 @@ bool MenuTeamManager::addTeam(const std::string& name, const std::string& path)
     return true;
 }
 
+// BF2.exe 0x004ACC00.
 bool MenuTeamManager::setTeamId(int id)
 {
     if (id > 10)
@@ -81,6 +88,7 @@ bool MenuTeamManager::setTeamId(int id)
     return true;
 }
 
+// BF2.exe 0x004AC600.
 void MenuTeamManager::addWeapon(const std::string& name, int stat70, int stat74, int stat78)
 {
     MenuEquipment* equipment = findEquipment(name);
@@ -92,6 +100,7 @@ void MenuTeamManager::addWeapon(const std::string& name, int stat70, int stat74,
     }
 }
 
+// BF2.exe 0x004AE160.
 void MenuTeamManager::addEquipment(const MenuEquipment& equipment)
 {
     for (std::size_t i = 0; i < m_equipment.size(); ++i)
@@ -100,6 +109,7 @@ void MenuTeamManager::addEquipment(const MenuEquipment& equipment)
     m_equipment.push_back(equipment);
 }
 
+// BF2.exe 0x004AC8A0.
 MenuEquipment* MenuTeamManager::findEquipment(const std::string& name)
 {
     for (std::size_t i = 0; i < m_equipment.size(); ++i)
@@ -107,8 +117,11 @@ MenuEquipment* MenuTeamManager::findEquipment(const std::string& name)
             return &m_equipment[i];
     return 0;
 }
+// BF2.exe 0x004AC410.
 int MenuTeamManager::getTeamCount() { return static_cast<int>(m_teams.size()); }
+// BF2.exe 0x004ACAF0.
 MenuTeam* MenuTeamManager::getTeam(unsigned int index) { return &m_teams[index]; }
+// BF2.exe 0x004ACB10.
 MenuTeam* MenuTeamManager::findTeamById(int id)
 {
     for (std::size_t i = 0; i < m_teams.size(); ++i)
@@ -116,6 +129,7 @@ MenuTeam* MenuTeamManager::findTeamById(int id)
             return &m_teams[i];
     return 0;
 }
+// BF2.exe 0x004ACB70.
 MenuTeam* MenuTeamManager::findTeamByName(const std::string& name)
 {
     for (std::size_t i = 0; i < m_teams.size(); ++i)
@@ -124,6 +138,7 @@ MenuTeam* MenuTeamManager::findTeamByName(const std::string& name)
     return 0;
 }
 
+// BF2.exe 0x004ACA20.
 void MenuTeamManager::visitEquipment() // 0x4ACA20; name [INFERRED]
 {
     // The shipped nested traversal has no innermost side effect.
@@ -133,6 +148,7 @@ void MenuTeamManager::visitEquipment() // 0x4ACA20; name [INFERRED]
             {}
 }
 
+// BF2.exe 0x004AF270.
 bool MenuTeamManager::getWeaponKitMap(std::vector<MenuEquipmentWithKits>& out)
 {
     std::map<std::string, std::vector<unsigned int> > indices;

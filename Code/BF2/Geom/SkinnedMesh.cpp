@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Skinned geometry instances own bone palettes and per-material draw state.
 // The flat compatibility object publishes only its final vtable during construction
 // and destruction; there are no C++ base constructors requiring intermediate tables.
@@ -1700,7 +1704,7 @@ void SkinnedMesh::draw(void*, void*, void*)
             // clampFloat (PE 0x1000ED40) answers in st0 and the next three instructions
             // (0x101A7D44..0x101A7D4F) use that clamped value: factor = c + (1 - c) * hemiA.
             const double c = clampFloat(u, 0.0f, 1.0f);
-            factor = c + (1.0 - c) * static_cast<double>(hemiA);
+            factor = bf2x87::add(c, bf2x87::mul(bf2x87::sub(1.0f, c), hemiA));
         }
         else
         {

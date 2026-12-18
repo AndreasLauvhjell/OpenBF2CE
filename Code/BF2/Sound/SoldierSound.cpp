@@ -122,6 +122,7 @@ const Math::Vec3* SoldierSound::getVelocity()
 
 // each - both are a bare forward. Jumping and landing in third person make the same noise, and
 // dice kept the two names rather than collapsing them.
+// BF2.exe 0x007E3250
 void SoldierSound::jump()             { playJumpSample(); }
 void SoldierSound::trigger3PLanding() { playJumpSample(); }
 
@@ -319,6 +320,7 @@ void SoldierSound::update(float /*deltaTime*/, int* outMaterial)
 // updateContactMaterial - / Rebuild the four footstep
 // voices when the contact material changes. Missing nonzero template slots alias slot zero and take
 // their own reference; a present template whose createSound fails deliberately does not fall back.
+// BF2.exe 0x007E2E00
 void SoldierSound::updateContactMaterial(int material)
 {
     if (material == m_lastMaterial)
@@ -415,6 +417,7 @@ void SoldierSound::stopDrowningSound()
 // (+/-0.05, 0, 0.4): the two hands enter the water 10 cm apart and 40 cm in front of the soldier's
 // origin. Returned by value through an sret.
 
+// BF2.exe 0x007E2F60
 Vec3 SoldierSound::getSwimStrokePos(bool leftStroke) const
 {
     Vec3 pos;

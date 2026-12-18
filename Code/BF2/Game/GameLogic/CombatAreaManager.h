@@ -27,6 +27,8 @@ public:
 
     // Append pathfinding-enabled areas; return true only when the resulting list has one area.
     bool getAiCombatAreas(std::vector<CombatArea*>& areas) const;
+    // Sum of squared lengths of consecutive polygon edges; an empty polygon returns -1.
+    float calculateCircumferenceSqrs(CombatArea* area) const;
 
     // Apply inclusions and then exclusions from a borrowed AI area list.
     bool isAiPositionInside(const Vec3& position, const std::vector<CombatArea*>& areas) const;

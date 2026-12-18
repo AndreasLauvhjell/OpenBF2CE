@@ -6,16 +6,19 @@
 #include <cstring>
 #include <istream>
 namespace dice { namespace hfe { namespace menu {
+// BF2.exe 0x007D6930
 DifFontMetadata::~DifFontMetadata()
 {
     for (auto& item : m_original) if (item.second) delete item.second;
     for (auto& item : m_scaled) if (item.second) delete item.second;
 }
+// BF2.exe 0x007D5D20
 DifGlyph* DifFontMetadata::findGlyph(int character)
 {
     auto found = m_scaled.find(static_cast<std::uint16_t>(character));
     return found == m_scaled.end() ? 0 : found->second;
 }
+// BF2.exe 0x007D5D60
 float DifFontMetadata::getKerning(int first, int second)
 {
     const std::uint32_t key = static_cast<std::uint16_t>(first) |
@@ -23,6 +26,7 @@ float DifFontMetadata::getKerning(int first, int second)
     auto found = m_kerning.find(key);
     return found == m_kerning.end() ? 0.0f : found->second;
 }
+// BF2.exe 0x007D58B0
 void DifFontMetadata::readHeader(std::istream& stream)
 {
     stream >> m_version;
@@ -36,6 +40,7 @@ void DifFontMetadata::readHeader(std::istream& stream)
     else m_textureHeight = m_textureWidth;
     stream >> m_lineHeight;
 }
+// BF2.exe 0x007D6210
 void DifFontMetadata::readKerning(std::istream& stream)
 {
     unsigned int count;
@@ -50,6 +55,7 @@ void DifFontMetadata::readKerning(std::istream& stream)
         --count;
     }
 }
+// BF2.exe 0x007D62B0
 void DifFontMetadata::readGlyphs(std::istream& stream)
 {
     unsigned int count;
@@ -81,6 +87,7 @@ void DifFontMetadata::readGlyphs(std::istream& stream)
         --count;
     }
 }
+// BF2.exe 0x007D63F0
 void DifFontMetadata::clearScaledGlyphs()
 {
     for (auto& item : m_original)
@@ -104,6 +111,7 @@ double scaleMetric(float value, float factor, float reciprocal)
     return rounded * reciprocal;
 }
 }
+// BF2.exe 0x007D64A0
 void DifFontMetadata::scaleGlyphs(float factor, float reciprocal)
 {
     for (auto& item : m_original)
@@ -130,6 +138,7 @@ void DifFontMetadata::scaleGlyphs(float factor, float reciprocal)
         m_scaled[item.first] = glyph;
     }
 }
+// BF2.exe 0x007D6710
 void DifFontMetadata::buildScaledGlyphs(int resolution)
 {
     clearScaledGlyphs();
@@ -148,6 +157,7 @@ void DifFontMetadata::buildScaledGlyphs(int resolution)
         }
     }
 }
+// BF2.exe 0x007D5940
 int DifFontMetadata::resolutionForWidth(int& width)
 {
     switch (width)

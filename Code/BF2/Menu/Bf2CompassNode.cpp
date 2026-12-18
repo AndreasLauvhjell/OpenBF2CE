@@ -13,9 +13,10 @@ const float radiansToDegrees = 57.295776f;
 const float oneOverFullTurn = 0.0027777778f;
 }
 
-Bf2CompassNode::Bf2CompassNode(const char* name, int direction, bool snap, bool wrap)
+// BF2.exe 0x007CFFE0
+Bf2CompassNode::Bf2CompassNode(const char* name, int direction, bool wrap, bool snap)
     : Bf2BarNode(nullptr, 3), m_snapTexturePrimary(0), m_snapTextureSecondary(0),
-      m_offset(0), m_snapEnabled(snap), m_wrapEnabled(wrap)
+      m_offset(0), m_snapEnabled(snap), m_wrapEnabled(wrap) // PE 7D001E/7D0027: fourth/third arguments
 {
     m_textureRect.x = 0.0f;
     m_textureRect.y = 0.0f;
@@ -35,6 +36,7 @@ Bf2CompassNode::~Bf2CompassNode()
     setName(nullptr);
 }
 
+// BF2.exe 0x007D0610
 TypeDescriptor* Bf2CompassNode::getClassType()
 {
     // Complete eight-slot metadata938C28; independent counter A23830.
@@ -42,12 +44,14 @@ TypeDescriptor* Bf2CompassNode::getClassType()
     return &type;
 }
 TypeDescriptor* Bf2CompassNode::getType() { return getClassType(); }
+// BF2.exe 0x007D00C0
 unsigned int Bf2CompassNode::getObjectSize() { return sizeof(Bf2CompassNode); }
 namespace {
 TypeDescriptor* const registeredBf2CompassNodeType = Bf2CompassNode::getClassType();
 }
 
 // native +108..+114 accessors
+// BF2.exe 0x007D0160
 bool Bf2CompassNode::setTextureSizeForHud(float width, float height)
 {
     m_textureRect.x = 0.0f; // the origin is cleared, the z word is not touched
@@ -56,7 +60,9 @@ bool Bf2CompassNode::setTextureSizeForHud(float width, float height)
     m_textureRect.height = height;
     return true;
 }
+// BF2.exe 0x007D00D0
 bool Bf2CompassNode::setOffsetForHud(int offset) { m_offset = offset; return true; }
+// BF2.exe 0x007D00F0
 bool Bf2CompassNode::setSnapOffsetForHud(int a, int b, int c, int d)
 {
     m_snapOffset[0] = a;
@@ -65,6 +71,7 @@ bool Bf2CompassNode::setSnapOffsetForHud(int a, int b, int c, int d)
     m_snapOffset[3] = d;
     return true;
 }
+// BF2.exe 0x007D0190
 bool Bf2CompassNode::setSnapTextureForHud(bool primary, TextureHandle texture)
 {
     if (primary) m_snapTexturePrimary = texture;
@@ -77,6 +84,7 @@ bool Bf2CompassNode::setSnapTextureForHud(bool primary, TextureHandle texture)
 // Only directions 0 (vertical) and 3 (horizontal) scroll; any other value
 // leaves the strip where it is. The wrap arm is horizontal in both directions -
 // that is the shipped behaviour, not an oversight of this reconstruction.
+// BF2.exe 0x007D0230
 void Bf2CompassNode::paintSelf(System* system, const NodeState* state,
                               const Rect* bounds, const Rect* clip,
                               RenderContext* context)

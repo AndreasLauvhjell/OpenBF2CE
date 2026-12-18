@@ -42,13 +42,14 @@ public:
     int  getTargetPlayerId() const;
     void setTargetPlayerId(int playerId);
 
-    // The activation state machine is recovered. Only its client-side nametag integration remains
-    // declared and unwritten; sizes are the ELF's.
+    // The activation state machine registers targets with GameLogic.
     void updateActiveStatus(TemplateMessage, IPlayer*);
     void setTargetActive(bool active, bool notify);       // ; handleUpdate's
                                                           // expiry calls (false, true)
-    void addToNametagManager();                           // [FRONTIER]
-    void removeFromNametagManager();                      // [FRONTIER]
+    // Dedicated helpers emit retail diagnostics, conditional on the local vehicle's watch set for add.
+    // [UNRESOLVED] No client counterparts or callers are established; client definitions remain absent.
+    void addToNametagManager();
+    void removeFromNametagManager();
 
 private:
     // TargetObjectNetworkable samples the raw authoritative latch and low byte of

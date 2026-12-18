@@ -1,0 +1,102 @@
+address,original_name,source_name,file
+0x0898a560,dice::hfe::unlockKits,unlockItems,Code/BF2/Game/Persistence/PlayerUnlocks.cpp
+0x08aaa660,dice::hfe::Game::m_gameEventsRegistered,g_gameEventsRegistered,Code/BF2/Game/Main/Game.cpp
+0x08aab6a4,dice::hfe::banList,_instance,Code/BF2/Game/GameServer/BanList.h
+0x08aac260,"dice::hfe::ClientGameLogic::spawnMultipleObjects(dice::hfe::world::IObjectTemplate const*, int)::dummy",spawned,Code/BF2/Game/GameLogic/ClientGameLogic.cpp
+0x08aac26c,dice::hfe::ClientGameLogic::reset()::clientResetCalledAlready,s_inReset,Code/BF2/Game/GameLogic/ClientGameLogic.cpp
+0x08aac270,dice::hfe::world::CommanderToolsManager::m_instance,commanderToolsManager,Code/BF2/Core/Globals.cpp
+0x08aac270,dice::hfe::world::CommanderToolsManager::m_instance,commanderToolsManager,Code/BF2/Game/Objects/Game/CommanderToolsManager.h
+0x08aac318,dice::hfe::emptyString,s_noDropVehicle,Code/BF2/Game/GameLogic/GameLogic.cpp
+0x08aac318,dice::hfe::emptyString,s_noTeamFlag,Code/BF2/Game/GameLogic/GameLogic.cpp
+0x08aac318,dice::hfe::emptyString,s_noTeamLanguage,Code/BF2/Game/GameLogic/GameLogic.cpp
+0x08aac680,dice::hfe::g_godMode,g_damageDebugLocalPlayer,Code/BF2/Game/Objects/Weapons/GenericFireArm.cpp
+0x08aac718,"dice::hfe::ServerGameLogic::spawnMultipleObjects(dice::hfe::world::IObjectTemplate const*, int)::dummy",g_defaultTicketsBySize,Code/BF2/Game/GameLogic/ServerGameLogic.cpp
+0x08aac718,"dice::hfe::ServerGameLogic::spawnMultipleObjects(dice::hfe::world::IObjectTemplate const*, int)::dummy",spawned,Code/BF2/Game/GameLogic/ServerGameLogic.cpp
+0x08aac800,dice::hfe::simulateNoControlPoints,g_spawnPointDynamicVeto,Code/BF2/Game/Objects/SpawnPoint.cpp
+0x08aac980,dice::hfe::VoipServerConnection::_instance,s_instance,Code/BF2/Game/GameServer/VoipServerConnection.cpp
+0x08aaca20,dice::hfe::ClientVoteManager::_instance,s_instance,Code/BF2/Game/Common/ClientVoteManager.h
+0x08aacbfc,dice::hfe::modules,s_modules,Code/BF2/Game/Main/BF2EngineSetup.cpp
+0x08aacc0c,dice::hfe::aiModule,aiInterfaceModule,Code/BF2/Core/Globals.cpp
+0x08aacdd4,dice::hfe::python::PythonHost::instance,g_pythonHost,Code/BF2/Game/Python/PythonHost.cpp
+0x08aacde8,dice::hfe::world::areaId,ambientEffectAreaNextId,Code/BF2/Game/Objects/Game/AmbientEffectArea.cpp
+0x08aacde8,dice::hfe::world::areaId,ambientEffectAreaNextId,Code/BF2/Game/Objects/Game/AmbientEffectArea.h
+0x08aace20,dice::hfe::world::ArtilleryManager::m_instance,artilleryManager,Code/BF2/Core/Globals.cpp
+0x08aacf58,dice::hfe::DWB_DEFAULT_EFFECT_SIZES,kDefaultWindowSizeVector,Code/BF2/Game/Objects/TemplateLeaves.cpp
+0x08aad024,dice::hfe::world::GrapplingHookRope::m_grapplingHookRopes,grapplingHookRopeMap,Code/BF2/Game/Objects/Game/GrapplingHookRope.cpp
+0x08aad024,dice::hfe::world::GrapplingHookRope::m_grapplingHookRopes,grapplingHookRopeMap,Code/BF2/Game/Objects/Game/GrapplingHookRope.h
+0x08aad030,dice::hfe::world::GrapplingHookRope::m_gravity,ropeGravity,Code/BF2/Game/Objects/Game/GrapplingHookRope.cpp
+0x08aad220,dice::hfe::world::Ladder::m_ladders,ladderMap,Code/BF2/Game/Objects/Game/Ladder.cpp
+0x08aad220,dice::hfe::world::Ladder::m_ladders,ladderMap,Code/BF2/Game/Objects/Game/Ladder.h
+0x08aad438,dice::hfe::world::g_debugDraw,g_objectSpawnerDrawLines,Code/BF2/Game/Objects/Game/ObjectSpawner.cpp
+0x08aad43c,dice::hfe::world::g_numTries,g_objectSpawnerNumTries,Code/BF2/Game/Objects/Game/ObjectSpawner.cpp
+0x08aad440,dice::hfe::world::g_innerCirlce,g_objectSpawnerInnerCircle,Code/BF2/Game/Objects/Game/ObjectSpawner.cpp
+0x08aad640,"dice::hfe::world::PlayerControlObject::regulateInput(dice::hfe::io::PlayerInput&, float) const::debugReg",pcoRegulationDebug,Code/BF2/Game/Objects/Game/PlayerControlObject.cpp
+0x08aad644,"dice::hfe::world::PlayerControlObject::regulateInput(dice::hfe::io::PlayerInput&, float) const::d",pcoRegulationTick,Code/BF2/Game/Objects/Game/PlayerControlObject.cpp
+0x08aad920,dice::hfe::world::fromStateToState,g_poseTransitionTable,Code/BF2/Game/Objects/Game/Soldier.cpp
+0x08aad9e4,dice::hfe::world::soldierSpeed,g_soldierSpeeds,Code/BF2/Game/Objects/Game/Soldier.cpp
+0x08aada00,dice::hfe::world::SoldierTemplate::m_drawSkeleton,g_soldierByte8AADA00,Code/BF2/Game/Objects/Game/SoldierAnimation.cpp
+0x08aada2c,dice::hfe::world::(anonymous namespace)::soldier_lookIdleTime,g_soldierLookIdleTimeSource,Code/BF2/Game/Objects/Game/Soldier.cpp
+0x08aadaac,dice::hfe::world::g_pSupplyDropMgr,supplyDropManager,Code/BF2/Core/Globals.cpp
+0x08aadaac,dice::hfe::world::g_pSupplyDropMgr,supplyDropManager,Code/BF2/Game/Objects/Game/SupplyDropManager.h
+0x08aadc8c,dice::hfe::world::TriggerableManager::m_instance,triggerableManager,Code/BF2/Core/Globals.cpp
+0x08aadc98,dice::hfe::world::TriggerManager::m_instance,triggerManager,Code/BF2/Core/Globals.cpp
+0x08aadd40,dice::hfe::world::UAVVehicleManager::m_instance,uavVehicleManager,Code/BF2/Core/Globals.cpp
+0x08aadd40,dice::hfe::world::UAVVehicleManager::m_instance,uavVehicleManager,Code/BF2/Game/Objects/Game/UAVVehicleManager.h
+0x08aadde0,dice::hfe::world::Zipline::m_ziplines,ziplineMap,Code/BF2/Game/Objects/Game/Zipline.cpp
+0x08aadde0,dice::hfe::world::Zipline::m_ziplines,ziplineMap,Code/BF2/Game/Objects/Game/Zipline.h
+0x08aadfac,dice::hfe::world::g_collisionHeight,ziplineSoldierHeight,Code/BF2/Game/Objects/Game/ZiplineContainer.cpp
+0x08aae118,"dice::hfe::world::EntryPoint::handleUpdate(float, unsigned int)::mats",g_entryPointLastUpdateFlags,Code/BF2/Game/Objects/Game/EntryPoint.cpp
+0x08aae774,dice::hfe::g_networkEngine_fullPrecision,g_networkEngineFullPrecision,Code/BF2/Game/Objects/Networkables/EngineNetworkable.cpp
+0x08aae8f8,dice::hfe::nullVec,g_zeroReference,Code/BF2/Game/Objects/Networkables/SimpleObjectNetworkable.cpp
+0x08aae924,dice::hfe::world::zeroVec,s_unusedVec924,Code/BF2/Game/Objects/Networkables/SoldierNetworkable.cpp
+0x08aae930,dice::hfe::nullVec,s_speedCompressionVector,Code/BF2/Game/Objects/Networkables/SoldierNetworkable.cpp
+0x08aae954,dice::hfe::g_networkSpring_fullPrecision,g_networkSpringFullPrecision,Code/BF2/Game/Objects/Networkables/SpringNetworkable.cpp
+0x08aaff4c,dice::hfe::world::StickyProjectileManager::m_instance,stickyProjectileManager,Code/BF2/Game/Objects/Game/StickyProjectileManager.cpp
+0x08ab0278,dice::hfe::world::g_detonationTriggerFreq,g_detonationPollInterval,Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp
+0x08ab027c,dice::hfe::world::g_collisionFaceOffset,g_detonationPushBase,Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp
+0x08ab0280,dice::hfe::world::g_collisionFaceSpeedMod,g_detonationPushRange,Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp
+0x08ab0284,dice::hfe::world::g_collisionFaceSpeedModMax,g_detonationSpeedCap,Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp
+0x08ab0288,dice::hfe::world::g_debugDetonation,g_detonationDebug,Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp
+0x08ab0700,dice::hfe::world::DefaultPenetrateComp::m_random,g_penetrateRandomState,Code/BF2/Game/Objects/Projectiles/PenetrateComponents/DefaultPenetrateComp.cpp
+0x08ab08e0,dice::hfe::world::g_pPersistentExplosionEffectManager,explosionEffectManager,Code/BF2/Core/Globals.cpp
+0x08ab08e0,dice::hfe::world::g_pPersistentExplosionEffectManager,explosionEffectManager,Code/BF2/Game/Objects/Fx/PersistentExplosionEffectManager.h
+0x08ab0a28,dice::hfe::world::PFIsAi,g_playerFlagBit0,Code/BF2/Game/Objects/IPlayer.h
+0x08ab0a30,dice::hfe::world::PFIsNetwork,g_playerFlagBit1,Code/BF2/Game/Objects/IPlayer.h
+0x08ab0a38,dice::hfe::world::PFHasUpdate,g_playerFlagBit2,Code/BF2/Game/Objects/IPlayer.h
+0x08ab0a40,dice::hfe::world::PFIsBackstepping,g_playerFlagBit3,Code/BF2/Game/Objects/IPlayer.h
+0x08ab0a80,"dice::hfe::world::ObjectManager::createObject(dice::hfe::world::IObjectTemplate const*, unsigned int, dice::hfe::Mat4 const*)::objectCacheDisabled",g_objectCacheDisabled,Code/BF2/Scene/Object/ObjectManager.cpp
+0x08ab0ab4,dice::hfe::world::(anonymous namespace)::g_isPrecaching,g_isPreCaching,Code/BF2/Game/Objects/ObjectTemplate.cpp
+0x08aba440,dice::hfe::world::LatencyCompensation::m_latestInputLatency,inputSampleLatency,Code/BF2/Physics/LatencyCompensation.h
+0x08aba444,dice::hfe::world::LatencyCompensation::m_averageTimePerFrame,rendererInverseFrameTime,Code/BF2/Physics/LatencyCompensation.h
+0x08aba448,dice::hfe::world::LatencyCompensation::m_renderAheadLimit,rendererFrameCount,Code/BF2/Physics/LatencyCompensation.h
+0x08aba820,dice::hfe::world::vtxSum,g_collisionDumpFlag,Code/BF2/Game/GameServer/GameServer.cpp
+0x08abaaa0,"dice::hfe::world::ResponsePhysics::checkObjectVsObject(dice::hfe::world::IObject*, dice::hfe::world::IObject*, float, bool)::vbuf",transformedVertices,Code/BF2/Physics/ResponsePhysics.cpp
+0x08abac0c,"dice::hfe::world::ResponsePhysicsManager::checkMeshObjectVsObjects(float, dice::hfe::world::IObject*)::countSphere",s_obbStageEntered,Code/BF2/Physics/ResponsePhysicsManager.cpp
+0x08abac10,"dice::hfe::world::ResponsePhysicsManager::checkMeshObjectVsObjects(float, dice::hfe::world::IObject*)::countOBB",s_obbStagePassed,Code/BF2/Physics/ResponsePhysicsManager.cpp
+0x08abae68,dice::hfe::world::SoldierResponsePhysics::solveImpulse(dice::hfe::world::IPhysicsNode*)::impulse_recursiveCallCount,g_solveImpulseDepth,Code/BF2/Physics/SoldierResponse.cpp
+0x08abaf6c,dice::hfe::world::Bsp::m_argDirection,s_legacyDir,Code/BF2/Physics/Bsp.cpp
+0x08abafc8,dice::hfe::world::globalCheckCounter,s_legacyStamp,Code/BF2/Physics/Bsp.cpp
+0x08abba68,"dice::hfe::world::CollisionMeshTemplate::load(dice::hfe::io::INonlinearStream*, dice::hfe::world::IObjectTemplate const*, bool)::g_keepAINav",s_keepAINav,Code/BF2/Physics/CollisionMeshTemplate.cpp
+0x08abbca0,dice::hfe::(anonymous namespace)::nextCallTime,s_nextCallbackTime,Code/BF2/Core/LoadStat.cpp
+0x08abbd20,"dice::hfe::formatString(char const*, ...)::STR",s_buffer,Code/BF2/Core/StringUtil.cpp
+0x08ac37f8,dice::hfe::ai::AIInstanceServer::m_iAI,g_aiInstance,Code/BF2/Core/Globals.cpp
+0x08ac3820,dice::hfe::io::mainConsole_fileScope,g_mainConsole,Code/BF2/IO/Console/Console.cpp
+0x08ac3c88,dice::hfe::io::activeMethodConsole,g_executingConsole,Code/BF2/IO/Console/Console.cpp
+0x08ac3d38,dice::hfe::io::NetServer::getServerAddress() const::value,address,Code/BF2/IO/Network/ProtocolLayer/NetServer.cpp
+0x08ac4000,dice::hfe::io::InputHandler::mConsoleBuffer,consoleCharBuffer,Code/BF2/Game/Main/BF2Console.cpp
+0x08ac4100,dice::hfe::io::InputHandler::mNumConsoleKeys,consoleCharCount,Code/BF2/Game/Main/BF2Console.cpp
+0x08ac4104,dice::hfe::io::InputHandler::mHead,consoleCharRead,Code/BF2/Game/Main/BF2Console.cpp
+0x08ac4108,dice::hfe::io::InputHandler::mTail,consoleCharWrite,Code/BF2/Game/Main/BF2Console.cpp
+0x08ac85c0,dice::hfe::_mainConsoleObjects,g_mainConsoleObjects,Code/BF2/Core/ConsoleObjects.cpp
+0x08ad1748,dice::hfe::world::(anonymous namespace)::ScoreSystemList,kScoreSystemConsoleTag,Code/BF2/Game/GameLogic/ScoreSystem/ModuleScoreSystem.cpp
+0x08ad2828,dice::hfe::world::(anonymous namespace)::BFMaterialManagerList,kMaterialSystemConsoleTag,Code/BF2/Game/GameLogic/MaterialSystem/ModuleMaterialSystem.cpp
+0x08ad3a08,dice::hfe::(anonymous namespace)::SpawnSystemList,kSpawnSystemConsoleTag,Code/BF2/Game/GameLogic/SpawnSystem/SpawnSystemConsole.cpp
+0x08ad45a8,dice::hfe::(anonymous namespace)::myList,kGameConsoleTag,Code/BF2/Game/Main/GameConsole.cpp
+0x08ad54f8,dice::hfe::world::(anonymous namespace)::objTemplBFList,kProjectileCompConsoleTag,Code/BF2/Game/Objects/Projectiles/ModuleProjectileComp.cpp
+0x08af17a4,dice::hfe::world::(anonymous namespace)::gameLogicObjTemplBaseList,kObjTemplBaseConsoleTag,Code/BF2/Game/Objects/Base/ModuleWorldObjTemplBase.cpp
+0x08b0a564,dice::hfe::world::(anonymous namespace)::gameLogicCompTemplList,kGameLogicCompConsoleTag,Code/BF2/Game/Objects/GameLogicComp/ModuleGameLogicComp.cpp
+0x08b11904,dice::hfe::world::(anonymous namespace)::objTemplVehicleList,kObjTemplVehicleConsoleTag,Code/BF2/Game/Objects/Vehicle/ModuleWorldObjTemplVehicle.cpp
+0x08b1704c,dice::hfe::(anonymous namespace)::gameList,kBF2RenderConsoleTag,Code/BF2/Game/Main/BF2RenderConsole.cpp
+0x08b1704c,dice::hfe::(anonymous namespace)::gameList,kSvConsoleTag,Code/BF2/Game/GameServer/ServerSettingsConsole.cpp
+0x08b1b944,dice::hfe::world::(anonymous namespace)::myList,kObjectManagerConsoleTag,Code/BF2/Scene/Object/ObjectManagerConsole.cpp
+0x08b1ef24,dice::hfe::tool::(anonymous namespace)::myList,kToolObjectConsoleTag,Code/BF2/Scene/Object/ToolObject/ModuleToolObject.cpp

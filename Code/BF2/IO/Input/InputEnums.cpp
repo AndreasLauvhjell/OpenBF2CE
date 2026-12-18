@@ -63,6 +63,8 @@ std::ostream& operator<<(std::ostream& stream, InputDeviceFlags value)
 }
 
 // operator>>(InputDeviceFlags).
+// BF2VoipServer.dll 0x1001CCE0
+// BF2VoipServer.exe 0x0041EF20
 std::istream& operator>>(std::istream& stream, InputDeviceFlags& value)
 {
     std::string token;
@@ -112,6 +114,8 @@ std::ostream& operator<<(std::ostream& stream, InputDeviceAxes value)
 
 // operator>>(InputDeviceAxes).
 // the default is IDAxis_0, not IDAxis_None - an unknown axis name reads as axis 0.
+// BF2VoipServer.dll 0x1001CF30
+// BF2VoipServer.exe 0x0041F170
 std::istream& operator>>(std::istream& stream, InputDeviceAxes& value)
 {
     std::string token;
@@ -181,6 +185,8 @@ std::ostream& operator<<(std::ostream& stream, InputDeviceButtons value)
 
 // operator>>(InputDeviceButtons).
 // the default is a plain 0 - not a named enumerator; no button bit is set.
+// BF2VoipServer.dll 0x1001D200
+// BF2VoipServer.exe 0x0041F440
 std::istream& operator>>(std::istream& stream, InputDeviceButtons& value)
 {
     std::string token;
@@ -376,6 +382,8 @@ std::ostream& operator<<(std::ostream& stream, InputDeviceKeys value)
 
 // operator>>(InputDeviceKeys).
 // the default is 255 (IDKey_None), and the fifteen lowercase IDKey_f* aliases are real.
+// BF2VoipServer.dll 0x1001D770
+// BF2VoipServer.exe 0x0041F9B0
 std::istream& operator>>(std::istream& stream, InputDeviceKeys& value)
 {
     // A table preserves first-match order without exceeding MSVC's nested-block limit.

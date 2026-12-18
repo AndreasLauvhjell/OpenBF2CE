@@ -104,27 +104,28 @@ private:
     // genuinely subtle decision - single-node versus multi-node placement - in one place.
     void collectWhollyInside(ObjectHolder* holder, IObject* object);
 
-    int m_refCount;
-    int m_numberOfObjects;
+    // Original offsets are evidence only; this native scratch layout is compact.
+    int m_refCount;                           // ELF +0x04
+    int m_numberOfObjects;                    // ELF +0x08
     bool m_initialized;
 
     // Retail uses member traversal scratch rather than passing it through recursive calls.
-    ObjectHolder* m_insertingObject;
-    const Vec3* m_queryOrigin;
-    float m_queryRadius;
-    std::vector<IObject*>* m_queryOut;
-    ObjectPredicator* m_queryPredicator;
-    unsigned int m_queryGeneration;
-    Node* m_root;
+    ObjectHolder* m_insertingObject;          // ELF +0x14
+    const Vec3* m_queryOrigin;                // ELF +0x18
+    float m_queryRadius;                     // ELF +0x1C
+    std::vector<IObject*>* m_queryOut;        // ELF +0x20
+    ObjectPredicator* m_queryPredicator;      // ELF +0x28
+    unsigned int m_queryGeneration;           // ELF +0xD4
+    Node* m_root;                            // ELF +0xD0
 
     // Frustum-query scratch in a compact native layout. Shares m_queryOut with other queries;
     // some original scratch aliases are represented by separate fields. Six reduced planes
     // fit the original plane-array extent.
-    std::vector<IObject*>* m_queryAllVisible;   // retail +0x24
-    const Frustum*         m_queryFrustum;      // retail +0x2C - a pointer; unlike the BinTree
+    std::vector<IObject*>* m_queryAllVisible;   // ELF +0x24
+    const Frustum*         m_queryFrustum;      // ELF +0x2C - a pointer; unlike the BinTree
                                                 //   culler, this one does not copy the frustum
-    Plane3                 m_queryPlanes[6];    // retail +0x30 - the reduced silhouette set
-    int                    m_queryPlaneCount;   // retail +0x90
+    Plane3                 m_queryPlanes[6];    // ELF +0x30 - the reduced silhouette set
+    int                    m_queryPlaneCount;   // ELF +0x90
 
     // [INFERRED] Instance scratch for direction queries, shared by recursive traversal.
     // PE/ELF +0x94/+0xA0: box limits share the direction-query endpoint scratch.
@@ -138,11 +139,13 @@ private:
         Vec3 m_directionEnd;
         Vec3 m_boxMaximum;
     };
-    Vec3 m_directionNormalized;
+    Vec3 m_directionNormalized;              // ELF +0xAC
+    // The original horizontal direction and centre are Vec2s at +B8/+C0.
+    // These native Vec3 helpers use X/Z; their unused Y has no original lane.
     Vec3 m_horizontalDirectionNormalized;
     Vec3 m_horizontalCentre;
-    float m_horizontalHalfLength;
-    std::vector<std::pair<float, IObject*> >* m_directionOut;
+    float m_horizontalHalfLength;            // ELF +0xC8
+    std::vector<std::pair<float, IObject*> >* m_directionOut; // ELF +0xCC
 };
 
 } // namespace world

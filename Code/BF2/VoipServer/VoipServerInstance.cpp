@@ -25,6 +25,7 @@
 
 namespace BF2VoipServer {
 
+// BF2VoipServer.dll 0x10003B90
 CBF2VoipServerInstance::CBF2VoipServerInstance()
 {
     std::memset(&m_field08D8, 0, sizeof(m_field08D8));
@@ -59,6 +60,7 @@ CBF2VoipServerInstance::CBF2VoipServerInstance()
 
 // Members are destroyed by the compiler in reverse declaration order (debug traces, then the two
 // timers, the routing table, the socket pointer, the names and strings, then the router base).
+// BF2VoipServer.dll 0x10003D70
 CBF2VoipServerInstance::~CBF2VoipServerInstance()
 {
 }
@@ -74,6 +76,7 @@ VOIP::VRESULT CBF2VoipServerInstance::NullifyConnection()
     return VOIP::VRESULT_SUCCESS;
 }
 
+// BF2VoipServer.dll 0x10002530
 double CBF2VoipServerInstance::GetAuthenticBFServerPacketElapsedTime()
 {
     m_timer2.update();
@@ -698,6 +701,7 @@ void CBF2VoipServerInstance::pushOutputString(std::string text)
 // ---- BF2 routing packet handlers ----
 
 // Empties the client tables and zeroes every routing slot.
+// BF2VoipServer.dll 0x100029E0
 VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2ResetRouting()
 {
     VOIP::VRESULT result = RemoveAllClients();
@@ -707,6 +711,7 @@ VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2ResetRouting()
 
 // Removes the session; when the client is known, also clears the routing slot named by its player id
 // (slot 64 when the id is out of range).
+// BF2VoipServer.dll 0x10003AC0
 VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2RemovePlayer(const BF2VoipPacketData::RemovePlayerData& data)
 {
     VOIP::ClientData* client = m_clients.GetClientData(data.m_sessionId);
@@ -726,6 +731,7 @@ VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2RemovePlayer(const BF2VoipP
 }
 
 // Clears one routing slot, then removes the session.
+// BF2VoipServer.dll 0x10003B30
 VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2RemovePlayer(const BF2VoipPacketData::RoutingDataPlayer& data, int index)
 {
     if (static_cast<unsigned int>(index) > 0x3F)
@@ -745,6 +751,7 @@ VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2RemovePlayer(const BF2VoipP
 
 // Expands a 4-byte routing entry into an 8-byte SetPlayerData for the given channel slot and
 // dispatches it.
+// BF2VoipServer.dll 0x100044D0
 VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2SetPlayerData(const BF2VoipPacketData::RoutingDataPlayer& data, unsigned short index)
 {
     BF2VoipPacketData::SetPlayerData setData;
@@ -996,6 +1003,7 @@ VOIP::VRESULT CBF2VoipServerInstance::HandlePacketBF2FullRoutingDataSet(const ch
 
 // ELF 0x84EFAB0. The payload is the full 65 x 25-byte name table; it starts the routing dump on first
 // use and replaces the names. Any other length is VRESULT_INVALID_STATE (-4).
+// BF2VoipServer.dll 0x10002980
 VOIP::VRESULT CBF2VoipServerInstance::HandlePacketDebugRoutingData(const char* data, int length)
 {
     if (length != static_cast<int>(sizeof(m_playerNames)))      // 0x659

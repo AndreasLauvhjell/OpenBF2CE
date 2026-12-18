@@ -34,7 +34,7 @@ public:
     // does not encode return types, so nothing gave this away until the body was disassembled.
     // Every caller ignores it.
     bool get(io::PlayerInput& out) const;
-    void print() const;                      //  [FRONTIER]
+    void print() const;                      // The dedicated ELF emits no output.
 
     // [CHOSEN] int represents the unresolved PlayerInputMap enum for axes 0..5.
     // Restore the typed parameter when that enum is recovered.

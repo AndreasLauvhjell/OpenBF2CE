@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // HUD transform-node position and bounds. [INFERRED] Source placement.
 // Higher accessors use the documented native interface where original Node slots remain incomplete.
 #include "Bf2TransformNode.h"
@@ -20,7 +24,7 @@ void (*editorHudNodeUpdated)(Bf2TransformNode*, float, float, float, float) = nu
 namespace {
 bool sumNotLess(float first, float second, float limit) // 7C1ED1..7C1EEE, unordered passes
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     bool result;
     __asm {
@@ -33,13 +37,13 @@ bool sumNotLess(float first, float second, float limit) // 7C1ED1..7C1EEE, unord
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // setp after test ah,5: false only for an ordered sum below the limit.
     const double sum = static_cast<double>(first) + second;
     return !(sum < limit);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     bool result;
     // [CHOSEN, not recovered] Preserve x87 unordered-or-not-less sum.
     result = bf2x87::sumNotLess(first, second, limit);
@@ -48,7 +52,7 @@ bool sumNotLess(float first, float second, float limit) // 7C1ED1..7C1EEE, unord
 }
 bool stateEnabled(float value) // 7C1EF3..7C1F24; decoded value stays in x87
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     const float one = 1.0f;
     bool result;
@@ -69,13 +73,13 @@ bool stateEnabled(float value) // 7C1EF3..7C1F24; decoded value stays in x87
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // Only an ordered negative value is decoded; unordered compares pass.
     const double decoded = value < 0.0f ? -(static_cast<double>(value) + 1.0) : value;
     return !(decoded < 1.0);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float one = 1.0f;
     bool result;
     // [CHOSEN, not recovered] Preserve x87 unspilled decoded state comparison.
@@ -91,7 +95,9 @@ class Bf2TransformNodeTypeDescriptor final : public TypeDescriptor
 {
 public:
     Bf2TransformNodeTypeDescriptor() : TypeDescriptor("dice::meme::Bf2TransformNode") {}
+    // BF2.exe 0x007C1C90
     TypeDescriptor* getBaseType() override { return TransformNode::getClassType(); }
+    // BF2.exe 0x007C1F90
     RuntimeObject* create() override // operator new(0x3C), null name and zero geometry
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -99,8 +105,11 @@ public:
         void* allocation = ::operator new(sizeof(Bf2TransformNode));
         return allocation ? new(allocation) Bf2TransformNode(nullptr, 0, 0, 0, 0) : nullptr;
     }
+    // BF2.exe 0x007C1CA0
     void addInstance() override { ++bf2TransformNodeInstances; }
+    // BF2.exe 0x007C1CB0
     void removeInstance() override { --bf2TransformNodeInstances; } // 7C1CB0, no zero guard
+    // BF2.exe 0x007C1CC0
     int getInstanceCount() override { return bf2TransformNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(Bf2TransformNode); }
 };
@@ -114,6 +123,7 @@ char* cloneTransformNodeName(const char* name)
     return copy;
 }
 // 737EE0 takes the address of the pointer: it frees the clone and nulls it.
+// BF2.exe 0x00737EE0
 void freeTransformNodeName(char*& name)
 {
     ::operator delete(name);
@@ -123,6 +133,7 @@ void freeTransformNodeName(char*& name)
 
 // The zero stores hit +24..+38 before the name is cloned; the four
 // geometry ints are fild'd in the shipped order width, height, x, y.
+// BF2.exe 0x007C1CD0
 Bf2TransformNode::Bf2TransformNode(const char* name, int x, int y, int width, int height)
     : m_name(nullptr), m_field028(0), m_offsetX(0), m_offsetY(0), m_positionX(nullptr), m_positionY(nullptr)
 {
@@ -133,10 +144,13 @@ Bf2TransformNode::Bf2TransformNode(const char* name, int x, int y, int width, in
     m_position.x = static_cast<float>(x);   // +0C
     m_position.y = static_cast<float>(y);   // +10
 }
+// BF2.exe 0x007C1BD0
 Bf2TransformNode::~Bf2TransformNode()                    // 7C1BD0, then TransformNode's destructor
 { freeTransformNodeName(m_name); }
+// BF2.exe 0x007C1BF0
 unsigned int Bf2TransformNode::getObjectSize() { return sizeof(Bf2TransformNode); }
 const char* Bf2TransformNode::getName() { return m_name; }
+// BF2.exe 0x007C1C40
 bool Bf2TransformNode::setName(const char* name)
 {
     freeTransformNodeName(m_name);
@@ -146,10 +160,13 @@ bool Bf2TransformNode::setName(const char* name)
 bool Bf2TransformNode::slot_0x24() { return true; }
 
 // Native transform properties bridge the still-untyped Node virtual slots.
+// BF2.exe 0x007C1C00
 bool Bf2TransformNode::setSizeForHud(float width, float height) // 7C1C00, +C8
 { m_size.x = width; m_size.y = height; return true; }
+// BF2.exe 0x007C1C20
 bool Bf2TransformNode::setPositionForHud(float x, float y)      // 7C1C20, +CC
 { m_position.x = x; m_position.y = y; return true; }
+// BF2.exe 0x007C1C60
 bool Bf2TransformNode::setPositionBindingForHud(int index, int* value)
 {
     // A null pointer is refused; otherwise index 0 selects x and every other
@@ -159,10 +176,12 @@ bool Bf2TransformNode::setPositionBindingForHud(int index, int* value)
     else m_positionY = value;
     return true;
 }
+// BF2.exe 0x0077A8B0
 bool Bf2TransformNode::setOffsetForHud(int x, int y)            // 77A8B0, +D4
 { m_offsetX = x; m_offsetY = y; return true; }
 
 // Updates bound position and size, then handles button-related pointer behavior.
+// BF2.exe 0x007C1D90
 bool Bf2TransformNode::update(System* system, const NodeState* state,
                               const Rect* bounds, float delta)
 {
@@ -223,6 +242,7 @@ bool Bf2TransformNode::update(System* system, const NodeState* state,
     return Node::update(system, state, bounds, delta);
 }
 
+// BF2.exe 0x007C1FC0
 TypeDescriptor* Bf2TransformNode::getClassType()
 {
     static Bf2TransformNodeTypeDescriptor type;

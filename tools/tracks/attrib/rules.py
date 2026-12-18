@@ -325,6 +325,10 @@ class RuntimeRules:
         self.machinery()
         self.stl()
         self.stl_kernels()
+        from reviewed import classifications
+        for address, result in classifications(self.pe, self.F).items():
+            if address in self.L and self.L[address]["status"] == "todo":
+                self.result[address] = result
         return self.result
 
     def stl_kernels(self):

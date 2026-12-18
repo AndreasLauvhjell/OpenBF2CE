@@ -20,9 +20,9 @@
 namespace dice {
 namespace hfe {
 
-class ReportFormatter;          // [UNRESOLVED] header. _ZTIN4dice3hfe15ReportFormatterE 0x88D25D0
-class XmlReportFormatter;       // vtable 0x88D2488 - not written, see Profiler.cpp
-class PlainReportFormatter;     // vtable 0x88D2428 - not written, see Profiler.cpp
+class ReportFormatter;
+class XmlReportFormatter;
+class PlainReportFormatter;
 
 // `GlobalTimer`. ds:0x898BFA4, an ELF symbol (_ZN4dice3hfe15globalTimerNameE), read only by the two
 // Profiler constructors. defined in Profiler.cpp - it is this translation unit's own global.
@@ -55,8 +55,10 @@ public:
         ~Timer();
         void clear();
 
-        // [UNRESOLVED] every field name below. The bodies that would name them (startTimer,
-        // stopTimer, internalReport) are the empty ones - there is no code left that reads these.
+        // [INFERRED] Field names below. ELF report writers 0x083C7310/0x083C8920/0x083C8F00
+        // read +8/+0x10/+0x18/+0x20 as unsigned qwords; the existing word halves retain layout.
+        // +8 is elapsed ticks, +0x10 minimum, +0x18 maximum, +0x20 the averaged maximum's sum,
+        // +0x28 its divisor, +0x2C calls, +0x3C page faults. Instrumentation remains disabled.
         unsigned int m_field00;                         // +0x00
         unsigned int m_field04;                         // +0x04
         unsigned int m_field08;                         // +0x08  cleared by clear()
@@ -87,14 +89,20 @@ public:
         Timer*       m_children[512];                   // +0x6C .. +0x86B
     };
 
-    // ThreadInfo - 72 bytes. derived, not read: the Profiler ctor allocates the map's header node
-    // with operator new(0x5C) = 92 bytes, and for this libstdc++ a node is
-    // 16 (_Rb_tree_node_base) + sizeof(pair<const unsigned, ThreadInfo>), so the pair is 76 and
-    // ThreadInfo is 72. Its contents are unrecoverable here: registerThread - the only function that
-    // would fill one in - is one of the empty bodies.
+    // ELF 0x083C8160 reads the id, string and six unsigned timing values from map nodes.
+    // The ctor's 0x5C-byte node allocation confirms a 72-byte mapped value. Names [INFERRED];
+    // registerThread is empty, so the table remains empty through the shipped interface.
     struct ThreadInfo
     {
-        char m_storage[72];                             // [UNRESOLVED] all 72 bytes
+        int m_id;                                      // +0x00
+        std::string m_name;                             // +0x04
+        char m_storage08[16];                           // +0x08 [UNRESOLVED] not read by reports
+        unsigned long long m_time18;                    // +0x18 /10000, /frames -> report +0x14
+        unsigned long long m_time20;                    // +0x20 /10000, /frames -> report +0x08
+        unsigned long long m_time28;                    // +0x28 /10000 -> report +0x18
+        unsigned long long m_time30;                    // +0x30 /10000 -> report +0x0C
+        unsigned long long m_time38;                    // +0x38 /10000 -> report +0x1C
+        unsigned long long m_time40;                    // +0x40 /10000 -> report +0x10
     };
 
     // the factory. 0x84FA380, 96 B. This is what ClassManager::createInstance calls through
@@ -130,13 +138,8 @@ public:
     unsigned int createNewTimerId(const char* name);            // real
     void         setEnableVTune(bool enable);                   // real
     bool         getEnableVTune();                              // real
-    void         doCalibration();                               // [UNRESOLVED body]
-                                                                //   Spine read: early-out on
-                                                                //   `if (m_calibrationResult) return;`
-                                                                //   then System::<+0x1C>() and an
-                                                                //   rdtsc loop bounded by
-                                                                //   m_calibrationIterations + 1.
-    void         testCalibration(int iterations);               // [UNRESOLVED body]
+    void         doCalibration();
+    void         testCalibration(int iterations);
 
     void         getTimers(Timer* timer, std::map<unsigned long long, unsigned int>& out);
                                                                 // empty
@@ -147,18 +150,17 @@ public:
                                                                 //   body zeroes both eax and edx, so
                                                                 //   it is 64 bits wide, not int.
     std::string  reportGuards();                                // real
-    void         reportFileGuards();                            // [UNRESOLVED body]
+    bool         reportFileGuards();
     bool         applyCalibrationOnTimers(Timer* timer);        // returns 0
                                                                 //   [UNRESOLVED] return type
-    void         reportSummary();                               // [UNRESOLVED body]
-    void         reportProcessAndThreads();                     // [UNRESOLVED body]
-    void         reportCounters(float totalTime, unsigned int depth, bool showAll);
-                                                                // [UNRESOLVED body]
-    void         internalReportPerTimer();                      // [UNRESOLVED body]
-    void         generateReport(float totalTime, unsigned int depth, bool showAll);
-                                                                // [UNRESOLVED body]
-    void         reportFile(float totalTime, unsigned int depth, bool showAll);
-                                                                // [UNRESOLVED body]
+    void         reportSummary();
+    void         reportProcessAndThreads();
+    void         reportCounters(float totalTime, unsigned int depth, bool perFrame);
+    void         internalReportPerTimer();
+    std::string  generateReport(float totalTime, unsigned int depth, bool xml);
+                                                                // Selects plain text or XML and writes four sections.
+    bool         reportFile(float totalTime, unsigned int depth, bool showAll);
+                                                                // Chooses an absent date/fps filename; the named overload is empty.
     bool         reportFile(const std::string& fileName, float totalTime, unsigned int depth,
                             bool showAll);                      // real
     void         clearTimers();                                 // empty
@@ -186,7 +188,7 @@ public:
     void         registerThread(unsigned int a, unsigned int b, const std::string& name);
                                                                 // empty
     void         unregisterThread(unsigned int id);             // empty
-    void         sumTimer(Timer** dst, Timer** src, int count); // empty
+    void         sumTimer(Timer** children, Timer* sum, int id); // empty; ELF 0x083C9FE0 mangling
     std::string  reportPerTimer();                              // real
     void         drawGraph();                                   // empty
 
@@ -224,12 +226,19 @@ private:
     std::string        m_field1154;                 // +0x1154  empty. Destroyed by ~Profiler, which
                                                     //   is how we know it is a std::string and where
                                                     //   it sits.  [UNRESOLVED] name and purpose.
-    char               m_hole1158[64];              // +0x1158 .. +0x1197  64 bytes the ctor never
-                                                    // [UNRESOLVED] Untouched storage retained between adjacent fields.
+    char               m_hole1158[16];              // +0x1158 [UNRESOLVED] ctor and reports do not access it
+    // ELF 0x083C8160 reads these six qwords, divides unsigned by 10000, then converts to float.
+    // The constructor leaves them uninitialized. Names [INFERRED]; report destinations are attested.
+    unsigned long long m_processTime1168;           // +0x1168 /frames -> ReportThreadInfo +0x14
+    unsigned long long m_processTime1170;           // +0x1170 /frames -> ReportThreadInfo +0x08
+    unsigned long long m_processTime1178;           // +0x1178 -> ReportThreadInfo +0x18
+    unsigned long long m_processTime1180;           // +0x1180 -> ReportThreadInfo +0x0C
+    unsigned long long m_processTime1188;           // +0x1188 -> ReportThreadInfo +0x1C
+    unsigned long long m_processTime1190;           // +0x1190 -> ReportThreadInfo +0x10
     std::map<unsigned int, ThreadInfo> m_threads;   // +0x1198  registerThread's table - and it is
                                                     //   always empty, because registerThread is one
                                                     //   of the do-nothing bodies.
-    unsigned int       m_field11A4;                 // +0x11A4  = 0   [UNRESOLVED]
+    ReportFormatter*   m_reportFormatter;           // +0x11A4  = 0; selected by generateReport
     XmlReportFormatter*   m_xmlFormatter;           // +0x11A8  new, 0xEC bytes, vtable 0x88D2488
     PlainReportFormatter* m_plainFormatter;         // +0x11AC  new, 0xF0 bytes, vtable 0x88D2428
 

@@ -280,6 +280,10 @@ public:
     virtual void  rechargeNightVision();   // +0x2E0 (dedicated: empty; client BF2.exe 0x4FB080)
     virtual void  setVisualNightVision(bool);   // +0x2E4 1,000 B
     virtual bool  getNightVision() const;   // +0x2E8 (byte +0x320)
+    // Toggles the stored state before dispatching setNightVision with relay disabled.
+    void toggleNightVision();
+    // The dedicated implementation ignores this request.
+    void setCallForEngineer(bool enabled);
     virtual void  disableFlashBangEffect();   // +0x2EC 59 B
     virtual void  disableBlurryVision();   // +0x2F0 378 B
     virtual io::PlayerInput getPlayerInput();   //  / PE 0x47C3D0: BY value, native aggregate copy
@@ -469,14 +473,14 @@ protected:
     /* +0xF6  */ bool   m_uavIsReady;                // 0
     /* +0xF7  */ bool   m_satelliteIsReady;          // 0
     // Commander-tool availability and armor values, copied by updateCommanderStatus.
-    // These fields are intentionally uninitialized until the commander update runs;
-    // integer members carry the armor floats' bit patterns.
-    /* +0xF8  */ bool   m_fieldF8;                   // NOT initialised by the constructor
-    /* +0xF9  */ bool   m_fieldF9;                   // ditto
-    /* +0xFA  */ bool   m_fieldFA;                   // ditto
-    /* +0xFC  */ int    m_fieldFC;                   // ditto
-    /* +0x100 */ int    m_field100;                  // ditto
-    /* +0x104 */ int    m_field104;                  // ditto
+    // Integer members carry the armor floats' bit patterns. The retail-fixes entry
+    // "First replication comparisons use defined records" defines their initial zeros.
+    /* +0xF8  */ bool   m_fieldF8;
+    /* +0xF9  */ bool   m_fieldF9;
+    /* +0xFA  */ bool   m_fieldFA;
+    /* +0xFC  */ int    m_fieldFC;
+    /* +0x100 */ int    m_field100;
+    /* +0x104 */ int    m_field104;
     /* +0x108 */ bool   m_isInsideCP;                // 0
     /* +0x10C */ double m_lastTimeCommander;         // 99999.0 A double, and a sentinel
     // Commander reapply delay is one double, not two integer fields.

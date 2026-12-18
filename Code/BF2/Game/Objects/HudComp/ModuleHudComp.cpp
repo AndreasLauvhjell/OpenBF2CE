@@ -10,6 +10,7 @@
 #include "../WarningHudCompTemplate.h"
 #include "../WeaponHudCompTemplate.h"
 #include "../../../Core/Ids.h"
+#include <utility>
 
 namespace dice { namespace hfe { namespace world {
 namespace {
@@ -18,7 +19,10 @@ const char* const hudCompConsoleTag = "world.hudComp"; // PE9E8940 / ELF8B0CC84
 // PE8525C6 installs these defaults before the first generated constructor.
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
 
-#if !DEDICATED
+// [PLATFORM] The ELF contains list 0x8B0CC84 and HudCompModule::init (0x8748DE0),
+// but dedicated initModules (0x813B120) never constructs that module: no registration.
+// The dedicated PE omits the list and module construction. Clients register the list.
+#if !DEDICATED || !defined(_WIN32)
 
 // BF2.exe 5846DC..58BEF7: 92 generated bindings. The ordinary rows use the
 // shared generator's get/set or fixed-arity method bodies. All 92 tables also
@@ -80,6 +84,18 @@ const std::string& vehicleHudAbilityIcon()
             m_argNeedsConversion[0] = (std::string(m_argTypes[0]) == "std::string") ? 0 : -1;    \
         }
 
+#if !DEDICATED || defined(_WIN32)
+// BF2.exe 0x584D76 selects the component before the parameter copy at 0x584D88.
+#define HUD_PARAMETER_AND_RECEIVER(T, receiver) \
+            auto* selected = (receiver); \
+            T parameter(value);
+#else
+// ELF 0x875F946 copies the parameter before component selection at 0x875F953.
+#define HUD_PARAMETER_AND_RECEIVER(T, receiver) \
+            T parameter(value); \
+            auto* selected = (receiver);
+#endif
+
 #define HUD_PROPERTY(fnName, T, receiver, setFn, getFn)                                           \
 class BF2_CC_NAME : public ConsoleObjectBaseImpl                                                  \
 {                                                                                                 \
@@ -92,7 +108,8 @@ class BF2_CC_NAME : public ConsoleObjectBaseImpl                                
         {                                                                                         \
             T value = BF2_CC_ARG(T, 0);                                                          \
             m_hasReturnValue = false;                                                             \
-            (receiver)->setFn(value);                                                             \
+            HUD_PARAMETER_AND_RECEIVER(T, receiver)                                               \
+            selected->setFn(std::move(parameter));                                                 \
         }                                                                                         \
         else if (m_argCount == 0)                                                                 \
         {                                                                                         \
@@ -313,13 +330,27 @@ HUD_PROPERTY(helpHud.lowAmmoHelpSoundKey, std::string, activeHelpHud(), setLowAm
 #undef HUD_METHOD_1_STATIC
 #undef HUD_PROPERTY_FN
 #undef HUD_PROPERTY
+#undef HUD_PARAMETER_AND_RECEIVER
 #undef HUD_CC_TAIL
-#endif
-
 StrategicObjectCompTemplate* activeStrategicObject()
 {
     return static_cast<StrategicObjectCompTemplate*>(
         getActiveTemplateComponent(IID_IStrategicObjectCompTemplate));
+}
+
+template<class T>
+void strategicSetValue(const T& value, void (StrategicObjectCompTemplate::*setter)(T))
+{
+#if !DEDICATED || defined(_WIN32)
+    // BF2.exe 0x58BFF6/0x58C16F/0x58C2E8 select before copying the by-value string.
+    StrategicObjectCompTemplate* const receiver = activeStrategicObject();
+    (receiver->*setter)(value);
+#else
+    // ELF 0x87769F0/0x87770B0/0x8777770 make that copy before the component query.
+    T argument(value);
+    StrategicObjectCompTemplate* const receiver = activeStrategicObject();
+    (receiver->*setter)(std::move(argument));
+#endif
 }
 
 // BF2.exe 58BFF6/58C16F/58C2E8/58C4A2/58C5B9/58C6E2, tables
@@ -338,7 +369,7 @@ class BF2_CC_NAME : public ConsoleObjectBaseImpl                                
         {                                                                        \
             T value = BF2_CC_ARG(T, 0);                                          \
             m_hasReturnValue = false;                                            \
-            activeStrategicObject()->setFn(value);                               \
+            strategicSetValue(value, &StrategicObjectCompTemplate::setFn);        \
         }                                                                        \
         else if (m_argCount == 0)                                                \
         {                                                                        \
@@ -363,6 +394,7 @@ STRATEGIC_PROPERTY(strategicObject.part, int, setPart, getPart)
 STRATEGIC_PROPERTY(strategicObject.3dMapIcon, int, set3dMapIcon, get3dMapIcon)
 STRATEGIC_PROPERTY(strategicObject.isOnePiece, bool, setIsOnePiece, getIsOnePiece)
 #undef STRATEGIC_PROPERTY
+#endif
 }
 
 std::list<ConsoleObject*>& hudCompConsoleObjects()

@@ -13,6 +13,7 @@ class SplitNodeTypeDescriptor final : public TypeDescriptor
 public:
     SplitNodeTypeDescriptor() : TypeDescriptor("dice::meme::SplitNode") {}
     TypeDescriptor* getBaseType() override { return Node::getClassType(); }
+    // BF2.exe 0x00835A30
     RuntimeObject* create() override
     {
         // [RETIRE-WHEN: node-native-prefix-publication]
@@ -20,40 +21,50 @@ public:
         return allocation ? new(allocation) SplitNode : nullptr;
     }
     // The inherited destructor/description are the actual no-unlink/null bodies.
+    // BF2.exe 0x008359E0
     void addInstance() override { ++splitNodeInstances; }
+    // BF2.exe 0x008359F0
     void removeInstance() override { --splitNodeInstances; }
+    // BF2.exe 0x00835A00
     int getInstanceCount() override { return splitNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(SplitNode); }
 };
 }
+// BF2.exe 0x00835A10
 SplitNode::SplitNode() : m_child(nullptr) {}
 SplitNode::~SplitNode() {}
 unsigned int SplitNode::getObjectSize() { return sizeof(SplitNode); }
 int SplitNode::getChildCount() { return 2; }
+// BF2.exe 0x00835860
 Node*& SplitNode::getChild(int index)
 { return index == 1 ? m_child : m_next; }
+// BF2.exe 0x00835880
 void SplitNode::setChild(int index, Node* child)
 {
     if (index == 0) m_next = child;
     else if (index == 1) m_child = child;
 }
+// BF2.exe 0x00835990
 bool SplitNode::streamProperties(System* system, Stream* stream)
 {
     if (!Node::streamProperties(system, stream)) return false;
     return stream->streamNode0x84(system, m_child, "Split node", nullptr) != false;
 }
+// BF2.exe 0x008358B0
 void SplitNode::visitChildren(System* system, NodeState* state,
                               const Rect* rect, NodeVisitor* visitor)
 {
     visitor->traverse0x08(system, m_child, rect, state);
     visitor->visit(system, m_next, rect, state);
 }
+// BF2.exe 0x008358F0
 void SplitNode::paint(System* system, const NodeState* state, const Rect* bounds,
                       const Rect* clip, RenderContext* context)
 {
     if (m_child) m_child->paint(system, state, bounds, clip, context);
     Node::paint(system, state, bounds, clip, context);
 }
+// BF2.exe 0x00835940
 bool SplitNode::update(System* system, const NodeState* state,
                        const Rect* bounds, float delta)
 {
@@ -66,6 +77,7 @@ void SplitNode::reset()
     Node::reset(); // Actual Node+C4 dispatch remains the existing named frontier.
 }
 
+// BF2.exe 0x00835A60
 TypeDescriptor* SplitNode::getClassType()
 {
     static SplitNodeTypeDescriptor type;

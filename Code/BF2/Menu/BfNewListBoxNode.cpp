@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 #include "BfNewListBoxNode.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
@@ -11,6 +15,7 @@
 #include "../External/BFMeme/Style.h"
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/TypeDescriptor.h"
+#include "../Platform/X87Compat.h"
 #include "../IO/Input/Input.h"
 #include <algorithm>
 #include <cmath>
@@ -28,7 +33,7 @@ namespace {
 // Floors then converts to int with truncating x87 control, preserving NaN and out-of-range results.
 int floorToInt(double value)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const double floored = std::floor(value);
 #if defined(_M_IX86)
     unsigned short original, truncating;
@@ -49,7 +54,7 @@ int floorToInt(double value)
     return _mm_cvttsd_si32(_mm_set_sd(floored));
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const double floored = std::floor(value);
     unsigned short original, truncating;
     int result;
@@ -61,6 +66,7 @@ int floorToInt(double value)
 int floorFloatToInt(float value) { return floorToInt(static_cast<double>(value)); }
 }
 
+// BF2.exe 0x007C54F0
 BfNewListBoxNode::BfNewListBoxNode()
     : Node(), m_firstRow(0), m_rowCount(0), m_visibleRows(0), m_data(nullptr),
       m_rowHeight(12), m_spacing(1), m_borderWidth(1), m_scrollWidth(4),
@@ -78,13 +84,16 @@ BfNewListBoxNode::BfNewListBoxNode()
     for (auto& word : m_field10c) word = 0;
     for (FontHandle& font : m_fonts) font = 0;
 }
+// BF2.exe 0x007C3990
 BfNewListBoxNode::~BfNewListBoxNode() {} // list destruction, then Node/Object
 unsigned int BfNewListBoxNode::getObjectSize() { return sizeof(BfNewListBoxNode); }
+// BF2.exe 0x007C56C0
 bool BfNewListBoxNode::enqueueEvent(int type)
 {
     m_pendingEvents.push_back(type);
     return true;
 }
+// BF2.exe 0x007C3320
 TypeDescriptor* BfNewListBoxNode::getClassType()          // 7C3320, singletonA22244
 {
     static ClassTypeDescriptor<BfNewListBoxNode, Node> type("dice::meme::BfNewListBoxNode");
@@ -93,10 +102,34 @@ TypeDescriptor* BfNewListBoxNode::getClassType()          // 7C3320, singletonA2
 TypeDescriptor* BfNewListBoxNode::getType() { return getClassType(); }
 
 // 7C39B0, the single added slot at +C8. Void return, no guard.
+// BF2.exe 0x007C39B0
 void BfNewListBoxNode::setSelectableForHud(bool selectable) { m_selectable = selectable; }
 
 // The System argument is carried by the queued-event caller but is not
 // read. A successful row change can enqueue event 7 into the same live list.
+// BF2.exe 0x007C2E20
+bool BfNewListBoxNode::ensureSelectionVisible(System* system, const Rect* bounds, const NodeState* state)
+{
+    using namespace bf2x87;
+    m_width = bounds->width;
+    if (!m_data) return false;
+    const bool result = m_data->updateSelection(system, bounds, state);
+    int row = m_data->m_row;
+    const int first = m_firstRow;
+    if (row < first) m_firstRow = row;
+    else {
+        const int borders = static_cast<int>(static_cast<unsigned int>(m_bottom) + static_cast<unsigned int>(m_top));
+        const Real rows = div(sub(wide(bounds->height), wide(borders)), add(wide(m_spacing), wide(m_rowHeight)));
+        const Real last = sub(add(wide(first), rows), wide(2.0f));
+        if (last <= wide(row)) {
+            const int offset = toIntTruncate(sub(rows, wide(3.0f)));
+            row = static_cast<int>(static_cast<unsigned int>(row) - static_cast<unsigned int>(offset));
+            m_firstRow = row;
+        }
+    }
+    return result;
+}
+// BF2.exe 0x007C2EE0
 bool BfNewListBoxNode::selectPreviousRow(System*)
 {
     const int row = m_data->m_row;
@@ -109,6 +142,7 @@ bool BfNewListBoxNode::selectPreviousRow(System*)
 }
 
 // The sound precedes the selection callback and the first-row update.
+// BF2.exe 0x007C2F10
 bool BfNewListBoxNode::selectNextRow(System* system, const Rect* bounds)
 {
     const int row = m_data->m_row;
@@ -125,6 +159,7 @@ bool BfNewListBoxNode::selectNextRow(System* system, const Rect* bounds)
 }
 
 // Retail repeats getElementCount when the clamped arm is selected.
+// BF2.exe 0x007C2FE0
 bool BfNewListBoxNode::advanceVisiblePage(System* system)
 {
     const int next = m_firstRow + m_visibleRows;
@@ -136,6 +171,7 @@ bool BfNewListBoxNode::advanceVisiblePage(System* system)
 }
 
 // Scrolls one row down, clamped by the stored row count. The System argument is unused.
+// BF2.exe 0x007C2FB0
 bool BfNewListBoxNode::scrollDownOneRow(System*)
 {
     const int limit = m_rowCount - m_visibleRows;
@@ -147,6 +183,7 @@ bool BfNewListBoxNode::scrollDownOneRow(System*)
 // Streams the list box's properties after Node's. The deletion visitor runs it when the HUD tree is
 // destroyed. "Font" and "Select action" both stream the +48 word, as shipped; nothing streams +4C.
 // A data object, once streamed, gets this node as its back-pointer.
+// BF2.exe 0x007C33E0
 bool BfNewListBoxNode::streamProperties(System* system, Stream* stream)
 {
     if (!Node::streamProperties(system, stream)) return false;
@@ -178,6 +215,7 @@ bool BfNewListBoxNode::streamProperties(System* system, Stream* stream)
     if (!stream->streamBool(&m_field109, "Show tooltip")) return false;
     return stream->streamFloat(&m_scrollOffset, "Scrollbar offset from border") != false;
 }
+// BF2.exe 0x007C39C0.
 bool BfNewListBoxNode::updateSelf(System* system, const NodeState* state,
                                   const Rect* bounds, float delta)
 {
@@ -250,13 +288,13 @@ bool BfNewListBoxNode::updateSelf(System* system, const NodeState* state,
         }
         if (!m_field074) return true;
 
-        double distance = std::fabs(static_cast<double>(m_field028))
-            - std::fabs(static_cast<double>(pointerY));
+        // BF2.exe 0x007C3BD8..0x007C3BEF: client subtraction rounds at 24 bits before comparison.
+        float distance = std::fabs(m_field028) - std::fabs(pointerY);
         const float step = (bounds->height + bounds->y + m_borderWidth)
             / static_cast<float>(m_rowCount) * m_data->m_field030;
-        if (!(std::fabs(distance) > static_cast<double>(step)) || !(step > 0.0f))
+        if (!(std::fabs(distance) > step) || !(step > 0.0f))
             return true;
-        if (distance < 0.0) distance = -distance;
+        if (distance < 0.0f) distance = -distance;
 
         if (pointerY > m_field028) {
             int row = m_firstRow;
@@ -282,8 +320,8 @@ bool BfNewListBoxNode::updateSelf(System* system, const NodeState* state,
 
     if (m_field07c) {
         const float pointerX = system->getPointerPosition()[0];
-        const int distance = floorToInt(std::fabs(
-            static_cast<double>(m_field028) - static_cast<double>(pointerX)));
+        // BF2.exe 0x007C3CCE..0x007C3CD9: subtract before passing the result to double floor.
+        const int distance = floorToInt(std::fabs(m_field028 - pointerX));
         if (m_selectable) system->setPointerOwner(this);
 
         if (distance) {
@@ -356,9 +394,10 @@ bool BfNewListBoxNode::updateSelf(System* system, const NodeState* state,
 }
 // This is the complete retail painter. Several behaviours that look
 // accidental are observable and intentionally retained: the background is
-// unconditional, highlighted rows are submitted twice, missing cells retain
+// unconditional, highlighted rows have a second collapsed submission, missing cells retain
 // the previous cell colour, wrapped rows mutate every column while painting,
 // and the pending-row upper clamp can make m_firstRow negative.
+// BF2.exe 0x007C5C80.
 void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* bounds,
                                  const Rect* clip, RenderContext* context)
 {
@@ -398,24 +437,26 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
 
     if (m_border) {
         Quad frame;
+        // BF2.exe 0x007C5E2C..0x007C5EF5: the first strip's colors survive later callbacks.
+        const Color frameColor = m_frame;
         setPlainQuad(frame, bounds->x, bounds->y,
                      bounds->x + bounds->width,
-                     bounds->y + static_cast<float>(m_top), 0.0f, m_frame);
+                     bounds->y + static_cast<float>(m_top), 0.0f, frameColor);
         drawContextTexture(context, system, 0, &frame);
         setPlainQuad(frame,
                      bounds->x + bounds->width - static_cast<float>(m_right),
                      bounds->y + static_cast<float>(m_top),
                      bounds->x + bounds->width, bounds->y + bounds->height,
-                     0.0f, m_frame);
+                     0.0f, frameColor);
         drawContextTexture(context, system, 0, &frame);
         setPlainQuad(frame, bounds->x,
                      bounds->y + bounds->height - static_cast<float>(m_bottom),
                      bounds->x + bounds->width - static_cast<float>(m_right),
-                     bounds->y + bounds->height, 0.0f, m_frame);
+                     bounds->y + bounds->height, 0.0f, frameColor);
         drawContextTexture(context, system, 0, &frame);
         setPlainQuad(frame, bounds->x, bounds->y + static_cast<float>(m_top),
                      bounds->x + static_cast<float>(m_left),
-                     bounds->y + bounds->height, 0.0f, m_frame);
+                     bounds->y + bounds->height, 0.0f, frameColor);
         drawContextTexture(context, system, 0, &frame);
     }
 
@@ -465,12 +506,15 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                              bounds->x + bounds->width - static_cast<float>(m_right),
                              top + firstColumnCell->highlightField080,
                              0.0f, firstColumnCell->highlight);
+                const float bottom = top + firstColumnCell->highlightField080;
                 drawContextTexture(context, system, 0, &highlight);
-                drawContextTexture(context, system, 0, &highlight); // shipped duplicate
+                // BF2.exe 0x007C64F3..0x007C6568: all four Y coordinates use the saved bottom.
+                for (auto& corner : highlight.corners) corner.y = bottom;
+                drawContextTexture(context, system, 0, &highlight);
             }
 
             m_data->selectActiveColumnForNode(static_cast<unsigned int>(columnIndex));
-            ListBoxColumn* const activeColumn = m_data->m_activeColumn;
+            ListBoxColumn* activeColumn = m_data->m_activeColumn;
             const float lastVisibleY = bounds->y + bounds->height
                 + static_cast<float>(m_top - m_bottom) - m_rowHeight;
             if (rowY > lastVisibleY || !activeColumn || !activeColumn->enabled)
@@ -527,7 +571,6 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
 
                         cell = cellAt(columnIndex, row);
                         if (cell) {
-                            const Color wrappedColor = cell->color;
                             if (cell->isWide) {
                                 std::wstring suffix(cell->wide);
                                 suffix.erase(0, static_cast<std::wstring::size_type>(characterIndex));
@@ -540,6 +583,8 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                                 for (int earlier = 0; earlier < columnIndex; ++earlier)
                                     m_data->insertCell(earlier, row + 1, std::string(),
                                                        1.0f, 1.0f, 1.0f, 1.0f);
+                                // BF2.exe 0x007C6D1A..0x007C6D29: read color after blank insertions.
+                                const Color wrappedColor = cell->color;
                                 m_data->insertWideCell(columnIndex, row + 1, suffix,
                                     wrappedColor.r, wrappedColor.g,
                                     wrappedColor.b, wrappedColor.a);
@@ -555,6 +600,8 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                                 for (int earlier = 0; earlier < columnIndex; ++earlier)
                                     m_data->insertCell(earlier, row + 1, std::string(),
                                                        1.0f, 1.0f, 1.0f, 1.0f);
+                                // BF2.exe 0x007C6B0A..0x007C6B28: read color after blank insertions.
+                                const Color wrappedColor = cell->color;
                                 m_data->insertCell(columnIndex, row + 1, suffix,
                                     wrappedColor.r, wrappedColor.g,
                                     wrappedColor.b, wrappedColor.a);
@@ -587,7 +634,8 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                 };
                 Quad image(&imageBounds, clip, &currentColor);
                 drawContextTexture(context, system, cell->texture, &image);
-            } else {
+            // BF2.exe 0x007C7130..0x007C7165: measurement may have changed the live column.
+            } else if ((activeColumn = columnAt(columnIndex)) && activeColumn->enabled) {
                 const int alignment = cell ? cell->field064 : 0;
                 const float imageX = cell ? cell->imageX : 0.0f;
                 float cursorX = bounds->x;
@@ -655,7 +703,8 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
                     float glyphX = cursorX;
                     float glyphY;
                     if (fontScale == 1.0f) {
-                        glyphY = alignedY + metrics.verticalOffset - minimumVerticalOffset;
+                        // BF2.exe 0x007C74CA..0x007C74D3 subtracts before adding aligned Y.
+                        glyphY = (metrics.verticalOffset - minimumVerticalOffset) + alignedY;
                     } else {
                         const float scaledX = static_cast<float>(
                             static_cast<double>(glyphX) * fontScale);
@@ -850,6 +899,8 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState*, const Rect* b
     }
 }
 // Handles pointer and keyboard input for the list box.
+// BF2.exe 0x007C40A0. Retail uses truncating dword conversions after floor;
+// the current direct casts have different behavior outside the int range.
 bool BfNewListBoxNode::onEvent1(System* system, const Rect* bounds, const NodeState* state,
                                 int first, int, int)
 {
@@ -993,6 +1044,7 @@ bool BfNewListBoxNode::onEvent1(System* system, const Rect* bounds, const NodeSt
 namespace {
 // `return state->current < 0.0f;`. A one-line predicate on the NodeState, taken
 // through ECX like a member. [INFERRED] name from its single caller, onEvent2's last gate.
+// BF2.exe 0x007C2B50
 bool nodeStateCurrentIsNegative(const NodeState* state)
 {
     return state->current < 0.0f;
@@ -1000,6 +1052,7 @@ bool nodeStateCurrentIsNegative(const NodeState* state)
 }
 
 // Handles release input for the list box.
+// BF2.exe 0x007C4530
 bool BfNewListBoxNode::onEvent2(System* system, const Rect* bounds, const NodeState* state,
                                 int first, int)
 {

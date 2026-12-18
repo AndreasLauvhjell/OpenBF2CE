@@ -17,6 +17,26 @@
 namespace dice {
 namespace hfe {
 
+// ELF 0x082F95C0. Client suffix takes precedence even when a server suffix occurs earlier.
+static std::string makeDirName(const std::string& name)
+{
+    std::string result("");
+    const std::string clientSuffix("_client.zip");
+    const std::string serverSuffix("_server.zip");
+    std::string::size_type pos = name.find(clientSuffix, 0);
+    if (pos != std::string::npos)
+        result = name.substr(0, pos);
+    else
+    {
+        pos = name.find(serverSuffix, 0);
+        if (pos != std::string::npos)
+            result = name.substr(0, pos);
+        else
+            result = name;
+    }
+    return result;
+}
+
 // Creates an uninitialized instance with one caller-owned reference; rejects
 // aggregation and unsupported interfaces. Engine startup calls init after the
 // file-system search paths are ready.

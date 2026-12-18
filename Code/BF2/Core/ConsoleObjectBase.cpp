@@ -19,6 +19,8 @@ namespace hfe {
 // ELF 0x486320; engine 0x83BE630. Slots +0x68, +0x7C, +0x60, +0x64 are attested in both images.
 // RendDX9.dll copy PE 0x1007BFD0 (`retn 0Ch`, hidden result first; the MSVC table's slots +0x64,
 // +0x78, +0x5C, +0x60). The trace block below is the [TEMP] harness, not part of the copy.
+// BF2VoipServer.dll 0x1001FB80; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x0040EA60; identity only, this voice copy differs from the current implementation
 std::string ConsoleObjectBaseImpl::execute(std::string* args, int argCount)
 {
     // [TEMP] [CHOSEN, not recovered] BF2_TRACE_CONSOLE logs each invoked binding.
@@ -56,12 +58,16 @@ std::string ConsoleObjectBaseImpl::execute(std::string* args, int argCount)
 
 // Not a stored flag - type 1 is the set/get property kind.
 // cmp dword ptr [this+4], 1 ; setz al
+// BF2VoipServer.exe 0x00402F95
+// BF2VoipServer.dll 0x1000DB88
 bool ConsoleObjectBaseImpl::isSetGet() const
 {
     return m_type == 1;
 }
 
 // Public accessors forward to the corresponding generated binding hooks.
+// BF2VoipServer.exe 0x00402F56
+// BF2VoipServer.dll 0x1000DB4C
 bool ConsoleObjectBaseImpl::isActive() const
 {
     return isObjectActive();                    // ELF 0x83be820 -> virtual call through vtbl +0
@@ -78,41 +84,76 @@ namespace hfe {
 
 // Metadata accessors and default hooks for generated bindings; empty defaults match the original base.
 
+// BF2VoipServer.dll 0x1000DB1B
 void*         ConsoleObjectBaseImpl::getObject() const       { return 0; }
+// BF2VoipServer.exe 0x00402F2B
+// BF2VoipServer.dll 0x1000DB1E
 const char*   ConsoleObjectBaseImpl::getObjectName() const   { return m_objectName; }  // -> +0x08
+// BF2VoipServer.exe 0x00402F2F
+// BF2VoipServer.dll 0x1000DB22
 const char*   ConsoleObjectBaseImpl::getFunctionName() const { return m_functionName; }// -> +0x0C
+// BF2VoipServer.exe 0x00402F33
+// BF2VoipServer.dll 0x1000DB26
 int           ConsoleObjectBaseImpl::getType() const         { return m_type; }        // -> +0x04
+// BF2VoipServer.exe 0x00402F37
+// BF2VoipServer.dll 0x1000DB2A
 int           ConsoleObjectBaseImpl::getAccess() const       { return m_access; }      // -> +0x10
+// BF2VoipServer.exe 0x00402F3B
+// BF2VoipServer.dll 0x1000DB2E
 unsigned char ConsoleObjectBaseImpl::getCategory() const     { return m_category; }    // -> +0x14
+// BF2VoipServer.exe 0x00402F3F
+// BF2VoipServer.dll 0x1000DB32
 const char*   ConsoleObjectBaseImpl::getReturnType() const   { return m_returnType; }  // -> +0x4C
+// BF2VoipServer.exe 0x00402F4E
+// BF2VoipServer.dll 0x1000DB44
 int           ConsoleObjectBaseImpl::getMinNoArgs() const    { return m_minNoArgs; }   // -> +0x18
+// BF2VoipServer.exe 0x00402F52
+// BF2VoipServer.dll 0x1000DB48
 int           ConsoleObjectBaseImpl::getMaxNoArgs() const    { return m_maxNoArgs; }   // -> +0x1C
+// BF2VoipServer.exe 0x00402F87
+// BF2VoipServer.dll 0x1000DB7A
 bool          ConsoleObjectBaseImpl::hasReturnValue() const  { return m_hasReturnValue; }
+// BF2VoipServer.exe 0x00402F8E
+// BF2VoipServer.dll 0x1000DB81
 bool          ConsoleObjectBaseImpl::isDynamic() const       { return m_isDynamic; }
 
 // -> +0x50 + index*4. no bounds check in the original - the array is ten wide and the caller is
 // trusted to stay inside it. execute() iterates its supplied count without clamping;
 // ordinary console callers perform the command's arity check before dispatch.
 // PE 0x10051D60 (the RendDX9.dll copy: mov eax, [ecx + 4*eax + 0x50]; retn 4).
+// BF2VoipServer.exe 0x00402F43
+// BF2VoipServer.dll 0x1000DB36
 const char* ConsoleObjectBaseImpl::getArgType(int index) const { return m_argTypes[index]; }
 
 // Range access forwards to the generated object's virtual hooks.
 // Range endpoints are pointers to mutable members. Preserve hook slot order without swapping the forwarder targets.
+// BF2VoipServer.exe 0x00402F5B
+// BF2VoipServer.dll 0x1000DB51
 bool ConsoleObjectBaseImpl::hasRange() const { return objectHasRange(); }
 // PE 0x10051DB0 (RendDX9.dll copy: tail call through vtable +0x6C, the result slot passed straight through).
+// BF2VoipServer.exe 0x00402F60
+// BF2VoipServer.dll 0x1000DB56
 std::pair<const void*, const void*> ConsoleObjectBaseImpl::getRange() const
 {
     return getObjectRange();
 }
 // PE 0x10051E80 (RendDX9.dll copy: forwards through vtable +0x74).
+// BF2VoipServer.exe 0x00402FF6
+// BF2VoipServer.dll 0x1000DBDA
 std::pair<std::string, std::string> ConsoleObjectBaseImpl::getRangeAsString() const
 {
     return getObjectRangeAsString();            // sret passed straight through
 }
 // PE 0x10051DD0 (RendDX9.dll copy: forwards through vtable +0x70).
+// BF2VoipServer.exe 0x00402F70
+// BF2VoipServer.dll 0x1000DB68
 std::string ConsoleObjectBaseImpl::getDeltaAsString() const   { return getObjectDeltaAsString(); }
+// BF2VoipServer.exe 0x00402F9D
+// BF2VoipServer.dll 0x1000DB90
 bool        ConsoleObjectBaseImpl::hasBundledType() const     { return objectHasBundledType(); }
 // PE 0x10051E20 (RendDX9.dll copy: forwards through vtable +0x80).
+// BF2VoipServer.exe 0x00402FA2
+// BF2VoipServer.dll 0x1000DB95
 std::string ConsoleObjectBaseImpl::getTypeDescription() const { return getObjectTypeDescription(); }
 
 // The eight object-level hooks. Stubs here by design - this is the half the macro overrides, and
@@ -125,6 +166,7 @@ void        ConsoleObjectBaseImpl::setArgFromString(int, const std::string&) { }
 bool        ConsoleObjectBaseImpl::objectHasRange() const          { return false; }
 // PE 0x100525C0 (RendDX9.dll copy, the vtable +0x6C default of the renderer bindings: stores two zero words
 // through its result pointer; retn 4).
+// BF2VoipServer.exe 0x004031DF
 std::pair<const void*, const void*> ConsoleObjectBaseImpl::getObjectRange() const
 {
     return std::pair<const void*, const void*>(0, 0); // zeroes the two pointer out-fields
@@ -132,7 +174,10 @@ std::pair<const void*, const void*> ConsoleObjectBaseImpl::getObjectRange() cons
 // PE 0x10051E40 (RendDX9.dll copy), BF2.exe 0x410C61 and ELF 0x83BE930 (ConsoleObjectBaseImpl::getObjectDeltaAsString):
 // every image's default builds the literal "No Delta" (BF2.exe .rdata 0x881164, ELF .rodata 0x88D0C70); 2703 BF2.exe
 // binding vtables point at 0x410C61. The earlier empty-string default was a reconstruction error.
+// BF2VoipServer.exe 0x00402FBC
+// BF2VoipServer.dll 0x1000DBAA
 std::string ConsoleObjectBaseImpl::getObjectDeltaAsString() const  { return std::string("No Delta"); }
+// BF2VoipServer.exe 0x004032BF
 std::pair<std::string, std::string> ConsoleObjectBaseImpl::getObjectRangeAsString() const
 {
     return std::pair<std::string, std::string>(); // two empty strings into the sret
@@ -140,11 +185,13 @@ std::pair<std::string, std::string> ConsoleObjectBaseImpl::getObjectRangeAsStrin
 void        ConsoleObjectBaseImpl::checkObjectRange(bool)          { }
 bool        ConsoleObjectBaseImpl::objectHasBundledType() const    { return false; }
 // PE 0x10051E60 (RendDX9.dll copy, vtable +0x80 default: constructs an empty string).
+// BF2VoipServer.dll 0x1000DBC2
 std::string ConsoleObjectBaseImpl::getObjectTypeDescription() const { return std::string(); }
 
 ConsoleObjectBaseImpl::~ConsoleObjectBaseImpl() { }
 
 // Empty interface destructor, required by static generated bindings during process teardown.
+// BF2VoipServer.exe 0x00402EF8
 ConsoleObject::~ConsoleObject() { }
 
 // Defaults for subsequent generated bindings: object name, access and category.
@@ -161,6 +208,8 @@ const char*   consoleDefaultName()     { return g_defaultNameLower; }
 unsigned int  consoleDefaultAccess()   { return g_defaultAccess; }
 unsigned char consoleDefaultCategory() { return g_defaultCategory; }
 
+// BF2VoipServer.dll 0x1001FB10; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x0040E9F0; identity only, this voice copy differs from the current implementation
 SetConsoleClassDefaults::SetConsoleClassDefaults(const char* objectName, unsigned int access,
                                                  unsigned char category)
 {

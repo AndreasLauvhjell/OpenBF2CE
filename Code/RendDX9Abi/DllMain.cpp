@@ -5,6 +5,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+// PE 0x100742F0.
 BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID)
 {
     switch (reason)

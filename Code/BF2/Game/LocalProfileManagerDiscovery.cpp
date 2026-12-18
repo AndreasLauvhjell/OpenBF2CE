@@ -14,6 +14,7 @@
 #if !DEDICATED
 namespace dice { namespace hfe {
 
+// BF2.exe 0x004ABD40.
 bool LocalProfileManager::getLocalProfiles(std::vector<LocalProfile>& output, bool validOnly)
 {
     // PE4ABD4C: the cached path assigns even when the caller passes the cache itself.
@@ -69,11 +70,13 @@ bool LocalProfileManager::getLocalProfiles(std::vector<LocalProfile>& output, bo
     return true; // PE ignores findFiles' result, including its failure return.
 }
 
+// BF2.exe 0x004A76A0.
 std::string LocalProfileManager::getProfilesPath()
 {
     return std::string("@HOME@/Profiles/");
 }
 
+// BF2.exe 0x004AB920.
 bool LocalProfileManager::findProfileDirectory(const std::string& profileName,
                                              std::string& directory)
 {
@@ -89,6 +92,7 @@ bool LocalProfileManager::findProfileDirectory(const std::string& profileName,
     return false;
 }
 
+// BF2.exe 0x004A76C0.
 bool LocalProfileManager::loadProfileFile(const std::string& relativePath)
 {
     std::string path = getProfilesPath();
@@ -118,6 +122,7 @@ bool LocalProfileManager::loadProfileFile(const std::string& relativePath)
     return true;
 }
 
+// BF2.exe 0x004A8580.
 bool LocalProfileManager::validateProfileFiles(const std::string& directory)
 {
     // PE4A8596 is native string equality; unlike enumeration's comparison, it

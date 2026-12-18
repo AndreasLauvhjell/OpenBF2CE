@@ -1,0 +1,14 @@
+image,address,symbol,file,evidence,detail
+Memory.dll,0x10001100,"dice::hfe::memory::dumpAllocInfo(const char*, bool, bool, int)",Code/BF2/Memory/AllocInfo.cpp,string,literal 0x100050F0; 1 referencing function; 1 source definition
+Memory.dll,0x10001870,dice::hfe::memory::ChunkPools::getStatus(char*),Code/BF2/Memory/ChunkPools.cpp,string,literal 0x100052C8; 1 referencing function; 1 source definition
+Memory.dll,0x10001940,"dice::hfe::memory::ChunkPools::free(void*, int, int)",Code/BF2/Memory/ChunkPools.cpp,string,literal 0x10005308; 1 referencing function; 1 source definition
+Memory.dll,0x100019C0,"dice::hfe::memory::ChunkPools::setInternalPoolByIndex(int, int, MemoryPool*)",Code/BF2/Memory/ChunkPools.cpp,string,literal 0x10005348; 1 referencing function; 1 source definition
+Memory.dll,0x10001DC0,"dice::hfe::memory::{anon}::defaultErrorCallback(bool, const char*)",Code/BF2/Memory/Memory.cpp,string,literal 0x100053AC; 1 referencing function; 1 source definition
+Memory.dll,0x10001DF0,"DllMain(HINSTANCE, DWORD, LPVOID)",Code/BF2/Memory/Memory.cpp,calls,caller 0x10003FBB; site 0x10004027; CRT DLL entry calls three-argument user entry; attach initializes pools/current-thread; detach shuts pools and conditionally dumps leaks
+Memory.dll,0x10001F10,"dice::hfe::memory::bf_malloc(unsigned int, int)",Code/BF2/Memory/Memory.cpp,string,literal 0x10005428; 1 referencing function; 1 source definition
+Memory.dll,0x10002060,dice::hfe::memory::bf_free(void*),Code/BF2/Memory/Memory.cpp,string,literal 0x100055D0; 1 referencing function; 1 source definition
+Memory.dll,0x100021C0,dice::hfe::memory::memoryTraceReport(),Code/BF2/Memory/Memory.cpp,string,literal 0x10005640; 1 referencing function; 1 source definition
+Memory.dll,0x10002260,"dice::hfe::memory::get_callstack_debug_str(char*, int, int)",Code/BF2/Memory/Memory.cpp,string,literal 0x10005664; 1 referencing function; 1 source definition
+Memory.dll,0x10002340,dice::hfe::memory::histogramDump(const char*),Code/BF2/Memory/Histogram.cpp,string,literal 0x1000569C; 1 referencing function; 1 source definition
+Memory.dll,0x10002AC0,"dice::hfe::memory::findTraceIdentifier(const char*, TraceIdentifier**, int*)",Code/BF2/Memory/MemoryTrace.cpp,string,literal 0x10005764; 1 referencing function; 1 source definition
+Memory.dll,0x10002EB0,"dice::hfe::memory::buildTraceReport(TraceIdentifier**, int)",Code/BF2/Memory/MemoryTrace.cpp,string,literal 0x10005780; 1 referencing function; 1 source definition

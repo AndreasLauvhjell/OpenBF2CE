@@ -155,6 +155,7 @@ void runMenuScript(const char* file)
 }
 
 // RFC 1918 test on a network-order address; a null pointer counts as private.
+// BF2.exe 0x00488500.
 int isPrivateNetworkAddress(const InetAddrWord* address)
 {
     if (!address)
@@ -179,6 +180,7 @@ int isPrivateNetworkAddress(const InetAddrWord* address)
 } // namespace
 
 // Construction (0x4A27D0), destruction (0x4A20B0), the factory (0x410244) and the quartet
+// BF2.exe 0x004A27D0.
 SwiffHost::SwiffHost()
     : m_refCount(1), m_serverBrowserManager(0), m_loadingProgress(0.0f), m_flag28(true),
       m_playerStats(0), m_playerAwards(0), m_playerUnlocks(0), m_searchForPlayer(0), m_leaderBoard(0),
@@ -213,6 +215,7 @@ SwiffHost::SwiffHost()
 
 // the seven lazily created persistence objects are released (the singletons at +0x18,
 // +0x40, +0x44 and +0x4C are not), the MenuTeamManager pointer is cleared, then the members go.
+// BF2.exe 0x004A20B0.
 SwiffHost::~SwiffHost()
 {
     if (m_playerStats)      m_playerStats->release();
@@ -225,6 +228,7 @@ SwiffHost::~SwiffHost()
     m_menuTeamManager = 0;
 }
 
+// BF2.exe 0x00410244.
 IBase* SwiffHost::create(unsigned int iid, IBase* outer)
 {
     if (outer)
@@ -238,6 +242,7 @@ IBase* SwiffHost::create(unsigned int iid, IBase* outer)
 
 void  SwiffHost::addRef() { ++m_refCount; }
 int   SwiffHost::getRef() { return m_refCount; }
+// BF2.exe 0x004A2AD0.
 int   SwiffHost::release()
 {
     const int left = --m_refCount;
@@ -245,6 +250,7 @@ int   SwiffHost::release()
         delete this;
     return left;
 }
+// BF2.exe 0x004A2330.
 void* SwiffHost::queryInterface(unsigned int iid) const
 {
     if (iid == 1 || iid == IID_ISwiffHost)
@@ -254,6 +260,7 @@ void* SwiffHost::queryInterface(unsigned int iid) const
 
 // Creates the eight browser lists once. Favourites and history retain unanswered servers.
 // Requires the browser manager and the named lists it creates.
+// BF2.exe 0x004868E0.
 bool SwiffHost::init()
 {
     if (!s_serverListsCreated)
@@ -281,6 +288,7 @@ bool SwiffHost::init()
 }
 
 // menu/external/flashmenu/credits.con, once.
+// BF2.exe 0x00486AC0.
 bool SwiffHost::loadCredits()
 {
     if (!s_creditsLoaded)
@@ -292,12 +300,14 @@ bool SwiffHost::loadCredits()
 }
 
 // Deletes the named control map and creates a replacement through ControlMapManager.
+// BF2.exe 0x00486C20.
 bool SwiffHost::recreateControlMap(const std::string& name)
 {
     deleteControlMap(name);
     static_cast<io::IControlMapManager*>(io::controlMapManager)->create(name);
     return true;
 }
+// BF2.exe 0x00486C40.
 bool SwiffHost::deleteControlMap(const std::string& name)
 {
     static_cast<io::IControlMapManager*>(io::controlMapManager)->deleteControlMap(name);
@@ -306,6 +316,7 @@ bool SwiffHost::deleteControlMap(const std::string& name)
 
 // the per-frame update SwiffPlayer::update makes - the +0x24 hook, the demo library,
 // the server browser.
+// BF2.exe 0x00486C60.
 void SwiffHost::update()
 {
     onMenuActivated();
@@ -318,6 +329,7 @@ void SwiffHost::update()
 void SwiffHost::onMenuActivated() {}                        // nullsub_3 - the shipped body is empty
 
 // the last queued event is handed out and popped.
+// BF2.exe 0x0049CAF0.
 bool SwiffHost::pollEvent(MenuEvent& out)
 {
     if (m_events.empty())
@@ -331,6 +343,7 @@ bool SwiffHost::pollEvent(MenuEvent& out)
 
 // queued unless identical (type and arguments) to the last queued event.
 // [UNRESOLVED] the value the queued path returns (0x49CB70's, an insert cursor); 0 here.
+// BF2.exe 0x0049D210.
 int SwiffHost::pushEvent(MenuEvent& event)
 {
     if (m_events.empty() || m_events.back().type != event.type || !(m_events.back().args == event.args))
@@ -342,12 +355,14 @@ int SwiffHost::pushEvent(MenuEvent& event)
 }
 
 // +0x030..+0x054  the persistence objects (created by name, IID in hand) and the singletons
+// BF2.exe 0x004872C0.
 IBase* SwiffHost::getPlayerStats()
 {
     if (!m_playerStats)
         m_playerStats = classManager->createInstance(std::string("dice.hfe.PlayerStats"), IID_IPlayerStats, 0);
     return m_playerStats;
 }
+// BF2.exe 0x00487300.
 IBase* SwiffHost::getPlayerAwards()
 {
     if (!m_playerAwards)
@@ -357,24 +372,28 @@ IBase* SwiffHost::getPlayerAwards()
     }
     return m_playerAwards;
 }
+// BF2.exe 0x00487480.
 IBase* SwiffHost::getPlayerUnlocks()
 {
     if (!m_playerUnlocks)
         m_playerUnlocks = classManager->createInstance(std::string("dice.hfe.PlayerUnlocks"), IID_IPlayerUnlocks, 0);
     return m_playerUnlocks;
 }
+// BF2.exe 0x004874C0.
 IBase* SwiffHost::getSearchForPlayer()
 {
     if (!m_searchForPlayer)
         m_searchForPlayer = classManager->createInstance(std::string("dice.hfe.SearchForPlayer"), IID_ISearchForPlayer, 0);
     return m_searchForPlayer;
 }
+// BF2.exe 0x00487500.
 IBase* SwiffHost::getLeaderBoard()
 {
     if (!m_leaderBoard)
         m_leaderBoard = classManager->createInstance(std::string("dice.hfe.LeaderBoard"), IID_ILeaderBoard, 0);
     return m_leaderBoard;
 }
+// BF2.exe 0x004871E0.
 IBase* SwiffHost::getDemoLibrary()
 {
     if (!m_demoLibrary)
@@ -384,6 +403,7 @@ IBase* SwiffHost::getDemoLibrary()
     }
     return m_demoLibrary;
 }
+// BF2.exe 0x00487270.
 IBase* SwiffHost::getPlayerUnlockInfo()
 {
     if (!m_playerUnlockInfo)
@@ -393,6 +413,7 @@ IBase* SwiffHost::getPlayerUnlockInfo()
     }
     return m_playerUnlockInfo;
 }
+// BF2.exe 0x00487540.
 IBase* SwiffHost::getServerLogoManager()
 {
     if (!m_serverLogoManager)
@@ -404,6 +425,7 @@ IBase* SwiffHost::getServerLogoManager()
     }
     return m_serverLogoManager;
 }
+// BF2.exe 0x004875A0.
 IBase* SwiffHost::getMenuTeamManager()
 {
     if (!m_menuTeamManager)
@@ -414,6 +436,7 @@ IBase* SwiffHost::getMenuTeamManager()
     }
     return m_menuTeamManager;
 }
+// BF2.exe 0x00487230.
 IBase* SwiffHost::getPlayerRankInfo()
 {
     if (!m_playerRankInfo)
@@ -422,22 +445,27 @@ IBase* SwiffHost::getPlayerRankInfo()
 }
 
 // +0x058..+0x0B8  the running game, the cursors, names and the command-line file
+// BF2.exe 0x004875F0.
 std::string SwiffHost::getCurrentMapName()
 {
     if (game)
         return std::string(game->getCurrentMapName());
     return std::string("$noCurrentGame");
 }
+// BF2.exe 0x00487630.
 std::string SwiffHost::getCurrentMapGameMode()
 {
     if (game)
         return std::string(game->getCurrentMapGameMode());
     return std::string("$noCurrentGame");
 }
+// BF2.exe 0x00487670.
 int SwiffHost::getCurrentMapMaxPlayers() { return game ? game->getCurrentMapMaxPlayers() : 0; }
+// BF2.exe 0x00487690.
 int SwiffHost::getCurrentMapSize()       { return game ? game->getCurrentMapSize() : 0; }
 
 // SwiffPlayer +0x60, then the window stops hiding the cursor (+0x3B).
+// BF2.exe 0x00486E10.
 bool SwiffHost::setPlayerRenderCapability0(intptr_t value)
 {
     IBase* player = classManager->getSingleton(std::string("SwiffPlayer"));
@@ -448,6 +476,7 @@ bool SwiffHost::setPlayerRenderCapability0(intptr_t value)
 }
 
 // 0x488960 (326 B): the three .ani cursors, loaded once from their mod-relative files.
+// BF2.exe 0x00488960.
 void* SwiffHost::getCursor(int which)
 {
     if (s_cursorsLoaded)
@@ -475,6 +504,7 @@ void* SwiffHost::getCursor(int which)
     return m_cursors[which];
 }
 
+// BF2.exe 0x00486E80.
 bool SwiffHost::setPlayerRenderCapability1(intptr_t value)
 {
     IBase* player = classManager->getSingleton(std::string("SwiffPlayer"));
@@ -484,6 +514,7 @@ void SwiffHost::setFlag28(bool value) { m_flag28 = value; }
 bool SwiffHost::getFlag28()           { return m_flag28; }
 
 // ServerBrowserManager +0x14 by name (the manager fetched on demand, unguarded after).
+// BF2.exe 0x00486D10.
 ui::IServerBrowser* SwiffHost::getServerList(const std::string& name)
 {
     if (!m_serverBrowserManager)
@@ -491,11 +522,13 @@ ui::IServerBrowser* SwiffHost::getServerList(const std::string& name)
     return static_cast<ui::IServerBrowserManager*>(m_serverBrowserManager)->getList(name);
 }
 
+// BF2.exe 0x00486D80.
 bool SwiffHost::getPlayerName(std::string& out, const std::string& fallback)
 {
     out = settings->stringGet(std::string("GSPlayerName"), fallback);
     return true;
 }
+// BF2.exe 0x00486DD0.
 bool SwiffHost::setPlayerName(const std::string& name)
 {
     settings->stringSet(std::string("GSPlayerName"), name);
@@ -503,6 +536,7 @@ bool SwiffHost::setPlayerName(const std::string& name)
 }
 
 // 0x48A110 (328 B): CommandLine.cmd's whole text; a missing file posts a type-1 message.
+// BF2.exe 0x0048A110.
 bool SwiffHost::getCommandLineFile(std::string& out)
 {
     out = "";
@@ -526,6 +560,7 @@ bool SwiffHost::getCommandLineFile(std::string& out)
 }
 
 // 0x493B90 (211 B): event 5 (parseParameters) with the text, then the text appended to the file.
+// BF2.exe 0x00493B90.
 bool SwiffHost::setCommandLineFile(const std::string& commandLine)
 {
     MenuEvent event;
@@ -538,6 +573,7 @@ bool SwiffHost::setCommandLineFile(const std::string& commandLine)
 }
 
 void  SwiffHost::setLoadingProgress(float value) { m_loadingProgress = value; }
+// BF2.exe 0x00486FF0.
 float SwiffHost::getLoadingProgress()
 {
     // Returns cached progress when no load record exists; otherwise converts its percentage to 0..1.
@@ -568,18 +604,21 @@ float SwiffHost::getLoadingProgress()
     }
     return percent * 0.01f;
 }
+// BF2.exe 0x00487010.
 int SwiffHost::getGameStatus()
 {
     if (gameLogic && gameLogic->isLevelLoaded())
         return gameLogic->getGameStatus();
     return 1;
 }
+// BF2.exe 0x00487040.
 float SwiffHost::getTimeUntilRestartMap()
 {
     if (!gameLogic)
         return 0.0f;
     return gameLogic->getTimeUntilRestartMap();
 }
+// BF2.exe 0x00487060.
 std::string SwiffHost::getLoadingRecordString()
 {
     // copy the loading record's +0x0C current-file string, or an empty literal when
@@ -588,6 +627,7 @@ std::string SwiffHost::getLoadingRecordString()
 }
 
 // the current mod's <sp_startup_map>, "gulf_of_oman" (and false) when it has none.
+// BF2.exe 0x004870A0.
 bool SwiffHost::getSpStartupMap(std::string& out)
 {
     const IModInfo::Mod* mod = static_cast<IModInfo*>(getModInfo())->getCurrentMod();
@@ -598,13 +638,17 @@ bool SwiffHost::getSpStartupMap(std::string& out)
     out = "gulf_of_oman";
     return false;
 }
+// BF2.exe 0x00486CD0.
 bool SwiffHost::getLocalizedString(std::wstring& out, const std::string& key)
 {
     out = static_cast<io::ILexicon*>(io::lexicon)->getString(key);
     return true;
 }
+// BF2.exe 0x004931B0.
 bool SwiffHost::requestEvent1()        { MenuEvent e; e.type = 1;  pushEvent(e); return true; }
+// BF2.exe 0x00491800.
 bool SwiffHost::requestQuit()          { MenuEvent e; e.type = 2;  pushEvent(e); return true; }
+// BF2.exe 0x00491860.
 bool SwiffHost::requestShutdownGame()  { MenuEvent e; e.type = 17; pushEvent(e); return true; }
 bool SwiffHost::isGameRunning(bool* out)
 {
@@ -613,16 +657,27 @@ bool SwiffHost::isGameRunning(bool* out)
 }
 
 // +0x0BC..+0x0E4  message id, frame label, flags and the join settings
+// BF2.exe 0x00487A40.
 int  SwiffHost::getMessageId()                       { return m_messageId; }
+// BF2.exe 0x00487A50.
 void SwiffHost::setMessageId(int id)                 { m_messageId = id; }
+// BF2.exe 0x00487C40.
 std::string SwiffHost::getFrameLabel()               { return m_frameLabel; }
+// BF2.exe 0x00487C60.
 void SwiffHost::setFrameLabel(const std::string& s)  { m_frameLabel = s; }
+// BF2.exe 0x00488120.
 bool SwiffHost::getFlag7B8()                         { return m_flag7B8; }
+// BF2.exe 0x00488130.
 void SwiffHost::setFlag7B8(bool value)               { m_flag7B8 = value; }
+// BF2.exe 0x00488140.
 bool SwiffHost::getGameStarting()                    { return m_gameStarting; }
+// BF2.exe 0x00488150.
 void SwiffHost::setGameStarting(bool value)          { m_gameStarting = value; }
+// BF2.exe 0x00488270.
 std::string SwiffHost::getJoinAddressSetting()       { return settings->stringGet(std::string("GSJoinAddress"), std::string("")); }
+// BF2.exe 0x00488320.
 std::string SwiffHost::getPasswordSetting()          { return settings->stringGet(std::string("GSPassword"), std::string("")); }
+// BF2.exe 0x004882D0.
 int SwiffHost::getPortSetting()
 {
     const int fallback = 16567;
@@ -630,6 +685,7 @@ int SwiffHost::getPortSetting()
 }
 
 // Queues a host-server request for level's map and game mode and returns true. Requires a nonnull level.
+// BF2.exe 0x00493B00.
 bool SwiffHost::requestHostServer(const SwiffSinglePlayerLevel* level)
 {
     MenuEvent event;
@@ -641,6 +697,7 @@ bool SwiffHost::requestHostServer(const SwiffSinglePlayerLevel* level)
 }
 
 // 0x496270 (931 B): the eight single-player rows, verbatim.
+// BF2.exe 0x00496270.
 bool SwiffHost::getSinglePlayerLevels(std::vector<SwiffSinglePlayerLevel>& out)
 {
     static const struct { int index; const char* name; const char* map; const char* mode; } rows[8] = {
@@ -665,6 +722,7 @@ bool SwiffHost::getSinglePlayerLevels(std::vector<SwiffSinglePlayerLevel>& out)
     return true;
 }
 // Writes the map-list entry count to out and returns true.
+// BF2.exe 0x00486CB0.
 bool SwiffHost::getMapListCount(int* out)
 {
     *out = mapList->getMapCount();
@@ -672,21 +730,25 @@ bool SwiffHost::getMapListCount(int* out)
 }
 
 // +0x0F4..+0x0FC, +0x128..+0x130  the +0xEF4 server-entry vector
+// BF2.exe 0x00493270.
 bool SwiffHost::clearServerEntries()
 {
     std::vector<SwiffServerEntry>().swap(m_serverEntries);
     return true;
 }
+// BF2.exe 0x00495FB0.
 bool SwiffHost::setServerEntries(const std::vector<SwiffServerEntry>& entries)
 {
     m_serverEntries = entries;
     return true;
 }
+// BF2.exe 0x00495FD0.
 bool SwiffHost::getServerEntries(std::vector<SwiffServerEntry>& out)
 {
     out = m_serverEntries;
     return true;
 }
+// BF2.exe 0x00495F40.
 bool SwiffHost::addServerEntry(const std::string& map, const std::string& gameMode, int size)
 {
     SwiffServerEntry entry;
@@ -696,6 +758,7 @@ bool SwiffHost::addServerEntry(const std::string& map, const std::string& gameMo
     m_serverEntries.push_back(entry);
     return true;
 }
+// BF2.exe 0x00493210.
 bool SwiffHost::removeServerEntry(unsigned int index)
 {
     if (index >= m_serverEntries.size())
@@ -704,6 +767,7 @@ bool SwiffHost::removeServerEntry(unsigned int index)
     return true;
 }
 // 0x495FF0 (639 B): two working copies, the neighbour swap, then the vector refilled row by row.
+// BF2.exe 0x00495FF0.
 bool SwiffHost::moveServerEntry(unsigned int index, bool up)
 {
     if (m_serverEntries.empty())
@@ -737,6 +801,7 @@ bool SwiffHost::moveServerEntry(unsigned int index, bool up)
 // Resolves address and queues a server join. port is the game port; queryPort is the browser query port.
 // A zero game port is queried or taken from settings. Returns false for a pending join, invalid address
 // or missing query result. Success means the join was queued, not that a connection was established.
+// BF2.exe 0x004932C0.
 bool SwiffHost::joinServer(const std::string& address, int port, int queryPort)
 {
     if (m_flagEC4)
@@ -795,6 +860,7 @@ bool SwiffHost::joinServer(const std::string& address, int port, int queryPort)
 }
 // Saves profile settings and queues hosting of the selected map.
 // Returns false when the ordinary map list is empty or invalid; true means the host event was queued.
+// BF2.exe 0x00493580.
 bool SwiffHost::hostServer()
 {
     if (m_flagEC4 == 1)
@@ -880,6 +946,7 @@ bool SwiffHost::hostServer()
     return true;
 }
 // Performs the blocking GameSpy availability check.
+// BF2.exe 0x00486F30.
 bool SwiffHost::isGameSpyAvailable()
 {
     GSIStartAvailableCheck("battlefield2");
@@ -892,21 +959,26 @@ bool SwiffHost::isGameSpyAvailable()
 // "<address> <queryPort> <hostPort>" into these three statics, clearServerId writes "0.0.0.0", 0, 0,
 // and the sponsor rows, cacheExtendedServerInfo and the players / serverExtendedInfo lists read them
 // back to fetch that server's record.
+// BF2.exe 0x00486F60.
 void SwiffHost::setSelectedServer(const std::string& address, int queryPort, int hostPort)
 {
     s_selectedServerAddress = address;
     s_selectedServerQueryPort = queryPort;
     s_selectedServerHostPort = hostPort;
 }
+// BF2.exe 0x00486F90.
 void SwiffHost::getSelectedServer(std::string& address, int* queryPort, int* hostPort)
 {
     address = s_selectedServerAddress;
     *queryPort = s_selectedServerQueryPort;
     *hostPort = s_selectedServerHostPort;
 }
+// BF2.exe 0x00486FC0.
 int  SwiffHost::getIndexedInt(int index)            { return m_indexedInts[index]; }
+// BF2.exe 0x00486FD0.
 void SwiffHost::setIndexedInt(int index, int value) { m_indexedInts[index] = value; }
 // Returns the configured server address, query port and game port.
+// BF2.exe 0x00487180.
 bool SwiffHost::getServerSettingsInfo(std::string& interfaceIP, int* queryPort, int* port)
 {
     *queryPort = serverSettings->m_gameSpyPort;
@@ -914,6 +986,7 @@ bool SwiffHost::getServerSettingsInfo(std::string& interfaceIP, int* queryPort, 
     *port = serverSettings->m_serverPort;
     return true;
 }
+// BF2.exe 0x004876B0.
 IBase* SwiffHost::getModInfo()
 {
     if (!m_modInfo)
@@ -924,16 +997,24 @@ std::string SwiffHost::getModDirectorySetting()
 {
     return settings->stringGet(std::string("GSModDirectory"), std::string("mods/bf2"));
 }
+// BF2.exe 0x00487770.
 std::string SwiffHost::getServerListKind()                    { return m_serverListKind; }
+// BF2.exe 0x00487790.
 void SwiffHost::setServerListKind(const std::string& kind)    { m_serverListKind = kind; }
+// BF2.exe 0x00487CF0.
 int  SwiffHost::getLeaderboardCategory()                      { return m_leaderboardCategory; }
 void SwiffHost::setLeaderboardCategory(int category)          { m_leaderboardCategory = category; }
+// BF2.exe 0x00487D10.
 int  SwiffHost::getLeaderboardId()                            { return m_leaderboardId; }
+// BF2.exe 0x00487D20.
 void SwiffHost::setLeaderboardId(int id)                      { m_leaderboardId = id; }
+// BF2.exe 0x00487D30.
 int  SwiffHost::getLeaderboardPosition()                      { return m_leaderboardPosition; }
+// BF2.exe 0x00487D40.
 void SwiffHost::setLeaderboardPosition(int position)          { m_leaderboardPosition = position >= 1 ? position : 1; }
 
 // Selects a player for the leaderboard view.
+// BF2.exe 0x00496DF0.
 void SwiffHost::goLeaderboardPlayer(int playerId)
 {
     if (!playerId)
@@ -971,6 +1052,7 @@ int firstRowPosition(const std::vector<Row>& rows)
 
 // Returns the first cached row's position for a player, without fetching.
 // Returns zero for no player, an uncached or empty board, or a request outside 0..30.
+// BF2.exe 0x0048CC00.
 int SwiffHost::getLeaderboardPlayerPosition(int playerId, int request)
 {
     if (!playerId)
@@ -996,9 +1078,13 @@ int SwiffHost::getLeaderboardPlayerPosition(int playerId, int request)
         return 0;
     }
 }
+// BF2.exe 0x00487D70.
 void SwiffHost::setIntE98(int value)                          { m_intE98 = value; }
+// BF2.exe 0x00487D80.
 int  SwiffHost::getIntE98()                                   { return m_intE98; }
+// BF2.exe 0x00487D90.
 std::string SwiffHost::getGameMode()                          { return m_gameMode; }
+// BF2.exe 0x00487DB0.
 void SwiffHost::setGameMode(const std::string& mode)          { m_gameMode = mode; }
 // 0x497E90 (718 B). Refused while a join is pending (+0xEC4). Otherwise the page is reset, the
 // GameServerSettings applied, and the "playNow" list refreshed synchronously and sorted by ping.
@@ -1006,6 +1092,7 @@ void SwiffHost::setGameMode(const std::string& mode)          { m_gameMode = mod
 // version is queried again (fillRecord, basic keys, no cache); a row that answers with players,
 // a free slot and a ping becomes the selected server and is joined. The first join that is queued
 // answers true. With no such row the front end gets the type-3 "noplaynowservers" message.
+// BF2.exe 0x00497E90.
 bool SwiffHost::playNow()
 {
     if (m_flagEC4 == 1)                                                        // byte +0xEC4
@@ -1047,6 +1134,7 @@ bool SwiffHost::playNow()
     return false;
 }
 // Clears previous round results. [CHOSEN, not recovered] Returns zero; existing callers ignore the result.
+// BF2.exe 0x00499100.
 int SwiffHost::resetEndOfRoundInfo()
 {
     SwiffEndOfRoundInfo fresh;
@@ -1054,16 +1142,21 @@ int SwiffHost::resetEndOfRoundInfo()
     return 0;
 }
 // 0x4881E0: `lea eax, [ecx+0x7BC]`.
+// BF2.exe 0x004881E0.
 SwiffEndOfRoundInfo* SwiffHost::getEndOfRoundInfo()           { return &m_endOfRoundInfo; }
+// BF2.exe 0x004881F0.
 std::string SwiffHost::getTeamName(int team)
 {
     if (gameLogic)
         return std::string(gameLogic->getTeamName(team + 1));
     return std::string("");
 }
+// BF2.exe 0x00488240.
 std::string SwiffHost::getJoinPassword()                      { return m_joinPassword; }
+// BF2.exe 0x00488260.
 void SwiffHost::setJoinPassword(const std::string& password)  { m_joinPassword = password; }
 // event 6 - BF2Engine::renderMenu plays it through IBfSound.
+// BF2.exe 0x00493C70.
 bool SwiffHost::playSound(const std::string& name)
 {
     MenuEvent event;
@@ -1080,6 +1173,7 @@ void SwiffHost::slot18C(int a)
     if (g_bfSound)
         g_bfSound->setMuteState(static_cast<MuteState>(1), static_cast<unsigned char>(a) != 0);
 }
+// BF2.exe 0x0048A260.
 bool SwiffHost::getModCount(int* out)
 {
     std::vector<IModInfo::Mod>* mods = static_cast<IModInfo*>(getModInfo())->getModList();
@@ -1089,6 +1183,7 @@ bool SwiffHost::getModCount(int* out)
 // 0x4A2B00: the indexed row of the mod list assigned to the caller's record (0x481490 is
 // IModInfo::Mod's implicit operator=: nine strings, the map vector 0x4811D0, the mode vector
 // 0x47F260, two strings). The index is not range-checked and the answer is always true.
+// BF2.exe 0x004A2B00.
 bool SwiffHost::getModAt(int index, IModInfo::Mod* out)
 {
     std::vector<IModInfo::Mod>* mods = static_cast<IModInfo*>(getModInfo())->getModList();   // +0x120, +0x14
@@ -1096,6 +1191,7 @@ bool SwiffHost::getModAt(int index, IModInfo::Mod* out)
     return true;
 }
 // event 11 (activateMod), or the "no mod specified" type-1 message for a null name.
+// BF2.exe 0x00493CE0.
 bool SwiffHost::requestActivateMod(const std::string* mod)
 {
     if (mod)
@@ -1110,6 +1206,7 @@ bool SwiffHost::requestActivateMod(const std::string* mod)
     return false;
 }
 // event 10 (browseModHomepage) with the mod's url (PE +112 of the Mod record).
+// BF2.exe 0x00493E00.
 bool SwiffHost::requestBrowseModHomepage(const IModInfo::Mod* mod)
 {
     if (mod)
@@ -1131,6 +1228,7 @@ bool SwiffHost::getVersionString(std::string& out)
 }
 // +0x1A4 getEndOfRoundSummary (0x499380) is in Menu/SwiffHostEndOfRound.cpp - it copies the
 // end-of-round record's team rows, not the stats cache.
+// BF2.exe 0x004871C0.
 bool SwiffHost::isGameLogicServer()                           { return gameLogic && gameLogic->isServer(); }
 namespace {
 // The readers of PE 0x49D450: a key through IPlayerStats::getKeyValue(0, key) - +0x24 on the host's
@@ -1156,6 +1254,7 @@ const char* const kStatsMapIds[31] = {
 
 // 0x4877A0 (in full): the key's value through the stats object, atol, and when it is not zero the
 // date it names through formatDate (+0x22C); "-" otherwise.
+// BF2.exe 0x004877A0.
 std::string SwiffHost::statDate(const std::string& key)
 {
     IPlayerStats* stats = static_cast<IPlayerStats*>(getPlayerStats());
@@ -1325,6 +1424,7 @@ bool SwiffHost::fetchPlayerStats(int playerId)
 
 // Copies the player's stats to out, refreshing entries older than an hour.
 // Returns false if no usable record is available. A zero playerId returns true without writing out.
+// BF2.exe 0x00496AB0.
 bool SwiffHost::getPlayerStatsRecord(int playerId, SwiffPlayerStatsRecord& out)
 {
     if (!playerId)
@@ -1357,6 +1457,7 @@ bool SwiffHost::getPlayerStatsRecord(int playerId, SwiffPlayerStatsRecord& out)
 }
 
 // +0x1B4..+0x1C0, +0x29C, +0x3B4  the rank table (ranks.con)
+// BF2.exe 0x0048CB20.
 std::string SwiffHost::getRankName(int id)
 {
     loadRanks();
@@ -1365,19 +1466,23 @@ std::string SwiffHost::getRankName(int id)
         return std::string("-");
     return it->second.name;
 }
+// BF2.exe 0x0048CB80.
 int SwiffHost::getRankB(int id)
 {
     loadRanks();
     std::map<int, SwiffRankRecord>::iterator it = m_ranks.find(id);
     return it == m_ranks.end() ? 0 : it->second.b;
 }
+// BF2.exe 0x0048CBC0.
 int SwiffHost::getRankC(int id)
 {
     loadRanks();
     std::map<int, SwiffRankRecord>::iterator it = m_ranks.find(id);
     return it == m_ranks.end() ? 0 : it->second.c;
 }
+// BF2.exe 0x0048A2B0.
 int SwiffHost::getRankCount()                                  { return static_cast<int>(m_ranks.size()); }
+// BF2.exe 0x00494030.
 void SwiffHost::addRank(int id, int a, int b, int c, const std::string& name)
 {
     loadRanks();
@@ -1387,6 +1492,7 @@ void SwiffHost::addRank(int id, int a, int b, int c, const std::string& name)
     record.c = c;
     record.name = name;
 }
+// BF2.exe 0x00487820.
 bool SwiffHost::loadRanks()
 {
     if (!s_ranksLoaded)
@@ -1399,6 +1505,7 @@ bool SwiffHost::loadRanks()
 
 // +0x1C4..+0x1D4  the unlock record and the stats fetches
 // the cached record when it is this player's and under an hour old, else a fetch.
+// BF2.exe 0x00496C00.
 bool SwiffHost::getUnlocks(int playerId, IPlayerUnlocks::UnlockCache* out)
 {
     time_t now;
@@ -1416,6 +1523,7 @@ bool SwiffHost::getUnlocks(int playerId, IPlayerUnlocks::UnlockCache* out)
     return false;
 }
 // PlayerUnlocks fills the record; on success the id and the time are stamped.
+// BF2.exe 0x004879F0.
 bool SwiffHost::fetchUnlocks(int playerId)
 {
     IBase* unlocks = getPlayerUnlocks();
@@ -1456,6 +1564,7 @@ void visitLeaderboardGroup(SwiffLeaderboardCache& cache, int request, Visitor vi
 
 // Refreshes the requested group when empty, cached for another position, or more than an hour past
 // cache construction. Copies the entire cache to out and returns true, including for unknown requests.
+// BF2.exe 0x00498550.
 bool SwiffHost::getLeaderboard(SwiffLeaderboardCache* out, int request, int position)
 {
     time_t now;
@@ -1470,6 +1579,7 @@ bool SwiffHost::getLeaderboard(SwiffLeaderboardCache* out, int request, int posi
 
 // Creates or refreshes the player's requested board and copies the entire player cache to out.
 // Refreshes empty boards, a different player's first row, or caches over an hour past construction.
+// BF2.exe 0x0049F8F0.
 bool SwiffHost::getLeaderboardPlayer(int playerId, SwiffLeaderboardCache* out, int request)
 {
     time_t now;
@@ -1498,6 +1608,7 @@ bool SwiffHost::getLeaderboardPlayer(int playerId, SwiffLeaderboardCache* out, i
 
 // fetchLeaderboard's key readers. Each asks the lazy getter again
 // (+0x40, a table call) and looks the key up twice: once to test, once to read.
+// BF2.exe 0x00487B00.
 int SwiffHost::leaderboardInt(int row, const std::string& key)
 {
     LeaderBoard* board = static_cast<LeaderBoard*>(static_cast<ILeaderBoard*>(getLeaderBoard()));
@@ -1505,6 +1616,7 @@ int SwiffHost::leaderboardInt(int row, const std::string& key)
         return 0;
     return atoi(board->getKeyMap(row)->findKey(key)->value.c_str());
 }
+// BF2.exe 0x00487A90.
 std::string SwiffHost::leaderboardString(int row, const std::string& key)
 {
     LeaderBoard* board = static_cast<LeaderBoard*>(static_cast<ILeaderBoard*>(getLeaderBoard()));
@@ -1512,6 +1624,7 @@ std::string SwiffHost::leaderboardString(int row, const std::string& key)
         return std::string(board->getKeyMap(row)->findKey(key)->value);
     return std::string("");
 }
+// BF2.exe 0x00487B80.
 double SwiffHost::leaderboardFloat(int row, const std::string& key)
 {
     LeaderBoard* board = static_cast<LeaderBoard*>(static_cast<ILeaderBoard*>(getLeaderBoard()));
@@ -1521,6 +1634,7 @@ double SwiffHost::leaderboardFloat(int row, const std::string& key)
 }
 
 // Fetches a leaderboard group into the host cache.
+// BF2.exe 0x004A0330.
 bool SwiffHost::fetchLeaderboard(int playerId, int request, int position)
 {
     ILeaderBoard* const board = static_cast<ILeaderBoard*>(getLeaderBoard());      // +0x40
@@ -1651,17 +1765,20 @@ bool SwiffHost::fetchLeaderboard(int playerId, int request, int position)
     cache.position = position;
     return true;
 }
+// BF2.exe 0x00487C00.
 void SwiffHost::setViewportSize(int width, int height)
 {
     m_viewportWidth = width;
     m_viewportHeight = height;
 }
+// BF2.exe 0x00487C20.
 void SwiffHost::getViewportSize(unsigned int* width, unsigned int* height)
 {
     *width = static_cast<unsigned int>(m_viewportWidth);
     *height = static_cast<unsigned int>(m_viewportHeight);
 }
 // [CHOSEN] Copies the system-info singleton's computer name to out and returns true.
+// BF2.exe 0x00486EE0.
 bool SwiffHost::getComputerName(std::string& out)
 {
     out = systemInfo()->getComputerName();
@@ -1670,6 +1787,7 @@ bool SwiffHost::getComputerName(std::string& out)
 
 // Adds a message to the five-entry queue, discarding the oldest entry when full.
 // Returns false while messages are disabled.
+// BF2.exe 0x00496CA0.
 bool SwiffHost::postMessage(const SwiffHostMessage& message)
 {
     const bool enabled = areMessagesEnabled();
@@ -1696,8 +1814,10 @@ bool SwiffHost::postMessage(const SwiffHostMessage& message)
     }
     return enabled;
 }
+// BF2.exe 0x0048A2C0.
 int SwiffHost::getMessageCount()                              { return static_cast<int>(m_messages.size()); }
 // the index-th message of a type, else a function-static empty record.
+// BF2.exe 0x0048BFE0.
 SwiffHostMessage* SwiffHost::getMessageByType(int index, int type)
 {
     int seen = 0;
@@ -1712,7 +1832,9 @@ SwiffHostMessage* SwiffHost::getMessageByType(int index, int type)
     static SwiffHostMessage empty;
     return &empty;
 }
+// BF2.exe 0x0048BF60.
 SwiffHostMessage* SwiffHost::getMessage(int index)            { return m_messages.data() + index; }   // unchecked, as shipped
+// BF2.exe 0x00494220.
 bool SwiffHost::removeMessageByType(int index, int type)
 {
     int seen = 0;
@@ -1729,6 +1851,7 @@ bool SwiffHost::removeMessageByType(int index, int type)
     }
     return false;
 }
+// BF2.exe 0x004941B0.
 bool SwiffHost::removeMessage(unsigned int index)
 {
     if (index >= m_messages.size())
@@ -1737,6 +1860,7 @@ bool SwiffHost::removeMessage(unsigned int index)
     return true;
 }
 void SwiffHost::clearMessages()                               { std::vector<SwiffHostMessage>().swap(m_messages); }
+// BF2.exe 0x0048BF80.
 int SwiffHost::countMessagesByType(int type)
 {
     int count = 0;
@@ -1745,6 +1869,7 @@ int SwiffHost::countMessagesByType(int type)
             ++count;
     return count;
 }
+// BF2.exe 0x004942C0.
 bool SwiffHost::popLastMessage(SwiffHostMessage& out, bool remove)
 {
     if (m_messages.empty())
@@ -1756,6 +1881,7 @@ bool SwiffHost::popLastMessage(SwiffHostMessage& out, bool remove)
         m_messages.pop_back();
     return true;
 }
+// BF2.exe 0x00494390.
 bool SwiffHost::removeLastMessage()
 {
     if (m_messages.empty())
@@ -1763,13 +1889,16 @@ bool SwiffHost::removeLastMessage()
     m_messages.pop_back();
     return true;
 }
+// BF2.exe 0x00494490.
 bool SwiffHost::setMessagesEnabled(bool enabled)
 {
     m_messagesEnabled = enabled;
     clearMessages();
     return m_messagesEnabled;
 }
+// BF2.exe 0x00488110.
 bool SwiffHost::areMessagesEnabled()                          { return m_messagesEnabled; }
+// BF2.exe 0x00487C70.
 bool SwiffHost::getPendingRecord(int* outCode, std::string& outText)
 {
     if (!m_pendingCode)
@@ -1778,12 +1907,15 @@ bool SwiffHost::getPendingRecord(int* outCode, std::string& outText)
     outText = m_pendingText;
     return true;
 }
+// BF2.exe 0x00487CA0.
 void SwiffHost::setPendingRecord(int code, const std::string& text)
 {
     m_pendingCode = code;
     m_pendingText = text;
 }
+// BF2.exe 0x00487CC0.
 int  SwiffHost::getSelectedPlayerId()                         { return m_selectedPlayerId; }
+// BF2.exe 0x00494410.
 void SwiffHost::setSelectedPlayerId(int id)
 {
     // PE494410..494486: the id is stored before either arm. Logout's zero-id
@@ -1799,9 +1931,11 @@ void SwiffHost::setSelectedPlayerId(int id)
     (void) getPlayerStatsRecord(id, record);
     m_selectedPlayerName = record.nick;
 }
+// BF2.exe 0x00487CD0.
 std::string SwiffHost::getSelectedPlayerName()                { return m_selectedPlayerName; }
 // Copies cached awards to out, refreshing entries older than one hour.
 // Returns false for a failed uncached fetch; a failed refresh still returns true with the emptied cached list.
+// BF2.exe 0x004A2380.
 bool SwiffHost::getCachedAwards(int profileId, IPlayerAwards::AwardList* out)
 {
     time_t now;
@@ -1834,6 +1968,7 @@ bool SwiffHost::getCachedAwards(int profileId, IPlayerAwards::AwardList* out)
 
 // +0x22C..+0x250  formatters, the storage strings and the network helpers
 // 0x487F70 (410 B): "%d-%s-%.2d" of the year, a two-digit month name and the day; "-" for no time.
+// BF2.exe 0x00487F70.
 std::string SwiffHost::formatDate(const time_t* time)
 {
     std::string result;
@@ -1851,6 +1986,7 @@ std::string SwiffHost::formatDate(const time_t* time)
 }
 // 0x487DC0 (a non-virtual twin of formatDate, fetchLeaderboard's board dates): the year, month
 // name and day as formatDate, then "%.2d:%.2d" of the hour and minute; "-" for no time.
+// BF2.exe 0x00487DC0.
 std::string SwiffHost::formatDateTime(const time_t* time)
 {
     std::string result;
@@ -1868,6 +2004,7 @@ std::string SwiffHost::formatDateTime(const time_t* time)
     return result;
 }
 // 0x4888A0: "%d:%.2d:%.2d" of hours, minutes and seconds.
+// BF2.exe 0x004888A0.
 std::string SwiffHost::formatDuration(int seconds)
 {
     const int hours = seconds / 60 / 60;
@@ -1876,6 +2013,7 @@ std::string SwiffHost::formatDuration(int seconds)
 }
 // 0x48A2F0 (344 B): a "$/" prefix selects the game root, otherwise the menu directory - spelled
 // "Extermal" in the binary; the file manager resolves the rest.
+// BF2.exe 0x0048A2F0.
 std::string SwiffHost::resolveMenuPath(const std::string& path)
 {
     static const std::string dollarSlash("$/");
@@ -1893,6 +2031,7 @@ std::string SwiffHost::resolveMenuPath(const std::string& path)
     result = base;
     return result;
 }
+// BF2.exe 0x0048D100.
 std::string SwiffHost::getStorageString(const std::string& key, const std::string& fallback)
 {
     std::map<std::string, std::string>::iterator it = m_storage.find(key);
@@ -1900,9 +2039,12 @@ std::string SwiffHost::getStorageString(const std::string& key, const std::strin
         return fallback;
     return it->second;
 }
+// BF2.exe 0x004918C0.
 void SwiffHost::setStorageString(const std::string& key, const std::string& value)   { m_storage[key] = value; }
+// BF2.exe 0x00497680.
 void SwiffHost::removeStorageString(const std::string& key)                          { m_storage.erase(key); }
 // the profile manager shuts down, the messages go, event 14 carries the name.
+// BF2.exe 0x004944C0.
 void SwiffHost::handleProfileTransition(const std::string& name)
 {
     IBase* manager = classManager->getSingleton(std::string("LocalProfileManager"));
@@ -1917,6 +2059,7 @@ void SwiffHost::handleProfileTransition(const std::string& name)
     }
 }
 // 0x488440 (188 B): Winsock 1.1, gethostbyname, the first address as a dotted quad in a static buffer.
+// BF2.exe 0x00488440.
 std::string SwiffHost::resolveHostName(const std::string& name)
 {
 #if defined(_WIN32)
@@ -1950,6 +2093,7 @@ std::string SwiffHost::resolveHostName(const std::string& name)
     return std::string(s_resolvedAddress);
 }
 // inet_addr, or a host lookup when the text is not numeric; the RFC 1918 test on it.
+// BF2.exe 0x00488560.
 bool SwiffHost::isPrivateAddress(const std::string& address)
 {
     const char* text = address.c_str();
@@ -1962,6 +2106,7 @@ bool SwiffHost::isPrivateAddress(const std::string& address)
     return isPrivateNetworkAddress(0) != 0;
 }
 // 0x488380 (190 B): digits and exactly three dots, each octet under 256.
+// BF2.exe 0x00488380.
 bool SwiffHost::isDottedQuad(const std::string& address)
 {
     const std::size_t length = address.size();
@@ -1986,12 +2131,18 @@ bool SwiffHost::isDottedQuad(const std::string& address)
             return false;
     return true;
 }
+// BF2.exe 0x004885D0.
 void SwiffHost::setJoinAddress(const std::string& address)    { m_joinAddress = address; }
+// BF2.exe 0x004885E0.
 const std::string& SwiffHost::getJoinAddress()                { return m_joinAddress; }
+// BF2.exe 0x004885F0.
 void SwiffHost::setIntE58(int value)                          { m_intE58 = value; }
+// BF2.exe 0x00488600.
 int  SwiffHost::getIntE58()                                   { return m_intE58; }
+// BF2.exe 0x004918F0.
 void SwiffHost::requestRestartMenu()                          { MenuEvent e; e.type = 16; pushEvent(e); }
 // Adds the server to connection history.
+// BF2.exe 0x00488610.
 bool SwiffHost::addServerToHistory(const std::string& address, int queryPort, const std::string& name)
 {
     if (isPrivateAddress(address))                                            // +0x24C
@@ -2012,6 +2163,7 @@ bool SwiffHost::addServerToHistory(const std::string& address, int queryPort, co
 }
 // 0x4886C0 (359 B): 3..20 characters, no leading space, nothing below '"' (signed), no DEL, no
 // backslash, no @ + # in the first three, no quotes.
+// BF2.exe 0x004886C0.
 bool SwiffHost::validateProfileName(const std::string& name, std::string& error)
 {
     const std::size_t length = name.size();
@@ -2052,18 +2204,24 @@ bool SwiffHost::validateProfileName(const std::string& name, std::string& error)
     }
     return true;
 }
+// BF2.exe 0x00488830.
 std::string SwiffHost::getVersionStringValue()
 {
     // the same formatter, constructing the caller-owned return string.
     return std::string(BuildNrUtil::getBuildNrString());
 }
+// BF2.exe 0x00488850.
 void SwiffHost::setFlagE80(bool value)                        { m_flagE80 = value; }
+// BF2.exe 0x00488860.
 bool SwiffHost::getFlagE80OrNotE81()                          { return m_flagE80 || !m_flagE81; }
+// BF2.exe 0x004A2360.
 void SwiffHost::setFlagE81(bool value)                        { m_flagE81 = value; }
+// BF2.exe 0x004A2370.
 bool SwiffHost::getFlagE81()                                  { return m_flagE81; }
 
 // +0x284..+0x298  the rank cache, +0x2A0..+0x2C8  logos, busy, page
 // 0x494550 (294 B): an hour-old cached row is answered, a stale one dropped, then PlayerRankInfo.
+// BF2.exe 0x00494550.
 bool SwiffHost::getRankInfo(int id, IPlayerRankInfo::RankInfo* out)
 {
     if (!id)
@@ -2094,6 +2252,7 @@ bool SwiffHost::getRankInfo(int id, IPlayerRankInfo::RankInfo* out)
     return result;
 }
 // 0x491940 (176 B): PlayerRankInfo clears it, the stats cache is reset, the cached row dropped.
+// BF2.exe 0x00491940.
 bool SwiffHost::clearRankNotification(int id)
 {
     if (!id)
@@ -2112,9 +2271,13 @@ bool SwiffHost::clearRankNotification(int id)
     }
     return true;
 }
+// BF2.exe 0x004879E0.
 void SwiffHost::clearLastFetchId()                            { m_unlockRecord.field4 = 0; }
+// BF2.exe 0x00488880.
 int  SwiffHost::getIntE94()                                   { return m_intE94; }
+// BF2.exe 0x00488890.
 void SwiffHost::setIntE94(int value)                          { m_intE94 = value; }
+// BF2.exe 0x00493D90.
 bool SwiffHost::requestBrowseUrl(const std::string& url)
 {
     MenuEvent event;
@@ -2124,6 +2287,7 @@ bool SwiffHost::requestBrowseUrl(const std::string& url)
     return true;
 }
 // Retrieves the player's awards.
+// BF2.exe 0x00487980.
 void SwiffHost::slot2A0(int a, int b, int c, int d, std::string mod)
 {
     IBase* awards = getPlayerAwards();
@@ -2134,12 +2298,15 @@ void SwiffHost::slot2A0(int a, int b, int c, int d, std::string mod)
         static_cast<IPlayerAwards*>(awards)->addAward(a, b, c, d, mod);
     }
 }
+// BF2.exe 0x004876F0.
 void SwiffHost::addGameMode(const std::string& gameMode, const std::string& name)
 {
     // Requires ModInfo and forwards both strings unchanged.
     static_cast<IModInfo*>(getModInfo())->addNameForGameMode(gameMode, name);
 }
+// BF2.exe 0x00488940.
 bool SwiffHost::getFlagEA8()                                  { return m_flagEA8; }
+// BF2.exe 0x00488950.
 void SwiffHost::setFlagEA8(bool value)                        { m_flagEA8 = value; }
 // the busy flag, then UpdateWindow on the game window.
 bool SwiffHost::setBusy(int busy)
@@ -2153,13 +2320,19 @@ bool SwiffHost::setBusy(int busy)
 #endif
 }
 void SwiffHost::clearBusy()                                   { m_busy = 0; }
+// BF2.exe 0x00488AF0.
 int  SwiffHost::getBusy()                                     { return m_busy; }
+// BF2.exe 0x00488B00.
 int  SwiffHost::getPage()                                     { return m_page; }
+// BF2.exe 0x00488B10.
 void SwiffHost::setPage(int page)                             { m_page = page; }
+// BF2.exe 0x00488B20.
 bool SwiffHost::getFlagEC4()                                  { return m_flagEC4; }
+// BF2.exe 0x00488B30.
 void SwiffHost::setFlagEC4(bool value)                        { m_flagEC4 = value; }
 // Returns rank progress clamped to 0..1, or 1.0 when stats are unavailable.
 // An unknown rank inserts an empty threshold row; the top rank uses a further 1000 points.
+// BF2.exe 0x004940A0.
 float SwiffHost::getRankProgress()
 {
     SwiffPlayerStatsRecord record;
@@ -2178,11 +2351,14 @@ float SwiffHost::getRankProgress()
         ratio = 1.0f;
     return ratio;
 }
+// BF2.exe 0x00488B40.
 bool SwiffHost::checkDisc()                                   { return true; }
+// BF2.exe 0x00488B50.
 void SwiffHost::reportNoDisc()
 {
     postMessage(SwiffHostMessage(1, std::string("unable to find BF2 cd/dvd in tray"), 0));
 }
+// BF2.exe 0x004976C0.
 void SwiffHost::addEntryEC8(const std::string& text, int value)
 {
     SwiffStringIntEntry entry;
@@ -2190,17 +2366,21 @@ void SwiffHost::addEntryEC8(const std::string& text, int value)
     entry.value = value;
     m_entriesEC8.push_back(entry);
 }
+// BF2.exe 0x00488BB0.
 std::vector<SwiffStringIntEntry>* SwiffHost::getEntriesEC8()  { return &m_entriesEC8; }
 // Returns a borrowed pointer to the local server's welcome message or the cached remote message.
+// BF2.exe 0x00488BC0.
 const std::string* SwiffHost::getServerNameString()
 {
     if (isGameLogicServer())
         return &serverSettings->m_welcomeMessage;
     return &m_stringED8;
 }
+// BF2.exe 0x00488BF0.
 void SwiffHost::setStringED8(const std::string& value)        { m_stringED8 = value; }
 // Releases stats rows, unlock state, player boards, awards and ranks.
 // Retains global leaderboard metadata, including timestamps and positions.
+// BF2.exe 0x004A2510.
 void SwiffHost::resetStatsCache()
 {
     std::vector<SwiffPlayerStatsRecord>().swap(m_playerStatsRecords);
@@ -2220,9 +2400,12 @@ void SwiffHost::resetStatsCache()
     std::vector<IPlayerAwards::AwardList>().swap(m_awardCache);
     std::vector<IPlayerRankInfo::RankInfo>().swap(m_rankCache);
 }
+// BF2.exe 0x00488C00.
 bool SwiffHost::getFlagF04()                                  { return m_flagF04; }
+// BF2.exe 0x00488C10.
 void SwiffHost::setFlagF04(bool value)                        { m_flagF04 = value; }
 // 0x488C20 (112 B): true with a running game; otherwise SwiffRender uploads it, -1 is failure.
+// BF2.exe 0x00488C20.
 bool SwiffHost::preloadTexture(const std::string& name)
 {
     if (game)
@@ -2232,18 +2415,27 @@ bool SwiffHost::preloadTexture(const std::string& name)
     return render && static_cast<ui::ISwiffRender*>(render)->uploadTexture(name, &size[0], &size[1]) != -1;
 }
 // GameClient block 0 stores ServerInfo::gameName here through +0x2FC.
+// BF2.exe 0x00488C90.
 void SwiffHost::setStringE5C(const std::string& value)        { m_stringE5C = value; }
+// BF2.exe 0x00488CA0.
 const std::string& SwiffHost::getStringE5C()                  { return m_stringE5C; }
+// BF2.exe 0x00488CB0.
 int SwiffHost::getConnectToIpPort()
 {
     const int fallback = 16567;
     return settings->intGet(std::string("GSConnectToIpPort"), fallback);
 }
+// BF2.exe 0x00488D00.
 void SwiffHost::setConnectToIpPort(int port)                  { settings->intSet(std::string("GSConnectToIpPort"), port); }
+// BF2.exe 0x00488D40.
 std::string SwiffHost::getConnectToIpHost()                   { return settings->stringGet(std::string("GSConnectToIpHost"), std::string("")); }
+// BF2.exe 0x00488DA0.
 void SwiffHost::setConnectToIpHost(const std::string& host)   { settings->stringSet(std::string("GSConnectToIpHost"), host); }
+// BF2.exe 0x00488DE0.
 int  SwiffHost::getIntF08()                                   { return m_intF08; }
+// BF2.exe 0x00488DF0.
 void SwiffHost::setIntF08(int value)                          { m_intF08 = value; }
+// BF2.exe 0x00488E00.
 bool SwiffHost::getRenderFlag()
 {
     IBase* render = classManager->getSingleton(std::string("SwiffRender"));
@@ -2251,6 +2443,7 @@ bool SwiffHost::getRenderFlag()
         return static_cast<ui::ISwiffRender*>(render)->getFlag() != 0;
     return false;
 }
+// BF2.exe 0x00488E50.
 void SwiffHost::setRenderFlag(bool value)
 {
     IBase* render = classManager->getSingleton(std::string("SwiffRender"));
@@ -2258,14 +2451,19 @@ void SwiffHost::setRenderFlag(bool value)
         static_cast<ui::ISwiffRender*>(render)->setFlag(value ? 1 : 0);
 }
 // an nvidia adapter whose driver build is below 663051.
+// BF2.exe 0x00488EA0.
 bool SwiffHost::isRunningWithUnsupportedDrivers()
 {
     IBase* render = classManager->getSingleton(std::string("SwiffRender"));
-    unsigned int version = 0;
+    // 0x00488EE3 passes an eight-byte local: the provider stores the driver version's low and
+    // high words. 0x00488EEF/0x00488EF5 compare the low word as a signed value (jge).
+    unsigned int version[2] = { 0, 0 };
     return render && static_cast<ui::ISwiffRender*>(render)->isNvidia()
-        && *static_cast<ui::ISwiffRender*>(render)->getDriverVersion(&version) < 663051u;
+        && static_cast<int>(*static_cast<ui::ISwiffRender*>(render)->getDriverVersion(version)) < 663051;
 }
+// BF2.exe 0x00488F10.
 float SwiffHost::getFloatF0C()                                { return m_floatF0C; }
+// BF2.exe 0x00488F20.
 void SwiffHost::setFloatF0C(float value)
 {
     if (value >= 500.0f)
@@ -2273,17 +2471,24 @@ void SwiffHost::setFloatF0C(float value)
     else
         m_floatF0C = 500.0f;
 }
+// BF2.exe 0x00488F70.
 void SwiffHost::setFlagF10(bool value)
 {
     m_flagF10 = value;
     m_intF14 = 0;
     m_flagF18 = true;
 }
+// BF2.exe 0x00488FA0.
 bool SwiffHost::getFlagF10()                                  { return m_flagF10; }
+// BF2.exe 0x00488FB0.
 int  SwiffHost::getIntF14()                                   { return m_intF14; }
+// BF2.exe 0x00488FC0.
 void SwiffHost::setIntF14(int value)                          { m_intF14 = value; }
+// BF2.exe 0x00488FE0.
 void SwiffHost::setFlagF18(bool value)                        { m_flagF18 = value; }
+// BF2.exe 0x00488FD0.
 bool SwiffHost::getFlagF18()                                  { return m_flagF18; }
+// BF2.exe 0x00488FF0.
 void SwiffHost::getRect(int* out)
 {
     out[0] = m_rect[0];
@@ -2291,6 +2496,7 @@ void SwiffHost::getRect(int* out)
     out[2] = m_rect[2];
     out[3] = m_rect[3];
 }
+// BF2.exe 0x00489020.
 void SwiffHost::setRect(int x, int y, int width, int height)
 {
     m_rect[0] = x;
@@ -2298,15 +2504,21 @@ void SwiffHost::setRect(int x, int y, int width, int height)
     m_rect[2] = width;
     m_rect[3] = height;
 }
+// BF2.exe 0x00489050.
 void SwiffHost::setServerMod(const std::string& mod)          { m_serverMod = mod; }
 const std::string& SwiffHost::getServerMod()                  { return m_serverMod; }
 // BF2.exe GameLogic::load seeds 999; EndOfRoundEvent replaces it with the transmitted rounds-left.
+// BF2.exe 0x00489070.
 int  SwiffHost::getIntF4C()                                   { return m_intF4C; }
+// BF2.exe 0x00489080.
 void SwiffHost::setIntF4C(int value)                          { m_intF4C = value; }
+// BF2.exe 0x00489090.
 bool SwiffHost::isPlayingDemo()                               { return game && game->isPlayingDemo(); }
+// BF2.exe 0x004890B0.
 std::string SwiffHost::getModName()                           { return currentModName(); }
 bool SwiffHost::slot368(const std::string&, const std::string&, int) { return true; }
 // 0x4890D0 (190 B): 1 for xpack, 2 for xpack2, else 0; an empty name means the current mod.
+// BF2.exe 0x004890D0.
 int SwiffHost::getExpansionPack(const std::string& modName)
 {
     std::string mod(modName);
@@ -2318,6 +2530,7 @@ int SwiffHost::getExpansionPack(const std::string& modName)
         return 2;
     return 0;
 }
+// BF2.exe 0x00489190.
 std::string SwiffHost::getLanguageSetting()
 {
     std::string language = settings->stringGet(std::string("GSLanguage"), std::string("English"));
@@ -2325,6 +2538,7 @@ std::string SwiffHost::getLanguageSetting()
 }
 // 0x489210: "WxH@RHz" split on the four delimiter characters 'x', '@', 'H' and 'z'. Each of the
 // three tokens is atoi'd; a missing (empty) token stores 0. The nextToken results are unread.
+// BF2.exe 0x00489210.
 void SwiffHost::parseResolution(const std::string& text, int* width, int* height, int* hz)
 {
     StringTokenizer tokens(text, std::string("x@Hz"));
@@ -2338,24 +2552,39 @@ void SwiffHost::parseResolution(const std::string& text, int* width, int* height
     *height = heightText.size() ? std::atoi(heightText.c_str()) : 0;
     *hz     = hzText.size()     ? std::atoi(hzText.c_str())     : 0;
 }
+// BF2.exe 0x00489340.
 bool SwiffHost::getFlagF2C()                                  { return m_flagF2C; }
+// BF2.exe 0x00489350.
 void SwiffHost::setFlagF2C(bool value)                        { m_flagF2C = value; }
 
 // +0x380..+0x3AC  the ServerInfo block (PE +88..+124 of the singleton = block +0x38..+0x5C)
+// BF2.exe 0x00489390.
 bool  SwiffHost::getServerInfoNoVehicles()         { return serverInfo->m_block.noVehicles != 0; }
+// BF2.exe 0x004893A0.
 bool  SwiffHost::getServerInfoAlwaysTrue()         { return serverInfo->m_block.alwaysTrue != 0; }
+// BF2.exe 0x004893B0.
 int   SwiffHost::getServerInfoRoundsPerMap()       { return serverInfo->m_block.roundsPerMap; }
+// BF2.exe 0x004893C0.
 int   SwiffHost::getServerInfoSpawnTime()          { return serverInfo->m_block.spawnTime; }
+// BF2.exe 0x004893D0.
 int   SwiffHost::getServerInfoTimeLimit()          { return serverInfo->m_block.timeLimit; }
+// BF2.exe 0x004893E0.
 int   SwiffHost::getServerInfoTicketRatio()        { return serverInfo->m_block.ticketRatio; }
+// BF2.exe 0x004893F0.
 int   SwiffHost::getServerInfoTeamRatioPercent()   { return serverInfo->m_block.teamRatioPercent; }
+// BF2.exe 0x00489400.
 bool  SwiffHost::getServerInfoAutoBalanceTeam()    { return serverInfo->m_block.autoBalanceTeam != 0; }
+// BF2.exe 0x00489410.
 bool  SwiffHost::getServerInfoUseGlobalUnlocks()   { return serverInfo->m_block.useGlobalUnlocks != 0; }
+// BF2.exe 0x00489360.
 float SwiffHost::getServerInfoCoopBotRatio()       { return static_cast<float>(serverInfo->m_block.coopBotRatio); }
+// BF2.exe 0x00489370.
 int   SwiffHost::getServerInfoCoopBotCount()       { return serverInfo->m_block.coopBotCount; }
+// BF2.exe 0x00489380.
 float SwiffHost::getServerInfoCoopBotDifficulty()  { return static_cast<float>(serverInfo->m_block.coopBotDifficulty); }
 
 // a connected game (queryInterface 120002), else a type-1 message.
+// BF2.exe 0x004870F0.
 bool SwiffHost::checkGameConnected()
 {
     if (game && game->queryInterface(120002u))

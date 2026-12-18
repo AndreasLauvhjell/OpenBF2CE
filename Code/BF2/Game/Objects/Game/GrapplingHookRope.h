@@ -95,6 +95,7 @@ private:
     static float m_frameRate;                       // ds:0x8987A14, 0.033333335f
     static float m_kineticFriction;                 // ds:0x8987A04, 0.1f
     static float m_staticFriction;                  // ds:0x8987A08, 0.0001f (squared-speed gate)
+    static Vec3 m_gravity;                          // ELF 0x08AAD030; fixed-step acceleration
     friend class GrapplingHookRopeContainer;
     friend class PlayerControlObject;
     friend class RopeLink;

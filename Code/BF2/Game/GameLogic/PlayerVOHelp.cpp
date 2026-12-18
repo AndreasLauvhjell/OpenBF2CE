@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // [INFERRED] Client tutorial implementation and placement. BF2.exe is the reference;
 // the symbolized dedicated ELF has no corresponding tutorial owner.
 #include <cmath>
@@ -8,6 +12,7 @@
 #include "PlayerVOHelp.h"
 
 #if !DEDICATED
+#include "../../Platform/X87Compat.h"
 #include "GameLogic.h"
 #include "VoiceMessages.h"
 #include "../Main/Game.h"
@@ -62,7 +67,12 @@ bool showTutorialMessages()
 float helpRandom(float scale, float offset)
 {
     const int value = (static_cast<int>(Rand.getRaw() | 0x80u) >> 7) + 1;
+#if defined(_MSC_VER) && !defined(BF2X87_CLIENT_FLOAT)
     return static_cast<float>(static_cast<long double>(value) * scale + offset);
+#else
+    // [CHOSEN, not recovered] Apply the shared client precision policy to the exact integer load.
+    return bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::wideExact(value), scale), offset));
+#endif
 }
 }
 
@@ -695,7 +705,7 @@ bool PlayerVOHelp::tryMessage(int id, float /*dt*/)
                 if (armor)
                 {
                     const float hitPoints = armor->getHitPoints();
-                    const long double maximum = armor->getMaxHitPoints();
+                    const bf2x87::Real maximum = armor->getMaxHitPoints();
                     if (hitPoints / maximum < 0.3f && helpActive(help, 2))
                     {
                         showComponent(help, &world::HelpHudInfo::lowArmorHelpStringKey,
@@ -725,7 +735,11 @@ bool PlayerVOHelp::tryMessage(int id, float /*dt*/)
                         continue;
                     const float firstMagazine = static_cast<float>(weapon->getMag0Size());
                     const int magazine = weapon->getMagSize();
+#if defined(_MSC_VER) && !defined(BF2X87_CLIENT_FLOAT)
                     if (static_cast<long double>(firstMagazine) / magazine < 0.3f && helpActive(help, 3))
+#else
+                    if (bf2x87::div(firstMagazine, bf2x87::wideExact(magazine)) < 0.3f && helpActive(help, 3))
+#endif
                     {
                         showComponent(help, &world::HelpHudInfo::lowAmmoHelpStringKey,
                                             &world::HelpHudInfo::lowAmmoHelpSoundKey);
@@ -762,7 +776,7 @@ bool PlayerVOHelp::tryMessage(int id, float /*dt*/)
                 const float y = source.y - target.y;
                 const float z = source.z - target.z;
                 const float distance = std::sqrt((z * z + y * y) + x * x);
-                if (!(static_cast<long double>(helpDistance(help)) > distance))
+                if (!(static_cast<bf2x87::Real>(helpDistance(help)) > distance))
                     return false;
                 // Retail evaluates the other team's getter before the local team's.
                 const auto closeText = [&]() -> const std::string& {

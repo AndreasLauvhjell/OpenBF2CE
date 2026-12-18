@@ -42,6 +42,7 @@ IAIInformationEnvironmentModifiers* informationModifiers()
 // The vector, the destroying flag and the (0, -1e9, 0) sentinel
 // in declaration order, then `resize(0)` - retail's own no-op on an empty vector (GCC's inline
 // resize: erase on a shrink, _M_fill_insert otherwise; ).
+// BF2.exe 0x008143B0
 AIObjectPrimaryReal::AIObjectPrimaryReal(AITemplate* aiTemplate, int side, world::IObject* object)
     : AIObjectReal(aiTemplate, side, object), m_refCount(1), m_secondaryObjects(),
       m_isDestroying(false), m_lastGridPosition{0.0f, -1.0e9f, 0.0f}
@@ -52,6 +53,7 @@ AIObjectPrimaryReal::AIObjectPrimaryReal(AITemplate* aiTemplate, int side, world
 // Marks destruction before detaching secondary AI components, removes live side-grid
 // entries, then frees information. An unused own-side entry is skipped.
 // The destructor uses the statically selected isUnit implementation.
+// BF2.exe 0x00814180
 AIObjectPrimaryReal::~AIObjectPrimaryReal()
 {
     m_isDestroying = true;
@@ -179,6 +181,7 @@ void AIObjectPrimaryReal::traverseObject(world::IObject* object)
 
 // the iterator protocol the DLL walks secondaries with: the iterator is the
 // next index; -1 (and a null object) at the end. The const overloads are the same bytes.
+// BF2.exe 0x00813EC0
 IAIObject* AIObjectPrimaryReal::getSecondaryObject(int& iterator)
 {
     const int index = iterator;
@@ -203,6 +206,7 @@ const IAIObject* AIObjectPrimaryReal::getSecondaryObject(int& iterator) const
     return 0;
 }
 
+// BF2.exe 0x00813F10
 IAIObject* AIObjectPrimaryReal::getFirstSecondaryObject(int& iterator)
 {
     if (!m_secondaryObjects.empty())

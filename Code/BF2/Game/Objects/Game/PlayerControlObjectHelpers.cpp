@@ -2,6 +2,7 @@
 // [CHOSEN, not recovered] File split; traversal preserves breadth-first, left-to-right order where required.
 
 #include "PlayerControlObject.h"
+#include "PlayerControlObjectUtils.h"
 #include "../ICameraObject.h"
 
 #include <list>
@@ -53,6 +54,127 @@ inline IObject* objectOf(IPlayerControlObject* pco)
 { return static_cast<IObject*>(pco->queryInterface(world::IID_IObject)); }   // ipco +0x0C, as the ELF
 
 } // namespace
+
+// ELF 0x081A2CE0: scan sibling chains and queue child-chain heads, including null heads.
+IObject* getEntryPoint(IPlayerControlObject* pco)
+{
+    std::list<IObject*> work;
+    IObject* object = objectOf(pco)->getChild();
+    while (object || !work.empty())
+    {
+        if (!object)
+        {
+            object = work.front();
+            work.pop_front();
+            continue;
+        }
+        if (object->queryInterface(IID_IEntryPointObject))
+            return object;
+        if (!object->queryInterface(IID_IPlayerControlObject))
+            work.push_back(object->getChild());
+        object = L::sibling(object);
+    }
+    return 0;
+}
+
+// ELF 0x081A2EE0: armor must exist here, unlike BFfindPlayerControlObject.
+IPlayerControlObject* validateBFEntryPoint(IObject* object, const Vec3& position,
+                                          float radius, bool useEntryPointRadius)
+{
+    IPlayerControlObject* pco = 0;
+    for (IObject* node = object; node; node = L::parent(node))
+    {
+        pco = pcoOf(node);
+        if (pco) break;
+    }
+    if (!pco || pco->isOccupied()) return 0;
+
+    IArmorGLComp* armor = 0;
+    for (IObject* node = object; node; node = L::parent(node))
+    {
+        armor = static_cast<IArmorGLComp*>(L::armorComponent(node));
+        if (armor) break;
+    }
+    if (!armor || armor->isDestroyed()) return 0;
+
+    IObject* entry = getEntryPoint(pco);
+    if (!entry || L::objectTemplate(entry)->getClassID() != CID_EntryPointTemplate) return 0;
+    if (useEntryPointRadius)
+        radius = static_cast<const EntryPointTemplate*>(L::objectTemplate(entry))->m_entryRadius;
+    const Vec3& absolute = object->getAbsolutePosition();
+    Vec3 delta = {absolute.x - position.x, absolute.y - position.y, absolute.z - position.z};
+    if (delta.x * delta.x + delta.y * delta.y + delta.z * delta.z <= radius * radius)
+        return pco;
+    return 0;
+}
+
+// ELF 0x081A3610: both grid results are copied before testing candidate objects.
+IPlayerControlObject* BFfindPlayerControlObject(const Vec3& position, float radius, IPlayer* player)
+{
+    if (player && player->getIsAIPlayer())
+    {
+        radius = 15.0f;
+        static_cast<ai::IAIPlayerCourier*>(ai::BFSingletonServer::m_iaiPlayerCourier)
+            ->getRequestedVehicle(player->getId()); // The shipped function discards this result.
+    }
+    std::vector<IObject*>& scratch = objectManager->getObjectTempVector();
+    scratch.erase(scratch.begin(), scratch.end());
+    IPlayerControlObject* best = 0;
+    IPlayerControlObject* alternate = 0;
+    float bestDistance = 100000.0f;
+    float alternateDistance = 100000.0f;
+    ObjectFlagPredicator predicator(0x200);
+    std::vector<IObject*> objects;
+    objectManager->getObjectsFromGrid(position, radius, scratch, &predicator);
+    for (unsigned int i = 0; i < scratch.size(); ++i) objects.push_back(scratch[i]);
+    objectManager->getNoCollisionObjectsFromGrid(position, radius, scratch, &predicator);
+    for (unsigned int i = 0; i < scratch.size(); ++i) objects.push_back(scratch[i]);
+
+    for (std::vector<IObject*>::iterator it = objects.begin(); it != objects.end(); ++it)
+    {
+        IObject* object = *it;
+        const Vec3& absolute = object->getAbsolutePosition();
+        Vec3 delta = {absolute.x - position.x, absolute.y - position.y, absolute.z - position.z};
+        const float distance = std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+        if (distance > radius || distance > bestDistance) continue;
+
+        IArmorGLComp* armor = 0;
+        for (IObject* node = object; node; node = L::parent(node))
+        {
+            armor = static_cast<IArmorGLComp*>(L::armorComponent(node));
+            if (armor) break;
+        }
+        if (armor && armor->isDestroyed()) continue;
+        IObject* root = getRootParent(object ? static_cast<IObject*>(
+            object->queryInterface(IID_IObject)) : 0);
+        IPlayerControlObject* owner = 0;
+        for (IObject* node = root; node; node = L::parent(node))
+        {
+            owner = pcoOf(node);
+            if (owner) break;
+        }
+        if (!owner) continue;
+
+        std::map<int, IPlayerControlObject*>* seats = owner->getPcos();
+        for (std::map<int, IPlayerControlObject*>::iterator seat = seats->begin();
+             seat != seats->end(); ++seat)
+        {
+            IPlayerControlObject* candidate = seat->second;
+            if (!candidate->isOccupied())
+            {
+                best = candidate;
+                bestDistance = distance;
+                break;
+            }
+            if (candidate->getOccupingPlayer()->getIsAIPlayer() && distance < alternateDistance)
+            {
+                alternate = candidate;
+                alternateDistance = distance;
+            }
+        }
+    }
+    return best ? best : alternate;
+}
 
 // findPlayerControlObjects - 0x81A1C60, 463 B. Every IPlayerControlObject in the subtree
 // (root included), keyed by its pcoId. insert_unique: a duplicate id keeps the first found.
@@ -210,13 +332,13 @@ void postInitCameras(IObject* root)
         IPlayerControlObject* pcoInterface = it->second;
         IObject* pcoObject = objectOf(pcoInterface);                      // ipco +0x0C qi(IID_IObject)
         std::map<int, ICameraObject*>* ownCameras = pcoInterface->getOwnCameras();   // +0x3C
-        findCameras(pcoObject, pcoInterface->getPcoId(), *ownCameras);    // [FRONTIER]
+        findCameras(pcoObject, pcoInterface->getPcoId(), *ownCameras);
 
-        std::map<int, ICameraObject*>* cameras = pcoInterface->getCameras();   // +0x38 [FRONTIER body] - never null
+        std::map<int, ICameraObject*>* cameras = pcoInterface->getCameras();   // +0x38 - never null
         if (!cameras->empty())
         {
             ICameraObject* firstCamera = cameras->begin()->second;        // header->left = leftmost
-            pcoInterface->setActiveCamera(firstCamera->getCameraId());    // +0x48 <- +0x2C  [FRONTIER body]
+            pcoInterface->setActiveCamera(firstCamera->getCameraId());    // +0x48 <- +0x2C
         }
     }
 }

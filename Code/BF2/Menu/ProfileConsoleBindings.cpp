@@ -15,6 +15,7 @@ namespace dice { namespace hfe { namespace hud {
 
 ProfileConsoleOwner* profileConsoleOwner = nullptr;
 
+// BF2.exe 0x007BFFA0
 ProfileConsoleOwner::ProfileConsoleOwner()
     : m_emptyName(""), m_selectedProfile(nullptr), m_activeProfile(nullptr)
 {
@@ -22,6 +23,7 @@ ProfileConsoleOwner::ProfileConsoleOwner()
     if (!profileConsoleOwner) profileConsoleOwner = this;
 }
 
+// BF2.exe 0x007BFF40
 ProfileConsoleOwner::~ProfileConsoleOwner()
 {
     // clear the singleton before native map/string destruction. The tree
@@ -37,6 +39,7 @@ const std::string defaultModName("BF2");   // A2215C, static initializer 86AE00
 // ---- the owner ----
 
 // 7BFDB0. The profile's id is the map size after the insertion; a duplicate name clears the selection.
+// BF2.exe 0x007BFDB0
 bool ProfileConsoleOwner::createPlayerProfile(const std::string& name)
 {
     std::pair<std::map<std::string, PlayerProfile*>::iterator, bool> inserted =
@@ -52,17 +55,20 @@ bool ProfileConsoleOwner::createPlayerProfile(const std::string& name)
 }
 
 // 7BF950: the selected profile's name, or the owner's empty string.
+// BF2.exe 0x007BF950
 const std::string& ProfileConsoleOwner::getActivePlayerProfile() const
 {
     return m_selectedProfile ? m_selectedProfile->getName() : m_emptyName;
 }
 
+// BF2.exe 0x007BFC60
 void ProfileConsoleOwner::setActivePlayerProfile(const std::string& name)    // 7BFC60
 {
     std::map<std::string, PlayerProfile*>::iterator found = m_profiles.find(name);
     m_selectedProfile = found != m_profiles.end() ? found->second : nullptr;
 }
 
+// BF2.exe 0x007BFCA0
 bool ProfileConsoleOwner::activatePlayerProfile(const std::string& name)     // 7BFCA0
 {
     std::map<std::string, PlayerProfile*>::iterator found = m_profiles.find(name);
@@ -77,12 +83,14 @@ bool ProfileConsoleOwner::activatePlayerProfile(const std::string& name)     // 
 
 // ---- PlayerProfile ----
 
+// BF2.exe 0x007C0530
 PlayerProfile::PlayerProfile(const std::string& name, int id)                // 7C0530
     : m_name(name), m_id(id), m_rank(-1), m_selectedCharacter(nullptr), m_activeCharacter(nullptr)
 {
 }
 
 // 7C0440, the owner's insertion pattern one level down.
+// BF2.exe 0x007C0440
 bool PlayerProfile::addCharacterProfile(const std::string& name)
 {
     std::pair<std::map<std::string, CharacterProfile*>::iterator, bool> inserted =
@@ -97,6 +105,7 @@ bool PlayerProfile::addCharacterProfile(const std::string& name)
     return true;
 }
 
+// BF2.exe 0x007C02C0
 bool PlayerProfile::setActiveCharacterProfile(const std::string& name)       // 7C02C0
 {
     std::map<std::string, CharacterProfile*>::iterator found = m_characters.find(name);
@@ -110,6 +119,7 @@ bool PlayerProfile::setActiveCharacterProfile(const std::string& name)       // 
 
 // 7C0300: activation switches the character to the "BF2" settings (the literal 935D84, not the
 // A2215C string) and applies them.
+// BF2.exe 0x007C0300
 bool PlayerProfile::activateCharacterProfile(const std::string& name)
 {
     std::map<std::string, CharacterProfile*>::iterator found = m_characters.find(name);
@@ -128,6 +138,7 @@ bool PlayerProfile::activateCharacterProfile(const std::string& name)
 // unconstructed value" (docs/retail-fixes.md). With no characters retail reads the map head's
 // unconstructed value; an empty name is passed here instead, which finds nothing and clears the
 // active character.
+// BF2.exe 0x007C0510
 void PlayerProfile::activateFirstCharacterProfile()
 {
     activateCharacterProfile(m_characters.empty() ? std::string() : m_characters.begin()->second->getName());
@@ -136,6 +147,7 @@ void PlayerProfile::activateFirstCharacterProfile()
 // ---- CharacterProfile ----
 
 // 7C1270: one setting under the A2215C name, made active.
+// BF2.exe 0x007C1270
 CharacterProfile::CharacterProfile(const std::string& name, int id)
     : m_name(name), m_id(id), m_activeMod(nullptr)
 {
@@ -145,6 +157,7 @@ CharacterProfile::CharacterProfile(const std::string& name, int id)
 }
 
 // 7C1340: a new setting becomes active; a duplicate name leaves everything as it was.
+// BF2.exe 0x007C1340
 bool CharacterProfile::addModSetting(const std::string& name)
 {
     std::pair<std::map<std::string, ModSetting*>::iterator, bool> inserted =
@@ -156,6 +169,7 @@ bool CharacterProfile::addModSetting(const std::string& name)
     return true;
 }
 
+// BF2.exe 0x007C0B00
 void CharacterProfile::setActiveMod(const std::string& name)                 // 7C0B00
 {
     std::map<std::string, ModSetting*>::iterator found = m_mods.find(name);
@@ -164,11 +178,13 @@ void CharacterProfile::setActiveMod(const std::string& name)                 // 
 
 // 7C1080: the active setting's per-kit map takes key -> index (an existing key is overwritten; an
 // unknown kit gets a new map holding that one entry).
+// BF2.exe 0x007C1080
 void CharacterProfile::setIndexForKit(const std::string& kit, int index, int key)
 {
     m_activeMod->m_kitIndices[kit][key] = index;
 }
 
+// BF2.exe 0x007C0B30
 int CharacterProfile::getIndexForKit(const std::string& kit, int key)        // 7C0B30
 {
     std::map<std::string, std::map<int, int> >::iterator found = m_activeMod->m_kitIndices.find(kit);
@@ -181,6 +197,7 @@ int CharacterProfile::getIndexForKit(const std::string& kit, int key)        // 
 
 // 7C1200. +3C is not written: bf_malloc does not clear, so retail starts it with whatever the heap
 // held. [CHOSEN, not recovered] It starts at 0 here.
+// BF2.exe 0x007C1200
 ModSetting::ModSetting(const std::string& name)
     : m_name(name), m_visualUnlockLevel(0), m_defaultKit(0), m_tagIcon(""), m_tagText("")
 {
@@ -188,6 +205,7 @@ ModSetting::ModSetting(const std::string& name)
 
 // 7C09E0. Applies to the local human player: its name, then its kit. The team read and the walks
 // over both teams' kit maps have empty bodies in retail; they are kept as shipped.
+// BF2.exe 0x007C09E0
 void ModSetting::applySettings()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -210,19 +228,23 @@ SetConsoleClassDefaults profileDefaults("Profile", 2, 0);
 
 enum class Activation { Owner, SelectedProfile, ActiveProfile, SelectedCharacter, ActiveCharacter };
 
+// BF2.exe 0x0077025C
 PlayerProfile* selectedProfile()
 {
     return profileConsoleOwner ? profileConsoleOwner->getSelectedProfile() : nullptr;
 }
+// BF2.exe 0x0077026E
 PlayerProfile* activeProfile()
 {
     return profileConsoleOwner ? profileConsoleOwner->getActiveProfile() : nullptr;
 }
+// BF2.exe 0x00770280
 CharacterProfile* selectedCharacter()
 {
     PlayerProfile* profile = selectedProfile();
     return profile ? profile->getSelectedCharacter() : nullptr;
 }
+// BF2.exe 0x00770293
 CharacterProfile* activeCharacter()
 {
     PlayerProfile* profile = activeProfile();

@@ -72,7 +72,10 @@ public:
     };
 
     SoundProperties();
+    // Initializes one named property. [INFERRED] Helper name.
+    void defineProperty(int index, const char* name, float value);
     void  set(int index, float value);                  // the three clamps above
+    // BF2Audio.dll 0x10004490.
     float get(int index) const { return m_values[index]; }
     void  setByName(const char* name, float value);     // "Cannot set unknown property"
     float getByName(const char* name) const;            // "Cannot get unknown property", 0
@@ -187,6 +190,10 @@ public:
 private:
     bool  refreshProviders();
     int   openProvider(const std::string& name);
+    // Closes the active device and forgets it. [INFERRED] Helper name.
+    void  closeProvider();
+    // Removes trigger records without stopping ambience. [INFERRED] Helper name.
+    void  clearTriggers();
     void  updateVoiceLimit(int voices);
     void  loadAllFiles();
     void  unloadFiles(bool unloadStatic, bool unloadStreams);
@@ -199,6 +206,9 @@ private:
     void  stopAllInList(std::list<Sample*>& l, bool force);
     void  processStopRequests();
     bool  shouldCull(Sound* sound, const Vec3* position);
+    // Frames before a moving 3D sample can reach its maximum audible distance.
+    // [INFERRED] Helper name; retained separately from the existing scheduling path.
+    int   cullingDelay(Sample* sample);
     void  schedule(Sample* s);
     void  updateBalance();
     void  updateTinnitus();

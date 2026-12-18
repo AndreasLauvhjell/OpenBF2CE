@@ -1,12 +1,14 @@
 // Console bindings for authored combat boundaries and their active-area cursor.
 // create/active select the area modified by subsequent properties; registration order is retained.
-// [CHOSEN, not recovered] Vehicle-category arguments use int: the shipped metadata names
-// world::VehicleCategory, but CombatAreaManager stores and exposes the value as int, so reflection
-// records the int the executors actually pass.
+// Vehicle-category arguments are world::VehicleCategory, read by its operator>> so content's
+// category names (VCLand, VCAir, ...) resolve: ELF ConsoleClass315/316::setArgFromString 0x854F510 /
+// 0x854FA70 call world::operator>>(istream&, VehicleCategory&) 0x857CE60, and BF2.exe 0x43DD80 calls
+// its reader 0x507EF6. CombatAreaManager keeps the value as int.
 #include "../../Core/BuildConfig.h"
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Math/Vec3.h"                 // Vec2 and its stream operators
+#include "../Objects/IPlayerControlObjectTemplate.h"   // world::VehicleCategory and its operator>>
 #include "CombatArea.h"
 #include "CombatAreaManager.h"
 
@@ -71,8 +73,14 @@ float combatAreaManagerGetDamage()                     { return combatAreaManage
 void combatAreaManagerSetDamage(float v)               { combatAreaManager()->m_defaultDamage = v; }
 float combatAreaManagerGetTimeAllowedOutside()         { return combatAreaManager()->getTimeAllowedOutside(0); }
 void combatAreaManagerSetTimeAllowedOutside(float v)   { combatAreaManager()->m_defaultTimeAllowedOutside = v; }
-void combatAreaManagerAddVehicleDamage(int category, float damage)  { combatAreaManager()->addVehicleDamage(category, damage); }
-void combatAreaManagerAddVehicleTimer(int category, float seconds)  { combatAreaManager()->addVehicleTimer(category, seconds); }
+void combatAreaManagerAddVehicleDamage(world::VehicleCategory category, float damage)
+{
+    combatAreaManager()->addVehicleDamage(category, damage);
+}
+void combatAreaManagerAddVehicleTimer(world::VehicleCategory category, float seconds)
+{
+    combatAreaManager()->addVehicleTimer(category, seconds);
+}
 
 } // namespace
 
@@ -136,13 +144,17 @@ BF2_CONSOLE_OBJECT("CombatAreaManager", 2, 0)
 BF2_CONSOLE_METHOD_1_ACTIVE(use, combatAreaManagerSetUse, combatAreaManager() != 0,
                             bool, kCombatAreaConsoleTag)
 
-// ConsoleClass315 - exec 0x854F8C0, isObjectActive 0x854F400. argc exactly 2. Writes the +0x1C map.
+// ConsoleClass315 - exec 0x854F8C0, isObjectActive 0x854F400, parser 0x854F510. argc exactly 2.
+// Writes the +0x1C map.
 BF2_CONSOLE_METHOD_2_ACTIVE(addVehicleDamage, combatAreaManagerAddVehicleDamage,
-                            combatAreaManager() != 0, int, float, kCombatAreaConsoleTag)
+                            combatAreaManager() != 0, world::VehicleCategory, float,
+                            kCombatAreaConsoleTag)
 
-// ConsoleClass316 - exec 0x854FE20, isObjectActive 0x854F960. argc exactly 2. Writes the +0x28 map.
+// ConsoleClass316 - exec 0x854FE20, isObjectActive 0x854F960, parser 0x854FA70. argc exactly 2.
+// Writes the +0x28 map.
 BF2_CONSOLE_METHOD_2_ACTIVE(addVehicleTimer, combatAreaManagerAddVehicleTimer,
-                            combatAreaManager() != 0, int, float, kCombatAreaConsoleTag)
+                            combatAreaManager() != 0, world::VehicleCategory, float,
+                            kCombatAreaConsoleTag)
 
 // ConsoleClass317 - exec 0x8550350. SET writes +0x18 directly; GET calls getDamage(NULL).
 BF2_CONSOLE_PROPERTY_FN(damage, float, combatAreaManager() != 0,

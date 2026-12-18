@@ -28,6 +28,7 @@ const meme::Color commanderColor = {1.0f, 1.0f, 0.0f, 1.0f};
 // The three texture loads happen only when a System was supplied, and
 // their store order is +30, +2C, +28 - commander, speaker, empty - the reverse
 // of the declaration order.
+// BF2.exe 0x007A5170
 HudVoip::HudVoip(meme::System* system)
     : m_system(system), m_field008(0), m_visibleRows(9), m_field010(0),
       m_visible(false), m_enabled(false), m_rowHeight(0),
@@ -47,6 +48,7 @@ HudVoip::HudVoip(meme::System* system)
 }
 
 // Runs base teardown. The existing implementation leaves the list data allocated.
+// BF2.exe 0x007A4DD0
 HudVoip::~HudVoip() {}
 
 void HudVoip::setSystem(meme::System* system) { m_system = system; }
@@ -58,6 +60,7 @@ bool HudVoip::registerFunctions() { return true; }
 // exactly what the row painter writes.
 // The shipped body re-reads +5C for the second addColumn and again for the
 // +2C store rather than keeping the pointer in a register.
+// BF2.exe 0x007A4DE0
 bool HudVoip::registerData()
 {
     void* allocation = ::operator new(sizeof(meme::BfListBoxData));
@@ -76,6 +79,7 @@ bool HudVoip::registerData()
 //   - the nine-member cap is tested inside the loop against the collection's
 //     size, which does not change. So it is not "at most nine rows": a squad
 //     with ten or more members paints nothing at all.
+// BF2.exe 0x007A5230
 void HudVoip::update(bool visible)
 {
     if (!m_enabled) return;
@@ -110,6 +114,7 @@ void HudVoip::update(bool visible)
 }
 
 // Draws the voice-chat row in column order 0, 2, 1.
+// BF2.exe 0x007A4E40
 void HudVoip::paintRow(meme::BfListBoxData* list, world::IPlayer* player)
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();

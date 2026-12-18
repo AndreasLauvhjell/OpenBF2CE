@@ -6,10 +6,7 @@
 
 #include "GenericProjectile.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
-#if defined(BF2_STATIC_PLUGINS) && !defined(_MSC_VER)
-// [CHOSEN, not recovered] One native scale-interface declaration in every image.
 #include "../../../Geom/IScaleable.h"
-#endif
 #if defined(BF2_STATIC_PLUGINS) && !defined(_MSC_VER)
 // [CHOSEN, not recovered] Native static geometry tables retain PE slot order.
 #include "../../../Geom/NativeGeometrySlots.h"
@@ -64,18 +61,6 @@ extern IBase* materialManager;      // ds:0x8AD2820, defined in Core/Globals.cpp
 
 namespace {
 
-// IScaleable consists of the IBase quartet followed by setScale. Both activate and updateTracer
-// query exactly this IID before making the typed call at +0x10.
-#if defined(BF2_STATIC_PLUGINS) && !defined(_MSC_VER)
-using IScaleable = geom::IScaleable;
-#else
-class IScaleable : public IBase
-{
-public:
-    virtual void setScale(const Vec3&) = 0;
-};
-#endif
-
 float unitRandom(Random& random)
 {
     const unsigned int raw = ((random.getRaw() >> 7) | 1u) + 1u;
@@ -113,7 +98,7 @@ float sampleRandomDistribution(const RandomDistribution& distribution)
 }
 
 // The geometry-template getter moves by one slot across ABIs because the Itanium geometry face has
-// one more destructor entry. ELF updateTracer 0x82817D2 calls +0x3C; PE 0x5B1941 calls +0x38.
+// one more destructor entry. ELF updateTracer 0x82817D2 calls +0x3C; PE 0x61278E calls +0x38.
 IObjectTemplate* getGeometryTemplate(IBase* geometry)
 {
 #if defined(_MSC_VER)
@@ -1101,7 +1086,7 @@ void GenericProjectile::hideProjectile()
     stopEffects();
 }
 
-// activate - ELF 0x8280700 (3,467 B), PE 0x5B1FF0 (920 B). The common launch state, physics,
+// activate - ELF 0x8280700, PE 0x613050. The common launch state, physics,
 // timers, flags, component dispatch, and immediate start-effect child messages are recovered in
 // shipped order. The two authored effect arms whose concrete runtime interfaces are not present in
 // this tree remain branch-local named stops; the stock dedicated-server rifle projectile has both
@@ -1191,7 +1176,7 @@ void GenericProjectile::activate()
         IBase* const geometry = static_cast<IBase*>(L::geometry(this));
         if (geometry)
         {
-            IScaleable* const scaleable = static_cast<IScaleable*>(
+            geom::IScaleable* const scaleable = static_cast<geom::IScaleable*>(
                 geometry->queryInterface(geom::IID_IScaleable));
             if (scaleable)
             {
@@ -1199,6 +1184,7 @@ void GenericProjectile::activate()
                 scale.x = m_template->m_tracerSizeModifier;
                 scale.y = m_template->m_tracerSizeModifier;
                 scale.z = m_template->m_minTracerScaler * m_template->m_tracerSizeModifier;
+                // ELF 0x82811FE / PE 0x6132AA: setScale follows IBase at +0x10.
                 scaleable->setScale(scale);
             }
             setFlags |= 0x800u;
@@ -1340,7 +1326,7 @@ void GenericProjectile::updateTracer()
     if (getGeometryTemplate(geometry) != m_template->m_tracerTemplate)
         return;
 
-    IScaleable* const scaleable = static_cast<IScaleable*>(
+    geom::IScaleable* const scaleable = static_cast<geom::IScaleable*>(
         geometry->queryInterface(geom::IID_IScaleable));
     if (!scaleable || !L::physicsNode(this))
         return;
@@ -1350,6 +1336,7 @@ void GenericProjectile::updateTracer()
     scale.y = m_template->m_tracerSizeModifier;
     scale.z = ((m_template->m_maxTracerScaler + m_template->m_minTracerScaler) * 0.5f)
         * m_template->m_tracerSizeModifier;
+    // ELF 0x8281851 / PE 0x6127EB use the same shared scale face as activation.
     scaleable->setScale(scale);
 }
 

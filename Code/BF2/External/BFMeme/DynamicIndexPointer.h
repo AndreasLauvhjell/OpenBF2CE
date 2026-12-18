@@ -10,6 +10,9 @@ namespace dice { namespace meme {
 // Complete23-slot table94E6C0. No additional virtuals follow Pointer+58.
 class DynamicIndexPointer : public Pointer
 {
+    friend class LockPointerAction;
+    friend class UnlockPointerAction;
+    friend class PlayerInputIndexData;
 public:
     DynamicIndexPointer();                                // inlined factory837940
     ~DynamicIndexPointer() override;

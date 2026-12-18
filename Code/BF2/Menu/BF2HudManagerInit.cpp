@@ -49,6 +49,7 @@ const meme::Color color97def0 = {0.0313725508749485f,0.46666666865348816f,0.0078
 const meme::Color color97de60 = {0.7f,0.7f,0.7f,1};
 }
 
+// BF2.exe 0x00756CE0
 bool BF2HudManager::init()
 {
     void* storage=::operator new(sizeof(menu::Ref2System));
@@ -200,6 +201,7 @@ bool BF2HudManager::init()
     return true;
 }
 
+// BF2.exe 0x0074DC90
 bool BF2HudManager::registerHudFunctions()
 {
     if (m_field104) m_field104->registerFunctions();
@@ -211,6 +213,7 @@ bool BF2HudManager::registerHudFunctions()
     return true;
 }
 
+// BF2.exe 0x0074DD10
 bool BF2HudManager::registerHudData()
 {
     if (m_field104) m_field104->registerData();

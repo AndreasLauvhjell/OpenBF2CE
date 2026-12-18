@@ -494,7 +494,13 @@ void Engine::updatePhysics(float dt)
                 forward.x = updatedTransform.m[8];
                 forward.y = updatedTransform.m[9];
                 forward.z = updatedTransform.m[10];
-                Vec3 force = scaled(forward, getCurrentRatio() * scalar);
+                // BF2.exe 681327..68134D / PE 62B446..62B466 / ELF 82A253D..82A2584:
+                // keep ratio*scalar live through each vector product.
+                const bf2x87::Real driveScale = bf2x87::mul(
+                    bf2x87::engineRegister(getCurrentRatio()), scalar);
+                Vec3 force = {bf2x87::store(bf2x87::mul(forward.x, driveScale)),
+                    bf2x87::store(bf2x87::mul(forward.y, driveScale)),
+                    bf2x87::store(bf2x87::mul(forward.z, driveScale))};
                 IPlayerControlObject* const pco = findParentPlayerControlObject(this);
                 if (pco && pco->getIsSprinting())
                     force = scaled(force, pco->getSprintFactor());
@@ -576,12 +582,18 @@ float Engine::forceIntoEngine(float input)
     Vec3 forward; forward.x = t.m[8]; forward.y = t.m[9]; forward.z = t.m[10];
     Vec3 force;   force.x = t.m[8] * v; force.y = t.m[9] * v; force.z = t.m[10] * v;
     feedbackLoop(force, forward);
-    return getCurrentRatio() * v;                                                    // vslot +0x1BC
+    return bf2x87::store(bf2x87::mul(bf2x87::engineRegister(getCurrentRatio()), v));      // vslot +0x1BC
 }
 
 
-float Engine::getCurrentRatio() const   { return 3.5f * m_template->m_differential / m_template->getGearRatio(m_gear); }   // +0x3CC +0x1E8
-float Engine::getCurrentTorque() const  { return m_template->getTorque(m_input); }
+// BF2.exe 680100 / dedicated PE 62A330 / ELF 82A2660: numerator stored,
+// gear-ratio return consumed live, quotient returned in ST0 without a float store.
+bf2x87::EngineValue Engine::getCurrentRatio() const
+{
+    const float numerator = bf2x87::store(bf2x87::mul(3.5f, m_template->m_differential));
+    return bf2x87::div(numerator, bf2x87::engineRegister(m_template->getGearRatio(m_gear)));
+}
+bf2x87::EngineValue Engine::getCurrentTorque() const  { return bf2x87::engineRegister(m_template->getTorque(m_input)); }
 
 void Engine::debugDraw() {}
 
@@ -597,51 +609,63 @@ void Engine::resetTrackFriction()
 // Engine flags select clamping and extreme-value or running-mean accumulation. force is passed by value.
 void Engine::feedbackLoop(Vec3 force, const Vec3& direction)
 {
-    const float along = direction.y * force.y + direction.x * force.x + direction.z * force.z;
-    float ratio = getCurrentRatio() * along / getCurrentTorque();
+    using namespace bf2x87;
+    // BF2.exe 680A14..680A31 / dedicated PE 62AC06..62AC20 use z+y+x;
+    // ELF 82A1521..82A153C adds y+x+z. Both store along and the ratio product,
+    // then divide by the live torque return (PE 62AC23..62AC4A / ELF 82A153F..82A1568).
+#if !DEDICATED || defined(_WIN32)
+    const float along = store(add(add(mul(direction.z, force.z), mul(direction.y, force.y)),
+                                  mul(direction.x, force.x)));
+#else
+    const float along = store(add(add(mul(direction.y, force.y), mul(direction.x, force.x)),
+                                  mul(direction.z, force.z)));
+#endif
+    const float product = store(mul(engineRegister(getCurrentRatio()), along));
+    float ratio = store(bf2x87::div(product, engineRegister(getCurrentTorque())));
     const int type = m_template->getEngineType();                                    // +0x144
     if ((type & 2) != 0)
     {
         if (ratio > 1.0f)
         {
-            const float k = 1.0f / ratio;
-            force.x = force.x * k;
-            force.y = force.y * k;
-            force.z = k * force.z;
+            const Real k = bf2x87::div(1.0f, ratio);
+            force.x = store(mul(force.x, k));
+            force.y = store(mul(force.y, k));
+            force.z = store(mul(k, force.z));
             ratio = 1.0f;
         }
         else if (ratio < -1.0f)
         {
-            const float k = -1.0f / ratio;
-            force.x = force.x * k;
-            force.y = force.y * k;
-            force.z = k * force.z;
+            const Real k = bf2x87::div(-1.0f, ratio);
+            force.x = store(mul(force.x, k));
+            force.y = store(mul(force.y, k));
+            force.z = store(mul(k, force.z));
             ratio = -1.0f;
         }
     }
     if ((m_template->getEngineType() & 4) != 0)
     {
-        bool keep;
-        if (m_input >= 0.0f)                                                         // +0x1C4
-            keep = ratio <= m_float1C8;                                              // +0x1C8
-        else
-            keep = m_float1C8 <= ratio;
-        if (!keep)
+        // PE 62ACB4..62ACDB / ELF 82A15D5..82A1650: unordered input
+        // follows the nonnegative arm; unordered load comparisons never store.
+        const bool replace = !(m_input < 0.0f) ? ratio > m_float1C8 : m_float1C8 > ratio;
+        if (replace)
             m_float1C8 = ratio;
     }
     else
     {
         const float n = m_float1D0;                                                  // +0x1D0
         float smoothed;
-        if (n >= 100.0f)
+        // PE 62ACF4 / ELF 82A1660 also select this arm for unordered n.
+        if (!(n < 100.0f))
         {
-            smoothed = 0.99000001f * m_float1C8;
+            smoothed = store(mul(0.99000001f, m_float1C8));
         }
         else
         {
-            const float next = n + 1.0f;
-            m_float1D0 = next;
-            smoothed = (m_float1C8 * n + ratio) * 0.99000001f / next;
+            // PE 62ACF9..62AD22 / ELF 82A1662..82A1686 retain n+1
+            // as divisor after storing a copy in the counter.
+            const Real next = add(n, 1.0f);
+            m_float1D0 = store(next);
+            smoothed = store(bf2x87::div(mul(add(mul(m_float1C8, n), ratio), 0.99000001f), next));
         }
         m_float1C8 = smoothed;
         if (std::fabs(m_float1C8) < 0.001f)
@@ -650,7 +674,12 @@ void Engine::feedbackLoop(Vec3 force, const Vec3& direction)
     if ((m_template->getEngineType() & 0x20) != 0)
     {
         float clamped;
+#if !DEDICATED || defined(_WIN32)
+        // PE 62AD85 -> 402500 maps unordered input to its lower bound.
+        if (!(m_float1C8 >= -1.25f))
+#else
         if (m_float1C8 < -1.25f)
+#endif
         {
             clamped = -1.25f;
         }
@@ -664,6 +693,7 @@ void Engine::feedbackLoop(Vec3 force, const Vec3& direction)
     }
 }
 
+// BF2.exe 0x00680150.
 void Engine::setTrackHasContact(float side)
 {
     if (side >= 0.0f)

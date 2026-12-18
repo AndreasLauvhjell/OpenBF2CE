@@ -1497,6 +1497,40 @@ bool GameServer::destroyObject(world::IObject* object)
     return Game::destroyObject(object);
 }
 
+// ELF 0x080AFF80: truncate the id before lookup, then use the virtual object overload.
+bool GameServer::destroyObject(int networkId)
+{
+    world::IObject* object = io::networkManager->getObject(static_cast<unsigned short>(networkId));
+    return destroyObject(object);
+}
+
+// ELF 0x080B22F0 / 0x080B2360. These entry points only traverse clients or perform a lookup.
+void GameServer::authDrm(int connectionId)
+{
+    if (connectionId == -1)
+    {
+        for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin();
+             it != m_connections.end(); ++it)
+        {
+        }
+    }
+    else
+        getClient(connectionId);
+}
+
+void GameServer::authXPack(int connectionId)
+{
+    if (connectionId == -1)
+    {
+        for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin();
+             it != m_connections.end(); ++it)
+        {
+        }
+    }
+    else
+        getClient(connectionId);
+}
+
 namespace {
 // The spam notice a hosted game shows its own human player when the radio filter refuses one of
 // their messages: the shared "spam" game-info line, then the localized seconds-left chat line.
@@ -2112,6 +2146,25 @@ void GameServer::removeGhost(io::NetworkableDescriptor* descriptor)
     for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin();
          it != m_connections.end(); ++it)
         ghostManagerRemoveGhostObject(it->second, descriptor);
+}
+
+// ELF 0x080B09D0: remove this object's ghosts, then visit its child and sibling.
+void GameServer::removeGhostRecursive(world::IObject* object)
+{
+    if (object)
+    {
+        io::INetworkable* networkable = object->getNetworkable();
+        if (networkable && networkable->m_networkableId != 0)
+        {
+            io::NetworkableDescriptor* descriptor =
+                io::networkManager->getDescriptor(networkable->m_networkableId);
+            for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin();
+                 it != m_connections.end(); ++it)
+                ghostManagerRemoveGhostObject(it->second, descriptor);
+        }
+        removeGhostRecursive(object->getChild());
+        removeGhostRecursive(object->getSibling());
+    }
 }
 void GameServer::addStaticGhost(io::NetworkableDescriptor* descriptor)
 {
@@ -3516,12 +3569,17 @@ void GameServer::processGameStateAndSendPackets(float dt)
 bool GameServer::isRecordingDemo() const
 {
     if (m_demoRecorder)
-        return m_demoRecorder->isOpenForRecord();               // [FRONTIER] - DemoRecorder is declaration-only
+        return m_demoRecorder->isOpenForRecord();               // ELF 0x080B5BE4 -> 0x08151510
     return false;
 }
 
-// : for every connection with a player, trim its ActionBuffer down to 4 entries
-// (popping the front while size() > 4) and resetTickCounter(); then clear the queued local inputs.
+// ELF 0x80B4AD0 / dedicated PE 0x447CA0 / BF2.exe 0x4CC280: for every connection with a player, trim its ActionBuffer
+// down to 4 entries and resetTickCounter(); then clear the queued local inputs. Each dropped entry
+// is first latched as the buffer's current input - its input index into m_currentInputIndex and
+// the whole 28-byte action into m_current (ELF 0x80B4B69..0x80B4BA7, seven dword moves; PE
+// 0x447D12..0x447D30 and BF2.exe 0x4CC2F2..0x4CC310, rep movsd of seven dwords) - so the last
+// dropped input is the current one.
+// The ELF unlinks unconditionally (0x80B4BBC); the PE tests for an entry again (0x447D3D).
 // A connection without a Player advances to the next map node at 0x80B4BE0; it does not bypass the
 // remaining connections or the final m_playerInputs clear.
 void GameServer::clearPlayerActions()
@@ -3535,7 +3593,17 @@ void GameServer::clearPlayerActions()
         if (player->getActionBuffer()->size() > 4)                   // something older than the last 4?
         {
             while (player->getActionBuffer()->size() > 4)            // drop the oldest until 4 remain
-                player->getActionBuffer()->m_entries.pop_front();
+            {
+                ActionBuffer* const buffer = player->getActionBuffer();
+                if (!buffer->m_entries.empty())
+                {
+                    const PlayerAction& front = buffer->m_entries.front().m_action;
+                    buffer->m_currentInputIndex = front.m_inputIndex;
+                    buffer->m_current = front;                       // all seven words, padding included
+                }
+                if (!buffer->m_entries.empty())
+                    buffer->m_entries.pop_front();
+            }
             player->resetTickCounter();                              // IPlayer +0xDC
         }
     }

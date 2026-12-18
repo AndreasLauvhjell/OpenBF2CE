@@ -37,6 +37,8 @@ protected:
     // page. It takes a System* and never reads it, exactly as selectPreviousRow does, and its
     // clamp arm re-stores the value it just wrote. [INFERRED] name.
     bool scrollDownOneRow(System*);
+    // [INFERRED] Keeps the selected row within the visible vertical span.
+    bool ensureSelectionVisible(System*, const Rect*, const NodeState*);
 
     int m_firstRow, m_rowCount, m_visibleRows;          // +08..10
     BfListBoxData* m_data;                            // +14, borrowed

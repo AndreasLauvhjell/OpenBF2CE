@@ -1,0 +1,217 @@
+image,address,symbol,file,evidence,detail
+BF2Audio.dll,0x10002EE0,"dice::hfe::genBuffersAutomatic(int, ALuint*)",Code/BF2/Sound/SoundEngine/BfOpenAL.cpp,constants,imports 0x100463CC>0x10046410; mode load 0x10046414; tied detectEax5 0x10002FD0 stores enum result for literal 0x10039788
+BF2Audio.dll,0x10002F10,"dice::hfe::genBuffersAccessible(int, ALuint*)",Code/BF2/Sound/SoundEngine/BfOpenAL.cpp,constants,imports 0x100463CC>0x10046410; mode load 0x10046418; tied detectEax5 0x10002FD0 stores enum result for literal 0x100397A0
+BF2Audio.dll,0x10002F60,dice::hfe::checkOpenALError(const char*),Code/BF2/Sound/SoundEngine/BfOpenAL.cpp,string,literal 0x1003965C; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10002FD0,dice::hfe::detectEax5(),Code/BF2/Sound/SoundEngine/BfOpenAL.cpp,string,literal 0x10039674; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10003180,dice::hfe::loadOpenAL(const char*),Code/BF2/Sound/SoundEngine/BfOpenAL.cpp,string,literal 0x1003939C; 1 referencing function; 1 source definition
+BF2Audio.dll,0x100044A0,dice::hfe::BfSoundEngine::isInitialized() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 1/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x100044B0,dice::hfe::BfSoundEngine::getQualityLevel() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 3/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x100044C0,dice::hfe::BfSoundEngine::createTemplate(),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 4/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004500,dice::hfe::BfSoundEngine::setMasterVolume(float),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 7/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004560,dice::hfe::BfSoundEngine::getMasterVolume() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 8/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004570,"dice::hfe::BfSoundEngine::setVolumeForGroup(int, float)",Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 9/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x100045A0,dice::hfe::BfSoundEngine::getVolumeForGroup(int) const,Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 10/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x100045D0,dice::hfe::BfSoundEngine::setListenerPosition(const Vec3*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 11/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004600,dice::hfe::BfSoundEngine::getListenerPosition() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 12/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004610,"dice::hfe::BfSoundEngine::setListenerOrientation(const Vec3*, const Vec3*)",Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 13/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004650,dice::hfe::BfSoundEngine::getListenerOrientationFacing() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 14/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004660,dice::hfe::BfSoundEngine::getListenerOrientationUp() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 15/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004670,dice::hfe::BfSoundEngine::setListenerVelocity(const Vec3*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 16/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x100046A0,dice::hfe::BfSoundEngine::getListenerVelocity() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 17/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x100046B0,dice::hfe::BfSoundEngine::setListenerReverb(float),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 18/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004700,dice::hfe::BfSoundEngine::getListenerReverb() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 19/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004710,dice::hfe::BfSoundEngine::setDopplerEffect(float),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 20/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004740,dice::hfe::BfSoundEngine::getDopplerEffect() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 21/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004760,"dice::hfe::BfSoundEngine::setTinnitusSound(const char**, int)",Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,string,literal 0x10039C70; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10004830,"dice::hfe::BfSoundEngine::startTinnitus(float, float, float, float, int)",Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 24/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004A40,dice::hfe::BfSoundEngine::addTrigger(ISoundTemplate*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 26/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004A50,dice::hfe::BfSoundEngine::numTriggers() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 27/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004A60,dice::hfe::BfSoundEngine::setTrigger(ISound*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 28/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004A70,dice::hfe::BfSoundEngine::getTrigger() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 29/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004A80,dice::hfe::BfSoundEngine::removeTrigger(ISoundTemplate*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 30/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004A90,dice::hfe::BfSoundEngine::removeAllTriggers(),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 31/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004AB0,dice::hfe::BfSoundEngine::setReverb(const char*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 34/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004B20,"dice::hfe::BfSoundEngine::playAmbient(ISound*, float)",Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 40/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004B30,dice::hfe::BfSoundEngine::stopAmbient(float),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 41/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004B40,dice::hfe::BfSoundEngine::setInteractiveMode(bool),Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 42/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004B50,dice::hfe::BfSoundEngine::getInteractiveMode() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 43/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004B60,dice::hfe::BfSoundEngine::getEaxVersion() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 44/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004B80,dice::hfe::BfSoundEngine::queryPlayingSamples(int*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 45/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004BA0,dice::hfe::BfSoundEngine::setProfilerClient(IProfilerClient*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 46/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004BC0,dice::hfe::BfSoundEngine::loadMusic(const char*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 47/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004BE0,dice::hfe::BfSoundEngine::playMusic(),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 48/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004BF0,dice::hfe::BfSoundEngine::stopMusic(float),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 49/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10004F40,dice::hfe::BfSoundEngine::stopTinnitus(bool),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 25/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10005410,dice::hfe::BfSoundEngine::setSoundFileIO(ISoundFileIO*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 35/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10005490,dice::hfe::BfSoundEngine::setSoundTrace(ISoundTrace*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 36/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x100057C0,dice::hfe::BfSoundEngine::getSoundFiles(int*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 37/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10005830,dice::hfe::BfSoundEngine::getStats(),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 39/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x100059F0,"dice::hfe::SoundProperties::setByName(const char*, float)",Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,string,literal 0x10039B08; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10005AA0,dice::hfe::SoundProperties::getByName(const char*) const,Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,string,literal 0x10039B80; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10005B50,"dice::hfe::BfSoundEngine::setProperty(const char*, float)",Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 32/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10005B60,dice::hfe::BfSoundEngine::getProperty(const char*) const,Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 33/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10006510,dice::hfe::BfSoundEngine::BfSoundEngine(),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,calls,caller 0x10007AD0; export getSoundEngine; allocation 0x20C; 0 explicit arguments
+BF2Audio.dll,0x100067E0,dice::hfe::BfSoundEngine::stopAllSamples(),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 6/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10006810,dice::hfe::BfSoundEngine::refreshProviders(),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,string,literal 0x10039E00; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10006CA0,dice::hfe::BfSoundEngine::shutdown(),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 2/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10006D80,dice::hfe::BfSoundEngine::get3dProviders(int*),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 38/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x10006FA0,"dice::hfe::BfSoundEngine::initialize(SoundQuality, const char*, int)",Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,string,literal 0x10039BF8; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10007120,dice::hfe::BfSoundEngine::loadSoundFiles(),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,vtable,"table 0x1003A3D0; BfSoundEngine slot 5/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x100072B0,dice::hfe::SoundProperties::SoundProperties(),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,string,literal 0x100397F0; 1 referencing function; 1 source definition
+BF2Audio.dll,0x100078D0,dice::hfe::BfSoundEngine::update(int),Code/BF2/Sound/SoundEngine/BfSoundEngine.cpp,string,literal 0x10039CE8; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10008FE0,"dice::hfe::DefaultSoundTrace::error(const char*, const char*, int)",Code/BF2/Sound/SoundEngine/SoundDefaults.cpp,string,literal 0x1003A060; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10009010,"dice::hfe::DefaultSoundTrace::warning(const char*, const char*, int)",Code/BF2/Sound/SoundEngine/SoundDefaults.cpp,string,literal 0x1003A06C; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10009040,"dice::hfe::DefaultSoundTrace::info(const char*, const char*, int)",Code/BF2/Sound/SoundEngine/SoundDefaults.cpp,string,literal 0x1003A078; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10009070,"dice::hfe::DefaultSoundTrace::assertFailed(const char*, const char*, int)",Code/BF2/Sound/SoundEngine/SoundDefaults.cpp,string,literal 0x1003A084; 1 referencing function; 1 source definition
+BF2Audio.dll,0x100090A0,"dice::hfe::DefaultSoundTrace::debug(const char*, const char*, int)",Code/BF2/Sound/SoundEngine/SoundDefaults.cpp,string,literal 0x1003A09C; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10009F40,dice::hfe::NullSoundTemplate::getFilenames(int*) const,Code/BF2/Sound/NullSound.cpp,vtable,table 0x1003A2B0; NullSoundTemplate slot 5/53; anchors none; constructors 0x10007AD0
+BF2Audio.dll,0x1000CDE0,dice::hfe::BfSoundEngine::getIsUnderwater() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 50/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x1000CDF0,dice::hfe::BfSoundEngine::setIsUnderwater(bool),Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 51/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x1000CE00,dice::hfe::BfSoundEngine::getUnderwaterOcclusion() const,Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 52/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x1000CE10,dice::hfe::BfSoundEngine::setUnderwaterOcclusion(float),Code/BF2/Sound/SoundEngine/BfSoundEngine.h,vtable,"table 0x1003A3D0; BfSoundEngine slot 53/55; anchors 0,22,23; constructors 0x10006510"
+BF2Audio.dll,0x1000F9D0,dice::hfe::{anon}::reportErrors(list<string>*),Code/BF2/Sound/SoundEngine/Music.cpp,string,literal 0x1003A5D8; 1 referencing function; 1 source definition
+BF2Audio.dll,0x1000FA50,"dice::hfe::{anon}::threadError(list<string>*, const char*)",Code/BF2/Sound/SoundEngine/Music.cpp,string,literal 0x1003A51C; 1 referencing function; 1 source definition
+BF2Audio.dll,0x1000FB20,dice::hfe::{anon}::musicThreadMain(Thread*),Code/BF2/Sound/SoundEngine/Music.cpp,string,literal 0x1003A62C; 1 referencing function; 1 source definition
+BF2Audio.dll,0x1000FE00,dice::hfe::musicStop(float),Code/BF2/Sound/SoundEngine/Music.cpp,string,literal 0x1003A770; 1 referencing function; 1 source definition
+BF2Audio.dll,0x1000FF40,dice::hfe::musicPlay(),Code/BF2/Sound/SoundEngine/Music.cpp,string,literal 0x1003A700; 1 referencing function; 1 source definition
+BF2Audio.dll,0x100112A0,dice::hfe::OpenALProvider::addProviders(),Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,string,literal 0x1003A880; 1 referencing function; 1 source definition
+BF2Audio.dll,0x100114C0,dice::hfe::OpenALProvider::setMasterVolume(float),Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,imports,OpenAL slots 0x10046390; unique ordered sequence in image and source
+BF2Audio.dll,0x100114E0,dice::hfe::OpenALProvider::updateReverb(const EAXLISTENERPROPERTIES*),Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,string,literal 0x1003A974; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10011560,dice::hfe::OpenALProvider::unresolvedSlot8(),Code/BF2/Sound/SoundEngine/OpenALProvider.h,vtable,"table 0x1003A938; OpenALProvider slot 8/15; anchors 3,4,5,6,7,9; constructors none"
+BF2Audio.dll,0x10011570,dice::hfe::OpenALProvider::setDopplerFactor(float),Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,imports,OpenAL slots 0x100463E4; unique ordered sequence in image and source
+BF2Audio.dll,0x10011590,dice::hfe::OpenALProvider::getDopplerFactor(),Code/BF2/Sound/SoundEngine/OpenALProvider.h,vtable,"table 0x1003A938; OpenALProvider slot 10/15; anchors 3,4,5,6,7,9; constructors none"
+BF2Audio.dll,0x100115A0,dice::hfe::OpenALProvider::setAirAbsorption(float),Code/BF2/Sound/SoundEngine/OpenALProvider.h,vtable,"table 0x1003A938; OpenALProvider slot 11/15; anchors 3,4,5,6,7,9; constructors none"
+BF2Audio.dll,0x100115B0,dice::hfe::OpenALProvider::getEaxVersion(),Code/BF2/Sound/SoundEngine/OpenALProvider.h,vtable,"table 0x1003A938; OpenALProvider slot 12/15; anchors 3,4,5,6,7,9; constructors none"
+BF2Audio.dll,0x100115C0,dice::hfe::OpenALProvider::getMaxVoices(),Code/BF2/Sound/SoundEngine/OpenALProvider.h,vtable,"table 0x1003A938; OpenALProvider slot 13/15; anchors 3,4,5,6,7,9; constructors none"
+BF2Audio.dll,0x100115D0,dice::hfe::OpenALProvider::getInfo(),Code/BF2/Sound/SoundEngine/OpenALProvider.h,vtable,"table 0x1003A938; OpenALProvider slot 14/15; anchors 3,4,5,6,7,9; constructors none"
+BF2Audio.dll,0x100115E0,dice::hfe::OpenALProvider::close(),Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,imports,OpenAL slots 0x100463F4>0x10046400; unique ordered sequence in image and source
+BF2Audio.dll,0x10011650,dice::hfe::OpenALProvider::setListenerVelocity(const Vec3*),Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,imports,OpenAL slots 0x10046398; unique ordered sequence in image and source
+BF2Audio.dll,0x100116F0,"dice::hfe::OpenALProvider::createSample(Sample**, SoundTemplate*, int, const Vec3*)",Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,vtable,"table 0x1003A938; OpenALProvider slot 1/15; anchors 3,4,5,6,7,9; constructors none"
+BF2Audio.dll,0x100117B0,dice::hfe::OpenALProvider::getProviderNames(vector<const char*>*),Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,vtable,"table 0x1003A938; OpenALProvider slot 2/15; anchors 3,4,5,6,7,9; constructors none"
+BF2Audio.dll,0x100118F0,dice::hfe::OpenALProvider::open(const string&),Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,string,literal 0x1003AA34; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10011DE0,dice::hfe::OpenALProvider::detectEax(),Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,string,literal 0x1003AB64; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10011EB0,dice::hfe::OpenALProvider::countVoices(),Code/BF2/Sound/SoundEngine/OpenALProvider.cpp,string,literal 0x1003ABA8; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10012840,dice::hfe::OpenALSample::getState(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,imports,OpenAL slots 0x100463B4; unique ordered sequence in image and source
+BF2Audio.dll,0x100128C0,dice::hfe::OpenALSample::getPosition(Vec3*),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,vtable,"table 0x1003AEA8; OpenALSample slot 3/16; anchors 2,6,7; constructors 0x10012F60"
+BF2Audio.dll,0x100128E0,dice::hfe::OpenALSample::getPositionRef(),Code/BF2/Sound/SoundEngine/OpenALSample.h,vtable,"table 0x1003AEA8; OpenALSample slot 4/16; anchors 2,6,7; constructors 0x10012F60"
+BF2Audio.dll,0x100128F0,dice::hfe::OpenALSample::stop(bool),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,string,literal 0x1003AC28; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10012B50,dice::hfe::OpenALSample::releaseBuffers(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,vtable,"table 0x1003AEA8; OpenALSample slot 15/16; anchors 2,6,7; constructors 0x10012F60"
+BF2Audio.dll,0x10012BB0,dice::hfe::StaticSample::getCurrentBlockStart(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,vtable,"table 0x1003AEE8; StaticSample slot 10/16; anchors 2,6,7,12,13; constructors 0x10013280"
+BF2Audio.dll,0x10012BF0,"dice::hfe::StaticSample::startBuffers(int, int)",Code/BF2/Sound/SoundEngine/OpenALSample.cpp,vtable,"table 0x1003AEE8; StaticSample slot 11/16; anchors 2,6,7,12,13; constructors 0x10013280"
+BF2Audio.dll,0x10012D10,dice::hfe::StaticSample::updateBuffers(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,imports,OpenAL slots 0x100463B4>0x100463DC>0x100463A8>0x100463C0; unique ordered sequence in image and source
+BF2Audio.dll,0x10012D90,dice::hfe::StaticSample::endLoop(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,imports,OpenAL slots 0x100463E0>0x100463A8; unique ordered sequence in image and source
+BF2Audio.dll,0x10012DE0,dice::hfe::StaticSample::isLoopingDone(),Code/BF2/Sound/SoundEngine/OpenALSample.h,vtable,"table 0x1003AEE8; StaticSample slot 14/16; anchors 2,6,7,12,13; constructors 0x10013280"
+BF2Audio.dll,0x10012DF0,"dice::hfe::bufferData(OggVorbis_File*, SoundFile*, char*, int*, ALuint, bool)",Code/BF2/Sound/SoundEngine/OpenALSample.cpp,string,literal 0x1003ADDC; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10012F30,dice::hfe::StreamingSample::getCurrentBlockStart(),Code/BF2/Sound/SoundEngine/OpenALSample.h,vtable,"table 0x1003AF28; StreamingSample slot 10/16; anchors 2,6,7; constructors 0x10013430"
+BF2Audio.dll,0x10012F40,dice::hfe::StreamingSample::endLoop(),Code/BF2/Sound/SoundEngine/OpenALSample.h,vtable,"table 0x1003AF28; StreamingSample slot 13/16; anchors 2,6,7; constructors 0x10013430"
+BF2Audio.dll,0x10012F50,dice::hfe::StreamingSample::isLoopingDone(),Code/BF2/Sound/SoundEngine/OpenALSample.h,vtable,"table 0x1003AF28; StreamingSample slot 14/16; anchors 2,6,7; constructors 0x10013430"
+BF2Audio.dll,0x10012F60,dice::hfe::OpenALSample::OpenALSample(const Vec3*),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,calls,caller 0x10013430; StreamingSample base construction; 1 pointer argument
+BF2Audio.dll,0x10013000,dice::hfe::OpenALSample::applyDistanceAndCone(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,imports,OpenAL slots 0x100463AC>0x100463AC>0x100463AC>0x100463AC>0x100463AC>0x100463AC>0x100463AC>0x100463AC; unique ordered sequence in image and source
+BF2Audio.dll,0x10013280,dice::hfe::StaticSample::StaticSample(const Vec3*),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,calls,caller 0x100116F0; createSample type 1; allocation 0x88; 1 pointer argument
+BF2Audio.dll,0x100132B0,"dice::hfe::updateSourceBuffers(OggVorbis_File*, SoundFile*, char*, int*, ALuint, ALuint, bool)",Code/BF2/Sound/SoundEngine/OpenALSample.cpp,string,literal 0x1003ACD4; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10013430,dice::hfe::StreamingSample::StreamingSample(const Vec3*),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,calls,caller 0x100116F0; createSample type 2; allocation 0xA0; 1 pointer argument
+BF2Audio.dll,0x10013480,dice::hfe::StreamingSample::updateBuffers(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,vtable,"table 0x1003AF28; StreamingSample slot 12/16; anchors 2,6,7; constructors 0x10013430"
+BF2Audio.dll,0x100134D0,dice::hfe::OpenALSample::update(int),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,string,literal 0x1003AC10; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10013960,dice::hfe::purgeStreamingBufferPool(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,string,literal 0x1003AE24; 1 referencing function; 1 source definition
+BF2Audio.dll,0x100139F0,dice::hfe::purgeSourcePool(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,string,literal 0x1003AE7C; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10013BD0,"dice::hfe::streamStart(OggVorbis_File**, SoundFile*, char*, int*, int, ALuint, ALuint, bool)",Code/BF2/Sound/SoundEngine/OpenALSample.cpp,string,literal 0x1003AC94; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10013D10,dice::hfe::allocateStreamingBuffer(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,string,literal 0x1003AE50; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10013DD0,dice::hfe::releaseSourceToPool(ALuint),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,imports,OpenAL slots 0x100463C8>0x100463A8; unique ordered sequence in image and source
+BF2Audio.dll,0x10013E50,dice::hfe::OpenALSample::releaseSource(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,vtable,"table 0x1003AEA8; OpenALSample slot 1/16; anchors 2,6,7; constructors 0x10012F60"
+BF2Audio.dll,0x10013FE0,"dice::hfe::StreamingSample::startBuffers(int, int)",Code/BF2/Sound/SoundEngine/OpenALSample.cpp,vtable,"table 0x1003AF28; StreamingSample slot 11/16; anchors 2,6,7; constructors 0x10013430"
+BF2Audio.dll,0x10014080,dice::hfe::StreamingSample::releaseBuffers(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,vtable,"table 0x1003AF28; StreamingSample slot 15/16; anchors 2,6,7; constructors 0x10013430"
+BF2Audio.dll,0x10014140,dice::hfe::acquireSource(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,imports,OpenAL slots 0x100463A0>0x100463A0; unique ordered sequence in image and source
+BF2Audio.dll,0x10014260,"dice::hfe::OpenALSample::start(int, int)",Code/BF2/Sound/SoundEngine/OpenALSample.cpp,vtable,"table 0x1003AEA8; OpenALSample slot 5/16; anchors 2,6,7; constructors 0x10012F60"
+BF2Audio.dll,0x10014390,dice::hfe::OpenALSample::isStopped(),Code/BF2/Sound/SoundEngine/OpenALSample.h,vtable,"table 0x1003AEA8; OpenALSample slot 8/16; anchors 2,6,7; constructors 0x10012F60"
+BF2Audio.dll,0x100150B0,dice::hfe::Reverb::load(const char*),Code/BF2/Sound/SoundEngine/Reverb.cpp,string,literal 0x1003AFF0; 1 referencing function; 1 source definition
+BF2Audio.dll,0x100155F0,dice::hfe::Sample::unresolvedSlot9(int),Code/BF2/Sound/SoundEngine/Sample.h,vtable,"table 0x1003AEA8; OpenALSample slot 9/16; anchors 2,6,7; constructors 0x10012F60"
+BF2Audio.dll,0x100158B0,dice::hfe::Sound::addRef(),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 0/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100158C0,dice::hfe::Sound::setSoundFlags(unsigned int),Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 2/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100158D0,dice::hfe::Sound::getSoundFlags() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 3/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100158E0,dice::hfe::Sound::isPlaying(),Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 14/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100158F0,dice::hfe::Sound::setParent(ISoundNode*),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 15/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10015910,dice::hfe::Sound::getParent() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 16/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10015920,"dice::hfe::Sound::setVolumeEvaluator(ISoundEvaluator*, const float*)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 17/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10015940,dice::hfe::Sound::getVolumeEvaluator() const,Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 18/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10015950,"dice::hfe::Sound::setPitchEvaluator(ISoundEvaluator*, const float*)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 19/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10015970,dice::hfe::Sound::getPitchEvaluator() const,Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 20/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10015980,dice::hfe::Sound::setObstructionEvaluator(ISoundObstructionEvaluator*),Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 21/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10015990,dice::hfe::Sound::getObstructionEvaluator() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 22/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100159A0,dice::hfe::Sound::setIs1PSound(bool),Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 23/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100159B0,dice::hfe::Sound::getIs1PSound() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 24/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100159D0,"dice::hfe::Sound::setUserData(int, void*)",Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 25/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100159F0,dice::hfe::Sound::getUserData(int) const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 26/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10015A00,dice::hfe::Sound::getTemplate() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B128; Sound slot 28/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10015AF0,dice::hfe::SoundTemplate::addRef(),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 0/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015B00,dice::hfe::SoundTemplate::release(),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 1/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015B20,dice::hfe::SoundTemplate::setFilename(const char*),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 2/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015B50,dice::hfe::SoundTemplate::setLoopCount(unsigned int),Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 6/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015B60,dice::hfe::SoundTemplate::getLoopCount() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 7/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015B70,dice::hfe::SoundTemplate::getVolume() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 9/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015B80,dice::hfe::SoundTemplate::setPitch(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 13/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015BB0,dice::hfe::SoundTemplate::getPitch() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 14/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015BC0,dice::hfe::SoundTemplate::setPan(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 20/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015C10,dice::hfe::SoundTemplate::getPan() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 21/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015C20,dice::hfe::SoundTemplate::getMinDistance() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 23/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015C30,dice::hfe::SoundTemplate::getHalfVolumeDistance() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 25/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015C40,dice::hfe::SoundTemplate::setIs3dSound(bool),Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 26/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015C50,dice::hfe::SoundTemplate::getIs3dSound() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 27/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015C60,dice::hfe::SoundTemplate::setStopType(int),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 28/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015C90,dice::hfe::SoundTemplate::getStopType() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 29/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015CA0,dice::hfe::SoundTemplate::setReverbLevel(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 30/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015CF0,dice::hfe::SoundTemplate::getReverbLevel() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 31/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015D00,dice::hfe::SoundTemplate::getPosition() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 33/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015D10,dice::hfe::SoundTemplate::setRadius(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 36/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015D40,dice::hfe::SoundTemplate::getRadius() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 37/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015D50,dice::hfe::SoundTemplate::getDirection() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 35/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015D60,dice::hfe::SoundTemplate::setConeInnerAngle(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 38/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015DA0,dice::hfe::SoundTemplate::getConeInnerAngle() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 39/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015DB0,dice::hfe::SoundTemplate::setConeOuterAngle(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 40/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015DF0,dice::hfe::SoundTemplate::getConeOuterAngle() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 41/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015E00,dice::hfe::SoundTemplate::setConeOuterVolume(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 42/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015E50,dice::hfe::SoundTemplate::getConeOuterVolume() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 43/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015E60,dice::hfe::SoundTemplate::setGlobalEffectLevel(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 44/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015EB0,dice::hfe::SoundTemplate::getGlobalEffectLevel() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 45/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015EC0,"dice::hfe::SoundTemplate::setMaxSamples(SoundQuality, int)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 47/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015EE0,dice::hfe::SoundTemplate::getMaxSamples(SoundQuality) const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 48/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015F00,dice::hfe::SoundTemplate::setFlags(unsigned int),Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 49/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015F10,dice::hfe::SoundTemplate::getFlags() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 50/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015F20,dice::hfe::SoundTemplate::setVolumeGroup(int),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 18/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10015F40,dice::hfe::SoundTemplate::getVolumeGroup() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 19/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x100160A0,dice::hfe::Sound::stop(),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 12/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100160D0,dice::hfe::Sound::forceStop(),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 13/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10016420,dice::hfe::SoundTemplate::setVolume(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 8/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10016480,dice::hfe::SoundTemplate::setMinDistance(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 22/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x100164A0,dice::hfe::SoundTemplate::setHalfVolumeDistance(float),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 24/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x100164C0,dice::hfe::SoundTemplate::setPosition(const Vec3&),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 32/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x100164E0,dice::hfe::SoundTemplate::setDirection(const Vec3&),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 34/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10016590,dice::hfe::SoundTemplate::getVolumeEvaluator() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 12/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x100165A0,dice::hfe::SoundTemplate::getPitchEvaluator() const,Code/BF2/Sound/SoundEngine/Sound.h,vtable,table 0x1003B1A0; SoundTemplate slot 17/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x100165B0,dice::hfe::Sound::Sound(SoundTemplate*),Code/BF2/Sound/SoundEngine/Sound.cpp,calls,caller 0x10016AF0; createSound allocation 0x68; 1 template pointer argument
+BF2Audio.dll,0x10016AF0,dice::hfe::SoundTemplate::createSound(),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 52/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10016B30,dice::hfe::Sound::release(),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 1/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10016C20,dice::hfe::SoundTemplate::getFilename() const,Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 3/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10016C50,dice::hfe::SoundTemplate::getFilenames(int*) const,Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 5/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10016CA0,dice::hfe::SoundTemplate::setIsUsed(),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 46/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10016DD0,dice::hfe::Sound::getSampleInfo(int) const,Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 27/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10016E70,"dice::hfe::SoundTemplate::getVolumeEnvelope(float*, float*, float*, float*, bool*, unsigned int*)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 11/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10016F10,"dice::hfe::SoundTemplate::getPitchEnvelope(float*, float*, float*, float*, bool*, unsigned int*)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 16/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10016FB0,dice::hfe::SoundTemplate::checkSampleAvailable(int) const,Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 51/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10017030,dice::hfe::Sound::play(),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 5/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10017080,dice::hfe::Sound::play(int),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 4/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100170D0,dice::hfe::Sound::playAt(const Vec3&),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 7/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10017130,"dice::hfe::Sound::playAt(const Vec3&, int)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 6/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10017180,dice::hfe::Sound::playSample(int),Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 9/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x100171E0,"dice::hfe::Sound::playSample(int, int)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 8/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10017230,"dice::hfe::Sound::playSampleAt(const Vec3&, int)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 11/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10017290,"dice::hfe::Sound::playSampleAt(const Vec3&, int, int)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B128; Sound slot 10/30; anchors none; constructors 0x100165B0
+BF2Audio.dll,0x10017370,"dice::hfe::SoundTemplate::setFilenames(const char**, int)",Code/BF2/Sound/SoundEngine/Sound.cpp,string,literal 0x1003B0E8; 1 referencing function; 1 source definition
+BF2Audio.dll,0x10017560,dice::hfe::SoundTemplate::SoundTemplate(),Code/BF2/Sound/SoundEngine/Sound.cpp,calls,caller 0x100044C0; createTemplate allocation 0x9C; 0 explicit arguments
+BF2Audio.dll,0x100176F0,"dice::hfe::SoundTemplate::setVolumeEnvelope(float, float, float, float, bool, unsigned int, const SoundEnvelopePoint*)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 10/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x10017760,"dice::hfe::SoundTemplate::setPitchEnvelope(float, float, float, float, bool, unsigned int, const SoundEnvelopePoint*)",Code/BF2/Sound/SoundEngine/Sound.cpp,vtable,table 0x1003B1A0; SoundTemplate slot 15/54; anchors 4; constructors 0x10017560
+BF2Audio.dll,0x1001A250,dice::hfe::ovErrorString(int),Code/BF2/Sound/SoundEngine/SoundFile.cpp,string,literal 0x1003B2D8; 1 referencing function; 1 source definition
+BF2Audio.dll,0x1001A490,"dice::hfe::SoundFile::loadOgg(int*, int*)",Code/BF2/Sound/SoundEngine/SoundFile.cpp,string,literal 0x1003B544; 1 referencing function; 1 source definition
+BF2Audio.dll,0x1001A730,dice::hfe::SoundFile::upload(),Code/BF2/Sound/SoundEngine/SoundFile.cpp,imports,OpenAL slots 0x100463D4>0x100463D4>0x100463D4; unique ordered sequence in image and source
+BF2Audio.dll,0x1001A900,dice::hfe::SoundFile::releaseBuffers(),Code/BF2/Sound/SoundEngine/SoundFile.cpp,imports,OpenAL slots 0x100463D0>0x100463D0>0x100463D0; unique ordered sequence in image and source
+BF2Audio.dll,0x1001AD00,"dice::hfe::SoundFile::load(int, int)",Code/BF2/Sound/SoundEngine/SoundFile.cpp,string,literal 0x1003B3EC; 1 referencing function; 1 source definition
+BF2Audio.dll,0x1001CAA0,"dice::hfe::parseWavFile(const string&, WavFormat*, int*, int*)",Code/BF2/Sound/SoundEngine/WavFileFormat.cpp,string,literal 0x1003B798; 1 referencing function; 1 source definition

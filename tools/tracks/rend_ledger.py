@@ -42,6 +42,13 @@ followed by 6-8 hex digits, only when the nearest image tag before it is `PE` / 
 (the Linux ELF and bf2_w32ded.exe addresses overlap the BF2.exe range). `sub_10xxxxxx` counts;
 addresses after `loc_`, `off_`, `dword_` and the other IDA data prefixes, or after `+`, do not.
 
+Explicit image tags override directory ownership and persist until another tag.
+Generic PE/bare citations under Memory, SoundEngine, VoipServer and the atlas builder
+belong to their own images, using the same ownership table as pe_ledger.py. Other
+renderer citations retain their existing forms, including RendDX9[.dll] and a
+slash-separated ELF address / sub_10xxxxxx PE label. Foreign-image tags suppress
+renderer claims, including inside explicit address lists.
+
 Several addresses per definition. A comment line that starts with `PE 0xA` (also `BF2.exe` /
 `client`) and continues with `, 0xB`, `/ 0xB`, `and 0xB` and/or `(also 0xB, 0xC)`, then ends or
 carries a `.`/`:`/`;` remark, claims every listed address for that definition (an inline function
@@ -78,6 +85,7 @@ import sys
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import marker_check as mc  # noqa: E402
+from image_citations import TAG_RE, default_image, image_tag
 
 bl = mc.bl
 LEDGER = os.path.join(REPO, "docs", "tracks", "rend", "ledger.csv")
@@ -95,8 +103,6 @@ CHOSEN = "[CHOSEN, not recovered]"
 # `sub_XXXXXXXX` names a function (often the definition's own address); the other IDA-style data
 # and label prefixes never do.
 ADDR_RE = re.compile(r"(?:(?<![\w+])|(?<=\bsub_))(0x)?([0-9A-Fa-f]{6,8})\b")
-TAG_RE = re.compile(r"\b(PE|BF2\.exe|client|ELF|bf2_w32ded(?:\.exe)?|w32ded|Linux|amd64|x64|ia-32)\b")
-OFFSET_BEFORE_RE = re.compile(r"(\+|-)\s*$")
 
 
 def load_functions(path):
@@ -109,21 +115,26 @@ def load_functions(path):
     return rows
 
 
-def image_of(value, has0x, before, funcs):
+def image_of(value, has0x, before, funcs, rel=""):
     """The image whose function entry `value` is, or None."""
+    tag = image_tag(before)
+    owner = default_image(rel)
     if 0x10000000 <= value < 0x11000000:
+        if tag != "renddx9.dll" and (tag != "pe" or owner is not None):
+            return None
         if value in funcs["RendDX9.dll"]:
             return "RendDX9.dll"
         return None
     if not has0x or not (0x00401000 <= value < 0x01000000):
         return None
-    tags = TAG_RE.findall(before)
-    if not tags or tags[-1] not in ("PE", "BF2.exe", "client"):
+    if tag not in ("pe", "bf2.exe", "client") or (tag == "pe" and owner is not None):
+        return None
+    if not TAG_RE.search(before):
         return None
     return "BF2.exe" if value in funcs["BF2.exe"] else None
 
 
-def addresses(ctext, funcs):
+def addresses(ctext, funcs, rel=""):
     """[(image, address)] function entries cited in a comment, in order."""
     out = []
     for m in ADDR_RE.finditer(ctext):
@@ -131,23 +142,23 @@ def addresses(ctext, funcs):
         has0x = bool(m.group(1))
         if not has0x and len(digits) != 8:
             continue
-        before = ctext[max(0, m.start() - 40):m.start()]
-        if OFFSET_BEFORE_RE.search(before):
+        before = ctext[:m.start()]
+        if re.search(r"(?:[+\-]|\.\.|\bds:)\s*$", before, re.I):
             continue
-        img = image_of(int(digits, 16), has0x, before, funcs)
+        img = image_of(int(digits, 16), has0x, before, funcs, rel)
         if img:
             out.append((img, int(digits, 16)))
     return out
 
 
 COMMENT_LEAD_RE = re.compile(r"^\s*(?:/\*+|//+|\*+)\s*")
-CITE_LINE_RE = re.compile(r"^(?:PE|BF2\.exe|client)\s+((?:0x)?[0-9A-Fa-f]{6,8})\b(.*)$")
-CITE_NEXT_RE = re.compile(r"^\s*(?:,\s*and|,|/|;|\band\b)\s*(?:(?:PE|BF2\.exe|client)\s+)?((?:0x)?[0-9A-Fa-f]{6,8})\b(.*)$")
+CITE_LINE_RE = re.compile(r"^((?:PE|BF2\.exe|client|RendDX9(?:\.dll)?))\s+((?:0x)?[0-9A-Fa-f]{6,8})\b(.*)$", re.I)
+CITE_NEXT_RE = re.compile(r"^\s*(?:,\s*and|,|/|;|\band\b)\s*(?:(?:PE|BF2\.exe|client|RendDX9(?:\.dll)?)\s+)?((?:0x)?[0-9A-Fa-f]{6,8})\b(.*)$", re.I)
 CITE_ALSO_RE = re.compile(r"^\s*\(\s*also\s+([^)]*)\)(.*)$")
 CITE_END_RE = re.compile(r"^\s*(?:[.:;]|-\s|$)")
 
 
-def citation_list(ctext, funcs):
+def citation_list(ctext, funcs, rel=""):
     """[(image, address)] claimed by multi-address citation lines in a comment: a line that starts
     with `PE 0xA` (or BF2.exe/client) followed by `, 0xB` / `/ 0xB` / `and 0xB` items and/or a
     `(also 0xB, 0xC)` group, then the end of the line or a `.`/`:`/`;` remark. A line whose
@@ -159,7 +170,7 @@ def citation_list(ctext, funcs):
         m = CITE_LINE_RE.match(line)
         if not m:
             continue
-        items, rest = [m.group(1)], m.group(2)
+        items, rest = [m.group(2)], m.group(3)
         while True:
             n = CITE_NEXT_RE.match(rest)
             if n:
@@ -182,18 +193,20 @@ def citation_list(ctext, funcs):
             break
         if not CITE_END_RE.match(rest):
             continue
-        found.extend(addresses(" PE " + " ".join(items), funcs))
+        # Retain each explicit tag in a mixed-image list. Rebuilding a list of
+        # bare numbers with one generic PE tag would erase that ownership.
+        found.extend(addresses(line[:len(line) - len(rest)] if rest else line, funcs, rel))
     return found
 
 
-def claimed(ctext, funcs):
+def claimed(ctext, funcs, rel=""):
     """([claimed addresses], [other cited addresses]) of a definition's comment: the first address
     plus those of citation_list; everything else the comment mentions is a mere citation."""
-    cand = addresses(ctext, funcs)
+    cand = addresses(ctext, funcs, rel)
     if not cand:
         return [], []
     mine = [cand[0]]
-    for c in citation_list(ctext, funcs):
+    for c in citation_list(ctext, funcs, rel):
         if c not in mine:
             mine.append(c)
     return mine, [c for c in cand if c not in mine]
@@ -211,11 +224,6 @@ def source_files():
             if (rel_root.startswith(("Code/BF2/External", "Code/BF2/AI"))
                     and not rel_root.startswith("Code/BF2/External/BFMeme")
                     and rel_root != "Code/BF2/External"):
-                dirs[:] = []
-                continue
-            # Code/BF2/Memory is Memory.dll, its own image (issue #7); its PE addresses share
-            # RendDX9.dll's 0x10000000 base and must not claim RendDX9 rows.
-            if rel_root == "Code/BF2/Memory" or rel_root.startswith("Code/BF2/Memory" + os.sep):
                 dirs[:] = []
                 continue
             if rel_root == "Code/BF2/External":
@@ -278,14 +286,14 @@ def main():
     extra = collections.defaultdict(list)    # same, addresses a multi-address citation adds
     cites = {}                               # (image, addr) -> "file:line"
     for d in defs:
-        mine, others = claimed(d["comment"], funcs)
+        mine, others = claimed(d["comment"], funcs, d["file"])
         if mine:
             for i, c in enumerate(mine):
                 (claims if i == 0 else extra)[c].append(("def", d))
             for c in others:
                 cites.setdefault(c, "%s:%d" % (d["file"], d["line"]))
     for decl in decls:
-        mine, others = claimed(decl["comment"], funcs)
+        mine, others = claimed(decl["comment"], funcs, decl["file"])
         if not mine:
             continue
         targets = def_index.get((tuple(decl["comps"][-2:]), decl["nparams"]), [])
@@ -300,13 +308,13 @@ def main():
             cites.setdefault(c, "%s:%d" % (decl["file"], decl["line"]))
     # namespace-scope stop macros carry their address among the arguments
     for rel, line, text, fn in invocations:
-        cand = addresses(text, funcs)
+        cand = addresses(text, funcs, rel)
         if cand:
             claims[cand[0]].append(("macro", {"file": rel, "line": line, "comps": [fn]}))
     # a `// PE 0x...` comment above (or on the line of) a macro invocation, such as a console binding,
     # cites the retail function(s) that invocation generates; done unless the macro stops
     for c in citations:
-        mine, others = claimed(c["comment"], funcs)
+        mine, others = claimed(c["comment"], funcs, c["file"])
         owner = {"file": c["file"], "line": c["line"], "comps": [c["label"] or c["name"]],
                  "comment": c["comment"], "body": c["text"], "stops": c["stops"]}
         for i, addr in enumerate(mine):
@@ -495,7 +503,10 @@ def write_summary(path, rows, conflicts, head, nfiles):
     L.append("")
     L.append("RendDX9.dll carries no RTTI and no symbols, so a row is named only by a matching source comment;")
     L.append("`todo` rows are unattributed retail functions (game code, inlined STL and CRT helpers alike).")
-    L.append("BF2.exe rows are only the functions that rend-path definitions cite.")
+    L.append("BF2.exe rows are the functions that scanned source definitions cite; renderer totals exclude them.")
+    L.append("Explicit image names override directory ownership and persist until another image tag. Generic PE/bare")
+    L.append("citations in Memory, SoundEngine, VoipServer and the atlas builder belong to those images, as in pe_ledger.py.")
+    L.append("RendDX9[.dll], generic PE in other renderer sources, and their existing bare/function-label forms remain accepted.")
     L.append("")
     L.append("| image | status | rows | bytes |")
     L.append("|---|---|---:|---:|")

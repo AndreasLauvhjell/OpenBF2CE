@@ -353,7 +353,7 @@ bool isVoipClientRunning() override { actionUnsupported("ActionLogicBoundary::is
 bool getAirMouseInverted() override { actionUnsupported("ActionLogicBoundary::getAirMouseInverted"); }
 void setAirMouseSensitivity(float) override { actionUnsupported("ActionLogicBoundary::setAirMouseSensitivity"); }
 float getAirMouseSensitivity() override { actionUnsupported("ActionLogicBoundary::getAirMouseSensitivity"); }
-void becomeSquadLeader(bool) override { actionUnsupported("ActionLogicBoundary::becomeSquadLeader"); }
+bool becomeSquadLeader(bool) override { actionUnsupported("ActionLogicBoundary::becomeSquadLeader"); }
 TicketHistory& getTicketHistory() override { actionUnsupported("ActionLogicBoundary::getTicketHistory"); }
 void setTicketHistory(const TicketHistory&) override { actionUnsupported("ActionLogicBoundary::setTicketHistory"); }
 void setHitIndicationThreshold(float) override { actionUnsupported("ActionLogicBoundary::setHitIndicationThreshold"); }
@@ -474,13 +474,13 @@ void setIsPrivate(int, int, bool, bool) override { actionUnsupported("ActionSqua
 bool setIsAccepted(int, int, bool, OrderType, SquadOrderType, bool) override { actionUnsupported("ActionSquadBoundary::setIsAccepted"); }
 ISquadInfo* getSquadInfo(int, int) override { actionUnsupported("ActionSquadBoundary::getSquadInfo"); }
 bool addToSquad(int, int, int) override { actionUnsupported("ActionSquadBoundary::addToSquad"); }
-void setSquadLeader(int, int, int, bool) override { actionUnsupported("ActionSquadBoundary::setSquadLeader"); }
+bool setSquadLeader(int, int, int, bool) override { actionUnsupported("ActionSquadBoundary::setSquadLeader"); }
 int getFirstUnusedSquad(int) const override { actionUnsupported("ActionSquadBoundary::getFirstUnusedSquad"); }
 void issueSquadOrder(int, int, SquadOrder&, bool) override { actionUnsupported("ActionSquadBoundary::issueSquadOrder"); }
 void issueCommanderOrder(int, int, SquadOrder&, bool) override { actionUnsupported("ActionSquadBoundary::issueCommanderOrder"); }
 void issueRequest(int, int, SquadOrder&, bool) override { actionUnsupported("ActionSquadBoundary::issueRequest"); }
 void resetSquad(int, int) override { actionUnsupported("ActionSquadBoundary::resetSquad"); }
-void findNewSquadLeader(int, int, int) override { actionUnsupported("ActionSquadBoundary::findNewSquadLeader"); }
+bool findNewSquadLeader(int, int, int) override { actionUnsupported("ActionSquadBoundary::findNewSquadLeader"); }
 void applyForCommander(int, int) override { actionUnsupported("ActionSquadBoundary::applyForCommander"); }
 int popNextCommanderApplicant(int) override { actionUnsupported("ActionSquadBoundary::popNextCommanderApplicant"); }
 void acceptCommander(int, int) override { actionUnsupported("ActionSquadBoundary::acceptCommander"); }

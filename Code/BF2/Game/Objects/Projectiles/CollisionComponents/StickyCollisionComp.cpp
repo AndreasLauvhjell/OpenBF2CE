@@ -135,11 +135,13 @@ bool StickyCollisionComp::hasUpdate() const { return true; }
 
 float StickyCollisionComp::getHealEffect(Vec3&) const { return 0.0f; }
 
+// BF2.exe 0x006168A0; secondary table 0x008F8FB8 +0x40 (shared body).
 bool StickyCollisionComp::hasCollisionEffect() const
 {
     return m_template->getHasCollisionEffect();
 }
 
+// BF2.exe 0x006168B0; secondary table 0x008F8FB8 +0x44 (shared body).
 bool StickyCollisionComp::getIsBouncing() const
 {
     return m_template->getIsBouncing();

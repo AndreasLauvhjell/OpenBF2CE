@@ -122,7 +122,7 @@ protected:
     /* 0x168 */ int   m_currentFlagTeam;          // [CHOSEN] name; ctor 0; setFlag's early-out
                                                   // compares it, then stores the new team;
                                                   // getFlag() returns it
-    /* 0x16C */ int   m_capturingState;           // get/setCapturingState's field. ctor skips it;
+    /* 0x16C */ int   m_capturingState;           // Retail ctor skips it; defined zero here.
                                                   // setFlag also stores the flag team into
                                                   // it after the trigger fires (was named
                                                   // m_shownFlagTeam from that one writer)

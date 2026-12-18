@@ -349,7 +349,7 @@ bool isVoipClientRunning() override { fixtureUnsupported("LogicBoundary::isVoipC
 bool getAirMouseInverted() override { fixtureUnsupported("LogicBoundary::getAirMouseInverted"); }
 void setAirMouseSensitivity(float) override { fixtureUnsupported("LogicBoundary::setAirMouseSensitivity"); }
 float getAirMouseSensitivity() override { fixtureUnsupported("LogicBoundary::getAirMouseSensitivity"); }
-void becomeSquadLeader(bool) override { fixtureUnsupported("LogicBoundary::becomeSquadLeader"); }
+bool becomeSquadLeader(bool) override { fixtureUnsupported("LogicBoundary::becomeSquadLeader"); }
 TicketHistory& getTicketHistory() override { fixtureUnsupported("LogicBoundary::getTicketHistory"); }
 void setTicketHistory(const TicketHistory&) override { fixtureUnsupported("LogicBoundary::setTicketHistory"); }
 void setHitIndicationThreshold(float) override { fixtureUnsupported("LogicBoundary::setHitIndicationThreshold"); }

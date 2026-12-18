@@ -23,6 +23,7 @@ public:
     long long getFrequency();
 
     // Monotonic tick count.
+// BF2VoipServer.exe 0x0040F180
     long long getCount();
 };
 
@@ -33,15 +34,18 @@ public:
     Timer();
 
     // Re-origins the timer at the current tick count minus seconds.
+// BF2VoipServer.exe 0x00408710
     void reset(double seconds);
 
     // Samples the counter and advances deltaTime and time.
+// BF2VoipServer.exe 0x004086B0
     void update();
 
     // Seconds elapsed since the last update.
     double getDeltaTime() const;
 
     // Seconds accumulated since reset.
+// BF2VoipServer.exe 0x00408700
     double getTime() const;
 
 private:

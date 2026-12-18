@@ -26,6 +26,7 @@ bool invalidSpottedPosition(const Vec3& position) // complete Vec3 comparison53C
 }
 }
 
+// BF2.exe 0x0074FFC0
 void BF2HudManager::updateOrderPositionColor(const Vec3& position)
 {
     m_field35c = false;
@@ -44,6 +45,7 @@ void BF2HudManager::updateOrderPositionColor(const Vec3& position)
     }
 }
 
+// BF2.exe 0x007B0EC0.
 void BF2HudManager::sendSpottedMessage(bool announce, world::VehicleType type)
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();

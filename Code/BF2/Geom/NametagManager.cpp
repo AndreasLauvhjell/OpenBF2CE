@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Floating-tag lifecycle, event handling and item updates.
 // Profiling brackets are omitted except NametagManager::draw's. Reissued orders retain the original unchanged-item result.
 // OrderNametagItem::setOrder retains the shipped null-target fault.
@@ -5,7 +9,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-#include "../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
+#include "../Math/PortableX87.h"
 #endif
 #include "NametagManager.h"
 #include "../RendDX9/QueueProfiler.h"

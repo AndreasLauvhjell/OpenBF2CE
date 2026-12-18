@@ -46,6 +46,7 @@ DropVehicleEvent::DropVehicleEvent(float positionX, float positionZ, int team, b
 // PE7B2460, all16 instructions read. Do not delegate to the default ctor:
 // ELF 0x840F690 inlines the same producer in BFCommander::dropVehicle.
 // shipped defect: m_field15 is not initialized, even though serialize reads it.
+// BF2.exe 0x007B2460
 DropVehicleEvent::DropVehicleEvent(int team, Vec2 position) : GameEvent()
 {
     m_positionX = position.x;

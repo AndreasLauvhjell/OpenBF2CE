@@ -1,6 +1,6 @@
 // Primitive collision tests for mesh queries and BSP walkers; header path [INFERRED].
 // Tests update shared collision statistics; closest-distance helpers do not.
-// checkSphereAndEdgeCollision remains [FRONTIER]; checkFaceAndSphereCollision remains [FRONTIER].
+// checkFaceAndSphereCollision reports the original unimplemented-operation error.
 
 #ifndef PHYSICS_GEOMUTIL_H     // [INFERRED] guard style
 #define PHYSICS_GEOMUTIL_H
@@ -18,6 +18,11 @@ namespace world {
 
 // ELF 0x83A9830 / PE 0x6B5B20: point-to-segment distance; no zero-length guard in retail.
 float getClosestDistanceToLine(const Vec3& point, const Vec3* start, const Vec3* end);
+// Writes a unit vector from point toward the nearest segment point, with no zero-distance guard.
+void getClosestDistanceToLine(const Vec3& point, const Vec3* start, const Vec3* end, Vec3& direction);
+// Writes the unbounded projected distance; the interior distance calculation uses that distance
+// directly as the multiplier of end-start, without dividing by the segment length again.
+float getClosestDistanceToLine(const Vec3& point, const Vec3& start, const Vec3& end, float& along);
 
 // Tests segment p0->p1 against the triangle plane and projected edges; false on no accepted hit.
 // Both sidedness modes require a front-to-back plane crossing. twoSided additionally admits coplanar
@@ -48,7 +53,10 @@ bool checkSphereLineCollision(const Vec3&, float, const Vec3*, const Vec3*, Vec3
 bool checkSpherePointCollision(const Vec3&, float, const Vec3*, Vec3&, Vec3&, float&);
 
 // The volume tests - declared from their manglings
-bool checkSphereAndEdgeCollision(const Vec3&, float, const Vec3&, const Vec3&, std::vector<float>&);
+// Appends the original polynomial's roots satisfying root <= 0 and root <= 1.
+void checkSphereAndEdgeCollision(const Vec3&, float, const Vec3&, const Vec3&, std::vector<float>&);
+bool checkSweptSphereToSweptSphereCollision(const Vec3&, const Vec3&, const Vec3&, const Vec3&,
+                                           float, float, float&, float&, float&);
 bool capsuleVsCapsuleCollision(const Vec3&, const Vec3&, const Vec3&, const Vec3&, float,
                                Vec3&, Vec3&, float&);
 bool checkFaceAndSphereCollision(const Vec3*, const Vec3*, const Vec3*, const Vec3&, const Vec3&,

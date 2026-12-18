@@ -209,11 +209,23 @@ void GenericProjectileTemplate::preCache() const
     precacheTracerGeometry(getWaterTracerTemplate());
 }
 
-// the raw assign override; SimpleObjectTemplate::setGeometry's resolution logic is
-// deliberately NOT run for projectiles. As shipped.
+// Stores the name, then resolves the client template and releases its optional geometry interface.
+// The dedicated ELF 0x08285EE0 only assigns the name.
+// BF2.exe 0x00612F10.
 void GenericProjectileTemplate::setGeometry(const std::string& geometry)
 {
     m_geometry = geometry;
+#if !DEDICATED
+    // BF2.exe 0x00612F24..0x00612F4E: lookup uses the supplied name, not the stored copy.
+    if (g_geometryTemplateManager) {
+        geom::IGeometryTemplate* const value = reinterpret_cast<geom::IGeometryTemplate*>(
+            lookupTracerGeometryTemplate(geometry));
+        if (value) {
+            IBase* const face = static_cast<IBase*>(value->queryInterface(geom::IID_IGeometry));
+            if (face) face->release();
+        }
+    }
+#endif
 }
 
 // the ten accessors

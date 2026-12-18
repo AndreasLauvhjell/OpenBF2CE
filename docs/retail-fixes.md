@@ -148,13 +148,20 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail:** `Terrain::drawMain` writes the terrain's depth in pass 0 (`ZFillLightmap`, ZFUNC LESS)
   and `Terrain::drawFinal` then draws the colour passes (`LowDiffuse`, `FullDetail`,
   `FullDetailMounten`, `FullDetailWithEnvMap`) with ZFUNC LESSEQUAL and no depth writes,
-  `FullDetail` additively onto a cleared target. In the shipped `TerrainShader_Hi.fx`,
+  `FullDetail` additively onto a cleared target. In the base game's shipped `TerrainShader_Hi.fx`,
   `Hi_VS_FullDetail` and `Hi_VS_FullDetailWithEnvMap` add `vScaleTransY.zw` after the height
-  multiply. `Shared_VS_ZFillLightmap` in `TerrainShader_Shared.fx` and every other terrain pass,
-  including `Hi_VS_FullDetailMounten`, omit that term. The engine always supplies
+  multiply. In the base game's shaders, `Shared_VS_ZFillLightmap` in `TerrainShader_Shared.fx`
+  and the other terrain passes, including `Hi_VS_FullDetailMounten`, omit that term.
+  Special Forces instead includes it throughout both Hi and Shared: five active assignments in
+  Hi and seven in Shared, including pass 0 and LowDiffuse. That pair is consistent in retail
+  and must stay as shipped. The earlier correction of Hi for every mod made Special Forces
+  inconsistent: comparison against the retail client showed a two-pixel-high black strip of
+  ground at one distant cell. This regression is the reason the correction requires the
+  inconsistent pair, rather than just a matching Hi filename. The engine always supplies
   `vScaleTransY = (yScale, 1, 0, 0)`, so the addition is mathematically zero. On GPUs that merge
   multiply-add operations, the extra operation changes which pair can be merged, introducing
-  one different rounding step. The colour and depth positions then differ in their last bits.
+  one different rounding step. In the base game's inconsistent pair, the colour and depth
+  positions then differ in their last bits.
   Colour pixels that land behind the filled depth fail LESSEQUAL and expose the cleared target
   as black patches. The geomorph band exposes this because its subtracted morph delta is nonzero.
   The same mechanism occurs with Metal and Linux DXVK, and affects retail on GPUs that merge
@@ -164,13 +171,58 @@ Each entry is a heading that names the fix, followed by these fields:
   and 292 of 17,791 with 24-bit depth. Disabling fast math leaves those counts unchanged.
   Removing the two zero additions gives zero failures in both cases; `LowDiffuse` and
   `FullDetailMounten`, which never had the term, also give zero.
-- **OpenBF2:** Corrects those assignments in memory after source decoding, for any mod's file
-  whose base name is `TerrainShader_Hi.fx` (case-insensitive). Matching tolerates spaces and tabs
-  between tokens. Files without the assignment remain unchanged, silently. The root and include
-  loaders share source preparation before Windows D3DX compilation or native effect request
-  capture. Native effect cache keys include the corrected root and include bytes, so entries
-  built from the uncorrected text are not reused. The terrain effect has no other compiled cache.
-  Content files on disk remain untouched.
+- **OpenBF2:** Corrects Hi's recognised additive height assignments in memory only when the
+  resolved Hi source contains the addend and the resolved Shared source has recognised
+  multiply-only height assignments and no additive ones. Shared is never rewritten. If both
+  files have the addend (Special Forces), or neither does, both decoded sources reach the
+  compiler byte-identical to the shipped text. This preserves retail's operations and rounding
+  wherever its passes were already consistent. Unknown or missing pairs remain untouched.
+  Matching tolerates whitespace between tokens and skips comments and quoted text. An
+  unrecognised height assignment in either file prevents correction of that pair.
+
+  The root and include loaders share preparation after decoding, before Windows D3DX
+  compilation or native request capture. Both shipped `TerrainShader.fx` parents include
+  Shared first and Hi later. A pair consists of the two literal include paths named by the
+  same parent, even if they name different directories. Preparing either member synchronously
+  reads the other path named by that parent before deciding. A parent naming only one member,
+  ambiguous pairs and macro-generated include names are left unchanged. The paired read uses
+  FileManager directly, without recursive preparation, with the decoding policy and the include
+  loader's mod-prefix normalisation. Each member therefore resolves independently through the
+  active mounted archive/search stack; a mod
+  overriding only Hi is compared with the Shared it actually inherits. Decisions are cached
+  by active `GSModDirectory`, both include paths and decoding policy, and discarded on
+  shader reload or manager teardown. A mutex covers lookup, paired reads, publication and clearing.
+  Parent buffers belong to a synchronous compiler invocation on its calling thread; nested
+  invocations restore the prior context and different threads have separate contexts.
+  Each opened buffer records its originating file and decoded bytes. A null parent uses
+  the compile's root; an owned pointer uses the recorded parent; a foreign compiler pointer
+  falls back to the recorded root without dereferencing the unknown pointer. A root without
+  a literal terrain pair leaves that include unchanged. Each shader-load log reports
+  `corrections` (source buffers rewritten, not individual assignments) and parent provenance.
+  DiceEffect's expansion also establishes a scope: its original include pattern accepts
+  `.fx` files, so it can name the terrain pair. Its splices retain the logical parent
+  independently of the replaced allocations, preserving both include names after the
+  first sibling has been expanded. Its later compile body has no retail references.
+  Missing/short paired reads are retried next time.
+  Windows compiler checks must append the runtime terrain-quality defines
+  (`terrainQualityDefines`, shared with `updateShaderDefines`): the
+  static vocabulary alone selects Low and never opens Hi. The production pair
+  decision can still be inconsistent while no opened buffer needs rewriting.
+  `bf2_terrain_pair_d3dx_check` reports that decision and the reason for each
+  preserved or rewritten buffer, and covers Low, medium and high quality. Its
+  include IO, filter profile and compiler entry point are among the parts the check
+  supplies itself; see
+  [runtime math](tracks/client/runtime-math.md#device-free-checks).
+  For the stock archive script, only the active mod's shader archive is mounted;
+  both shipped terrain members are present there. A check must not silently supply
+  an absent archive member from an unmounted base archive. Inherited-member tests
+  model an explicitly layered mount stack, rather than the stock xpack mount.
+  Native effect cache keys hash the prepared root and include bytes: applying versus withholding
+  the correction changes the Hi bytes and therefore the key; unchanged pairs retain their shipped
+  source identity. The terrain effect has no other compiled cache. Content files on disk remain
+  untouched. Device-free checks cover both load orders, per-mod decisions, inherited Shared,
+  unchanged pairs, reload invalidation and native cache identity; rendered output still needs
+  a comparison with retail.
   Terrain colour passes leave `D3DRS_DEPTHBIAS` untouched and retain retail ordering:
   `renderWorldPassBegin` draws main terrain and water (RendDX9 PE `0x100E0E50`); after world
   objects, `renderWorldPassEnd` draws terrain colour and the surrounding ring (`0x100E10C0`).
@@ -520,6 +572,23 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Menu/BF2HudManager.cpp`
 
+### A mod restart refuses a mod path that carries a command-line option
+
+- **Retail:** A mod switch and a join of a server that runs another mod restart the client with a
+  command line into which the mod path is joined unchecked and without quotes (`BF2.exe`
+  `0x403E40`, `0x404010`); for a join, the path is the one the server reports. The restarted
+  process scans its whole command line for `+`, inside values too, and takes every registered
+  name that follows one as an option. A mod path that contains such a name therefore adds or
+  replaces an option of the restarted client, for example the server it joins.
+- **OpenBF2:** The restart is refused for a mod path that contains a NUL, a double quote, or a `+`
+  directly followed by an ASCII letter or `?` (every registered option name starts with one). A
+  mod switch reports it in the menu; a join reports the mod as unusable, as for a missing mod.
+  All other paths restart as in retail. The rule and its proof are in
+  [Mod restarts refuse option-shaped folder names](reconstruction-choices.md#mod-restarts-refuse-option-shaped-folder-names).
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Main/ModRestartPolicy.h`, `Code/BF2/Game/Main/BF2Engine.cpp`,
+  `Code/Tests/mod_restart_policy.cpp`
+
 ## Server
 
 ### AI radio messages consume one allowance
@@ -590,6 +659,538 @@ Each entry is a heading that names the fix, followed by these fields:
 
 ## Client and server
 
+### Unset rope awake time is zero
+
+- **Retail:** `GrapplingHookRopeTemplate` leaves `awakeTime` unwritten at ELF `+0x1D0`
+  (constructors `0x0817CBC0` / `0x0817CD20`) and Windows `+0x294` (`BF2.exe`
+  `0x5D9AD0`, dedicated PE `0x578E10`). The ELF factory `0x085B5A80` calls scalar
+  `operator new(0x1D4)` without clearing it; the dedicated factory `0x482800` likewise
+  allocates `0x298` through the non-clearing memory allocator. Rope initialization
+  reads it unconditionally (`0x08177F8F`) into its live awake interval. The hooked-rope
+  timer compares against that interval (`0x08179F31`), so missing `ObjectTemplate.awakeTime`
+  makes the sleep deadline depend on recycled heap bytes. Shipped content does set it:
+  the base game creates no rope template, and Special Forces' `grapplinghookrope` in
+  `common/DummyObjectsXpack.con` sets `ObjectTemplate.AwakeTime 6`.
+  Not reproduced in retail.
+- **OpenBF2:** Initializes the interval to zero. An unauthored hooked rope may sleep on
+  its first positive timer step; an explicitly authored awake interval retains its behavior.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Changes no layout, packet, property or file format. An unauthored
+  interval has no reliable retail value on which a player can depend; zero also matches
+  fresh cleared pages. Existing authored rope intervals are unchanged.
+- **Source:** `Code/BF2/Game/Objects/PerClassTemplateBodies.cpp`,
+  `Code/BF2/Game/Objects/GrapplingHookRopeTemplate.h`, `Code/Tests/fx_sound_runtime.cpp`
+
+### Unset replenishing ability drain is zero
+
+- **Retail:** `ReplenishingAmmoCompTemplate` leaves its per-tick drain cache unwritten at
+  ELF `+0x50` (constructors `0x0825B5A0` / `0x0825B600`) and Windows `+0x68`
+  (`BF2.exe` `0x605A90`, dedicated PE `0x5A4AA0`). The factories use scalar allocation
+  without clearing (ELF `0x085B6040`, client `0x507588`, dedicated `0x482C6B`). While
+  the component has an owner and content sets an ability material, `updateComponent`
+  reads the cache on every update (`0x0825A2D5`). It gates the server-only target loop
+  (`isServer`, `0x0825A35A`); consumption follows only a successful heal or ammo
+  replenish (`0x0825A5C3`). The setter `0x0825B790` writes the cache only when the drain
+  is explicitly authored. Shipped content reaches the unwritten read: the base game's
+  defibrillator sets `ammo.abilityMaterial 73` without `ammo.abilityDrain` or
+  `ammo.abilityStrength`. Its strength cache is zero. With the shipped finite material
+  modifiers, `GameLogic::heal` returns false at `0x080D7C47`, including during target
+  acquisition (`0x0825B08A`). The target list therefore stays empty: opening or closing
+  the loop gate changes no healing, projectile collection or ability consumption for
+  this weapon. Its fired resurrection projectile is a separate path. Other content
+  with nonzero strength can gate or consume ability using recycled heap bytes.
+  Not reproduced in retail.
+- **OpenBF2:** Initializes the cache to zero, giving an unauthored drain zero consumption.
+  The authored drain and its division by 30 remain unchanged; the separate public
+  drain field retains its retail `-1` default.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Changes no layout, packet, property or file format. It removes a
+  heap-dependent drain with no reliable player-facing contract. The work loop is
+  server-only; the shipped defibrillator's zero-strength target acquisition keeps that
+  loop empty regardless of the cache. Authored drains retain their original behavior.
+- **Source:** `Code/BF2/Game/Objects/Weapons/AmmoComponents/ReplenishingAmmoComp.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp`
+
+### New rotational bundles have no input owner
+
+- **Retail:** `RotationalBundle` leaves its input-owner pointer unwritten (Linux ia-32
+  constructors `0x081E9C50` / `0x081E9EA0`, member `+0x19C`; `BF2.exe` `0x66D130` and
+  `bf2_w32ded.exe` `0x621D70`, member `+0x1B4`). Its factory uses scalar `operator new`
+  (`0x081ECEC0`); the Windows allocation wrapper (`BF2.exe` `0x402CD0`) calls
+  `Memory.dll::bf_malloc` (`0x10001F10`). That allocator either obtains a pool block
+  (`0x10001D00`, `0x10001A10`) or calls CRT `malloc`; neither path clears the payload.
+  The Linux factory imports libstdc++'s scalar new, which likewise does not promise cleared
+  storage. `handlePlayerInput` compares the unwritten pointer with the player
+  (`0x081EB56C`). Only a weapon using `GenericFireArm::setBlockRotBundleInput` writes it
+  (`0x082520EF`); bundles without such a weapon can read recycled heap bytes. A stale
+  pointer equal to the player suppresses that player's input. Not reproduced in retail.
+- **OpenBF2:** Initializes the pointer to null, so a fresh bundle accepts player input until
+  a weapon explicitly blocks it. Weapon-controlled blocking and unblocking keep their
+  original behavior.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Removes an accidental input lock caused by heap reuse. It changes no
+  object layout, packet, property, file format or authored input-blocking behavior. No player
+  can reliably depend on the contents of an unrelated previous heap allocation.
+- **Source:** `Code/BF2/Game/Objects/Game/RotationalBundle.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp`
+
+### Armor side-damage accumulators start at zero
+
+- **Retail:** `ArmorGLComp` leaves two forward-side damage totals unwritten (ELF
+  constructor `0x08217470`, `+0x22C/+0x230`; client `0x6891E0`, dedicated
+  `0x632280`, `+0x244/+0x248`). The component's ordinary scalar allocation does
+  not clear its payload. `damage` adds to the old values on hits whose local z is
+  greater than 1, choosing the side by local x (ELF `0x0821837D` / `0x082183F6`,
+  client `0x689887` / `0x689895`, dedicated `0x632707` / `0x632715`). These are
+  not dead accumulators: when the root object has armor and the light template's
+  projector-apply-mask flag is set, `LightSource::getProjectorMask` reads each total and
+  enables its corresponding channel only below 10; NaN also masks it (ELF `0x082B1839` /
+  `0x082B1856`, client `0x67DDBF` / `0x67DDEA`, dedicated `0x627D1F` /
+  `0x627D4A`). Where that flag is enabled, heap bytes can start an undamaged
+  vehicle with masked lights or prevent later damage from reaching the threshold.
+  Shipped armored objects reach the accumulating read on damage. Whether shipped
+  light content reaches the mask read is not established. The inspected data set
+  comprises `Objects_server.zip` and `Objects_client.zip` from installed 1.50
+  GameData's `mods/bf2` and `mods/xpack`, plus those two archives from `mods/xpack`
+  in the Special Forces 1.50 client download. None of these six archives' `.con`
+  or `.tweak` files contains a `projectorApplyMask` property. The ELF light-template
+  constructor defaults it to false (`0x082B1DEB`); content outside those object
+  archives was not inspected.
+  Not reproduced in retail.
+- **OpenBF2:** Initializes both totals to zero. The existing damage accumulation
+  and projector threshold remain unchanged.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** No layout, packet or content changes; these totals are not
+  serialized. The ordinary remote-client damage path does not accumulate them:
+  `ClientGameLogic::giveDamage` returns false without doing damage (ELF
+  `0x080C4AA0`; client vtable `0x8AAD20`, slot `+0xE4`, body `0x4EC560`;
+  dedicated image's client-logic body `0x465190`). On that path, a remote client's
+  mask uses its initial totals, so zero keeps both damage-controlled channels
+  enabled instead of taking their state from allocation bytes. A host executing
+  server damage accumulates its own totals. This does not replicate server damage
+  totals to remote clients or change the retail connection protocol.
+- **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp`
+
+### New armor permits its first destroyed-state effect
+
+- **Retail:** `ArmorGLComp` leaves its effect-suppression latch unwritten (ELF
+  `+0x25C`, constructors `0x08217470` / `0x08217730`; Windows `+0x274`,
+  client `0x6891E0`, dedicated `0x632280`). `init` (`0x08217F10`) attaches the
+  owner and effect maps without writing it. On a client, `playEffect` can read it
+  when `getEffect` selects a destroyed state, the effect differs from the current
+  effect, and the global playback gate allows it (client `0x68812D..0x68814D`,
+  latch read `0x688147`). The analogous ELF read at `0x0821A29A` is unreachable:
+  `playEffectAllowed` (`0x082173E0`) returns false. Damage calls `_setHitPoints`
+  directly; the public `setHitPoints` clears the latch only after `_setHitPoints`
+  has already played effects
+  (`0x08218080`). `reset` writes true in the ELF (`0x0821B860`) and dedicated PE
+  (`0x632236`); no corresponding write was found in the client. Neither initialization
+  nor the first damage transition requires a reset. Recycled bytes can suppress an object's
+  first destruction effect. Dedicated images reject effect playback before the
+  latch is read. Not reproduced in retail.
+- **OpenBF2:** Initializes the latch to false. This constructor fix does not change
+  the reset or hit-point setter bodies; the dedicated reset observation above does
+  not establish client reset parity.
+- **Applies to:** Client and server; all platforms; the effect gate reads it on clients.
+- **Retail clients:** This is local effect state, absent from packets and content.
+  Dedicated behavior, hit-point replication, layout and file formats are unchanged.
+- **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp`
+
+### Fire components have a defined initial magazine count
+
+- **Retail:** `FireComp` leaves the signed magazine-count cache unwritten (ELF
+  `+0x34`, constructors `0x08262B90` / `0x08262DE0`; Windows `+0x3C`, client
+  `0x621120`, dedicated `0x5C0510`). `setMaxShots(int, int)` writes its second
+  argument there (`0x082626DF`; secondary-receiver client `0x6F3C0C`, dedicated
+  `0x5A280C`). `GenericFireArm::handleUpdate` and `doFire` sample ammo and call
+  that setter before `preUpdate`/`fire`, so the `ExplosivesFireComp::fire` reader
+  (`0x08261438`) is dominated on those paths. The earlier alternate-fire vote is
+  different: `GenericFireArm::requestFire` (`0x08250E80`) forwards to the fire
+  component before `doFire`, without sampling ammo. In detonator mode,
+  `ExplosivesFireComp::requestFire` adds the unwritten cache to the maximum-shot
+  count to decide whether to switch back (`0x08261260`; secondary-receiver client
+  `0x610AF6`, dedicated `0x5AFDD6`). In one `handleUpdate`, the input loop
+  (`0x08250434..0x0825046C`) runs before the ammo sample and `setMaxShots`
+  (`0x08250510..0x08250B18`). A client-side `SoldierNetworkable::setNetUpdate`
+  restore (`0x08249FDE`) can set detonator mode without writing the cache, before
+  the weapon is enabled. An alternate request in its first enabled update can then
+  reach the read. The state-sync block inside `handleUpdate` runs after input and
+  before sampling, so it cannot cause this first-read ordering. The ordinary mode
+  toggle requires a planted charge and therefore a prior `doFire`, which samples first.
+  Component attachment and `initComponent` do not supply the missing value.
+  The fixture drives the component's restore/request decisions directly; it does
+  not validate `GenericFireArm` input ordering or live network/input scheduling.
+  Whether a retail client feeds the required first-update input after such a
+  network restore has not been established or reproduced.
+- **OpenBF2:** Initializes the cache to zero, matching cleared allocation bytes.
+  An early request has no sampled magazines; subsequent `setMaxShots` calls supply
+  the authoritative count and preserve both existing thresholds. The known signed
+  word is modeled as an `int`; the remaining opaque bytes retain their extent.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** No packet, property, layout or file-format changes. Normal
+  firing overwrites the cache before use. The defined initial value removes heap
+  dependence from the early alternate-fire decision; it does not alter sampled ammo.
+- **Source:** `Code/BF2/Game/Objects/Weapons/FireComponents/FireComp.cpp`,
+  `Code/BF2/Game/Objects/Weapons/FireComponents/ExplosivesFireComp.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp`
+
+### New armor has no pending hit-attribution timeout
+
+- **Retail:** `ArmorGLComp` leaves the float timeout at `+0x3C` unwritten in all
+  three images (ELF constructors `0x08217470` / `0x08217730`, client `0x6891E0`,
+  dedicated `0x632280`). Attachment and `init` do not write it. An ordinary first
+  `handleUpdate` subtracts delta time from it (ELF `0x0821AFB0`, client
+  `0x68873E`, dedicated `0x6316EE`) even if no hit has occurred. Expiry clears the
+  last-player weak reference and restores the can-team-kill flag; those already
+  start null/true. `setLastHitCanTK` (`0x0821D8C0`) can independently clear that
+  flag. If it does so before attribution writes a timer, a positive or NaN heap
+  value can delay or prevent restoration; those setter callers have not been
+  exhaustively classified. The inspected ELF damage caller pairs the flag setter
+  (`GameLogicDamage::serverGiveDamage`, `0x080E14D5`) with an earlier
+  `setLastHitPlayer` call (`0x080E147D`) on the same armor component. The latter
+  still has its destroyed-state refusal, so this ordering alone does not prove
+  every flag write supplies a timer. Other virtual setter sites and paths that
+  enter the destroyed state before its first player-attribution call were not traced.
+  The observable first-update effect remains
+  unestablished. Later
+  attribution supplies two seconds only when the `+0x15` gate is clear
+  (`0x0821BA59..0x0821BAA9`); `updateStatus` supplies ten seconds only when
+  template `+0x12A` is clear (`0x08219551..0x08219563`). Not reproduced in retail.
+- **OpenBF2:** Starts the timeout at zero, removing the uninitialized float read.
+  Later hit and destruction timers and expiry side effects retain their original behavior.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** A new component has no player attribution pending, but the
+  independent can-team-kill setter's ordering remains unverified. No layout,
+  packet, file format or authored timer changes; no stronger claim about that
+  flag's early behavior is established.
+- **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp`
+
+### First replication comparisons use defined records
+
+- **Retail:** `PlayerControlObjectNetworkable::init` clears only each record's
+  time and header byte (ELF `0x0823D770..0x0823D77D`, client
+  `0x6356ED..0x635707`, dedicated `0x5E774D..0x5E7767`). With a camera seat,
+  the first `updateStateMask` compares three live weapon indices with unwritten
+  record-zero words at `+0x08/+0x0C/+0x10` (ELF `0x0823D88D`, `0x0823D8DE`,
+  `0x0823D92C`) and the ducking byte at `+0x20` (`0x0823D96E`). The corresponding
+  Windows update entries are client `0x635930`, dedicated `0x5E7990`.
+  `TargetObjectNetworkable::init` clears positions and seeds record-zero activation,
+  but skips player-id byte `+0x15` (ELF `0x0824CEC0`, client `0x639800`,
+  dedicated `0x5EB8B0`). The first comparison reads that byte (ELF `0x0824D0A8`,
+  client `0x6396F8`, dedicated `0x5EB7A8`). Neither array allocation clears the payload.
+
+  `SimpleObjectNetworkable::UPDATE` sets its vectors and identity rotations but
+  leaves the logical payload at `+0x98..+0xBB` unwritten (ELF `0x08245B70`, client
+  `0x62EDC0`, dedicated `0x5E3180`). `reset` seeds transform and available physics
+  and armor state, then clears replication state, but not the seat/parachute tail
+  (ELF `0x082413D0`, client `0x62EE60`, dedicated `0x5E0CD0`). The first change mask
+  compares the three weapon indices, ammo status and ducking on a seat, or the
+  trigger message on a parachute (ELF `updateStateMask` `0x082417A0`, comparisons
+  `0x08241B28..0x08241CB6` and `0x08241E1F..0x08241E26`). Those comparisons read
+  allocation bytes in the initial record. The timing-probe word at `+8` likewise
+  has no constructor store; only its
+  guarded receive-side writer was found, so its new zero is deterministic storage
+  without an established early consumer.
+
+  `SpawnGroup::init` allocates four 16-byte records and seeds only record zero's
+  team, active and has-points fields (ELF `0x081117A0`, client `0x656E30`, dedicated
+  `0x60FEE0`). The first mask compares its unwritten AI-only byte, quantized X/Z
+  bytes and squad word (`+5/+7/+8/+0xC`; ELF `0x08111A50`, client `0x657119..0x657187`,
+  dedicated `0x6100D0`). The two `getPos` calls in init do not store the quantized pair.
+  `ScoreManager::init` allocates 656 bytes without any payload stores (ELF
+  `0x08107B30`, client `0x5C7800`, dedicated `0x566790`). Its first mask reads
+  previous-record counters, tickets and winner/victory bytes before any snapshot
+  has populated record zero (first counter comparison ELF `0x08107BC7`, client
+  `0x5C7879`, dedicated update entry `0x5667C0`). Reset clears live team scores,
+  not these records.
+
+  `Player::init` seeds many fields but omits the alive byte (ELF record `+5`,
+  `0x080EC8B0`; Windows record `+8`, client `0x4FB310`, dedicated `0x473370`).
+  Its first comparison reads that byte (ELF `0x080ED566`, client `0x4FB969`,
+  dedicated `0x4739C9`). Other omitted comparison fields include squad, camera
+  flags, rank and the commander-status cluster. The player itself also leaves
+  six commander-tool fields unwritten (ELF `+0xF8/+0xF9/+0xFA/+0xFC/+0x100/+0x104`,
+  constructors `0x080E7FB0` / `0x080E89C0`; Windows `+0x114..+0x120`, client stores
+  skip this range at `0x505879..0x50587F`, dedicated `0x47A709..0x47A70F`).
+  `updateCommanderStatus` returns for
+  non-commanders after clearing only UAV/scan readiness (ELF `0x080EA450`);
+  `updateStateMask` still copies all six fields into the snapshot, without a
+  commander test (ELF `0x080EE1CA..0x080EE35A`, client `0x4FC421..0x4FC5B3`,
+  dedicated update entry `0x473970`). Received updates can supply them on a client;
+  they do not supply a newly created server player's initial values.
+
+  Thus the initial change masks depend on allocation bytes. Camera seats and commander
+  targets have production creation/replication paths; which shipped templates
+  enable every branch was not exhaustively classified. No retail runtime
+  reproduction was performed.
+- **OpenBF2:** Initializes the seat and target comparison fields to zero in all
+  four records, the simple-object record's optional logical fields to zero after
+  its recovered vector/rotation stores, and value-initializes the player,
+  spawn-group and score histories.
+  The six live player commander-tool fields start at zero too. These choices match
+  cleared allocations. Existing init seeds and later snapshots replace those zeros
+  in their original order. A non-commander now publishes unavailable tools and zero
+  armor values instead of allocation bytes; a successful commander refresh still
+  supplies the real values. Subsequent comparisons and wire encodings are unchanged.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** No layout, protocol or file-format change. On the normal
+  server path each transmitted field uses the refreshed current record.
+  `Player::updateStateMask` copies the six commander-tool fields into that record
+  for every player (ELF `0x080EE1CA..0x080EE35A`). Under bit `0x4000000`,
+  `getNetUpdate` sends, among the group's fields, three one-bit flags (`0x080EF144`, `0x080EF193`,
+  `0x080EF1E2`) and three armor values clamped to [0,1] in eight bits
+  (`0x080EF235`, `0x080EF2C6`, `0x080EF357`). For a non-commander these now
+  arrive as zero bits instead of allocation-derived values. Zero is a valid
+  encoding that a retail server also sends whenever the player's storage happens
+  to be clear. The client stores these fields (`setNetUpdate`,
+  `0x080F22CF..0x080F2303`); no other receive-side effect was established.
+  The seat ghost mask is full (`0x0823ED00`), as is the inherited mask for target,
+  player, spawn-group and score state. Their initial change mask may differ by
+  redundant fields. Simple objects' first weapon-index comparison sets change-mask
+  bits 11/12/17 for the live -1 sentinels against zero. New ghosts request `0x5849B`
+  (`0x08241770`), which excludes those bits. This is a valid existing field encoding,
+  not a protocol extension. Sending before the first state refresh, including the
+  negative-delta server branch, has not been established; such a read now gets cleared-memory
+  values instead of heap bytes. Padding is not treated as gameplay state.
+- **Source:** `Code/BF2/Game/Objects/Networkables/PlayerControlObjectNetworkable.cpp`,
+  `Code/BF2/Game/Objects/Networkables/TargetObjectNetworkable.cpp`,
+  `Code/BF2/Game/Objects/Networkables/SimpleObjectNetworkable.cpp`,
+  `Code/BF2/Game/GameLogic/Player.cpp`,
+  `Code/BF2/Game/GameLogic/SpawnSystem/SpawnGroup.cpp`,
+  `Code/BF2/Game/GameLogic/ScoreSystem/ScoreManager.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp` (direct initialization, all four records, first
+  and unchanged second masks, poisoned live player and record-array storage;
+  no packets, heartbeat or world initialization),
+  `Code/Tests/replication_defaults_controls.py` (temporary source copies omit each
+  of the five record initializations; the fixture must reject each copy).
+
+### Area trigger radius starts defined
+
+- **Retail:** `AreaObjectTemplate` leaves its trigger radius unwritten (ELF
+  `+0x188`, constructors `0x0816B200` / `0x0816B2B0`; Windows `+0x23C`,
+  client `0x5FFC50`, dedicated `0x59C170`). Its base ends before this member;
+  scalar allocation does not clear it. Only `setTriggerRadius` writes it
+  (ELF `0x0816B447`, client `0x5FF4ED`). Adding a line point before that property
+  uses allocation bytes to expand the bounds (`0x0816B3B3` / `0x0816B3F8`).
+  `AreaObject::handleFrameUpdate` compares its square with the nearest segment
+  distance (`0x0816AF78`), after the point-count and bounds tests. The script
+  writer reads it too (`0x0816B681`). No `AreaObject` creation was found in the
+  inspected base-game and Special Forces `Objects_server.zip` archives or the
+  22 base-game level `server.zip` archives. Client content and loose scripts
+  were not inspected; a shipped-content runtime trigger remains unestablished.
+- **OpenBF2:** Starts the radius at 0.0f, matching cleared allocation bytes.
+  Authored radii retain the existing absolute-value setter and bounds expansion.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** No layout, packet or file-format change. Content that sets
+  the radius before using it retains its behavior. Unset radii no longer inherit
+  an unrelated allocation's value; those bytes have no reliable authored meaning.
+- **Source:** `Code/BF2/Game/Objects/TemplateLeaves.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp` (poisoned construction, line insertion before
+  the radius property, and later setter replacement; no world frame update).
+
+### Control-point baseline capture state starts defined
+
+- **Retail:** The constructors leave capture state unwritten (ELF `+0x16C`,
+  `0x0816E5E0` / `0x0816E6F0`; Windows `+0x184`, client `0x5EAA10`, dedicated
+  `0x58BD90`). The Windows secondary-interface getters read the word at receiver
+  `+0x30` (`0x6CFB80` / `0x54A1B0`, interface at object `+0x154`). In the ELF,
+  `ControlPoint::init` calls base init at `0x0816E8CF` before `addFlags` at
+  `0x0816E916`. Base init invokes network-component initialization at
+  `0x083088B7`; nonempty networkable info reaches `setNetworkableComp` at
+  `0x0816E9AC`. `ControlPointNetworkable::init` calls `getCapturingState` at
+  `0x0823123D` to seed its first baseline before `setFlag` can write the team at
+  `0x0816F450`. Thus the initial baseline samples allocation bytes. This is an
+  initialization read. The seed is the previous record in the first change-mask
+  comparison (`0x082313C9..0x082313EC`); normal sends use the current record,
+  refreshed from the object (`0x08231716`). The seed therefore affects only
+  whether the first mask carries bit 0x40. No authored property is needed to enable
+  replication: the template itself assigns `ControlPointInfo` (ELF
+  `0x0816F91E..0x0816F93F`). Every inspected base-game level creates control points:
+  545 create blocks in the 22 level `server.zip` archives. Windows has the same
+  order: base init (`0x5EB1E3` / `0x58C383`) reaches network-component initialization
+  (`0x5EAC80` / `0x58BF40`) and the baseline seed (`0x637D01` / `0x5E9DA1`)
+  before `addFlags` (`0x5EB21A` / `0x58C3BA`). On clients, the constructor sets
+  team -1 unless `unableToChangeTeam` is set (ELF `0x0816E698..0x0816E6AC`,
+  client `0x5EAAC6..0x5EAAD4`). `setFlag(-1)` returns before writing capture state
+  (ELF `0x0816F418`, client `0x5EB045`), leaving the member unwritten until a
+  replicated update carries bit 0x40. The client HUD routine `0x464CF0` shows the
+  takeover counter when this state is nonzero and differs from the compared team.
+  Its tracked-point path was found; other interface readers and a retail runtime
+  reproduction have not been established. Normal simulating server updates refresh
+  state masks before connections (`0x080A89A5..0x080A89BF`,
+  `0x080A8A23..0x080A8A3D`); whether a new ghost can be sent on the negative-delta
+  path, which skips that refresh, remains unestablished.
+- **OpenBF2:** Initializes capture state to zero, matching cleared allocation
+  bytes and the existing neutral state. Later flag, capture and network updates
+  retain their existing writes.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** No layout, protocol or content-format changes. The existing
+  signed capture-state field keeps its meaning. Normal packets carry the same
+  current value; the first change mask may differ by a redundant bit 0x40, as with
+  cleared memory. Before the first update, clients read neutral instead of heap
+  bytes; the identified HUD reader could show a different counter only in that window.
+- **Source:** `Code/BF2/Game/Objects/Game/ControlPoint.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp` (poisoned construction and direct production
+  baseline initialization; no whole-world initialization or packet exchange).
+
+### Inactive spawners compute their first spawn delay
+
+- **Retail:** `ObjectSpawner` leaves its countdown unwritten when it starts inactive,
+  or when construction has no server interface (ELF constructor `0x0818DAE0`,
+  `+0x170`; client `0x5D1B10`, dedicated `0x571340`, `+0x18C`). The active-server
+  branches either write -1 or calculate a delay (ELF `0x0818DDC1..0x0818DDED`,
+  client `0x5D1CF8..0x5D1D1F`, dedicated `0x571528..0x57154F`).
+  `setActive` reads the old countdown and skips calculation if it equals -1
+  (ELF `0x0818F91F`; client `0x5CFDF3`, dedicated `0x56F933`, on the adjusted
+  interface receiver). Thus an inactive spawner first activated with -1 in its
+  allocation skips its fresh delay. The inspected base-game and Special Forces
+  `Objects_server.zip` archives and 22 base-game level `server.zip` archives contain
+  no `activeOnStart` command. No Special Forces level archives were inspected.
+  Runtime activation does have an inspected console path: `Object.setActive`
+  executor `0x085B7BE0` obtains the active object, checks its template class,
+  then calls primary slot `+0x188` at `0x085B7C4E`. The `ObjectSpawner` primary
+  table starts at `0x0889C108`; its word at `0x0889C290` is `setActive`
+  (`0x0818F910`). This establishes the caller, but not an initially inactive
+  shipped instance: the template defaults true, and no `activeOnStart` binding
+  was found in the inspected ELF console-binding inventory. Loose scripts,
+  other mounted archives, indirect template setters and the Python route remain
+  unclassified. Shipped-content reachability of the unwritten countdown and a
+  retail reproduction remain unestablished.
+- **OpenBF2:** Initializes the countdown to zero before either constructor arm.
+  First activation therefore takes the existing delay calculation. Active-server
+  construction still replaces it with its original calculated delay or -1 sentinel.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Object layout, packet formats and content properties are unchanged.
+  The change defines a previously allocation-dependent first activation; authored
+  delays and subsequent countdown writes keep their existing semantics.
+- **Source:** `Code/BF2/Game/Objects/Game/ObjectSpawner.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp` (poisoned-storage constructor check only;
+  no server initialization, activation scheduling or spawning is exercised).
+
+### Vehicle-drop controllers start with defined tracking state
+
+- **Retail:** `DropVehicle` leaves its vehicle pointer and stationary timer
+  unwritten (ELF constructors `0x08176940` / `0x081769F0`, `+0x13C/+0x164`;
+  client `0x5E9EB0`, dedicated `0x58B310`, `+0x154/+0x17C`). Its previous-position
+  vector starts at zero. `handleUpdate` reads the pointer first (ELF `0x08176B9B`,
+  client `0x5E9F89`, dedicated `0x58B399`). Null removes the controller on that
+  update (ELF `0x08176E80..0x08176E93`); a nonnull garbage pointer is dereferenced
+  at `0x08176BA9`. The timer branch requires server mode
+  and a controller not already landed (ELF `0x08176BE8..0x08176BFD`, client
+  `0x5E9FE7..0x5EA003`, dedicated `0x58B3E1..0x58B3F7`), after the vehicle/armor
+  checks. Movement squared below 0.01 adds delta time to the old timer; other movement
+  clears it (ELF `0x08176CDD` / `0x08176DD7`, client `0x5EA09B` / `0x5EA0A9`,
+  dedicated `0x58B495` / `0x58B4A3`). The first near-origin update can therefore
+  use allocation bytes in the timer and its landing decision. The base-game
+  `Weapons/common/RemoteControlledObjects/DropVehicle.con` defines this class;
+  the inspected Special Forces `Objects_server.zip` defines no other one. Whether
+  shipped vehicle drops first update within 0.1 m of the world origin is not
+  established. The ordinary producer calls its landing-position search at
+  `0x080C7B8D`; that search adds `getVehicleDropHeight` to the selected surface
+  height at `0x080C8172..0x080C817B`. The base-game
+  `Weapons/common/RemoteControlledObjects/DropVehicle.con` sets the drop height
+  to 50. Surface-height bounds and movement before the
+  first controller update were not followed, so that content value alone does
+  not establish whether the near-origin timer branch runs. Both direct ELF
+  creation paths call `setVehicle` after init
+  (`CommanderToolState::dropVehicle`, `0x080C7CE6`, after init `0x080C7CDC`;
+  `GameLogic::handleEvent`, `0x080D588B`, after init `0x080D5881`). Neither
+  inspected caller invokes the controller's update between init and attachment.
+  Generic console creation is a separate, inspected producer: `Object.create`
+  executor `0x08802EE0` forwards to `ObjectTemplateAdm::createObject`
+  (`0x0832A4D0`). It calls the selected template factory at `0x0832A557`, applies
+  pose, sets flag `0x20000` and initializes the object (`0x0832A6DC` /
+  `0x0832A6EA`), without calling `setVehicle`. The drop template's factory
+  (`0x085B6F70`) allocates a controller and calls its constructor at `0x085B6F91`;
+  that constructor enables tick updates at `0x081769D0`. The update-flag branch
+  calls the manager's add-to-update slot at `0x0830A5B5`; the subsequent controller
+  update's first pointer read has no intervening attachment on this producer path.
+  This is a manually requested console path through the shipped template, not
+  evidence that stock level scripts create unattached controllers. Python creation,
+  level placement and inherited-init callback reentry remain unclassified.
+  Neither corner was reproduced in retail.
+- **OpenBF2:** Initializes the pointer to null and stationary time to zero,
+  matching cleared allocation bytes. Normal drop producers still attach the
+  vehicle before ticking; the generic console path now removes the unattached
+  controller instead of dereferencing heap bytes. `setVehicle`, movement resets, timer
+  accumulation and the landing threshold retain their existing behavior.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Object layout, packet formats and content properties are unchanged. The two
+  inspected ELF creation paths still supply the vehicle (`0x080C7CE6`, `0x080D588B`).
+  The near-origin timer starts with no
+  stationary time, rather than time inherited from another allocation; no reliable
+  authored behavior depends on those bytes.
+- **Source:** `Code/BF2/Game/Objects/Game/DropVehicle.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp` (poisoned-storage constructor check only;
+  no airborne update or landing is exercised).
+
+### UAVs have a defined team before manager initialization
+
+- **Retail:** `UAVVehicle` leaves its team and turn rate unwritten (ELF
+  constructors `0x081CC8A0` / `0x081CC8E0`, `+0x144/+0x140`; Windows
+  factories with inlined constructors `BF2.exe` `0x5C5CE0`, dedicated
+  `0x565180`, `+0x15C/+0x158`). Scalar allocation does not clear the payload.
+  The server manager writes team before publishing its active flag
+  (`0x081CD455`) and turn rate before returning (`0x081CD551`); its normal
+  update path therefore has both values. Destruction is a separate path:
+  `destroy` reads the team without that active flag (ELF `0x081CC9D9`,
+  client `0x5C608D` / `0x5C6139`, dedicated `0x564C4D`) to select remote
+  recipients and the local HUD notification. An object created through the
+  general factory can be destroyed without manager initialization. Remote
+  clients also create the object through that factory; the game-logic UAV
+  creation notification uses its supplied team for the nametag, without
+  writing the vehicle's team (`0x4F14BB..0x4F14F3`). Every remote-client destruction
+  therefore reads the unwritten team; the local HUD notification (`0x5C6139`)
+  fires when those bytes equal the local player's team. The base game's
+  `Vehicles/Air/uav_pred/uav_pred.con` creates a `UAVVehicle`; the inspected
+  Special Forces `Objects_server.zip` adds no other definition. Thus shipped
+  content instantiates this class, including on remote clients; template loading
+  does not initialize these instance fields. The destruction notification path
+  has not been reproduced in a retail session.
+- **OpenBF2:** Starts the team at zero and turn rate at zero. Manager initialization
+  still supplies the authoritative team and flight rate before managed updates.
+  Team filtering before that initialization uses defined storage instead of heap bytes.
+  Turn rate is deterministic storage: no reachable read before the manager's
+  write was found, so it is not part of this retail fix.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Managed server flights and their team payloads are unchanged.
+  No layout, packet, property or file format changes. Unmanaged destruction loses
+  accidental recipients selected by unrelated allocation contents.
+- **Source:** `Code/BF2/Game/Objects/Game/UAVVehicle.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp`
+
+### New recoil history starts at zero
+
+- **Retail:** `SoldierBasedRecoilComp` leaves all ten shot-history words at
+  `+0x60..+0x87` unwritten (ELF constructors `0x0827CAD0` / `0x0827CB40`,
+  client `0x608F80`, dedicated `0x5A81A0`). Neither its base constructor nor
+  component attachment, initialization, reset or disable fills the history.
+  Its scalar factory allocation is not cleared. `postFire` writes only the
+  next ring slot (ELF `0x0827D3E7`), while an update carrying flag 4 scans every
+  entry (`0x0827CC75`, client `0x609127`, dedicated `0x5A8357`) whenever
+  recoil is enabled. It can read nine or ten unwritten entries before ten
+  shots have occurred, even without any rollback. A heap word equal to the
+  current tick can spuriously recalculate the recoil sample. The recoil getter
+  also walks history (`0x0827D275`, client `0x6091B5`, dedicated `0x5A83E5`).
+  The read-only base-game template scan finds 52 tweak files setting
+  `ObjectTemplate.recoil.hasRecoilForce 1`, and the inspected Special Forces
+  `Objects_server.zip` contains five such files, including `sasrif_g36k.tweak`. Shipped
+  content therefore enables the read; no property initializes instance history.
+  Not reproduced in retail.
+- **OpenBF2:** Initializes all ten words to zero, matching cleared storage.
+  Actual shots still replace one entry at a time. The existing tick-zero,
+  ring-wrap and adjacent-word alias behavior is retained; zero is a defined
+  initial value, not a new invalid-history sentinel.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Changes no layout, packet, property, authored recoil graph
+  or random-sampling rule. It removes dependence on unrelated heap bytes from
+  the local prediction history; authoritative shot ticks retain their original behavior.
+- **Source:** `Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp`,
+  `Code/Tests/fx_sound_runtime.cpp`
+
 ### Windows computer names keep all 15 characters
 
 - **Retail:** `GetComputerNameA` receives capacity 15 (`BF2.exe` `0x004C4717`,
@@ -652,6 +1253,30 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail clients:** No code in the rebuilt tree reads these members. Spawn-group allocation,
   selection and replication are unchanged, including the group ids sent to retail clients.
 - **Source:** `Code/BF2/Game/GameLogic/SpawnSystem/SpawnManager.cpp`
+
+### The post-remote event's unwritten word starts at zero
+
+- **Retail:** A `PostRemoteEvent` is 0x54 bytes on 32-bit images. The event maker allocates that
+  size (Linux ia-32 server `0x0805F320`; `bf2_w32ded.exe` `0x4363D0`; `BF2.exe` `0x441100`), and
+  so do the constructor call sites that were checked in those three images. The Linux amd-64
+  maker allocates 0x58 (`0x415EC0`). The maker clears the float at `+0x4C` (`+0x50` on amd-64).
+  Neither it nor a constructor of the three 32-bit images writes the following word, and no read
+  of that word was identified in the class's methods. `serialize` passes the float to
+  `BitStream::writeBits` (Linux ia-32 server `0x08077B50`; `bf2_w32ded.exe` `0x53A020`;
+  `BF2.exe` `0x53CD20`; amd-64 `0x42C450`), which reads one byte past a 32-bit source when the
+  destination is not byte aligned (Linux ia-32 server `0x08431280`; `bf2_w32ded.exe` `0x661440`;
+  `BF2.exe` `0x6B6550`; amd-64 `0x79E7B0`). Retail therefore reads one indeterminate byte of that
+  word. The byte only reaches bits behind the field, which `writeBits` restores. No retail
+  failure is known.
+- **OpenBF2:** Declares the word as `m_unknown50` and initializes it to 0. Its purpose remains
+  unknown. This also corrects a reconstruction error: the rebuilt 32-bit class ended at 0x50
+  bytes, so the same read left the object, and a Windows x86 dedicated server crashed when the
+  object ended at an inaccessible page. The 64-bit size stays 0x58.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** The word is not serialized. The bits written for the event are the same as
+  before, so nothing a retail client sends, receives or relies on changes. Not run against a
+  retail client.
+- **Source:** `Code/BF2/Game/Common/GameEvent.h`, `Code/BF2/Game/Common/GameEvent.cpp`
 
 ### Option values longer than 255 characters no longer overrun the parser's buffer
 

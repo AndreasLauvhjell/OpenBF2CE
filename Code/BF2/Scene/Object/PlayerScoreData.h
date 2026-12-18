@@ -36,11 +36,11 @@ public:
     bool receiveRepairScore(float limit);
     void addToAmmoScoreAmount(float amount, IObject* object);
     bool receiveAmmoScore(float limit);
-    // [FRONTIER] Declaration only: addVehicleDestroyed and the three set* below have no bodies.
-    // Nothing on the current drive calls them.
+    // Increments the template's destroyed-vehicle count with 16-bit wrap.
     void addVehicleDestroyed(unsigned int id);
     void addBulletsFired(unsigned int id, int count);
     void addBulletsGivingDamage(unsigned int id, int count, IObject* object);
+    // Replaces the vehicle count; bullet setters insert or add with 16-bit wrap.
     void setVehicleDestroyed(unsigned int id, unsigned short count);
     void setBulletsFired(unsigned int id, unsigned short count);
     void setBulletsGivingDamage(unsigned int id, unsigned short count);

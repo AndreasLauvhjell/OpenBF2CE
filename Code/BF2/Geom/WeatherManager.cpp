@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // WeatherManager, recovered from RendDX9.dll 1.50 (0x10157680..0x10157AD0 and its factory).
 // [INFERRED] file placement: the image carries no __FILE__ string or symbol for the class.
 

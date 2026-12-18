@@ -2,6 +2,8 @@
 
 #include "WeaponTemplateManager.h"
 
+#include <set>
+
 #include "WeaponTemplate.h"
 
 #include "../../../IO/Console/Console.h"     // io::mainConsole->getWorkingFile - create
@@ -105,6 +107,31 @@ WeaponTemplate* WeaponTemplateManager::getTemplate(const std::string& name)
 
     return 0;
 }
+// ELF 0x08424550.
+void WeaponTemplateManager::getAllUsedTemplates(std::list<WeaponTemplate*>& out) const
+{
+    for (std::map<WeaponTemplate*, std::string>::const_iterator it = m_workingFiles.begin();
+         it != m_workingFiles.end(); ++it)
+        out.insert(out.end(), it->first);
+}
+
+// ELF 0x084245B0. The shipped lookup does not check for end().
+std::string WeaponTemplateManager::getWorkingFileAndPath(WeaponTemplate* object) const
+{
+    return m_workingFiles.find(object)->second;
+}
+
+// ELF 0x08424600.
+void WeaponTemplateManager::getAllUsedTemplateFiles(std::list<std::string>& out) const
+{
+    std::set<std::string> files;
+    for (std::map<WeaponTemplate*, std::string>::const_iterator it = m_workingFiles.begin();
+         it != m_workingFiles.end(); ++it)
+        files.insert(it->second);
+    for (std::set<std::string>::const_iterator it = files.begin(); it != files.end(); ++it)
+        out.insert(out.end(), *it);
+}
+
 } // namespace ai
 } // namespace hfe
 } // namespace dice

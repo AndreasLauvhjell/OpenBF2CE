@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Extract both renderer images' anchors into an agent-owned JSON cache.
+"""Extract both renderer images' anchors into a private JSON cache.
 
 Usage: REND_EVIDENCE_ROOT=/path/to/rend-track python3 tools/tracks/attrib/extract.py
   --archive out/attrib/libbf2_renddx9_static.a --out out/attrib/features.json
 The archive must be a private snapshot, never the live build output. No game files,
 Ghidra databases, source files or ledgers are modified. Python standard library only.
+--image overrides BF2_RETAIL_GAME_DIR/RendDX9.dll; an explicit image or that
+environment directory is required. REND_EVIDENCE_ROOT selects the evidence checkout.
 """
 import argparse
 import bisect
@@ -28,6 +30,7 @@ import features  # noqa: E402
 from pe import PE  # noqa: E402
 import marker_check as mc  # noqa: E402
 import native  # noqa: E402
+from input_paths import require_input  # noqa: E402
 
 
 def digest(path):
@@ -346,10 +349,9 @@ def main():
     ap.add_argument("--archive", type=Path, default=REPO / "out/attrib/libbf2_renddx9_static.a")
     ap.add_argument("--listing", type=Path, default=REPO / "out/attrib/native.s")
     ap.add_argument("--out", type=Path, default=REPO / "out/attrib/features.json")
-    ap.add_argument("--image", type=Path, default=Path(os.environ.get("REND_GAME_DIR", str(Path.home() /
-                    "Applications/Battlefield 2.app/Contents/SharedSupport/prefix/drive_c/Battlefield 2"))) /
-                    "RendDX9.dll")
+    ap.add_argument("--image", type=Path, help="retail renderer; defaults to $BF2_RETAIL_GAME_DIR/RendDX9.dll")
     a = ap.parse_args()
+    require_input(ap, a, "--image", "BF2_RETAIL_GAME_DIR", "RendDX9.dll")
     a.out.parent.mkdir(parents=True, exist_ok=True)
     if not a.listing.exists():
         a.listing.parent.mkdir(parents=True, exist_ok=True)

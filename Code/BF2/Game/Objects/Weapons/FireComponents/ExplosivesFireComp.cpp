@@ -269,10 +269,9 @@ bool ExplosivesFireComp::requestFire(bool first, bool second)
             toggleWeaponState(static_cast<WeaponState>(2));
         }
         else if (static_cast<int>(m_weaponState) == 2
-                 && m_maxShots + *reinterpret_cast<const int*>(m_fireData) > 1)
+                 && m_maxShots + m_cachedMagazineCount > 1)
         {
-            // m_fireData's source type remains unresolved, but both ports read its first dword as
-            // the current magazine/charge count at this exact decision.
+            // ELF 0x826125D..0x8261266; client 0x610AF6; PE 0x5AFDD6.
             toggleWeaponState(static_cast<WeaponState>(1));
         }
         result = false;
@@ -347,7 +346,7 @@ int ExplosivesFireComp::fire(bool, int)
         firearm()->updateFlags(0, 2);
     launchProjectile(-1);
 
-    if (m_maxShots == 0 && *reinterpret_cast<const int*>(m_fireData) == 1)
+    if (m_maxShots == 0 && m_cachedMagazineCount == 1)
         m_switchToDetonatorAfterFire = true;
     return m_explosivesTemplate->getFireLaunchDelayInTicks() == 0;
 }

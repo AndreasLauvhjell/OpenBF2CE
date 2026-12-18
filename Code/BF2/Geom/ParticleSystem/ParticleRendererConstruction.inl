@@ -118,7 +118,7 @@ static void psmCtorParticleScratch(unsigned char* renderer, PsmRendererLayout la
 // modern compiler's double/SSE temporary at the signed-short quantization boundary.
 static void psmCtorTrigPair(unsigned int index, short& sine, short& cosine)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float step = 0.0015339808305725455284f; // 1021EF18, float(2*pi/4096)
     const float amplitude = 32767.0f;
     short sineValue;
@@ -146,7 +146,7 @@ static void psmCtorTrigPair(unsigned int index, short& sine, short& cosine)
         fldcw originalControl
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates). The angle stays a double
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in). The angle stays a double
     // between both calls; the C++ conversions truncate toward zero like the chop-mode fistp.
     const double angle = static_cast<double>(static_cast<int>(index)) * step;
     sineValue = static_cast<short>(static_cast<int>(std::sin(angle) * amplitude));
@@ -155,7 +155,7 @@ static void psmCtorTrigPair(unsigned int index, short& sine, short& cosine)
     sine = sineValue;
     cosine = cosineValue;
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float step = 0.0015339808305725455284f; // 1021EF18, float(2*pi/4096)
     const float amplitude = 32767.0f;
     unsigned short originalControl;

@@ -12,32 +12,20 @@ void psmType1EmissionDirection(float* output,void* descriptor,void* self)
 // PE 0x10186160
 float* psmType1EmissionSphere(float* output,void* descriptor,void* self,float* particle)
 {
-    const float phi=static_cast<float>(psmEmissionRandomInteger()*static_cast<double>(3.7450703871400037e-7f));
-    const double theta=psmEmissionRandomInteger()*static_cast<double>(1.8725351935700019e-7f);
-    const float savedTheta=static_cast<float>(theta);
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Preserve FSIN on the retained angle before its float spill.
-    const float sineTheta=bf2x87::store(bf2x87::sinValue(bf2x87::wide(theta)));
-#else
-    const float sineTheta=static_cast<float>(::sin(theta));    // fsin on the unrounded angle
-#endif
-    const float yRandom=static_cast<float>(psmEmissionUnit());
-    const float xRandom=static_cast<float>(psmEmissionUnit());
-    const double zRadius=psmEmissionRandomInteger()*static_cast<double>(psmDescriptor1<float>(descriptor,0x1C))
-        *0.000000059604644775390625;
-    const double xRadius=static_cast<double>(xRandom)*psmDescriptor1<float>(descriptor,0x14);
-    const double yRadius=static_cast<double>(yRandom)*psmDescriptor1<float>(descriptor,0x18);
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Keep the trig results and products live until each float store.
-    using bf2x87::wide;
-    psmRuntimeField<float>(particle,0x44)=bf2x87::store(bf2x87::cosValue(wide(phi))*wide(xRadius)*wide(sineTheta));
-    psmRuntimeField<float>(particle,0x48)=bf2x87::store(bf2x87::sinValue(wide(phi))*wide(yRadius)*wide(sineTheta));
-    psmRuntimeField<float>(particle,0x4C)=bf2x87::store(bf2x87::cosValue(wide(savedTheta))*wide(zRadius));
-#else
-    psmRuntimeField<float>(particle,0x44)=static_cast<float>(::cos(phi)*xRadius*sineTheta);
-    psmRuntimeField<float>(particle,0x48)=static_cast<float>(::sin(phi)*yRadius*sineTheta);
-    psmRuntimeField<float>(particle,0x4C)=static_cast<float>(::cos(savedTheta)*zRadius);
-#endif
+    using namespace bf2x87;
+    const float phi = store(mul(wideExact(psmEmissionRandomInteger()), 3.7450703871400037e-7f));
+    const Real theta = mul(wideExact(psmEmissionRandomInteger()), 1.8725351935700019e-7f);
+    const float savedTheta = store(theta);
+    const float sineTheta = store(sineOperand(theta));
+    const float yRandom = static_cast<float>(psmEmissionUnit());
+    const float xRandom = static_cast<float>(psmEmissionUnit());
+    const Real zRadius = mul(mul(wideExact(psmEmissionRandomInteger()),
+        psmDescriptor1<float>(descriptor,0x1C)), 0.000000059604644775390625f);
+    const Real xRadius = mul(xRandom, psmDescriptor1<float>(descriptor,0x14));
+    const Real yRadius = mul(yRandom, psmDescriptor1<float>(descriptor,0x18));
+    psmRuntimeField<float>(particle,0x44) = cosineProduct(wide(phi), xRadius, sineTheta);
+    psmRuntimeField<float>(particle,0x48) = sineProduct(wide(phi), yRadius, sineTheta);
+    psmRuntimeField<float>(particle,0x4C) = cosineProduct(wide(savedTheta), zRadius);
     psmType1EmissionDirection(output,descriptor,self);
     return output;
 }
@@ -49,9 +37,12 @@ float* psmType1EmissionSphere(float* output,void* descriptor,void* self,float* p
 // `axis = 0` step of the shipped largest-component search, with no observable effect.
 void psmType1EmissionCylinder(float* output,void* descriptor,void* self,float* particle)
 {
-    const double angle=(psmEmissionSymmetric()*psmDescriptor1<float>(descriptor,0x5C)
-        +psmDescriptor1<float>(descriptor,0x60))*static_cast<double>(psmType1DegreesToRadians);
-    const float cosine=static_cast<float>(::cos(angle)), sine=static_cast<float>(::sin(angle));
+    using namespace bf2x87;
+    const Real angle = mul(add(mul(wideExact(psmEmissionSymmetric()),
+        psmDescriptor1<float>(descriptor,0x5C)), psmDescriptor1<float>(descriptor,0x60)),
+        psmType1DegreesToRadians);
+    const float cosine = store(cosineOperand(angle));
+    const float sine = store(sineOperand(angle));
     unsigned int axis=0;
     if(psmDescriptor1<float>(descriptor,0x18)>psmDescriptor1<float>(descriptor,0x14))axis=1;
     if(psmDescriptor1<float>(descriptor,0x1C)>psmDescriptor1<float>(descriptor,0x14+4*axis))axis=2;

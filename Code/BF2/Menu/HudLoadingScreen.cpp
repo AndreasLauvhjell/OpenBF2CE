@@ -15,6 +15,7 @@ char buildNumberText[sizeof("BF2 Build #3153")];
 char debugText[512];
 }
 
+// BF2.exe 0x007AA5A0
 HudLoadingScreen::HudLoadingScreen(meme::System* system)
     : m_system(system), m_show(false), m_progress(0.0f),
       m_mapName(nullptr), m_debug(nullptr), m_buildNumber(buildNumberText)
@@ -25,6 +26,7 @@ HudLoadingScreen::HudLoadingScreen(meme::System* system)
 
 HudLoadingScreen::~HudLoadingScreen() {} // Actual83D270 ret; no unregister/free.
 
+// BF2.exe 0x007AA5E0
 void HudLoadingScreen::registerData()
 {
     // Requires the information-layer singleton. Reload it for each registration call.
@@ -43,6 +45,7 @@ void HudLoadingScreen::registerData()
     m_picture = "Load/default_loadscreen.tga";
 }
 
+// BF2.exe 0x007AA700
 void HudLoadingScreen::setProgress(float percent)
 {
     // 0.01f is PE892ADC bits3C23D70A. x87 keeps the product above float
@@ -51,6 +54,7 @@ void HudLoadingScreen::setProgress(float percent)
                                          static_cast<double>(0.01f));
 }
 
+// BF2.exe 0x007AA720
 void HudLoadingScreen::setDebug(const char* text)
 {
     std::strncpy(debugText, text, sizeof(debugText));

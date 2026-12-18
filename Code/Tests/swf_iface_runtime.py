@@ -285,11 +285,11 @@ def main():
          str(build / "libbf2_expat_static.a"),
          "-lz", "-framework", "CoreFoundation", "-o", str(executable)]
         + (["-fsanitize=address"] if args.sanitize else []), "link")
-    run([str(executable)], "runtime")
+    run([str(executable), "+noSound", "1"], "runtime")
     print((output / "runtime.log").read_text(), end="")
     if args.font_raster or args.text_layout or args.bitmap_cache:
         return
-    unadapted = subprocess.run([str(executable), "--missing-async-input"], cwd=root,
+    unadapted = subprocess.run([str(executable), "--missing-async-input", "+noSound", "1"], cwd=root,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     (output / "missing-async-input.log").write_text(unadapted.stdout)
     if unadapted.returncode != 0 or "[FRONTIER]" in unadapted.stdout:
@@ -301,7 +301,7 @@ def main():
             fault_environment = dict(os.environ)
             fault_environment["ASAN_OPTIONS"] = (fault_environment.get("ASAN_OPTIONS", "")
                                                 + ":handle_segv=0:handle_sigbus=0")
-        malformed = subprocess.run([str(executable), "--" + case], cwd=root,
+        malformed = subprocess.run([str(executable), "--" + case, "+noSound", "1"], cwd=root,
                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                    env=fault_environment)
         (output / (case + ".log")).write_text(malformed.stdout)

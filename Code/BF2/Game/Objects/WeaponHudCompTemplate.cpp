@@ -44,6 +44,7 @@ IPlayerControlObject* findParentPlayerControlObject(IObject* object)
 
 class WeaponHudComp : public IWeaponHudComp
 {
+// BF2.exe 0x0068A820.
 public:
     explicit WeaponHudComp(WeaponHudCompTemplate* componentTemplate)
         : m_refCount(1), m_template(componentTemplate),
@@ -179,7 +180,9 @@ public:
         return cameraRoot->queryInterface(IID_IProjectileObject) != 0;
     }
 
+// BF2.exe 0x0068A470.
     virtual WeaponHudIcons* getHudIcons() { return &m_template->m_hudIcons; }
+// BF2.exe 0x0068ABD0.
     virtual WeaponHudInfo* getHudInfo() { return &m_template->m_hudInfo; }
     virtual ~WeaponHudComp() {}
     virtual WarningState getLockState() { return m_lockState; }
@@ -191,6 +194,7 @@ private:
     WarningState m_lockState;
 };
 
+// BF2.exe 0x0065C8A0
 WeaponHudCompTemplate::WeaponHudCompTemplate()
     : m_refCount(1), m_needsBuild(true), m_unknownString10(), m_unknownString14(),
       m_hudIcons()
@@ -246,8 +250,11 @@ void* WeaponHudCompTemplate::queryInterface(unsigned int iid) const
         return static_cast<io::IConsoleSaveable*>(const_cast<WeaponHudCompTemplate*>(this));
     return 0;
 }
+// BF2.exe 0x0065C380
 unsigned int WeaponHudCompTemplate::getClassID() const { return CID_WeaponHudCompTemplate; }
+// BF2.exe 0x0065C390
 unsigned int WeaponHudCompTemplate::getInterfaceID() { return IID_IWeaponHudCompTemplate; }
+// BF2.exe 0x0065BB60
 IObjectComponent* WeaponHudCompTemplate::createComponent()
 {
     if (m_needsBuild)
@@ -266,66 +273,97 @@ void WeaponHudCompTemplate::setGuiIndex(int value) { m_hudInfo.guiIndex = value;
 int WeaponHudCompTemplate::getGuiIndex() { return m_hudInfo.guiIndex; }
 void WeaponHudCompTemplate::setAltGuiIndex(int value) { m_hudInfo.altGuiIndex = value; }
 int WeaponHudCompTemplate::getAltGuiIndex() { return m_hudInfo.altGuiIndex; }
+// BF2.exe 0x0065C3E0
 void WeaponHudCompTemplate::setHudName(std::string value)
 {
     m_hudInfo.hudName = value;
     m_hudInfo.hudSid = value;
 }
+// BF2.exe 0x0065C410
 void WeaponHudCompTemplate::setHudSid(std::string value) { setHudName(value); }
 std::string WeaponHudCompTemplate::getHudName() { return m_hudInfo.hudName; }
 std::string WeaponHudCompTemplate::getHudSid() { return m_hudInfo.hudSid; }
+// BF2.exe 0x0065C3A0
 void WeaponHudCompTemplate::setEnableMouse(bool value) { m_hudInfo.enableMouse = value; }
+// BF2.exe 0x0065C3B0
 bool WeaponHudCompTemplate::getEnableMouse() { return m_hudInfo.enableMouse; }
 
+// BF2.exe 0x0065C440
 void WeaponHudCompTemplate::setWeaponIcon(std::string value) { m_hudIcons.weaponIcon = value; }
+// BF2.exe 0x0065C460
 std::string WeaponHudCompTemplate::getWeaponIcon() { return m_hudIcons.weaponIcon; }
+// BF2.exe 0x0065C480
 void WeaponHudCompTemplate::setAltWeaponIcon(std::string value) { m_hudIcons.altWeaponIcon = value; }
+// BF2.exe 0x0065C4A0
 std::string WeaponHudCompTemplate::getAltWeaponIcon() { return m_hudIcons.altWeaponIcon; }
+// BF2.exe 0x0065C500
 void WeaponHudCompTemplate::setSpecialAbilityIcon(std::string value)
 {
     m_hudIcons.specialAbilityIcon = value;
 }
+// BF2.exe 0x0065C520
 std::string WeaponHudCompTemplate::getSpecialAbilityIcon() { return m_hudIcons.specialAbilityIcon; }
+// BF2.exe 0x0065C4C0
 void WeaponHudCompTemplate::setSelectIcon(std::string value) { m_hudIcons.selectIcon = value; }
+// BF2.exe 0x0065C4E0
 std::string WeaponHudCompTemplate::getSelectIcon() { return m_hudIcons.selectIcon; }
+// BF2.exe 0x0065C540
 void WeaponHudCompTemplate::setCrosshairIcon(std::string value) { m_hudIcons.crosshairIcon = value; }
+// BF2.exe 0x0065C560
 std::string WeaponHudCompTemplate::getCrosshairIcon() { return m_hudIcons.crosshairIcon; }
 void WeaponHudCompTemplate::setCrosshairIconSize(int value) { m_hudInfo.crosshairIconSize = value; }
 int WeaponHudCompTemplate::getCrosshairIconSize() { return m_hudInfo.crosshairIconSize; }
+// BF2.exe 0x0065C580
 void WeaponHudCompTemplate::setAltCrosshairIcon(std::string value)
 {
     m_hudIcons.altCrosshairIcon = value;
 }
+// BF2.exe 0x0065C5A0
 std::string WeaponHudCompTemplate::getAltCrosshairIcon() { return m_hudIcons.altCrosshairIcon; }
+// BF2.exe 0x0065C5C0
 void WeaponHudCompTemplate::setAmmoBarFrontIcon(std::string value)
 {
     m_hudIcons.ammoBarFrontIcon = value;
 }
+// BF2.exe 0x0065C5E0
 std::string WeaponHudCompTemplate::getAmmoBarFrontIcon() { return m_hudIcons.ammoBarFrontIcon; }
+// BF2.exe 0x0065C600
 void WeaponHudCompTemplate::setAmmoBarBackIcon(std::string value)
 {
     m_hudIcons.ammoBarBackIcon = value;
 }
+// BF2.exe 0x0065C620
 std::string WeaponHudCompTemplate::getAmmoBarBackIcon() { return m_hudIcons.ammoBarBackIcon; }
+// BF2.exe 0x0065C640
 void WeaponHudCompTemplate::setClipIcon(std::string value) { m_hudIcons.clipIcon = value; }
+// BF2.exe 0x0065C660
 std::string WeaponHudCompTemplate::getClipIcon() { return m_hudIcons.clipIcon; }
+// BF2.exe 0x0065C680
 void WeaponHudCompTemplate::setAmmoIcon(std::string value) { m_hudIcons.ammoIcon = value; }
+// BF2.exe 0x0065C6A0
 std::string WeaponHudCompTemplate::getAmmoIcon() { return m_hudIcons.ammoIcon; }
 
+// BF2.exe 0x0065C6C0
 void WeaponHudCompTemplate::setHasFireRate(bool value) { m_hudInfo.hasFireRate = value; }
+// BF2.exe 0x0065C6D0
 bool WeaponHudCompTemplate::getHasFireRate() { return m_hudInfo.hasFireRate; }
+// BF2.exe 0x0065C6E0
 void WeaponHudCompTemplate::setHasMag(bool value) { m_hudInfo.hasMag = value; }
+// BF2.exe 0x0065C6F0
 bool WeaponHudCompTemplate::getHasMag() { return m_hudInfo.hasMag; }
 void WeaponHudCompTemplate::setHasRangeFinder(bool value) { m_hudInfo.hasRangeFinder = value; }
 bool WeaponHudCompTemplate::getHasRangeFinder() { return m_hudInfo.hasRangeFinder; }
 void WeaponHudCompTemplate::setSwitchGuiOnCamera(bool value) { m_hudInfo.switchGuiOnCamera = value; }
 bool WeaponHudCompTemplate::getSwitchGuiOnCamera() { return m_hudInfo.switchGuiOnCamera; }
+// BF2.exe 0x0065CB00
 void WeaponHudCompTemplate::setShowOnCamMode(int mode)
 {
     m_hudInfo.showOnCamModes.clear();
     m_hudInfo.showOnCamModes.push_back(mode);
 }
+// BF2.exe 0x0065CB70
 void WeaponHudCompTemplate::addShowOnCamMode(int mode) { m_hudInfo.showOnCamModes.push_back(mode); }
+// BF2.exe 0x0065BB90
 bool WeaponHudCompTemplate::getShowOnCamMode(int mode)
 {
     for (std::vector<int>::const_iterator it = m_hudInfo.showOnCamModes.begin();
@@ -336,9 +374,13 @@ bool WeaponHudCompTemplate::getShowOnCamMode(int mode)
     }
     return false;
 }
+// BF2.exe 0x0065C720
 void WeaponHudCompTemplate::setShowAmmo(bool value) { m_hudInfo.showAmmo = value; }
+// BF2.exe 0x0065C730
 bool WeaponHudCompTemplate::getShowAmmo() { return m_hudInfo.showAmmo; }
+// BF2.exe 0x0065C740
 void WeaponHudCompTemplate::setShowClips(bool value) { m_hudInfo.showClips = value; }
+// BF2.exe 0x0065C750
 bool WeaponHudCompTemplate::getShowClips() { return m_hudInfo.showClips; }
 void WeaponHudCompTemplate::setDeviationFactor(int value) { m_hudInfo.deviationFactor = value; }
 int WeaponHudCompTemplate::getDeviationFactor() { return m_hudInfo.deviationFactor; }
@@ -356,11 +398,16 @@ int WeaponHudCompTemplate::getEnablePostProcessingOnGuiIndex()
 }
 void WeaponHudCompTemplate::setFirstLockSound(std::string value) { m_hudInfo.firstLockSound = value; }
 std::string WeaponHudCompTemplate::getFirstLockSound() { return m_hudInfo.firstLockSound; }
+// BF2.exe 0x0065C7B0
 void WeaponHudCompTemplate::setSecondLockSound(std::string value) { m_hudInfo.secondLockSound = value; }
+// BF2.exe 0x0065C7D0
 std::string WeaponHudCompTemplate::getSecondLockSound() { return m_hudInfo.secondLockSound; }
+// BF2.exe 0x0065C7F0
 void WeaponHudCompTemplate::setOverheatSound(std::string value) { m_hudInfo.overheatSound = value; }
+// BF2.exe 0x0065C810
 std::string WeaponHudCompTemplate::getOverheatSound() { return m_hudInfo.overheatSound; }
 void WeaponHudCompTemplate::setShowInfo(bool value) { m_hudInfo.showInfo = value; }
+// BF2.exe 0x0065C840
 bool WeaponHudCompTemplate::getShowInfo() { return m_hudInfo.showInfo; }
 void WeaponHudCompTemplate::setDisableOnSprint(bool value) { m_hudInfo.disableOnSprint = value; }
 bool WeaponHudCompTemplate::getDisableOnSprint() { return m_hudInfo.disableOnSprint; }
@@ -368,6 +415,7 @@ void WeaponHudCompTemplate::setDisplaySelectOnActivation(bool value)
 {
     m_hudInfo.displaySelectOnActivation = value;
 }
+// BF2.exe 0x0065C850
 bool WeaponHudCompTemplate::getDisplaySelectOnActivation()
 {
     return m_hudInfo.displaySelectOnActivation;

@@ -129,12 +129,14 @@ void normalise(Vec3& v)
 }
 } // anonymous namespace
 
+// BF2.exe 0x0067C530: the emitted constructor receives only the position it copies.
 CExplosionEffectFlashBang::CExplosionEffectFlashBang(
         const Vec3& position, const IProjectileObject*) : m_position{0.0f, 0.0f, 0.0f}
 {
     m_position = position;
 }
 
+// BF2.exe 0x0067C1D0: clears presentation state only for the current owner.
 CExplosionEffectFlashBang::~CExplosionEffectFlashBang()
 {
     if (owner == this) {
@@ -151,6 +153,7 @@ CExplosionEffectFlashBang::~CExplosionEffectFlashBang()
 // ELF 812CD30 / PE 620B00 are empty; FlashBang affects only the immediate player.
 void CExplosionEffectFlashBang::handlePersistentEffect(IPlayer*) {}
 
+// BF2.exe 0x0067C230; table 0x00908AE8 +0x08. All three channels run before culling.
 bool CExplosionEffectFlashBang::updateAndCull(float deltaTime)
 {
     if (owner != this) return false;

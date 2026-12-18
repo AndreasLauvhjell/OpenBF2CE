@@ -20,6 +20,7 @@
 #include "Win32System.h"
 #include "SoundEngineMath.h"
 #include "../../Platform/MsvcRand.h"   // [CHOSEN, not recovered] MSVCR71 rand range (RAND_MAX 0x7FFF)
+#include "../../Platform/X87Compat.h"
 
 #include <algorithm>
 #include <cctype>
@@ -54,6 +55,7 @@ Mat4 makeIdentity()
 }
 
 // the std::sort comparator loadAllFiles hands the file vector - by name.
+// BF2Audio.dll 0x10004C40.
 bool soundFileNameLess(const SoundFile* a, const SoundFile* b)
 {
     return a->m_name < b->m_name;
@@ -81,15 +83,17 @@ float            g_airMax              = 0.0f;            // ds:10046440
 float            g_airEaxMinDistance   = 0.0f;            // ds:10046444
 float            g_airEaxMaxDistance   = 0.0f;            // ds:10046448
 
+// BF2Audio.dll 0x100042B0: unordered input passes through both tests.
 float clamp01(float v)
 {
-    if (v < 0.0f)
+    if (bf2x87::less(bf2x87::wide(v), bf2x87::wide(0.0f)))
         return 0.0f;
-    if (v <= 1.0f)
-        return v;
-    return 1.0f;
+    if (bf2x87::greater(bf2x87::wide(v), bf2x87::wide(1.0f)))
+        return 1.0f;
+    return v;
 }
 
+// BF2Audio.dll 0x10004F10.
 char* sndFormat(const char* fmt, ...)
 {
     va_list va;
@@ -150,14 +154,16 @@ SoundProperties::SoundProperties()
 }
 
 // index 0 is held to 0..100, 2 and 3 to 0..1, the rest stored raw.
+// BF2Audio.dll 0x10004410. The index-zero retail clamp maps NaN to zero.
 void SoundProperties::set(int index, float value)
 {
     if (index == 0)
     {
         float v = value;
-        if (v >= 100.0f)
+        if (bf2x87::greaterEqual(bf2x87::wide(v), bf2x87::wide(100.0f)))
             v = 100.0f;
-        if (v < 0.0f)
+        // 0x10004473 FCMOVB includes unordered.
+        if (!bf2x87::greaterEqual(bf2x87::wide(v), bf2x87::wide(0.0f)))
             v = 0.0f;
         m_values[0] = v;
     }
@@ -169,6 +175,13 @@ void SoundProperties::set(int index, float value)
     {
         m_values[index] = clamp01(value);
     }
+}
+
+// BF2Audio.dll 0x100064D0. [INFERRED] Helper name; existing initialization stays in place.
+void SoundProperties::defineProperty(int index, const char* name, float value)
+{
+    m_values[index] = value;
+    m_index[std::string(name)] = index;
 }
 
 void SoundProperties::setByName(const char* name, float value)
@@ -191,12 +204,14 @@ float SoundProperties::getByName(const char* name) const
 
 
 // Min-heap comparator: the earliest ready sample is first.
+// BF2Audio.dll 0x10004290.
 bool SampleReadyLater::operator()(const Sample* a, const Sample* b) const
 {
     return a->m_readyFrame > b->m_readyFrame;
 }
 
 // Higher priority first; equal priorities use later start times first.
+// BF2Audio.dll 0x100043C0.
 bool SamplePriorityOrder::operator()(const Sample* a, const Sample* b) const
 {
     if (a->m_priority == b->m_priority)
@@ -234,6 +249,7 @@ BfSoundEngine::BfSoundEngine()
     m_ownsTrace   = true;
 }
 
+// BF2Audio.dll 0x10006E30. Member cleanup order differs after shutdown.
 BfSoundEngine::~BfSoundEngine()
 {
     if (m_tinnitusSound)
@@ -561,6 +577,7 @@ void BfSoundEngine::stopTinnitus(bool force)
     }
 }
 
+// BF2Audio.dll 0x10004CE0. Retail retains the evaluator result in x87 for its stop test.
 void BfSoundEngine::updateTinnitus()
 {
     if (m_tinnitusEnd < 0)
@@ -724,6 +741,7 @@ bool BfSoundEngine::stopMusic(float fadeSeconds)
 
 
 // Transfers the provider-created sample to its Sound and queues it for the next update.
+// BF2Audio.dll 0x10006180. Retail tests the full file pointer from template slot +0xCC.
 Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
 {
     if (!sound)
@@ -760,6 +778,7 @@ Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
 // to m_stopRequests, processed after this frame's scheduling) or deleted now (forced); otherwise the
 // playing list first, then the waiting list (always forced there), then the delay heap, where the
 // sample is only detached from its Sound - startDelayed deletes it when its turn comes.
+// BF2Audio.dll 0x10006260. Retail does not materialize this body's Boolean status.
 bool BfSoundEngine::stopSample(Sample* s, bool force)
 {
     for (unsigned int i = 0; i < m_newSamples.size(); ++i)
@@ -793,6 +812,7 @@ bool BfSoundEngine::stopSample(Sample* s, bool force)
 }
 
 // The same three stages for every sample of one Sound.
+// BF2Audio.dll 0x10006320.
 void BfSoundEngine::stopSound(Sound* sound, bool force)
 {
     for (unsigned int i = 0; i < m_newSamples.size(); ++i)
@@ -823,6 +843,7 @@ void BfSoundEngine::stopSound(Sound* sound, bool force)
 
 // Names are matched lower-cased; a new file is referenced twice - once for the
 // engine's own list, once for the caller.
+// BF2Audio.dll 0x10006030. Retail copies the by-value name again and sign-extends tolower input.
 SoundFile* BfSoundEngine::getOrCreateSoundFile(std::string name)
 {
     for (unsigned int i = 0; i < name.size(); ++i)
@@ -847,6 +868,7 @@ SoundFile* BfSoundEngine::getOrCreateSoundFile(std::string name)
 
 // a world position and velocity into the listener frame; a first-person sound
 // sits on the listener and does not move.
+// BF2Audio.dll 0x100050F0.
 void BfSoundEngine::toListenerSpace(Sound* sound, Vec3* position, Vec3* velocity)
 {
     if (sound->getIs1PSound())
@@ -863,6 +885,7 @@ void BfSoundEngine::toListenerSpace(Sound* sound, Vec3* position, Vec3* velocity
 
 // 0 up to the minimum distance, the maximum at and beyond the maximum distance,
 // linear between; EAX 2+ uses its own distance pair and a maximum of 1.
+// BF2Audio.dll 0x10004E70. Retail returns zero for unordered distance/minimum comparisons.
 float BfSoundEngine::airAbsorption(float distance)
 {
     float maximum, minDistance, maxDistance;
@@ -878,9 +901,9 @@ float BfSoundEngine::airAbsorption(float distance)
         minDistance = g_airEaxMinDistance;
         maxDistance = g_airEaxMaxDistance;
     }
-    if (distance <= minDistance)
+    if (!bf2x87::greater(bf2x87::wide(distance), bf2x87::wide(minDistance)))
         return 0.0f;
-    if (distance < maxDistance)
+    if (!bf2x87::greaterEqual(bf2x87::wide(distance), bf2x87::wide(maxDistance)))
         return maximum * (distance - minDistance) / (maxDistance - minDistance);
     return maximum;
 }
@@ -901,6 +924,7 @@ bool BfSoundEngine::refreshProviders()
 }
 
 // A one-character name '0'..'9' selects a row of the provider list by index.
+// BF2Audio.dll 0x10005B70.
 int BfSoundEngine::openProvider(const std::string& requested)
 {
     std::string name(requested);
@@ -923,8 +947,23 @@ int BfSoundEngine::openProvider(const std::string& requested)
     return err;
 }
 
+// BF2Audio.dll 0x10004C20. [INFERRED] Helper name; existing close sites stay in place.
+void BfSoundEngine::closeProvider()
+{
+    if (m_activeProvider)
+        m_activeProvider->close();
+    m_activeProvider = 0;
+}
+
+// BF2Audio.dll 0x10004F00. [INFERRED] Helper name; existing trigger-removal sites stay in place.
+void BfSoundEngine::clearTriggers()
+{
+    m_triggers.removeAll();
+}
+
 // the requested voice count (default 16, floor 2) plus "min-free-sources",
 // capped one below what the provider counted.
+// BF2Audio.dll 0x10004C60. Retail float-to-int conversion yields integer-indefinite on overflow/NaN.
 void BfSoundEngine::updateVoiceLimit(int voices)
 {
     int wanted = voices;
@@ -937,7 +976,8 @@ void BfSoundEngine::updateVoiceLimit(int voices)
     {
         wanted = 16;
     }
-    int limit = (int) g_soundProperties->get(SoundProperties::MinFreeSources) + wanted;
+    int limit = bf2x87::lowWord(static_cast<std::int64_t>(bf2x87::toIntTruncate(
+        bf2x87::wideExact(g_soundProperties->get(SoundProperties::MinFreeSources)))) + wanted);
     if (m_activeProvider)
     {
         const int available = m_activeProvider->getMaxVoices() - 1;
@@ -949,6 +989,7 @@ void BfSoundEngine::updateVoiceLimit(int voices)
 }
 
 // Interactive mode loads nothing here - files load on use.
+// BF2Audio.dll 0x10006DC0.
 void BfSoundEngine::loadAllFiles()
 {
     if (getInteractiveMode())
@@ -958,6 +999,7 @@ void BfSoundEngine::loadAllFiles()
         m_soundFiles[i]->load(m_sampleRate, m_bits);
 }
 
+// BF2Audio.dll 0x10005840.
 void BfSoundEngine::unloadFiles(bool unloadStatic, bool unloadStreams)
 {
     for (unsigned int i = 0; i < m_soundFiles.size(); ++i)
@@ -976,6 +1018,7 @@ void BfSoundEngine::pushDelayed(Sample* s)
 
 // every playing sample gives its voice back and goes to the delay heap for this
 // frame; every waiting one goes there for the next.
+// BF2Audio.dll 0x100069F0.
 void BfSoundEngine::flushPending()
 {
     stopNewSamples();
@@ -996,6 +1039,7 @@ void BfSoundEngine::flushPending()
     }
 }
 
+// BF2Audio.dll 0x10005F80.
 void BfSoundEngine::stopNewSamples()
 {
     for (unsigned int i = 0; i < m_newSamples.size(); ++i)
@@ -1006,6 +1050,7 @@ void BfSoundEngine::stopNewSamples()
     std::vector<Sample*>().swap(m_newSamples);
 }
 
+// BF2Audio.dll 0x10005700. [INFERRED] Original helper owner; the receiver is the list.
 void BfSoundEngine::clearList(std::list<Sample*>& l)
 {
     for (std::list<Sample*>::iterator it = l.begin(); it != l.end(); ++it)
@@ -1016,6 +1061,7 @@ void BfSoundEngine::clearList(std::list<Sample*>& l)
     l.clear();
 }
 
+// BF2Audio.dll 0x10005D30. [INFERRED] Original helper owner; the receiver is the vector.
 void BfSoundEngine::clearDelayed()
 {
     for (std::vector<Sample*>::iterator it = m_delayed.begin(); it != m_delayed.end(); ++it)
@@ -1027,6 +1073,7 @@ void BfSoundEngine::clearDelayed()
 }
 
 // the sample, if it is in this list, is asked to stop; true means "it was here".
+// BF2Audio.dll 0x100058A0. [INFERRED] Original helper owner; the receiver is the list.
 bool BfSoundEngine::stopInList(std::list<Sample*>& l, Sample* s, bool force)
 {
     std::list<Sample*>::iterator it = l.begin();
@@ -1047,6 +1094,7 @@ bool BfSoundEngine::stopInList(std::list<Sample*>& l, Sample* s, bool force)
     return true;
 }
 
+// BF2Audio.dll 0x10005910. [INFERRED] Original helper owner; the receiver is the list.
 void BfSoundEngine::stopSoundInList(std::list<Sample*>& l, Sound* sound, bool force)
 {
     for (std::list<Sample*>::iterator it = l.begin(); it != l.end(); )
@@ -1065,6 +1113,7 @@ void BfSoundEngine::stopSoundInList(std::list<Sample*>& l, Sound* sound, bool fo
     }
 }
 
+// BF2Audio.dll 0x10005980. [INFERRED] Original helper owner; the receiver is the list.
 void BfSoundEngine::stopAllInList(std::list<Sample*>& l, bool force)
 {
     for (std::list<Sample*>::iterator it = l.begin(); it != l.end(); )
@@ -1083,6 +1132,7 @@ void BfSoundEngine::stopAllInList(std::list<Sample*>& l, bool force)
 }
 
 // the deferred non-forced stops, then the list's storage goes.
+// BF2Audio.dll 0x100063D0.
 void BfSoundEngine::processStopRequests()
 {
     for (unsigned int i = 0; i < m_stopRequests.size(); ++i)
@@ -1092,6 +1142,7 @@ void BfSoundEngine::processStopRequests()
 
 // with "enable-culling" on, a looping 3D sound at least 5 m away and beyond its
 // minimum distance is dropped when it is past its maximum distance or would play below 0.3 %.
+// BF2Audio.dll 0x10004FA0. Retail keeps distance and attenuation intermediates in x87.
 bool BfSoundEngine::shouldCull(Sound* sound, const Vec3* position)
 {
     if (g_soundProperties->get(SoundProperties::EnableCulling) < 0.5f)
@@ -1118,9 +1169,43 @@ bool BfSoundEngine::shouldCull(Sound* sound, const Vec3* position)
     return sound->computeVolume(0.0f, 0) / ((distance - minDistance) * rolloff / minDistance + 1.0f) < 0.003f;
 }
 
+// BF2Audio.dll 0x100051C0. [INFERRED] Helper name and placement in this translation unit.
+int BfSoundEngine::cullingDelay(Sample* sample)
+{
+    Sound* sound = sample->m_sound;
+    if (!sample->is3D())
+        return 0;
+    const Vec3* velocity = sound->getParentVelocity();
+    const auto vx = bf2x87::sub(bf2x87::wide(m_listenerVelocity->x), bf2x87::wide(velocity->x));
+    const auto vy = bf2x87::sub(bf2x87::wide(m_listenerVelocity->y), bf2x87::wide(velocity->y));
+    const auto vz = bf2x87::sub(bf2x87::wide(m_listenerVelocity->z), bf2x87::wide(velocity->z));
+    const float speed = bf2x87::store(bf2x87::squareRoot(bf2x87::add(
+        bf2x87::add(bf2x87::mul(vz, vz), bf2x87::mul(vy, vy)), bf2x87::mul(vx, vx))));
+    const float maximum = sound->getTemplateImpl()->m_maxDistance;
+    Vec3 where;
+    const Vec3* position = sample->getPosition(&where);
+    const auto dx = bf2x87::sub(bf2x87::wide(m_listenerPosition->x), bf2x87::wide(position->x));
+    const auto dy = bf2x87::sub(bf2x87::wide(m_listenerPosition->y), bf2x87::wide(position->y));
+    const auto dz = bf2x87::sub(bf2x87::wide(m_listenerPosition->z), bf2x87::wide(position->z));
+    const float outside = bf2x87::store(bf2x87::sub(bf2x87::squareRoot(bf2x87::add(
+        bf2x87::add(bf2x87::mul(dz, dz), bf2x87::mul(dy, dy)), bf2x87::mul(dx, dx))),
+        bf2x87::wide(maximum)));
+    if (bf2x87::lessEqual(bf2x87::wide(outside), bf2x87::wide(0.0f)))
+        return 0;
+    if (bf2x87::less(bf2x87::wide(speed), bf2x87::wide(0.1f)))
+        return 30;
+    const double frames = bf2x87::storeDouble(bf2x87::div(
+        bf2x87::mul(bf2x87::wide(outside), bf2x87::wide(30.0f)), bf2x87::wide(speed)));
+    int delay = bf2x87::toIntTruncate(bf2x87::wideExact(std::floor(frames)));
+    if (delay > 30)
+        delay = 30;
+    return delay <= 0 ? 0 : delay;
+}
+
 // a looping 3D sample beyond "distance-delay-threshold" metres starts late, by
 // (distance - threshold) * "distance-delay-factor" / 343 m/s, in frames. The two envelope-row seeds
 // are drawn here.
+// BF2Audio.dll 0x10006880. Retail uses single-precision constants before passing a double to floor.
 void BfSoundEngine::schedule(Sample* s)
 {
     if (!s)
@@ -1133,18 +1218,25 @@ void BfSoundEngine::schedule(Sample* s)
             const Vec3* listener = getListenerPosition();
             Vec3 where;
             const Vec3* p = s->getPosition(&where);
-            const float dx = p->x - listener->x;
-            const float dy = p->y - listener->y;
-            const float dz = p->z - listener->z;
-            const float distance  = std::sqrt(dz * dz + dy * dy + dx * dx);
+            const bf2x87::Real dx = bf2x87::sub(bf2x87::wide(p->x), bf2x87::wide(listener->x));
+            const bf2x87::Real dy = bf2x87::sub(bf2x87::wide(p->y), bf2x87::wide(listener->y));
+            const bf2x87::Real dz = bf2x87::sub(bf2x87::wide(p->z), bf2x87::wide(listener->z));
+            const bf2x87::Real distance = bf2x87::squareRoot(bf2x87::add(
+                bf2x87::add(bf2x87::mul(dz, dz), bf2x87::mul(dy, dy)), bf2x87::mul(dx, dx)));
             const float threshold = g_soundProperties->get(SoundProperties::DistanceDelayThreshold);
-            if (distance > threshold)
-                delay = (int) std::floor((distance - threshold) * g_soundProperties->get(SoundProperties::DistanceDelayFactor)
-                                         * 0.002915452 * tickrate::kRetailTicksPerSecondD);
+            if (bf2x87::greater(distance, bf2x87::wide(threshold)))
+            {
+                const bf2x87::Real scaled = bf2x87::mul(
+                    bf2x87::mul(bf2x87::sub(distance, bf2x87::wide(threshold)),
+                        bf2x87::wide(g_soundProperties->get(SoundProperties::DistanceDelayFactor))),
+                    bf2x87::wide(0.002915452f));
+                const double frames = bf2x87::storeDouble(bf2x87::mul(scaled, bf2x87::wide(30.0f)));
+                delay = bf2x87::toIntTruncate(bf2x87::wideExact(std::floor(frames)));
+            }
         }
     }
-    s->m_startFrame = m_frame + delay;
-    s->m_readyFrame = m_frame + delay;
+    s->m_startFrame = bf2x87::lowWord(static_cast<std::int64_t>(m_frame) + delay);
+    s->m_readyFrame = s->m_startFrame;
     const int r = bf2crt::rand();
     s->m_pitchSeed  = (unsigned char) r;
     s->m_volumeSeed = (unsigned char) (r >> 8);
@@ -1153,21 +1245,23 @@ void BfSoundEngine::schedule(Sample* s)
 
 // the 2D/3D balance property (the EAX one when EAX is up) into the two gains;
 // the 3D gain is further scaled by the master volume under EAX.
+// BF2Audio.dll 0x10004DA0. Retail doubles (1 - upper) without the intermediate addition of 1.
 void BfSoundEngine::updateBalance()
 {
     const float balance = getEaxVersion() <= 0
                         ? g_soundProperties->get(SoundProperties::Balance2d3dDefault)
                         : g_soundProperties->get(SoundProperties::Balance2d3dEax);
     float upper = balance;
-    if (upper >= 1.0f)
+    if (bf2x87::greaterEqual(bf2x87::wide(upper), bf2x87::wide(1.0f)))
         upper = 1.0f;
-    if (upper < 0.5f)
+    if (!bf2x87::greaterEqual(bf2x87::wide(upper), bf2x87::wide(0.5f)))
         upper = 0.5f;
-    m_gain2d = 1.0f - upper + 1.0f - upper;
+    const bf2x87::Real remainder = bf2x87::sub(bf2x87::wide(1.0f), bf2x87::wide(upper));
+    m_gain2d = bf2x87::store(bf2x87::add(remainder, remainder));
     float lower = balance;
-    if (lower >= 0.5f)
+    if (bf2x87::greaterEqual(bf2x87::wide(lower), bf2x87::wide(0.5f)))
         lower = 0.5f;
-    if (lower < 0.0f)
+    if (!bf2x87::greaterEqual(bf2x87::wide(lower), bf2x87::wide(0.0f)))
         lower = 0.0f;
     m_gain3d = lower + lower;
     if (getEaxVersion() > 0)
@@ -1177,6 +1271,7 @@ void BfSoundEngine::updateBalance()
 // the listener frame (side = up x facing) as a rigid matrix, inverted in place
 // into the world-to-listener transform every sample uses; the listener's velocity goes through it
 // and on to the provider, and the reverb block is refreshed.
+// BF2Audio.dll 0x10005300.
 void BfSoundEngine::updateListener()
 {
     const Vec3& facing = *m_listenerFacing;
@@ -1200,6 +1295,7 @@ void BfSoundEngine::updateListener()
     }
 }
 
+// BF2Audio.dll 0x10005630.
 void BfSoundEngine::updateStats()
 {
     m_stats.providerInfo         = m_activeProvider ? m_activeProvider->getInfo() : "";
@@ -1222,6 +1318,7 @@ void BfSoundEngine::updateStats()
 // waiting list is aged, prioritised and sorted, the playing list re-prioritised and sorted, and
 // waiting samples take voices - stealing from the lowest-priority playing sample while it is beaten
 // (a tie goes to the later start); then every playing sample advances.
+// BF2Audio.dll 0x10007140. Retail unordered priority comparisons do not steal a voice.
 void BfSoundEngine::updateSamples(int steps)
 {
     for (std::list<Sample*>::iterator it = m_playing.begin(); it != m_playing.end(); )
@@ -1261,7 +1358,7 @@ void BfSoundEngine::updateSamples(int steps)
                         if (want->m_startFrame <= have->m_startFrame)
                             goto advance;
                     }
-                    else if (want->m_priority <= have->m_priority)
+                    else if (!bf2x87::greater(bf2x87::wide(want->m_priority), bf2x87::wide(have->m_priority)))
                     {
                         goto advance;
                     }
@@ -1282,6 +1379,7 @@ advance:
 // the earliest delayed sample leaves the heap - deleted if its Sound let go, its
 // file index went out of range or its time already ran out; otherwise it takes (or already holds)
 // one of its Sound's two retrigger slots and joins the waiting list.
+// BF2Audio.dll 0x10006430.
 void BfSoundEngine::startDelayed()
 {
     Sample* s = m_delayed.front();
@@ -1320,6 +1418,7 @@ void BfSoundEngine::startDelayed()
 // (once, or with one loop left when several were asked); stopped, or past a one-loop play with no
 // outro buffer, from the loop end. Past its whole length it is dropped. `false` only when the
 // provider had no voice (the sample returns to the back of the list).
+// BF2Audio.dll 0x10005D80. Retail reuses its second isStopped result and retains x87 intermediates.
 bool BfSoundEngine::startWaiting()
 {
     Sample* s = m_waiting.front();
@@ -1346,15 +1445,16 @@ bool BfSoundEngine::startWaiting()
     int start;
     if (elapsed < length)
     {
-        if (!s->isStopped() && elapsed <= 10)
+        const bool stopped = s->isStopped(); // 0x10005E89, reused through 0x10005EB6.
+        if (!stopped && elapsed <= 10)
         {
             start = 0;
         }
-        else if (!s->isStopped() && !loops)
+        else if (!stopped && !loops)
         {
             start = file->m_loopStart;
         }
-        else if (!s->isStopped() && loops > 1)
+        else if (!stopped && loops > 1)
         {
             start = file->m_loopStart;
             loops = 1;
@@ -1393,6 +1493,7 @@ bool BfSoundEngine::startWaiting()
 
 // the lowest-priority playing sample gives its voice up; with 15 frames or more
 // left it is re-queued five frames out, otherwise it is dropped.
+// BF2Audio.dll 0x10006BA0.
 void BfSoundEngine::stealVoice()
 {
     Sample* victim = m_playing.back();
@@ -1409,6 +1510,7 @@ void BfSoundEngine::stealVoice()
 }
 
 // samples whose whole length has already passed are dropped from a list.
+// BF2Audio.dll 0x10005C50.
 void BfSoundEngine::dropStale(std::list<Sample*>& l)
 {
     for (std::list<Sample*>::iterator it = l.begin(); it != l.end(); )
@@ -1428,6 +1530,7 @@ void BfSoundEngine::dropStale(std::list<Sample*>& l)
 
 // a 3D sample's priority is its volume attenuated by distance (minus one past
 // the maximum distance); a 2D sample's is 2.
+// BF2Audio.dll 0x10005510. Retail rounds the computed priority only at its final store.
 void BfSoundEngine::computePriorities(std::list<Sample*>& l)
 {
     for (std::list<Sample*>::iterator it = l.begin(); it != l.end(); ++it)

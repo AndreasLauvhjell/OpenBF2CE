@@ -1185,34 +1185,9 @@ void effectClearTextureParameters(Effect* effect)
 
 // THE compile - sub_1001E010, read in full and written.
 
-namespace {
-
-
-// Shader decoding is conditional on the magic prefix; plaintext remains unchanged.
-// The byte position participates in the cipher in addition to the repeating key.
-
-const unsigned char kObfuscationMagic[10] =
+void deobfuscateShader(unsigned char* source, unsigned int size)
 {
-    0x23, 0x5B, 0x07, 0x02, 0x63, 0x67, 0x02, 0x58, 0x2D, 0x27
-};
-
-// byte_101E0A60 - thirty-two ASCII characters, and they are a hex digest rather than random bytes.
-const char kObfuscationKey[33] = "ca1a450de56a8c4d317d13ebb616d492";
-
-} // anonymous namespace
-
-// Decodes shader sources and included fragments in place.
-void deobfuscateShader(unsigned char* buf, unsigned int size)
-{
-    if (size < 10)
-        return;
-    for (int i = 0; i < 10; ++i)
-        if (buf[i] != kObfuscationMagic[i])
-            return;   // plaintext - the strncmp mismatch path
-
-    for (unsigned int i = 0; i < size; ++i)
-        buf[i] = static_cast<unsigned char>(
-            ((static_cast<unsigned char>(i) ^ buf[i] ^ kObfuscationKey[i & 0x1F]) - 17) & 0xFF);
+    decodeShaderSource(source, size);
 }
 
 // PE 0x10032F90 (listing read). Unreachable in 1.50: no code or data references. The std::string
@@ -1311,6 +1286,7 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
     static int s_loadObfuscated = -1;
     if (s_loadObfuscated < 0)
         s_loadObfuscated = readBoolSetting("GSLoadObfuscated", true) ? 1 : 0;
+    ShaderSourceScope sourceScope(file.data);
     prepareShaderSource(path, file.data, file.size, s_loadObfuscated != 0);
 
     // The macro array, flattened from the ShaderManager's vector of 28-byte strings.
@@ -1346,6 +1322,8 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
                                                  &effect, &extendedErrors);
         if (extendedHr >= 0 && effect)
         {
+            ::renddx9abi::logf("shader source \"%s\": corrections=%u parent=%s", path,
+                               sourceScope.corrections, sourceScope.parentKind());
             *errors = extendedErrors;
             ::renddx9abi::freeEngineFile(file);
             ::renddx9abi::logf("compileEffectFromFile(\"%s\"): COMPILED - effect=0x%08X from %u bytes with %u macro pairs, "
@@ -1363,6 +1341,9 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
     const long hr = D3DXCreateEffect(static_cast<IDirect3DDevice9*>(device), file.data, file.size,
                                      reinterpret_cast<const D3DXMACRO*>(macros.data()),
                                      static_cast<ID3DXInclude*>(include), flags, 0, &effect, errors);
+
+    ::renddx9abi::logf("shader source \"%s\": corrections=%u parent=%s", path,
+                       sourceScope.corrections, sourceScope.parentKind());
 
     ::renddx9abi::freeEngineFile(file);
 

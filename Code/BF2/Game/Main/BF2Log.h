@@ -1,8 +1,7 @@
 // Engine logging and assertion front end. BF2Engine creates the log before other
 // services and closes it last. File writes are inert while their handles are closed.
 // setExitInsteadOfErrorWindow deliberately ignores its argument and clears the flag.
-// [UNRESOLVED] m_string0C remains unnamed; file-only accessors have no bodies.
-// [CHOSEN] Do not supply accessor behavior without evidence.
+// [UNRESOLVED] m_string0C remains unnamed.
 
 #ifndef GAME_MAIN_BF2LOG_H          // [INFERRED] guard style
 #define GAME_MAIN_BF2LOG_H
@@ -39,11 +38,8 @@ public:
     bool getExitInsteadOfErrorWindow() const;                   // +0x06
     void setExitInsteadOfErrorWindow(bool);                     //         ignores the
                                                                 //        argument - see above
-    // THE +0x07 pair HAS NO symbol IN THE ELF - no out-of-line body was ever emitted (inlined
-    // everywhere, or never called). Declarations kept for the class surface; bodies would be
-    // [CHOSEN], so they stay unwritten. Referencing them is a link error by design.
-    bool getDebugOutputOnlyToFile() const;                      // +0x07  (no ELF symbol)
-    void setDebugOutputOnlyToFile(bool);                        //        (no ELF symbol)
+    bool getDebugOutputOnlyToFile() const;                      // +0x07
+    void setDebugOutputOnlyToFile(bool);
 
     // 3,700 bytes - the log rotation path, and it rotates both logs despite the name.
     // BF2Engine::startGame calls it with ("", "server") and ("", "client") to retag them once the
@@ -62,7 +58,7 @@ public:
     // as flush() (see IO/Stream/IStream.h).
     void flushWrite();
 
-    void setLogInsteadOfAssert(bool, const std::string&);       //   ⛔ unwritten
+    void setLogInsteadOfAssert(bool, const std::string&);
 
     // Static DebugCallback adapter; the trailing user-data pointer selects the BF2Log instance.
     // The basename file argument is accepted but unused.

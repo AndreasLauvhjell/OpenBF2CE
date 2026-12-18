@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // [INFERRED] Source placement. Recovered from BF2.exe 1.50 x86.
 #include "../Core/BuildConfig.h"
 #if !DEDICATED
@@ -25,11 +29,13 @@ namespace dice { namespace hfe {
 extern BF2Engine* bf2Engine;
 namespace io { extern IBase* inputDeviceManager; extern IBase* controlMapManager; }
 // 0x4A4600; table 0x8A2C08, allocation 0x38.
+// BF2.exe 0x004A4600.
 LoadGameLogic::LoadGameLogic()
     : m_refCount(1), m_swiffActive(false), m_frameActive(false), m_player(0), m_host(0),
       m_render(0), m_console(0) {}
 // 0x4A4590: inlined deactivate, then string destruction.
 LoadGameLogic::~LoadGameLogic() { deactivate(); }
+// BF2.exe 0x00410343.
 IBase* LoadGameLogic::create(unsigned int iid, IBase* outer) // 0x410343
 {
     if (outer) return 0;
@@ -46,12 +52,15 @@ int LoadGameLogic::release() // 0x68AEE0
     if (!left) delete this;
     return left;
 }
+// BF2.exe 0x004A4550.
 void* LoadGameLogic::queryInterface(unsigned int iid) const // 0x4A4550
 {
     return iid == 1 || iid == IID_IMenuLogic ? const_cast<LoadGameLogic*>(this) : 0;
 }
+// BF2.exe 0x004A4580.
 unsigned int LoadGameLogic::getClassId() const { return CID_LoadGameLogic; } // 0x4A4580
 // 0x4A4290. Early failures preserve the enable flag for teardown.
+// BF2.exe 0x004A4290.
 bool LoadGameLogic::init()
 {
     bf2Engine->bf2EngineSetup->initSwiff();
@@ -84,6 +93,7 @@ bool LoadGameLogic::init()
     static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->activateDevices(io::IDFAll);
     return true;
 }
+// BF2.exe 0x004A44A0.
 void LoadGameLogic::deactivate() // 0x4A44A0
 {
     static_cast<IControlSettings*>(g_controlSettings)->deleteControlMapBackups();
@@ -98,20 +108,25 @@ void LoadGameLogic::deactivate() // 0x4A44A0
 ui::ISwiffPlayer* LoadGameLogic::getSwiffPlayer() const { return m_player; } // 0x68AD50
 ui::ISwiffHost* LoadGameLogic::getSwiffHost() const { return m_host; } // 0x68ABC0
 ui::ISwiffRender* LoadGameLogic::getSwiffRender() const { return m_render; } // 0x67D080
+// BF2.exe 0x004A44E0.
 void LoadGameLogic::update(double dt) // 0x4A44E0
 {
     const float delta = static_cast<float>(dt);
     m_player->update(delta);
     static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->update(delta);
 }
+// BF2.exe 0x004A4510.
 bool LoadGameLogic::beginFrame() // 0x4A4510
 {
     if (!m_render->beginFrame()) return false;
     m_frameActive = true;
     return true;
 }
+// BF2.exe 0x004A2C50.
 void LoadGameLogic::display() { m_player->display(); } // 0x4A2C50
+// BF2.exe 0x004A4530.
 void LoadGameLogic::endFrame() { m_render->endFrame(); m_frameActive = false; } // 0x4A4530
+// BF2.exe 0x004A4640.
 void LoadGameLogic::handleInput(io::GameInput& input) // 0x4A4640
 {
     if (m_console)

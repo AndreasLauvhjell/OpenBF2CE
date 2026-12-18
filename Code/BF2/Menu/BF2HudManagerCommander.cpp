@@ -11,6 +11,7 @@
 namespace dice { namespace hfe {
 extern IBase* squadManager;
 namespace hud {
+// BF2.exe 0x007B1ED0
 void BF2HudManager::commanderResign()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -22,6 +23,7 @@ void BF2HudManager::commanderResign()
     world::ICameraObject* camera = player->getCamera();
     if (camera) camera->setViewMode(camera->getViewMode(), nullptr, true);
 }
+// BF2.exe 0x007B1F50
 void BF2HudManager::commanderMutiny()
 {
     ClientVoteManager::getInstance()->sendMutinyIssue();

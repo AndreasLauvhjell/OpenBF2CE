@@ -26,6 +26,7 @@ namespace {
 
 // Returns the named player's rank, or zero for an empty or unknown name or an unset rank.
 // Requires PlayerManager. [INFERRED] Helper name.
+// BF2.exe 0x00488160.
 int rankOfPlayerNamed(const std::string& name)
 {
     if (name == "")                                                            // operator==(string, "")
@@ -42,6 +43,7 @@ int rankOfPlayerNamed(const std::string& name)
 // Parses backslash-delimited key/value data and queues the round screen after delay seconds.
 // Keys are case-insensitive; unknown keys still consume a value. Requires initialized score, game and player services.
 // Only kit and vehicle ids 0 through 6 are accepted. Returns true after publishing the record.
+// BF2.exe 0x004994C0.
 bool SwiffHost::setEndOfRoundInfo(const std::string& data, float delay)
 {
     SwiffEndOfRoundInfo info;                                                  // 0x497980 on [ebp-0xF50]
@@ -363,6 +365,7 @@ bool SwiffHost::setEndOfRoundInfo(const std::string& data, float delay)
 
 // Copies team names, victories, player rows, the winner and ticket history into out.
 // Requires GameLogic and returns true.
+// BF2.exe 0x00499380.
 bool SwiffHost::getEndOfRoundSummary(SwiffEndOfRoundSummary& out)
 {
     for (int t = 0; t < 2; ++t)
@@ -390,6 +393,7 @@ bool SwiffHost::getEndOfRoundSummary(SwiffEndOfRoundSummary& out)
 
 // Returns whether playerName exactly matches the local human player, or false if none exists.
 // Requires PlayerManager.
+// BF2.exe 0x004881A0.
 bool SwiffHost::isLocalPlayerName(const std::string& playerName)
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();

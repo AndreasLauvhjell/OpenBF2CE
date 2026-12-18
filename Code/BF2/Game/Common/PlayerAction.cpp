@@ -6,6 +6,11 @@
 namespace dice {
 namespace hfe {
 
+// ELF 0x08088870 allocates stack space and returns without reading the action or printing.
+void PlayerAction::print() const
+{
+}
+
 namespace {
 
 // Button-input mapping, terminated by 64. Analogue inputs 0..7 are handled

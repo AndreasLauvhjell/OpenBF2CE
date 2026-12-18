@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Shared mesh-template lifecycle and static/bundled/skinned mesh loading.
 // Manager creation initializes keepData; file loading initializes the header fields.
 // Reads and allocations are unchecked, so callers must provide valid mesh content.

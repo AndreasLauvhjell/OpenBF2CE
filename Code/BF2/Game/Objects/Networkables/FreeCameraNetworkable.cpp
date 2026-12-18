@@ -51,6 +51,7 @@ IBase* FreeCameraNetworkable::create(unsigned int iid, IBase* outer)
 // The stores create makes after NetworkableBase's constructor: the two base sub-objects' scalars
 // (m_ownerId -1, m_object 0, +0x0C 0, +0x10 -1 - NetworkableObjectBase's own constructor does those
 // four here), then the refcount and the empty ring.
+// BF2.exe 0x0054D0D5.
 FreeCameraNetworkable::FreeCameraNetworkable()
     : m_refCount(1)                                  // +0x50
     , m_records(0)                                   // +0x54
@@ -79,6 +80,7 @@ int FreeCameraNetworkable::getRef()
     return m_refCount;
 }
 
+// BF2.exe 0x0054D062.
 int FreeCameraNetworkable::release()
 {
     const int left = m_refCount - 1;

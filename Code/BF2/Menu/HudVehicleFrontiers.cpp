@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Vehicle HUD layout, occupant display and warning handling.
 // [RETIRE-WHEN: hud-vehicle-leaf-frontiers] Complete and validate the corresponding HudVehicleFrontiers operation.
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
@@ -106,6 +110,7 @@ inline PostProductionSetFloat postProductionSetter(dice::hfe::IBase* framework, 
 namespace dice { namespace hfe { namespace hud {
 
 // Updates the vehicle HUD layout.
+// BF2.exe 0x0078B600
 void HudVehicleInformation::updateLayout()
 {
     // which panel is showing -------------------------------------------------------------
@@ -195,6 +200,7 @@ void HudVehicleInformation::updateLayout()
 }
 
 // Refreshes the player information shown in the vehicle HUD.
+// BF2.exe 0x0078A910
 void HudVehicleInformation::updatePlayerInformation(world::IObject* soldier)
 {
     world::IPlayer* const player = world::playerManager->getLocalHumanPlayer();
@@ -329,6 +335,7 @@ void HudVehicleInformation::updatePlayerInformation(world::IObject* soldier)
 }
 
 // Updates the player's displayed orientation.
+// BF2.exe 0x0078BAB0
 void HudVehicleInformation::updatePlayerAngles(world::IPlayer* player)
 {
     if (!player->getCamera()) return;                            // PE IPlayer +17C
@@ -340,6 +347,7 @@ void HudVehicleInformation::updatePlayerAngles(world::IPlayer* player)
 }
 
 // Advances and returns the occupant-display timer.
+// BF2.exe 0x0078A8D0
 float HudVehicleInformation::advanceOccupantTimer(float deltaTime)
 {
     if (m_field020)                                  // +0x20, armed
@@ -360,6 +368,7 @@ float HudVehicleInformation::advanceOccupantTimer(float deltaTime)
 
 // Updates the vehicle armor fraction, bar colors and icon. Requires a non-null vehicle.
 // The hit-point ratio is published without checking for a zero maximum.
+// BF2.exe 0x0078AFD0
 void HudVehicleInformation::updateVehicleArmor(world::IObject* vehicle)
 {
     if (vehicle)
@@ -402,6 +411,7 @@ void HudVehicleInformation::updateVehicleArmor(world::IObject* vehicle)
     }
 }
 // Refreshes the vehicle's HUD information.
+// BF2.exe 0x0078CE60
 void HudVehicleInformation::updateVehicleInformation(world::IObject* vehicle, float deltaTime)
 {
     if (!vehicle)
@@ -471,6 +481,7 @@ void HudVehicleInformation::updateVehicleInformation(world::IObject* vehicle, fl
 // The last yawing rotational bundle wins; do not clear gunner angle when none qualifies.
 // Preserve both gunner-angle stores and both velocity fetches. Speed truncates before *10;
 // climb speed has no zero guard. Double intermediates retain the shipped rounding boundaries.
+// BF2.exe 0x0078CB10
 void HudVehicleInformation::updateVehicleAngles(world::IObject* vehicle)
 {
     if (!vehicle)
@@ -580,6 +591,7 @@ void HudVehicleInformation::updateVehicleAngles(world::IObject* vehicle)
 }
 
 // Updates icons for occupants and available vehicle positions.
+// BF2.exe 0x0078C8B0
 void HudVehicleInformation::updateOccupantIcons(world::IObject* vehicle)
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
@@ -657,6 +669,7 @@ void HudVehicleInformation::updateOccupantIcons(world::IObject* vehicle)
 }
 
 // Configures the HUD for the supplied vehicle.
+// BF2.exe 0x0078D480
 void HudVehicleInformation::setupVehicle(world::IObject* vehicle)
 {
     // The two ten-entry scratch arrays the seat loop fills.
@@ -746,6 +759,7 @@ void HudVehicleInformation::setupVehicle(world::IObject* vehicle)
 }
 
 // Configures the HUD for the vehicle occupied by the player.
+// BF2.exe 0x0078D840
 void HudVehicleInformation::setupOccupiedVehicle(world::IObject* vehicle, bool isLocalPlayer)
 {
     if (!vehicle || !vehicle->getTemplate())                        // +0x14
@@ -897,6 +911,7 @@ void HudVehicleInformation::handleCrossHairEvent(unsigned int id, world::IPlayer
 // Restores the vehicle's saved map zoom unless the map is expanded.
 // Recomputes bounds and center before storing the restored zoom. Requires a local player;
 // Vehicle types above nine pass the range check but exceed the saved-zoom table.
+// BF2.exe 0x00773700
 void dispatchHudMapApplyVehicleZoom(meme::Bf2MenuMapNode* map)
 {
     if (map->isExpandedMap())                                       // +0x68E

@@ -13,7 +13,9 @@ class Bf2SplitNodeTypeDescriptor final : public TypeDescriptor
 {
 public:
     Bf2SplitNodeTypeDescriptor() : TypeDescriptor("dice::meme::Bf2SplitNode") {}
+    // BF2.exe 0x007CB030
     TypeDescriptor* getBaseType() override { return SplitNode::getClassType(); }
+    // BF2.exe 0x007CB130
     RuntimeObject* create() override // 7CB130, inlines the null-name constructor
     {
         // [CHOSEN, not recovered] Constructs the available native Node prefix.
@@ -22,8 +24,11 @@ public:
         return allocation ? new(allocation) Bf2SplitNode(nullptr) : nullptr;
     }
     // Inherited destructor/description are the actual no-unlink/null bodies.
+    // BF2.exe 0x007CB040
     void addInstance() override { ++bf2SplitNodeInstances; }
+    // BF2.exe 0x007CB050
     void removeInstance() override { --bf2SplitNodeInstances; } // 7CB050, no zero guard
+    // BF2.exe 0x007CB060
     int getInstanceCount() override { return bf2SplitNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(Bf2SplitNode); }
 };
@@ -37,6 +42,7 @@ char* cloneSplitNodeName(const char* name)
     return copy;
 }
 }
+// BF2.exe 0x007CB0B0
 Bf2SplitNode::Bf2SplitNode(const char* name) : m_name(nullptr)
 {
     ::operator delete(m_name); // 737EE0 clears the initially null name before cloning.
@@ -56,6 +62,7 @@ bool Bf2SplitNode::setName(const char* name)
 }
 bool Bf2SplitNode::slot_0x24() { return true; }
 
+// BF2.exe 0x007CB070
 TypeDescriptor* Bf2SplitNode::getClassType()
 {
     static Bf2SplitNodeTypeDescriptor type;

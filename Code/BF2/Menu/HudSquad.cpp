@@ -68,6 +68,7 @@ const char* const kSquadIconFormat = "Ingame/Player/Icons/Minimap/mini_Squad_%d_
 }
 char HudSquad::s_emptyString;
 wchar_t HudSquad::s_emptyWideString;
+// BF2.exe 0x0078F2A0
 void HudSquad::joinSquad(int squad)
 {
     auto* player = world::playerManager->getLocalHumanPlayer();
@@ -95,6 +96,7 @@ void HudSquad::joinSquad(int squad)
     message = hudManager->replaceWideTokenFromString(message, "#SQUADNAME2#", copiedTarget);
     hudManager->addServerChat(message, 0);
 }
+// BF2.exe 0x0078F9B0
 void HudSquad::finishSquadCreate()
 {
     auto* player = world::playerManager->getLocalHumanPlayer();
@@ -109,6 +111,7 @@ void HudSquad::finishSquadCreate()
     hudManager->submitSquadCreate();
     setCreateMode(false);
 }
+// BF2.exe 0x007911E0
 int HudSquad::toggleSelectedSquad(int squad)
 {
     m_field08c = squad == m_field08c ? -1 : squad;
@@ -116,6 +119,7 @@ int HudSquad::toggleSelectedSquad(int squad)
     if (m_field08c > -1) m_expanded.set(std::max(0, std::min(9, m_field08c)));
     return m_field08c;
 }
+// BF2.exe 0x0078F540
 void HudSquad::selectSquad(int squad)
 {
     m_field08c = squad;
@@ -126,18 +130,22 @@ void HudSquad::selectSquad(int squad)
     }
     m_field08c = -1;
 }
+// BF2.exe 0x0078F240
 void HudSquad::togglePlayerSelection(int playerId)
 {
     m_field090 = playerId == m_field090 ? -1 : playerId;
 }
+// BF2.exe 0x0078F270
 void HudSquad::toggleSquadSelection(int squad)
 {
     m_field08c = squad == m_field08c ? -1 : squad;
 }
+// BF2.exe 0x0078FA60
 void HudSquad::setSquadExpanded(int squad, bool expanded)
 {
     m_expanded.set(std::max(0, std::min(9, squad)), expanded);
 }
+// BF2.exe 0x0078FAD0
 void HudSquad::selectPlayer(int playerId)
 {
     m_field090 = playerId;
@@ -148,6 +156,7 @@ void HudSquad::selectPlayer(int playerId)
         m_expanded.set(std::max(0, std::min(9, squad)));
     } else m_field090 = -1;
 }
+// BF2.exe 0x00791260
 HudSquad::HudSquad(meme::System* system)
     : m_system(system), m_title(&s_emptyString), m_unassignedText(&s_emptyWideString),
       m_squadCountText(&s_emptyWideString), m_rowCount(0), m_localPlayerRow(0),
@@ -189,6 +198,7 @@ HudSquad::HudSquad(meme::System* system)
         for (int i = 0; i < 12; ++i) m_textures[i] = 0;
     }
 }
+// BF2.exe 0x00790F80
 HudSquad::~HudSquad()
 {
     eventManager->unregisterEventHandler(ECHud, this);
@@ -201,6 +211,7 @@ HudSquad::~HudSquad()
 }
 void HudSquad::setSystem(meme::System* system) { m_system = system; }
 bool HudSquad::registerFunctions() { return true; } // MOV AL,1; RET
+// BF2.exe 0x0078DCB0
 bool HudSquad::registerData()
 {
     void* allocation = ::operator new(sizeof(meme::BfListBoxData));
@@ -245,10 +256,12 @@ bool HudSquad::registerData()
     static_cast<HudInformationLayer*>(g_hudInformationLayer)->registerBool("IsSquadLeader", &m_isSquadLeader);
     return true;
 }
+// BF2.exe 0x007920E0
 void HudSquad::handleEvent(EventCategory category, unsigned int id, EventNode* node, void* data)
 {
     if (category == ECHud) handleHudEvent(id, node, data);
 }
+// BF2.exe 0x00791A90
 void HudSquad::handleHudEvent(unsigned int id, EventNode*, void* data)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -263,6 +276,7 @@ void HudSquad::handleHudEvent(unsigned int id, EventNode*, void* data)
         if (found != m_eventPlayers.end()) m_eventPlayers.erase(found); // First duplicate only.
     }
 }
+// BF2.exe 0x00792100
 void HudSquad::setVisible(bool visible)
 {
     if (visible) {
@@ -288,6 +302,7 @@ void HudSquad::setVisible(bool visible)
     m_visible = visible;
 }
 // Updates the squad menu title for the current team and selection.
+// BF2.exe 0x0078E130
 void HudSquad::refreshTitle()
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
@@ -335,6 +350,7 @@ void HudSquad::refreshTitle()
 // row already in view, scrolls to the top.
 // m_localPlayerRow is whatever paintPlayerRow last stored - stale when the local row was not
 // painted (see its declaration). As shipped.
+// BF2.exe 0x0078E2C0
 void HudSquad::scrollToSquad()
 {
     if (m_localPlayerRow <= m_visibleRows) {                                   // +7C / +84
@@ -369,6 +385,7 @@ void HudSquad::updateWideString(const wchar_t** destination, const wchar_t* sour
 // "#TOTAL#" in the squads line is the constant 9 - the nine squad slots, not a count.
 // The squads line goes through an extra wstring built from c_str() (78E4AF), which would drop
 // anything past an embedded NUL; the unassigned line does not. Both kept.
+// BF2.exe 0x0078E330
 void HudSquad::refreshCounts(int team)
 {
     const int total = world::playerManager->getNrOfPlayerInTeam(team);         // PE +0x94
@@ -387,6 +404,7 @@ void HudSquad::refreshCounts(int team)
 }
 
 // Refreshes the squad list rows.
+// BF2.exe 0x00791B20
 void HudSquad::refreshRows(int team)
 {
     m_memberList->clearRows();
@@ -425,6 +443,7 @@ void HudSquad::refreshRows(int team)
 // 78E520 (369 B). A heading row on the invite list: two localised captions and a "-1" marker in
 // the hidden column, then the band. It shares the row counter m_rowCount with the member list;
 // refreshRows resets it per list.
+// BF2.exe 0x0078E520
 void HudSquad::paintHeadingRow(std::string labelKey, std::string actionKey)
 {
     m_inviteList->appendPositionedWideCell0x7c8470(0, hudManager->getLocalizedString(labelKey),
@@ -446,6 +465,7 @@ void HudSquad::paintHeadingRow(std::string labelKey, std::string actionKey)
 // first and then copy-assigned over. The "no button" test is a real operator== against L"". The
 // team is the argument here, where 791CE0 uses m_team (refreshRows passes m_team, so they agree).
 // Nothing is null-tested, ClientVoteManager::getInstance()'s answer included.
+// BF2.exe 0x0078E6A0
 void HudSquad::paintCommanderHeading(int team)
 {
     meme::Color color = kColor97DE20;
@@ -507,6 +527,7 @@ void HudSquad::paintCommanderHeading(int team)
 
 // 78ECA0 (1,079 B). The create-squad row - row type 3; 791CE0 turns a click on its column 10 into
 // hudManager +0x28C (submitSquadCreate). The team argument is never read (`retn 4` only pops it).
+// BF2.exe 0x0078ECA0
 void HudSquad::paintCreateRow(int)
 {
     const std::wstring text = hudManager->getLocalizedString(std::string("HUD_SQUADTAB_CREATE"));
@@ -541,6 +562,7 @@ void HudSquad::paintCreateRow(int)
 
 // Appends a squad row when squad information exists, using memberCount and a six-player capacity.
 // Unassigned non-commanders receive voice help on each row refresh.
+// BF2.exe 0x0078FC30
 void HudSquad::paintSquadRow(int team, int squad, int memberCount)
 {
     ISquadInfo* const info =
@@ -608,6 +630,7 @@ void HudSquad::paintSquadRow(int team, int squad, int memberCount)
 // The team argument is never read. getPlayerRankIcon is called and its answer discarded. The
 // greyed test is `!getIsAlive() || isPlayerAlive(player)`, not negated - HudScoreboard::paintRow's
 // shape. The local-mute scan asks getId() once per node. Every palette is read at the fixed [2].
+// BF2.exe 0x007902C0
 void HudSquad::paintPlayerRow(world::IPlayer* player, int)
 {
     if (!player)
@@ -714,6 +737,7 @@ void HudSquad::paintPlayerRow(world::IPlayer* player, int)
 // getSquadId() calls, and getId() is asked once per list scan. getIsInvitedToSquad runs even for
 // an excluded player that is not selected, before the excluded veto. The second squad test is
 // unsigned (`test eax,eax; jbe`), i.e. != 0 - reproduced with a cast.
+// BF2.exe 0x00790A90
 void HudSquad::paintInviteRow(world::IPlayer* player, int, int excludedSquad)
 {
     if (player) {
@@ -781,6 +805,7 @@ void HudSquad::paintInviteRow(world::IPlayer* player, int, int excludedSquad)
 
 // 791030 (83 B). The commander block: the band, and - while expanded - the commander's own player
 // row. Selecting the commander expands it.
+// BF2.exe 0x00791030
 void HudSquad::fillCommanderRows(int team)
 {
     const int commander = static_cast<ISquadManager*>(squadManager)->getCommander(team);  // +0x70
@@ -793,6 +818,7 @@ void HudSquad::fillCommanderRows(int team)
 
 // 791090 (124 B). One invite row per player - a null entry still gets its row - skipping (for a
 // real player only) commanders, the local player and, when excludedSquad >= 0, that squad.
+// BF2.exe 0x00791090
 void HudSquad::fillInviteRows(const std::list<world::IPlayer*>& players, int team,
                               int excludedSquad)
 {
@@ -815,6 +841,7 @@ void HudSquad::fillInviteRows(const std::list<world::IPlayer*>& players, int tea
 // 791110 (204 B). One squad: its row, and while expanded its leader (from the squad manager, not
 // the list) then every member not flagged leader. The member walk has no null test. `members`
 // is PlayerManager's scratch list; nothing in the walk refills it.
+// BF2.exe 0x00791110
 void HudSquad::fillSquadRows(const std::list<world::IPlayer*>& members, int team,
                              int squad)
 {
@@ -836,6 +863,7 @@ void HudSquad::fillSquadRows(const std::list<world::IPlayer*>& members, int team
 // excluded, then padded with null entries.
 // The pad count is excluded - selected - (players in the local squad) + 6, all read from the
 // members; it goes negative (no padding) easily. As shipped.
+// BF2.exe 0x00791740
 void HudSquad::rebuildInvitePlayers(const std::list<int>& selected)
 {
     m_invitePlayers.clear();                                                    // +F4
@@ -859,6 +887,7 @@ void HudSquad::rebuildInvitePlayers(const std::list<int>& selected)
         m_invitePlayers.push_back(nullptr);
 }
 
+// BF2.exe 0x0078E0C0
 void HudSquad::updateString(const char** destination, const char* source)
 {
     if (!source || std::strcmp(source, *destination) == 0) return;
@@ -872,6 +901,7 @@ void HudSquad::updateString(const char** destination, const char* source)
     std::memcpy(replacement, source, bytes);
     *destination = replacement;
 }
+// BF2.exe 0x0078F1B0
 void HudSquad::refreshCreateTag(bool resetLocked)
 {
     {
@@ -880,6 +910,7 @@ void HudSquad::refreshCreateTag(bool resetLocked)
     }
     if (resetLocked) m_createLocked = false;
 }
+// BF2.exe 0x0078F0E0
 std::string HudSquad::getAvailableSquadName(int team, unsigned int index)
 {
     for (int squad = 0; squad < 10; ++squad) {
@@ -895,6 +926,7 @@ std::string HudSquad::getAvailableSquadName(int team, unsigned int index)
     }
     return std::string(defaultSquadNames[index]);
 }
+// BF2.exe 0x0078F5E0
 bool HudSquad::setCreateMode(bool enabled)
 {
     if ((m_squadId == 0 && !m_isCommander) || !enabled) {
@@ -934,6 +966,7 @@ bool HudSquad::setCreateMode(bool enabled)
     }
     return false;
 }
+// BF2.exe 0x0078F480
 void HudSquad::leaveAndReinvite()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -960,12 +993,14 @@ void HudSquad::doubleClickInvite() {}   // 83D270, the same folded body
 // type, and only a squad row (2) / a player row (4) answers its column 13; anything else is -1.
 // With no current row getSelectedString (7C48D0) answers "", which atoi reads as 0 - the
 //   commander band's type. The first string is destroyed before the type test.
+// BF2.exe 0x0078F820
 int HudSquad::getSelectedRowSquad()
 {
     if (std::atoi(m_memberList->getSelectedString(14).c_str()) != 2)            // +124, atoi
         return -1;
     return std::atoi(m_memberList->getSelectedString(13).c_str());
 }
+// BF2.exe 0x0078F8B0
 int HudSquad::getSelectedRowPlayer()
 {
     if (std::atoi(m_memberList->getSelectedString(14).c_str()) != 4)
@@ -976,6 +1011,7 @@ int HudSquad::getSelectedRowPlayer()
 // 78F940 (100 B). A squad row's lock cell (column 8): only the leader of that squad may flip it.
 // The squad is decoded from the list again here, not taken from singleClickNew's copy.
 // setIsPrivate's trailing false is pushed before getIsPrivate is even asked; m_team is read twice.
+// BF2.exe 0x0078F940
 void HudSquad::toggleSquadPrivate()
 {
     const int squad = getSelectedRowSquad();
@@ -992,6 +1028,7 @@ void HudSquad::toggleSquadPrivate()
 // 790EF0 (86 B). A squad row's arrow cell (column 12): flip that squad's expansion bit. The test uses
 // the index clamped to 0..9 (bitset _Xran 78F590 unreachable); the RAW squad goes to
 // setSquadExpanded, which clamps again.
+// BF2.exe 0x00790EF0
 void HudSquad::toggleSquadExpanded(int squad)
 {
     const int bit = squad < 0 ? 0 : (squad > 9 ? 9 : squad);
@@ -999,6 +1036,7 @@ void HudSquad::toggleSquadExpanded(int squad)
 }
 
 // Handles a click in the squad list.
+// BF2.exe 0x00791CE0
 void HudSquad::singleClickNew()
 {
     const int squad = getSelectedRowSquad();                                    // 78F820 -> ebx
@@ -1063,6 +1101,7 @@ void HudSquad::singleClickNew()
 // 78F220 (17 B). The create panel's lock button (SquadCreateLockedShow): flip +EA. BF2HudManager's
 // HUD event 14 (75A793) reads it back when the new squad is confirmed and passes it to setIsPrivate;
 // refreshCreateTag(true) resets it.
+// BF2.exe 0x0078F220
 void HudSquad::squadCreateLockToggle()
 {
     m_createLocked = !m_createLocked;                                           // +EA
@@ -1071,6 +1110,7 @@ void HudSquad::squadCreateLockToggle()
 // 78F190 (26 B). The create panel's name field: while the create panel is up (+E8), hand the
 // keyboard to the squad-name edit box (BF2HudManager 7B11E0). Explicit AL 1 / 0; the console row
 // drops it.
+// BF2.exe 0x0078F190
 bool HudSquad::setSquadNameSelect()
 {
     if (!m_createVisible)                                                       // +E8
@@ -1084,6 +1124,7 @@ bool HudSquad::setSquadNameSelect()
 // switches the HUD to mode 26; closing goes back to the squad screen, mode 17.
 // It never writes m_inviteVisible: HudInformationAdapter::setHudMode (786260) sets InviteListShow,
 //   which is bound to +A1, from the mode. A non-leader's close is ignored as well.
+// BF2.exe 0x007918E0
 void HudSquad::setShowInviteList(bool show)
 {
     if (!m_isSquadLeader)                                                       // +9C
@@ -1102,6 +1143,7 @@ void HudSquad::setShowInviteList(bool show)
 // +0xA0 getInvitedPlayers - the team's players invited to the squad and not in it (w32ded twin
 // 450D40 read to confirm the slot). getLocalHumanPlayer() is asked and its answer discarded.
 // A null entry is skipped. The list is PlayerManager's scratch list; nothing here refills it.
+// BF2.exe 0x00791690
 void HudSquad::collectInvitedPlayers()
 {
     const std::list<world::IPlayer*>& invited =
@@ -1116,6 +1158,7 @@ void HudSquad::collectInvitedPlayers()
 
 // 78FB50 / 78FBC0 (102 B each). Is the id pending in the kick / the invitation list? With `erase` a
 // found id is also removed. Every caller passes true.
+// BF2.exe 0x0078FB50
 bool HudSquad::findExcludedPlayer(int playerId, bool erase)
 {
     if (m_excludedPlayers.size() != 0) {                                        // +114
@@ -1129,6 +1172,7 @@ bool HudSquad::findExcludedPlayer(int playerId, bool erase)
     }
     return false;
 }
+// BF2.exe 0x0078FBC0
 bool HudSquad::findSelectedPlayer(int playerId, bool erase)
 {
     if (m_selectedPlayers.size() != 0) {                                        // +108
@@ -1144,6 +1188,7 @@ bool HudSquad::findSelectedPlayer(int playerId, bool erase)
 }
 
 // Toggles a player in the pending invitation list.
+// BF2.exe 0x00791940
 bool HudSquad::toggleInvitePlayer(int playerId)
 {
     world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId);   // +0x20
@@ -1178,6 +1223,7 @@ bool HudSquad::toggleInvitePlayer(int playerId)
 // through g_bfSound (ds:A23DC0) +0x2C, the typed playSound(const std::string&).
 // The heading and padding rows carry "-1": no player, toggleInvitePlayer answers true, nothing.
 // The selected string is destroyed before toggleInvitePlayer runs.
+// BF2.exe 0x00791F50
 void HudSquad::singleClickInvite()
 {
     if (m_inviteList->m_column != 1)                                            // +128 -> +0x0C
@@ -1188,6 +1234,7 @@ void HudSquad::singleClickInvite()
 }
 
 // Applies pending removals before sending invitations.
+// BF2.exe 0x00791FD0
 void HudSquad::applyInviteList()
 {
     if (m_excludedPlayers.size() != 0) {                                        // +114

@@ -43,6 +43,7 @@
 #include "../../Core/ClassManager.h"
 #include "../../Core/Ids.h"
 #include "../../Sound/SoundObjectTemplate.h"
+#include "../../RendMisc/EnvMapSystem/EnvMapObject.h"
 #include "../../Animation/BoneAnimation/AnimationSystem.h"
 #include "../../Core/StringUtil.h"
 #include "../../IO/Input/Input.h"
@@ -308,20 +309,31 @@ bool EnvMapTemplate::makeScript(io::IStream* stream)
 {
     if (!ObjectTemplate::makeScript(stream)) return false;
     std::ostringstream out;
-#if defined(_MSC_VER)
-    typedef bool (__thiscall* StaticFn)(void*);
-    typedef float (__thiscall* SizeFn)(void*);
-#else
-    typedef bool (*StaticFn)(void*);
-    typedef float (*SizeFn)(void*);
-#endif
-    const bool isStatic = m_envMap ? reinterpret_cast<StaticFn>((*reinterpret_cast<void***>(m_envMap))[4])(m_envMap) : true;
-    out << "ObjectTemplate.isStatic " << isStatic << std::endl;
+    out << "ObjectTemplate.isStatic " << getIsStatic() << std::endl;
     out << "ObjectTemplate.size ";
-    const float size = m_envMap ? reinterpret_cast<SizeFn>((*reinterpret_cast<void***>(m_envMap))[2])(m_envMap) : 0.0f;
-    out << size << std::endl;
+    out << getSize() << std::endl;
     const std::string text = out.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.size())) == text.size();
+}
+
+// ELF 82025F0 / 8202620. The absent renderer defaults to size zero.
+void EnvMapTemplate::setSize(float size)
+{
+    if (m_envMap) static_cast<Rend::EnvMapObjectTemplate*>(m_envMap)->setSize(size);
+}
+float EnvMapTemplate::getSize()
+{
+    return m_envMap ? static_cast<Rend::EnvMapObjectTemplate*>(m_envMap)->getSize() : 0.0f;
+}
+// ELF 8202650 / 8202690. The absent renderer defaults to static.
+// BF2.exe 0x0064E530
+void EnvMapTemplate::setIsStatic(bool isStatic)
+{
+    if (m_envMap) static_cast<Rend::EnvMapObjectTemplate*>(m_envMap)->setIsStatic(isStatic);
+}
+bool EnvMapTemplate::getIsStatic() const
+{
+    return m_envMap ? static_cast<Rend::EnvMapObjectTemplate*>(m_envMap)->getIsStatic() : true;
 }
 
 BF2_LEAF_SIMPLE(EnvMapTemplate)
@@ -415,6 +427,7 @@ void* LadderTemplate::queryImplementation(unsigned int classId)
         return this;
     return 0;
 }
+// BF2.exe 0x005371A6, 0x005371B8.
 BF2_LEAF_IBASE_IMPL(LadderTemplate, SimpleObjectTemplate)
 IObject* LadderTemplate::createObject() const
 {
@@ -436,6 +449,7 @@ void LadderTemplate::setSeatAnimationSystem(const std::string& name)
         m_seatAnimationSystem = anim::animationSystemTemplateManager->load(name);
 }
 
+// BF2.exe 0x005C15C0.
 const std::string& LadderTemplate::getSeatAnimationSystem()
 {
     return anim::animationSystemTemplateManager->getPath(m_seatAnimationSystem);
@@ -734,6 +748,7 @@ bool ZiplineTemplate::checkForVerticalObstruction(Soldier* soldier) const
 
 // The derived ctor is inlined into ClassFactory in both ports: one added int, initialized to 30.
 // createObject allocates the recovered runtime (ELF 0x168 / PE 0x180).
+// BF2.exe 0x00536E97.
 DropVehicleTemplate::DropVehicleTemplate()
     : m_destroyVehicleTime(30)
 {
@@ -750,10 +765,15 @@ IObject* DropVehicleTemplate::createObject() const { return new DropVehicle(this
 // createObject: new(0x180) AreaObject(this), recovered in both dedicated images.
 BF2_LEAF_BUNDLE(AreaObjectTemplate)
 
-// radius is deliberately not initialized.
-AreaObjectTemplate::AreaObjectTemplate() {}
+AreaObjectTemplate::AreaObjectTemplate()
+    // [CHOSEN, not recovered] Retail fix: "Area trigger radius starts defined".
+    // ELF 0816B200/0816B2B0, client 5FFC50 and dedicated 59C170 skip this word;
+    // addLinePoint and the area's frame update read it without requiring its setter.
+    : m_triggerRadius(0.0f)
+{}
 IObject* AreaObjectTemplate::createObject() const { return new AreaObject(this); }
 
+// BF2.exe 0x005FFD80.
 void AreaObjectTemplate::addLinePoint(const Vec2& point)
 {
     // . Expand away from zero by twice the trigger radius.
@@ -763,6 +783,7 @@ void AreaObjectTemplate::addLinePoint(const Vec2& point)
     expanded.z += point.y < 0.0f ? -2.0f * m_triggerRadius : 2.0f * m_triggerRadius;
     m_areaBounds.expand(expanded);
 }
+// BF2.exe 0x005FF4E0.
 void AreaObjectTemplate::setTriggerRadius(float radius)
 {
     // expand the existing box; do not rebuild it.
@@ -1068,6 +1089,7 @@ IObject* RotorTemplate::createObject() const { return new Rotor(this); }
 
 // `cmp edx, 2 / ja` then the store to +0x190 - an unsigned
 // bound, so 0..2 are accepted and everything else, negatives included, is ignored.
+// BF2.exe 0x00653370
 void RotorTemplate::setRotationAxle(int axis)
 {
     if (static_cast<unsigned int>(axis) <= 2u)

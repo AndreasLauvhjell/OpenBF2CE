@@ -22,6 +22,8 @@ std::wstring toWideString(const std::string& s);
 
 // atof over the text; no error reporting (unparsable text answers 0).
 float stringToFloat(const std::string& s);
+// Formats twelve decimal places in a shared fixed buffer; requires the result to fit.
+std::string floatToString(float value);
 
 // Case-insensitive comparison
 // Four overloads exist. The (const char*, const char*) form is a straight strcasecmp; the

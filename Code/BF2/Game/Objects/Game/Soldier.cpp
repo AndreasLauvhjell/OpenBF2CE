@@ -641,6 +641,7 @@ Soldier::Soldier(const SoldierTemplate* objectTemplate)
     // Dedicated sound creation returns no audible resources.
     m_soldierSound = new SoldierSound(this);      // operator new(0x38) + its ctor
 
+    m_soldierTemplate->resolveTemplateCache();
     initAnimation();                             // [FRONTIER]
 #if !DEDICATED
     // BF2.exe 0x5AC764..0x5AC90B (ledger N2): the local player's Soldier puts the control box on the
@@ -909,6 +910,7 @@ void Soldier::exitPlayer()
 }
 
 // Removes vehicle kit bonuses and IK attachments after leaving a vehicle, then refreshes weapon state.
+// BF2.exe 0x005AB490.
 void Soldier::onExit()
 {
     typedef object_detail::LayoutAccess L;
@@ -2799,6 +2801,8 @@ void Soldier::setActiveWeapon(IObject* weapon, int slot)
         if (gameLogic->isServer() && getOccupingPlayer())
         {
             IPlayer* const player = getOccupingPlayer();
+            // buildArgs<IPlayer*, IObject*, IObject*>: ELF call 0x81AE766 to 0x81B0F60,
+            // BF2.exe 0x5A93CD to 0x5A62D0, dedicated PE 0x550DCD to 0x553990.
             python::PyRef args = python::buildArgs(player, m_activeWeapons[slot], weapon);
             python::pythonHost()->handleEvent(static_cast<ScriptEvent>(6), args.get());   // PlayerChangeWeapon
         }
@@ -3003,11 +3007,13 @@ bool Soldier::dropKit()
 }
 
 // Stores the manager's template result without a null check.
+// BF2.exe 0x005F4270.
 void SoldierTemplate::animationSystem1P(const std::string& name)
 {
     m_animationSystem1P = animationSystemManagerGet(name);
 }
 
+// BF2.exe 0x005F4290.
 void SoldierTemplate::animationSystem3P(const std::string& name)
 {
     m_animationSystem3P = animationSystemManagerGet(name);
@@ -4441,6 +4447,7 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
 
 // Prepares this soldier to ride entering: stows equipment, resets aim and applies kit vehicle bonuses.
 // Null does nothing. Existing vehicle use, self-entry and entering another soldier are invalid.
+// BF2.exe 0x005AC9F0.
 void Soldier::onEnter(IObject* entering)
 {
     typedef object_detail::LayoutAccess L;

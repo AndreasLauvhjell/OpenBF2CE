@@ -16,6 +16,7 @@ namespace dice { namespace hfe {
 
 // (45 B): table, refcount 1, the weapon-class vector zeroed, then setDefaultValues through
 // the table - every other member is written there.
+// BF2.exe 0x004BD430.
 HapticSettings::HapticSettings() : m_refCount(1)
 {
     setDefaultValues();
@@ -26,6 +27,7 @@ HapticSettings::~HapticSettings() = default;
 
 // (66 B): the settings-factory shape - aggregation refused, 1200 retail bytes, construction
 // only on a non-null allocation, unconditional queryInterface (the shipped null defect is kept).
+// BF2.exe 0x00410700.
 IBase* HapticSettings::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -38,6 +40,7 @@ IBase* HapticSettings::create(unsigned int iid, IBase* outer)
 void HapticSettings::addRef() { ++m_refCount; }
 int HapticSettings::getRef() { return m_refCount; }
 // (26 B): decrement, destroy through the (withheld) +7F4 deleting destructor at zero.
+// BF2.exe 0x004BF0B0.
 int HapticSettings::release()
 {
     const int references = --m_refCount;
@@ -45,6 +48,7 @@ int HapticSettings::release()
     return references;
 }
 // (36 B): IBase (dword_90D358 = 1), then IHapticSettings (dword_892CA8 = 121075).
+// BF2.exe 0x004BD460.
 void* HapticSettings::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IHapticSettings)
@@ -52,6 +56,7 @@ void* HapticSettings::queryInterface(unsigned int iid) const
     return nullptr;
 }
 
+// BF2.exe 0x004B7E90.
 std::string HapticSettings::getFileName() { return std::string("Haptic.con"); }
 
 // (13,511 B): the annotated Haptic.con text - 81 rem lines, 217 value rows (vectors as
@@ -364,14 +369,17 @@ std::string HapticSettings::getSettingsScript()
 }
 
 // (11 B)
+// BF2.exe 0x004B7EB0.
 bool HapticSettings::apply() { return hudManager != nullptr; }
 
 // (5 B): a jump through the table.
+// BF2.exe 0x004B7EC0.
 void HapticSettings::setDefaults() { setDefaultValues(); }
 
 // (8,158 B): the vector defaults go through the table (the setter slots), the scalars are
 // stored directly in the shipped order, the weapon-class table is emptied (595EC0 frees its
 // storage) and rebuilt through addWeaponClassMap with the shipped names and ids.
+// BF2.exe 0x004BF990.
 void HapticSettings::setDefaultValues()
 {
     m_forceCapX = 50.0f;
@@ -755,6 +763,7 @@ void HapticSettings::setDefaultValues()
 // (170 B): with a LocalProfileManager singleton that has a current profile, that profile's
 // name, "/" and this file name are joined and handed to loadProfileFile; the result is discarded.
 // getCurrentProfile is asked twice, as shipped.
+// BF2.exe 0x004B99F0.
 void HapticSettings::loadCurrentProfileFile()
 {
     IBase* singleton = classManager->getSingleton(std::string("LocalProfileManager"));
@@ -769,6 +778,7 @@ void HapticSettings::loadCurrentProfileFile()
 }
 
 // (180 B): the same body; false without the singleton or a current profile, true after the load.
+// BF2.exe 0x004B9930.
 bool HapticSettings::reloadCurrentProfileFile()
 {
     IBase* singleton = classManager->getSingleton(std::string("LocalProfileManager"));
@@ -791,129 +801,217 @@ float HapticSettings::getForceCapY() { return m_forceCapY; }
 void HapticSettings::setForceCapY(float value) { m_forceCapY = value; }
 float HapticSettings::getForceCapZ() { return m_forceCapZ; }
 void HapticSettings::setForceCapZ(float value) { m_forceCapZ = value; }
+// BF2.exe 0x004BD490.
 Vec3 HapticSettings::getControlBoxLength() { return m_controlBoxLength; }
+// BF2.exe 0x004BF0D0.
 void HapticSettings::setControlBoxLength(float x, float y, float z) { m_controlBoxLength.x = x; m_controlBoxLength.y = y; m_controlBoxLength.z = z; }
+// BF2.exe 0x004BD4C0.
 Vec3 HapticSettings::getControlBoxStiffness() { return m_controlBoxStiffness; }
+// BF2.exe 0x004BF110.
 void HapticSettings::setControlBoxStiffness(float x, float y, float z) { m_controlBoxStiffness.x = x; m_controlBoxStiffness.y = y; m_controlBoxStiffness.z = z; }
+// BF2.exe 0x004BD4F0.
 Vec3 HapticSettings::getControlBoxLengthSOLDIER() { return m_controlBoxLengthSOLDIER; }
+// BF2.exe 0x004BF150.
 void HapticSettings::setControlBoxLengthSOLDIER(float x, float y, float z) { m_controlBoxLengthSOLDIER.x = x; m_controlBoxLengthSOLDIER.y = y; m_controlBoxLengthSOLDIER.z = z; }
+// BF2.exe 0x004BD520.
 Vec3 HapticSettings::getControlBoxStiffnessSOLDIER() { return m_controlBoxStiffnessSOLDIER; }
+// BF2.exe 0x004BF190.
 void HapticSettings::setControlBoxStiffnessSOLDIER(float x, float y, float z) { m_controlBoxStiffnessSOLDIER.x = x; m_controlBoxStiffnessSOLDIER.y = y; m_controlBoxStiffnessSOLDIER.z = z; }
+// BF2.exe 0x004BD550.
 Vec3 HapticSettings::getControlBoxLengthAIR() { return m_controlBoxLengthAIR; }
+// BF2.exe 0x004BF1D0.
 void HapticSettings::setControlBoxLengthAIR(float x, float y, float z) { m_controlBoxLengthAIR.x = x; m_controlBoxLengthAIR.y = y; m_controlBoxLengthAIR.z = z; }
+// BF2.exe 0x004BD580.
 Vec3 HapticSettings::getControlBoxStiffnessAIR() { return m_controlBoxStiffnessAIR; }
+// BF2.exe 0x004BF210.
 void HapticSettings::setControlBoxStiffnessAIR(float x, float y, float z) { m_controlBoxStiffnessAIR.x = x; m_controlBoxStiffnessAIR.y = y; m_controlBoxStiffnessAIR.z = z; }
+// BF2.exe 0x004BD5B0.
 Vec3 HapticSettings::getControlBoxLengthHELI() { return m_controlBoxLengthHELI; }
+// BF2.exe 0x004BF250.
 void HapticSettings::setControlBoxLengthHELI(float x, float y, float z) { m_controlBoxLengthHELI.x = x; m_controlBoxLengthHELI.y = y; m_controlBoxLengthHELI.z = z; }
+// BF2.exe 0x004BD5E0.
 Vec3 HapticSettings::getControlBoxStiffnessHELI() { return m_controlBoxStiffnessHELI; }
+// BF2.exe 0x004BF290.
 void HapticSettings::setControlBoxStiffnessHELI(float x, float y, float z) { m_controlBoxStiffnessHELI.x = x; m_controlBoxStiffnessHELI.y = y; m_controlBoxStiffnessHELI.z = z; }
+// BF2.exe 0x004BD610.
 Vec3 HapticSettings::getControlBoxLengthLAND() { return m_controlBoxLengthLAND; }
+// BF2.exe 0x004BF2D0.
 void HapticSettings::setControlBoxLengthLAND(float x, float y, float z) { m_controlBoxLengthLAND.x = x; m_controlBoxLengthLAND.y = y; m_controlBoxLengthLAND.z = z; }
+// BF2.exe 0x004BD640.
 Vec3 HapticSettings::getControlBoxStiffnessLAND() { return m_controlBoxStiffnessLAND; }
+// BF2.exe 0x004BF310.
 void HapticSettings::setControlBoxStiffnessLAND(float x, float y, float z) { m_controlBoxStiffnessLAND.x = x; m_controlBoxStiffnessLAND.y = y; m_controlBoxStiffnessLAND.z = z; }
+// BF2.exe 0x004BD670.
 Vec3 HapticSettings::getControlBoxLengthSEA() { return m_controlBoxLengthSEA; }
+// BF2.exe 0x004BF350.
 void HapticSettings::setControlBoxLengthSEA(float x, float y, float z) { m_controlBoxLengthSEA.x = x; m_controlBoxLengthSEA.y = y; m_controlBoxLengthSEA.z = z; }
+// BF2.exe 0x004BD6A0.
 Vec3 HapticSettings::getControlBoxStiffnessSEA() { return m_controlBoxStiffnessSEA; }
+// BF2.exe 0x004BF390.
 void HapticSettings::setControlBoxStiffnessSEA(float x, float y, float z) { m_controlBoxStiffnessSEA.x = x; m_controlBoxStiffnessSEA.y = y; m_controlBoxStiffnessSEA.z = z; }
+// BF2.exe 0x004BD6D0.
 Vec3 HapticSettings::getAimSensitivity() { return m_aimSensitivity; }
+// BF2.exe 0x004BF3D0.
 void HapticSettings::setAimSensitivity(float x, float y, float z) { m_aimSensitivity.x = x; m_aimSensitivity.y = y; m_aimSensitivity.z = z; }
+// BF2.exe 0x004BD700.
 Vec3 HapticSettings::getAimSensitivityLength() { return m_aimSensitivityLength; }
+// BF2.exe 0x004BF410.
 void HapticSettings::setAimSensitivityLength(float x, float y, float z) { m_aimSensitivityLength.x = x; m_aimSensitivityLength.y = y; m_aimSensitivityLength.z = z; }
+// BF2.exe 0x004BD730.
 Vec3 HapticSettings::getTurnSensitivity() { return m_turnSensitivity; }
+// BF2.exe 0x004BF450.
 void HapticSettings::setTurnSensitivity(float x, float y, float z) { m_turnSensitivity.x = x; m_turnSensitivity.y = y; m_turnSensitivity.z = z; }
+// BF2.exe 0x004BD760.
 Vec3 HapticSettings::getAimSensitivitySOLDIER() { return m_aimSensitivitySOLDIER; }
+// BF2.exe 0x004BF490.
 void HapticSettings::setAimSensitivitySOLDIER(float x, float y, float z) { m_aimSensitivitySOLDIER.x = x; m_aimSensitivitySOLDIER.y = y; m_aimSensitivitySOLDIER.z = z; }
+// BF2.exe 0x004BD790.
 Vec3 HapticSettings::getAimSensitivityLengthSOLDIER() { return m_aimSensitivityLengthSOLDIER; }
+// BF2.exe 0x004BF4D0.
 void HapticSettings::setAimSensitivityLengthSOLDIER(float x, float y, float z) { m_aimSensitivityLengthSOLDIER.x = x; m_aimSensitivityLengthSOLDIER.y = y; m_aimSensitivityLengthSOLDIER.z = z; }
+// BF2.exe 0x004BD7C0.
 Vec3 HapticSettings::getTurnSensitivitySOLDIER() { return m_turnSensitivitySOLDIER; }
+// BF2.exe 0x004BF510.
 void HapticSettings::setTurnSensitivitySOLDIER(float x, float y, float z) { m_turnSensitivitySOLDIER.x = x; m_turnSensitivitySOLDIER.y = y; m_turnSensitivitySOLDIER.z = z; }
+// BF2.exe 0x004BD7F0.
 Vec3 HapticSettings::getAimSensitivityAIR() { return m_aimSensitivityAIR; }
+// BF2.exe 0x004BF550.
 void HapticSettings::setAimSensitivityAIR(float x, float y, float z) { m_aimSensitivityAIR.x = x; m_aimSensitivityAIR.y = y; m_aimSensitivityAIR.z = z; }
+// BF2.exe 0x004BD820.
 Vec3 HapticSettings::getAimSensitivityLengthAIR() { return m_aimSensitivityLengthAIR; }
+// BF2.exe 0x004BF590.
 void HapticSettings::setAimSensitivityLengthAIR(float x, float y, float z) { m_aimSensitivityLengthAIR.x = x; m_aimSensitivityLengthAIR.y = y; m_aimSensitivityLengthAIR.z = z; }
+// BF2.exe 0x004BD850.
 Vec3 HapticSettings::getTurnSensitivityAIR() { return m_turnSensitivityAIR; }
+// BF2.exe 0x004BF5D0.
 void HapticSettings::setTurnSensitivityAIR(float x, float y, float z) { m_turnSensitivityAIR.x = x; m_turnSensitivityAIR.y = y; m_turnSensitivityAIR.z = z; }
+// BF2.exe 0x004BD880.
 Vec3 HapticSettings::getAimSensitivityHELI() { return m_aimSensitivityHELI; }
+// BF2.exe 0x004BF610.
 void HapticSettings::setAimSensitivityHELI(float x, float y, float z) { m_aimSensitivityHELI.x = x; m_aimSensitivityHELI.y = y; m_aimSensitivityHELI.z = z; }
+// BF2.exe 0x004BD8B0.
 Vec3 HapticSettings::getAimSensitivityLengthHELI() { return m_aimSensitivityLengthHELI; }
+// BF2.exe 0x004BF650.
 void HapticSettings::setAimSensitivityLengthHELI(float x, float y, float z) { m_aimSensitivityLengthHELI.x = x; m_aimSensitivityLengthHELI.y = y; m_aimSensitivityLengthHELI.z = z; }
+// BF2.exe 0x004BD8E0.
 Vec3 HapticSettings::getTurnSensitivityHELI() { return m_turnSensitivityHELI; }
+// BF2.exe 0x004BF690.
 void HapticSettings::setTurnSensitivityHELI(float x, float y, float z) { m_turnSensitivityHELI.x = x; m_turnSensitivityHELI.y = y; m_turnSensitivityHELI.z = z; }
+// BF2.exe 0x004BD910.
 Vec3 HapticSettings::getAimSensitivityLAND() { return m_aimSensitivityLAND; }
+// BF2.exe 0x004BF6D0.
 void HapticSettings::setAimSensitivityLAND(float x, float y, float z) { m_aimSensitivityLAND.x = x; m_aimSensitivityLAND.y = y; m_aimSensitivityLAND.z = z; }
+// BF2.exe 0x004BD940.
 Vec3 HapticSettings::getAimSensitivityLengthLAND() { return m_aimSensitivityLengthLAND; }
+// BF2.exe 0x004BF710.
 void HapticSettings::setAimSensitivityLengthLAND(float x, float y, float z) { m_aimSensitivityLengthLAND.x = x; m_aimSensitivityLengthLAND.y = y; m_aimSensitivityLengthLAND.z = z; }
+// BF2.exe 0x004BD970.
 Vec3 HapticSettings::getTurnSensitivityLAND() { return m_turnSensitivityLAND; }
+// BF2.exe 0x004BF750.
 void HapticSettings::setTurnSensitivityLAND(float x, float y, float z) { m_turnSensitivityLAND.x = x; m_turnSensitivityLAND.y = y; m_turnSensitivityLAND.z = z; }
+// BF2.exe 0x004BD9A0.
 Vec3 HapticSettings::getAimSensitivitySEA() { return m_aimSensitivitySEA; }
+// BF2.exe 0x004BF790.
 void HapticSettings::setAimSensitivitySEA(float x, float y, float z) { m_aimSensitivitySEA.x = x; m_aimSensitivitySEA.y = y; m_aimSensitivitySEA.z = z; }
+// BF2.exe 0x004BD9D0.
 Vec3 HapticSettings::getAimSensitivityLengthSEA() { return m_aimSensitivityLengthSEA; }
+// BF2.exe 0x004BF7D0.
 void HapticSettings::setAimSensitivityLengthSEA(float x, float y, float z) { m_aimSensitivityLengthSEA.x = x; m_aimSensitivityLengthSEA.y = y; m_aimSensitivityLengthSEA.z = z; }
+// BF2.exe 0x004BDA00.
 Vec3 HapticSettings::getTurnSensitivitySEA() { return m_turnSensitivitySEA; }
+// BF2.exe 0x004BF810.
 void HapticSettings::setTurnSensitivitySEA(float x, float y, float z) { m_turnSensitivitySEA.x = x; m_turnSensitivitySEA.y = y; m_turnSensitivitySEA.z = z; }
+// BF2.exe 0x004BDA30.
 Vec3 HapticSettings::getPhysicsSOLDIERScale() { return m_physicsSOLDIERScale; }
+// BF2.exe 0x004BF850.
 void HapticSettings::setPhysicsSOLDIERScale(float x, float y, float z) { m_physicsSOLDIERScale.x = x; m_physicsSOLDIERScale.y = y; m_physicsSOLDIERScale.z = z; }
 float HapticSettings::getPhysicsSOLDIERScaleXLow() { return m_physicsSOLDIERScaleXLow; }
 void HapticSettings::setPhysicsSOLDIERScaleXLow(float value) { m_physicsSOLDIERScaleXLow = value; }
 float HapticSettings::getPhysicsSOLDIERScaleYLow() { return m_physicsSOLDIERScaleYLow; }
+// BF2.exe 0x004B3D00.
 void HapticSettings::setPhysicsSOLDIERScaleYLow(float value) { m_physicsSOLDIERScaleYLow = value; }
 float HapticSettings::getPhysicsSOLDIERScaleZLow() { return m_physicsSOLDIERScaleZLow; }
+// BF2.exe 0x004BDAA0.
 void HapticSettings::setPhysicsSOLDIERScaleZLow(float value) { m_physicsSOLDIERScaleZLow = value; }
+// BF2.exe 0x004BDAB0.
 float HapticSettings::getPhysicsSOLDIERScaleXMed() { return m_physicsSOLDIERScaleXMed; }
+// BF2.exe 0x004BDAC0.
 void HapticSettings::setPhysicsSOLDIERScaleXMed(float value) { m_physicsSOLDIERScaleXMed = value; }
+// BF2.exe 0x004BDAD0.
 float HapticSettings::getPhysicsSOLDIERScaleYMed() { return m_physicsSOLDIERScaleYMed; }
+// BF2.exe 0x004BDAE0.
 void HapticSettings::setPhysicsSOLDIERScaleYMed(float value) { m_physicsSOLDIERScaleYMed = value; }
 float HapticSettings::getPhysicsSOLDIERScaleZMed() { return m_physicsSOLDIERScaleZMed; }
+// BF2.exe 0x004BDB00.
 void HapticSettings::setPhysicsSOLDIERScaleZMed(float value) { m_physicsSOLDIERScaleZMed = value; }
+// BF2.exe 0x004BDB10.
 float HapticSettings::getPhysicsSOLDIERScaleXHigh() { return m_physicsSOLDIERScaleXHigh; }
 void HapticSettings::setPhysicsSOLDIERScaleXHigh(float value) { m_physicsSOLDIERScaleXHigh = value; }
 float HapticSettings::getPhysicsSOLDIERScaleYHigh() { return m_physicsSOLDIERScaleYHigh; }
 void HapticSettings::setPhysicsSOLDIERScaleYHigh(float value) { m_physicsSOLDIERScaleYHigh = value; }
+// BF2.exe 0x004BDB30.
 float HapticSettings::getPhysicsSOLDIERScaleZHigh() { return m_physicsSOLDIERScaleZHigh; }
+// BF2.exe 0x004BDB40.
 void HapticSettings::setPhysicsSOLDIERScaleZHigh(float value) { m_physicsSOLDIERScaleZHigh = value; }
+// BF2.exe 0x004B7ED0.
 float HapticSettings::getPhysicsSOLDIERTransitionValue(int level)
 {
     switch (level) { case 0: return getPhysicsSOLDIERTransitionValueMed(); case 1: return getPhysicsSOLDIERTransitionValueHigh(); default: return 0.0f; }
 }
+// BF2.exe 0x004B7F10.
 void HapticSettings::setPhysicsSOLDIERTransitionValue(int level, float value)
 {
     switch (level) { case 0: setPhysicsSOLDIERTransitionValueMed(value); break; case 1: setPhysicsSOLDIERTransitionValueHigh(value); break; default: break; }
 }
+// BF2.exe 0x004BDB50.
 float HapticSettings::getPhysicsSOLDIERTransitionValueMed() { return m_physicsSOLDIERTransitionValueMed; }
+// BF2.exe 0x004BDB60.
 void HapticSettings::setPhysicsSOLDIERTransitionValueMed(float value) { m_physicsSOLDIERTransitionValueMed = value; }
+// BF2.exe 0x004BDB70.
 float HapticSettings::getPhysicsSOLDIERTransitionValueHigh() { return m_physicsSOLDIERTransitionValueHigh; }
 void HapticSettings::setPhysicsSOLDIERTransitionValueHigh(float value) { m_physicsSOLDIERTransitionValueHigh = value; }
+// BF2.exe 0x004B7F40.
 int HapticSettings::getPhysicsSOLDIERSmoothTimeX(int level)
 {
     switch (level) { case 0: return getPhysicsSOLDIERSmoothTimeXLow(); case 1: return getPhysicsSOLDIERSmoothTimeXMed(); case 2: return getPhysicsSOLDIERSmoothTimeXHigh(); default: return 0; }
 }
+// BF2.exe 0x004B7F80.
 void HapticSettings::setPhysicsSOLDIERSmoothTimeX(int level, int value)
 {
     switch (level) { case 0: setPhysicsSOLDIERSmoothTimeXLow(value); break; case 1: setPhysicsSOLDIERSmoothTimeXMed(value); break; case 2: setPhysicsSOLDIERSmoothTimeXHigh(value); break; default: break; }
 }
+// BF2.exe 0x004B7FD0.
 int HapticSettings::getPhysicsSOLDIERSmoothTimeY(int level)
 {
     switch (level) { case 0: return getPhysicsSOLDIERSmoothTimeYLow(); case 1: return getPhysicsSOLDIERSmoothTimeYMed(); case 2: return getPhysicsSOLDIERSmoothTimeYHigh(); default: return 0; }
 }
+// BF2.exe 0x004B8010.
 void HapticSettings::setPhysicsSOLDIERSmoothTimeY(int level, int value)
 {
     switch (level) { case 0: setPhysicsSOLDIERSmoothTimeYLow(value); break; case 1: setPhysicsSOLDIERSmoothTimeYMed(value); break; case 2: setPhysicsSOLDIERSmoothTimeYHigh(value); break; default: break; }
 }
+// BF2.exe 0x004B8060.
 int HapticSettings::getPhysicsSOLDIERSmoothTimeZ(int level)
 {
     switch (level) { case 0: return getPhysicsSOLDIERSmoothTimeZLow(); case 1: return getPhysicsSOLDIERSmoothTimeZMed(); case 2: return getPhysicsSOLDIERSmoothTimeZHigh(); default: return 0; }
 }
+// BF2.exe 0x004B80A0.
 void HapticSettings::setPhysicsSOLDIERSmoothTimeZ(int level, int value)
 {
     switch (level) { case 0: setPhysicsSOLDIERSmoothTimeZLow(value); break; case 1: setPhysicsSOLDIERSmoothTimeZMed(value); break; case 2: setPhysicsSOLDIERSmoothTimeZHigh(value); break; default: break; }
 }
 int HapticSettings::getPhysicsSOLDIERSmoothTimeXLow() { return m_physicsSOLDIERSmoothTimeXLow; }
+// BF2.exe 0x004BDBA0.
 void HapticSettings::setPhysicsSOLDIERSmoothTimeXLow(int value) { m_physicsSOLDIERSmoothTimeXLow = value; }
 int HapticSettings::getPhysicsSOLDIERSmoothTimeYLow() { return m_physicsSOLDIERSmoothTimeYLow; }
+// BF2.exe 0x004BDBC0.
 void HapticSettings::setPhysicsSOLDIERSmoothTimeYLow(int value) { m_physicsSOLDIERSmoothTimeYLow = value; }
+// BF2.exe 0x004BDBD0.
 int HapticSettings::getPhysicsSOLDIERSmoothTimeZLow() { return m_physicsSOLDIERSmoothTimeZLow; }
+// BF2.exe 0x004BDBE0.
 void HapticSettings::setPhysicsSOLDIERSmoothTimeZLow(int value) { m_physicsSOLDIERSmoothTimeZLow = value; }
 int HapticSettings::getPhysicsSOLDIERSmoothTimeXMed() { return m_physicsSOLDIERSmoothTimeXMed; }
+// BF2.exe 0x004BDC00.
 void HapticSettings::setPhysicsSOLDIERSmoothTimeXMed(int value) { m_physicsSOLDIERSmoothTimeXMed = value; }
 int HapticSettings::getPhysicsSOLDIERSmoothTimeYMed() { return m_physicsSOLDIERSmoothTimeYMed; }
 void HapticSettings::setPhysicsSOLDIERSmoothTimeYMed(int value) { m_physicsSOLDIERSmoothTimeYMed = value; }
@@ -921,308 +1019,471 @@ int HapticSettings::getPhysicsSOLDIERSmoothTimeZMed() { return m_physicsSOLDIERS
 void HapticSettings::setPhysicsSOLDIERSmoothTimeZMed(int value) { m_physicsSOLDIERSmoothTimeZMed = value; }
 int HapticSettings::getPhysicsSOLDIERSmoothTimeXHigh() { return m_physicsSOLDIERSmoothTimeXHigh; }
 void HapticSettings::setPhysicsSOLDIERSmoothTimeXHigh(int value) { m_physicsSOLDIERSmoothTimeXHigh = value; }
+// BF2.exe 0x004BDC40.
 int HapticSettings::getPhysicsSOLDIERSmoothTimeYHigh() { return m_physicsSOLDIERSmoothTimeYHigh; }
+// BF2.exe 0x004B3DC0.
 void HapticSettings::setPhysicsSOLDIERSmoothTimeYHigh(int value) { m_physicsSOLDIERSmoothTimeYHigh = value; }
+// BF2.exe 0x004BDC50.
 int HapticSettings::getPhysicsSOLDIERSmoothTimeZHigh() { return m_physicsSOLDIERSmoothTimeZHigh; }
+// BF2.exe 0x004BDC60.
 void HapticSettings::setPhysicsSOLDIERSmoothTimeZHigh(int value) { m_physicsSOLDIERSmoothTimeZHigh = value; }
+// BF2.exe 0x004BDC70.
 Vec3 HapticSettings::getPhysicsLANDScale() { return m_physicsLANDScale; }
+// BF2.exe 0x004BF890.
 void HapticSettings::setPhysicsLANDScale(float x, float y, float z) { m_physicsLANDScale.x = x; m_physicsLANDScale.y = y; m_physicsLANDScale.z = z; }
+// BF2.exe 0x004BDCA0.
 float HapticSettings::getPhysicsLANDScaleXLow() { return m_physicsLANDScaleXLow; }
+// BF2.exe 0x004BDCB0.
 void HapticSettings::setPhysicsLANDScaleXLow(float value) { m_physicsLANDScaleXLow = value; }
+// BF2.exe 0x004BDCC0.
 float HapticSettings::getPhysicsLANDScaleYLow() { return m_physicsLANDScaleYLow; }
+// BF2.exe 0x004BDCD0.
 void HapticSettings::setPhysicsLANDScaleYLow(float value) { m_physicsLANDScaleYLow = value; }
+// BF2.exe 0x004BDCE0.
 float HapticSettings::getPhysicsLANDScaleZLow() { return m_physicsLANDScaleZLow; }
 void HapticSettings::setPhysicsLANDScaleZLow(float value) { m_physicsLANDScaleZLow = value; }
 float HapticSettings::getPhysicsLANDScaleXMed() { return m_physicsLANDScaleXMed; }
+// BF2.exe 0x004BDD00.
 void HapticSettings::setPhysicsLANDScaleXMed(float value) { m_physicsLANDScaleXMed = value; }
+// BF2.exe 0x004BDD10.
 float HapticSettings::getPhysicsLANDScaleYMed() { return m_physicsLANDScaleYMed; }
 void HapticSettings::setPhysicsLANDScaleYMed(float value) { m_physicsLANDScaleYMed = value; }
+// BF2.exe 0x004BDD20.
 float HapticSettings::getPhysicsLANDScaleZMed() { return m_physicsLANDScaleZMed; }
+// BF2.exe 0x004B3E50.
 void HapticSettings::setPhysicsLANDScaleZMed(float value) { m_physicsLANDScaleZMed = value; }
+// BF2.exe 0x004BDD30.
 float HapticSettings::getPhysicsLANDScaleXHigh() { return m_physicsLANDScaleXHigh; }
+// BF2.exe 0x004B3E70.
 void HapticSettings::setPhysicsLANDScaleXHigh(float value) { m_physicsLANDScaleXHigh = value; }
 float HapticSettings::getPhysicsLANDScaleYHigh() { return m_physicsLANDScaleYHigh; }
 void HapticSettings::setPhysicsLANDScaleYHigh(float value) { m_physicsLANDScaleYHigh = value; }
 float HapticSettings::getPhysicsLANDScaleZHigh() { return m_physicsLANDScaleZHigh; }
 void HapticSettings::setPhysicsLANDScaleZHigh(float value) { m_physicsLANDScaleZHigh = value; }
+// BF2.exe 0x004B80F0.
 float HapticSettings::getPhysicsLANDTransitionValue(int level)
 {
     switch (level) { case 0: return getPhysicsLANDTransitionValueMed(); case 1: return getPhysicsLANDTransitionValueHigh(); default: return 0.0f; }
 }
+// BF2.exe 0x004B8130.
 void HapticSettings::setPhysicsLANDTransitionValue(int level, float value)
 {
     switch (level) { case 0: setPhysicsLANDTransitionValueMed(value); break; case 1: setPhysicsLANDTransitionValueHigh(value); break; default: break; }
 }
 float HapticSettings::getPhysicsLANDTransitionValueMed() { return m_physicsLANDTransitionValueMed; }
 void HapticSettings::setPhysicsLANDTransitionValueMed(float value) { m_physicsLANDTransitionValueMed = value; }
+// BF2.exe 0x004BDD70.
 float HapticSettings::getPhysicsLANDTransitionValueHigh() { return m_physicsLANDTransitionValueHigh; }
+// BF2.exe 0x004BDD80.
 void HapticSettings::setPhysicsLANDTransitionValueHigh(float value) { m_physicsLANDTransitionValueHigh = value; }
+// BF2.exe 0x004B8160.
 int HapticSettings::getPhysicsLANDSmoothTimeX(int level)
 {
     switch (level) { case 0: return getPhysicsLANDSmoothTimeXLow(); case 1: return getPhysicsLANDSmoothTimeXMed(); case 2: return getPhysicsLANDSmoothTimeXHigh(); default: return 0; }
 }
+// BF2.exe 0x004B81A0.
 void HapticSettings::setPhysicsLANDSmoothTimeX(int level, int value)
 {
     switch (level) { case 0: setPhysicsLANDSmoothTimeXLow(value); break; case 1: setPhysicsLANDSmoothTimeXMed(value); break; case 2: setPhysicsLANDSmoothTimeXHigh(value); break; default: break; }
 }
+// BF2.exe 0x004B81F0.
 int HapticSettings::getPhysicsLANDSmoothTimeY(int level)
 {
     switch (level) { case 0: return getPhysicsLANDSmoothTimeYLow(); case 1: return getPhysicsLANDSmoothTimeYMed(); case 2: return getPhysicsLANDSmoothTimeYHigh(); default: return 0; }
 }
+// BF2.exe 0x004B8230.
 void HapticSettings::setPhysicsLANDSmoothTimeY(int level, int value)
 {
     switch (level) { case 0: setPhysicsLANDSmoothTimeYLow(value); break; case 1: setPhysicsLANDSmoothTimeYMed(value); break; case 2: setPhysicsLANDSmoothTimeYHigh(value); break; default: break; }
 }
+// BF2.exe 0x004B8280.
 int HapticSettings::getPhysicsLANDSmoothTimeZ(int level)
 {
     switch (level) { case 0: return getPhysicsLANDSmoothTimeZLow(); case 1: return getPhysicsLANDSmoothTimeZMed(); case 2: return getPhysicsLANDSmoothTimeZHigh(); default: return 0; }
 }
+// BF2.exe 0x004B82C0.
 void HapticSettings::setPhysicsLANDSmoothTimeZ(int level, int value)
 {
     switch (level) { case 0: setPhysicsLANDSmoothTimeZLow(value); break; case 1: setPhysicsLANDSmoothTimeZMed(value); break; case 2: setPhysicsLANDSmoothTimeZHigh(value); break; default: break; }
 }
 int HapticSettings::getPhysicsLANDSmoothTimeXLow() { return m_physicsLANDSmoothTimeXLow; }
+// BF2.exe 0x004BDDA0.
 void HapticSettings::setPhysicsLANDSmoothTimeXLow(int value) { m_physicsLANDSmoothTimeXLow = value; }
 int HapticSettings::getPhysicsLANDSmoothTimeYLow() { return m_physicsLANDSmoothTimeYLow; }
+// BF2.exe 0x004BDDC0.
 void HapticSettings::setPhysicsLANDSmoothTimeYLow(int value) { m_physicsLANDSmoothTimeYLow = value; }
 int HapticSettings::getPhysicsLANDSmoothTimeZLow() { return m_physicsLANDSmoothTimeZLow; }
 void HapticSettings::setPhysicsLANDSmoothTimeZLow(int value) { m_physicsLANDSmoothTimeZLow = value; }
 int HapticSettings::getPhysicsLANDSmoothTimeXMed() { return m_physicsLANDSmoothTimeXMed; }
 void HapticSettings::setPhysicsLANDSmoothTimeXMed(int value) { m_physicsLANDSmoothTimeXMed = value; }
+// BF2.exe 0x004BDE00.
 int HapticSettings::getPhysicsLANDSmoothTimeYMed() { return m_physicsLANDSmoothTimeYMed; }
+// BF2.exe 0x004BDE10.
 void HapticSettings::setPhysicsLANDSmoothTimeYMed(int value) { m_physicsLANDSmoothTimeYMed = value; }
+// BF2.exe 0x004BDE20.
 int HapticSettings::getPhysicsLANDSmoothTimeZMed() { return m_physicsLANDSmoothTimeZMed; }
+// BF2.exe 0x004BDE30.
 void HapticSettings::setPhysicsLANDSmoothTimeZMed(int value) { m_physicsLANDSmoothTimeZMed = value; }
 int HapticSettings::getPhysicsLANDSmoothTimeXHigh() { return m_physicsLANDSmoothTimeXHigh; }
+// BF2.exe 0x004BDE50.
 void HapticSettings::setPhysicsLANDSmoothTimeXHigh(int value) { m_physicsLANDSmoothTimeXHigh = value; }
 int HapticSettings::getPhysicsLANDSmoothTimeYHigh() { return m_physicsLANDSmoothTimeYHigh; }
 void HapticSettings::setPhysicsLANDSmoothTimeYHigh(int value) { m_physicsLANDSmoothTimeYHigh = value; }
 int HapticSettings::getPhysicsLANDSmoothTimeZHigh() { return m_physicsLANDSmoothTimeZHigh; }
 void HapticSettings::setPhysicsLANDSmoothTimeZHigh(int value) { m_physicsLANDSmoothTimeZHigh = value; }
+// BF2.exe 0x004BDEA0.
 Vec3 HapticSettings::getPhysicsAIRScale() { return m_physicsAIRScale; }
+// BF2.exe 0x004BF8D0.
 void HapticSettings::setPhysicsAIRScale(float x, float y, float z) { m_physicsAIRScale.x = x; m_physicsAIRScale.y = y; m_physicsAIRScale.z = z; }
+// BF2.exe 0x004BDED0.
 float HapticSettings::getPhysicsAIRScaleXLow() { return m_physicsAIRScaleXLow; }
 void HapticSettings::setPhysicsAIRScaleXLow(float value) { m_physicsAIRScaleXLow = value; }
+// BF2.exe 0x004BDEF0.
 float HapticSettings::getPhysicsAIRScaleYLow() { return m_physicsAIRScaleYLow; }
+// BF2.exe 0x004BDF00.
 void HapticSettings::setPhysicsAIRScaleYLow(float value) { m_physicsAIRScaleYLow = value; }
+// BF2.exe 0x004BDF10.
 float HapticSettings::getPhysicsAIRScaleZLow() { return m_physicsAIRScaleZLow; }
 void HapticSettings::setPhysicsAIRScaleZLow(float value) { m_physicsAIRScaleZLow = value; }
+// BF2.exe 0x004BDF30.
 float HapticSettings::getPhysicsAIRScaleXMed() { return m_physicsAIRScaleXMed; }
+// BF2.exe 0x004BDF40.
 void HapticSettings::setPhysicsAIRScaleXMed(float value) { m_physicsAIRScaleXMed = value; }
+// BF2.exe 0x004BDF50.
 float HapticSettings::getPhysicsAIRScaleYMed() { return m_physicsAIRScaleYMed; }
 void HapticSettings::setPhysicsAIRScaleYMed(float value) { m_physicsAIRScaleYMed = value; }
+// BF2.exe 0x004BDF60.
 float HapticSettings::getPhysicsAIRScaleZMed() { return m_physicsAIRScaleZMed; }
+// BF2.exe 0x004BDF70.
 void HapticSettings::setPhysicsAIRScaleZMed(float value) { m_physicsAIRScaleZMed = value; }
+// BF2.exe 0x004BDF80.
 float HapticSettings::getPhysicsAIRScaleXHigh() { return m_physicsAIRScaleXHigh; }
+// BF2.exe 0x004BDF90.
 void HapticSettings::setPhysicsAIRScaleXHigh(float value) { m_physicsAIRScaleXHigh = value; }
 float HapticSettings::getPhysicsAIRScaleYHigh() { return m_physicsAIRScaleYHigh; }
 void HapticSettings::setPhysicsAIRScaleYHigh(float value) { m_physicsAIRScaleYHigh = value; }
 float HapticSettings::getPhysicsAIRScaleZHigh() { return m_physicsAIRScaleZHigh; }
 void HapticSettings::setPhysicsAIRScaleZHigh(float value) { m_physicsAIRScaleZHigh = value; }
+// BF2.exe 0x004B8310.
 float HapticSettings::getPhysicsAIRTransitionValue(int level)
 {
     switch (level) { case 0: return getPhysicsAIRTransitionValueMed(); case 1: return getPhysicsAIRTransitionValueHigh(); default: return 0.0f; }
 }
+// BF2.exe 0x004B8350.
 void HapticSettings::setPhysicsAIRTransitionValue(int level, float value)
 {
     switch (level) { case 0: setPhysicsAIRTransitionValueMed(value); break; case 1: setPhysicsAIRTransitionValueHigh(value); break; default: break; }
 }
+// BF2.exe 0x004BDFC0.
 float HapticSettings::getPhysicsAIRTransitionValueMed() { return m_physicsAIRTransitionValueMed; }
 void HapticSettings::setPhysicsAIRTransitionValueMed(float value) { m_physicsAIRTransitionValueMed = value; }
+// BF2.exe 0x004BDFD0.
 float HapticSettings::getPhysicsAIRTransitionValueHigh() { return m_physicsAIRTransitionValueHigh; }
+// BF2.exe 0x004BDFE0.
 void HapticSettings::setPhysicsAIRTransitionValueHigh(float value) { m_physicsAIRTransitionValueHigh = value; }
+// BF2.exe 0x004B8380.
 int HapticSettings::getPhysicsAIRSmoothTimeX(int level)
 {
     switch (level) { case 0: return getPhysicsAIRSmoothTimeXLow(); case 1: return getPhysicsAIRSmoothTimeXMed(); case 2: return getPhysicsAIRSmoothTimeXHigh(); default: return 0; }
 }
+// BF2.exe 0x004B83C0.
 void HapticSettings::setPhysicsAIRSmoothTimeX(int level, int value)
 {
     switch (level) { case 0: setPhysicsAIRSmoothTimeXLow(value); break; case 1: setPhysicsAIRSmoothTimeXMed(value); break; case 2: setPhysicsAIRSmoothTimeXHigh(value); break; default: break; }
 }
+// BF2.exe 0x004B8410.
 int HapticSettings::getPhysicsAIRSmoothTimeY(int level)
 {
     switch (level) { case 0: return getPhysicsAIRSmoothTimeYLow(); case 1: return getPhysicsAIRSmoothTimeYMed(); case 2: return getPhysicsAIRSmoothTimeYHigh(); default: return 0; }
 }
+// BF2.exe 0x004B8450.
 void HapticSettings::setPhysicsAIRSmoothTimeY(int level, int value)
 {
     switch (level) { case 0: setPhysicsAIRSmoothTimeYLow(value); break; case 1: setPhysicsAIRSmoothTimeYMed(value); break; case 2: setPhysicsAIRSmoothTimeYHigh(value); break; default: break; }
 }
+// BF2.exe 0x004B84A0.
 int HapticSettings::getPhysicsAIRSmoothTimeZ(int level)
 {
     switch (level) { case 0: return getPhysicsAIRSmoothTimeZLow(); case 1: return getPhysicsAIRSmoothTimeZMed(); case 2: return getPhysicsAIRSmoothTimeZHigh(); default: return 0; }
 }
+// BF2.exe 0x004B84E0.
 void HapticSettings::setPhysicsAIRSmoothTimeZ(int level, int value)
 {
     switch (level) { case 0: setPhysicsAIRSmoothTimeZLow(value); break; case 1: setPhysicsAIRSmoothTimeZMed(value); break; case 2: setPhysicsAIRSmoothTimeZHigh(value); break; default: break; }
 }
 int HapticSettings::getPhysicsAIRSmoothTimeXLow() { return m_physicsAIRSmoothTimeXLow; }
 void HapticSettings::setPhysicsAIRSmoothTimeXLow(int value) { m_physicsAIRSmoothTimeXLow = value; }
+// BF2.exe 0x004BE000.
 int HapticSettings::getPhysicsAIRSmoothTimeYLow() { return m_physicsAIRSmoothTimeYLow; }
+// BF2.exe 0x004BE010.
 void HapticSettings::setPhysicsAIRSmoothTimeYLow(int value) { m_physicsAIRSmoothTimeYLow = value; }
 int HapticSettings::getPhysicsAIRSmoothTimeZLow() { return m_physicsAIRSmoothTimeZLow; }
 void HapticSettings::setPhysicsAIRSmoothTimeZLow(int value) { m_physicsAIRSmoothTimeZLow = value; }
 int HapticSettings::getPhysicsAIRSmoothTimeXMed() { return m_physicsAIRSmoothTimeXMed; }
+// BF2.exe 0x004BE040.
 void HapticSettings::setPhysicsAIRSmoothTimeXMed(int value) { m_physicsAIRSmoothTimeXMed = value; }
+// BF2.exe 0x004BE050.
 int HapticSettings::getPhysicsAIRSmoothTimeYMed() { return m_physicsAIRSmoothTimeYMed; }
+// BF2.exe 0x004BE060.
 void HapticSettings::setPhysicsAIRSmoothTimeYMed(int value) { m_physicsAIRSmoothTimeYMed = value; }
+// BF2.exe 0x004BE070.
 int HapticSettings::getPhysicsAIRSmoothTimeZMed() { return m_physicsAIRSmoothTimeZMed; }
+// BF2.exe 0x004BE080.
 void HapticSettings::setPhysicsAIRSmoothTimeZMed(int value) { m_physicsAIRSmoothTimeZMed = value; }
+// BF2.exe 0x004BE090.
 int HapticSettings::getPhysicsAIRSmoothTimeXHigh() { return m_physicsAIRSmoothTimeXHigh; }
+// BF2.exe 0x004BE0A0.
 void HapticSettings::setPhysicsAIRSmoothTimeXHigh(int value) { m_physicsAIRSmoothTimeXHigh = value; }
+// BF2.exe 0x004BE0B0.
 int HapticSettings::getPhysicsAIRSmoothTimeYHigh() { return m_physicsAIRSmoothTimeYHigh; }
 void HapticSettings::setPhysicsAIRSmoothTimeYHigh(int value) { m_physicsAIRSmoothTimeYHigh = value; }
 int HapticSettings::getPhysicsAIRSmoothTimeZHigh() { return m_physicsAIRSmoothTimeZHigh; }
+// BF2.exe 0x004BE0E0.
 void HapticSettings::setPhysicsAIRSmoothTimeZHigh(int value) { m_physicsAIRSmoothTimeZHigh = value; }
+// BF2.exe 0x004BE0F0.
 Vec3 HapticSettings::getPhysicsHELIScale() { return m_physicsHELIScale; }
+// BF2.exe 0x004BF910.
 void HapticSettings::setPhysicsHELIScale(float x, float y, float z) { m_physicsHELIScale.x = x; m_physicsHELIScale.y = y; m_physicsHELIScale.z = z; }
 float HapticSettings::getPhysicsHELIScaleXLow() { return m_physicsHELIScaleXLow; }
+// BF2.exe 0x004BE130.
 void HapticSettings::setPhysicsHELIScaleXLow(float value) { m_physicsHELIScaleXLow = value; }
+// BF2.exe 0x004BE140.
 float HapticSettings::getPhysicsHELIScaleYLow() { return m_physicsHELIScaleYLow; }
+// BF2.exe 0x004BE150.
 void HapticSettings::setPhysicsHELIScaleYLow(float value) { m_physicsHELIScaleYLow = value; }
+// BF2.exe 0x004BE160.
 float HapticSettings::getPhysicsHELIScaleZLow() { return m_physicsHELIScaleZLow; }
+// BF2.exe 0x004BE170.
 void HapticSettings::setPhysicsHELIScaleZLow(float value) { m_physicsHELIScaleZLow = value; }
+// BF2.exe 0x004BE180.
 float HapticSettings::getPhysicsHELIScaleXMed() { return m_physicsHELIScaleXMed; }
+// BF2.exe 0x004BE190.
 void HapticSettings::setPhysicsHELIScaleXMed(float value) { m_physicsHELIScaleXMed = value; }
+// BF2.exe 0x004BE1A0.
 float HapticSettings::getPhysicsHELIScaleYMed() { return m_physicsHELIScaleYMed; }
+// BF2.exe 0x004BE1B0.
 void HapticSettings::setPhysicsHELIScaleYMed(float value) { m_physicsHELIScaleYMed = value; }
+// BF2.exe 0x004BE1C0.
 float HapticSettings::getPhysicsHELIScaleZMed() { return m_physicsHELIScaleZMed; }
+// BF2.exe 0x004BE1D0.
 void HapticSettings::setPhysicsHELIScaleZMed(float value) { m_physicsHELIScaleZMed = value; }
+// BF2.exe 0x004BE1E0.
 float HapticSettings::getPhysicsHELIScaleXHigh() { return m_physicsHELIScaleXHigh; }
+// BF2.exe 0x004BE1F0.
 void HapticSettings::setPhysicsHELIScaleXHigh(float value) { m_physicsHELIScaleXHigh = value; }
+// BF2.exe 0x004BE200.
 float HapticSettings::getPhysicsHELIScaleYHigh() { return m_physicsHELIScaleYHigh; }
+// BF2.exe 0x004BE210.
 void HapticSettings::setPhysicsHELIScaleYHigh(float value) { m_physicsHELIScaleYHigh = value; }
+// BF2.exe 0x004BE220.
 float HapticSettings::getPhysicsHELIScaleZHigh() { return m_physicsHELIScaleZHigh; }
+// BF2.exe 0x004BE230.
 void HapticSettings::setPhysicsHELIScaleZHigh(float value) { m_physicsHELIScaleZHigh = value; }
+// BF2.exe 0x004B8530.
 float HapticSettings::getPhysicsHELITransitionValue(int level)
 {
     switch (level) { case 0: return getPhysicsHELITransitionValueMed(); case 1: return getPhysicsHELITransitionValueHigh(); default: return 0.0f; }
 }
+// BF2.exe 0x004B8570.
 void HapticSettings::setPhysicsHELITransitionValue(int level, float value)
 {
     switch (level) { case 0: setPhysicsHELITransitionValueMed(value); break; case 1: setPhysicsHELITransitionValueHigh(value); break; default: break; }
 }
+// BF2.exe 0x004BE240.
 float HapticSettings::getPhysicsHELITransitionValueMed() { return m_physicsHELITransitionValueMed; }
+// BF2.exe 0x004BE250.
 void HapticSettings::setPhysicsHELITransitionValueMed(float value) { m_physicsHELITransitionValueMed = value; }
+// BF2.exe 0x004BE260.
 float HapticSettings::getPhysicsHELITransitionValueHigh() { return m_physicsHELITransitionValueHigh; }
+// BF2.exe 0x004BE270.
 void HapticSettings::setPhysicsHELITransitionValueHigh(float value) { m_physicsHELITransitionValueHigh = value; }
+// BF2.exe 0x004B85A0.
 int HapticSettings::getPhysicsHELISmoothTimeX(int level)
 {
     switch (level) { case 0: return getPhysicsHELISmoothTimeXLow(); case 1: return getPhysicsHELISmoothTimeXMed(); case 2: return getPhysicsHELISmoothTimeXHigh(); default: return 0; }
 }
+// BF2.exe 0x004B85E0.
 void HapticSettings::setPhysicsHELISmoothTimeX(int level, int value)
 {
     switch (level) { case 0: setPhysicsHELISmoothTimeXLow(value); break; case 1: setPhysicsHELISmoothTimeXMed(value); break; case 2: setPhysicsHELISmoothTimeXHigh(value); break; default: break; }
 }
+// BF2.exe 0x004B8630.
 int HapticSettings::getPhysicsHELISmoothTimeY(int level)
 {
     switch (level) { case 0: return getPhysicsHELISmoothTimeYLow(); case 1: return getPhysicsHELISmoothTimeYMed(); case 2: return getPhysicsHELISmoothTimeYHigh(); default: return 0; }
 }
+// BF2.exe 0x004B8670.
 void HapticSettings::setPhysicsHELISmoothTimeY(int level, int value)
 {
     switch (level) { case 0: setPhysicsHELISmoothTimeYLow(value); break; case 1: setPhysicsHELISmoothTimeYMed(value); break; case 2: setPhysicsHELISmoothTimeYHigh(value); break; default: break; }
 }
+// BF2.exe 0x004B86C0.
 int HapticSettings::getPhysicsHELISmoothTimeZ(int level)
 {
     switch (level) { case 0: return getPhysicsHELISmoothTimeZLow(); case 1: return getPhysicsHELISmoothTimeZMed(); case 2: return getPhysicsHELISmoothTimeZHigh(); default: return 0; }
 }
+// BF2.exe 0x004B8700.
 void HapticSettings::setPhysicsHELISmoothTimeZ(int level, int value)
 {
     switch (level) { case 0: setPhysicsHELISmoothTimeZLow(value); break; case 1: setPhysicsHELISmoothTimeZMed(value); break; case 2: setPhysicsHELISmoothTimeZHigh(value); break; default: break; }
 }
 int HapticSettings::getPhysicsHELISmoothTimeXLow() { return m_physicsHELISmoothTimeXLow; }
+// BF2.exe 0x004BE290.
 void HapticSettings::setPhysicsHELISmoothTimeXLow(int value) { m_physicsHELISmoothTimeXLow = value; }
+// BF2.exe 0x004BE2A0.
 int HapticSettings::getPhysicsHELISmoothTimeYLow() { return m_physicsHELISmoothTimeYLow; }
+// BF2.exe 0x004BE2B0.
 void HapticSettings::setPhysicsHELISmoothTimeYLow(int value) { m_physicsHELISmoothTimeYLow = value; }
+// BF2.exe 0x004BE2C0.
 int HapticSettings::getPhysicsHELISmoothTimeZLow() { return m_physicsHELISmoothTimeZLow; }
+// BF2.exe 0x004BE2D0.
 void HapticSettings::setPhysicsHELISmoothTimeZLow(int value) { m_physicsHELISmoothTimeZLow = value; }
 int HapticSettings::getPhysicsHELISmoothTimeXMed() { return m_physicsHELISmoothTimeXMed; }
+// BF2.exe 0x004BE2F0.
 void HapticSettings::setPhysicsHELISmoothTimeXMed(int value) { m_physicsHELISmoothTimeXMed = value; }
+// BF2.exe 0x004BE300.
 int HapticSettings::getPhysicsHELISmoothTimeYMed() { return m_physicsHELISmoothTimeYMed; }
+// BF2.exe 0x004BE310.
 void HapticSettings::setPhysicsHELISmoothTimeYMed(int value) { m_physicsHELISmoothTimeYMed = value; }
+// BF2.exe 0x004BE320.
 int HapticSettings::getPhysicsHELISmoothTimeZMed() { return m_physicsHELISmoothTimeZMed; }
+// BF2.exe 0x004BE330.
 void HapticSettings::setPhysicsHELISmoothTimeZMed(int value) { m_physicsHELISmoothTimeZMed = value; }
+// BF2.exe 0x004BE340.
 int HapticSettings::getPhysicsHELISmoothTimeXHigh() { return m_physicsHELISmoothTimeXHigh; }
+// BF2.exe 0x004BE350.
 void HapticSettings::setPhysicsHELISmoothTimeXHigh(int value) { m_physicsHELISmoothTimeXHigh = value; }
+// BF2.exe 0x004BE360.
 int HapticSettings::getPhysicsHELISmoothTimeYHigh() { return m_physicsHELISmoothTimeYHigh; }
 void HapticSettings::setPhysicsHELISmoothTimeYHigh(int value) { m_physicsHELISmoothTimeYHigh = value; }
+// BF2.exe 0x004BE380.
 int HapticSettings::getPhysicsHELISmoothTimeZHigh() { return m_physicsHELISmoothTimeZHigh; }
+// BF2.exe 0x004BE390.
 void HapticSettings::setPhysicsHELISmoothTimeZHigh(int value) { m_physicsHELISmoothTimeZHigh = value; }
+// BF2.exe 0x004BE3A0.
 Vec3 HapticSettings::getPhysicsSEAScale() { return m_physicsSEAScale; }
+// BF2.exe 0x004BF950.
 void HapticSettings::setPhysicsSEAScale(float x, float y, float z) { m_physicsSEAScale.x = x; m_physicsSEAScale.y = y; m_physicsSEAScale.z = z; }
+// BF2.exe 0x004BE3D0.
 float HapticSettings::getPhysicsSEAScaleXLow() { return m_physicsSEAScaleXLow; }
+// BF2.exe 0x004BE3E0.
 void HapticSettings::setPhysicsSEAScaleXLow(float value) { m_physicsSEAScaleXLow = value; }
+// BF2.exe 0x004BE3F0.
 float HapticSettings::getPhysicsSEAScaleYLow() { return m_physicsSEAScaleYLow; }
+// BF2.exe 0x004BE400.
 void HapticSettings::setPhysicsSEAScaleYLow(float value) { m_physicsSEAScaleYLow = value; }
+// BF2.exe 0x004BE410.
 float HapticSettings::getPhysicsSEAScaleZLow() { return m_physicsSEAScaleZLow; }
+// BF2.exe 0x004BE420.
 void HapticSettings::setPhysicsSEAScaleZLow(float value) { m_physicsSEAScaleZLow = value; }
+// BF2.exe 0x004BE430.
 float HapticSettings::getPhysicsSEAScaleXMed() { return m_physicsSEAScaleXMed; }
+// BF2.exe 0x004BE440.
 void HapticSettings::setPhysicsSEAScaleXMed(float value) { m_physicsSEAScaleXMed = value; }
+// BF2.exe 0x004BE450.
 float HapticSettings::getPhysicsSEAScaleYMed() { return m_physicsSEAScaleYMed; }
+// BF2.exe 0x004BE460.
 void HapticSettings::setPhysicsSEAScaleYMed(float value) { m_physicsSEAScaleYMed = value; }
+// BF2.exe 0x004BE470.
 float HapticSettings::getPhysicsSEAScaleZMed() { return m_physicsSEAScaleZMed; }
+// BF2.exe 0x004BE480.
 void HapticSettings::setPhysicsSEAScaleZMed(float value) { m_physicsSEAScaleZMed = value; }
+// BF2.exe 0x004BE490.
 float HapticSettings::getPhysicsSEAScaleXHigh() { return m_physicsSEAScaleXHigh; }
 void HapticSettings::setPhysicsSEAScaleXHigh(float value) { m_physicsSEAScaleXHigh = value; }
+// BF2.exe 0x004BE4B0.
 float HapticSettings::getPhysicsSEAScaleYHigh() { return m_physicsSEAScaleYHigh; }
+// BF2.exe 0x004BE4C0.
 void HapticSettings::setPhysicsSEAScaleYHigh(float value) { m_physicsSEAScaleYHigh = value; }
+// BF2.exe 0x004BE4D0.
 float HapticSettings::getPhysicsSEAScaleZHigh() { return m_physicsSEAScaleZHigh; }
 void HapticSettings::setPhysicsSEAScaleZHigh(float value) { m_physicsSEAScaleZHigh = value; }
+// BF2.exe 0x004B8750.
 float HapticSettings::getPhysicsSEATransitionValue(int level)
 {
     switch (level) { case 0: return getPhysicsSEATransitionValueMed(); case 1: return getPhysicsSEATransitionValueHigh(); default: return 0.0f; }
 }
+// BF2.exe 0x004B8790.
 void HapticSettings::setPhysicsSEATransitionValue(int level, float value)
 {
     switch (level) { case 0: setPhysicsSEATransitionValueMed(value); break; case 1: setPhysicsSEATransitionValueHigh(value); break; default: break; }
 }
 float HapticSettings::getPhysicsSEATransitionValueMed() { return m_physicsSEATransitionValueMed; }
 void HapticSettings::setPhysicsSEATransitionValueMed(float value) { m_physicsSEATransitionValueMed = value; }
+// BF2.exe 0x004BE500.
 float HapticSettings::getPhysicsSEATransitionValueHigh() { return m_physicsSEATransitionValueHigh; }
+// BF2.exe 0x004BE510.
 void HapticSettings::setPhysicsSEATransitionValueHigh(float value) { m_physicsSEATransitionValueHigh = value; }
+// BF2.exe 0x004B87C0.
 int HapticSettings::getPhysicsSEASmoothTimeX(int level)
 {
     switch (level) { case 0: return getPhysicsSEASmoothTimeXLow(); case 1: return getPhysicsSEASmoothTimeXMed(); case 2: return getPhysicsSEASmoothTimeXHigh(); default: return 0; }
 }
+// BF2.exe 0x004B8800.
 void HapticSettings::setPhysicsSEASmoothTimeX(int level, int value)
 {
     switch (level) { case 0: setPhysicsSEASmoothTimeXLow(value); break; case 1: setPhysicsSEASmoothTimeXMed(value); break; case 2: setPhysicsSEASmoothTimeXHigh(value); break; default: break; }
 }
+// BF2.exe 0x004B8850.
 int HapticSettings::getPhysicsSEASmoothTimeY(int level)
 {
     switch (level) { case 0: return getPhysicsSEASmoothTimeYLow(); case 1: return getPhysicsSEASmoothTimeYMed(); case 2: return getPhysicsSEASmoothTimeYHigh(); default: return 0; }
 }
+// BF2.exe 0x004B8890.
 void HapticSettings::setPhysicsSEASmoothTimeY(int level, int value)
 {
     switch (level) { case 0: setPhysicsSEASmoothTimeYLow(value); break; case 1: setPhysicsSEASmoothTimeYMed(value); break; case 2: setPhysicsSEASmoothTimeYHigh(value); break; default: break; }
 }
+// BF2.exe 0x004B88E0.
 int HapticSettings::getPhysicsSEASmoothTimeZ(int level)
 {
     switch (level) { case 0: return getPhysicsSEASmoothTimeZLow(); case 1: return getPhysicsSEASmoothTimeZMed(); case 2: return getPhysicsSEASmoothTimeZHigh(); default: return 0; }
 }
+// BF2.exe 0x004B8920.
 void HapticSettings::setPhysicsSEASmoothTimeZ(int level, int value)
 {
     switch (level) { case 0: setPhysicsSEASmoothTimeZLow(value); break; case 1: setPhysicsSEASmoothTimeZMed(value); break; case 2: setPhysicsSEASmoothTimeZHigh(value); break; default: break; }
 }
+// BF2.exe 0x004BE520.
 int HapticSettings::getPhysicsSEASmoothTimeXLow() { return m_physicsSEASmoothTimeXLow; }
+// BF2.exe 0x004BE530.
 void HapticSettings::setPhysicsSEASmoothTimeXLow(int value) { m_physicsSEASmoothTimeXLow = value; }
+// BF2.exe 0x004BE540.
 int HapticSettings::getPhysicsSEASmoothTimeYLow() { return m_physicsSEASmoothTimeYLow; }
+// BF2.exe 0x004BE550.
 void HapticSettings::setPhysicsSEASmoothTimeYLow(int value) { m_physicsSEASmoothTimeYLow = value; }
+// BF2.exe 0x004BE560.
 int HapticSettings::getPhysicsSEASmoothTimeZLow() { return m_physicsSEASmoothTimeZLow; }
+// BF2.exe 0x004BE570.
 void HapticSettings::setPhysicsSEASmoothTimeZLow(int value) { m_physicsSEASmoothTimeZLow = value; }
+// BF2.exe 0x004BE580.
 int HapticSettings::getPhysicsSEASmoothTimeXMed() { return m_physicsSEASmoothTimeXMed; }
+// BF2.exe 0x004BE590.
 void HapticSettings::setPhysicsSEASmoothTimeXMed(int value) { m_physicsSEASmoothTimeXMed = value; }
+// BF2.exe 0x004BE5A0.
 int HapticSettings::getPhysicsSEASmoothTimeYMed() { return m_physicsSEASmoothTimeYMed; }
+// BF2.exe 0x004BE5B0.
 void HapticSettings::setPhysicsSEASmoothTimeYMed(int value) { m_physicsSEASmoothTimeYMed = value; }
+// BF2.exe 0x004BE5C0.
 int HapticSettings::getPhysicsSEASmoothTimeZMed() { return m_physicsSEASmoothTimeZMed; }
+// BF2.exe 0x004BE5D0.
 void HapticSettings::setPhysicsSEASmoothTimeZMed(int value) { m_physicsSEASmoothTimeZMed = value; }
+// BF2.exe 0x004BE5E0.
 int HapticSettings::getPhysicsSEASmoothTimeXHigh() { return m_physicsSEASmoothTimeXHigh; }
+// BF2.exe 0x004BE5F0.
 void HapticSettings::setPhysicsSEASmoothTimeXHigh(int value) { m_physicsSEASmoothTimeXHigh = value; }
+// BF2.exe 0x004BE600.
 int HapticSettings::getPhysicsSEASmoothTimeYHigh() { return m_physicsSEASmoothTimeYHigh; }
+// BF2.exe 0x004BE610.
 void HapticSettings::setPhysicsSEASmoothTimeYHigh(int value) { m_physicsSEASmoothTimeYHigh = value; }
+// BF2.exe 0x004BE620.
 int HapticSettings::getPhysicsSEASmoothTimeZHigh() { return m_physicsSEASmoothTimeZHigh; }
+// BF2.exe 0x004BE630.
 void HapticSettings::setPhysicsSEASmoothTimeZHigh(int value) { m_physicsSEASmoothTimeZHigh = value; }
 float HapticSettings::getDamageScale() { return m_damageScale; }
+// BF2.exe 0x004BE650.
 void HapticSettings::setDamageScale(float value) { m_damageScale = value; }
+// BF2.exe 0x004B8970.
 float HapticSettings::getRecoilPunchScale(int weaponClass)
 {
     switch (weaponClass) {
@@ -1247,6 +1508,7 @@ float HapticSettings::getRecoilPunchScale(int weaponClass)
     default: return getRecoilPunchScalePISTOL();
     }
 }
+// BF2.exe 0x004B8B40.
 void HapticSettings::setRecoilPunchScale(int weaponClass, float value)
 {
     switch (weaponClass) {
@@ -1272,6 +1534,7 @@ void HapticSettings::setRecoilPunchScale(int weaponClass, float value)
     default: break;
     }
 }
+// BF2.exe 0x004B8D50.
 float HapticSettings::getRecoilPunchTime(int weaponClass)
 {
     switch (weaponClass) {
@@ -1296,6 +1559,7 @@ float HapticSettings::getRecoilPunchTime(int weaponClass)
     default: return getRecoilPunchTimePISTOL();
     }
 }
+// BF2.exe 0x004B8F20.
 void HapticSettings::setRecoilPunchTime(int weaponClass, float value)
 {
     switch (weaponClass) {
@@ -1321,6 +1585,7 @@ void HapticSettings::setRecoilPunchTime(int weaponClass, float value)
     default: break;
     }
 }
+// BF2.exe 0x004B9130.
 float HapticSettings::getRecoilYawScale(int weaponClass)
 {
     switch (weaponClass) {
@@ -1345,6 +1610,7 @@ float HapticSettings::getRecoilYawScale(int weaponClass)
     default: return getRecoilYawScalePISTOL();
     }
 }
+// BF2.exe 0x004B9300.
 void HapticSettings::setRecoilYawScale(int weaponClass, float value)
 {
     switch (weaponClass) {
@@ -1370,6 +1636,7 @@ void HapticSettings::setRecoilYawScale(int weaponClass, float value)
     default: break;
     }
 }
+// BF2.exe 0x004B9510.
 float HapticSettings::getRecoilPitchScale(int weaponClass)
 {
     switch (weaponClass) {
@@ -1394,6 +1661,7 @@ float HapticSettings::getRecoilPitchScale(int weaponClass)
     default: return getRecoilPitchScalePISTOL();
     }
 }
+// BF2.exe 0x004B96E0.
 void HapticSettings::setRecoilPitchScale(int weaponClass, float value)
 {
     switch (weaponClass) {
@@ -1422,40 +1690,71 @@ void HapticSettings::setRecoilPitchScale(int weaponClass, float value)
 float HapticSettings::getRecoilPunchScaleRIFLE() { return m_recoilPunchScaleRIFLE; }
 void HapticSettings::setRecoilPunchScaleRIFLE(float value) { m_recoilPunchScaleRIFLE = value; }
 float HapticSettings::getRecoilPunchTimeRIFLE() { return m_recoilPunchTimeRIFLE; }
+// BF2.exe 0x004BE680.
 void HapticSettings::setRecoilPunchTimeRIFLE(float value) { m_recoilPunchTimeRIFLE = value; }
 float HapticSettings::getRecoilYawScaleRIFLE() { return m_recoilYawScaleRIFLE; }
+// BF2.exe 0x004BE6A0.
 void HapticSettings::setRecoilYawScaleRIFLE(float value) { m_recoilYawScaleRIFLE = value; }
+// BF2.exe 0x004BE6B0.
 float HapticSettings::getRecoilPitchScaleRIFLE() { return m_recoilPitchScaleRIFLE; }
+// BF2.exe 0x004BE6C0.
 void HapticSettings::setRecoilPitchScaleRIFLE(float value) { m_recoilPitchScaleRIFLE = value; }
+// BF2.exe 0x004BE6D0.
 float HapticSettings::getRecoilPunchScaleRIFLELAUNCHER() { return m_recoilPunchScaleRIFLELAUNCHER; }
 void HapticSettings::setRecoilPunchScaleRIFLELAUNCHER(float value) { m_recoilPunchScaleRIFLELAUNCHER = value; }
+// BF2.exe 0x004BE6F0.
 float HapticSettings::getRecoilPunchTimeRIFLELAUNCHER() { return m_recoilPunchTimeRIFLELAUNCHER; }
+// BF2.exe 0x004BE700.
 void HapticSettings::setRecoilPunchTimeRIFLELAUNCHER(float value) { m_recoilPunchTimeRIFLELAUNCHER = value; }
+// BF2.exe 0x004BE710.
 float HapticSettings::getRecoilYawScaleRIFLELAUNCHER() { return m_recoilYawScaleRIFLELAUNCHER; }
 void HapticSettings::setRecoilYawScaleRIFLELAUNCHER(float value) { m_recoilYawScaleRIFLELAUNCHER = value; }
+// BF2.exe 0x004BE720.
 float HapticSettings::getRecoilPitchScaleRIFLELAUNCHER() { return m_recoilPitchScaleRIFLELAUNCHER; }
+// BF2.exe 0x004BE730.
 void HapticSettings::setRecoilPitchScaleRIFLELAUNCHER(float value) { m_recoilPitchScaleRIFLELAUNCHER = value; }
+// BF2.exe 0x004BE740.
 float HapticSettings::getRecoilPunchScaleCARBINE() { return m_recoilPunchScaleCARBINE; }
+// BF2.exe 0x004BE750.
 void HapticSettings::setRecoilPunchScaleCARBINE(float value) { m_recoilPunchScaleCARBINE = value; }
+// BF2.exe 0x004BE760.
 float HapticSettings::getRecoilPunchTimeCARBINE() { return m_recoilPunchTimeCARBINE; }
+// BF2.exe 0x004BE770.
 void HapticSettings::setRecoilPunchTimeCARBINE(float value) { m_recoilPunchTimeCARBINE = value; }
+// BF2.exe 0x004BE780.
 float HapticSettings::getRecoilYawScaleCARBINE() { return m_recoilYawScaleCARBINE; }
+// BF2.exe 0x004BE790.
 void HapticSettings::setRecoilYawScaleCARBINE(float value) { m_recoilYawScaleCARBINE = value; }
+// BF2.exe 0x004BE7A0.
 float HapticSettings::getRecoilPitchScaleCARBINE() { return m_recoilPitchScaleCARBINE; }
+// BF2.exe 0x004BE7B0.
 void HapticSettings::setRecoilPitchScaleCARBINE(float value) { m_recoilPitchScaleCARBINE = value; }
+// BF2.exe 0x004BE7C0.
 float HapticSettings::getRecoilPunchScaleLMG() { return m_recoilPunchScaleLMG; }
+// BF2.exe 0x004BE7D0.
 void HapticSettings::setRecoilPunchScaleLMG(float value) { m_recoilPunchScaleLMG = value; }
+// BF2.exe 0x004BE7E0.
 float HapticSettings::getRecoilPunchTimeLMG() { return m_recoilPunchTimeLMG; }
+// BF2.exe 0x004BE7F0.
 void HapticSettings::setRecoilPunchTimeLMG(float value) { m_recoilPunchTimeLMG = value; }
+// BF2.exe 0x004BE800.
 float HapticSettings::getRecoilYawScaleLMG() { return m_recoilYawScaleLMG; }
+// BF2.exe 0x004BE810.
 void HapticSettings::setRecoilYawScaleLMG(float value) { m_recoilYawScaleLMG = value; }
+// BF2.exe 0x004BE820.
 float HapticSettings::getRecoilPitchScaleLMG() { return m_recoilPitchScaleLMG; }
+// BF2.exe 0x004BE830.
 void HapticSettings::setRecoilPitchScaleLMG(float value) { m_recoilPitchScaleLMG = value; }
+// BF2.exe 0x004BE840.
 float HapticSettings::getRecoilPunchScaleSNIPER() { return m_recoilPunchScaleSNIPER; }
+// BF2.exe 0x004BE850.
 void HapticSettings::setRecoilPunchScaleSNIPER(float value) { m_recoilPunchScaleSNIPER = value; }
+// BF2.exe 0x004BE860.
 float HapticSettings::getRecoilPunchTimeSNIPER() { return m_recoilPunchTimeSNIPER; }
 void HapticSettings::setRecoilPunchTimeSNIPER(float value) { m_recoilPunchTimeSNIPER = value; }
+// BF2.exe 0x004BE880.
 float HapticSettings::getRecoilYawScaleSNIPER() { return m_recoilYawScaleSNIPER; }
+// BF2.exe 0x004BE890.
 void HapticSettings::setRecoilYawScaleSNIPER(float value) { m_recoilYawScaleSNIPER = value; }
 float HapticSettings::getRecoilPitchScaleSNIPER() { return m_recoilPitchScaleSNIPER; }
 void HapticSettings::setRecoilPitchScaleSNIPER(float value) { m_recoilPitchScaleSNIPER = value; }
@@ -1463,134 +1762,257 @@ float HapticSettings::getRecoilPunchScalePISTOL() { return m_recoilPunchScalePIS
 void HapticSettings::setRecoilPunchScalePISTOL(float value) { m_recoilPunchScalePISTOL = value; }
 float HapticSettings::getRecoilPunchTimePISTOL() { return m_recoilPunchTimePISTOL; }
 void HapticSettings::setRecoilPunchTimePISTOL(float value) { m_recoilPunchTimePISTOL = value; }
+// BF2.exe 0x004BE900.
 float HapticSettings::getRecoilYawScalePISTOL() { return m_recoilYawScalePISTOL; }
+// BF2.exe 0x004BE910.
 void HapticSettings::setRecoilYawScalePISTOL(float value) { m_recoilYawScalePISTOL = value; }
+// BF2.exe 0x004BE920.
 float HapticSettings::getRecoilPitchScalePISTOL() { return m_recoilPitchScalePISTOL; }
+// BF2.exe 0x004BE930.
 void HapticSettings::setRecoilPitchScalePISTOL(float value) { m_recoilPitchScalePISTOL = value; }
+// BF2.exe 0x004BE940.
 float HapticSettings::getRecoilPunchScaleLAUNCHER() { return m_recoilPunchScaleLAUNCHER; }
+// BF2.exe 0x004BE950.
 void HapticSettings::setRecoilPunchScaleLAUNCHER(float value) { m_recoilPunchScaleLAUNCHER = value; }
+// BF2.exe 0x004BE960.
 float HapticSettings::getRecoilPunchTimeLAUNCHER() { return m_recoilPunchTimeLAUNCHER; }
+// BF2.exe 0x004BE970.
 void HapticSettings::setRecoilPunchTimeLAUNCHER(float value) { m_recoilPunchTimeLAUNCHER = value; }
+// BF2.exe 0x004BE980.
 float HapticSettings::getRecoilYawScaleLAUNCHER() { return m_recoilYawScaleLAUNCHER; }
+// BF2.exe 0x004BE990.
 void HapticSettings::setRecoilYawScaleLAUNCHER(float value) { m_recoilYawScaleLAUNCHER = value; }
+// BF2.exe 0x004BE9A0.
 float HapticSettings::getRecoilPitchScaleLAUNCHER() { return m_recoilPitchScaleLAUNCHER; }
+// BF2.exe 0x004BE9B0.
 void HapticSettings::setRecoilPitchScaleLAUNCHER(float value) { m_recoilPitchScaleLAUNCHER = value; }
 float HapticSettings::getRecoilPunchScaleSMG() { return m_recoilPunchScaleSMG; }
 void HapticSettings::setRecoilPunchScaleSMG(float value) { m_recoilPunchScaleSMG = value; }
+// BF2.exe 0x004BE9D0.
 float HapticSettings::getRecoilPunchTimeSMG() { return m_recoilPunchTimeSMG; }
+// BF2.exe 0x004BE9E0.
 void HapticSettings::setRecoilPunchTimeSMG(float value) { m_recoilPunchTimeSMG = value; }
+// BF2.exe 0x004BE9F0.
 float HapticSettings::getRecoilYawScaleSMG() { return m_recoilYawScaleSMG; }
+// BF2.exe 0x004BEA00.
 void HapticSettings::setRecoilYawScaleSMG(float value) { m_recoilYawScaleSMG = value; }
+// BF2.exe 0x004BEA10.
 float HapticSettings::getRecoilPitchScaleSMG() { return m_recoilPitchScaleSMG; }
+// BF2.exe 0x004BEA20.
 void HapticSettings::setRecoilPitchScaleSMG(float value) { m_recoilPitchScaleSMG = value; }
+// BF2.exe 0x004BEA30.
 float HapticSettings::getRecoilPunchScaleSHOTGUN() { return m_recoilPunchScaleSHOTGUN; }
+// BF2.exe 0x004BEA40.
 void HapticSettings::setRecoilPunchScaleSHOTGUN(float value) { m_recoilPunchScaleSHOTGUN = value; }
+// BF2.exe 0x004BEA50.
 float HapticSettings::getRecoilPunchTimeSHOTGUN() { return m_recoilPunchTimeSHOTGUN; }
+// BF2.exe 0x004BEA60.
 void HapticSettings::setRecoilPunchTimeSHOTGUN(float value) { m_recoilPunchTimeSHOTGUN = value; }
+// BF2.exe 0x004BEA70.
 float HapticSettings::getRecoilYawScaleSHOTGUN() { return m_recoilYawScaleSHOTGUN; }
+// BF2.exe 0x004BEA80.
 void HapticSettings::setRecoilYawScaleSHOTGUN(float value) { m_recoilYawScaleSHOTGUN = value; }
+// BF2.exe 0x004BEA90.
 float HapticSettings::getRecoilPitchScaleSHOTGUN() { return m_recoilPitchScaleSHOTGUN; }
+// BF2.exe 0x004BEAA0.
 void HapticSettings::setRecoilPitchScaleSHOTGUN(float value) { m_recoilPitchScaleSHOTGUN = value; }
+// BF2.exe 0x004BEAB0.
 float HapticSettings::getRecoilPunchScaleKNIFE() { return m_recoilPunchScaleKNIFE; }
+// BF2.exe 0x004BEAC0.
 void HapticSettings::setRecoilPunchScaleKNIFE(float value) { m_recoilPunchScaleKNIFE = value; }
+// BF2.exe 0x004BEAD0.
 float HapticSettings::getRecoilPunchTimeKNIFE() { return m_recoilPunchTimeKNIFE; }
+// BF2.exe 0x004BEAE0.
 void HapticSettings::setRecoilPunchTimeKNIFE(float value) { m_recoilPunchTimeKNIFE = value; }
+// BF2.exe 0x004BEAF0.
 float HapticSettings::getRecoilYawScaleKNIFE() { return m_recoilYawScaleKNIFE; }
+// BF2.exe 0x004BEB00.
 void HapticSettings::setRecoilYawScaleKNIFE(float value) { m_recoilYawScaleKNIFE = value; }
+// BF2.exe 0x004BEB10.
 float HapticSettings::getRecoilPitchScaleKNIFE() { return m_recoilPitchScaleKNIFE; }
+// BF2.exe 0x004BEB20.
 void HapticSettings::setRecoilPitchScaleKNIFE(float value) { m_recoilPitchScaleKNIFE = value; }
+// BF2.exe 0x004BEB30.
 float HapticSettings::getRecoilPunchScaleDEFIB() { return m_recoilPunchScaleDEFIB; }
+// BF2.exe 0x004BEB40.
 void HapticSettings::setRecoilPunchScaleDEFIB(float value) { m_recoilPunchScaleDEFIB = value; }
+// BF2.exe 0x004BEB50.
 float HapticSettings::getRecoilPunchTimeDEFIB() { return m_recoilPunchTimeDEFIB; }
+// BF2.exe 0x004BEB60.
 void HapticSettings::setRecoilPunchTimeDEFIB(float value) { m_recoilPunchTimeDEFIB = value; }
+// BF2.exe 0x004BEB70.
 float HapticSettings::getRecoilYawScaleDEFIB() { return m_recoilYawScaleDEFIB; }
+// BF2.exe 0x004BEB80.
 void HapticSettings::setRecoilYawScaleDEFIB(float value) { m_recoilYawScaleDEFIB = value; }
+// BF2.exe 0x004BEB90.
 float HapticSettings::getRecoilPitchScaleDEFIB() { return m_recoilPitchScaleDEFIB; }
+// BF2.exe 0x004BEBA0.
 void HapticSettings::setRecoilPitchScaleDEFIB(float value) { m_recoilPitchScaleDEFIB = value; }
+// BF2.exe 0x004BEBB0.
 float HapticSettings::getRecoilPunchScaleDROP() { return m_recoilPunchScaleDROP; }
+// BF2.exe 0x004BEBC0.
 void HapticSettings::setRecoilPunchScaleDROP(float value) { m_recoilPunchScaleDROP = value; }
+// BF2.exe 0x004BEBD0.
 float HapticSettings::getRecoilPunchTimeDROP() { return m_recoilPunchTimeDROP; }
+// BF2.exe 0x004BEBE0.
 void HapticSettings::setRecoilPunchTimeDROP(float value) { m_recoilPunchTimeDROP = value; }
+// BF2.exe 0x004BEBF0.
 float HapticSettings::getRecoilYawScaleDROP() { return m_recoilYawScaleDROP; }
+// BF2.exe 0x004BEC00.
 void HapticSettings::setRecoilYawScaleDROP(float value) { m_recoilYawScaleDROP = value; }
+// BF2.exe 0x004BEC10.
 float HapticSettings::getRecoilPitchScaleDROP() { return m_recoilPitchScaleDROP; }
+// BF2.exe 0x004BEC20.
 void HapticSettings::setRecoilPitchScaleDROP(float value) { m_recoilPitchScaleDROP = value; }
+// BF2.exe 0x004BEC30.
 float HapticSettings::getRecoilPunchScaleTHROWN() { return m_recoilPunchScaleTHROWN; }
+// BF2.exe 0x004BEC40.
 void HapticSettings::setRecoilPunchScaleTHROWN(float value) { m_recoilPunchScaleTHROWN = value; }
+// BF2.exe 0x004BEC50.
 float HapticSettings::getRecoilPunchTimeTHROWN() { return m_recoilPunchTimeTHROWN; }
+// BF2.exe 0x004BEC60.
 void HapticSettings::setRecoilPunchTimeTHROWN(float value) { m_recoilPunchTimeTHROWN = value; }
+// BF2.exe 0x004BEC70.
 float HapticSettings::getRecoilYawScaleTHROWN() { return m_recoilYawScaleTHROWN; }
+// BF2.exe 0x004BEC80.
 void HapticSettings::setRecoilYawScaleTHROWN(float value) { m_recoilYawScaleTHROWN = value; }
+// BF2.exe 0x004BEC90.
 float HapticSettings::getRecoilPitchScaleTHROWN() { return m_recoilPitchScaleTHROWN; }
+// BF2.exe 0x004BECA0.
 void HapticSettings::setRecoilPitchScaleTHROWN(float value) { m_recoilPitchScaleTHROWN = value; }
+// BF2.exe 0x004BECB0.
 float HapticSettings::getRecoilPunchScaleV_LMG() { return m_recoilPunchScaleV_LMG; }
+// BF2.exe 0x004BECC0.
 void HapticSettings::setRecoilPunchScaleV_LMG(float value) { m_recoilPunchScaleV_LMG = value; }
+// BF2.exe 0x004BECD0.
 float HapticSettings::getRecoilPunchTimeV_LMG() { return m_recoilPunchTimeV_LMG; }
+// BF2.exe 0x004BECE0.
 void HapticSettings::setRecoilPunchTimeV_LMG(float value) { m_recoilPunchTimeV_LMG = value; }
+// BF2.exe 0x004BECF0.
 float HapticSettings::getRecoilYawScaleV_LMG() { return m_recoilYawScaleV_LMG; }
+// BF2.exe 0x004BED00.
 void HapticSettings::setRecoilYawScaleV_LMG(float value) { m_recoilYawScaleV_LMG = value; }
+// BF2.exe 0x004BED10.
 float HapticSettings::getRecoilPitchScaleV_LMG() { return m_recoilPitchScaleV_LMG; }
+// BF2.exe 0x004BED20.
 void HapticSettings::setRecoilPitchScaleV_LMG(float value) { m_recoilPitchScaleV_LMG = value; }
+// BF2.exe 0x004BED30.
 float HapticSettings::getRecoilPunchScaleV_HMG() { return m_recoilPunchScaleV_HMG; }
+// BF2.exe 0x004BED40.
 void HapticSettings::setRecoilPunchScaleV_HMG(float value) { m_recoilPunchScaleV_HMG = value; }
+// BF2.exe 0x004BED50.
 float HapticSettings::getRecoilPunchTimeV_HMG() { return m_recoilPunchTimeV_HMG; }
+// BF2.exe 0x004BED60.
 void HapticSettings::setRecoilPunchTimeV_HMG(float value) { m_recoilPunchTimeV_HMG = value; }
+// BF2.exe 0x004BED70.
 float HapticSettings::getRecoilYawScaleV_HMG() { return m_recoilYawScaleV_HMG; }
+// BF2.exe 0x004BED80.
 void HapticSettings::setRecoilYawScaleV_HMG(float value) { m_recoilYawScaleV_HMG = value; }
+// BF2.exe 0x004BED90.
 float HapticSettings::getRecoilPitchScaleV_HMG() { return m_recoilPitchScaleV_HMG; }
+// BF2.exe 0x004BEDA0.
 void HapticSettings::setRecoilPitchScaleV_HMG(float value) { m_recoilPitchScaleV_HMG = value; }
+// BF2.exe 0x004BEDB0.
 float HapticSettings::getRecoilPunchScaleV_HELIGUN() { return m_recoilPunchScaleV_HELIGUN; }
+// BF2.exe 0x004BEDC0.
 void HapticSettings::setRecoilPunchScaleV_HELIGUN(float value) { m_recoilPunchScaleV_HELIGUN = value; }
+// BF2.exe 0x004BEDD0.
 float HapticSettings::getRecoilPunchTimeV_HELIGUN() { return m_recoilPunchTimeV_HELIGUN; }
+// BF2.exe 0x004BEDE0.
 void HapticSettings::setRecoilPunchTimeV_HELIGUN(float value) { m_recoilPunchTimeV_HELIGUN = value; }
+// BF2.exe 0x004BEDF0.
 float HapticSettings::getRecoilYawScaleV_HELIGUN() { return m_recoilYawScaleV_HELIGUN; }
+// BF2.exe 0x004BEE00.
 void HapticSettings::setRecoilYawScaleV_HELIGUN(float value) { m_recoilYawScaleV_HELIGUN = value; }
+// BF2.exe 0x004BEE10.
 float HapticSettings::getRecoilPitchScaleV_HELIGUN() { return m_recoilPitchScaleV_HELIGUN; }
+// BF2.exe 0x004BEE20.
 void HapticSettings::setRecoilPitchScaleV_HELIGUN(float value) { m_recoilPitchScaleV_HELIGUN = value; }
+// BF2.exe 0x004BEE30.
 float HapticSettings::getRecoilPunchScaleV_AIRGUN() { return m_recoilPunchScaleV_AIRGUN; }
+// BF2.exe 0x004BEE40.
 void HapticSettings::setRecoilPunchScaleV_AIRGUN(float value) { m_recoilPunchScaleV_AIRGUN = value; }
+// BF2.exe 0x004BEE50.
 float HapticSettings::getRecoilPunchTimeV_AIRGUN() { return m_recoilPunchTimeV_AIRGUN; }
+// BF2.exe 0x004BEE60.
 void HapticSettings::setRecoilPunchTimeV_AIRGUN(float value) { m_recoilPunchTimeV_AIRGUN = value; }
+// BF2.exe 0x004BEE70.
 float HapticSettings::getRecoilYawScaleV_AIRGUN() { return m_recoilYawScaleV_AIRGUN; }
+// BF2.exe 0x004BEE80.
 void HapticSettings::setRecoilYawScaleV_AIRGUN(float value) { m_recoilYawScaleV_AIRGUN = value; }
+// BF2.exe 0x004BEE90.
 float HapticSettings::getRecoilPitchScaleV_AIRGUN() { return m_recoilPitchScaleV_AIRGUN; }
+// BF2.exe 0x004BEEA0.
 void HapticSettings::setRecoilPitchScaleV_AIRGUN(float value) { m_recoilPitchScaleV_AIRGUN = value; }
+// BF2.exe 0x004BEEB0.
 float HapticSettings::getRecoilPunchScaleV_MISSILE() { return m_recoilPunchScaleV_MISSILE; }
+// BF2.exe 0x004BEEC0.
 void HapticSettings::setRecoilPunchScaleV_MISSILE(float value) { m_recoilPunchScaleV_MISSILE = value; }
+// BF2.exe 0x004BEED0.
 float HapticSettings::getRecoilPunchTimeV_MISSILE() { return m_recoilPunchTimeV_MISSILE; }
+// BF2.exe 0x004BEEE0.
 void HapticSettings::setRecoilPunchTimeV_MISSILE(float value) { m_recoilPunchTimeV_MISSILE = value; }
+// BF2.exe 0x004BEEF0.
 float HapticSettings::getRecoilYawScaleV_MISSILE() { return m_recoilYawScaleV_MISSILE; }
+// BF2.exe 0x004BEF00.
 void HapticSettings::setRecoilYawScaleV_MISSILE(float value) { m_recoilYawScaleV_MISSILE = value; }
+// BF2.exe 0x004BEF10.
 float HapticSettings::getRecoilPitchScaleV_MISSILE() { return m_recoilPitchScaleV_MISSILE; }
+// BF2.exe 0x004BEF20.
 void HapticSettings::setRecoilPitchScaleV_MISSILE(float value) { m_recoilPitchScaleV_MISSILE = value; }
+// BF2.exe 0x004BEF30.
 float HapticSettings::getRecoilPunchScaleV_ARMORCANNON() { return m_recoilPunchScaleV_ARMORCANNON; }
+// BF2.exe 0x004BEF40.
 void HapticSettings::setRecoilPunchScaleV_ARMORCANNON(float value) { m_recoilPunchScaleV_ARMORCANNON = value; }
+// BF2.exe 0x004BEF50.
 float HapticSettings::getRecoilPunchTimeV_ARMORCANNON() { return m_recoilPunchTimeV_ARMORCANNON; }
+// BF2.exe 0x004BEF60.
 void HapticSettings::setRecoilPunchTimeV_ARMORCANNON(float value) { m_recoilPunchTimeV_ARMORCANNON = value; }
+// BF2.exe 0x004BEF70.
 float HapticSettings::getRecoilYawScaleV_ARMORCANNON() { return m_recoilYawScaleV_ARMORCANNON; }
+// BF2.exe 0x004BEF80.
 void HapticSettings::setRecoilYawScaleV_ARMORCANNON(float value) { m_recoilYawScaleV_ARMORCANNON = value; }
+// BF2.exe 0x004BEF90.
 float HapticSettings::getRecoilPitchScaleV_ARMORCANNON() { return m_recoilPitchScaleV_ARMORCANNON; }
+// BF2.exe 0x004BEFA0.
 void HapticSettings::setRecoilPitchScaleV_ARMORCANNON(float value) { m_recoilPitchScaleV_ARMORCANNON = value; }
+// BF2.exe 0x004BEFB0.
 float HapticSettings::getRecoilPunchScaleV_COAXIALGUN() { return m_recoilPunchScaleV_COAXIALGUN; }
+// BF2.exe 0x004BEFC0.
 void HapticSettings::setRecoilPunchScaleV_COAXIALGUN(float value) { m_recoilPunchScaleV_COAXIALGUN = value; }
+// BF2.exe 0x004BEFD0.
 float HapticSettings::getRecoilPunchTimeV_COAXIALGUN() { return m_recoilPunchTimeV_COAXIALGUN; }
+// BF2.exe 0x004BEFE0.
 void HapticSettings::setRecoilPunchTimeV_COAXIALGUN(float value) { m_recoilPunchTimeV_COAXIALGUN = value; }
+// BF2.exe 0x004BEFF0.
 float HapticSettings::getRecoilYawScaleV_COAXIALGUN() { return m_recoilYawScaleV_COAXIALGUN; }
+// BF2.exe 0x004BF000.
 void HapticSettings::setRecoilYawScaleV_COAXIALGUN(float value) { m_recoilYawScaleV_COAXIALGUN = value; }
+// BF2.exe 0x004BF010.
 float HapticSettings::getRecoilPitchScaleV_COAXIALGUN() { return m_recoilPitchScaleV_COAXIALGUN; }
 void HapticSettings::setRecoilPitchScaleV_COAXIALGUN(float value) { m_recoilPitchScaleV_COAXIALGUN = value; }
+// BF2.exe 0x004BF020.
 float HapticSettings::getUnresolved48C() { return m_unresolved48C; }
 void HapticSettings::setUnresolved48C(float value) { m_unresolved48C = value; }
+// BF2.exe 0x004BF030.
 float HapticSettings::getUnresolved490() { return m_unresolved490; }
+// BF2.exe 0x004BF040.
 void HapticSettings::setUnresolved490(float value) { m_unresolved490 = value; }
+// BF2.exe 0x004BF050.
 float HapticSettings::getGeneralShakeScale() { return m_generalShakeScale; }
+// BF2.exe 0x004BF060.
 void HapticSettings::setGeneralShakeScale(float value) { m_generalShakeScale = value; }
+// BF2.exe 0x004BF070.
 float HapticSettings::getExplosionShakeScale() { return m_explosionShakeScale; }
+// BF2.exe 0x004BF080.
 void HapticSettings::setExplosionShakeScale(float value) { m_explosionShakeScale = value; }
+// BF2.exe 0x004BF090.
 float HapticSettings::getSpeedShakeScale() { return m_speedShakeScale; }
+// BF2.exe 0x004BF0A0.
 void HapticSettings::setSpeedShakeScale(float value) { m_speedShakeScale = value; }
 
 // (96 B): a linear search over the rows, comparing the name as given.
+// BF2.exe 0x004BD100.
 int HapticSettings::getWeaponClass(const std::string& name)
 {
     for (std::vector<WeaponClassEntry>::size_type index = 0; index < m_weaponClassMap.size(); ++index) {
@@ -1602,6 +2024,7 @@ int HapticSettings::getWeaponClass(const std::string& name)
 
 // (330 B): a lowercased copy of the name (4B9AA0 is std::transform over its characters with
 // the C tolower [INFERRED]) either updates the matching row's class id or becomes a new row.
+// BF2.exe 0x004C1970.
 void HapticSettings::addWeaponClassMap(const std::string& name, int weaponClass)
 {
     std::string lowered(name);

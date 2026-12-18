@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Player registry with case-insensitive name lookup, ID lookup and inactive-player parking.
 // Also supplies team/squad views, score/rank scratch lists and player-class names.
 // Use typed IPlayer calls so destructor-slot differences between PE and ELF remain correct.
@@ -5,6 +9,13 @@
 
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered]
+#endif
+
+// [CHOSEN, not recovered] The Windows arm keeps its spills and order at client precision.
+#if defined(_MSC_VER) && !defined(_M_IX86) && !DEDICATED && defined(BF2X87_CLIENT_FLOAT)
+using TeamBalanceReal = bf2x87::Real;
+#else
+using TeamBalanceReal = long double;
 #endif
 #include "PlayerManager.h"
 #include "PlayerScoreData.h"
@@ -699,10 +710,11 @@ IPlayer* PlayerManager::getNextPlayerFromId(int id)
     return 0;
 }
 
-// ELF 0x8302040 / PE 0x4503A0. Weight/count names are [INFERRED]. Preserve repeated
+// ELF 0x8302040 / dedicated PE 0x4503A0 / BF2.exe 0x4D7790. Weight/count names are [INFERRED]. Preserve repeated
 // queries, pre-mode arithmetic, unguarded denominators and RNG only on the final tie.
-// [PLATFORM] Explicit float casts follow each port's spills. MSVC long double is double;
-// this expresses the extended intermediates without claiming every x87 rounding edge.
+// [PLATFORM] BF2.exe 0x4D7805..0x4D783E uses a reciprocal weight sum and float targets/errors;
+// 0x4D7937..0x4D797B retains both placement scores. The dedicated PE has the same order.
+// ELF uses direct weight division and float placement scores. Native precision follows X87Compat.h.
 int PlayerManager::getTeamToAddPlayer(float team1Weight, float team2Weight)
 {
     int team1Count = 0;
@@ -722,16 +734,16 @@ int PlayerManager::getTeamToAddPlayer(float team1Weight, float team2Weight)
 
 #if defined(_WIN32)
     const int total = team1Count + team2Count;
-    const long double reciprocalWeightSum = 1.0L /
-        (static_cast<long double>(team1Weight) + team2Weight);
+    const TeamBalanceReal reciprocalWeightSum = TeamBalanceReal(1.0f) /
+        (static_cast<TeamBalanceReal>(team1Weight) + team2Weight);
     const float target1 = static_cast<float>(team1Weight * reciprocalWeightSum);
-    const float error1 = static_cast<float>(static_cast<long double>(team1Count) / total - target1);
+    const float error1 = static_cast<float>(static_cast<TeamBalanceReal>(team1Count) / total - target1);
     const float team2AsFloat = static_cast<float>(team2Count);
     const float target2 = static_cast<float>(team2Weight * reciprocalWeightSum);
-    const float error2 = static_cast<float>(static_cast<long double>(team2AsFloat) / total - target2);
+    const float error2 = static_cast<float>(static_cast<TeamBalanceReal>(team2AsFloat) / total - target2);
 #else
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+    // [CHOSEN, not recovered] Follow the shared numeric arm and explicit store boundaries.
     const float team1AsFloat = static_cast<float>(team1Count);
     const float totalAsFloat = static_cast<float>(team1Count + team2Count);
     const float team2AsFloat = static_cast<float>(team2Count);
@@ -766,16 +778,16 @@ int PlayerManager::getTeamToAddPlayer(float team1Weight, float team2Weight)
 #if defined(_WIN32)
         const float team1BotsAsFloat = static_cast<float>(team1BotCount);
         const int configuredBotCount = serverSettings->getCoopBotCount();
-        const long double actualBotRatio = static_cast<long double>(team1BotsAsFloat) /
-            configuredBotCount * 100.0L;
+        const TeamBalanceReal actualBotRatio = static_cast<TeamBalanceReal>(team1BotsAsFloat) /
+            configuredBotCount * TeamBalanceReal(100.0f);
 #else
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+    // [CHOSEN, not recovered] Follow the shared numeric arm and explicit store boundaries.
         const int configuredBotCount = serverSettings->getCoopBotCount();
         const float team1BotsAsFloat = static_cast<float>(team1BotCount);
         const float configuredBotsAsFloat = static_cast<float>(configuredBotCount);
         const bf2x87::Real actualBotRatio = static_cast<bf2x87::Real>(team1BotsAsFloat) /
-            configuredBotsAsFloat * 100.0L;
+            configuredBotsAsFloat * bf2x87::Real(100.0f);
 #else
         const int configuredBotCount = serverSettings->getCoopBotCount();
         const float team1BotsAsFloat = static_cast<float>(team1BotCount);
@@ -798,15 +810,15 @@ int PlayerManager::getTeamToAddPlayer(float team1Weight, float team2Weight)
 #if defined(_WIN32)
     const int firstTotal = team2Count + (team1Count + 1);
     const int secondTotal = (team2Count + 1) + team1Count;
-    const long double placement1 = std::fabs(
-        (static_cast<long double>(team1Count + 1) / firstTotal - target1) -
-        (static_cast<long double>(team2AsFloat) / firstTotal - target2));
-    const long double placement2 = std::fabs(
-        (static_cast<long double>(team1Count) / secondTotal - target1) -
-        (static_cast<long double>(team2Count + 1) / secondTotal - target2));
+    const TeamBalanceReal placement1 = std::fabs(
+        (static_cast<TeamBalanceReal>(team1Count + 1) / firstTotal - target1) -
+        (static_cast<TeamBalanceReal>(team2AsFloat) / firstTotal - target2));
+    const TeamBalanceReal placement2 = std::fabs(
+        (static_cast<TeamBalanceReal>(team1Count) / secondTotal - target1) -
+        (static_cast<TeamBalanceReal>(team2Count + 1) / secondTotal - target2));
 #else
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+    // [CHOSEN, not recovered] Follow the shared numeric arm and explicit store boundaries.
     const bf2x87::Real target1 = static_cast<bf2x87::Real>(team1Weight) / weightSum;
     const bf2x87::Real target2 = static_cast<bf2x87::Real>(team2Weight) / weightSum;
     const float firstTotal = static_cast<float>(team2Count + (team1Count + 1));

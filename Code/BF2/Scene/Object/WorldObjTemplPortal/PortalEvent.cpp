@@ -27,4 +27,8 @@ unsigned int PortalEvent::getPortalId() const
     return m_portalId;
 }
 
+// ELF 0x08325D40 / 0x08325D50: borrowed payload pointers.
+IObject* PortalEvent::getPassingObject() const { return m_passingObject; }
+IObject* PortalEvent::getPortalObject() const { return m_portalObject; }
+
 } } }

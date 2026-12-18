@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 
 // Static-mesh silhouette rendering for lightmap generation and shadow passes.
 

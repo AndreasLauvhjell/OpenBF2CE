@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // gameswf_types.h	-- Thatcher Ulrich <tu@tulrich.com> 2003
 
 // This source code has been donated to the Public Domain.  Do
@@ -510,10 +514,10 @@ namespace gameswf
 	// SwiffPlayer.dll 0x1009E1A0: interpolate, add 0.5, truncate and keep the low byte.
 	void	rgba::set_lerp(const rgba& a, const rgba& b, float f)
 	{
-		m_r = (Uint8) bf2x87::toInt64Truncate(a.m_r + ((long double) b.m_r - a.m_r) * f + 0.5L);
-		m_g = (Uint8) bf2x87::toInt64Truncate(a.m_g + ((long double) b.m_g - a.m_g) * f + 0.5L);
-		m_b = (Uint8) bf2x87::toInt64Truncate(a.m_b + ((long double) b.m_b - a.m_b) * f + 0.5L);
-		m_a = (Uint8) bf2x87::toInt64Truncate(a.m_a + ((long double) b.m_a - a.m_a) * f + 0.5L);
+		m_r = (Uint8) bf2x87::toInt64Truncate(a.m_r + ((bf2x87::Real) b.m_r - a.m_r) * f + bf2x87::Real(0.5f));
+		m_g = (Uint8) bf2x87::toInt64Truncate(a.m_g + ((bf2x87::Real) b.m_g - a.m_g) * f + bf2x87::Real(0.5f));
+		m_b = (Uint8) bf2x87::toInt64Truncate(a.m_b + ((bf2x87::Real) b.m_b - a.m_b) * f + bf2x87::Real(0.5f));
+		m_a = (Uint8) bf2x87::toInt64Truncate(a.m_a + ((bf2x87::Real) b.m_a - a.m_a) * f + bf2x87::Real(0.5f));
 	}
 
 
@@ -586,14 +590,14 @@ namespace gameswf
 	// SwiffPlayer.dll 0x1009E410; the maximum corner is stored first.
 	void rect::transform(const matrix& m)
 	{
-		const long double x0 = (long double)m.m_[0][0] * m_x_min
-			+ (long double)m.m_[0][1] * m_y_min + m.m_[0][2];
-		const long double y0 = (long double)m.m_[1][0] * m_x_min
-			+ (long double)m.m_[1][1] * m_y_min + m.m_[1][2];
-		const long double x1 = (long double)m.m_[0][0] * m_x_max
-			+ (long double)m.m_[0][1] * m_y_max + m.m_[0][2];
-		const long double y1 = (long double)m.m_[1][0] * m_x_max
-			+ (long double)m.m_[1][1] * m_y_max + m.m_[1][2];
+		const bf2x87::Real x0 = (bf2x87::Real)m.m_[0][0] * m_x_min
+			+ (bf2x87::Real)m.m_[0][1] * m_y_min + m.m_[0][2];
+		const bf2x87::Real y0 = (bf2x87::Real)m.m_[1][0] * m_x_min
+			+ (bf2x87::Real)m.m_[1][1] * m_y_min + m.m_[1][2];
+		const bf2x87::Real x1 = (bf2x87::Real)m.m_[0][0] * m_x_max
+			+ (bf2x87::Real)m.m_[0][1] * m_y_max + m.m_[0][2];
+		const bf2x87::Real y1 = (bf2x87::Real)m.m_[1][0] * m_x_max
+			+ (bf2x87::Real)m.m_[1][1] * m_y_max + m.m_[1][2];
 		m_x_max = (float)x1;
 		m_y_max = (float)y1;
 		m_x_min = (float)x0;
@@ -637,10 +641,10 @@ namespace gameswf
 	void	rect::set_lerp(const rect& a, const rect& b, float t)
 	// Set this to the lerp of a and b.
 	{
-		m_x_min = (float)(a.m_x_min + ((long double)b.m_x_min - a.m_x_min) * t);
-		m_y_min = (float)(a.m_y_min + ((long double)b.m_y_min - a.m_y_min) * t);
-		m_x_max = (float)(a.m_x_max + ((long double)b.m_x_max - a.m_x_max) * t);
-		m_y_max = (float)(a.m_y_max + ((long double)b.m_y_max - a.m_y_max) * t);
+		m_x_min = (float)(a.m_x_min + ((bf2x87::Real)b.m_x_min - a.m_x_min) * t);
+		m_y_min = (float)(a.m_y_min + ((bf2x87::Real)b.m_y_min - a.m_y_min) * t);
+		m_x_max = (float)(a.m_x_max + ((bf2x87::Real)b.m_x_max - a.m_x_max) * t);
+		m_y_max = (float)(a.m_y_max + ((bf2x87::Real)b.m_y_max - a.m_y_max) * t);
 	}
 
 

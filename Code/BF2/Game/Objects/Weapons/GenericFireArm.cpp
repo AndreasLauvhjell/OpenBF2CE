@@ -65,6 +65,9 @@ namespace hfe {
 
 namespace world {
 
+// ELF 0x08254FA0: the firearm template performs no initialization here.
+void GenericFireArmTemplate::templateInitialize() {}
+
 namespace {
 
 // [TEMP] [CHOSEN, not recovered] BF2_LOG_BOTREACT: one real round of a bot on foot, with the angle from the
@@ -1501,6 +1504,7 @@ bool GenericFireArm::checkAreaToFireZipline(Soldier* soldier,
 // .  The complete dispatcher.  WeaponFireEvent is the exact 0x3C-byte POD passed
 // to every component's common +0x38 slot.  Retail deliberately leaves its padding and the sound-
 // only maximum word untouched until those arms need them.
+// BF2.exe 0x005E28D0.
 void GenericFireArm::postFire(FireState requestedState,
                               int fireCount,
                               int dummyShots,

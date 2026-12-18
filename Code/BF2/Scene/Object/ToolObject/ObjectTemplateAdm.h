@@ -1,22 +1,25 @@
 // Administrator shared by editor commands and dedicated-server level scripts.
 // The file-scope instance creates static objects and spawners through Object.create.
-// The layer array starts with visible main; the two flag bytes and trailing field are [UNRESOLVED].
+// The layer array starts with visible main; persistence uses the owned memory stream.
 // Header name [INFERRED]; source path is attested. Unimplemented operations remain [FRONTIER].
 
 #ifndef SCENE_OBJECT_TOOLOBJECT_OBJECTTEMPLATEADM_H     // [INFERRED] guard style
 #define SCENE_OBJECT_TOOLOBJECT_OBJECTTEMPLATEADM_H
 
 #include <string>
+#include <vector>
 
 #include "../../../Core/Ids.h"
 #include "../../../Core/SmartItf.h"
 #include "../../../Math/Vec3.h"
+#include "../../../Math/Mat4.h"
 
 namespace dice {
 namespace hfe {
 
 namespace world { class IObject; class IObjectTemplate; }
-namespace io { class IMemStream; }
+namespace io { class IMemStream; class IStream; class File; }
+template <typename T> class StringHash;
 
 namespace tool {
 
@@ -27,11 +30,12 @@ class ObjectTemplateAdm
 public:
     struct Layer
     {
-        std::string name;
-        bool        hidden;
+        std::string name;                            // ELF +0x00
+        bool        hidden;                          // ELF +0x04; layer stride 0x08
     };
 
     ObjectTemplateAdm();
+    ~ObjectTemplateAdm();
 
     // Creation - the `Object.create` family (all three read end to end)
     // if template && (setActiveObjectTemplate(template), getActiveObjectTemplate())
@@ -91,20 +95,80 @@ public:
     void deleteObject(world::IObject* object);
     void deleteTemplate(const world::IObjectTemplate* objectTemplate);
 
-    // [FRONTIER] Remaining editor object/template persistence and layer operations require their
-    // corresponding implementations.
+    std::string listMeshes();
+    std::string listTextures();
+    std::string listObjects();
+    std::string listTemplates(const std::string& prefix);
+    void deleteAllTemplates();
+    void deleteAllObjects();
+
+    bool saveTemplate(const world::IObjectTemplate*, const std::string&);
+    bool saveAllUsedTemplates(const std::string&) const;
+    bool saveVehicleTemplate(const world::IObjectTemplate*, const std::string&);
+    bool saveTemporaryVehicleTemplate(const world::IObjectTemplate*, const std::string&);
+    void saveTemplateHierarchy(io::IStream*, const world::IObjectTemplate*, StringHash<std::string>&);
+    int getTemplateCategory(const world::IObjectTemplate*);
+    void saveTemplateHierarchy2(io::IStream*, io::IStream*, io::IStream*,
+                               const world::IObjectTemplate*, StringHash<std::string>&);
+    void saveVehiclesTemplateHierarchy(io::IStream*, const world::IObjectTemplate*, StringHash<std::string>&);
+    bool saveTemplateToFile(const std::string& templateName, const std::string&);
+    bool saveAllSpawnTemplates(const std::string&, bool spawnPoints, bool objectSpawners, bool controlPoints);
+    std::string listAllVehicles();
+    // Dedicated-server bodies return the supplied position without changing terrain or objects.
+    Vec3 setObjectToGround(world::IObject*);
+    Vec3 getGroundPos(const Vec3&);
+    bool saveAllTemplates(const std::string&);
+    bool saveAllObjects(const std::string&, bool spawnPoints, bool objectSpawners, bool controlPoints);
+    bool saveAllSpawners();
+    void saveSpawners(bool spawnPoints, bool objectSpawners, bool controlPoints);
+    bool saveAllTemplatesAndObjects(const std::string& objects, const std::string& templates);
+    bool loadAllObjects(const std::string& file, const std::string& path);
+    bool loadAllTemplates(const std::string& file, const std::string& path);
+    bool loadAllTemplatesAndObjects(const std::string&, const std::string&,
+                                   const std::string&, const std::string&);
+    void updateTemplate(const world::IObjectTemplate*);
+    void updateAllTemplates();
+    Mat4 getMoveObjectToCameraMatrix(world::IObject*);
+
+    void deleteAllLayers();
+    int getLayerId(const std::string& name);
+    bool getLayerName(int id, std::string& name);
+    void setActiveLayer(const std::string& name);
+    void setActiveLayerId(int id);
+    std::string listLayers();
+    void createNewLayer(const std::string& name);
+    void removeLayer(const std::string& name);
+    // Replaces the layer named by the second argument with the first argument.
+    void renameLayer(const std::string& name, const std::string& existing);
+    void hideLayer(const std::string& name);
+    void showLayer(const std::string& name);
+    void activateNextLayer();
+    bool isLayerHidden(int id);
+
+    void quickReloadTemplate(const world::IObjectTemplate*);
+    void quickReloadActiveTemplate(const world::IObjectTemplate*);
+    bool setShowEntryPoints(bool);
+    void saveAllEffects();
+    int restoreFolderFromArchive(const std::string&);
+    void saveTreeStructure(io::IStream*, const world::IObjectTemplate*, int depth);
+    int saveTemplateTreeStructure(const std::string& templateName, const std::string& file);
+    int saveFolderToArchive(const std::string&, bool, bool);
+    int addArchiveFiles(const std::string&, std::vector<std::string>&, bool);
+
+    static std::string mActiveLayer;
+    static int mActiveLayerId;
+    static std::string mDefaultSaveObjectFile;
+    static std::string mDefaultSaveObjectTemplateFile;
 
 private:
+    friend struct ObjectTemplateAdmConsoleAccess;
     // Lazily creates m_memStream (through the CID_MemStream factory) or clears the existing one.
     void initMemStream();
 
     unsigned char m_flag0;                           // +0x000
     unsigned char m_flag1;                           // +0x001
-    Layer         m_layers[128];                     // +0x004
-    int           m_unresolved404;                   // +0x404
-    // Attested at +0x808; the intervening fields are not yet reconstructed, so this model places it
-    // after m_unresolved404 rather than at the shipped offset.
-    SmartItf<io::IMemStream, &io::IID_IMemStream> m_memStream;
+    Layer         m_layers[128];                     // ELF +0x004..+0x403
+    SmartItf<io::IMemStream, &io::IID_IMemStream> m_memStream; // ELF +0x404; sizeof 0x408
 };
 
 // The file-scope instance ModuleToolObject.cpp's console executors address directly (0x8AB0B40 -

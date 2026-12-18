@@ -311,10 +311,13 @@ void GameSpyBackend::shutdown()
     m_isInitialized = 0;
 }
 
-bool GameSpyBackend::isInitialized()
+bool GameSpyBackend::isInitialized() const
 {
     return m_isInitialized != 0;
 }
+
+// ELF 0x080BE5D0 / dedicated PE 0x00616420: the backend's fixed query-provider name.
+const char* GameSpyBackend::getName() const { return "gs_qr2"; }
 
 GameSpyCDKeyAuthenticator* GameSpyBackend::getAuthenticator()
 {

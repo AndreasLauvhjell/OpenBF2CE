@@ -24,6 +24,7 @@ IWeaponZoomComp::~IWeaponZoomComp()
 {
 }
 
+// BF2.exe 0x0067CF50.
 ZoomComp::ZoomComp(ZoomCompTemplate* objectTemplate)
     : m_template(objectTemplate)
 {
@@ -32,6 +33,7 @@ ZoomComp::ZoomComp(ZoomCompTemplate* objectTemplate)
     m_refCount = 1;
 }
 
+// BF2.exe 0x0067CDB0.
 ZoomComp::~ZoomComp()
 {
 }

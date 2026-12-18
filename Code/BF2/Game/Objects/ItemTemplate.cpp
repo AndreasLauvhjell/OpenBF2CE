@@ -53,6 +53,19 @@ int ItemTemplate::getItemIndex() const { return m_itemIndex; }
 void ItemTemplate::setItemType(int itemType) { m_itemType = itemType; }
 int ItemTemplate::getItemType() const { return m_itemType; }
 
+// ELF 0x08182D50/0x08182D70, BF2.exe 0x005F1730/0x005F1740: direct rank access.
+void ItemTemplate::setRank(int rank) { m_rank = rank; }
+int ItemTemplate::getRank() const { return m_rank; }
+
+// ELF 0x08183450/0x08183470, BF2.exe 0x005965C0/0x005965D0: direct team access.
+void ItemTemplate::setTeam(int team) { m_team = team; }
+int ItemTemplate::getTeam() { return m_team; }
+
+// ELF 0x08183480/0x081834A0, BF2.exe 0x005965E0/0x005965F0:
+// byte access at ELF +0x194 / PE +0x244; the constructor leaves it unwritten.
+void ItemTemplate::setTeamChange(bool enabled) { m_teamChange = enabled; }
+bool ItemTemplate::getTeamChange() { return m_teamChange; }
+
 // . Vtable +0x10. by the getClassID sweep - see
 // SoldierTemplate::getClassID in Soldier.cpp for what a missing one of these actually costs.
 unsigned int ItemTemplate::getClassID() const

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // HUD event payload handling. [INFERRED] Source split. Unimplemented leaves stop when invoked.
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../Platform/X87Compat.h" // [CHOSEN, not recovered]
@@ -70,7 +74,7 @@ float stingerDelay(const char* name)
             }
 #else
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain x87-width values on both Mac architectures.
+    // [CHOSEN, not recovered] Follow the shared numeric arm and explicit store boundaries.
             delay = static_cast<float>(static_cast<bf2x87::Real>(sample[2]) + sample[1] + sample[0]);
 #else
             delay = static_cast<float>(static_cast<long double>(sample[2]) + sample[1] + sample[0]);
@@ -85,6 +89,7 @@ float stingerDelay(const char* name)
 }
 
 // Converts HUD text to wide characters using a buffer sized from the narrow string length.
+// BF2.exe 0x0074DC00
 std::wstring convertHudEventText(const std::string& text)
 {
     wchar_t* buffer = new wchar_t[text.size() + 1];
@@ -95,6 +100,7 @@ std::wstring convertHudEventText(const std::string& text)
     return result;
 }
 
+// BF2.exe 0x00759E50
 void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
 {
     if (!game) return;

@@ -177,7 +177,7 @@ std::vector<Vec3> collisionIntersectFaces;
 
 void RopeLink::setAwake() {}
 
-float EngineBase::getCurrentDifferentialRPM(float) const { return 0.0f; }
+bf2x87::EngineValue EngineBase::getCurrentDifferentialRPM(float) const { return bf2x87::wide(0.0f); }
 void Engine::feedbackLoop(Vec3, const Vec3&) {}
 void Engine::setTrackHasContact(float) {}
 float PhysicsSpring::getWheelRadius() const { return 0.1f; }

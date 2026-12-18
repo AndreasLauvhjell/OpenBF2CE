@@ -80,6 +80,7 @@ int AIObjectUnit::getId() const
     return AIOFUnit;
 }
 
+// BF2.exe 0x008227A0; shared with AIObjectPhysical through its virtual getId call.
 void AIObjectUnit::createInformationPlugIn(unsigned int handle, bool real)
 {
     static_cast<IInformationFactory*>(BFSingletonServer::m_iInformationFactory)
@@ -306,6 +307,7 @@ float AIObjectUnit::getCullDistanceSqr() const
     return m_template->m_cullDistanceSquared;
 }
 
+// BF2.exe 0x00822690: client field +0x20; the ELF double alignment places it at +0x1C.
 void AIObjectUnit::setMissileLockStatus(int status)
 {
     m_missileLockStatus = status;

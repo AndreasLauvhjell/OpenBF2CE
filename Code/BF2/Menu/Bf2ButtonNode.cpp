@@ -12,6 +12,7 @@
 namespace dice { namespace meme {
 namespace {
 // 737EE0, the shared release the other Bf2 node units each spell locally.
+// BF2.exe 0x00737EE0
 void releaseButtonName(char*& owned)
 {
     ::operator delete(owned);
@@ -23,6 +24,7 @@ void releaseButtonName(char*& owned)
 // storage, as the mouse area's size. The position half stays (0,0) until a
 // setMouseArea row supplies one. +90/+94 are zeroed twice, before and after
 // the two FILDs, and +B4/+B8 are never written at all.
+// BF2.exe 0x007D0A80
 Bf2ButtonNode::Bf2ButtonNode(const char* name, int, int, int width, int height)
     : Bf2PictureNode(),
       m_normalTexture(0), m_pressedTexture(0), m_highlightTexture(0), m_currentTexture(0),
@@ -50,12 +52,14 @@ Bf2ButtonNode::~Bf2ButtonNode()
     releaseButtonName(m_name);
 }
 
+// BF2.exe 0x007D0CE0
 TypeDescriptor* Bf2ButtonNode::getClassType()
 {
     static ClassTypeDescriptor<Bf2ButtonNode, Bf2PictureNode> type("dice::meme::Bf2ButtonNode");
     return &type;
 }
 TypeDescriptor* Bf2ButtonNode::getType() { return getClassType(); }
+// BF2.exe 0x007D0A70
 unsigned int Bf2ButtonNode::getObjectSize() { return sizeof(Bf2ButtonNode); }
 
 namespace {
@@ -67,6 +71,7 @@ TypeDescriptor* const registeredBf2ButtonNodeType = Bf2ButtonNode::getClassType(
 // The chosen accessors for the original +C0 and +EC..+110 slots.
 
 // 7D0A10, the +C0 slot. Three arguments, none of them read.
+// BF2.exe 0x007D0A10
 bool Bf2ButtonNode::releasePointerForHud()
 {
     m_pointerHeld = false;
@@ -77,6 +82,7 @@ bool Bf2ButtonNode::releasePointerForHud()
 // 7D0650, +EC. A zero texture is refused before the index is even looked at,
 // index 0 and anything above 3 are refused, and the index-1 arm answers with the
 // index's low byte instead of a literal 1 (the same value, reproduced as read).
+// BF2.exe 0x007D0650
 bool Bf2ButtonNode::setTextureForHud(int index, TextureHandle texture)
 {
     if (!texture) return false;
@@ -91,16 +97,21 @@ bool Bf2ButtonNode::setTextureForHud(int index, TextureHandle texture)
 }
 
 // 7D0B50/7D0B70, +F0/+F4. No range test at all - the console rows do it.
+// BF2.exe 0x007D0B50
 bool Bf2ButtonNode::setActionForHud(Action* action, int index)
 { m_actions[index] = action; return true; }
+// BF2.exe 0x007D0B70
 bool Bf2ButtonNode::setAltActionForHud(Action* action, int index)
 { m_altActions[index] = action; return true; }
 
 // 7D0B90/7D0BA0, +F8/+FC.
+// BF2.exe 0x007D0B90
 Action* Bf2ButtonNode::getActionForHud(int index) { return m_actions[index]; }
+// BF2.exe 0x007D0BA0
 Action* Bf2ButtonNode::getAltActionForHud(int index) { return m_altActions[index]; }
 
 // 7D0690, +100. The size pair is stored before the position pair.
+// BF2.exe 0x007D0690
 bool Bf2ButtonNode::setMouseAreaForHud(int x, int y, int width, int height)
 {
     m_mouseAreaSize.x = static_cast<float>(width);
@@ -112,6 +123,7 @@ bool Bf2ButtonNode::setMouseAreaForHud(int x, int y, int width, int height)
 
 // 7D0BC0, +104. The four floats arrive as one 16-byte by-value block, which the
 // shipped body copies to a local and then out again; the flag goes up last.
+// BF2.exe 0x007D0BC0
 bool Bf2ButtonNode::setMouseOverColorForHud(Color color)
 {
     m_mouseOverColor = color;
@@ -120,11 +132,14 @@ bool Bf2ButtonNode::setMouseOverColorForHud(Color color)
 }
 
 
+// BF2.exe 0x007D0C10
 bool Bf2ButtonNode::setDebugForHud(bool enabled) { m_debug = enabled; return true; }
 
 // 7D0C30/7D0C50, +10C/+110: both return their pair by value through the hidden
 // pointer, which is why the shipped bodies write two dwords and answer it.
+// BF2.exe 0x007D0C30
 hfe::Vec2 Bf2ButtonNode::getMouseAreaPositionForHud() { return m_mouseAreaPosition; }
+// BF2.exe 0x007D0C50
 hfe::Vec2 Bf2ButtonNode::getMouseAreaSizeForHud() { return m_mouseAreaSize; }
 
 // The three event overrides. All three first ask the System who owns the pointer;
@@ -140,6 +155,7 @@ struct ButtonActionEvent { int kind; int words[4]; };
 // 7D0840, +74. first==1 is the ordinary press, first==0x15 the alternate one.
 // Only the press arm updates the displayed texture, and it does so after the
 // action has already run.
+// BF2.exe 0x007D0840
 bool Bf2ButtonNode::onEvent1(System* system, const Rect* bounds, const NodeState* state,
                              int first, int, int)
 {
@@ -164,6 +180,7 @@ bool Bf2ButtonNode::onEvent1(System* system, const Rect* bounds, const NodeState
 
 // 7D0910, +78. Unlike onEvent1 this one always forwards to Node::onEvent2,
 // and it refuses only when another node owns the pointer.
+// BF2.exe 0x007D0910
 bool Bf2ButtonNode::onEvent2(System* system, const Rect* bounds, const NodeState* state,
                              int first, int index)
 {
@@ -186,6 +203,7 @@ bool Bf2ButtonNode::onEvent2(System* system, const Rect* bounds, const NodeState
 }
 
 // 7D09E0, +7C. No pointer-owner test on this one, and the base always runs.
+// BF2.exe 0x007D09E0
 bool Bf2ButtonNode::onEvent3(System* system, const Rect* bounds, const NodeState* state,
                              int first, int index)
 {
@@ -195,6 +213,7 @@ bool Bf2ButtonNode::onEvent3(System* system, const Rect* bounds, const NodeState
 
 // Hit-tests the painted rectangle and runs the press or release action.
 // Points on the rectangle edges are outside. Returns true after processing the frame.
+// BF2.exe 0x007D06C0
 bool Bf2ButtonNode::updateSelf(System* system, const NodeState* state, const Rect* rect, float)
 {
     if (!m_currentTexture)
@@ -255,6 +274,7 @@ bool Bf2ButtonNode::updateSelf(System* system, const NodeState* state, const Rec
 }
 
 // Draws the optional debug overlay, then the button picture. The hover color is unused.
+// BF2.exe 0x007D0D20
 void Bf2ButtonNode::paintSelf(System* system, const NodeState* state, const Rect* rect,
                               const Rect* clip, RenderContext* context)
 {

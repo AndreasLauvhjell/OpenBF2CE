@@ -21,17 +21,20 @@ void psmType3EmissionDirection(float* output, void* descriptor, void* self)
 // rounded to float, sin(theta) is taken on the unrounded angle (as in the type-0 sphere).
 void psmType3EmissionSphere(float* output, void* descriptor, void* self, unsigned char* record)
 {
-    const float phi=static_cast<float>(psmEmissionRandomInteger()*static_cast<double>(3.7450703871400037e-7f));
-    const double theta=psmEmissionRandomInteger()*static_cast<double>(1.8725351935700019e-7f);
-    const float savedTheta=static_cast<float>(theta), sineTheta=static_cast<float>(::sin(theta));
-    const float yRandom=static_cast<float>(psmEmissionUnit()), xRandom=static_cast<float>(psmEmissionUnit());
-    const double zRadius=psmEmissionRandomInteger()*static_cast<double>(psmDescriptor3<float>(descriptor,0x18))
-        *0.000000059604644775390625;
-    const double xRadius=static_cast<double>(xRandom)*psmDescriptor3<float>(descriptor,0x10);
-    const double yRadius=static_cast<double>(yRandom)*psmDescriptor3<float>(descriptor,0x14);
-    psmRuntimeField<float>(record,0x44)=static_cast<float>(::cos(phi)*xRadius*sineTheta);
-    psmRuntimeField<float>(record,0x48)=static_cast<float>(::sin(phi)*yRadius*sineTheta);
-    psmRuntimeField<float>(record,0x4C)=static_cast<float>(::cos(savedTheta)*zRadius);
+    using namespace bf2x87;
+    const float phi = store(mul(wideExact(psmEmissionRandomInteger()), 3.7450703871400037e-7f));
+    const Real theta = mul(wideExact(psmEmissionRandomInteger()), 1.8725351935700019e-7f);
+    const float savedTheta = store(theta);
+    const float sineTheta = store(sineOperand(theta));
+    const float yRandom = static_cast<float>(psmEmissionUnit());
+    const float xRandom = static_cast<float>(psmEmissionUnit());
+    const Real zRadius = mul(mul(wideExact(psmEmissionRandomInteger()),
+        psmDescriptor3<float>(descriptor,0x18)), 0.000000059604644775390625f);
+    const Real xRadius = mul(xRandom, psmDescriptor3<float>(descriptor,0x10));
+    const Real yRadius = mul(yRandom, psmDescriptor3<float>(descriptor,0x14));
+    psmRuntimeField<float>(record,0x44) = store(mul(mul(cosineOperand(wide(phi)), xRadius), sineTheta));
+    psmRuntimeField<float>(record,0x48) = sineProduct(wide(phi), yRadius, sineTheta);
+    psmRuntimeField<float>(record,0x4C) = store(mul(cosineOperand(wide(savedTheta)), zRadius));
     psmType3EmissionDirection(output,descriptor,self);
 }
 
@@ -40,9 +43,12 @@ void psmType3EmissionSphere(float* output, void* descriptor, void* self, unsigne
 // radius component; the distributions are sampled Z, Y, X.
 void psmType3EmissionCylinder(float* output, void* descriptor, void* self, unsigned char* record)
 {
-    const double angle=(psmEmissionSymmetric()*psmDescriptor3<float>(descriptor,0x58)
-        +psmDescriptor3<float>(descriptor,0x5C))*psmType3DegreesToRadians;
-    const float cosine=static_cast<float>(::cos(angle)), sine=static_cast<float>(::sin(angle));
+    using namespace bf2x87;
+    const Real angle = mul(add(mul(wideExact(psmEmissionSymmetric()),
+        psmDescriptor3<float>(descriptor,0x58)), psmDescriptor3<float>(descriptor,0x5C)),
+        psmType3DegreesToRadians);
+    const float cosine = store(cosineOperand(angle));
+    const float sine = store(sineOperand(angle));
     unsigned int axis=0;                          // 10183CEB compares radius.x with itself: no effect
     if (psmDescriptor3<float>(descriptor,0x14)>psmDescriptor3<float>(descriptor,0x10)) axis=1;
     if (psmDescriptor3<float>(descriptor,0x18)>psmDescriptor3<float>(descriptor,0x10+4*axis)) axis=2;

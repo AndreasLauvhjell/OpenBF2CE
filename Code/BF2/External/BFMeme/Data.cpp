@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // All instructions read from BF2.exe. No matching dedicated ELF Data class.
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
@@ -20,6 +24,7 @@
 #endif
 namespace dice { namespace meme {
 namespace {
+// BF2.exe 0x00737DC0
 char* cloneName(const char* name)
 {
     if (!name) return 0;
@@ -32,6 +37,7 @@ class DataTypeDescriptor : public ClassTypeDescriptor<Data, Object>
 {
 public:
     DataTypeDescriptor() : ClassTypeDescriptor<Data, Object>("dice::meme::Data") {}
+    // BF2.exe 0x00829CB0
     RuntimeObject* create() override // 0x829CB0 -> 0x737D60 (ordinary operator new)
     {
         void* allocation = ::operator new(sizeof(Data));
@@ -47,9 +53,10 @@ public:
 
 // Formats by truncation, preserving the x87 remainder across fractional digits.
 // Whole and fractional conversions use different integer widths and overflow behavior.
+// BF2.exe 0x00737FD0
 void formatStringDataFloat(float value, char* output, int digits)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     double magnitude = value;
     char* cursor = output;
     if (value < 0.0f) {
@@ -117,7 +124,7 @@ void formatStringDataFloat(float value, char* output, int digits)
         mov cursor, edi
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // The dec/jnz counter is unsigned: a nonpositive digit count runs 2^32 times, as shipped.
     {
         double fraction = magnitude - static_cast<double>(integral);
@@ -132,7 +139,7 @@ void formatStringDataFloat(float value, char* output, int digits)
 #endif
     *cursor = 0;
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     double magnitude = value;
     char* cursor = output;
     if (value < 0.0f) {
@@ -168,12 +175,16 @@ void formatStringDataFloat(float value, char* output, int digits)
 
 // Plain sprintf through literal89E620 ("%i"); no width, precision or
 // buffer bound. Every caller reserves twelve bytes, which INT_MIN fills exactly.
+// BF2.exe 0x007380B0
 void formatStringDataInt(int value, char* output)
 {
     std::sprintf(output, "%i", value);
 }
+// BF2.exe 0x00829C90
 Data::Data(const char* name) : m_name(cloneName(name)) {}
+// BF2.exe 0x008299A0
 Data::~Data() { ::operator delete(m_name); m_name = 0; }
+// BF2.exe 0x00829C50
 TypeDescriptor* Data::getClassType()
 {
     static DataTypeDescriptor type;
@@ -182,6 +193,7 @@ TypeDescriptor* Data::getClassType()
 TypeDescriptor* Data::getType() { return getClassType(); }
 unsigned int Data::getObjectSize() { return sizeof(Data); }
 const char* Data::getName() { return m_name; }
+// BF2.exe 0x0082E420
 bool Data::setName(const char* name)
 {
     ::operator delete(m_name);
@@ -193,13 +205,17 @@ bool Data::slot_0x20() { return false; }
 bool Data::slot_0x24() { return false; }
 bool Data::onCreate(System*) { return true; }
 bool Data::streamProperties(System*, Stream*) { return true; }
+// BF2.exe 0x00829AB0
 bool Data::setFloatElement(System* system, int, float value)
 { setFloat(system, value); return true; }
+// BF2.exe 0x00829A90
 bool Data::setWideStringElement(System* system, int, const wchar_t* value)
 { setWideString(system, value); return true; }
+// BF2.exe 0x00829A70
 bool Data::setStringElement(System* system, int, const char* value)
 { setString(system, value); return true; }
 bool Data::setFloat(System*, float) { return true; } // Exact 0x4553F0 default.
+// BF2.exe 0x008299C0
 bool Data::setWideString(System* system, const wchar_t* value)
 {
     char buffer[512];
@@ -217,13 +233,18 @@ bool Data::setWideString(System* system, const wchar_t* value)
     return true;
 }
 bool Data::setString(System*, const char*) { return true; } // Exact 0x4553F0 default.
+// BF2.exe 0x00829AD0
 float Data::getFloatElement(System* system, int) { return getFloat(system); }
 float Data::getFloat(System*) { return 0.0f; } // Exact 0x829A30 default.
+// BF2.exe 0x00829AE0
 int Data::getCharacterElement(System* system, int, int character)
 { return getCharacter(system, character); }
 int Data::getCharacter(System*, int) { return 0; } // Exact 0x6212F0 default.
+// BF2.exe 0x00829A40
 int Data::getElementCount(System*) { return 1; }
+// BF2.exe 0x00829A50
 Data* Data::getElement(int index) { return index == 0 ? this : 0; }
+// BF2.exe 0x00829B00
 int Data::getString(System* system, char* buffer, int capacity)
 {
     for (int i = 0; i < capacity; ++i) {
@@ -234,6 +255,7 @@ int Data::getString(System* system, char* buffer, int capacity)
     buffer[capacity - 1] = 0; // Shipped missing guard for nonpositive capacity.
     return capacity;
 }
+// BF2.exe 0x00829B50
 int Data::getWideString(System* system, wchar_t* buffer, int capacity)
 {
     for (int i = 0; i < capacity; ++i) {
@@ -244,6 +266,7 @@ int Data::getWideString(System* system, wchar_t* buffer, int capacity)
     buffer[capacity - 1] = 0;
     return capacity;
 }
+// BF2.exe 0x00829BA0
 int Data::getStringLength(System* system) // 829BA0; no character narrowing or bound
 {
     int length = 0;
@@ -251,10 +274,13 @@ int Data::getStringLength(System* system) // 829BA0; no character narrowing or b
     return length;
 }
 
+// BF2.exe 0x00829200
 StringData::StringData(const char* value, const char* name)
     : Data(name), m_value(cloneName(value)) {}
+// BF2.exe 0x00829230
 StringData::~StringData() // 8297C0; scalar delete, then clear, then base destruction
 { ::operator delete(m_value); m_value = 0; }
+// BF2.exe 0x008298A0
 TypeDescriptor* StringData::getClassType() // 8298A0 / descriptor949628
 {
     static StringDataTypeDescriptor type;
@@ -262,11 +288,13 @@ TypeDescriptor* StringData::getClassType() // 8298A0 / descriptor949628
 }
 TypeDescriptor* StringData::getType() { return getClassType(); }
 unsigned int StringData::getObjectSize() { return sizeof(StringData); }
+// BF2.exe 0x008292B0
 bool StringData::streamProperties(System* system, Stream* stream)
 {
     if (!Data::streamProperties(system, stream)) return false;
     return stream->streamString(&m_value, "String <do not edit>") != 0;
 }
+// BF2.exe 0x00829250
 bool StringData::setString(System*, const char* value)
 {
     ::operator delete(m_value);
@@ -281,11 +309,14 @@ bool StringData::setFloat(System* system, float value)
     setString(system, buffer); // The overridden setter's result is discarded.
     return true;
 }
+// BF2.exe 0x00829270
 float StringData::getFloat(System*) // 829270 ->737F70 ->CRT atof
 { return m_value ? static_cast<float>(std::atof(m_value)) : 0.0f; }
+// BF2.exe 0x00829290
 int StringData::getCharacter(System*, int character) // movzx, not movsx
 { return m_value ? static_cast<unsigned char>(m_value[character]) : 0; }
 
+// BF2.exe 0x0082E0D0
 FloatRefData::FloatRefData(float* value, const char* name)
     : Data(name), m_value(value), m_cachedValue(0), m_text(nullptr)
 {
@@ -294,6 +325,7 @@ FloatRefData::FloatRefData(float* value, const char* name)
     if (!m_value) m_value = &m_cachedValue;
 }
 FloatRefData::~FloatRefData() { ::operator delete(m_text); m_text = nullptr; }
+// BF2.exe 0x0082E3C0
 TypeDescriptor* FloatRefData::getClassType()
 {
     static ClassTypeDescriptor<FloatRefData, Data> type("dice::meme::FloatRefData");
@@ -301,10 +333,13 @@ TypeDescriptor* FloatRefData::getClassType()
 }
 TypeDescriptor* FloatRefData::getType() { return getClassType(); }
 unsigned int FloatRefData::getObjectSize() { return sizeof(FloatRefData); }
+// BF2.exe 0x0082E140
 bool FloatRefData::setFloat(System*, float value) { *m_value = value; return true; }
 bool FloatRefData::setString(System* system, const char* value)
 { return setFloat(system, static_cast<float>(std::atof(value))); }
+// BF2.exe 0x0082E160
 float FloatRefData::getFloat(System*) { return *m_value; }
+// BF2.exe 0x0082E170
 int FloatRefData::getCharacter(System*, int character)
 {
     if (!m_text) {
@@ -318,19 +353,24 @@ int FloatRefData::getCharacter(System*, int character)
     }
     return static_cast<signed char>(m_text[character]);
 }
+// BF2.exe 0x0082DDF0
 BoolRefData::BoolRefData(bool* value, const char* name)
     : Data(name), m_value(value), m_fallback(false)
 { if (!value) m_value = &m_fallback; }
+// BF2.exe 0x0082DE70
 bool BoolRefData::setFloat(System*, float value)
 { *m_value = value == 1.0f; return true; }
+// BF2.exe 0x0082DE20
 bool BoolRefData::setString(System*, const char* value)
 { *m_value = _stricmp(value, "true") == 0 || std::strcmp(value, "1") == 0; return true; }
+// BF2.exe 0x0082DEC0
 float BoolRefData::getFloat(System*)
 {
     // PE compares the pointed byte to exactly one. A noncanonical bool byte may
     // exist in retail HUD storage; don't replace this with a nonzero test.
     return *reinterpret_cast<unsigned char*>(m_value) == 1 ? 1.0f : 0.0f;
 }
+// BF2.exe 0x0082DEE0
 int BoolRefData::getCharacter(System*, int index)
 {
     // Helper 0x82DD30 uses a nonzero test, unlike getFloat's exact-one test.
@@ -338,6 +378,7 @@ int BoolRefData::getCharacter(System*, int index)
     if (index < 0 || index >= (value ? 4 : 5)) return 0;
     return (value ? L"true" : L"false")[index];
 }
+// BF2.exe 0x0082DEA0
 bool BoolRefData::bind(System*, bool* value)
 { m_value = value ? value : &m_fallback; return true; }
 
@@ -345,20 +386,24 @@ namespace {
 // the wide-character allocation, widening copy and
 // clone the wide reference class uses. Names [INFERRED].
 #if defined(_WIN32)
+// BF2.exe 0x00737ED0
 wchar_t* allocateWide(unsigned int characters)
 { return static_cast<wchar_t*>(::operator new(characters * 2)); }
 #else
 // [CHOSEN, not recovered] The shipped `characters * 2` is the byte size of a 16-bit
 // Windows wchar_t. POSIX wchar_t is 32 bits, so the same character count needs
 // sizeof(wchar_t) bytes each; `* 2` made every clone/widen write past its allocation.
+// BF2.exe 0x00737ED0
 wchar_t* allocateWide(unsigned int characters)
 { return static_cast<wchar_t*>(::operator new(characters * sizeof(wchar_t))); }
 #endif
+// BF2.exe 0x00737E20
 void widenInto(wchar_t* output, const char* text)
 {
     while (*text) *output++ = static_cast<unsigned char>(*text++);
     *output = 0;
 }
+// BF2.exe 0x00737F20
 wchar_t* cloneWide(const wchar_t* text)
 {
     if (!text) return nullptr;
@@ -369,6 +414,7 @@ wchar_t* cloneWide(const wchar_t* text)
     return copy;
 }
 // the wide answer to atof; it walks the wide digits itself.
+// BF2.exe 0x00737F80
 float wideToFloat(const wchar_t* text)
 {
     char narrow[64];
@@ -379,6 +425,7 @@ float wideToFloat(const wchar_t* text)
 }
 }
 
+// BF2.exe 0x008292F0
 StringRefData::StringRefData(const char** value, const char* name)
     : Data(name), m_value(value), m_fallback(nullptr)
 {
@@ -387,6 +434,7 @@ StringRefData::StringRefData(const char** value, const char* name)
     if (!m_value) m_value = &m_fallback;
 }
 StringRefData::~StringRefData() {}                          // 829800, owns nothing
+// BF2.exe 0x008298E0
 TypeDescriptor* StringRefData::getClassType()
 {
     static ClassTypeDescriptor<StringRefData, Data> type("dice::meme::StringRefData");
@@ -394,6 +442,7 @@ TypeDescriptor* StringRefData::getClassType()
 }
 TypeDescriptor* StringRefData::getType() { return getClassType(); }
 unsigned int StringRefData::getObjectSize() { return sizeof(StringRefData); }
+// BF2.exe 0x00829330
 bool StringRefData::setString(System*, const char* value)
 {
     // The slot's current text is freed and replaced with this object's own
@@ -402,26 +451,31 @@ bool StringRefData::setString(System*, const char* value)
     *m_value = cloneName(value);
     return true;
 }
+// BF2.exe 0x00829360
 bool StringRefData::setFloat(System* system, float value)
 {
     char text[32];
     formatStringDataFloat(value, text);  // seven fractional digits
     return setString(system, text);      // through the virtual, as in retail
 }
+// BF2.exe 0x00829390
 float StringRefData::getFloat(System*)
 { return *m_value ? static_cast<float>(std::atof(*m_value)) : 0.0f; }
+// BF2.exe 0x008293B0
 int StringRefData::getCharacter(System*, int character)
 {
     if (!*m_value) return 0;
     return static_cast<unsigned char>((*m_value)[character]); // movzx, unchecked index
 }
 
+// BF2.exe 0x008293D0
 WstringRefData::WstringRefData(const wchar_t** value, const char* name)
     : Data(name), m_value(value), m_fallback(nullptr)
 {
     if (!m_value) m_value = &m_fallback;
 }
 WstringRefData::~WstringRefData() {}                        // 829830, owns nothing
+// BF2.exe 0x00829920
 TypeDescriptor* WstringRefData::getClassType()
 {
     static ClassTypeDescriptor<WstringRefData, Data> type("dice::meme::WstringRefData");
@@ -429,6 +483,7 @@ TypeDescriptor* WstringRefData::getClassType()
 }
 TypeDescriptor* WstringRefData::getType() { return getClassType(); }
 unsigned int WstringRefData::getObjectSize() { return sizeof(WstringRefData); }
+// BF2.exe 0x00829410
 bool WstringRefData::setString(System*, const char* value)
 {
     ::operator delete(const_cast<wchar_t*>(*m_value));
@@ -438,6 +493,7 @@ bool WstringRefData::setString(System*, const char* value)
     widenInto(widened, value);
     return true;
 }
+// BF2.exe 0x00829450
 bool WstringRefData::setWideString(System*, const wchar_t* value)
 {
     ::operator delete(const_cast<wchar_t*>(*m_value));
@@ -450,14 +506,17 @@ bool WstringRefData::setFloat(System* system, float value)  // 829360, the share
     formatStringDataFloat(value, text);
     return setString(system, text);
 }
+// BF2.exe 0x00829480
 float WstringRefData::getFloat(System*)
 { return *m_value ? wideToFloat(*m_value) : 0.0f; }
+// BF2.exe 0x008294A0
 int WstringRefData::getCharacter(System*, int character)
 {
     if (!*m_value) return 0;
     return static_cast<unsigned short>((*m_value)[character]); // movzx, unchecked
 }
 
+// BF2.exe 0x008294C0
 WstringData::WstringData(const wchar_t* value, const char* name)
     : Data(name), m_value(cloneWide(value)) {}
 WstringData::~WstringData()
@@ -465,6 +524,7 @@ WstringData::~WstringData()
     ::operator delete(m_value);
     m_value = nullptr;
 }
+// BF2.exe 0x00829960
 TypeDescriptor* WstringData::getClassType()
 {
     static ClassTypeDescriptor<WstringData, Data> type("dice::meme::WstringData");
@@ -472,11 +532,13 @@ TypeDescriptor* WstringData::getClassType()
 }
 TypeDescriptor* WstringData::getType() { return getClassType(); }
 unsigned int WstringData::getObjectSize() { return sizeof(WstringData); }
+// BF2.exe 0x008295C0
 bool WstringData::streamProperties(System* system, Stream* stream)
 {
     if (!Data::streamProperties(system, stream)) return false;
     return stream->streamWideString(&m_value, "Wstring <do not edit>") != false;
 }
+// BF2.exe 0x008294F0
 bool WstringData::setString(System*, const char* value)
 {
     ::operator delete(m_value);
@@ -484,12 +546,14 @@ bool WstringData::setString(System*, const char* value)
     widenInto(m_value, value);
     return true; // the shipped body answers true without checking anything
 }
+// BF2.exe 0x00829530
 bool WstringData::setWideString(System*, const wchar_t* value)
 {
     ::operator delete(m_value);
     m_value = cloneWide(value);
     return true;
 }
+// BF2.exe 0x00829550
 bool WstringData::setFloat(System* system, float value)
 {
     char text[32];
@@ -497,14 +561,17 @@ bool WstringData::setFloat(System* system, float value)
     setString(system, text);
     return true; // the setter's own result is discarded here
 }
+// BF2.exe 0x00829590
 float WstringData::getFloat(System*)
 { return wideToFloat(m_value); } // no null guard, unlike the reference twin
+// BF2.exe 0x008295A0
 int WstringData::getCharacter(System*, int character)
 {
     if (!m_value) return 0;
     return static_cast<unsigned short>(m_value[character]); // movzx, unchecked
 }
 
+// BF2.exe 0x0082DA10
 IntRefData::IntRefData(int* value, const char* name)
     : Data(name), m_value(value), m_cachedValue(0), m_text(nullptr)
 {
@@ -514,6 +581,7 @@ IntRefData::IntRefData(int* value, const char* name)
     if (!m_value) m_value = &m_cachedValue;
 }
 IntRefData::~IntRefData() { ::operator delete(m_text); m_text = nullptr; }
+// BF2.exe 0x0082DA50
 bool IntRefData::setFloat(System*, float value)
 {
     // Round half away from zero, then the ordinary truncating x86 cast
@@ -527,7 +595,9 @@ bool IntRefData::setFloat(System*, float value)
 }
 bool IntRefData::setString(System* system, const char* value) // 82E110, shared body
 { return setFloat(system, static_cast<float>(std::atof(value))); }
+// BF2.exe 0x0082DAC0
 float IntRefData::getFloat(System*) { return static_cast<float>(*m_value); }
+// BF2.exe 0x0082DAD0
 int IntRefData::getCharacter(System*, int character)
 {
     if (!m_text) {

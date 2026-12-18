@@ -48,6 +48,7 @@ void sleepMilliseconds(unsigned int milliseconds)
 
 // Reads Voip.con ("<port> <password>" per line) and starts one instance per entry, mirroring the
 // shipped shell's failure text. A missing file is fatal; per-line failures are reported and skipped.
+// BF2VoipServer.exe 0x00401540; identity only, this voice copy differs from the current implementation
 bool startInstances(BF2VoipServer::CBF2VoipServer& server)
 {
     std::ifstream config("Voip.con");
@@ -112,6 +113,7 @@ BOOL WINAPI consoleHandler(DWORD eventType)
 
 } // namespace
 
+// BF2VoipServer.exe 0x00402050; identity only, this voice copy differs from the current implementation
 int main()
 {
     BF2VoipServer::CBF2VoipServer server;

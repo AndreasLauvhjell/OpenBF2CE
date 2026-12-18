@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Collects changed decal objects into texture/shadow batches, then draws and clears them.
 // [INFERRED] source placement; [CHOSEN, not recovered] filename.
 // Batches hold at most ten objects and 12288 vertices. Draws preserve kind/texture/shadow ordering.

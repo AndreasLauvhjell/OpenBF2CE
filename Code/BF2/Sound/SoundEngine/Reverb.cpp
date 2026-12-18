@@ -1,6 +1,7 @@
 // BF2Audio reverb implementation; excluded from host images to keep DLL-owned state separate.
 #if defined(BF2_IMAGE_BF2AUDIO)
 #include "Reverb.h"
+#include "../../Platform/X87Compat.h"
 #include "OpenALProvider.h"
 #include "SoundTrace.h"
 
@@ -17,6 +18,7 @@ namespace {
 const char* const kFile = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Sound\\SoundEngine\\Reverb.cpp";
 }
 
+// BF2Audio.dll 0x10015070.
 Reverb::Reverb()
 {
     std::memset(&m_preset, 0, sizeof(m_preset));
@@ -88,14 +90,15 @@ bool Reverb::load(const char* name)
 
 // 2000 * log10(volume) millibels (-10000 at or below 1e-5) on top of the
 // preset's room level, clamped to EAX's [-10000, 0].
+// BF2Audio.dll 0x100154E0.
 void Reverb::setRoomLevel(float volume)
 {
     int mb;
-    if (volume <= 0.0000099999997f)
+    if (!bf2x87::greater(bf2x87::wide(volume), bf2x87::wide(0.0000099999997f)))
         mb = -10000;
     else
-        mb = (int) (std::log10(volume) * 2000.0f);
-    int room = (int) m_preset.lRoom + mb;
+        mb = bf2x87::toIntTruncate(bf2x87::wideExact(std::log10(volume) * 2000.0f));
+    int room = bf2x87::lowWord(static_cast<std::int64_t>(static_cast<int>(m_preset.lRoom)) + mb);
     if (room >= -10000)
         room = room > 0 ? 0 : room;
     else
@@ -107,6 +110,7 @@ void Reverb::setRoomLevel(float volume)
     }
 }
 
+// BF2Audio.dll 0x100154A0.
 void Reverb::apply(ISoundProvider* provider)
 {
     if (m_dirty)

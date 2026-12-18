@@ -45,6 +45,13 @@
 namespace dice {
 namespace hfe {
 
+// ELF 0x08098A20: decrements from eleven through negative one without reading the mask.
+void printStateMask(io::NetworkableStateMask&)
+{
+    int i = 11;
+    do { --i; } while (i >= 0);
+}
+
 extern ClassManager* classManager;            // Core/Globals.cpp - the per-TU extern convention
 
 #if defined(_M_IX86)
@@ -1976,7 +1983,7 @@ bool GhostManager::readData(io::BitStream& stream)
     const float timeMs = 1000.0f * static_cast<float>(m_timeSeconds);
     if (!io::networkManager->setNetUpdate(stream, desc, timeMs, ghostActive,
                                           io::StatePrecisionGhost))
-        return false;                                    // [FRONTIER]; no m_error on this arm
+        return false;                                    // no m_error on this arm
 
     const unsigned int after =
         (stream.m_readWriteSwitch == 1) ? stream.m_readBitPos : stream.m_bitPos;

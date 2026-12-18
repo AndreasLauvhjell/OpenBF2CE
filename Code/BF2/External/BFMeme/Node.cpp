@@ -11,6 +11,7 @@
 #include "../../Menu/Bf2ButtonNode.h"
 #include "../../Menu/Bf2ObjectMarkerNode.h"
 #include "../../Menu/Bf2EditNode.h"
+#include "../../Menu/BfEditNodeInt.h"
 #include <cstdio>
 #include <cstdlib>
 #include <new>
@@ -23,6 +24,7 @@ class NodeTypeDescriptor : public TypeDescriptor
 public:
     NodeTypeDescriptor() : TypeDescriptor("dice::meme::Node") {}
     TypeDescriptor* getBaseType() override { return Object::getClassType(); }
+    // BF2.exe 0x0082C170
     RuntimeObject* create() override
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -31,8 +33,11 @@ public:
         return allocation ? new(allocation) Node : nullptr;
     }
     const char* getDescription() override { return nullptr; }
+    // BF2.exe 0x0082C130
     void addInstance() override { ++instanceCount; }
+    // BF2.exe 0x0082C140
     void removeInstance() override { --instanceCount; }       // 82C140, no zero guard
+    // BF2.exe 0x0082C150
     int getInstanceCount() override { return instanceCount; }
     unsigned int getInstanceSize() override { return sizeof(Node); }
 private:
@@ -44,12 +49,14 @@ static_assert(sizeof(NodeTypeDescriptor) == 16, "Node metadata stores its counte
 #endif
 }
 
+// BF2.exe 0x0082C190
 TypeDescriptor* Node::getClassType() // 82C190, shared by the virtual getter
 {
     static NodeTypeDescriptor type;
     return &type;
 }
 TypeDescriptor* Node::getType() { return getClassType(); }
+// BF2.exe 0x0082C1D0
 TypeDescriptor* Node::getChildType(int) { return getClassType(); } // 82C1D0, index ignored
 TypeDescriptor* getNodeClassType() { return Node::getClassType(); }
 namespace {
@@ -58,44 +65,55 @@ namespace {
 TypeDescriptor* const registeredNodeType = Node::getClassType();
 }
 
+// BF2.exe 0x0083AE10
 NodeVisitor::NodeVisitor(int mode) : m_mode(mode) {}
+// BF2.exe 0x0083AE30
 void NodeVisitor::traverse(System* system, Node*& node, const Rect* rect, NodeState* state)
 {
     visit(system, node, rect, state);
 }
 void NodeVisitor::visit(System*, Node*&, const Rect*, NodeState*) {}
+// BF2.exe 0x0083AE40
 void NodeVisitor::traverse0x08(System* system, Node*& node, const Rect* rect, NodeState* state)
 {
     traverse(system, node, rect, state);
 }
 
+// BF2.exe 0x0082C160
 Node::Node() : m_next(nullptr) {}
 Node::~Node() {}                                           // 835660, Object destructor only
 unsigned int Node::getObjectSize() { return sizeof(Node); }
+// BF2.exe 0x0082BD90
 bool Node::streamProperties(System* system, Stream* stream)
 {
     if (!Object::streamProperties(system, stream)) return false;
     return stream->streamNode0x88(system, m_next, "Next node", nullptr);
 }
 int Node::getChildCount() { return 1; }
+// BF2.exe 0x0082BD70
 Node*& Node::getChild(int) { return m_next; }                // 82BD70, index deliberately ignored
+// BF2.exe 0x0082BD80
 void Node::setChild(int, Node* child) { m_next = child; }    // 82BD80, no old-child destruction
+// BF2.exe 0x0082BC30
 void Node::visitChildren(System* system, NodeState* state, const Rect* rect, NodeVisitor* visitor)
 {
     visitor->visit(system, m_next, rect, state);             // 82BC30, does not guard null next
 }
+// BF2.exe 0x0082BC60
 void Node::paint(System* system, const NodeState* state, const Rect* rect,
                  const Rect* clip, RenderContext* context)
 {
     paintSelf(system, state, rect, clip, context);
     if (m_next) m_next->paint(system, state, rect, clip, context);
 }
+// BF2.exe 0x0082BCB0
 bool Node::update(System* system, const NodeState* state, const Rect* rect, float delta)
 {
     if (!updateSelf(system, state, rect, delta)) return false;
     if (m_next) return m_next->update(system, state, rect, delta);
     return true;
 }
+// BF2.exe 0x0082BD10
 void Node::reset()
 {
     resetNodeSelf(this);                                   // virtual+C4, recovered empty 83D270
@@ -104,6 +122,7 @@ void Node::reset()
 NodeState* Node::getState() { return nullptr; }              // 80D430; derived getter evidence
 bool Node::updateSelf(System*, const NodeState*, const Rect*, float) { return true; }
 void Node::paintSelf(System*, const NodeState*, const Rect*, const Rect*, RenderContext*) {}
+// BF2.exe 0x0082BDE0
 bool Node::dispatchEvent(System* system, const Rect* rect, const NodeState* state,
                          const NodeInputEvent* event)
 {
@@ -160,7 +179,9 @@ bool Node::dispatchEvent(System* system, const Rect* rect, const NodeState* stat
     }
 }
 bool Node::onEvent(System*, const NodeInputEvent*) { return false; }
+// BF2.exe 0x0082C110
 bool Node::onEvent1(System*, const Rect*, const NodeState*, int, int, int) { return false; }
+// BF2.exe 0x0082C120
 bool Node::onEvent2(System*, const Rect*, const NodeState*, int, int) { return false; }
 bool Node::onEvent3(System*, const Rect*, const NodeState*, int, int) { return false; }
 bool Node::onEvent4(System*, const Rect*, const NodeState*, int, int, int) { return false; }
@@ -203,11 +224,20 @@ bool dispatchNodeEvent15(Node*, System*, const Rect*, const NodeState*)
     // [CHOSEN, not recovered] [RETIRE-WHEN: node-suffix-call-frontiers]
     return false;
 }
-bool dispatchNodeEvent16(Node* node, System* system, const Rect*, const NodeState*)
+// BF2.exe 0x007AA9B0
+bool dispatchNodeEvent16(Node* node, System* system, const Rect* rect, const NodeState* state)
 {
     // Match exact descriptors while the remaining Node suffix is untyped. BfEditNode/Bf2EditNode
     // +A0 (7AA9B0): drop focus and unlock the pointer, then the 455410 false default.
     TypeDescriptor* const type = node->getType();
+    // [CHOSEN, not recovered] Extend the existing prefix-only +A0 routing by
+    // exact registered descriptor identity; no unknown Node slots are emitted.
+    // [RETIRE-WHEN: node-suffix-call-frontiers] Replace with typed Node +A0 dispatch
+    // after the complete suffix and integer-focus event path are validated.
+    // BF2.exe 0x007AACF0 is the BfEditNodeInt override reached by 0x0082BDE0.
+    TypeDescriptor* const integerType = TypeDescriptor::find("dice::meme::BfEditNodeInt");
+    if (integerType && type == integerType)
+        return static_cast<BfEditNodeInt*>(node)->releaseIntegerFocus(system, rect, state);
     if (type == BfEditNode::getClassType() || type == Bf2EditNode::getClassType()) {
         BfEditNode* const edit = static_cast<BfEditNode*>(node);
         if (edit->m_focused) {
@@ -217,8 +247,7 @@ bool dispatchNodeEvent16(Node* node, System* system, const Rect*, const NodeStat
         return false;
     }
     // Every other class in this tree keeps Node's own +A0, the shared `return false` at 455410. The
-    // remaining overrides belong to classes the tree does not build yet - BfEditNodeInt (7AACF0) and
-    // PathNode/StackPathNode (836A80); each brings its handler with it.
+    // remaining overrides belong to PathNode/StackPathNode (836A80), whose typed suffix is incomplete.
     return false;
 }
 bool dispatchNodeEvent13(Node*, System*, const Rect*, const NodeState*)

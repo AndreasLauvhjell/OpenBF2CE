@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Editable road construction, terrain projection and compiled output.
 // Tessellation helpers are included from RoadEditableTessellate.inl.
 

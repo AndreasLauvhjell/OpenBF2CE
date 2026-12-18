@@ -44,8 +44,10 @@ public:
     // Removes the entry at idx, shifting the current selection down when it pointed at or past
     // the removed entry. Returns false on an out-of-range index or when modification is disallowed.
     bool removeEntry(int idx, bool modifiableOverride = false);
-    void moveUp(int);
-    void moveDown(int);
+    // Inserts a copy at the neighbouring position, then removes the old entry.
+    // Returns false at rotation bounds; removal still observes modification permission.
+    bool moveUp(int);
+    bool moveDown(int);
     bool checkIfValidEntry(const std::string&, const std::string&);            //   NOT const
 
     bool isModifiable() const;

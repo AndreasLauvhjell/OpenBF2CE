@@ -34,6 +34,7 @@ inline bool exceedsEngineAlloc(size_t size)
 } // anonymous namespace
 #endif
 
+// BF2Audio.dll 0x10037650. [CHOSEN, not recovered] Shared-CRT replacement under issue #7.
 void* operator new(size_t size)
 {
 #if !defined(_M_IX86)
@@ -46,6 +47,7 @@ void* operator new(size_t size)
     return p;
 }
 
+// BF2Audio.dll 0x10037670. [CHOSEN, not recovered] Shared-CRT replacement under issue #7.
 void* operator new[](size_t size)
 {
     return ::operator new(size);
@@ -69,6 +71,7 @@ void* operator new[](size_t size, const std::nothrow_t&) throw()
     return renddx9abi::engineAlloc(static_cast<unsigned int>(size ? size : 1));
 }
 
+// BF2Audio.dll 0x10037690. [CHOSEN, not recovered] Shared-CRT replacement under issue #7.
 void operator delete(void* p) throw()
 {
     if (p)
@@ -77,6 +80,7 @@ void operator delete(void* p) throw()
 
 // PE 0x1005F370: the retail array delete is `jmp bf_free`; the sibling 0x1005F360 is the scalar
 // delete (cited at DecalManager.cpp).
+// BF2Audio.dll 0x100376A0. [CHOSEN, not recovered] Shared-CRT replacement under issue #7.
 void operator delete[](void* p) throw()
 {
     ::operator delete(p);

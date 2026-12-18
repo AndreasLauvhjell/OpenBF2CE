@@ -36,18 +36,29 @@ public:
     // 689490: the active setting read as its name (+00); no null test.
     const std::string& getActiveMod() const { return m_activeMod->m_name; }
     void setActiveMod(const std::string& name);                  // 7C0B00
+    // BF2.exe 0x007C05D0
     const std::string& getPlayerName() const { return m_activeMod->m_playerName; }      // 7C05D0
+    // BF2.exe 0x007C05E0
     void setPlayerName(const std::string& value) { m_activeMod->m_playerName = value; } // 7C05E0
+    // BF2.exe 0x007C05B0
     int getVisualUnlockLevel() const { return m_activeMod->m_visualUnlockLevel; }       // 7C05B0
+    // BF2.exe 0x007C05C0
     void setVisualUnlockLevel(int value) { m_activeMod->m_visualUnlockLevel = value; }  // 7C05C0
+    // BF2.exe 0x007C0590
     int getDefaultKit() const { return m_activeMod->m_defaultKit; }                     // 7C0590
+    // BF2.exe 0x007C05A0
     void setDefaultKit(int value) { m_activeMod->m_defaultKit = value; }                // 7C05A0
+    // BF2.exe 0x007C05F0
     const std::string& getTagIcon() const { return m_activeMod->m_tagIcon; }            // 7C05F0
+    // BF2.exe 0x007C0600
     void setTagIcon(const std::string& value) { m_activeMod->m_tagIcon = value; }       // 7C0600
+    // BF2.exe 0x007C0610
     const std::string& getTagText() const { return m_activeMod->m_tagText; }            // 7C0610
+    // BF2.exe 0x007C0620
     void setTagText(const std::string& value) { m_activeMod->m_tagText = value; }       // 7C0620
     void setIndexForKit(const std::string& kit, int index, int key); // 7C1080
     int getIndexForKit(const std::string& kit, int key);         // 7C0B30
+    // BF2.exe 0x007C0B90
     void applySettings() { m_activeMod->applySettings(); }       // 7C0B90
 private:
     friend struct ProfileConsoleFixture;
@@ -66,6 +77,7 @@ public:
     void setRank(int rank) { m_rank = rank; }                    // 6D8770
     bool addCharacterProfile(const std::string& name);           // 7C0440
     // 7C0000: the selected character's name; no null test.
+    // BF2.exe 0x007C0000
     const std::string& getActiveCharacterProfile() const { return m_selectedCharacter->getName(); }
     bool setActiveCharacterProfile(const std::string& name);     // 7C02C0
     bool activateCharacterProfile(const std::string& name);      // 7C0300

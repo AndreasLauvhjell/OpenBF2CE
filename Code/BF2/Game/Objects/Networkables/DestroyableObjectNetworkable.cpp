@@ -13,6 +13,7 @@
 #include "../../../Core/Ids.h"               // the quartet's IIDs
 #include "../../../Core/StringUtil.h"        // formatString - the Debug payload, as shipped
 #include "../../../Math/Vec3.h"
+#include "../../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -45,7 +46,8 @@ void DestroyableObjectNetworkable::updateStateMask(unsigned int* stateMask)
     world::ArmorGLComp* const armorComp = static_cast<world::ArmorGLComp*>(armor);
     BaseLine* const ring = m_baselines;
 
-    ring[m_next].hitPoints = armorComp->getHitPoints();                 // vtable +0x3C
+    ring[m_next].hitPoints = bf2x87::toIntTruncate(
+        bf2x87::wideExact(armorComp->getHitPoints()));                   // ELF 0x0823262A
     if (ring[m_next].hitPoints != ring[m_prev].hitPoints)
         *stateMask |= 0x01;
 
@@ -141,8 +143,16 @@ bool DestroyableObjectNetworkable::init(void* object)
     world::IObjectComponent* const armor = m_object->getArmorComponent();        // object +0x3C, raw
     if (armor)
     {
-        ring[0].hitPoints = static_cast<float>(
-            std::ceil(static_cast<world::ArmorGLComp*>(armor)->getHitPoints())); // ceiled here only
+        const double ceiled = std::ceil(static_cast<double>(
+            static_cast<world::ArmorGLComp*>(armor)->getHitPoints()));
+#if DEDICATED && !defined(_MSC_VER)
+        // ELF 0x082325BF: narrow before CVTTSS2SI.
+        ring[0].hitPoints = bf2x87::toIntTruncate(
+            bf2x87::wideExact(bf2x87::store(bf2x87::wideExact(ceiled))));
+#else
+        // BF2.exe 0x0063499F / dedicated PE 0x005E69BF: FISTP directly after ceil.
+        ring[0].hitPoints = bf2x87::toIntTruncate(bf2x87::wideExact(ceiled));
+#endif
     }
     return m_baselines != 0;
 }
@@ -166,8 +176,9 @@ bool DestroyableObjectNetworkable::getNetUpdate(io::BitStream& stream, io::BaseL
         if (stateMask & 0x1)
         {
             // the inlined BitStream.inl:59 ranged write
-            const unsigned int value = static_cast<unsigned int>(
-                m_baselines[m_next].hitPoints + armor->getMaxWreckHitPoints());
+            const unsigned int value = static_cast<unsigned int>(m_baselines[m_next].hitPoints)
+                + static_cast<unsigned int>(bf2x87::toIntTruncate(
+                    bf2x87::wideExact(armor->getMaxWreckHitPoints()))); // ELF 0x08232905..13
             const unsigned int lower = static_cast<unsigned int>(
                   static_cast<int>(-armor->getMaxWreckHitPoints())
                 + static_cast<int>( armor->getMaxWreckHitPoints()));             // zero, at runtime
@@ -264,8 +275,7 @@ void DestroyableObjectNetworkable::setNetUpdate(io::BitStream& stream, float upd
             }
             unsigned int raw = 0;
             stream.readBits(&raw, bits);
-            // the int-in-a-float-slot store - see the block comment.
-            *reinterpret_cast<int*>(&m_baselines[m_next].hitPoints) =
+            m_baselines[m_next].hitPoints =
                 static_cast<int>(raw) + lower - static_cast<int>(armor->getMaxWreckHitPoints());
         }
         if (mask & 0x2)
@@ -296,8 +306,7 @@ void DestroyableObjectNetworkable::setNetUpdate(io::BitStream& stream, float upd
         if (mask & 0x2)
             armor->setLastHitDirection(m_baselines[m_next].lastHitDirection, true);   // +0xBC forced
         if (mask & 0x1)
-            armor->setHitPoints(static_cast<float>(
-                *reinterpret_cast<const int*>(&m_baselines[m_next].hitPoints)));      // +0x38
+            armor->setHitPoints(static_cast<float>(m_baselines[m_next].hitPoints)); // +0x38
     }
 }
 

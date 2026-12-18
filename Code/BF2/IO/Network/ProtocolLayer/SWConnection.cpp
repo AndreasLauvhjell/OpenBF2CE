@@ -20,6 +20,9 @@ namespace dice {
 namespace hfe {
 namespace io {
 
+// ELF 0x0847C1E0: reserves stack space and returns without producing output.
+void SWConnection::outputStats() const {}
+
 #if !defined(_WIN32)
 // [CHOSEN, not recovered] c-loopback: Darwin's struct timeval has a 32-bit tv_usec, so writing it
 // over a {long, long} TimeStamp left the upper half of tv_usec stale. A TimeStamp on the stack

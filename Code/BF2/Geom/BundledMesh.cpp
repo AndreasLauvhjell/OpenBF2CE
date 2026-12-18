@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Path attested: BF2 1.50 RendDX9.dll string1021B300 names Geom/BundledMesh.cpp.
 // PE-only renderer. No dedicated ELF body exists.
 #ifdef BF2_IMAGE_RENDDX9
@@ -281,16 +285,7 @@ void BundledMesh::setUvRotation(int index,float angle)
     if (index>=0 || index<static_cast<int>(m_template->m_dword10C+1))
     {
         float c,s;
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87)) && defined(__x86_64__)
-        // [CHOSEN, not recovered] Use the shipped fsincos and its two float stores on Intel.
-        __asm__ volatile("flds %2; fsincos; fstps %0; fstps %1" : "=m"(c),"=m"(s) : "m"(angle) : "st");
-#elif (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-        // [CHOSEN, not recovered] Shared native transcendental policy on Apple silicon.
-        c=bf2x87::store(bf2x87::cosValue(bf2x87::wide(angle)));
-        s=bf2x87::store(bf2x87::sinValue(bf2x87::wide(angle)));
-#else
-        c=static_cast<float>(std::cos(angle)); s=static_cast<float>(std::sin(angle));
-#endif
+        rendmath::sineCosine(angle, s, c);
         allocateUvMatrices(*this);
         m_uvMatrices[index].m[0]=c; m_uvMatrices[index].m[1]=-s;
         m_uvMatrices[index].m[4]=s; m_uvMatrices[index].m[5]=c;

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Grass patch streaming and rendering.
 // [CHOSEN, not recovered] split from UndergrowthSystem.cpp for file size.
 // A patch cache builds nearby density cells, normally one per frame; forced updates build all.

@@ -5,6 +5,7 @@
 #include "Sound.h"
 #include "SoundEvaluator.h"
 #include "BfSoundEngine.h"
+#include "../../Platform/X87Compat.h"
 
 #include <cmath>
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
@@ -12,33 +13,36 @@
 namespace dice {
 namespace hfe {
 
+// BF2Audio.dll 0x10001170.
 void AmbientSmoother::update(int steps)
 {
     if (!target)
         return;
     const float gap = *target - value;
-    if (std::fabs(gap) < 0.0000099999997f)
+    if (bf2x87::less(bf2x87::wide(std::fabs(gap)), bf2x87::wide(0.0000099999997f)))
+        return;
+    const bool positive = bf2x87::greater(bf2x87::wide(gap), bf2x87::wide(0.0f));
+    if (!positive && !bf2x87::less(bf2x87::wide(gap), bf2x87::wide(0.0f)))
         return;
     float move = (float) steps * speed * gap;
-    if (gap <= 0.0f)
+    if (!positive)
     {
-        if (gap >= 0.0f)
-            return;
-        if (!(gap < move))
+        if (!bf2x87::less(bf2x87::wide(gap), bf2x87::wide(move)))
             move = gap;
     }
     else
     {
-        if (!(gap >= move))
+        if (bf2x87::less(bf2x87::wide(gap), bf2x87::wide(move)))
             move = gap;
     }
     value += move;
-    if (std::fabs(value) < 0.001f)
+    if (bf2x87::less(bf2x87::wide(std::fabs(value)), bf2x87::wide(0.001f)))
         value = 0.0f;
 }
 
 // The two built-in envelopes: fade-in (0,0)->(1,1) and fade-out (0,1)->(1,0),
 // both over x 0..1, y 0..1, not randomised.
+// BF2Audio.dll 0x10001630. Retail also handles null allocation results explicitly.
 AmbientPlayer::AmbientPlayer()
     : m_current(0), m_next(0), m_pending(0), m_fadeStart(0), m_fadeEnd(-1), m_pendingFade(0.0f),
       m_t(0.0f), m_obstructionTarget(1.0f), m_fadeIn(0), m_fadeOut(0)
@@ -52,6 +56,7 @@ AmbientPlayer::AmbientPlayer()
     assignEvaluator(m_fadeOut, new SoundEvaluator(0.0f, 1.0f, 0.0f, 1.0f, false, 2, fadeOut));
 }
 
+// BF2Audio.dll 0x10001770.
 AmbientPlayer::~AmbientPlayer()
 {
     if (m_current) m_current->release();
@@ -63,6 +68,7 @@ AmbientPlayer::~AmbientPlayer()
 
 // once a fade is over, a sound driven by one of the built-in envelopes gets its
 // evaluator cleared again.
+// BF2Audio.dll 0x10001270.
 void AmbientPlayer::finishFade(ISound* sound)
 {
     ISoundEvaluator* e = sound->getVolumeEvaluator();
@@ -70,24 +76,54 @@ void AmbientPlayer::finishFade(ISound* sound)
         sound->setVolumeEvaluator(0, 0);
 }
 
+// BF2Audio.dll 0x100012A0.
 void AmbientPlayer::stopSlot(ISound** slot)
 {
-    ISound* s = *slot;
-    if (!s)
+    if (!*slot)
         return;
-    s->stop();
+    (*slot)->stop();
+    ISound* s = *slot;
     ISoundEvaluator* e = s->getVolumeEvaluator();
     if (e == m_fadeIn || e == m_fadeOut)
         s->setVolumeEvaluator(0, 0);
-    s->setObstructionEvaluator(0);
-    s->release();
+    (*slot)->setObstructionEvaluator(0);
+    (*slot)->release();
     *slot = 0;
+}
+
+// BF2Audio.dll 0x100010F0. [INFERRED] Helper name; the same operation is inlined in play.
+void AmbientPlayer::queuePending(ISound* sound, float fadeSeconds)
+{
+    if (sound != m_next)
+    {
+        if (sound)
+            sound->addRef();
+        if (m_pending)
+            m_pending->release();
+        m_pending = sound;
+        m_pendingFade = fadeSeconds;
+    }
+}
+
+// BF2Audio.dll 0x10001210. [INFERRED] Helper name; the second argument is tested as a byte.
+void AmbientPlayer::configureFade(ISound* sound, bool fadeIn)
+{
+    ISoundEvaluator* e = sound->getVolumeEvaluator();
+    if (!e || e == m_fadeIn || e == m_fadeOut)
+    {
+        if (fadeIn)
+            sound->setVolumeEvaluator(m_fadeIn, &m_t);
+        else
+            sound->setVolumeEvaluator(m_fadeOut, &m_t);
+        sound->setObstructionEvaluator(this);
+    }
 }
 
 // Start fading from m_current to `sound`: nothing when it is the current sound
 // or plays the same file; the smoother's speed is refreshed from the property; a sound already
 // driven by a foreign evaluator keeps it and just switches. The new sound's first file is preloaded
 // through checkSampleAvailable(0) before play(). A null `sound` stops both slots.
+// BF2Audio.dll 0x10001300: compares full file pointers at 0x10001366.
 void AmbientPlayer::crossfadeTo(ISound* sound, float fadeSeconds)
 {
     if (sound)
@@ -98,7 +134,9 @@ void AmbientPlayer::crossfadeTo(ISound* sound, float fadeSeconds)
         {
             ISoundTemplate* tn = sound->getTemplate();
             ISoundTemplate* tc = m_current->getTemplate();
-            if (tn->checkSampleAvailable(0) == tc->checkSampleAvailable(0))
+            SoundFile* nextFile = tn->checkSampleAvailable(0);
+            SoundFile* currentFile = tc->checkSampleAvailable(0);
+            if (nextFile == currentFile)
                 return;
         }
         m_smoother.speed = g_soundProperties->get(SoundProperties::AmbientIndoorObstructionSpeed);
@@ -137,12 +175,14 @@ void AmbientPlayer::crossfadeTo(ISound* sound, float fadeSeconds)
     {
         m_fadeStart = g_soundEngineInstance->m_frame;
         m_t = 0.0f;
-        m_fadeEnd = m_fadeStart - (int) (fadeSeconds * -tickrate::kRetailTicksPerSecondF);
+        m_fadeEnd = bf2x87::lowWord(static_cast<std::int64_t>(m_fadeStart)
+            - bf2x87::toIntTruncate(bf2x87::mul(bf2x87::wide(fadeSeconds), bf2x87::wide(-30.0f))));
     }
 }
 
 // A null sound means the engine's null sound (silence). While a fade is running
 // the request waits behind it - only the latest one.
+// BF2Audio.dll 0x10001480. Retail guards addRef even if the shared null sound is absent.
 void AmbientPlayer::play(ISound* sound, float fadeSeconds)
 {
     if (!sound)
@@ -164,6 +204,7 @@ void AmbientPlayer::play(ISound* sound, float fadeSeconds)
     }
 }
 
+// BF2Audio.dll 0x100014E0.
 void AmbientPlayer::stopAll(float /*fadeSeconds - unused, as shipped*/)
 {
     stopSlot(&m_current);
@@ -174,6 +215,7 @@ void AmbientPlayer::stopAll(float /*fadeSeconds - unused, as shipped*/)
 // Advance the fade parameter; when the window ends, retire the old sound,
 // promote the new one, and start the queued request if it differs. Then the indoor obstruction:
 // zero for the current trigger zone or outdoors, the property's amount otherwise, smoothed.
+// BF2Audio.dll 0x10001510: FILD/FIDIV at 0x10001590/0x10001598.
 void AmbientPlayer::update()
 {
     const int frame = g_soundEngineInstance->m_frame;
@@ -182,7 +224,9 @@ void AmbientPlayer::update()
         if (frame < m_fadeEnd)
         {
             if (frame >= m_fadeStart)
-                m_t = (float) (frame - m_fadeStart) / (float) (m_fadeEnd - m_fadeStart);
+                m_t = bf2x87::store(bf2x87::div(
+                    bf2x87::wideExact(bf2x87::lowWord(static_cast<std::int64_t>(frame) - m_fadeStart)),
+                    bf2x87::wideExact(bf2x87::lowWord(static_cast<std::int64_t>(m_fadeEnd) - m_fadeStart))));
         }
         else
         {

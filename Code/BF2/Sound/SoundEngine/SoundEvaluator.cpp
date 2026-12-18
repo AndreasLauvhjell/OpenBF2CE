@@ -1,6 +1,7 @@
 // BF2Audio envelope evaluation; excluded from host images.
 #if defined(BF2_IMAGE_BF2AUDIO)
 #include "SoundEvaluator.h"
+#include "../../Platform/X87Compat.h"
 #include "../../Platform/MsvcRand.h"   // [CHOSEN, not recovered] MSVCR71 rand range (RAND_MAX 0x7FFF)
 
 #include <algorithm>
@@ -15,11 +16,13 @@ namespace {
 // Sorts envelope points by x only.
 struct LessX
 {
+// BF2Audio.dll 0x10017DB0.
     bool operator()(const EnvelopePoint& a, const EnvelopePoint& b) const { return a.x < b.x; }
 };
 }
 
 // The point copy is an unrolled memcpy in the image; the table is baked at once.
+// BF2Audio.dll 0x100194E0.
 SoundEvaluator::SoundEvaluator(float xMin, float xMax, float yMin, float yMax, bool randomize,
                                unsigned int count, const EnvelopePoint* points)
     : m_xMin(xMin), m_xMax(xMax), m_yMin(yMin), m_yMax(yMax), m_randomize(randomize)
@@ -31,6 +34,7 @@ SoundEvaluator::SoundEvaluator(float xMin, float xMax, float yMin, float yMax, b
 }
 
 // Order the bounds, clamp every point into them, sort by x, then bake.
+// BF2Audio.dll 0x10019260; native float temporaries round the random bake earlier than x87.
 void SoundEvaluator::rebuild()
 {
     if (m_xMin > m_xMax) { const float t = m_xMin; m_xMin = m_xMax; m_xMax = t; }
@@ -60,6 +64,7 @@ void SoundEvaluator::rebuild()
 // No points: the yMax bound. Otherwise the row is `sample & 63` when randomised
 // (0 otherwise), clamped to the first/last point outside the curve, interpolated inside it - and a
 // pair of points closer than FLT_EPSILON in x answers the later one's value.
+// BF2Audio.dll 0x10019130; retail's unordered scan falls back to the row's first value.
 float SoundEvaluator::getValue(float x, int sample)
 {
     const unsigned int count = (unsigned int) m_points.size();
@@ -75,7 +80,7 @@ float SoundEvaluator::getValue(float x, int sample)
     unsigned int i = 1;
     if (count <= 1)
         return values[0];
-    while (x >= points[i].x)
+    while (!bf2x87::less(bf2x87::wide(x), bf2x87::wide(points[i].x)))
     {
         if (++i >= count)
             return values[0];

@@ -52,9 +52,9 @@ public:
                                                                 // ICameraObject mangling; was [CHOSEN] (mode, IPlayer*) -
                                                      // `return true`, args ignored
     virtual CameraViewMode getViewMode() const;      // s99 +0x180
-    virtual bool isActive() const;                   // s100 +0x15C
+    virtual bool isActive() const;                   // s100 +0x164
     virtual void setIsActive(bool);                  // s101
-    virtual void setCameraId(int);                   // s102 +0x160
+    virtual void setCameraId(int);                   // s102 +0x15C
     virtual int  getCameraId();                      // s103
     virtual void resetCameraView(bool);              // s104 empty
     virtual void updateCameraView(bool);             // s105 vcalls slot 104 (resetCameraView)
@@ -116,9 +116,10 @@ private:
     /* 0x150 */ std::list<std::string> _list150;     // [UNRESOLVED role] ctor empty
     /* 0x154 */ std::list<std::string> _list154;     // [UNRESOLVED role] ctor empty
     /* 0x158 */ std::string _str158;                 // [UNRESOLVED role] ctor empty
-    /* 0x15C */ bool  m_isActive;                    // ctor false
-    /* 0x160 */ int   m_cameraId;                    // ctor 0
-    /* 0x164 */ std::map<int, ICameraObject*> m_cameras;  // ctor empty; init inserts {0, self}
+    /* 0x15C */ int m_cameraId;                      // ctor 0; ELF getter 0x81E96B7
+    /* 0x160 */ unsigned char m_unaccessed160[4];    // no constructor store or ELF reader identified
+    /* 0x164 */ bool m_isActive;                     // ctor false; ELF getter 0x81E9637
+    /* 0x168 */ std::map<int, ICameraObject*> m_cameras;  // ctor empty; init inserts {0, self}
     /* 0x174 */ std::vector<int> _vec174;            // [UNRESOLVED role] ctor empty
     /* 0x180 */ int   m_viewMode;                    // ctor 3; getViewMode reads this exact field
     /* 0x184 */ float _float184;                     // ctor -1.0f [UNRESOLVED role]

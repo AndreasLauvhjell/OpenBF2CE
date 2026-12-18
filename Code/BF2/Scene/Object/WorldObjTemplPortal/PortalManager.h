@@ -172,7 +172,7 @@ public:
                                             const Vec3& to,
                                             bool twoSided) const;
 
-    // The four debug switches. No caller anywhere in the binary; see the header block.
+    // Console properties registered by ModuleWorldObjTemplPortal.cpp.
     void setShowStats(bool on);
     bool getShowStats() const;                                          // 0x8327490     12  movzx
     void setDebugLevel(int level);

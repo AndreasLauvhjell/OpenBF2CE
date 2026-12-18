@@ -223,9 +223,9 @@ static void compassCases()
     CHECK(std::strcmp(Bf2CompassNode::getClassType()->getName(),
                       "dice::meme::Bf2CompassNode") == 0);
     CHECK(Bf2CompassNode::getClassType()->getBaseType() == Bf2BarNode::getClassType());
-    Bf2CompassNode compass("Compass", 3, true, false);
+    Bf2CompassNode compass("Compass", 3, true, false); // (wrap, snap): BF2.exe 0x007CFFE0
     CHECK(compass.getObjectSize() == 196);
-    CHECK(compass.m_direction == 3 && compass.m_snapEnabled && !compass.m_wrapEnabled);
+    CHECK(compass.m_direction == 3 && compass.m_wrapEnabled && !compass.m_snapEnabled);
     CHECK(std::strcmp(compass.getName(), "Compass") == 0);
     CHECK(compass.setTextureSizeForHud(1024.0f, 32.0f));
     CHECK(compass.m_textureRect.width == 1024.0f && compass.m_textureRect.height == 32.0f);
@@ -275,7 +275,7 @@ static void compassPaintCases()
         }
     }
     {   // With wrap on, a sufficiently negative shift draws a second copy.
-        Bf2CompassNode compass("Compass", 3, false, true);
+        Bf2CompassNode compass("Compass", 3, true, false);
         compass.setTextureSizeForHud(1024.0f, 32.0f);
         compass.setTextureForHud(5);
         health = 0.0f;
@@ -288,7 +288,7 @@ static void compassPaintCases()
             CHECK(system.drawnQuads[1].x[0] == system.drawnQuads[0].x[0] - 1024.0f);
     }
     {   // Snapping clamps the scroll and swaps in the snap texture.
-        Bf2CompassNode compass("Compass", 3, true, false);
+        Bf2CompassNode compass("Compass", 3, false, true);
         compass.setTextureSizeForHud(1024.0f, 32.0f);
         compass.setTextureForHud(5);
         compass.setSnapTextureForHud(true, 91);
@@ -415,7 +415,7 @@ static void commandCases()
         Bf2CompassNode* compass =
             dice::hfe::hud::builderCast<Bf2CompassNode>(harness.find("CompBarNode"));
         CHECK(compass != nullptr);
-        CHECK(compass && compass->m_direction == 3 && compass->m_snapEnabled);
+        CHECK(compass && compass->m_direction == 3 && compass->m_wrapEnabled && !compass->m_snapEnabled);
         Bf2TransformNode* transform =
             dice::hfe::hud::builderCast<Bf2TransformNode>(harness.find("Comp"));
         CHECK(transform && transform->getChild(1) == compass);
@@ -482,6 +482,7 @@ static RecordingEvents fixtureEvents;
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::puts("HUD fixture: constructing information layer");
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     eventManager = &fixtureEvents;
@@ -507,11 +508,17 @@ int main(int argc, char** argv)
         return 97;
     }
     turnOffAllDebug(DebugTypeError);
+    std::puts("HUD fixture: bar construction and bindings");
     barCases();
+    std::puts("HUD fixture: bar painting");
     barPaintCases();
+    std::puts("HUD fixture: compass construction and bindings");
     compassCases();
+    std::puts("HUD fixture: compass painting");
     compassPaintCases();
+    std::puts("HUD fixture: colour effects");
     colorEffectCases();
+    std::puts("HUD fixture: builder commands");
     commandCases();
     std::printf("HUD bar/compass/colour %d/%d checks passed\n", checks - failures, checks);
     return failures ? 1 : 0;

@@ -391,7 +391,7 @@ remaining IHapticEffect slots as they are met.
 
 | site | what | retail | closed by | test | evidence |
 |---|---|---|---|---|---|
-| `Platform/X87Compat.h:42` | a GCC/Clang long double narrower than x87 extended selects the soft ExtendedFloat Real (BF2X87_SOFT_EXTENDED) instead of aborting; static_assert otherwise, MSVC exempt (binary64 long double is retail's own compiler semantics; the Windows arms never enter bf2x87; MSVC unchanged from before) | platform layer (retail is x87) | recovered | `Code/Tests/game_frontier_check.cpp` (CTest `bf2_game_frontier_check`, built on request) (game_frontier_x87_narrow.cpp, __LDBL_MANT_DIG__=53) | 16/16 checks, macOS 2026-11-12 |
+| `Platform/X87Compat.h` | `[CHOSEN, not recovered]` GCC/Clang dedicated/AI and opt-in extended clients select software ExtendedFloat when long double is not x87 extended (binary64 or binary128). Every default client except MSVC x86, including MSVC x64, selects binary32 to follow retail's 24-bit client precision. MSVC x86, dedicated/AI and explicit extended opt-in retain their existing binary64 long-double selection. See [numeric policy](../../macos-port.md#port-rules). | platform layer (retail is x87) | native numeric policy | `Code/Tests/game_frontier_check.cpp` (CTest `bf2_game_frontier_check`, built on request) (game_frontier_x87_narrow.cpp, __LDBL_MANT_DIG__=53, BF2X87_CLIENT_EXACT_EXTENDED) | 16/16 checks, macOS 2026-11-12 |
 
 
 ## Follow-ups after v0.2.0

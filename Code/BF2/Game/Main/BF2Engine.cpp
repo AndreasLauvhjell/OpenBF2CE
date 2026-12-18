@@ -3,6 +3,7 @@
 // Coordinates startup, the frame loop and shutdown. Preserve the explicit retail Debug line numbers.
 
 #include "BF2Engine.h"
+#include "ModRestartPolicy.h"
 #include "../PunkBuster/PbGlue.h"
 #include "../PunkBuster/PbAvailability.h"   // [CHOSEN, not recovered] the join's PunkBuster flag per build
 #include "PerformanceLogging.h"             // +0x74, deleted in shutdownGame and shutdownEngine (every image)
@@ -171,6 +172,7 @@ private:
 };
 
 // Dedicated images have no active menu and return false.
+// BF2.exe 0x00403130.
 bool BF2Engine::getMenuActive() const
 {
 #if DEDICATED
@@ -579,6 +581,7 @@ bool s_activateMenuOnFrame1 = true;    // byte_96E3A4: mainLoop's first-frame lo
 
 //  / 0x403060 - the menu-pause bookkeeping. `this` in the binary is the heap int the ELF
 // calls dwordD0 (savedPauseState), NOT the engine; -1 means "we did not pause". [INFERRED] names.
+// BF2.exe 0x00403060.
 void restoreMenuPause(int& state)
 {
     if (game)
@@ -600,6 +603,7 @@ void restoreMenuPause(int& state)
     state = -1;
 }
 
+// BF2.exe 0x004038A0.
 void updateMenuPause(int& state, bool menuUp)
 {
     if (!game) { restoreMenuPause(state); return; }
@@ -1849,6 +1853,15 @@ bool BF2Engine::startGame(bool noAutoJoin, bool startFromMenu)   // 2nd bool fro
                     else
                         host->setMessageId(30);
                 }
+                // [CHOSEN, not recovered] Retail fix "A mod restart refuses a mod path that carries a command-line option"
+                // (docs/retail-fixes.md): report an unusable server-spelled mod through the same
+                // join-failure channel as a missing mod, before attempting the restart.
+                else if (!modrestart::acceptableModPath(mod))
+                {
+                    host->setMessageId(30);
+                    std::fprintf(stderr, "Mod restart refused: mod path contains command-line syntax.\n");
+                    std::fflush(stderr);
+                }
                 else
                     activateModAndJoinServer(mod, joinAddress);
                 break;
@@ -2713,7 +2726,7 @@ BF2Engine::~BF2Engine()
 // The main-loop control accessors - 0x8136F10 / 0x8131140-0x8131180.
 void BF2Engine::quitNextFrame()  { quitNextFrameFlag = true; }
 
-// setLockFPS - BF2.exe 0x403100 / ELF 0x8136F10. A positive value is stored. A non-positive value
+// setLockFPS - BF2.exe 0x403100 / ELF 0x08131140. A positive value is stored. A non-positive value
 // stores 0 (no lock) on a client and is ignored on a dedicated server. The ELF folds isDedicated()
 // to true, so only its guard survives there.
 void BF2Engine::setLockFPS(int fps)
@@ -3228,6 +3241,7 @@ void BF2Engine::shutdownAI()
 // When movies are enabled and none is playing, tries queued movies until one opens.
 // Releases failed players and preserves the selected entry's movie flag. Dedicated
 // images have no movie/UI effect.
+// BF2.exe 0x00407CB0.
 void BF2Engine::checkMovie()
 {
 #if !DEDICATED
@@ -3457,12 +3471,15 @@ void BF2Engine::restartBF2()
 {
 #if !DEDICATED
 #if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT))
-    // [CHOSEN, not recovered] GetModuleFileNameA + ShellExecuteA(exe, commandLine).
-    // On macOS the running instance hands its place in front to the new one after its last
-    // frame (BF2.cpp); a background restart hands nothing over.
+    // [CHOSEN, not recovered] Only the start of the new process: there is no ShellExecuteA, so
+    // this executable is started with the same line split into arguments (the Windows arm below
+    // is BF2.exe 0x403640). On macOS the running instance hands its place in front to the new one
+    // after its last frame (BF2.cpp); a background restart hands nothing over.
     if (!macos::relaunchExecutable(commandLine))
         return;
 #else
+    // BF2.exe 0x40365A / 0x403684: GetModuleFileNameA(0, buf, 0x104), then ShellExecuteA(0,
+    // "open", buf, commandLine, 0, SW_SHOWNORMAL); a result <= 32 leaves the game running.
     char fileName[MAX_PATH];
     GetModuleFileNameA(0, fileName, MAX_PATH);
     if (reinterpret_cast<INT_PTR>(ShellExecuteA(0, "open", fileName, commandLine.c_str(), 0, SW_SHOWNORMAL)) <= 32)
@@ -3475,9 +3492,22 @@ void BF2Engine::restartBF2()
 #if !DEDICATED
 // The command line both activateMod bodies build (BF2.exe 0x403E40 / 0x404010) before restartBF2.
 // [CHOSEN] factored; the join arguments are the only difference between the two.
-void BF2Engine::buildRestartCommandLine(const std::string& modPath, const std::string* joinAddress)
+bool BF2Engine::buildRestartCommandLine(const std::string& modPath, const std::string* joinAddress)
 {
-    commandLine  = std::string("+modPath ") + modPath;
+    // [CHOSEN, not recovered] Retail fix "A mod restart refuses a mod path that carries a command-line option"
+    // (docs/retail-fixes.md): retail joins the path unchecked; an option-shaped mod name could also
+    // select the online provider added by this project.
+    if (!modrestart::acceptableModPath(modPath))
+    {
+        std::fprintf(stderr, "Mod restart refused: mod path contains command-line syntax.\n");
+        std::fflush(stderr);
+        static_cast<ui::ISwiffHost*>(classManager->getSingleton("SwiffHost"))->postMessage(
+            SwiffHostMessage(1, std::string("Cannot switch mods: the mod path contains command-line syntax."), 0));
+        return false;
+    }
+    // BF2.exe 0x403E4F / 0x40401F: the join body's first piece starts with a space, the plain
+    // mod switch's does not.
+    commandLine  = std::string(joinAddress ? " +modPath " : "+modPath ") + modPath;
     commandLine += " +multi 1";
     commandLine += " +restart 1";
     // [CHOSEN, not recovered] Not in retail: the restarted client logs in with the profile below,
@@ -3504,6 +3534,7 @@ void BF2Engine::buildRestartCommandLine(const std::string& modPath, const std::s
             commandLine += std::string(" +playerPassword ") + password;
         }
     }
+    return true;
 }
 #endif
 
@@ -3511,8 +3542,8 @@ void BF2Engine::buildRestartCommandLine(const std::string& modPath, const std::s
 void BF2Engine::activateMod(const std::string& modPath)
 {
 #if !DEDICATED
-    buildRestartCommandLine(modPath, 0);
-    restartBF2();
+    if (buildRestartCommandLine(modPath, 0))
+        restartBF2();
 #else
     (void)modPath;
 #endif
@@ -3522,8 +3553,8 @@ void BF2Engine::activateMod(const std::string& modPath)
 void BF2Engine::activateModAndJoinServer(const std::string& modPath, const std::string& address)
 {
 #if !DEDICATED
-    buildRestartCommandLine(modPath, &address);
-    restartBF2();
+    if (buildRestartCommandLine(modPath, &address))
+        restartBF2();
 #else
     (void)modPath; (void)address;
 #endif

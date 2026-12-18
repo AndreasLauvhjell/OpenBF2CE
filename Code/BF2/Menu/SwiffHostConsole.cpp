@@ -9,8 +9,7 @@ namespace dice { namespace hfe {
 namespace {
 ConsoleObjects::ConsoleObjectList& bindingStorage()
 {
-    static ConsoleObjects::ConsoleObjectList bindings;
-    return bindings;
+    return consoleBindingList("menu.swiffHost");
 }
 
 SetConsoleClassDefaults defaults("SwiffHost", 2, 0);
@@ -229,14 +228,29 @@ public:
     }
 };
 
-// Static initialization order 84184D, 841863, 841879, 84188F, 8418BB, 8418D1, 8418FD (the three
-// unbound rows' slots, 84183C / 8418A5 / 8418E7, are skipped).
+void loadImage(const std::string& name)
+{ static_cast<ui::ISwiffHost*>(g_swiffHost)->preloadTexture(name); }
+
+// BF2.exe constructor 0x4110C1, executor 0x41117F, gate 0x411970; initializer 0x841837.
+// Dynamic integer property, host slots +0x290/+0x294, without clamping.
+// BF2.exe 0x004110C1, 0x00411132, 0x0041117F, 0x00411970.
+BF2_CONSOLE_PROPERTY_FN(serverBrowserFrameSkips, int, g_swiffHost != 0,
+                         static_cast<ui::ISwiffHost*>(g_swiffHost)->getIntE94(),
+                         static_cast<ui::ISwiffHost*>(g_swiffHost)->setIntE94, "menu.swiffHost")
+// Static initialization order follows BF2.exe 0x84184D..0x8418FD.
 AddRankBinding addRankBinding;
 AddAwardBinding addAwardBinding;
 AddGameModeBinding addGameModeBinding;
 AddCreditBinding addCreditBinding;
+// BF2.exe constructor 0x411A71, executor 0x411AE2, initializer 0x8418A5: discard preloadTexture's bool.
+// BF2.exe 0x00411A71, 0x00411AE2, 0x00411B24.
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(loadImage, loadImage, g_swiffHost != 0, std::string, "menu.swiffHost")
 SetScrollFadeSpeedBinding setScrollFadeSpeedBinding;
 SetScrollSpeedBinding setScrollSpeedBinding;
+// BF2.exe constructor 0x411D60, executor 0x411E1E, initializer 0x8418E7: required Boolean, void result.
+// BF2.exe 0x00411D60, 0x00411DD1, 0x00411E1E.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(enableScroller, static_cast<ui::ISwiffHost*>(g_swiffHost)->setFlagF10,
+                                   g_swiffHost != 0, bool, "menu.swiffHost")
 SetScrollerRectBinding setScrollerRectBinding;
 } // namespace
 

@@ -39,6 +39,7 @@ static_assert(sizeof(void*) == 4, "PE Data dispatch is x86");
 }
 SetVariableAction::SetVariableAction() : m_variable(nullptr), m_data(nullptr) {}
 SetVariableAction::~SetVariableAction() {}
+// BF2.exe 0x00832F50
 TypeDescriptor* SetVariableAction::getClassType()
 {
     static ClassTypeDescriptor<SetVariableAction, Action> type("dice::meme::SetVariableAction");
@@ -50,12 +51,14 @@ namespace {
 // CRT96E16C ->870E40, same lazy descriptorA39D54, independent counterA39D34.
 TypeDescriptor* const registeredSetVariableActionType = SetVariableAction::getClassType();
 }
+// BF2.exe 0x00832780
 bool SetVariableAction::streamProperties(System* system, Stream* stream)
 {
     if (!Action::streamProperties(system, stream)) return false;
     if (!stream->streamData(system, m_variable, "Variable", nullptr)) return false;
     return stream->streamData(system, m_data, "Data", nullptr) != false;
 }
+// BF2.exe 0x008327E0
 bool SetVariableAction::execute(System* system, const Rect*, const NodeState*, const NodeInputEvent*)
 {
     if (m_variable && m_data)

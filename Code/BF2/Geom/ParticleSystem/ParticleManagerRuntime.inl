@@ -194,14 +194,16 @@ struct PsmViewContext
     {
         const float* const matrix = reinterpret_cast<const float*>(view->getViewMatrixPtr());
         position.x = matrix[12]; position.y = matrix[13]; position.z = matrix[14];
-        const float halfFov = static_cast<float>(static_cast<double>(view->getFov()) * 0.5);
-        scaleX = static_cast<float>(1.0 / ::tan(static_cast<double>(view->getFov()) * 0.5));
-        scaleY = static_cast<float>(1.0 / ::tan(static_cast<double>(halfFov)));
-        const float scaledAspect = static_cast<float>(static_cast<double>(view->getAspect()) * 1.05f);
-        const float x = static_cast<float>(static_cast<double>(scaledAspect) / view->getFov());
-        const double y = static_cast<double>(1.05f) / view->getFov();
-        scaleX = static_cast<float>(static_cast<double>(x) * scaleX);
-        scaleY = static_cast<float>(y * scaleY);
+        const float firstFov = view->getFov();
+        const float secondFov = view->getFov();
+        float unused;
+        bf2x87::perspectiveScales(secondFov, 1.0f, scaleX, unused);
+        bf2x87::perspectiveScales(firstFov, 1.0f, scaleY, unused);
+        const float scaledAspect = bf2x87::store(bf2x87::mul(view->getAspect(), 1.05f));
+        const float x = bf2x87::store(bf2x87::div(scaledAspect, view->getFov()));
+        const bf2x87::Real y = bf2x87::div(1.05f, view->getFov());
+        scaleX = bf2x87::store(bf2x87::mul(x, scaleX));
+        scaleY = bf2x87::store(bf2x87::mul(y, scaleY));
     }
 };
 

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // [INFERRED] console placement; the retail rows belong to ModuleGeom's initializer list.
 #ifdef BF2_IMAGE_RENDDX9
 

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Static-mesh material lifecycle, stream construction and material-list operations.
 // [CHOSEN] split from StaticMeshTemplate.cpp.
 // Preserve the shared nine-slot material interface and explicit member lifetime order.

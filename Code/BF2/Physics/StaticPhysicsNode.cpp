@@ -46,6 +46,7 @@ void* StaticPhysicsNode::queryInterface(unsigned int iid) const
     return 0;
 }
 
+// BF2.exe 0x00682A60.
 void StaticPhysicsNode::setEnabled(bool v)          { m_enabled = v; }
 bool StaticPhysicsNode::getEnabled() const          { return m_enabled; }
 void StaticPhysicsNode::setIsDamaged(bool)          {}

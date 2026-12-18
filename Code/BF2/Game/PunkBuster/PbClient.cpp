@@ -76,7 +76,7 @@ void fillPath(stPbCl* pb)
     std::strcat(pb->m_path, "pb\\");
 }
 
-// 0x4359A0
+// BF2.exe 0x004359A0.
 char* makeFileName(stPbCl* pb, char* out, const char* name)
 {
     if (!pb->m_path[0]) fillPath(pb);
@@ -85,7 +85,7 @@ char* makeFileName(stPbCl* pb, char* out, const char* name)
     return out;
 }
 
-// 0x435A00
+// BF2.exe 0x00435A00.
 void unloadDll(stPbCl* pb)
 {
     pb->m_dllProcess = 0;
@@ -99,7 +99,7 @@ void unloadDll(stPbCl* pb)
     }
 }
 
-// 0x435A40: install a downloaded pbclnew.dll as pbcl.dll (keeping pbclold.dll), then load it.
+// BF2.exe 0x00435A40: install a downloaded pbclnew.dll as pbcl.dll (keeping pbclold.dll), then load it.
 const char* loadDll(stPbCl* pb)
 {
     if (pb->m_library) return 0;
@@ -142,7 +142,7 @@ void notifyNotInstalled(stPbCl* pb)
     }
 }
 
-// 0x436320
+// BF2.exe 0x00436320.
 char* addPbEvent(stPbCl* pb, int type, int a, char* b, int c)
 {
     if (!pb->m_gameCommand || !pb->m_state) return 0;
@@ -161,7 +161,7 @@ char* addPbEvent(stPbCl* pb, int type, int a, char* b, int c)
     return reinterpret_cast<char*>(static_cast<std::intptr_t>(pb->m_dllEvent(pb, type, a, b, c)));
 }
 
-// 0x4363E0
+// BF2.exe 0x004363E0.
 int processPbEvents(stPbCl* pb, int argument)
 {
     if (!pb->m_gameCommand || !pb->m_state) return 0;
@@ -200,7 +200,7 @@ void sendLifecycleEvent(stPbCl* pb, int type, char* data)
 }
 
 // ---- the game callbacks handed to pbcl.dll ------------------------------------------------------
-// 0x435C50: the DLL's game commands; only set_cl_punkbuster is honoured. (Retail also walks the
+// BF2.exe 0x00435C50: the DLL's game commands; only set_cl_punkbuster is honoured. (Retail also walks the
 // argument past its first word and discards the result.)
 int gameCommand(char* command, char* args)
 {
@@ -208,7 +208,7 @@ int gameCommand(char* command, char* args)
     return 0;
 }
 
-// 0x435CC0: the DLL's queries, answered into its 256-byte buffer.
+// BF2.exe 0x00435CC0: the DLL's queries, answered into its 256-byte buffer.
 int gameQuery(int type, char* buffer)
 {
     if (!buffer) return 0;
@@ -237,7 +237,7 @@ int gameQuery(int type, char* buffer)
     return 0;
 }
 
-// 0x435DD0: "<prefix>: <text>\n" to the game's output (the flag is unused).
+// BF2.exe 0x00435DD0: "<prefix>: <text>\n" to the game's output (the flag is unused).
 int gameMessage(char* text, int)
 {
     char line[0x801];  // [CHOSEN] one byte past retail's 0x800, which the final "\n" can overrun
@@ -251,17 +251,20 @@ int gameMessage(char* text, int)
     return 0;
 }
 
+// BF2.exe 0x00435EA0.
 int sendToServer(int length, char* data) { PB_cl_sendToServer(data, length); return 0; }            // 0x435EA0
+// BF2.exe 0x00435EB0.
 int sendUdp(char* address, unsigned short port, int length, char* data)                              // 0x435EB0
 {
     PB_sendUDPPacket(address, port, data, length);
     return 0;
 }
+// BF2.exe 0x00435DC0.
 int callback194(char* text) { return PB_GlQuery(text); }                                             // 0x435DC0
 } // namespace
 
 // ---- entry points --------------------------------------------------------------------------------
-// 0x436060: record the instance, hand over the callbacks and send the initialize event (0x10);
+// BF2.exe 0x00436060: record the instance, hand over the callbacks and send the initialize event (0x10);
 // without a loaded DLL the profile's cl_punkbuster is switched off.
 void PbClientInitialize(void* instance)
 {
@@ -277,18 +280,18 @@ void PbClientInitialize(void* instance)
     if (!pbcl.m_library) PB_set_cl_punkbuster(0);
 }
 
-// 0x436220: the connect event (0x75), sent right after initialize when the server runs PunkBuster.
+// BF2.exe 0x00436220: the connect event (0x75), sent right after initialize when the server runs PunkBuster.
 void PbClientConnect() { sendLifecycleEvent(&pbcl, 0x75, 0); }
 
-// 0x436000
+// BF2.exe 0x00436000.
 char* PbClAddEvent(int type, int length, char* data) { return addPbEvent(&pbcl, type, length, data, 0); }
 
-// 0x436020: a PB_ console command for the DLL, then the DLL's own console hook if it set one.
+// BF2.exe 0x00436020: a PB_ console command for the DLL, then the DLL's own console hook if it set one.
 void PbClientTrapConsole(char* command, int length)
 {
     addPbEvent(&pbcl, 0x0E, length, command, 0);
     if (pbcl.m_consoleHook) pbcl.m_consoleHook(&pbcl, command, length);
 }
 
-// 0x436150: the per-frame pump.
+// BF2.exe 0x00436150: the per-frame pump.
 void PbClientProcessEvents() { processPbEvents(&pbcl, 0); }

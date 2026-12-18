@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Editable spline geometry, picking and offset generation.
 // Picking helpers return shared static storage and are not reentrant.
 // Preserve float operation order; Hermite offsets accept an unrounded double parameter.

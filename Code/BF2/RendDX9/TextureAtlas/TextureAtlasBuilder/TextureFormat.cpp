@@ -10,6 +10,7 @@ namespace textureatlas {
 // (48 B) - `cmp ecx, DXT3; jg; jz` ... a compare tree over the five FOURCCs, `mov al, 1` /
 // `xor al, al`. The tree is the compiler's; the set is DXT1..DXT5 and nothing else.
 
+// TextureAtlasBuilder.dll 0x10001000.
 bool __fastcall isDXT(D3DFORMAT format)
 {
     switch (format)
@@ -91,6 +92,7 @@ std::string __fastcall formatToString(D3DFORMAT format)
 // the shipped one (L16 after L8, the bump formats after Q16W16V16U16, the float formats last). The
 // names are distinct, so the order is behaviour-neutral, and it is kept as read.
 
+// TextureAtlasBuilder.dll 0x100014B0.
 D3DFORMAT __fastcall stringToFormat(const std::string& name)
 {
     if (name == "R8G8B8")          return D3DFMT_R8G8B8;

@@ -19,6 +19,7 @@ namespace dice { namespace hfe {
 
 // (101 B): both strings constructed empty, the eight rows 2, then the two literals, 1.0f
 // and scheme 1, in that order.
+// BF2.exe 0x004B2770.
 VideoSettingsData::VideoSettingsData()
     : terrainQuality(2), geometryQuality(2), lightingQuality(2), dynamicLightingQuality(2),
       dynamicShadowsQuality(2), effectsQuality(2), textureQuality(2), textureFilteringQuality(2),
@@ -30,6 +31,7 @@ VideoSettingsData::VideoSettingsData()
 
 // (100 B): memberwise; revertChanges 4B2890 and apply 4B2810 test the two records for
 // identity before calling it, which the assignment keeps as its own self test.
+// BF2.exe 0x004B2210.
 VideoSettingsData& VideoSettingsData::operator=(const VideoSettingsData& other)
 {
     if (this != &other) {
@@ -50,6 +52,7 @@ VideoSettingsData& VideoSettingsData::operator=(const VideoSettingsData& other)
 }
 
 // (180 B): the eight rows, the resolution, the scale, the scheme and last the antialiasing.
+// BF2.exe 0x004B2470.
 bool VideoSettingsData::differsFrom(const VideoSettingsData& other) const
 {
     return terrainQuality != other.terrainQuality
@@ -67,6 +70,7 @@ bool VideoSettingsData::differsFrom(const VideoSettingsData& other) const
 }
 
 // (~500 B): twelve rows; the two strings insert c_str() unquoted, the scale prints as a float.
+// BF2.exe 0x004B2280.
 void VideoSettingsData::write(std::ostream& stream) const
 {
     stream << "VideoSettings.setTerrainQuality " << terrainQuality << std::endl;
@@ -86,6 +90,7 @@ void VideoSettingsData::write(std::ostream& stream) const
 // (46 B): table, refcount 1, both records constructed, the restart flag cleared. The sixteen
 // range values at +08..+44 are left to the allocator's contents by retail until setDefaults runs
 // with a renderer; [CHOSEN, not recovered] they start at zero here so the getters are deterministic.
+// BF2.exe 0x004B27E0.
 VideoSettings::VideoSettings() : m_refCount(1), m_optionRange(), m_restartRequired(false) {}
 
 //: the four strings in reverse order (pending antialiasing, pending resolution, current
@@ -94,6 +99,7 @@ VideoSettings::~VideoSettings() = default;
 
 // (66 B): the settings-factory shape - aggregation refused, 268 retail bytes, construction
 // only on a non-null allocation, unconditional queryInterface (the shipped null defect is kept).
+// BF2.exe 0x004105FB.
 IBase* VideoSettings::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -106,6 +112,7 @@ IBase* VideoSettings::create(unsigned int iid, IBase* outer)
 void VideoSettings::addRef() { ++m_refCount; }
 int VideoSettings::getRef() { return m_refCount; }
 // (26 B): decrement, destroy through the +F8 deleting destructor at zero.
+// BF2.exe 0x004B2530.
 int VideoSettings::release()
 {
     const int references = --m_refCount;
@@ -113,6 +120,7 @@ int VideoSettings::release()
     return references;
 }
 // (36 B): IBase (dword_90D358 = 1), then IVideoSettings (dword_892C80 = 121041).
+// BF2.exe 0x004B1C50.
 void* VideoSettings::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IVideoSettings)
@@ -120,6 +128,7 @@ void* VideoSettings::queryInterface(unsigned int iid) const
     return nullptr;
 }
 
+// BF2.exe 0x004B1D70.
 std::string VideoSettings::getFileName() { return std::string("Video.con"); }
 
 namespace {
@@ -178,6 +187,7 @@ void noteResolutionSubstitute(const std::string& requested, const std::string& s
 
 // (77 B): the current record is written, not the pending one. [CHOSEN, not recovered] A resolution
 // substitute (noteResolutionSubstitute) is written as the profile's stored value.
+// BF2.exe 0x004B25A0.
 std::string VideoSettings::getSettingsScript()
 {
     std::stringstream stream;
@@ -198,6 +208,7 @@ bool VideoSettings::hasChanges() { return m_pending.differsFrom(m_current); }
 
 // Applies pending changes and latches restart requirements. Requires a live renderer.
 // Missing renderer options return false but still invoke applyToRenderer.
+// BF2.exe 0x004B2810.
 bool VideoSettings::apply()
 {
     bool result = true;
@@ -331,6 +342,7 @@ void VideoSettings::revertChanges() { m_pending = m_current; s_resolutionSet = f
 // the resolution (dynamic option 1), the antialiasing (dynamic option 0) and the view-distance
 // scale. [CHOSEN] Issue #60: retail pushed the antialiasing only while no level was named in the
 // settings repository.
+// BF2.exe 0x004B2040.
 void VideoSettings::applyToOptions(IVideoOptions* options)
 {
     if (game)
@@ -425,14 +437,17 @@ bool VideoSettings::needsRestart()
 
 // +40..+7C: the eight pending quality rows.
 int VideoSettings::getTerrainQuality() { return m_pending.terrainQuality; }
+// BF2.exe 0x004B1C80.
 void VideoSettings::setTerrainQuality(int value) { m_pending.terrainQuality = value; }
 int VideoSettings::getGeometryQuality() { return m_pending.geometryQuality; }
 void VideoSettings::setGeometryQuality(int value) { m_pending.geometryQuality = value; }
 int VideoSettings::getLightingQuality() { return m_pending.lightingQuality; }
+// BF2.exe 0x004B1910.
 void VideoSettings::setLightingQuality(int value) { m_pending.lightingQuality = value; }
 int VideoSettings::getDynamicLightingQuality() { return m_pending.dynamicLightingQuality; }
 void VideoSettings::setDynamicLightingQuality(int value) { m_pending.dynamicLightingQuality = value; }
 int VideoSettings::getDynamicShadowsQuality() { return m_pending.dynamicShadowsQuality; }
+// BF2.exe 0x004B1930.
 void VideoSettings::setDynamicShadowsQuality(int value) { m_pending.dynamicShadowsQuality = value; }
 int VideoSettings::getEffectsQuality() { return m_pending.effectsQuality; }
 void VideoSettings::setEffectsQuality(int value) { m_pending.effectsQuality = value; }
@@ -441,15 +456,19 @@ void VideoSettings::setTextureQuality(int value) { m_pending.textureQuality = va
 int VideoSettings::getTextureFilteringQuality() { return m_pending.textureFilteringQuality; }
 void VideoSettings::setTextureFilteringQuality(int value) { m_pending.textureFilteringQuality = value; }
 // +80..+94: the two pending strings (copied out, assigned from the by-value argument) and the scale.
+// BF2.exe 0x004B1CD0.
 std::string VideoSettings::getResolution() { return m_pending.resolution; }
 // [CHOSEN, not recovered] A resolution set from Video.con, the options page or the console ends a
 // substitute record once it is applied (issue #4, apply).
+// BF2.exe 0x004B1CF0.
 void VideoSettings::setResolution(std::string value)
 {
     m_pending.resolution = value;
     s_resolutionSet = true;
 }
+// BF2.exe 0x004B1D10.
 std::string VideoSettings::getAntialiasing() { return m_pending.antialiasing; }
+// BF2.exe 0x004B1D30.
 void VideoSettings::setAntialiasing(std::string value) { m_pending.antialiasing = value; }
 float VideoSettings::getViewDistanceScale() { return m_pending.viewDistanceScale; }
 void VideoSettings::setViewDistanceScale(float value) { m_pending.viewDistanceScale = value; }
@@ -475,6 +494,7 @@ int VideoSettings::getVideoOptionScheme() { return m_pending.videoOptionScheme; 
 void VideoSettings::setVideoOptionScheme(int value) { m_pending.videoOptionScheme = value; }
 
 // (38 B)
+// BF2.exe 0x004B2170.
 bool VideoSettings::optionRequiresRestart(int index)
 {
     if (!g_bf2Render)
@@ -486,6 +506,7 @@ bool VideoSettings::optionRequiresRestart(int index)
 }
 
 // (38 B)
+// BF2.exe 0x004B21A0.
 int VideoSettings::getOptionMaxQuality(int index)
 {
     if (!g_bf2Render)
@@ -498,16 +519,19 @@ int VideoSettings::getOptionMaxQuality(int index)
 
 // / 4B28E0 (44 B each): the renderer's list is copied into the result; neither body tests
 // g_bf2Render or the renderer.
+// BF2.exe 0x004B28B0.
 std::vector<std::string> VideoSettings::getResolutionList()
 {
     return std::vector<std::string>(g_bf2Render->getRenderer()->getVideoOptions()->getDynamicOptionList(1));
 }
+// BF2.exe 0x004B28E0.
 std::vector<std::string> VideoSettings::getAntialiasingList()
 {
     return std::vector<std::string>(g_bf2Render->getRenderer()->getVideoOptions()->getDynamicOptionList(0));
 }
 
 // (224 B): five level names pushed from temporaries, then copied out.
+// BF2.exe 0x004B2910.
 std::vector<std::string> VideoSettings::getQualityLevelNames()
 {
     std::vector<std::string> names;
@@ -520,6 +544,7 @@ std::vector<std::string> VideoSettings::getQualityLevelNames()
 }
 
 // (189 B): the four scheme names; index 3 is the one setCustomVideoOptionScheme selects.
+// BF2.exe 0x004B29F0.
 std::vector<std::string> VideoSettings::getVideoOptionSchemeNames()
 {
     std::vector<std::string> names;
@@ -533,6 +558,7 @@ std::vector<std::string> VideoSettings::getVideoOptionSchemeNames()
 // (217 B): the argument is never read; the options are fetched again behind both null tests.
 // Pending takes the eight rows, the selected resolution (1) and antialiasing (0) strings and the
 // renderer's view-distance scale.
+// BF2.exe 0x004B1F60.
 void VideoSettings::readOptions(IVideoOptions* /*unused*/)
 {
     if (!g_bf2Render)
@@ -555,6 +581,7 @@ void VideoSettings::readOptions(IVideoOptions* /*unused*/)
 }
 
 // (31 B)
+// BF2.exe 0x004B1D90.
 bool VideoSettings::optionsSlot0x38()
 {
     if (!g_bf2Render)
@@ -566,6 +593,7 @@ bool VideoSettings::optionsSlot0x38()
 }
 
 // (63 B)
+// BF2.exe 0x004B21D0.
 bool VideoSettings::applyToRenderer(const VideoSettingsData& /*record, not read*/)
 {
     IVideoOptions* options = g_bf2Render->getRenderer()->getVideoOptions();

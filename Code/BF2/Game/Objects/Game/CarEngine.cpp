@@ -18,6 +18,7 @@
 #include "../../../Physics/HeightmapCluster.h"
 #include "../../../Physics/ICollisionMesh.h"
 #include "../../../Physics/IPhysicsNode.h"
+#include "../../../Platform/X87Compat.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../../Scene/Object/ObjectUtil.h"
 #include "../EngineTemplate.h"
@@ -64,14 +65,20 @@ namespace {
         return value;
     }
 
-    inline float dot3(const Vec3& a, const Vec3& b)
+    inline bf2x87::Real dot3(const Vec3& a, const Vec3& b)
     {
-        return a.x * b.x + a.y * b.y + a.z * b.z;
+        // BF2.exe 68218F..6821A1 / PE 429880; ELF 829FEDF..829FEF4.
+#if !DEDICATED || defined(_WIN32)
+        return bf2x87::add(bf2x87::add(bf2x87::mul(a.z,b.z),bf2x87::mul(a.y,b.y)),bf2x87::mul(a.x,b.x));
+#else
+        return bf2x87::add(bf2x87::add(bf2x87::mul(a.y,b.y),bf2x87::mul(a.x,b.x)),bf2x87::mul(a.z,b.z));
+#endif
     }
 
-    inline Vec3 scaled(const Vec3& value, float factor)
+    inline Vec3 scaled(const Vec3& value, bf2x87::Real factor)
     {
-        Vec3 result = { value.x * factor, value.y * factor, value.z * factor };
+        Vec3 result = { bf2x87::store(bf2x87::mul(value.x,factor)),
+            bf2x87::store(bf2x87::mul(value.y,factor)),bf2x87::store(bf2x87::mul(value.z,factor)) };
         return result;
     }
 
@@ -135,6 +142,7 @@ void CarEngine::revDownEngine(float targetInput, float dt)
 
 // , 117 B. Both values are classified into reverse, neutral or
 // forward. Opposing directions and the neutral/neutral case engage the brake latch.
+// BF2.exe 0x006818A0.
 void CarEngine::applyBrakes(float throttle, float threshold)
 {
     const int requested = throttle < -threshold ? -1 : (throttle > threshold ? 1 : 0);
@@ -149,6 +157,7 @@ void CarEngine::applyBrakes(float throttle, float threshold)
 // int, so spelling those tests as ordinary signed-int comparisons changes the model completely.
 void CarEngine::handleUpdate(float dt, unsigned int flags)
 {
+    using namespace bf2x87;
     const bool skipSound = (flags & 4u) != 0;
     if (!skipSound && m_float1F4 > 0.0f)
     {
@@ -230,7 +239,7 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
     applyBrakes(requestedInput,
         signedLowByteIsNegative(m_template->getEngineType()) ? 0.04f : 0.1f);
 
-    float nextInput = nextRotationalInput;
+    Real nextInput = wide(nextRotationalInput);
     if (!m_byte208)
     {
         if ((m_template->getEngineType() & 0x20) != 0 && m_template->m_constantRpm)
@@ -240,7 +249,11 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
         else
         {
             const float averageRpm = m_dword1F0 > 0
-                ? m_dword1EC / static_cast<float>(m_dword1F0) : 0.0f;
+#if !DEDICATED || defined(_WIN32)
+                ? store(bf2x87::div(m_dword1EC, wideExact(m_dword1F0))) : 0.0f;
+#else
+                ? store(bf2x87::div(m_dword1EC, static_cast<float>(m_dword1F0))) : 0.0f;
+#endif
             m_dword1EC = 0.0f;
             m_dword1F0 = 0;
 
@@ -257,13 +270,14 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
                         m_gearChange = 1;
                 }
 
-                float wheelInput = (std::fabs(averageRpm) - m_template->m_newCar2MinRpm)
-                                 / (m_template->m_newCar2MaxRpm
-                                    - m_template->m_newCar2MinRpm);
-                if (!(wheelInput > 0.0f))
+                // BF2.exe 681E16..681E69 / dedicated PE 62BF38..62BF92 /
+                // ELF 82A0122..82A0189 retain mapping and blend until their respective stores.
+                Real wheelInput = bf2x87::div(sub(std::fabs(averageRpm), m_template->m_newCar2MinRpm),
+                                               sub(m_template->m_newCar2MaxRpm, m_template->m_newCar2MinRpm));
+                if (!(wheelInput > wide(0.0f)))
                     wheelInput = 0.0f;                              // shipped: no upper clamp
-                nextInput = wheelInput * m_soundInput
-                          + std::fabs(m_input) * (1.0f - m_soundInput);
+                nextInput = add(mul(wheelInput, m_soundInput),
+                                mul(std::fabs(m_input), sub(1.0f, m_soundInput)));
                 if (m_gear == 0)
                     nextInput = -nextInput;
             }
@@ -274,15 +288,38 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
                 // Keep the source-level expression and all four ratio calls. [PLATFORM] GCC/ELF
                 // evaluates torque before the current-gear ratios; MSVC/PE evaluates those two
                 // ratios first. Both shipped images repeat the calls rather than caching them.
-                const float factor = getCurrentTorque() * *g_engineInertia
-                                   * getGearRatio(m_gear) * getGearRatio(m_gear)
-                                   / (getGearRatio(1) * getGearRatio(1)) / 600.0f;
-                nextInput = clampFloat(
-                    m_input + (nextRotationalInput - averageRpm) * factor * tickrate::retailTickScale(),
-                    -1.0f, 1.0f);   // [CHOSEN] engine-inertia is a per-tick blend step tuned at 30 Hz
+#if !DEDICATED || defined(_WIN32)
+                const float firstRatio = store(bf2x87::engineRegister(getGearRatio(m_gear)));
+                const float secondRatio = store(bf2x87::engineRegister(getGearRatio(m_gear)));
+                const float numerator = store(mul(mul(mul(bf2x87::engineRegister(getCurrentTorque()), secondRatio), firstRatio), *g_engineInertia));
+#else
+                float numerator = store(mul(bf2x87::engineRegister(getCurrentTorque()), *g_engineInertia));
+                numerator = store(mul(bf2x87::engineRegister(getGearRatio(m_gear)), numerator));
+                numerator = store(mul(bf2x87::engineRegister(getGearRatio(m_gear)), numerator));
+#endif
+                const float baseRatio = store(bf2x87::engineRegister(getGearRatio(1)));
+                const Real denominator = mul(bf2x87::engineRegister(getGearRatio(1)), baseRatio);
+#if !DEDICATED || defined(_WIN32)
+                const Real factor = mul(bf2x87::div(numerator, denominator), 0.0016666667f);
+#else
+                const Real factor = bf2x87::div(bf2x87::div(numerator, denominator), 600.0f);
+#endif
+                // [CHOSEN, not recovered] engine-inertia is a per-tick blend step tuned at 30 Hz (scale 1 there).
+                nextInput = add(m_input, mul(mul(sub(nextRotationalInput, averageRpm), factor),
+                                             tickrate::retailTickScale()));
+#if !DEDICATED || defined(_WIN32)
+                nextInput = wide(clampFloat(store(nextInput), -1.0f, 1.0f));
+#else
+                if (nextInput < wide(-1.0f)) nextInput = -1.0f;
+                if (nextInput > wide(1.0f)) nextInput = 1.0f;
+#endif
             }
         }
     }
+
+#if DEDICATED && !defined(_WIN32)
+    nextInput = wide(store(nextInput));
+#endif
 
     if (!m_engineRunning)
     {
@@ -296,19 +333,28 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
         }
     }
 
-    nextInput = clampFloat(nextInput, -1.0f, 1.2f);
+    // PE 62C06C / ELF 829F7F0: upper-inclusive unordered clamp, then ordered lower.
+    if (!(nextInput < wide(1.2f))) nextInput = 1.2f;
+    if (nextInput < wide(-1.0f)) nextInput = -1.0f;
+#if DEDICATED && !defined(_WIN32)
+    nextInput = wide(store(nextInput));
+#endif
     if (m_template->m_heatIncrement > 0.0f)
     {
-        // [CHOSEN, not recovered] heatIncrement / coolingFactor are per-tick amounts tuned at 30 Hz.
-        m_heat += m_template->m_heatIncrement * std::fabs(nextInput) * tickrate::retailTickScale();
-        m_heat -= m_template->m_coolingFactor * tickrate::retailTickScale();
-        if (m_heat >= 1.0f)
+        // [CHOSEN, not recovered] heatIncrement / coolingFactor are per-tick amounts tuned at 30 Hz
+        // (the scale is exactly 1 there).
+        const Real heated = add(mul(mul(m_template->m_heatIncrement, bf2x87::abs(nextInput)),
+                                    tickrate::retailTickScale()), m_heat);
+        m_heat = store(heated);
+        const Real heat = sub(heated, mul(m_template->m_coolingFactor, tickrate::retailTickScale()));
+        m_heat = store(heat);
+        if (heat >= wide(1.0f))
         {
             m_engineRunning = false;
             nextInput = 0.0f;
             m_heat = 1.0f;
         }
-        else if (m_heat < 0.0f)
+        else if (heat < wide(0.0f))
         {
             m_heat = 0.0f;
         }
@@ -316,7 +362,7 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
 
     if (!m_byte208)
     {
-        m_input = nextInput;
+        m_input = store(nextInput);
         m_float1D4 = xRotationRatio; // [PLATFORM] ELF schedules this store before m_input; PE after
     }
 
@@ -325,20 +371,27 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
     const int pendingChange = m_gearChange;
     if (m_soundInput < 1.0f || pendingChange != 0 || m_byte1DC == true)
     {
-        const float clutchStep = 2.0f * dt / m_template->m_gearChangeTime;
+        // BF2.exe 682050 / dedicated PE 62C174 divide before doubling;
+        // ELF 829FFA9/829FFE4 doubles dt before division, retaining the result.
+#if !DEDICATED || defined(_WIN32)
+        const Real halfStep = bf2x87::div(dt, m_template->m_gearChangeTime);
+        const Real clutchStep = add(halfStep, halfStep);
+#else
+        const Real clutchStep = bf2x87::div(add(dt, dt), m_template->m_gearChangeTime);
+#endif
         if (pendingChange != 0 || m_byte1DC == true)
         {
-            m_soundInput -= clutchStep;
-            if (m_soundInput < 0.0f)
-                m_soundInput = 0.0f;
+            Real clutch = sub(m_soundInput, clutchStep);
+            if (clutch < wide(0.0f)) clutch = 0.0f;
+            m_soundInput = store(clutch);
         }
         else
         {
-            m_soundInput += clutchStep;
-            if (!(m_soundInput < 1.0f))
-                m_soundInput = 1.0f;
-            if (m_soundInput > 0.95f)
+            Real clutch = add(m_soundInput, clutchStep);
+            if (!(clutch < wide(1.0f))) clutch = 1.0f;
+            if (clutch > wide(0.95f))
                 m_gearChangeRatio = 1.0f;
+            m_soundInput = store(clutch);
         }
     }
 
@@ -363,24 +416,50 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
         IPhysicsNode* const rootPhysicsNode = static_cast<IPhysicsNode*>(
             object_detail::LayoutAccess::physicsNode(getRootParent(this)));
         const Mat4& transform = getAbsoluteTransformation();
-        const Vec3 forward = { transform.m[8], transform.m[9], transform.m[10] };
-        if (forward.y < g_upshiftSlope
-            || dot3(rootPhysicsNode->getPositionalSpeed(), forward) <= 0.0f)
+        const Vec3& forward = *reinterpret_cast<const Vec3*>(transform.m+8);
+        bool shift = forward.y < g_upshiftSlope;
+        if (!shift)
+        {
+            const Real velocity = dot3(rootPhysicsNode->getPositionalSpeed(), forward);
+            // BF2.exe 6821AB / dedicated PE 62C2C0 and ELF 829FEF6..829FEFC:
+            // unordered skips shifting, as does an ordered positive velocity.
+            shift = velocity <= wide(0.0f);
+        }
+        if (shift)
         {
             m_gearChange = 1;
             // [PLATFORM] ELF evaluates target first; PE evaluates current first.
-            m_gearChangeRatio = getGearRatio(m_gear + 1) / getGearRatio(m_gear);
+#if !DEDICATED || defined(_WIN32)
+            const float current = store(bf2x87::engineRegister(getGearRatio(m_gear)));
+            m_gearChangeRatio = store(bf2x87::div(bf2x87::engineRegister(getGearRatio(m_gear + 1)), current));
+#else
+            const float target = store(bf2x87::engineRegister(getGearRatio(m_gear + 1)));
+            m_gearChangeRatio = store(bf2x87::div(target, bf2x87::engineRegister(getGearRatio(m_gear))));
+#endif
         }
     }
 
     if (!skipDownshift)
     {
         // [PLATFORM] The same pre-C++17 operand-order split exists here and in both assignments.
-        const float downProbe = getGearRatio(m_gear - 1) * m_input / getGearRatio(m_gear);
-        if (downProbe < 0.55f && m_gear > 1 && m_soundInput > 0.95f)
+#if !DEDICATED || defined(_WIN32)
+        const float current = store(bf2x87::engineRegister(getGearRatio(m_gear)));
+        const Real target = bf2x87::engineRegister(getGearRatio(m_gear - 1));
+        const Real downProbe = mul(target, bf2x87::div(m_input, current));
+#else
+        const float targetInput = store(mul(bf2x87::engineRegister(getGearRatio(m_gear - 1)), m_input));
+        const Real downProbe = bf2x87::div(targetInput, bf2x87::engineRegister(getGearRatio(m_gear)));
+#endif
+        if (downProbe < wide(0.55f) && m_gear > 1 && m_soundInput > 0.95f)
         {
             m_gearChange = -1;
-            m_gearChangeRatio = getGearRatio(m_gear - 1) / getGearRatio(m_gear);
+#if !DEDICATED || defined(_WIN32)
+            const float currentRatio = store(bf2x87::engineRegister(getGearRatio(m_gear)));
+            m_gearChangeRatio = store(bf2x87::div(bf2x87::engineRegister(getGearRatio(m_gear - 1)), currentRatio));
+#else
+            const float targetRatio = store(bf2x87::engineRegister(getGearRatio(m_gear - 1)));
+            m_gearChangeRatio = store(bf2x87::div(targetRatio, bf2x87::engineRegister(getGearRatio(m_gear))));
+#endif
         }
     }
 
@@ -393,7 +472,7 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
             static_cast<const LightSourceTemplate*>(m_lightSource->getTemplate());
         if (lightTemplate->getAffectingType() == 2)
             static_cast<LightSource*>(m_lightSource)->setAttenuationIntensity(
-                std::fabs(m_soundRpm) * 0.9f + 0.1f);
+                store(add(mul(std::fabs(m_soundRpm),0.9f),0.1f))); // ELF 829FE21..829FE33
     }
 
     m_float1CC = m_float1C8;
@@ -436,12 +515,28 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
         case 5: gearDampen = m_template->m_sprintGear5Dampen; break;
         default: break;
     }
-    const float sprintScale = gearDampen > 0.0f ? 12.0f / gearDampen : 0.0f;
+    // ELF 829FBB2 retains the quotient through the component multiplies;
+    // BF2.exe 682453 / PE 62C559 pass a float argument to the vector helper.
+    Real sprintScale = gearDampen > 0.0f ? bf2x87::div(12.0f,gearDampen) : wide(0.0f);
+#if !DEDICATED || defined(_WIN32)
+    sprintScale = wide(store(sprintScale));
+#endif
     sprintForce = scaled(sprintForce, sprintScale);
     sprintForce = scaled(sprintForce, pco->getSprintFactor());
 
     if (m_gear == m_template->m_numberOfGears)
-        sprintForce = scaled(sprintForce, 1.0f - clampFloat(m_input, 0.0f, 1.0f));
+    {
+#if !DEDICATED || defined(_WIN32)
+        const Real factor = wide(store(sub(1.0f,clampFloat(m_input,0.0f,1.0f))));
+#else
+        // ELF 829FD34..829FD7E retains unordered input and the subtraction.
+        float input=m_input;
+        if (input<0.0f) input=0.0f;
+        if (input>1.0f) input=1.0f;
+        const Real factor = sub(1.0f,input);
+#endif
+        sprintForce = scaled(sprintForce,factor);
+    }
 
     float inAirModifier = 1.0f;
     ICollisionMesh* const collisionMesh = static_cast<ICollisionMesh*>(
@@ -450,13 +545,13 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
     {
         const LocalBoundingBox* const box = collisionMesh->getBoundingBox(1);
         const Vec3& rootPosition = getRootParent(this)->getAbsolutePosition();
-        if (box->m_min.y + rootPosition.y - 1.0f > terrain)
+        if (sub(add(box->m_min.y,rootPosition.y),1.0f) > wide(terrain))
             inAirModifier = m_template->m_dampenSprintRotationalForceInAirMod;
     }
 
     sprintNode->addPositionalAccelerationToRootParent(sprintForce);
-    sprintNode->addRotationalAccelerationAtAbsolutePosition(
-        getAbsolutePosition(), scaled(sprintForce, inAirModifier));
+    const Vec3 rotationalForce=scaled(sprintForce,inAirModifier);
+    sprintNode->addRotationalAccelerationAtAbsolutePosition(getAbsolutePosition(),rotationalForce);
 }
 
 int CarEngine::getGearChange() const   { return m_gearChange; }
@@ -467,12 +562,18 @@ void CarEngine::setGearChange(int change)
 {
     m_gearChange = change;
     // [PLATFORM] ELF evaluates the target first; PE evaluates the current gear first.
-    m_gearChangeRatio = getGearRatio(m_gear + change) / getGearRatio(m_gear);         // vslot +0x1A4
+#if !DEDICATED || defined(_WIN32)
+    const float current = bf2x87::store(bf2x87::engineRegister(getGearRatio(m_gear)));
+    m_gearChangeRatio = bf2x87::store(bf2x87::div(bf2x87::engineRegister(getGearRatio(m_gear + change)), current));
+#else
+    const float target = bf2x87::store(bf2x87::engineRegister(getGearRatio(m_gear + change)));
+    m_gearChangeRatio = bf2x87::store(bf2x87::div(target, bf2x87::engineRegister(getGearRatio(m_gear))));
+#endif
 }
 
 // , 113 B: a non-negative signed LOW byte uses the static table;
 // bit 0x80 selects the template curve. Gear 0 is the first gear's ratio times 1.2.
-float CarEngine::getGearRatio(int gear) const
+bf2x87::EngineValue CarEngine::getGearRatio(int gear) const
 {
     if (!signedLowByteIsNegative(m_template->getEngineType()))                       // vslot +0x144
     {
@@ -482,13 +583,14 @@ float CarEngine::getGearRatio(int gear) const
         return g_gearRatios[i];
     }
     if (gear != 0)
-        return m_template->getGearRatio(gear);
-    return m_template->getGearRatio(1) * 1.2f;
+        return bf2x87::engineRegister(m_template->getGearRatio(gear));
+    // BF2.exe 68279D / dedicated PE 62C86F / ELF 82A072C: no float return store.
+    return bf2x87::mul(bf2x87::engineRegister(m_template->getGearRatio(1)), 1.2f);
 }
 
 // , 189 B: a non-negative signed LOW byte answers the template's
 // torque word; bit 0x80 scales the curve by throttle (and optionally by clutch/sound input).
-float CarEngine::getCurrentTorque() const
+bf2x87::EngineValue CarEngine::getCurrentTorque() const
 {
     if (!signedLowByteIsNegative(m_template->getEngineType()))
         return m_template->m_torque;                                                 // +0x3D0
@@ -502,10 +604,23 @@ float CarEngine::getCurrentTorque() const
     {
         if (!(throttle > 0.0f)) throttle = 0.0f;
     }
+#if !DEDICATED || defined(_WIN32)
+    // BF2.exe 68272D..68273A / dedicated PE 62C809..62C818 multiply
+    // curve torque by clutch first, then throttle, without an intervening float store.
+    if (static_cast<float>(m_template->m_newCar2UseClutchedTorque) != 0.0f)
+    {
+        const float clutch = m_soundInput;
+        const bf2x87::Real torque = bf2x87::wide(bf2x87::engineRegister(m_template->getTorque(m_input)));
+        return bf2x87::mul(bf2x87::mul(torque, clutch), throttle);
+    }
+    return bf2x87::mul(bf2x87::engineRegister(m_template->getTorque(m_input)), throttle);
+#else
+    // ELF 82A062A..82A0648 spills throttle * clutch before sampling the curve.
     float factor = throttle;
     if (static_cast<float>(m_template->m_newCar2UseClutchedTorque) != 0.0f)                           // +0x628
-        factor = throttle * m_soundInput;                                            // +0x1E4
-    return m_template->getTorque(m_input) * factor;
+        factor = bf2x87::store(bf2x87::mul(throttle, m_soundInput));                   // +0x1E4
+    return bf2x87::mul(bf2x87::engineRegister(m_template->getTorque(m_input)), factor);
+#endif
 }
 
 } // namespace world

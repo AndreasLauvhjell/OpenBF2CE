@@ -94,6 +94,7 @@ struct LocalBoundingBox
         if (m_min.z > p.z) m_min.z = p.z;
         m_derivedDataDirty = true;              // byte +0x20
     }
+    // BF2.exe 0x005FF3C0.
     void expand(float x, float y, float z)
     {
         if (x > m_max.x) m_max.x = x;

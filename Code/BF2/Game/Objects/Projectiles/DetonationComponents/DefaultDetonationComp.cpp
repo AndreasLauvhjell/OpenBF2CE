@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Default projectile detonation and impact-effect handling.
 
 #include "DefaultDetonationComp.h"

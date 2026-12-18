@@ -1,7 +1,12 @@
 // Renderer diagnostic geometry queue. Slot order is the PE table 0x1020CC6C.
 #ifndef BF2_GEOMMISC_DEBUGRENDERER_H
 #define BF2_GEOMMISC_DEBUGRENDERER_H
+// [CHOSEN, not recovered] Keep the client/plugin transitive ABI declarations and guards.
+// The shared interface and helpers need none of them; __fastcall is a compiler spelling
+// (PlatformCompat.h on native builds), so dedicated consumers need no plugin ABI.
+#if !DEDICATED
 #include "../../RendDX9Abi/HfeAbi.h"
+#endif
 #include "../Core/IBase.h"
 #include "../Math/Mat4.h"
 #include "../Math/Frustum.h"

@@ -15,6 +15,7 @@ namespace dice { namespace hfe {
 extern ClassManager* classManager;
 namespace menu {
 namespace {
+// BF2.exe 0x007D52C0
 bool skipWhitespace(meme::IStream* stream)
 {
     signed char character;
@@ -24,6 +25,7 @@ bool skipWhitespace(meme::IStream* stream)
     stream->setPosition(stream->getPosition() - 1);
     return true;
 }
+// BF2.exe 0x007D53C0
 bool readToken(meme::IStream* stream, char* text)
 {
     if (!skipWhitespace(stream)) return false;
@@ -44,6 +46,7 @@ bool readToken(meme::IStream* stream, char* text)
     text[count] = 0;
     return true;
 }
+// BF2.exe 0x007D5320
 bool skipLine(meme::IStream* stream)
 {
     char character;
@@ -52,6 +55,7 @@ bool skipLine(meme::IStream* stream)
     return true;
 }
 }
+// BF2.exe 0x007D3840
 Font* loadFontFile(const char* name)
 {
     std::string path(name);
@@ -65,6 +69,7 @@ Font* loadFontFile(const char* name)
     if (equalsIgnoreCase(extension, std::string("dif"))) return loadDifFont(name);
     return 0;
 }
+// BF2.exe 0x007D4E10
 Font* loadDifFont(const char* name)
 {
     const std::string path(name);
@@ -87,6 +92,7 @@ Font* loadDifFont(const char* name)
     font->m_metadata = metadata;
     return font;
 }
+// BF2.exe 0x007D5440
 Font* loadBitmapFont(const char* name)
 {
     std::string path;                             // shipped first lookup is empty

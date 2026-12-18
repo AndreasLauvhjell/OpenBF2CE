@@ -45,6 +45,7 @@ public:
     Bf2ObjectMarkerNodeTypeDescriptor()
         : TypeDescriptor("dice::meme::Bf2ObjectMarkerNode") {}
     TypeDescriptor* getBaseType() override { return Node::getClassType(); }
+    // BF2.exe 0x007CD7F0
     RuntimeObject* create() override // operator new(0x1CC), then (null, null, 5)
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -52,12 +53,16 @@ public:
         void* allocation = ::operator new(sizeof(Bf2ObjectMarkerNode));
         return allocation ? new(allocation) Bf2ObjectMarkerNode(nullptr, nullptr, 5) : nullptr;
     }
+    // BF2.exe 0x007CC1C0
     void addInstance() override { ++bf2ObjectMarkerNodeInstances; }
+    // BF2.exe 0x007CC1D0
     void removeInstance() override { --bf2ObjectMarkerNodeInstances; } // 7CC1D0, no zero guard
+    // BF2.exe 0x007CC1E0
     int getInstanceCount() override { return bf2ObjectMarkerNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(Bf2ObjectMarkerNode); }
 };
 
+// BF2.exe 0x00737DC0
 char* cloneMarkerName(const char* name)
 {
     if (!name) return nullptr;
@@ -67,6 +72,7 @@ char* cloneMarkerName(const char* name)
     return copy;
 }
 // 737EE0 takes the address of the pointer: it frees the clone and nulls it.
+// BF2.exe 0x00737EE0
 void freeMarkerName(char*& name)
 {
     ::operator delete(name);
@@ -103,6 +109,7 @@ const char* const defaultMarkerName = emptyMarkerNameStorage;
 
 // Initializes marker drawing state and registers with system during construction.
 // The range-line texture starts at zero; other fields follow MarkerQuad initialization.
+// BF2.exe 0x007CD230
 Bf2ObjectMarkerNode::Bf2ObjectMarkerNode(System* system, const char* name, int objects)
     : m_objects(objects), m_range(0.0f), m_lockTextOffset(),
       m_field048(0), m_field04c(-1), m_field050(-1), m_lockOnType(2), m_weapon(0),
@@ -128,6 +135,7 @@ Bf2ObjectMarkerNode::Bf2ObjectMarkerNode(System* system, const char* name, int o
     // m_positions is not initialised by the shipped constructor either.
 }
 
+// BF2.exe 0x007CD050
 Bf2ObjectMarkerNode::~Bf2ObjectMarkerNode()
 {
     freeMarkerName(m_name);
@@ -139,8 +147,10 @@ Bf2ObjectMarkerNode::~Bf2ObjectMarkerNode()
     // order +1C0, +1B4, +A4, +68, which C++ reverses. Nothing observes the order.
 }
 
+// BF2.exe 0x007CD1B0
 unsigned int Bf2ObjectMarkerNode::getObjectSize() { return sizeof(Bf2ObjectMarkerNode); }
 const char* Bf2ObjectMarkerNode::getName() { return m_name; }
+// BF2.exe 0x007CBFC0
 bool Bf2ObjectMarkerNode::setName(const char* name)
 {
     freeMarkerName(m_name);
@@ -150,6 +160,7 @@ bool Bf2ObjectMarkerNode::setName(const char* name)
 bool Bf2ObjectMarkerNode::slot_0x24() { return true; }
 
 // the added slots
+// BF2.exe 0x007CBFE0
 bool Bf2ObjectMarkerNode::clearShowFlagsForHud()               // 7CBFE0, +C0
 {
     m_field04c = -1;
@@ -159,14 +170,17 @@ bool Bf2ObjectMarkerNode::clearShowFlagsForHud()               // 7CBFE0, +C0
     for (int i = 0; i < MarkerSlotCount; ++i) m_show[i] = false;
     return true;                       // the three arguments are ignored
 }
+// BF2.exe 0x007CDFC0
 bool Bf2ObjectMarkerNode::setObjectCountForHud(int objects)    // 7CDFC0, +C8
 { m_objects = objects; return true; }
+// BF2.exe 0x007CD1F0
 bool Bf2ObjectMarkerNode::setLockTextOffsetForHud(int x, int y) // 7CD1F0, +CC
 {
     m_lockTextOffset.x = static_cast<float>(x);
     m_lockTextOffset.y = static_cast<float>(y);
     return true;
 }
+// BF2.exe 0x007CC010
 bool Bf2ObjectMarkerNode::setLockTextForHud(bool enabled, std::string prefix)
 {
     m_lockTextEnabled = enabled;
@@ -183,12 +197,14 @@ bool Bf2ObjectMarkerNode::setLockTextForHud(bool enabled, std::string prefix)
     }
     return true;                       // a hard true, even when nothing ran
 }
+// BF2.exe 0x007CD000
 bool Bf2ObjectMarkerNode::addLockTextNodeForHud(Bf2TransformNode* node) // 7CD000, +D4
 {
     if (!node) return false;
     m_lockTextNodes.push_back(node);   // retail inlines list::insert(end(), node)
     return true;
 }
+// BF2.exe 0x007CD1C0
 bool Bf2ObjectMarkerNode::setTextureForHud(int index, TextureHandle texture) // 7CD1C0, +D8
 {
     // Out-of-range is silently ignored and still answers true; a negative
@@ -196,18 +212,22 @@ bool Bf2ObjectMarkerNode::setTextureForHud(int index, TextureHandle texture) // 
     if (index < 4) m_textures[index] = texture;
     return true;
 }
+// BF2.exe 0x007CD210
 bool Bf2ObjectMarkerNode::setTextureSizeForHud(int index, float width, float height) // 7CD210, +DC
 {
     if (index < 4) { m_textureSizes[index].x = width; m_textureSizes[index].y = height; }
     return true;
 }
+// BF2.exe 0x007CDDD0
 bool Bf2ObjectMarkerNode::setLockOnTypeForHud(int type)        // 7CDDD0, +E0
 { m_lockOnType = type; return true; }
+// BF2.exe 0x007CD1E0
 bool Bf2ObjectMarkerNode::setWeaponForHud(int weapon)          // 7CD1E0, +E4
 { m_weapon = weapon; return true; }
 
 // Collects visible target markers, updates their labels and draws them.
 // Marker quads use bounds for clipping; the separate clip argument is unused.
+// BF2.exe 0x007CDA90
 void Bf2ObjectMarkerNode::paintSelf(System* system, const NodeState*, const Rect* bounds,
                                     const Rect*, RenderContext* context)
 {
@@ -219,6 +239,7 @@ void Bf2ObjectMarkerNode::paintSelf(System* system, const NodeState*, const Rect
 
 // Three inlined VC7.1 clear()s - the +1B4 list, the +A4 list, then the +68 map
 // (`_Erase(_Root())` 46B7F0 and the head relinks).
+// BF2.exe 0x007CCF10
 void Bf2ObjectMarkerNode::clearFrameMarkers()
 {
     m_markerQuads.clear();
@@ -228,6 +249,7 @@ void Bf2ObjectMarkerNode::clearFrameMarkers()
 
 // `insert(pair(target +0x10, target))` through 4F0730, the unsigned-key
 // insert_unique: a second target with the same id is refused, not replaced.
+// BF2.exe 0x007CCFD0
 void Bf2ObjectMarkerNode::addWeaponTarget(hfe::world::IObject* target)
 {
     m_weaponTargets.insert(std::make_pair(
@@ -236,6 +258,7 @@ void Bf2ObjectMarkerNode::addWeaponTarget(hfe::world::IObject* target)
 
 // Collects eligible weapon targets in nearest-first order, up to the configured limit.
 // Current and locked targets bypass the ordinary visibility and eligibility filters.
+// BF2.exe 0x007CD820
 void Bf2ObjectMarkerNode::collectMarkers(int, System* system, const Rect* bounds)
 {
     typedef hfe::world::object_detail::LayoutAccess Layout;
@@ -316,6 +339,7 @@ void Bf2ObjectMarkerNode::collectMarkers(int, System* system, const Rect* bounds
 }
 
 // Returns whether terrain blocks the target.
+// BF2.exe 0x007CC1F0
 bool Bf2ObjectMarkerNode::isObstructedByTerrain(hfe::world::IObject* vehicle,
                                                 hfe::world::IObject* object)
 {
@@ -340,6 +364,7 @@ bool Bf2ObjectMarkerNode::isObstructedByTerrain(hfe::world::IObject* vehicle,
 }
 
 // Returns whether another object blocks the target.
+// BF2.exe 0x007CC2D0
 bool Bf2ObjectMarkerNode::isObstructedByObject(hfe::world::IObject* vehicle,
                                                hfe::world::IObject* object)
 {
@@ -365,6 +390,7 @@ bool Bf2ObjectMarkerNode::isObstructedByObject(hfe::world::IObject* vehicle,
 // one body with HudInformationLayer::isWithinRadius: BF2.exe's HudInformationLayer
 // table holds 7CC570 at +0x70, and this node calls the same address directly with ECX = itself.
 // `this` is never read. Identical folded bodies; this is a second spelling of the tree's copy.
+// BF2.exe 0x007CC570
 bool Bf2ObjectMarkerNode::isWithinRadius(hfe::Vec3 a, hfe::Vec3 b, float radius)
 {
     const double x = static_cast<double>(b.x) - a.x;
@@ -375,6 +401,7 @@ bool Bf2ObjectMarkerNode::isWithinRadius(hfe::Vec3 a, hfe::Vec3 b, float radius)
 
 // Returns the insertion index for a marker ordered by distance from the local vehicle.
 // Requires a local player and vehicle. The single-marker case handles equal distances differently from the general loop.
+// BF2.exe 0x007CCBC0
 int Bf2ObjectMarkerNode::markerIndexForDistance(hfe::world::IObject* object)
 {
     const hfe::Vec3 vehiclePosition =
@@ -400,6 +427,7 @@ int Bf2ObjectMarkerNode::markerIndexForDistance(hfe::world::IObject* object)
 // Inserts a projected target at index in both marker lists.
 // Requires a valid insertion index and texture index. Keep m_objects in the supported positive range
 // so marker labels cannot exceed their twenty slots; a missing texture adds nothing.
+// BF2.exe 0x007CD5B0
 void Bf2ObjectMarkerNode::addMarker(unsigned int objectId, hfe::world::IObject* object, int index,
                                     System* system, const Rect* bounds)
 {
@@ -448,6 +476,7 @@ void Bf2ObjectMarkerNode::addMarker(unsigned int objectId, hfe::world::IObject* 
 }
 
 // strictly inside on all four sides; the z coordinate is carried and ignored.
+// BF2.exe 0x007CC170
 bool Bf2ObjectMarkerNode::isInsideBounds(hfe::Vec3 screen, const Rect* bounds)
 {
     return screen.x > bounds->x
@@ -457,6 +486,7 @@ bool Bf2ObjectMarkerNode::isInsideBounds(hfe::Vec3 screen, const Rect* bounds)
 }
 
 // Selects the texture for the target's lock state.
+// BF2.exe 0x007CD430
 int Bf2ObjectMarkerNode::selectMarkerTexture(unsigned int objectId, hfe::world::IObject* object,
                                              hfe::Vec3 screen, const Rect* bounds)
 {
@@ -488,6 +518,7 @@ int Bf2ObjectMarkerNode::selectMarkerTexture(unsigned int objectId, hfe::world::
 }
 
 // Positions and rotates the range line from bounds center to screen, using the texture's width.
+// BF2.exe 0x007CC3D0
 void Bf2ObjectMarkerNode::updateRangeLine(hfe::Vec3 screen, const Rect* bounds)
 {
     const float centerY = static_cast<float>(bounds->height * 0.5 + bounds->y);
@@ -509,6 +540,7 @@ void Bf2ObjectMarkerNode::updateRangeLine(hfe::Vec3 screen, const Rect* bounds)
 
 // Updates marker distance labels and hides the ordinary label for a locked target.
 // Requires at most twenty markers. Each update clones label text without releasing the previous clone.
+// BF2.exe 0x007CCA20
 void Bf2ObjectMarkerNode::updateMarkerLabels(const Rect*)
 {
     hfe::world::IPlayer* const player = hfe::world::playerManager->getLocalHumanPlayer();
@@ -540,6 +572,7 @@ void Bf2ObjectMarkerNode::updateMarkerLabels(const Rect*)
 }
 
 // Draws marker quads, lock labels and the range line, then publishes the weapon's lock state.
+// BF2.exe 0x007CCD20
 void Bf2ObjectMarkerNode::drawMarkers(System* system, const Rect* bounds, RenderContext* context)
 {
     std::list<Bf2TransformNode*>::iterator label = m_lockTextNodes.begin();
@@ -597,6 +630,7 @@ void Bf2ObjectMarkerNode::drawMarkers(System* system, const Rect* bounds, Render
 // through (82D790).
 // `this` is never read. The clip is the caller's `bounds` - paintSelf's own clip is unused.
 // A texture of 0 draws nothing.
+// BF2.exe 0x007CC490
 void Bf2ObjectMarkerNode::drawMarker(float x, float y, float rotation, float width, float height,
                                      TextureHandle texture, System* system, const Rect* clip,
                                      RenderContext* context)
@@ -619,6 +653,7 @@ void Bf2ObjectMarkerNode::drawMarker(float x, float y, float rotation, float wid
     drawContextTexture(context, system, texture, &quad);
 }
 
+// BF2.exe 0x007CC620
 TypeDescriptor* Bf2ObjectMarkerNode::getClassType()
 {
     static Bf2ObjectMarkerNodeTypeDescriptor type;

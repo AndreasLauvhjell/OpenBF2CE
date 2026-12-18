@@ -11,6 +11,7 @@
 #include "../../../Core/IBase.h"
 #include "../../../GeomMisc/DebugCircleDrawer.h"
 #include "../../../GeomMisc/DebugLineDrawer.h"
+#include "../../../GeomMisc/DebugTextWriter.h"
 
 namespace dice {
 namespace hfe {
@@ -20,34 +21,6 @@ extern ClassManager* classManager;
 namespace ai {
 
 namespace {
-
-// The line and circle drawers use the GeomMisc interfaces recovered with RendDX9. The text writer's
-// slots are declared locally, in table order ([INFERRED] interface name). Slot offsets and
-// argument order are BF2.exe's (0x818080..0x818170); the geom::DebugTextWriter slots are the ones
-// GeomMisc/DebugTextWriter.cpp implements. bf2 (ia-32) calls the text writer at +0x38/+0x40
-// instead - the Linux engine's writer table is ordered differently - with the same arguments.
-
-// "DebugTextWriter" (geom::DebugTextWriter, IID_IDebugTextWriter 80043).
-class IDebugTextWriter : public IBase
-{
-public:
-    virtual bool setFont(const std::string& path) = 0;                            // +0x10
-    virtual bool isEnabled() const = 0;                                           // +0x14
-    virtual void setEnabled(bool enabled) = 0;                                    // +0x18
-    virtual unsigned int getColour() const = 0;                                   // +0x1C
-    virtual void setColour(unsigned int colour) = 0;                              // +0x20
-    virtual void queueWorldGroupColoured(const Vec3& position, unsigned int colour,
-                                         const std::vector<std::string>& text, int spacing,
-                                         int alignment, int bottomAligned) = 0;   // +0x24
-    virtual void queueWorldTextColoured(const Vec3& position, unsigned int colour,
-                                        const std::string& text, int alignment) = 0;   // +0x28
-    virtual void queueGroupColoured(int x, int y, unsigned int colour,
-                                    const std::vector<std::string>& text, int spacing,
-                                    int alignment, int bottomAligned) = 0;        // +0x2C
-
-protected:
-    ~IDebugTextWriter() {}
-};
 
 // The line drawer's table is recovered with RendDX9 (geom::IDebugLineDrawer, PE 0x1020C758).
 inline geom::IDebugLineDrawer* lineDrawer()
@@ -61,9 +34,13 @@ inline geom::IDebugCircleDrawer* circleDrawer()
     return static_cast<geom::IDebugCircleDrawer*>(RenderSingletonServer::m_debugCircleDrawer);
 }
 
-inline IDebugTextWriter* textWriter()
+// Use the shared provider contract: RendDX9 table 0x1020CD10 has screen/world groups
+// at +0x2C/+0x24, as BF2.exe 0x818117/0x81814E calls them. ELF 0x842E88A/0x842E8E7
+// instead calls +0x38/+0x40; that image supplies no writer table to identify its layout.
+// The native writer implements geom::IDebugTextWriter, including these PE-order slots.
+inline geom::IDebugTextWriter* textWriter()
 {
-    return static_cast<IDebugTextWriter*>(RenderSingletonServer::m_debugTextWriter);
+    return static_cast<geom::IDebugTextWriter*>(RenderSingletonServer::m_debugTextWriter);
 }
 
 } // namespace

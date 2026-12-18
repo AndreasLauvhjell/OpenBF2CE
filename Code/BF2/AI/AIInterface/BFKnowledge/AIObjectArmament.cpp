@@ -30,6 +30,7 @@ namespace ai {
 
 // Clears the eight weapon slots and handles and selects slot zero.
 // lastFiredWeapon remains uninitialized until its setter is called.
+// BF2.exe 0x00827FF0
 AIObjectArmament::AIObjectArmament(IAIObject* object, AITemplateArmament* aiTemplate)
     : IAIObjectArmament(object), m_template(aiTemplate), m_activeWeapon(0)
 {

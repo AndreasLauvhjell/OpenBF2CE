@@ -26,6 +26,15 @@ void addCrashDumpAssertInfo(const std::string& entry);
 // World clock and fixed-step tick operations shared by simulation and prediction.
 namespace WorldPref
 {
+    void setWorldMapSizeX(float size);
+    void setWorldMapSizeZ(float size);
+    float getWorldMapSizeX();
+    float getWorldMapSizeZ();
+    int getWorldMapIntSizeX();
+    int getWorldMapIntSizeZ();
+    double getFrameTime();
+    // Ignores negative intervals; accepted intervals replace frame time and advance world time.
+    void advanceTime(double time);
     double getWorldTime();                          // body in System.cpp
 
     // Advances the tick count and derives world time from the updated count and fixed interval.
@@ -69,6 +78,7 @@ public:
     // attested double: the one recovered caller stores it with `fstp qword ptr`.
     virtual double getWallClockTime();              // +0x1C
     virtual void   sleep(int milliseconds);         // +0x20
+// BF2VoipServer.exe 0x00404500
     virtual int    getSimulationRate();             // +0x24
     virtual float  getSimulationRatio();            // +0x28
     virtual void   storeAndTurnOffFPUExceptions();  // +0x2C  0x83D2560, 5 B - an empty stub here
@@ -85,7 +95,9 @@ public:
     void setSimulationRate(int);
 
     void increaseFpuErrorCount();
+// BF2VoipServer.exe 0x00404510
     int  getFpuErrorCount();
+// BF2VoipServer.exe 0x00404520
     void resetFpuErrorCount();
 
     // [INFERRED] SEH-option setter. [CHOSEN] Field placement remains unverified against the PE System layout;
@@ -93,11 +105,17 @@ public:
     void setUseSeh(bool);                           // [INFERRED] name; field [CHOSEN] +0x24
 
 private:
+    // Profiler's ELF report/calibration bodies read the calibrated frequency directly.
+    friend class Profiler;
     // Reference offsets describe the x86 ELF. Native alignment and padding may differ.
     int                m_refCount;           // +0x04 = 1    [INFERRED] name; non-atomic
     int                m_simulationRate;     // +0x08 = 100  signed (cdq 0x83D21B8, sar31 0x83D236B)
     double             m_exactTime;          // +0x0C = 0.0  the published simulation clock, seconds
-    unsigned long long m_cpuTicksPerSecond;  // +0x14 = 0    [INFERRED] name; rdtsc calibration
+    unsigned long long m_cpuTicksPerSecond;  // +0x14..+0x1B; [INFERRED] name. Ctors 0x083D1FA0/
+                                             // 0x083D1FF0 clear both halves; resetExactTime 0x083D2080
+                                             // measures one second of rdtsc and subtracts clock-call cost.
+                                             // Read unsigned by Profiler 0x083C6FF0/0x083C7310/
+                                             // 0x083C8920/0x083C8F00/0x083C9AB0; no other System reader.
     bool               m_useFpuExceptions;   // +0x1C = 0    from the Win32 entry chain:
                                              // Startup FPU-exception flag. [INFERRED] Name; the corresponding exception-control virtuals are empty.
     int                m_fpuErrorCount;      // +0x20 = 0    attested by the three accessors

@@ -25,11 +25,13 @@
 namespace dice { namespace hfe {
 extern ClassManager* classManager;
 
+// BF2.exe 0x004C1AF0.
 DemoLibraryEntry::DemoLibraryEntry() : version(0) {} // constructs the five strings; the int is written by refresh
 
 // 4C2510 (124 B): the HTTPRequest base's constructor (59C390) runs first; then the table,
 // refcount 1, the empty entry vector, the four strings, progress 0, the two flags clear and the
 // pending bookmark -1.
+// BF2.exe 0x004C2510.
 DemoLibrary::DemoLibrary()
     : m_refCount(1), m_downloadProgress(0.0f), m_flagA4(false), m_pendingBookmark(-1), m_downloadFailed(false)
 {
@@ -37,10 +39,12 @@ DemoLibrary::DemoLibrary()
 
 // 4C25D0 (131 B): the four strings in reverse order, the entry rows and their storage, then the
 // HTTPRequest base's destructor (59C3C0).
+// BF2.exe 0x004C25D0.
 DemoLibrary::~DemoLibrary() {}
 
 // (66 B): the settings-factory shape - aggregation refused, 176 retail bytes, construction
 // only on a non-null allocation, unconditional queryInterface (the shipped null defect is kept).
+// BF2.exe 0x00410742.
 IBase* DemoLibrary::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -60,6 +64,7 @@ int DemoLibrary::release()
     return references;
 }
 // (36 B): IBase (1), then IDemoLibrary (121065).
+// BF2.exe 0x004C2590.
 void* DemoLibrary::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IDemoLibrary)
@@ -68,6 +73,7 @@ void* DemoLibrary::queryInterface(unsigned int iid) const
 }
 
 // (8 B): the scan's own result is discarded.
+// BF2.exe 0x004C3030.
 bool DemoLibrary::refresh()
 {
     refreshEntries();
@@ -77,6 +83,7 @@ bool DemoLibrary::refresh()
 // Clears existing entries, then scans the default profile's demos directory when
 // a current profile exists. Adds readable bf2demo headers and releases the inflate
 // wrapper before its underlying stream.
+// BF2.exe 0x004C2A60.
 bool DemoLibrary::refreshEntries()
 {
     std::vector<DemoLibraryEntry>().swap(m_entries);
@@ -121,6 +128,7 @@ bool DemoLibrary::refreshEntries()
 
 // nextFreeDemoName - 4C26E0, 689 B: "demo<N>" for the smallest N no .bf2demo in the profile demo
 // folder is named after (compared case-insensitively, _stricmp). No current profile: "".
+// BF2.exe 0x004C26E0.
 std::string DemoLibrary::nextFreeDemoName()
 {
     IBase* manager = classManager->getSingleton(std::string("LocalProfileManager"));
@@ -158,6 +166,7 @@ std::string DemoLibrary::nextFreeDemoName()
 // into existence (dummy.txt written, then deleted) and the file goes to <home>/profiles/Default/
 // demos/<nextFreeDemoName()>.bf2demo through the base's asynchronous getFile. A refused request
 // reports "Unable to download demo file". The completion callback rescans the library.
+// BF2.exe 0x004C2DF0.
 bool DemoLibrary::download(const std::string& name, const std::string& url, const std::string& description)
 {
     if (HTTPRequest::isUpdating())                                                        // 59C400
@@ -192,12 +201,14 @@ bool DemoLibrary::download(const std::string& name, const std::string& url, cons
     return true;
 }
 
+// BF2.exe 0x004C1D90.
 unsigned int DemoLibrary::getNumEntries()
 {
     return static_cast<unsigned int>(m_entries.size());
 }
 
 //: the count is read through the table.
+// BF2.exe 0x004C1FF0.
 DemoLibraryEntry* DemoLibrary::getEntry(unsigned int index)
 {
     if (index < getNumEntries())
@@ -207,6 +218,7 @@ DemoLibraryEntry* DemoLibrary::getEntry(unsigned int index)
 
 // (113 B): past the count nothing happens; otherwise the row's file is deleted (the result
 // is not read) and the row erased.
+// BF2.exe 0x004C2660.
 bool DemoLibrary::removeEntry(unsigned int index)
 {
     if (index >= getNumEntries())
@@ -230,6 +242,7 @@ bool DemoLibrary::isDownloading()
 }
 // 4C1BD0: through the table's +28 (isDownloading); when busy, the base's cancel (59C440), then
 // fileManager +20 deletes the target file (+30), and true. Idle answers the +28 false.
+// BF2.exe 0x004C1BD0.
 bool DemoLibrary::cancelDownload()
 {
     if (!isDownloading())
@@ -240,6 +253,7 @@ bool DemoLibrary::cancelDownload()
 }
 // 4C1EC0 (this = base +4): failed flag (+AC) set, the base failure (59C640), the message posted
 // when it is not "" (operator!= 87F324 against 87FB54), then the partial target (+30) deleted.
+// BF2.exe 0x004C1EC0.
 void DemoLibrary::onGetFailure(const std::string& message)
 {
     m_downloadFailed = true;
@@ -250,6 +264,7 @@ void DemoLibrary::onGetFailure(const std::string& message)
 }
 // 4C2D70: failed flag cleared, the base completion (59C660); a pending bookmark (+A8 != -1) goes
 // to LocalProfileManager +B0 when that singleton exists, then is reset to -1; then the rescan 4C2A60.
+// BF2.exe 0x004C2D70.
 void DemoLibrary::onGetFileComplete()
 {
     m_downloadFailed = false;
@@ -265,17 +280,21 @@ void DemoLibrary::onGetFileComplete()
 // 4B3A90 (ICF-shared): the progress float is stored at +A0.
 void DemoLibrary::onProgress(float progress) { m_downloadProgress = progress; }
 
+// BF2.exe 0x004C1B90.
 const std::string& DemoLibrary::getDownloadName() { return m_downloadName; }
 const std::string& DemoLibrary::getDownloadUrl() { return m_downloadUrl; }
 const std::string& DemoLibrary::getDownloadDescription() { return m_downloadDescription; }
 float DemoLibrary::getDownloadProgress() { return m_downloadProgress; }
+// BF2.exe 0x004C1BC0.
 bool DemoLibrary::getFlagA4() { return m_flagA4; }
 void DemoLibrary::setFlagA4(bool value) { m_flagA4 = value; }
 void DemoLibrary::setPendingBookmark(int index) { m_pendingBookmark = index; }
+// BF2.exe 0x004C1C00.
 bool DemoLibrary::hasDownloadFailed() { return m_downloadFailed; }
 
 // (117 B): the SwiffHost singleton, when present, receives the message record {1, text, 0}
 // through +1E4; absent, nothing happens. Reached by the download path and the failure callback.
+// BF2.exe 0x004C1DB0.
 void DemoLibrary::reportError(const std::string& message)
 {
     IBase* host = classManager->getSingleton(std::string("SwiffHost"));

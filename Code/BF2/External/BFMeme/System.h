@@ -93,9 +93,12 @@ public:
     Rect* getBounds() { return reinterpret_cast<Rect*>(&m_originX); }
     NodeState* getNodeState() { return reinterpret_cast<NodeState*>(&m_field028); }
     int getLockCount() { return m_lockCount; }
+    // BF2.exe 0x0082A3B0
     void lockPointer() { ++m_lockCount; }               // 82A3B0, no upper bound
+    // BF2.exe 0x0082A3C0
     void unlockPointer() { --m_lockCount; }             // 82A3C0, no zero guard
     float* getPointerPosition() { return &m_pointerX; } // 682BA0; HUD752CED writes both floats
+    // BF2.exe 0x0082A3A0
     const float* getPreviousPointerPosition() { return &m_previousPointerX; }
     // 433140 on a System: +24 is the default Style the text helper falls back
     // to when a node has none. Modelled here as the generic Object it already

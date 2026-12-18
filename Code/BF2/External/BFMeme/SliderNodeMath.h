@@ -32,6 +32,7 @@ inline float stateRate(const NodeState& state)
 }
 // 838EF0: a press is held - the pointer is locked (6CFB80 nonzero) and the node's current
 // state is ordered-negative (the pressed encoding).
+// BF2.exe 0x00838EF0
 inline bool pressHeld(const NodeState* state, System* system)
 {
     return system->getLockCount() != 0 && state->current < 0.0f;

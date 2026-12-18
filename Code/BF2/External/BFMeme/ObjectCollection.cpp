@@ -5,8 +5,11 @@
 #include "Stream.h"
 #include "TypeDescriptor.h"
 namespace dice { namespace meme {
+// BF2.exe 0x0083C470
 ObjectCollection::ObjectCollection() {} // 83C470, only vptr
+// BF2.exe 0x0083C480
 ObjectCollection::~ObjectCollection() {} // 83C480, no clear/ownership work
+// BF2.exe 0x0083C490
 bool ObjectCollection::clear(System* system)
 {
     ObjectCollectionPosition* position = first();
@@ -20,6 +23,7 @@ bool ObjectCollection::clear(System* system)
     return true;
 }
 ObjectCollectionPosition* ObjectCollection::first() { return nullptr; }
+// BF2.exe 0x0083C4F0
 ObjectCollectionPosition* ObjectCollection::last()
 {
     ObjectCollectionPosition* position = first();
@@ -31,6 +35,7 @@ ObjectCollectionPosition* ObjectCollection::last()
     return position;
 }
 ObjectCollectionPosition* ObjectCollection::next(ObjectCollectionPosition*) { return nullptr; }
+// BF2.exe 0x0083C520
 ObjectCollectionPosition* ObjectCollection::previous(ObjectCollectionPosition* requested)
 {
     ObjectCollectionPosition* predecessor = nullptr;
@@ -43,6 +48,7 @@ ObjectCollectionPosition* ObjectCollection::previous(ObjectCollectionPosition* r
     } while (position != requested);
     return predecessor;
 }
+// BF2.exe 0x0083C560
 int ObjectCollection::size() // null payload, not null position, terminates.
 {
     int count = 0;
@@ -53,6 +59,7 @@ int ObjectCollection::size() // null payload, not null position, terminates.
     }
     return count;
 }
+// BF2.exe 0x0083C5A0
 int ObjectCollection::countBefore(ObjectCollectionPosition* requested)
 {
     if (!requested) return 0;
@@ -61,6 +68,7 @@ int ObjectCollection::countBefore(ObjectCollectionPosition* requested)
     while (position != requested) { ++count; position = next(position); }
     return count; // No missing-position termination in retail.
 }
+// BF2.exe 0x0083C5E0
 int ObjectCollection::countAfter(ObjectCollectionPosition* position)
 {
     if (!position) return 0;
@@ -71,7 +79,9 @@ int ObjectCollection::countAfter(ObjectCollectionPosition* position)
 }
 Object* ObjectCollection::getObject(ObjectCollectionPosition*) { return nullptr; }
 bool ObjectCollection::setObject(ObjectCollectionPosition*, Object*) { return false; }
+// BF2.exe 0x0083C640
 Object* ObjectCollection::getObjectAt(int index) { return getObject(positionAt(index)); }
+// BF2.exe 0x0083C660
 int ObjectCollection::indexOf(ObjectCollectionPosition* requested)
 {
     if (!requested) return -1;
@@ -84,6 +94,7 @@ int ObjectCollection::indexOf(ObjectCollectionPosition* requested)
     }
     return -1;
 }
+// BF2.exe 0x0083C6B0
 ObjectCollectionPosition* ObjectCollection::positionAt(int index)
 {
     if (index < 0) return nullptr;
@@ -95,6 +106,7 @@ ObjectCollectionPosition* ObjectCollection::positionAt(int index)
     }
     return position;
 }
+// BF2.exe 0x0083C6F0
 ObjectCollectionPosition* ObjectCollection::find(Object* requested)
 {
     ObjectCollectionPosition* position = first();
@@ -108,6 +120,7 @@ TypeDescriptor* ObjectCollection::getObjectType() { return Object::getClassType(
 bool ObjectCollection::append(System*, Object*) { return false; }
 bool ObjectCollection::insert(System*, ObjectCollectionPosition*, Object*) { return false; }
 void ObjectCollection::remove(System*, ObjectCollectionPosition*) {} // Retail empty default.
+// BF2.exe 0x0083C740
 const char* ObjectCollection::getObjectName(System*, ObjectCollectionPosition* position)
 {
     Object* object = getObject(position);
@@ -116,7 +129,9 @@ const char* ObjectCollection::getObjectName(System*, ObjectCollectionPosition* p
     return object->getType()->getShortName();
 }
 bool ObjectCollection::read(System* system, IStream* input) { return readObjects(system, input); }
+// BF2.exe 0x0083C790
 bool ObjectCollection::write(System* system, OStream* output) { return writeObjects(system, output); }
+// BF2.exe 0x0083C7A0
 bool ObjectCollection::readObjects(System* system, IStream* input)
 {
     Object* object = nullptr;
@@ -128,6 +143,7 @@ bool ObjectCollection::readObjects(System* system, IStream* input)
     }
     return true;
 }
+// BF2.exe 0x0083C810
 bool ObjectCollection::writeObjects(System* system, OStream* output)
 {
     ObjectCollectionPosition* position = first();

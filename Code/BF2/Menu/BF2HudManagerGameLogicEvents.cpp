@@ -38,6 +38,7 @@ template<class T> T eventValue(const void* data, unsigned offset = 0)
 const char* const hudSource = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Menu\\BF2HudManager.cpp";
 }
 
+// BF2.exe 0x00753DE0
 void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data)
 {
     using namespace world;

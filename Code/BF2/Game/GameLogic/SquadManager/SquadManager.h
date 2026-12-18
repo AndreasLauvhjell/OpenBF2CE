@@ -46,14 +46,14 @@ public:
     virtual void inviteToSquad(int, int, int, bool, bool);
     virtual bool addToSquad(int, int, int);
     virtual void removeFromSquad(int, int, int, bool);
-    virtual void setSquadLeader(int, int, int, bool);
+    virtual bool setSquadLeader(int, int, int, bool);
     virtual int  getSquadLeader(int, int);
     virtual int  getFirstUnusedSquad(int) const;
     virtual void issueSquadOrder(int, int, SquadOrder&, bool);
     virtual void issueCommanderOrder(int, int, SquadOrder&, bool);
     virtual void issueRequest(int, int, SquadOrder&, bool);            //   (no-bot arm)
     virtual void resetSquad(int, int);
-    virtual void findNewSquadLeader(int, int, int);
+    virtual bool findNewSquadLeader(int, int, int);
     virtual void applyForCommander(int, int);
     virtual int  popNextCommanderApplicant(int);
     virtual void acceptCommander(int, int);

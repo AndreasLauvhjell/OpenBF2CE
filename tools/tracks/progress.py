@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate docs/progress.md from the five committed function ledgers.
+"""Generate docs/progress.md and check the original-image function inventory.
 
     python3 tools/tracks/progress.py [--check] [--root PATH]
     python3 tools/tracks/progress.py --refresh-markers
@@ -21,6 +21,7 @@ import sys
 import tempfile
 
 import client_ledger as client
+import client_bodies
 
 REPO = Path(__file__).resolve().parents[2]
 CONTRACT = ("image", "address", "size", "symbol", "file", "status", "commit")
@@ -51,6 +52,194 @@ CLIENT_GROUPS = (
     ("Not reviewed yet", ("todo",)),
     ("Client-only file taken as covered", ("client-tu",)),
 )
+BINARY_FIELDS = ("image", "platform", "scope", "ledger", "functions", "twin_of", "note")
+BODY_STATUSES = {"done", "chosen", "generated", "library", "skip", "stop", "todo",
+                 "unattributed", "skip-debug", "skip-lib"}
+SUBSETS = {("srv", "bf2"), ("rend", "client")}
+
+
+def not_measured(row):
+    return row["scope"] == "ledger" and "function lists not made yet" in row["note"]
+
+
+def ledger_path(root, key):
+    return root / "docs" / ("ai-reconstruct" if key == "ai" else f"tracks/{key}") / "ledger.csv"
+
+
+def load_universe(root):
+    """Validate image counts, all ledger statuses, uniqueness and declared subsets."""
+    inventory, _ = client.read_table(root / "docs/tracks/binaries.csv", BINARY_FIELDS)
+    identities = set()
+    for r in inventory:
+        identity = r["image"], r["platform"]
+        if not all(identity) or identity in identities or r["scope"] not in ("ledger", "twin", "library", "none"):
+            raise ValueError(f"binaries.csv: duplicate or invalid image/scope {identity}")
+        identities.add(identity)
+        if r["scope"] == "ledger":
+            if not not_measured(r) and (not re.fullmatch(r"[a-z0-9-]+", r["ledger"]) or
+                                not re.fullmatch(r"[0-9]+", r["functions"])):
+                raise ValueError(f"binaries.csv: {r['image']} has no ledger or function count")
+        elif r["ledger"] or r["functions"]:
+            raise ValueError(f"binaries.csv: non-ledger image {r['image']} has ledger fields")
+    keys = {r["ledger"] for r in inventory if r["scope"] == "ledger" and not not_measured(r)}
+    # Also check subset ledgers and any new function ledger, even if not inventoried yet.
+    keys.update(p.parent.name for p in (root / "docs/tracks").glob("*/ledger.csv"))
+    if ledger_path(root, "ai").exists():
+        keys.add("ai")
+    ledgers, addresses = {}, {}
+    for key in sorted(keys):
+        path = ledger_path(root, key)
+        if key == "client":
+            rows = client.load_ledger(path)
+        else:
+            rows, _ = client.read_table(path, CONTRACT[1:] if key == "ai" else CONTRACT)
+            for r in rows:
+                if key == "ai":
+                    r["image"] = "libaidll.so"
+        seen = set()
+        for r in rows:
+            if (not re.fullmatch(r"0x[0-9a-fA-F]+", r["address"]) or
+                    not re.fullmatch(r"[0-9]+", r["size"])):
+                raise ValueError(f"{path}: invalid address/size")
+            identity = r["image"], int(r["address"], 16)
+            if identity in seen:
+                raise ValueError(f"{path}: duplicate image+address {identity}")
+            seen.add(identity)
+            if r["status"] not in (client.STATUSES if key == "client" else BODY_STATUSES):
+                raise ValueError(f"{path}: unknown status {r['status']!r}")
+        ledgers[key], addresses[key] = rows, seen
+    declared = {(r["ledger"], r["image"]) for r in inventory if r["scope"] == "ledger" and not not_measured(r)}
+    for r in inventory:
+        if r["scope"] != "ledger" or not_measured(r):
+            continue
+        count = sum(x["image"] == r["image"] for x in ledgers[r["ledger"]])
+        if count != int(r["functions"]):
+            raise ValueError(f"{r['image']}: {r['ledger']} has {count} functions, expected {r['functions']}")
+    for key, rows in ledgers.items():
+        for image in {r["image"] for r in rows}:
+            if (key, image) not in declared and not any(
+                    key == sub and (large, image) in declared for sub, large in SUBSETS):
+                raise ValueError(f"{key}: image {image} has no binaries.csv ledger entry")
+    for sub, large in sorted(SUBSETS):
+        if sub in addresses:
+            if large not in addresses:
+                raise ValueError(f"{sub}: missing superset ledger {large}")
+            large_images = {x[0] for x in addresses[large]}
+            relevant = {a for a in addresses[sub] if a[0] in large_images}
+            missing = relevant - addresses[large]
+            if missing:
+                raise ValueError(f"{sub}: subset rows absent from {large}: {sorted(missing)[:5]}")
+    for i, key in enumerate(sorted(addresses)):
+        for other in sorted(addresses)[i + 1:]:
+            if (key, other) in SUBSETS or (other, key) in SUBSETS:
+                continue
+            overlap = addresses[key] & addresses[other]
+            if overlap:
+                raise ValueError(f"duplicate image+address in {key} and {other}: {sorted(overlap)[:5]}")
+    return inventory, ledgers
+
+
+def load_bodies(root, rows):
+    bodies, _ = client.read_table(root / "docs/tracks/client/bodies.csv", client_bodies.FIELDS)
+    expected = {(r["image"], int(r["address"], 16)): r["size"] for r in rows}
+    ledger = {(r["image"], int(r["address"], 16)): r for r in rows}
+    seen = set()
+    for b in bodies:
+        key = b["image"], int(b["address"], 16)
+        if key in seen or key not in expected or b["size"] != expected[key]:
+            raise ValueError("client bodies: duplicate, extra or mismatched function")
+        seen.add(key)
+        if b["body"] not in client_bodies.BODIES or b["evidence"] not in (*client_bodies.EVIDENCE, ""):
+            raise ValueError(f"client bodies: unknown status/evidence at {b['address']}")
+        if bool(b["body"]) != bool(b["evidence"]):
+            raise ValueError(f"client bodies: inconsistent body/evidence at {b['address']}")
+        if b["library"] and b["body"] != "library":
+            raise ValueError(f"client bodies: library name on non-library row at {b['address']}")
+        r = ledger[key]
+        if b["evidence"] == "server-twin":
+            if (b["body"] != "done" or r["kind"] != "same" or not r["server"] or
+                    b["via"] != r["server"] or b["file"] or b["near"]):
+                raise ValueError(f"client bodies: invalid server-twin at {b['address']}")
+        elif b["via"]:
+            raise ValueError(f"client bodies: dedicated via on non-twin row at {b['address']}")
+    if seen != set(expected):
+        raise ValueError("client bodies: missing functions")
+    return bodies
+
+
+def body_counts(rows, field="status"):
+    counts = {s: sum(r[field] == s for r in rows) for s in
+              ("done", "chosen", "generated", "library", "skip", "stop")}
+    counts["library"] += sum(r[field] == "skip-lib" for r in rows)
+    return (*counts.values(), len(rows) - sum(counts.values()))
+
+
+def universe_tables(inventory, ledgers, bodies, attribution=None):
+    lines = ["## Original binary inventory", "",
+             "Recovered means a source body exists and is tied to the original function, "
+             "or a client function is accepted through its dedicated-server twin as detailed below. "
+             "Deliberate replacements are shown separately. Neither count establishes that a body "
+             "was compared or tested. Compiler-emitted functions, library code, jump stubs, stops "
+             "and open rows are separate categories. Counts are function rows, not a percentage "
+             "of the game.", ""]
+    measured = []
+    for r in inventory:
+        if r["scope"] != "ledger" or not_measured(r):
+            continue
+        rows = [x for x in ledgers[r["ledger"]] if x["image"] == r["image"]]
+        client_image = r["ledger"] == "client"
+        counts = body_counts(bodies, "body") if client_image else body_counts(rows)
+        if r["image"] == "RendDX9.dll":
+            counts = list(counts)
+            for row in rows:
+                if row["status"] != "todo":
+                    continue
+                cls = (attribution or {}).get(int(row["address"], 16))
+                column = 2 if cls == "compiler" else 3 if cls in ("stl", "crt") else None
+                if column is not None:
+                    counts[column] += 1
+                    counts[-1] -= 1
+        tied = sum(bool(b["body"]) for b in bodies)
+        split = f"{tied:,} / {len(bodies) - tied:,}" if client_image else "—"
+        reviews = "; ".join(f"{s}: {sum(x['status'] == s for x in rows):,}" for s in client.STATUSES) if client_image else "—"
+        measured.append((r["image"], r["platform"], len(rows), *counts, split, reviews))
+    lines += client.table(["Image", "Platform", "Functions", "Recovered body", "Deliberate replacement",
+                           "Compiler-emitted (generated)", "Library", "Jump stubs (skip)", "Stops", "Open",
+                           "Tied / untied", "Client review verdicts"], measured)
+    lines += ["BF2.exe body figures come from the separate [source-body table](tracks/client/bodies.csv) "
+              "and [its evidence and conflict summary](tracks/client/bodies-summary.md). "
+              "The [class-slot remainder](tracks/client/class-slots-summary.md) accounts for untied "
+              "same-as-server functions still present in class tables. Tied includes "
+              "body, stop, compiler and library classifications; it does not mean recovered body. "
+              "`review` evidence uses recorded present/deliberate verdicts separately "
+              "from mechanical binary ties; its counts are in the body summary. A tied server symbol establishes the available source "
+              "body, not coverage of all client-specific behaviour.", ""]
+    recovered = [r for r in bodies if r["body"] == "done"]
+    lines += client.table(["Client recovery evidence", "Functions", "Retail bytes"], [
+        ("Direct source ties", *client.totals([r for r in recovered if r["evidence"] not in ("server-twin", "review")])),
+        ("Recorded source reviews (review)", *client.totals([r for r in recovered if r["evidence"] == "review"])),
+        ("server-twin", *client.totals([r for r in recovered if r["evidence"] == "server-twin"])),
+        ("Recovered total", *client.totals(recovered))])
+    lines += ["`server-twin` is the same code as the paired `bf2_w32ded.exe` function, counted "
+              "as recovered through the dedicated server (owner decision 2026-11-29). The tie to "
+              "a particular Linux function is not established per row. It is a fallback only for "
+              "ledger `kind=same` with a server entry; all existing body evidence wins. The "
+              "[body summary](tracks/client/bodies-summary.md#server-twins) explains the imported "
+              "comparison's unspecified basis and reports the optional masked-byte image recheck. "
+              "Direct source ties and recorded reviews remain separate from this server route.", "",
+              "Open rows of the small Windows binaries mostly mean **not tied to source yet**; "
+              "they have not been shown to lack implementations. `skip` is the ledger's existing "
+              "stub/skip classification; older ledgers also put some CRT or compiler helpers there. "
+              "For RendDX9.dll, the top table also counts `todo` attribution classes `stl` and `crt` "
+              "as Library and `compiler` as Compiler-emitted; Open contains the remaining classes. "
+              "The renderer ledger itself is unchanged. Other images' `generated` column counts only explicit generated statuses. "
+              "Bot AI `skip-lib` counts as library; `skip-debug` remains open. "
+              "Subset ledgers are excluded from this table's image totals.", "",
+              "Other original builds and files (from [binaries.csv](tracks/binaries.csv)):", ""]
+    lines += client.table(["Image", "Platform", "Scope", "Twin of", "Note"], [
+        (r["image"], r["platform"], "not measured" if r["scope"] == "ledger" else r["scope"], r["twin_of"], r["note"])
+        for r in inventory if r["scope"] != "ledger" or not_measured(r)])
+    return lines
 
 
 def load_part(root, directory, image, statuses):
@@ -73,7 +262,7 @@ def load_part(root, directory, image, statuses):
         seen.add(key)
         if not re.fullmatch(r"[0-9]+", row["size"]):
             raise ValueError(f"{path}: invalid size at {row['address']}")
-        if row["status"] not in statuses:
+        if row["status"] not in (*statuses, "generated", "library"):
             raise ValueError(f"{path}: unknown status {row['status']!r}")
     # Validate all renderer rows, including the executable rows excluded from totals.
     return [row for row in rows if row["image"] == image]
@@ -131,16 +320,18 @@ def rows_with(rows, statuses):
 
 def build_page(root):
     root = Path(root)
+    inventory, ledgers = load_universe(root)
+    bodies = load_bodies(root, ledgers["client"])
     parts = [load_part(root, directory, image, statuses)
              for _, directory, image, statuses in PARTS]
     attribution = load_attribution(root)
     markers = load_markers(root)
     lines = ["# Reconstruction progress", "",
-             "This page is generated from the repository's five function ledgers by "
-             "`python3 tools/tracks/progress.py`. The first four count retail functions with source "
-             "bodies; the client ledger records client-behaviour review verdicts. These are inventories, "
-             "not proof of equivalent behaviour, working gameplay or a percentage of the whole engine.", "",
-             "## Ledger summary", ""]
+             "This page is generated from the function ledgers, client source-body table and "
+             "original binary inventory by `python3 tools/tracks/progress.py`. These are inventories, "
+             "not proof of equivalent behaviour or working gameplay.", ""]
+    lines += universe_tables(inventory, ledgers, bodies, attribution)
+    lines += ["## Ledger summary", ""]
     summary_rows = []
     for (name, directory, image, _), rows in zip(PARTS, parts):
         is_client = directory == "tracks/client"
@@ -149,10 +340,10 @@ def build_page(root):
         opened = rows_with(rows, open_statuses)
         size = client.totals(rows)[1]
         library = ([r for r in rows if r["kind"] == "lib"] if is_client else
-                   rows_with(rows, ("skip", "skip-lib")))
-        summary_rows.append((name, image, len(rows), "Not measured" if is_client else len(rows_with(rows, ("done",))),
-                             len(rows_with(rows, ("deliberate",) if is_client else ("chosen",))),
-                             "Not measured" if is_client else len(rows_with(rows, ("stop",))),
+                   rows_with(rows, ("skip", "skip-lib", "generated", "library")))
+        summary_rows.append((name, image, len(rows), sum(r["body"] == "done" for r in bodies) if is_client else len(rows_with(rows, ("done",))),
+                             sum(r["body"] == "chosen" for r in bodies) if is_client else len(rows_with(rows, ("chosen",))),
+                             sum(r["body"] == "stop" for r in bodies) if is_client else len(rows_with(rows, ("stop",))),
                              len(library), len(opened), f"{100 * client.totals(opened)[1] / size if size else 0:.1f}%"))
     lines += client.table(["Part", "Retail image", "Functions", "Functions with a source body",
                            "Deliberate replacements", "Stops", "Library or compiler code", "Open functions",
@@ -161,9 +352,10 @@ def build_page(root):
               "- Bot AI: source body = `done`; stops = `stop`; library/compiler = `skip-lib`; open = `todo` + `skip-debug` (debug-drawing code set aside).",
               "- Renderer and server: source body = `done`; deliberate replacements = `chosen`; stops = `stop`; library/compiler = `skip`; open = `todo`.",
               "- Menu player: source body = `done`; deliberate replacements = `chosen`; stops = `stop`; open = `todo` + `unattributed` (no established attribution). No separate library/compiler status exists.",
-              "- Client: deliberate replacements = `deliberate`; library/compiler = kind `lib`; open review work = `todo` + `gap` + `cannot-tell` + `skipped`. These are review categories; source-body and stop counts are not measured. `present` and `client-tu` do not establish a whole-program source-body count.",
+              "- Client: source body, deliberate replacement and stop columns use the separate body table. Library/compiler here retains kind `lib`; open review work = `todo` + `gap` + `cannot-tell` + `skipped`. These review categories can overlap the body columns; use the image inventory above for disjoint body counts. `present` and `client-tu` do not establish a source-body tie.",
               "", "Open counts exclude the separate stop column in the first four ledgers. "
-              "Library/compiler counts use only the listed skip statuses, not renderer attribution classes. "
+              "Library/compiler counts also include explicit `library` and `generated` statuses, "
+              "not renderer attribution classes. "
               "Bytes are the sum of retail function sizes, not unique image coverage; zero-size functions still count as rows.", "",
               "The renderer row counts only RendDX9.dll; its BF2.exe rows overlap the client ledger and are excluded.", "",
               "Recorded ledger revisions (generation hashes, not a claim of current-source coverage):", ""]
@@ -214,14 +406,17 @@ def build_page(root):
         *[(name, sum(r["file"].split("/")[2] == name for r in markers)) for name in sorted(directories)],
         ("Total", len(markers))])
     lines += ["## Not measured yet", "",
-              "Shared game code (objects, game logic, physics and animation) has no ledger of its own. "
-              "Sound (BF2Audio and BF2OpenAL), the voice server and the Python host have none either. "
-              "Some shared functions appear in the existing image ledgers; that does not make a complete inventory of these subsystems.", "",
+              "The editor program and its libraries have no function lists or ledgers yet. "
+              "They remain listed as not measured in the original binary inventory.", "",
               "## How these numbers are produced", "",
               "The page and its check read only committed tables and recorded revision lines. "
               "Regenerating the original function ledgers needs the inputs below. Retail images and "
               "local binary-analysis exports are not included in the repository.", ""]
     lines += client.table(["Part", "Ledger command", "Inputs needed to regenerate the ledger"], [
+        ("Whole Linux server", "`python3 tools/tracks/bf2_ledger.py --binary RETAIL_BF2`",
+         "Symbolized retail Linux ia-32 bf2 and source; objdump, c++filt and git. Includes the srv subset."),
+        ("Small Windows binaries", "`python3 tools/tracks/pe_ledger.py --help`",
+         "Retail PE images, Ghidra function/range exports and extra-function tables; source and git. Tracks: audio, voip, atlas, memory, launcher."),
         ("Bot AI", "`python3 tools/ai-reconstruct/build_ledger.py --binary RETAIL_LIBAIDLL`",
          "Symbolized retail Linux ia-32 libaidll.so, source/manifests, console bindings; objdump, c++filt and git."),
         ("Renderer", "`python3 tools/tracks/rend_ledger.py --export out/rend-ghidra`",
@@ -237,12 +432,25 @@ def build_page(root):
               "Refresh the declared-hole table explicitly (the source scan is slower):", "", "```sh",
               "python3 tools/tracks/progress.py --refresh-markers", "```", "",
               "This runs `tools/tracks/marker_check.py` over " + ", ".join(f"`{p}`" for p in MARKER_PATHS) + ".", "",
-              "Regenerate and check the page and client summary without retail images or network access:", "", "```sh",
+              "Regenerate and check the page and client ledger summary from the saved tables, "
+              "without retail images or network access:", "", "```sh",
               "python3 tools/tracks/client_ledger.py",
               "python3 tools/tracks/progress.py",
               "python3 tools/tracks/client_ledger.py --check",
               "python3 tools/tracks/progress.py --check", "```", "",
-              "The checks validate table contracts and generated text. They do not compare source with "
+              "Regenerating image-checked client bodies additionally needs `BF2_RETAIL_GAME_DIR` "
+              "and the primary range exports. Follow the [body summary's full chain]"
+              "(tracks/client/bodies-summary.md#server-twins), using "
+              "`client_bodies.py --verify-server-twins` for generation and "
+              "`client_bodies.py --verify-server-twins --check` for checking. Omitting the flag "
+              "trusts imported `same` judgments and can readmit refused rows. The body check "
+              "repeats the source scan and, with the flag, the masked-byte image comparison.", "",
+              "`progress.py --check` also checks each measured image's expected function count against "
+              "`binaries.csv`, duplicate addresses within and across ledgers, subset membership "
+              "(`srv` within `bf2`; executable `rend` rows within `client`) and known statuses. "
+              "This verifies coverage of the saved function lists, not whether binary analysis found "
+              "every executable entry point. "
+              "The checks do not compare source with "
               "retail instructions, update review verdicts, refresh source markers, or test a build or gameplay.", ""]
     return "\n".join(lines)
 
@@ -261,6 +469,9 @@ def main(argv=None):
         page = build_page(args.root)
         path = args.root / "docs/progress.md"
         if args.check:
+            for row in client.read_table(args.root / "docs/tracks/binaries.csv", BINARY_FIELDS)[0]:
+                if not_measured(row):
+                    print(f"not measured: {row['image']} ({row['platform']}): {row['note']}")
             return 0 if client.check_text(path, page) else 1
         path.write_text(page, encoding="utf-8")
         return 0

@@ -41,6 +41,7 @@ void zlibCreditNotice()
 }
 
 // Preserves the notice's original single-byte copyright and quotation-mark encoding.
+// BF2.exe 0x004404D0 returns this notice; the engine constructor discards the result.
 void oggVorbisCreditNotice()
 {
     static const char string[] =
@@ -66,6 +67,7 @@ void oggVorbisCreditNotice()
 
 // openAlCreditNotice - String at 0x8885880, 398 bytes.
 // Also opens with the single 0xA9 (c) byte.
+// BF2.exe 0x004404E0 returns this notice; the engine constructor discards the result.
 void openAlCreditNotice()
 {
     static const char string[] =

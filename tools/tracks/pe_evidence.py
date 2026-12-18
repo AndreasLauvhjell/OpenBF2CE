@@ -8,14 +8,13 @@
     python3 tools/tracks/pe_evidence.py callers 0x1002BC50
 
 Python 3 standard library plus `objdump` (Xcode llvm). Inputs, all read-only:
-  the image          ~/Applications/Battlefield 2.app/.../drive_c/Battlefield 2/<image>
-                     (override with REND_GAME_DIR)
+  the image          BF2_RETAIL_GAME_DIR/<image> (required, or --game-dir)
   function list      out/rend-ghidra/<RendDX9|BF2exe>/functions.tsv (tools/tracks/ghidra/ExportFunctions.java)
   decompile cache    out/rend-evidence/<RendDX9|BF2exe>/0xADDR.c (tools/tracks/ghidra/DecompPE.java)
   listing cache      out/rend-evidence/<RendDX9|BF2exe>.s (objdump -d -M intel; built on first use)
   ledger             docs/tracks/rend/ledger.csv (names for call targets)
-REND_EVIDENCE_ROOT overrides the checkout whose out/ and docs/ are read (agents in other worktrees
-point it at the rend-track worktree).
+REND_EVIDENCE_ROOT overrides the checkout whose out/ and docs/ are read; otherwise
+the tool uses this repository.
 
 `fn` prints the function's instructions (from its entry to the next function entry), with call
 targets named from the ledger, import-table slots named (`[IAT Memory.dll!bf_free]`), and
@@ -28,15 +27,15 @@ import argparse
 import bisect
 import csv
 import os
+from pathlib import Path
 import re
 import struct
 import subprocess
 import sys
+from input_paths import input_path, require_input
 
 REPO = os.environ.get("REND_EVIDENCE_ROOT") or os.path.abspath(
     os.path.join(os.path.dirname(__file__), "..", ".."))
-GAME = os.environ.get("REND_GAME_DIR") or os.path.expanduser(
-    "~/Applications/Battlefield 2.app/Contents/SharedSupport/prefix/drive_c/Battlefield 2")
 SUB = {"RendDX9.dll": "RendDX9", "BF2.exe": "BF2exe"}
 
 
@@ -121,13 +120,14 @@ def load_names(image):
     return names
 
 
-def listing(image):
+def listing(image, game=None):
     path = os.path.join(REPO, "out", "rend-evidence", SUB[image] + ".s")
     if not os.path.exists(path):
+        game = input_path(game, "BF2_RETAIL_GAME_DIR")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
             subprocess.run(["objdump", "-d", "--no-show-raw-insn", "-M", "intel",
-                            os.path.join(GAME, image)], check=True, stdout=f)
+                            str(game / image)], check=True, stdout=f)
     return path
 
 
@@ -197,7 +197,7 @@ def cmd_fn(a, pe, funcs, names):
     if start != va:
         print("; 0x%08X is inside the function at 0x%08X" % (va, start))
     print("; %s 0x%08X..0x%08X (%d bytes)  %s" % (a.image, start, end, end - start, names.get(start, "")))
-    with open(listing(a.image)) as f:
+    with open(listing(a.image, a.game_dir)) as f:
         for line in f:
             m = LINE_RE.match(line)
             if not m:
@@ -219,7 +219,7 @@ def cmd_fn(a, pe, funcs, names):
 def cmd_refs(a, pe, funcs, names, pattern=None):
     pat = pattern or ("0x%x" % int(a.addr, 16))
     rx = re.compile(re.escape(pat) + r"\b")
-    with open(listing(a.image)) as f:
+    with open(listing(a.image, a.game_dir)) as f:
         for line in f:
             m = LINE_RE.match(line)
             if m and rx.search(m.group(2)):
@@ -264,11 +264,13 @@ def main():
     ap.add_argument("addr")
     ap.add_argument("count", nargs="?", default="32")
     ap.add_argument("--image", default=None, choices=list(SUB))
+    ap.add_argument("--game-dir", type=Path, help="original Windows images; defaults to $BF2_RETAIL_GAME_DIR")
     ap.add_argument("--no-c", action="store_true")
     a = ap.parse_args()
+    require_input(ap, a, "--game-dir", "BF2_RETAIL_GAME_DIR")
     if a.image is None:
         a.image = "BF2.exe" if a.cmd != "str" and int(a.addr, 16) < 0x10000000 else "RendDX9.dll"
-    pe = PE(os.path.join(GAME, a.image))
+    pe = PE(a.game_dir / a.image)
     funcs = load_funcs(a.image)
     names = load_names(a.image)
     if a.cmd == "fn":

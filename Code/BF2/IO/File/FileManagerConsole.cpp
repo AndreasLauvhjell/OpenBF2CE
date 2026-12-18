@@ -20,6 +20,9 @@ namespace {
 const char* const kFileConsoleTag = "io.FileManager";
 
 // Stores a registered string setting and posts its change event only when the value differs.
+// BF2VoipServer.dll 0x10010E92
+// BF2VoipServer.exe 0x00419FE3
+// BF2.exe 0x0069431A.
 bool consoleSettingsStringSet(std::string& name, const std::string& value)
 {
     if (settingsManager->m_registeredVars.find(name) == settingsManager->m_registeredVars.end())
@@ -35,8 +38,7 @@ bool consoleSettingsStringSet(std::string& name, const std::string& value)
 void consoleMountArchive(const std::string& archiveName, const std::string& mountPath,
                          bool contentCheck = true)
 {
-    if (fileManager)
-        fileManager->mountArchive(archiveName, mountPath, contentCheck);
+    fileManager->mountArchive(archiveName, mountPath, contentCheck);
 }
 
 } // namespace
@@ -51,6 +53,8 @@ void consoleMountArchive(const std::string& archiveName, const std::string& moun
 namespace {
 
 // [CHOSEN] Returns the part of name before its first dot, or the whole name when no dot exists.
+// BF2VoipServer.dll 0x1000D328
+// BF2VoipServer.exe 0x00416671
 std::string consoleNameBeforeDot(const std::string& name)
 {
     std::string part(name);
@@ -62,6 +66,8 @@ std::string consoleNameBeforeDot(const std::string& name)
 
 // The member part: everything after the first '.', or "" (dedicated 0x640DDF, BF2.exe 0x68EFED).
 // [CHOSEN] name.
+// BF2VoipServer.dll 0x1000D38D
+// BF2VoipServer.exe 0x004166D6
 std::string consoleNameAfterDot(const std::string& name)
 {
     std::string part;
@@ -79,6 +85,8 @@ const char* const kConsoleInvalidName2 = "ERROR: Objectname or/and functionname 
 
 // getMaxNoArgs (+0x2C) argument types, space-separated (getArgType +0x24). A negative count still
 // prints argType 0: the shipped test is `count != 0`, not `count > 0`.
+// BF2VoipServer.dll 0x1000D3F9
+// BF2VoipServer.exe 0x00416742
 std::string Console_getArgumentTypes(const std::string& objectName, const std::string& methodName)
 {
     std::string result;
@@ -100,6 +108,8 @@ std::string Console_getArgumentTypes(const std::string& objectName, const std::s
 
 // Returns an enum value's display name by temporarily setting the console property and restoring its text value.
 // The query invokes the property and may therefore trigger setter side effects.
+// BF2VoipServer.dll 0x1000DBEC
+// BF2VoipServer.exe 0x00416E64
 std::string Console_getEnumName(const std::string& objectName, const std::string& methodName, int value)
 {
     std::string result;
@@ -121,6 +131,8 @@ std::string Console_getEnumName(const std::string& objectName, const std::string
 }
 
 // getRangeAsString (+0x3C): "<min> <max>" - " " for a row with no range.
+// BF2VoipServer.dll 0x1000D4AA
+// BF2VoipServer.exe 0x004167F3
 std::string Console_getRange(const std::string& objectName, const std::string& methodName)
 {
     std::string result;
@@ -135,6 +147,8 @@ std::string Console_getRange(const std::string& objectName, const std::string& m
 }
 
 // getDeltaAsString (+0x40).
+// BF2VoipServer.dll 0x1000D543
+// BF2VoipServer.exe 0x0041688C
 std::string Console_getDelta(const std::string& objectName, const std::string& methodName)
 {
     std::string result;
@@ -146,6 +160,8 @@ std::string Console_getDelta(const std::string& objectName, const std::string& m
 }
 
 // hasBundledType (+0x50): "1" / "0".
+// BF2VoipServer.dll 0x1000D5B5
+// BF2VoipServer.exe 0x004168FE
 std::string Console_hasBundledType(const std::string& objectName, const std::string& methodName)
 {
     std::string result;
@@ -157,6 +173,8 @@ std::string Console_hasBundledType(const std::string& objectName, const std::str
 }
 
 // getTypeDescription (+0x54).
+// BF2VoipServer.dll 0x1000D629
+// BF2VoipServer.exe 0x00416972
 std::string Console_getTypeDescription(const std::string& objectName, const std::string& methodName)
 {
     std::string result;
@@ -168,6 +186,8 @@ std::string Console_getTypeDescription(const std::string& objectName, const std:
 }
 
 // getReturnType (+0x20).
+// BF2VoipServer.dll 0x1000D69B
+// BF2VoipServer.exe 0x004169E4
 std::string Console_getReturnType(const std::string& objectName, const std::string& methodName)
 {
     std::string result;
@@ -180,6 +200,8 @@ std::string Console_getReturnType(const std::string& objectName, const std::stri
 
 // isDynamic (+0x48): "1" / "0". This helper and the next three take the member name by value
 // (mangled `...ERKSsSs`).
+// BF2VoipServer.dll 0x1000D6FD
+// BF2VoipServer.exe 0x00416A46
 std::string Console_isDynamic(const std::string& objectName, std::string methodName)
 {
     std::string result;
@@ -191,6 +213,8 @@ std::string Console_isDynamic(const std::string& objectName, std::string methodN
 }
 
 // isSetGet (+0x4C): "1" for a set/get property (type 1), "0" otherwise.
+// BF2VoipServer.dll 0x1000D77B
+// BF2VoipServer.exe 0x00416AC4
 std::string Console_isSetGet(const std::string& objectName, std::string methodName)
 {
     std::string result;
@@ -202,6 +226,8 @@ std::string Console_isSetGet(const std::string& objectName, std::string methodNa
 }
 
 // hasRange (+0x34): "1" / "0".
+// BF2VoipServer.dll 0x1000D7F9
+// BF2VoipServer.exe 0x00416B42
 std::string Console_hasRange(const std::string& objectName, std::string methodName)
 {
     std::string result;
@@ -215,6 +241,8 @@ std::string Console_hasRange(const std::string& objectName, std::string methodNa
 // getCategory (+0x1C, an unsigned char): the name of the binding's defaults-block category. This
 // table is what names the category ids the generated blocks carry (ObjectTemplate (2, 11) = Flags,
 // (2, 18) = Light, (2, 24) = WindAffector, ...).
+// BF2VoipServer.dll 0x1000D877
+// BF2VoipServer.exe 0x00416BC0
 std::string Console_getCategory(const std::string& objectName, std::string methodName)
 {
     std::string result;
@@ -266,6 +294,8 @@ std::string Console_getCategory(const std::string& objectName, std::string metho
 // one function name per line, in registration order. With "Object.member" the list keeps only the
 // rows whose own name, cut at its first '.', equals <member> (case-insensitive): "ObjectTemplate.armor"
 // yields the armor.* rows.
+// BF2VoipServer.dll 0x1000DD42
+// BF2VoipServer.exe 0x00416FBA
 std::string Console_getActiveMethods(const std::string& name)
 {
     const std::string objectName = consoleNameBeforeDot(name);
@@ -305,7 +335,7 @@ class BF2_CC_NAME : public ConsoleObjectBaseImpl { \
     bool isObjectActive() const { return true; } \
     void executeObjectMethod() { \
         if (m_argCount == 0) { m_hasReturnValue = true; m_returnValue = mainConsole->getter(); } \
-        else if (m_argCount == 1) { m_hasReturnValue = false; mainConsole->setter(BF2_CC_ARG(T, 0)); } \
+        else if (m_argCount == 1) { const T argument = BF2_CC_ARG(T, 0); m_hasReturnValue = false; mainConsole->setter(argument); } \
     } \
     void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(T, 1) } \
     BF2_CC_RETURN_AS_STRING \
@@ -314,6 +344,7 @@ class BF2_CC_NAME : public ConsoleObjectBaseImpl { \
 }; \
 static BF2_CC_NAME BF2_CC_INSTANCE; \
 }
+// ELF 0x0850C240; BF2.exe 0x00691570; dedicated PE 0x00643E47: own input before dispatch.
 CONSOLE_STATE(workingPath, std::string, setWorkingPath, getWorkingPath)
 CONSOLE_STATE(echo, bool, setEcho, getEcho)
 CONSOLE_STATE(echoErrors, bool, setEchoErrors, getEchoErrors)
@@ -338,7 +369,7 @@ class BF2_CC_NAME : public ConsoleObjectBaseImpl { \
     bool isObjectActive() const { return true; } \
     void executeObjectMethod() { \
         if (m_argCount == 0) { m_hasReturnValue = true; m_returnValue = target(prefix); } \
-        else if (m_argCount == 1) { m_hasReturnValue = true; m_returnValue = target(BF2_CC_ARG(std::string, 0)); } \
+        else if (m_argCount == 1) { const std::string argument = BF2_CC_ARG(std::string, 0); m_hasReturnValue = true; m_returnValue = target(argument); } \
     } \
     void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(std::string, 1) } \
     BF2_CC_RETURN_AS_STRING \
@@ -347,6 +378,8 @@ class BF2_CC_NAME : public ConsoleObjectBaseImpl { \
 }; \
 static BF2_CC_NAME BF2_CC_INSTANCE; \
 }
+// ELF 0x0850ECB0/0x0850F2C0; BF2.exe 0x0069219C/0x00692345;
+// dedicated PE 0x00644B11/0x00644CCB: capture a supplied prefix before publishing a result.
 CONSOLE_LIST(listVariables, consoleListVariables, "v_")
 CONSOLE_LIST(listConstants, consoleListConstants, "c_")
 #undef CONSOLE_LIST
@@ -355,6 +388,7 @@ namespace {
 class ConsoleBindKey : public ConsoleObjectBaseImpl
 {
 public:
+    // BF2VoipServer.dll 0x1000EF0E
     ConsoleBindKey()
     {
         m_objectName = consoleDefaultName(); m_access = consoleDefaultAccess();
@@ -366,12 +400,17 @@ public:
         consoleBindingList(kFileConsoleTag).push_back(this);
     }
     bool isObjectActive() const { return true; }
+    // BF2VoipServer.dll 0x1000EF9F
     void executeObjectMethod()
     {
         if (m_argCount != 2) return;
+        // ELF 0x0850F9C0; BF2.exe 0x00692501; dedicated PE 0x00644E98.
+        const int key = BF2_CC_ARG(int, 0);
+        const std::string script = BF2_CC_ARG(std::string, 1);
         m_hasReturnValue = true;
-        m_returnValue = consoleBindKey(BF2_CC_ARG(int, 0), BF2_CC_ARG(std::string, 1));
+        m_returnValue = consoleBindKey(key, script);
     }
+    // BF2VoipServer.dll 0x1000EFF2
     void setArgFromString(int index, const std::string& value)
     { BF2_CC_CONVERT(int, 1) BF2_CC_CONVERT(std::string, 2) }
     BF2_CC_RETURN_AS_STRING
@@ -382,10 +421,12 @@ private:
 static ConsoleBindKey s_consoleBindKey;
 
 // BF2.exe 0x691655/0x691744: one to five strings; omitted arguments are empty.
-// The bool returned by run is streamed into a string, and the script output is discarded.
+// ELF 0x0850CE40, client 0x00691744, dedicated 0x00644044: the Boolean result
+// replaces the return string with one character; the script output is discarded.
 class ConsoleRun : public ConsoleObjectBaseImpl
 {
 public:
+    // BF2VoipServer.dll 0x1000E0F3
     ConsoleRun()
     {
         m_objectName = consoleDefaultName(); m_access = consoleDefaultAccess();
@@ -396,17 +437,17 @@ public:
         consoleBindingList(kFileConsoleTag).push_back(this);
     }
     bool isObjectActive() const { return true; }
+    // BF2VoipServer.dll 0x1000E1E2 (row identity only).
     void executeObjectMethod()
     {
         if (m_argCount < 1 || m_argCount > 5) return;
         std::string args[5];
         for (int i = 0; i < m_argCount; ++i) args[i] = BF2_CC_ARG(std::string, i);
         m_hasReturnValue = true;
-        std::ostringstream result;
-        result << mainConsole->run(args[0], args[1], args[2], args[3], args[4],
-                                  "", "", "", "", Console::ignoredString_);
-        m_returnValue = result.str();
+        m_returnValue = static_cast<char>(mainConsole->run(args[0], args[1], args[2], args[3], args[4],
+                                                        "", "", "", "", Console::ignoredString_));
     }
+    // BF2VoipServer.dll 0x1000E7A9
     void setArgFromString(int index, const std::string& value)
     {
         BF2_CC_CONVERT(std::string, 1) BF2_CC_CONVERT(std::string, 2)
@@ -474,6 +515,7 @@ namespace {
 class ConsoleClass444_getEnumName : public ConsoleObjectBaseImpl
 {
 public:
+    // BF2VoipServer.dll 0x1000F278
     ConsoleClass444_getEnumName()
     {
         m_objectName     = consoleDefaultName();
@@ -494,6 +536,7 @@ public:
         consoleBindingList(kFileConsoleTag).push_back(this);
     }
     virtual bool isObjectActive() const { return true; }
+    // BF2VoipServer.dll 0x1000F32F
     virtual void executeObjectMethod()
     {
         if (m_argCount != 3) return;
@@ -503,6 +546,7 @@ public:
         m_hasReturnValue = true;
         m_returnValue = Console_getEnumName(objectName, methodName, value);
     }
+    // BF2VoipServer.dll 0x1000F401
     virtual void setArgFromString(int index, const std::string& value)
     {
         BF2_CC_CONVERT(std::string, 1)
@@ -533,6 +577,7 @@ namespace {
 class ConsoleClass454_getActiveMethods : public ConsoleObjectBaseImpl
 {
 public:
+    // BF2VoipServer.dll 0x100105FA
     ConsoleClass454_getActiveMethods()
     {
         m_objectName     = consoleDefaultName();
@@ -550,6 +595,7 @@ public:
         consoleBindingList(kFileConsoleTag).push_back(this);
     }
     virtual bool isObjectActive() const { return true; }
+    // BF2VoipServer.dll 0x100106EA
     virtual void executeObjectMethod()
     {
         if (m_argCount != 1) return;
@@ -557,6 +603,7 @@ public:
         m_hasReturnValue = true;
         m_returnValue = Console_getActiveMethods(name);
     }
+    // BF2VoipServer.dll 0x10010675
     virtual void setArgFromString(int index, const std::string& value)
     {
         BF2_CC_CONVERT(std::string, 1)
@@ -577,6 +624,7 @@ namespace {
 class ConsoleClass_allowMultipleFileLoad : public ConsoleObjectBaseImpl
 {
 public:
+    // BF2VoipServer.dll 0x10010BBB
     ConsoleClass_allowMultipleFileLoad()
     {
         m_objectName = consoleDefaultName();
@@ -594,6 +642,7 @@ public:
         consoleBindingList(kFileConsoleTag).push_back(this);
     }
     bool isObjectActive() const override { return true; }
+    // BF2VoipServer.dll 0x10010C79
     void executeObjectMethod() override
     {
         if (m_argCount == 1)
@@ -607,6 +656,7 @@ public:
             m_returnValue = mainConsole->getAllowMultipleFileLoad();
         }
     }
+    // BF2VoipServer.dll 0x10010C2C
     void setArgFromString(int index, const std::string& value) override { BF2_CC_CONVERT(bool, 1) }
     BF2_CC_RETURN_AS_STRING
     BF2_CC_COMMON_HOOKS
@@ -622,6 +672,7 @@ namespace {
 class ConsoleClass503 : public ConsoleObjectBaseImpl
 {
 public:
+    // BF2VoipServer.dll 0x10010CCD
     ConsoleClass503()
     {
         m_objectName = "SettingsManager";
@@ -639,6 +690,7 @@ public:
         consoleBindingList(kFileConsoleTag).push_back(this);
     }
     virtual bool isObjectActive() const { return true; }
+    // BF2VoipServer.dll 0x10010E2E
     virtual void executeObjectMethod()
     {
         if (m_argCount != 2) return;
@@ -647,6 +699,7 @@ public:
         m_hasReturnValue = true;
         m_returnValue = consoleSettingsStringSet(name, value);
     }
+    // BF2VoipServer.dll 0x10010D59
     virtual void setArgFromString(int index, const std::string& value)
     {
         BF2_CC_CONVERT(std::string, 1)
@@ -668,6 +721,8 @@ static ConsoleClass503 s_settingsStringSet;
 // Both first require the name to be a registered variable and otherwise answer false / -1.0
 // (PE helpers 0x64715B / 0x647F5D), then delegate to settings->boolGet/boolSet and settings->floatGet.
 namespace {
+// BF2VoipServer.dll 0x1001113D
+// BF2VoipServer.exe 0x0041A28E
 bool consoleSettingsBoolSet(std::string& name, bool value)
 {
     if (settingsManager->m_registeredVars.find(name) == settingsManager->m_registeredVars.end())
@@ -679,6 +734,8 @@ bool consoleSettingsBoolSet(std::string& name, bool value)
     return true;
 }
 
+// BF2VoipServer.dll 0x10011E28
+// BF2VoipServer.exe 0x0041AF98
 float consoleSettingsFloatGet(const std::string& name)
 {
     if (settingsManager->m_registeredVars.find(name) == settingsManager->m_registeredVars.end())
@@ -691,6 +748,7 @@ namespace {
 class ConsoleClass_boolSet : public ConsoleObjectBaseImpl
 {
 public:
+    // BF2VoipServer.dll 0x10010FAC
     ConsoleClass_boolSet()
     {
         m_objectName = consoleDefaultName();
@@ -710,6 +768,7 @@ public:
         consoleBindingList(kFileConsoleTag).push_back(this);
     }
     bool isObjectActive() const override { return true; }
+    // BF2VoipServer.dll 0x100110E6
     void executeObjectMethod() override
     {
         if (m_argCount != 2) return;
@@ -718,6 +777,7 @@ public:
         m_hasReturnValue = true;
         m_returnValue = consoleSettingsBoolSet(name, value);
     }
+    // BF2VoipServer.dll 0x10011039
     void setArgFromString(int index, const std::string& value) override
     {
         BF2_CC_CONVERT(std::string, 1)
@@ -733,6 +793,7 @@ static ConsoleClass_boolSet s_settingsBoolSet;
 class ConsoleClass_floatGet : public ConsoleObjectBaseImpl
 {
 public:
+    // BF2VoipServer.dll 0x10011CF7
     ConsoleClass_floatGet()
     {
         m_objectName = consoleDefaultName();
@@ -750,6 +811,7 @@ public:
         consoleBindingList(kFileConsoleTag).push_back(this);
     }
     bool isObjectActive() const override { return true; }
+    // BF2VoipServer.dll 0x10011DDD
     void executeObjectMethod() override
     {
         if (m_argCount != 1) return;
@@ -757,6 +819,7 @@ public:
         m_hasReturnValue = true;
         m_returnValue = consoleSettingsFloatGet(name);
     }
+    // BF2VoipServer.dll 0x10011D68
     void setArgFromString(int index, const std::string& value) override { BF2_CC_CONVERT(std::string, 1) }
     BF2_CC_RETURN_AS_STRING
     BF2_CC_COMMON_HOOKS
@@ -767,10 +830,10 @@ static ConsoleClass_floatGet s_settingsFloatGet;
 } // namespace
 #endif
 
-#if !DEDICATED
 namespace {
 // Typed settings commands only expose names registered by SettingsManager. Setters still
 // store equal values but publish the setting-change event only when the value changes.
+// BF2.exe 0x006946DD (int), 0x006948ED (float), 0x00694B0C (U32).
 template<class T>
 bool consoleSettingsSet(std::string& name, const T& value, const T& fallback,
                         const T& (SettingsRepostitory::*get)(const std::string&, const T&),
@@ -785,6 +848,8 @@ bool consoleSettingsSet(std::string& name, const T& value, const T& fallback,
     return true;
 }
 
+// BF2.exe 0x00694CD6 (string), 0x00694E72 (bool), 0x00694FE8 (int),
+// 0x0069515E (float), 0x006952DA (U32).
 template<class T>
 T consoleSettingsGet(const std::string& name, const T& fallback,
                      const T& (SettingsRepostitory::*get)(const std::string&, const T&))
@@ -850,20 +915,27 @@ private: T m_returnValue; \
 }; \
 static Settings_##method s_settings_##method;
 
+// These commands are also registered in the dedicated images:
+// ELF 0x08518070..0x0851AA40; client 0x00694686..0x0069528F;
+// dedicated 0x00647334..0x006480AE. The two handwritten dedicated rows above
+// already provide boolSet and floatGet.
+#if !DEDICATED
 SETTINGS_SET_BINDING(boolSet, bool, boolGet, boolSet, false)
+#endif
 SETTINGS_SET_BINDING(intSet, int, intGet, intSet, -1)
 SETTINGS_SET_BINDING(floatSet, float, floatGet, floatSet, -1.0f)
 SETTINGS_SET_BINDING(U32Set, U32, U32Get, U32Set, 0u)
 SETTINGS_GET_BINDING(stringGet, std::string, stringGet, std::string("UnSet"))
 SETTINGS_GET_BINDING(boolGet, bool, boolGet, false)
 SETTINGS_GET_BINDING(intGet, int, intGet, -1)
+#if !DEDICATED
 SETTINGS_GET_BINDING(floatGet, float, floatGet, -1.0f)
+#endif
 SETTINGS_GET_BINDING(U32Get, U32, U32Get, 0u)
 
 #undef SETTINGS_SET_BINDING
 #undef SETTINGS_GET_BINDING
 } // namespace
-#endif
 
 BF2_CONSOLE_OBJECT("FileManager", 2, 0)
 
@@ -873,25 +945,26 @@ bool consoleDeleteFile(const std::string& path) { return fileManager->deleteFile
 bool consoleMoveFile(const std::string& from, const std::string& to) { return fileManager->moveFile(from, to); }
 bool consoleCopyFile(const std::string& from, const std::string& to) { return fileManager->copyFile(from, to, true); }
 }
-// BF2.exe 0x6979C7: file-static addPath. 0x697E91/0x697FC4/0x69818A:
-// dynamic file operations, active only with fileManager; copyFile passes a literal true flag.
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(addPath, consoleAddPath, fileManager != 0, std::string, kFileConsoleTag)
-BF2_CONSOLE_METHOD_1_RET_ACTIVE(deleteFile, consoleDeleteFile, bool, fileManager != 0,
+// ELF 0x8523810/0x8524970/0x8525020/0x8525710; BF2.exe
+// 0x697A38/0x697F04/0x698051/0x698223: own inputs before the result flag and dispatch.
+// copyFile passes a literal true flag; availability is checked by the console before execution.
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(addPath, consoleAddPath, fileManager != 0, std::string, kFileConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_RET_ACTIVE(deleteFile, consoleDeleteFile, bool, fileManager != 0,
                                 std::string, kFileConsoleTag)
-BF2_CONSOLE_METHOD_2_RET_ACTIVE(moveFile, consoleMoveFile, bool, fileManager != 0,
+BF2_CONSOLE_METHOD_2_VALUE_RET_ACTIVE(moveFile, consoleMoveFile, bool, fileManager != 0,
                                 std::string, std::string, kFileConsoleTag)
-BF2_CONSOLE_METHOD_2_RET_ACTIVE(copyFile, consoleCopyFile, bool, fileManager != 0,
+BF2_CONSOLE_METHOD_2_VALUE_RET_ACTIVE(copyFile, consoleCopyFile, bool, fileManager != 0,
                                 std::string, std::string, kFileConsoleTag)
 
-// mountArchive accepts an optional contentCheck argument.
-BF2_CONSOLE_METHOD_2_3(mountArchive, consoleMountArchive, std::string, std::string, bool, kFileConsoleTag)
+// ELF 0x8523EB0 / BF2.exe 0x697BA5: two owned strings, then an optional bool (default true).
+BF2_CONSOLE_METHOD_2_3_VALUE_ACTIVE(mountArchive, consoleMountArchive, fileManager != 0, std::string, std::string, bool, kFileConsoleTag)
 // fileManager.fileExists - dedicated PE defaults 0x771186 ("FileManager", access 2, category 0);
 // ctor 0x64AC82 (vtable off_7F2D70, method, m_isDynamic = 1). isObjectActive 0x64B16F is
 // `fileManager != 0`; executor 0x64ACF6 dispatches IFileManager +0x1C (FileManager::fileExists).
 namespace {
 bool consoleFileExists(const std::string& name) { return fileManager->fileExists(name); }
 } // namespace
-BF2_CONSOLE_METHOD_1_RET_ACTIVE(fileExists, consoleFileExists, bool, fileManager != 0,
+BF2_CONSOLE_METHOD_1_VALUE_RET_ACTIVE(fileExists, consoleFileExists, bool, fileManager != 0,
                                 std::string, kFileConsoleTag)
 // Returns the file-manager command list registered by ModuleIO.
 // unmountArchive is available only through C++, with no console binding.

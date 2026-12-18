@@ -55,6 +55,7 @@ public:
     void buildDebugMeshes(bool wreck);
     void destroyDebugMeshes(bool wreck);
     void buildDebugMesh(int geom, int lod, bool wreck);
+    void debugInfoToLog(int level) const;
                                                                    // Requires coll-load-debugmeshes to be enabled.
 
     bool isGeomValid(int geom) const;
@@ -63,7 +64,7 @@ public:
     // Collision geometry queries and tool operations.
     void buildEdgeInfo();                                          // Builds the collision-layer-1 wall-edge table.
     void addEdgeIndex(int geom, int lod, int index);               // 107 B push one u16
-    bool save(io::INonlinearStream* stream);                       // 678 B [FRONTIER] (tool mode)
+    bool save(io::INonlinearStream* stream);                       // Writes loaded raw LODs in V8 format.
     bool verify() const;                                           // 107 B every geom has col0
     unsigned int getVertexCount(int geom, int lod) const;
     const Vec3* getVertexVector(int geom, int lod) const;          // 38 B  data pointer / null

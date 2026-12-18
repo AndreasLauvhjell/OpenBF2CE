@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Lists bf2x87 uses that stay active in a given build configuration.
 
-bf2x87::wide (Platform/X87Compat.h) stops with a [FRONTIER] on every non-Apple build whose long double
-has fewer than 64 mantissa digits: MSVC x86 and x64. This scanner evaluates the #if/#ifdef/#elif/#else
+MSVC x64 clients select binary32 arithmetic and may use bf2x87::wide. MSVC x86 keeps its legacy
+selection. This scanner evaluates the #if/#ifdef/#elif/#else
 nesting of each source file under a fixed macro set and prints the lines that use bf2x87 in active
 regions. Conditions it cannot decide are treated as possibly active and flagged with '?'.
 
@@ -21,10 +21,14 @@ CONFIGS = {
 COMMON = {'BF2_IMAGE_RENDDX9': 1, 'DEDICATED': 0, 'BF2_RENDDX9': 1}
 for _c in CONFIGS.values():
     _c.update(COMMON)
+# [CHOSEN, not recovered] Mirror BuildConfig.h and X87Compat.h for default client images.
+for _name in ('msvc-x64', 'linux-x64'):
+    CONFIGS[_name].update(BF2_NATIVE_X87=1, BF2X87_CLIENT_FLOAT=1)
 # Platform/compiler macros a configuration does not define are known to be undefined.
 PLATFORM = {'_WIN32', '_WIN64', '_MSC_VER', '_M_X64', '_M_AMD64', '_M_IX86', '_M_ARM64', '__APPLE__',
             '__MACH__', '__linux__', '__unix__', '__GNUC__', '__clang__', '__x86_64__', '__i386__',
-            '__aarch64__', '__arm64__', 'BF2_TEST_SOFT_EXTENDED'}
+            '__aarch64__', '__arm64__', 'BF2_TEST_SOFT_EXTENDED', 'BF2_TEST_CLIENT_FLOAT',
+            'BF2X87_CLIENT_FLOAT', 'BF2X87_SOFT_EXTENDED', 'BF2X87_NATIVE_EXTENDED', 'BF2_NATIVE_X87'}
 SKIP_FILES = ('X87Compat.h', 'ExtendedFloat.h', 'PortableX87.h')
 USE = re.compile(r'\bbf2x87::|using namespace bf2x87|using bf2x87::')
 

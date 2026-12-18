@@ -217,6 +217,7 @@ void SoldierPhysicsNode::updatePositionalDragSimple(float radius, float dragMod)
 
 // The negative sign is deliberately folded into dragScale before clipping. Consequently this
 // routine's clipping is observably different from PhysicsNode's positive-scale-then-negate path.
+// BF2.exe 0x006EA6D0
 void SoldierPhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, float areaX,
                                                        float velocityFactor)
 {
@@ -276,6 +277,7 @@ const Vec3& SoldierPhysicsNode::getPositionalFriction() const { return m_positio
 // Integrates soldier motion for dt; this nonvirtual method hides PointPhysicsNode's version.
 // Clamps acceleration above 1000 but discards friction above 250. Submersion above 0.05 uses at
 // least a half-water damping blend. Moves by mean pre/post velocity and clears all three accumulators.
+// BF2.exe 0x006EABD0
 void SoldierPhysicsNode::updatePositionalPhysics(float dt)
 {
     if (!m_enabled)
@@ -512,6 +514,7 @@ IPhysicsNode* SoldierPhysicsNode::getRootNode()
 }
 
 
+// BF2.exe 0x006EA5A0
 void SoldierPhysicsNode::setCollidingMeshTangentSpeed(const Vec3& v)
 {
     m_collidingMeshTangentSpeed = v;

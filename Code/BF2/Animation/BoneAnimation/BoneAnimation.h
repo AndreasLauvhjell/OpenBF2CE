@@ -44,13 +44,14 @@ public:
 
     // the runtime samplers. applyOnSkeleton is seven bytes and empty on this build.
     void applyOnSkeleton(Skeleton& skeleton, float a, float b, int c);
-    // [FRONTIER] Single-bone sampling also requires Skeleton::setRelativeBoneTransform.
+    // Applies a mapped bone's sampled pose, retaining the translation epsilon shortcut.
+    // The last argument is unused; loaded queries require a nonnegative bone ID.
     void applyOnSkeletonBone(Skeleton& skeleton, int bone,
-                             float time, float weight, int c);   // [FRONTIER]
-    // [FRONTIER] - no caller in the image either; the same body as getValue minus the epsilon
-    // test and the root-bone jitter, returning whether the bone was found.
+                             float time, float weight, int c);
+    // Returns false without changing either output when unloaded or the bone is absent.
+    // Samples rotation and translation without root jitter or an epsilon shortcut.
+    // Loaded queries require a nonnegative bone ID.
     bool getBonePose(int bone, float time, hfe::Quat& rotation, hfe::Vec3& position);
-                                                                  // [FRONTIER]
     // the sampler. Called by Skeleton::executeAnimations for every staged
     // bone and by Skeleton::calculateTransformed up the parent chain. Identity/zero for a bone
     // the animation does not carry. `jitter` scales the root bone's random shake (see the .cpp).

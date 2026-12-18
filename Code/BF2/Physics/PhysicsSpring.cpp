@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Wheel-spring integration and wheel rotation. [INFERRED] Source path.
 
 #include "PhysicsSpring.h"
@@ -18,6 +22,7 @@
 #include "../Game/Utility/Vars.h"
 #include "../Math/Mat4.h"
 #include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -72,6 +77,7 @@ void* PhysicsSpring::queryInterface(unsigned int iid) const
 }
 
 
+// BF2.exe 0x00683B20.
 void PhysicsSpring::setRelationToParentPosition(const Vec3& position)
 {
     m_relationToParentPosition = position;
@@ -191,11 +197,11 @@ const Vec3& PhysicsSpring::calcDefaultPosition(const SpringTemplate* springTempl
     return m_deflection;
 }
 
-// the object's physics bounding radius, at least 0.1.
+// BF2.exe 0x68429D; dedicated PE 0x62E12C; ELF 0x082AB2AD retain unordered radii.
 float PhysicsSpring::getWheelRadius() const
 {
     const float r = m_object->getPhysicBoundingRadius();                             // slot 38
-    return r >= 0.1f ? r : 0.1f;
+    return r < 0.1f ? 0.1f : r;
 }
 
 // Applies suspension force to the root, reseats the wheel and advances its spin for dt.
@@ -243,12 +249,25 @@ void PhysicsSpring::updatePhysics(float dt)
     // The anchor: the parent's 3x3 applied to the relation, plus the parent's position.
     const float* const pm = m_object->getParent()->getAbsoluteTransformation().m;    // parent's slot 33
     Vec3 offset;
-    offset.x = pm[0] * m_relationToParentPosition.x + pm[4] * m_relationToParentPosition.y
-             + pm[8]  * m_relationToParentPosition.z;
-    offset.y = pm[1] * m_relationToParentPosition.x + pm[5] * m_relationToParentPosition.y
-             + pm[9]  * m_relationToParentPosition.z;
-    offset.z = pm[2] * m_relationToParentPosition.x + pm[6] * m_relationToParentPosition.y
-             + pm[10] * m_relationToParentPosition.z;
+    const Vec3& relation = m_relationToParentPosition;
+#if !DEDICATED || defined(_WIN32)
+    // BF2.exe 0x5A1710; dedicated PE 0x5806A0: component-specific association,
+    // retaining products and sums until each component's float store.
+    offset.x = bf2x87::store(bf2x87::add(bf2x87::add(bf2x87::mul(pm[8], relation.z),
+        bf2x87::mul(pm[4], relation.y)), bf2x87::mul(pm[0], relation.x)));
+    offset.y = bf2x87::store(bf2x87::add(bf2x87::add(bf2x87::mul(pm[1], relation.x),
+        bf2x87::mul(pm[9], relation.z)), bf2x87::mul(pm[5], relation.y)));
+    offset.z = bf2x87::store(bf2x87::add(bf2x87::add(bf2x87::mul(pm[2], relation.x),
+        bf2x87::mul(pm[10], relation.z)), bf2x87::mul(pm[6], relation.y)));
+#else
+    // ELF 0x082AA8CC..0x082AA93A: X/Y/Z each accumulate columns 0, 1, 2.
+    offset.x = bf2x87::store(bf2x87::add(bf2x87::add(bf2x87::mul(pm[0], relation.x),
+        bf2x87::mul(pm[4], relation.y)), bf2x87::mul(pm[8], relation.z)));
+    offset.y = bf2x87::store(bf2x87::add(bf2x87::add(bf2x87::mul(pm[1], relation.x),
+        bf2x87::mul(pm[5], relation.y)), bf2x87::mul(pm[9], relation.z)));
+    offset.z = bf2x87::store(bf2x87::add(bf2x87::add(bf2x87::mul(pm[2], relation.x),
+        bf2x87::mul(pm[6], relation.y)), bf2x87::mul(pm[10], relation.z)));
+#endif
 
     const Vec3& parentPosition = m_object->getParent()->getAbsolutePosition();        // slot 27
     Vec3 anchor;
@@ -281,21 +300,50 @@ void PhysicsSpring::updatePhysics(float dt)
     seat.m[14] = m_relationToParentPosition.z;
     m_object->setRelativeTransformation(seat);                                       // slot 59
 
-    const float invDt = 1.0f / dt;
+    // ELF 0x082AAB37..0x082AAB84 retains the reciprocal and each difference
+    // until the velocity stores. Both PE images spill the reciprocal and Z difference.
+    bf2x87::Real invDt = bf2x87::div(1.0f, dt);
+    bf2x87::Real deltaZ = bf2x87::sub(m_deflection.z, previous.z);
+#if !DEDICATED || defined(_WIN32)
+    // BF2.exe 0x684035..0x684082; dedicated PE 0x62DF1D..0x62DF58.
+    invDt = bf2x87::wide(bf2x87::store(invDt));
+    deltaZ = bf2x87::wide(bf2x87::store(deltaZ));
+#endif
     Vec3 velocity;
-    velocity.x = (m_deflection.x - previous.x) * invDt;
-    velocity.y = (m_deflection.y - previous.y) * invDt;
-    velocity.z = (m_deflection.z - previous.z) * invDt;
+    velocity.x = bf2x87::store(bf2x87::mul(bf2x87::sub(m_deflection.x, previous.x), invDt));
+    velocity.y = bf2x87::store(bf2x87::mul(bf2x87::sub(m_deflection.y, previous.y), invDt));
+    velocity.z = bf2x87::store(bf2x87::mul(deltaZ, invDt));
 
     const float strength = m_template->getStrength();                                // template +0x198
-    const float k = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()    // +0x20
-                  / -9.8199997f * strength;
+    const float gravity = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity();
+#if !DEDICATED || defined(_WIN32)
+    // BF2.exe 0x68409A / constant 0x90ACD0; dedicated PE 0x62DF6E / 0x7ED9E8.
+    const bf2x87::Real gravityScale = bf2x87::mul(gravity, -0.10183300077915192f);
+#else
+    // ELF 0x082AABAB: division, followed by strength multiply and one float store.
+    const bf2x87::Real gravityScale = bf2x87::div(gravity, -9.8199997f);
+#endif
+    const float k = bf2x87::store(bf2x87::mul(gravityScale, strength));
     const float damping = m_template->getDamping();                                  // template +0x194
 
     Vec3 force;
-    force.x = k * m_deflection.x + damping * velocity.x;
-    force.y = k * m_deflection.y + damping * velocity.y;
-    force.z = k * m_deflection.z + damping * velocity.z;
+    // ELF 0x082AABCB..0x082AAC92 keeps both products through each addition.
+    force.x = bf2x87::store(bf2x87::add(bf2x87::mul(k, m_deflection.x),
+        bf2x87::mul(damping, velocity.x)));
+    bf2x87::Real springY = bf2x87::mul(k, m_deflection.y);
+    bf2x87::Real springZ = bf2x87::mul(k, m_deflection.z);
+    bf2x87::Real dampingY = bf2x87::mul(damping, velocity.y);
+    bf2x87::Real dampingZ = bf2x87::mul(damping, velocity.z);
+#if !DEDICATED || defined(_WIN32)
+    // BF2.exe 0x6840BF..0x6840E9; dedicated PE 0x62DF8F..0x62DFAF.
+    // Y/Z products spill separately, unlike X and the ELF's three components.
+    springY = bf2x87::wide(bf2x87::store(springY));
+    springZ = bf2x87::wide(bf2x87::store(springZ));
+    dampingY = bf2x87::wide(bf2x87::store(dampingY));
+    dampingZ = bf2x87::wide(bf2x87::store(dampingZ));
+#endif
+    force.y = bf2x87::store(bf2x87::add(springY, dampingY));
+    force.z = bf2x87::store(bf2x87::add(springZ, dampingZ));
 
     Vec3 reaction;
     reaction.x = -force.x;
@@ -324,26 +372,67 @@ void PhysicsSpring::updatePhysics(float dt)
         {
             // [CHOSEN, not recovered] dt * 30 is 1 at 30 Hz: a per-tick braking factor of 0.9, kept per
             // second away from 30 Hz.
-            const float scaled = tickrate::isRetailRate()
-                ? m_wheelSpin * (dt * tickrate::ticksPerSecondF() * 0.89999998f)
-                : m_wheelSpin * tickrate::perTickFactor(0.89999998f);
-            spin = fabsf(m_wheelSpin) >= 0.1f ? scaled : 0.0f;
+            if (!tickrate::isRetailRate())
+                spin = fabsf(m_wheelSpin) >= 0.1f ? m_wheelSpin * tickrate::perTickFactor(0.89999998f) : 0.0f;
+            else
+            {
+#if !DEDICATED || defined(_WIN32)
+            // Both PEs multiply spin before 0.9; ELF multiplies it last.
+            const bf2x87::Real scaled = bf2x87::mul(bf2x87::mul(
+                bf2x87::mul(dt, 30.0f), m_wheelSpin), 0.89999998f);
+#else
+            const bf2x87::Real scaled = bf2x87::mul(m_wheelSpin,
+                bf2x87::mul(bf2x87::mul(dt, 30.0f), 0.89999998f));
+#endif
+            spin = bf2x87::store(scaled);
+#if !DEDICATED
+            // BF2.exe 0x6841FD..0x684210 tests the retained value after its float spill.
+            if (bf2x87::abs(scaled) < bf2x87::wide(0.1f))
+#else
+            // ELF 0x082AAD64..0x082AAD90 / dedicated PE 0x62E0B0 -> 0x553920
+            // reload the scaled float before testing; unordered values are retained.
+            if (fabsf(spin) < 0.1f)
+#endif
+                spin = 0.0f;
+            }
         }
 
-        const float ratio = 3.5f * engine->m_template->m_differential                // engine template +0x3CC
-                          / engine->getGearRatio(engine->m_gear);                    // +0x1A4, engine +0x1E8
-        float driven = engine->getCurrentDifferentialRPM(getRelativePosition().x)     // this +0x5C
-                     * ratio * engine->m_soundInput                                  // engine +0x1E4
-                     + (1.0f - engine->m_soundInput) * spin;
-        if (fabsf(driven) < 0.001f)
-            driven = 0.0f;
+#if !DEDICATED || defined(_WIN32)
+        // BF2.exe 0x684224/0x683A80; dedicated PE 0x62E0C4/0x62E170:
+        // RPM first, then a float numerator and an unstored ratio.
+        const float rpm = bf2x87::store(bf2x87::engineRegister(engine->getCurrentDifferentialRPM(getRelativePosition().x)));
+        const float numerator = bf2x87::store(bf2x87::mul(3.5f, engine->m_template->m_differential));
+        const bf2x87::Real ratio = bf2x87::div(numerator, bf2x87::engineRegister(engine->getGearRatio(engine->m_gear)));
+#else
+        // ELF 0x082AADC3..0x082AADEB: ratio stored before the RPM call.
+        const float numerator = bf2x87::store(bf2x87::mul(3.5f, engine->m_template->m_differential));
+        const bf2x87::Real ratio = bf2x87::wide(bf2x87::store(
+            bf2x87::div(numerator, bf2x87::engineRegister(engine->getGearRatio(engine->m_gear)))));
+        const bf2x87::Real rpm = bf2x87::engineRegister(engine->getCurrentDifferentialRPM(getRelativePosition().x));
+#endif
+        bf2x87::Real driven = bf2x87::add(
+            bf2x87::mul(bf2x87::mul(rpm, ratio), engine->m_soundInput),
+            bf2x87::mul(bf2x87::sub(1.0f, engine->m_soundInput), spin));
+#if DEDICATED && defined(_WIN32)
+        // Dedicated PE 0x62E0F5 spills driven before its threshold helper.
+        driven = bf2x87::wide(bf2x87::store(driven));
+#endif
+#if !DEDICATED
+        // BF2.exe 0x684252..0x684265 tests the register value.
+        if (bf2x87::abs(driven) < bf2x87::wide(0.001f))
+#else
+        // ELF 0x082AAE1C..0x082AAE45 tests a float spill, retaining wide driven;
+        // dedicated PE 0x62E0FA tests its already-spilled driven. NaNs survive.
+        if (fabsf(bf2x87::store(driven)) < 0.001f)
+#endif
+            driven = bf2x87::wide(0.0f);
 
         // [CHOSEN, not recovered] dt * 30 is 1 at 30 Hz: a per-tick blend of wheel-inertia toward the
         // driven speed. Away from 30 Hz the blend is converted so the approach per second is unchanged.
-        const float blend = tickrate::isRetailRate()
-            ? dt * tickrate::ticksPerSecondF() * *g_wheelInertia
-            : 1.0f - tickrate::perTickFactor(1.0f - *g_wheelInertia);
-        m_wheelSpin = (driven - spin) * blend + spin;
+        const bf2x87::Real blend = tickrate::isRetailRate()
+            ? bf2x87::mul(bf2x87::mul(dt, 30.0f), *g_wheelInertia)
+            : bf2x87::wide(1.0f - tickrate::perTickFactor(1.0f - *g_wheelInertia));
+        m_wheelSpin = bf2x87::store(bf2x87::add(bf2x87::mul(bf2x87::sub(driven, spin), blend), spin));
     }
     rotateWheel(m_wheelSpin / getWheelRadius(), dt);
 }
@@ -354,18 +443,19 @@ void PhysicsSpring::updatePhysics(float dt)
 void PhysicsSpring::rotateWheel(float angularStep, float dt)
 {
     // [CHOSEN, not recovered] The wheel angle is visual state the prediction replay does not roll back:
-    // every re-simulation of a tick turned the wheel again, and a 120 Hz client re-simulates about
-    // twice as many ticks per real tick as a 30 Hz one, so tank wheels spun 1.66x the 30 Hz speed.
-    // Retail has the same defect at 30 Hz (about 1.5x on localhost, more with ping); Andreas
-    // (2026-11-14) wants it fixed at every rate: the wheel turns only on the real tick.
+    // every re-simulation of a tick turned the wheel again, so wheels and tracks spun too fast (about
+    // 1.5x at 30 Hz on localhost, more with ping). The wheel now turns only on the real tick.
     if (tickrate::predictionReplayActive())
         return;
-    const float advanced = dt * angularStep + m_wheelAngle;
-    m_wheelAngle = advanced;
-    if (advanced <= -3.1415927f)
-        m_wheelAngle = advanced + 6.2831855f;
-    else if (advanced >= 3.1415927f)
-        m_wheelAngle = advanced - 6.2831855f;
+    // BF2.exe 0x683B50..0x683B9A; dedicated PE 0x62DA73..0x62DABB;
+    // ELF 0x082AB03F..0x082AB069 / 0x082AB260: compare and wrap the register
+    // value, despite its earlier float store. Only one revolution is removed.
+    const bf2x87::Real advanced = bf2x87::add(bf2x87::mul(dt, angularStep), m_wheelAngle);
+    m_wheelAngle = bf2x87::store(advanced);
+    if (advanced <= bf2x87::wide(-3.1415927f))
+        m_wheelAngle = bf2x87::store(bf2x87::add(advanced, 6.2831855f));
+    else if (advanced >= bf2x87::wide(3.1415927f))
+        m_wheelAngle = bf2x87::store(bf2x87::sub(advanced, 6.2831855f));
 
     // The ELF reads the template off the object (+0x14); this class's own +0x230 copy is the same
     // pointer - SpringTemplate::setPhysicsNodeComponent is the only builder and passes itself.

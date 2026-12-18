@@ -40,6 +40,7 @@ UAVEvent::UAVEvent(float positionX, float positionZ, int team, bool isScan)
 
 #if !DEDICATED
 // PE7B2430, all18 instructions read. The dedicated ELF has no producer ctor.
+// BF2.exe 0x007B2430
 UAVEvent::UAVEvent(int team, Vec2 position, bool isScan) : GameEvent()
 {
     m_positionX = position.x;

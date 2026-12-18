@@ -81,12 +81,14 @@ namespace hfe { extern IBase* spawnManager; }
 // defined in Core/Globals.cpp - declared here the way Bf2ObjectMarkerNode.cpp declares it.
 namespace hfe { namespace world { extern IBase* heightmapCluster; } }
 namespace meme {
+// BF2.exe 0x00772900
 void Bf2MenuMapNode::setMinimapTexture(std::string name)
 {
     m_minimapTexture = m_system->loadTexture(name.c_str(), false);
     if (!m_minimapTexture) m_minimapTexture = m_defaultMinimapTexture;
 }
 // Sets static-map mode and clears the related transition state.
+// BF2.exe 0x007728C0
 void Bf2MenuMapNode::setMapStatic(bool isStatic)
 {
     m_field76c = 0.0f;                              // +76C
@@ -97,26 +99,33 @@ void Bf2MenuMapNode::setMapStatic(bool isStatic)
 
 // Three one-line setters over the +6FC..+71B float block. Their only caller in
 // the whole image is Bf2MiniMenuMapNode's +DC override (7CE3D0).
+// BF2.exe 0x007728B0
 void Bf2MenuMapNode::setField70c(float value) { m_field708[1] = value; }
+// BF2.exe 0x007728A0
 void Bf2MenuMapNode::setField704(float value) { m_field704 = value; }
+// BF2.exe 0x00772880
 void Bf2MenuMapNode::setField718(float value, bool alsoField700)
 {
     m_field718 = value;                              // +718, unconditional
     if (alsoField700) m_field700 = value;            // +700, only when the flag is set
 }
 
+// BF2.exe 0x00772950
 void Bf2MenuMapNode::setTeamFlagTexture(std::string name, int team)
 {
     m_teamFlagTextures[team] = m_system->loadTexture(name.c_str(), true);
 }
+// BF2.exe 0x00772990
 void Bf2MenuMapNode::setControlPointTexture(std::string name, int team)
 {
     m_controlPointTextures[team] = m_system->loadTexture(name.c_str(), true);
 }
+// BF2.exe 0x007729D0
 void Bf2MenuMapNode::setControlPointBaseTexture(std::string name, int team)
 {
     m_controlPointBaseTextures[team] = m_system->loadTexture(name.c_str(), true);
 }
+// BF2.exe 0x00772030
 void Bf2MenuMapNode::releaseMinimapTexture()
 {
     if (m_system) {
@@ -124,6 +133,7 @@ void Bf2MenuMapNode::releaseMinimapTexture()
         m_minimapTexture = 0;
     }
 }
+// BF2.exe 0x007752E0
 void Bf2MenuMapNode::setAirstrikeMarker(hfe::Vec3 position, float duration)
 {
     m_airstrikeActive = duration > 0.0f;
@@ -133,6 +143,7 @@ void Bf2MenuMapNode::setAirstrikeMarker(hfe::Vec3 position, float duration)
         m_fieldb0c = duration;
     }
 }
+// BF2.exe 0x0077A0D0
 void Bf2MenuMapNode::setUAVMarker(hfe::Vec3 position, float duration)
 {
     hfe::world::IPlayer* player = hfe::world::playerManager->getLocalHumanPlayer();
@@ -184,6 +195,7 @@ void Bf2MenuMapNode::removeVehicleRadar(hfe::world::IObject* object)
 }
 // Enables a supplies marker for a positive duration, otherwise disables it.
 // An active marker stores position and duration and resets its transition state.
+// BF2.exe 0x00775340
 void Bf2MenuMapNode::setSuppliesMarker(hfe::Vec3 position, float duration)
 {
     m_suppliesActive = duration > 0.0f;
@@ -193,6 +205,7 @@ void Bf2MenuMapNode::setSuppliesMarker(hfe::Vec3 position, float duration)
         m_fieldb28 = duration;
     }
 }
+// BF2.exe 0x00778860
 void Bf2MenuMapNode::clearVehicleDrops()
 {
     m_vehicleDrops.clear();
@@ -201,6 +214,7 @@ void Bf2MenuMapNode::clearVehicleDrops()
 // stack - active = true, the icon, the id, the position - and appended (779150 _Buynode, 777330
 // _Incsize: list::push_back). The icon is loaded through the System on every call rather
 // than cached, as shipped; the System's own registry is what keeps that cheap.
+// BF2.exe 0x0077ACE0
 void Bf2MenuMapNode::addVehicleDrop(int id, hfe::Vec3 position)
 {
     MapVehicleDrop drop;
@@ -213,6 +227,7 @@ void Bf2MenuMapNode::addVehicleDrop(int id, hfe::Vec3 position)
 // +F8, 772CA0 (59 B). (D1); renamed in D2 from setSelectionWord - the
 // proof is at the declaration. A negative squad clears all ten (+40..+64); anything else stores
 // the type. no upper bound, as shipped.
+// BF2.exe 0x00772CA0
 void Bf2MenuMapNode::setSquadRequestType(int squad, int type)
 {
     if (squad < 0) {
@@ -223,6 +238,7 @@ void Bf2MenuMapNode::setSquadRequestType(int squad, int type)
 }
 // +F4, 77A8D0 (29 B). (D2). The reader: negative -> [0], above 10 -> [10].
 // [10] is one past the array (the +68 word), as shipped - the clamp is 10, not 9.
+// BF2.exe 0x0077A8D0
 int Bf2MenuMapNode::getSquadRequestType(int squad)
 {
     int index = squad;
@@ -241,6 +257,7 @@ void dispatchMapSetSelectionWord(Bf2MenuMapNode* node, int index, unsigned int w
 // +110, 7730B0 (61 B). (D1). [INFERRED] name. A five-way switch on
 // eventId - 46: the constructor's four support textures at +9A8..+9B4 (see the constructor's
 // mini_Ammo / mini_Repair / mini_Revive / mini_Medic loads). 46 and every other id fall to medic.
+// BF2.exe 0x007730B0
 TextureHandle Bf2MenuMapNode::getSupportRequestTexture(int eventId)
 {
     switch (eventId) {
@@ -250,6 +267,7 @@ TextureHandle Bf2MenuMapNode::getSupportRequestTexture(int eventId)
     default: return m_field9a8[3];                       // +9B4 mini_Medic (46 and the default)
     }
 }
+// BF2.exe 0x00772E40
 void Bf2MenuMapNode::resetSatelliteReload()
 {
     m_satelliteActive = false;
@@ -263,13 +281,16 @@ void Bf2MenuMapNode::resetSatelliteReload()
         m_satelliteReloadRemaining = 0;
     }
 }
+// BF2.exe 0x00772E90
 void Bf2MenuMapNode::resetUAVReload()
 {
     m_uavReloadRemaining = hfe::gameLogic ? hfe::gameLogic->getUAVReloadTime() : 0;
     m_uavActive = false;
     m_uavReloading = true;
 }
+// BF2.exe 0x007779A0
 int Bf2MenuMapNode::cycleZoom() { return applyZoom(-1, true); }
+// BF2.exe 0x00776670
 int Bf2MenuMapNode::applyZoom(int level, bool remember)
 {
     hfe::hudManager->getMode(); // The discarded virtual read is shipped.
@@ -328,6 +349,7 @@ int Bf2MenuMapNode::applyZoom(int level, bool remember)
     m_zoomDisplay = result;
     return result;
 }
+// BF2.exe 0x00773900
 hfe::Vec2 Bf2MenuMapNode::getZoomScale(bool selectedLevel)
 {
     float verticalExponent, horizontalExponent;
@@ -352,6 +374,7 @@ hfe::Vec2 Bf2MenuMapNode::getZoomScale(bool selectedLevel)
     }
     return hfe::Vec2{horizontal, static_cast<float>(vertical)};
 }
+// BF2.exe 0x00773A20
 hfe::Vec2 Bf2MenuMapNode::getMapCenterOffset()
 {
     float x = 0;
@@ -370,6 +393,7 @@ hfe::Vec2 Bf2MenuMapNode::getMapCenterOffset()
     }
     return hfe::Vec2{x, static_cast<float>(y)};
 }
+// BF2.exe 0x007745D0
 void Bf2MenuMapNode::updateCommanderZoom()
 {
     hfe::world::IPlayer* player = hfe::world::playerManager->getLocalHumanPlayer();
@@ -388,6 +412,7 @@ void Bf2MenuMapNode::updateCommanderZoom()
     m_centers[2].x = x * 0.5f;
     m_centers[2].y = y * 0.5f;
 }
+// BF2.exe 0x00777D20
 void Bf2MenuMapNode::prepareOrder(int type)
 {
     if (type >= 4 && type <= 9 && m_zoomLevel < 2) {
@@ -397,6 +422,7 @@ void Bf2MenuMapNode::prepareOrder(int type)
     }
     updateOrder(m_order, type, m_worldToMapScale, m_commanderPosition, 0);
 }
+// BF2.exe 0x00777A60
 bool Bf2MenuMapNode::snapOrderToControlPoint(float scale, hfe::Vec2 position, float distance)
 {
     bool found = false;
@@ -429,6 +455,7 @@ bool Bf2MenuMapNode::snapOrderToControlPoint(float scale, hfe::Vec2 position, fl
     if (found) m_commanderPosition = selected;
     return found;
 }
+// BF2.exe 0x00776DE0
 bool Bf2MenuMapNode::updateOrder(hfe::SquadOrder*& order, int type, float,
                                hfe::Vec2 position, unsigned short target)
 {
@@ -451,6 +478,7 @@ bool Bf2MenuMapNode::updateOrder(hfe::SquadOrder*& order, int type, float,
     ++m_orderPointCount;
     return true;
 }
+// BF2.exe 0x00772230
 void mapCoordinatesToWorld(hfe::Vec3& output, const hfe::Vec2& position)
 {
     int fallbackX = 0;
@@ -467,6 +495,7 @@ void mapCoordinatesToWorld(hfe::Vec3& output, const hfe::Vec2& position)
         output.z = static_cast<float>(static_cast<double>(extent) * position.y * -1.0);
     }
 }
+// BF2.exe 0x007720E0
 void worldCoordinatesToMap(const hfe::Vec3& position, hfe::Vec2& output)
 {
     int fallbackX = 0;
@@ -482,6 +511,7 @@ void worldCoordinatesToMap(const hfe::Vec3& position, hfe::Vec2& output)
         output.y = static_cast<float>(static_cast<double>(position.z) * -1.0 / extent);
     }
 }
+// BF2.exe 0x007748A0
 hfe::Vec3 mapCoordinatesToGround(const hfe::Vec2& coordinates, bool normalized)
 {
     hfe::Vec3 from{0, 0, 0};
@@ -523,6 +553,7 @@ hfe::Vec3 mapCoordinatesToGround(const hfe::Vec2& coordinates, bool normalized)
         groundHeight = hitPoint.y;
     return hfe::Vec3{from.x, groundHeight, from.z};
 }
+// BF2.exe 0x00772C00
 void Bf2MenuMapNode::clearOrder()
 { m_order = nullptr; }
 
@@ -539,14 +570,19 @@ public:
     // 783410: operator new(0xC80), then the constructor with six zeros. The constructor loads textures
     // through its System (780D8E reads +0x358 unguarded), so a descriptor-created map node faults on the
     // null System in retail too; nothing in the client creates one this way.
+    // BF2.exe 0x00783410
     RuntimeObject* create() override
     {
         void* allocation = ::operator new(sizeof(Bf2MenuMapNode));
         return allocation ? new(allocation) Bf2MenuMapNode(nullptr, nullptr, 0, 0, 0, 0) : nullptr;
     }
+    // BF2.exe 0x00773160
     void addInstance() override { ++bf2MenuMapNodeInstances; }
+    // BF2.exe 0x00773170
     void removeInstance() override { --bf2MenuMapNodeInstances; } // 773170, no zero guard
+    // BF2.exe 0x00773180
     int getInstanceCount() override { return bf2MenuMapNodeInstances; }
+    // BF2.exe 0x00773190
     unsigned int getInstanceSize() override { return sizeof(Bf2MenuMapNode); }
 };
 
@@ -576,6 +612,7 @@ std::uint32_t mapStatic_A1D0A8 = 0;
 
 // 77D7C0. [INFERRED] helper name; the function is internal to the map TU and
 // carries no Bf2MenuMapNode state. Every dependency is a typed engine interface.
+// BF2.exe 0x0077D7C0
 void rasterizeCombatArea(hfe::geom::IMemeTexture* texture,
                          const std::vector<hfe::Vec2>& points,
                          unsigned char value,
@@ -626,6 +663,11 @@ void rasterizeCombatArea(hfe::geom::IMemeTexture* texture,
         }
     }
     if (!measureOnly) {
+        // The outline plot joins consecutive points only, so the first point is repeated to
+        // close the polygon; without it the even-odd fill leaks along the missing edge.
+        // Callers skip empty areas, as the shipped push of the first element assumes.
+        const hfe::geom::IMemeTexture::CanvasPoint firstPoint = canvas.front();
+        canvas.push_back(firstPoint);
         // By value: plotAndFill receives its own copy of the points and frees it.
         texture->plotAndFill(canvas, value);
     }
@@ -636,6 +678,7 @@ void rasterizeCombatArea(hfe::geom::IMemeTexture* texture,
 // original ran their constructors. Textures load through the borrowed System's virtual
 // +8C with menuPath=true, exactly once per shipped call (the same path appears twice for
 // +974/+978 and +8DC is loaded twice: both preserved).
+// BF2.exe 0x00780180
 Bf2MenuMapNode::Bf2MenuMapNode(System* system, const char* name, int, int, int, int)
     : Bf2TransformNode(nullptr, 0, 0, 0, 0)          // five zero words
 {
@@ -905,6 +948,7 @@ Bf2MenuMapNode::Bf2MenuMapNode(System* system, const char* name, int, int, int, 
 
 // both handlers unregistered first, the name freed and nulled, then the
 // containers and the base. Native member destruction reproduces the container part.
+// BF2.exe 0x0077A760
 Bf2MenuMapNode::~Bf2MenuMapNode()
 {
     hfe::IEventListener* listener = this;
@@ -915,6 +959,7 @@ Bf2MenuMapNode::~Bf2MenuMapNode()
 }
 
 unsigned int Bf2MenuMapNode::getObjectSize() { return sizeof(Bf2MenuMapNode); }
+// BF2.exe 0x007764B0
 TypeDescriptor* Bf2MenuMapNode::getClassType()
 {
     static Bf2MenuMapNodeTypeDescriptor type;
@@ -925,6 +970,7 @@ namespace {
 TypeDescriptor* const registeredBf2MenuMapNodeType = Bf2MenuMapNode::getClassType();
 }
 
+// BF2.exe 0x00772060
 void Bf2MenuMapNode::applyFilterSet(const std::bitset<43>* set) // twelve word copies
 {
     for (int i = 0; i != 6; ++i) m_filterStates[i] = set[i];
@@ -932,6 +978,7 @@ void Bf2MenuMapNode::applyFilterSet(const std::bitset<43>* set) // twelve word c
 
 // the +3C face. Only ECHud (2) and ECCore (5) are routed; every other category
 // returns without touching the object.
+// BF2.exe 0x00773110
 void Bf2MenuMapNode::handleEvent(hfe::EventCategory category, unsigned int id, hfe::EventNode* node, void* data)
 {
     if (category == static_cast<hfe::EventCategory>(2)) handleHudEvent(id, node, data);   // +144
@@ -940,6 +987,7 @@ void Bf2MenuMapNode::handleEvent(hfe::EventCategory category, unsigned int id, h
 
 // 775890 (52 B): only ECCore id 13 does anything - the offset flag/vector and the static
 // mask are cleared and the extent returns to 512x512.
+// BF2.exe 0x00775890
 void Bf2MenuMapNode::handleCoreEvent(unsigned int id, hfe::EventNode*, void*)
 {
     if (id != 13) return;
@@ -950,6 +998,7 @@ void Bf2MenuMapNode::handleCoreEvent(unsigned int id, hfe::EventNode*, void*)
 }
 
 // Updates map state in response to HUD events.
+// BF2.exe 0x00782990
 void Bf2MenuMapNode::handleHudEvent(unsigned int id, hfe::EventNode*, void* data)
 {
     // ds:A08F60 carries no null test, as shipped - the mini-map's arm does the same.
@@ -1254,6 +1303,7 @@ void Bf2MenuMapNode::handleHudEvent(unsigned int id, hfe::EventNode*, void* data
 // HUD mode and player-role filters.
 
 // Applies the local player's role filter, with leader and commander rows overriding ordinary squad membership.
+// BF2.exe 0x00772A10
 void Bf2MenuMapNode::applyPlayerRoleFilters(hfe::world::IPlayer* player)
 {
     if (!player) return;
@@ -1275,6 +1325,7 @@ void Bf2MenuMapNode::applyPlayerRoleFilters(hfe::world::IPlayer* player)
 // 7778B0 (40 B, no stack frame). Kits off the map and the icon bitset back to the
 // exact value the constructor gave it - all ones, masked to 0x7F000000FF.
 // [INFERRED] name.
+// BF2.exe 0x007778B0
 void Bf2MenuMapNode::resetMapFilterBits()
 {
     m_showKitsOnMap = false;                                         // +38D
@@ -1290,6 +1341,7 @@ void stopSatelliteScanSound()
 }
 }
 
+// BF2.exe 0x00777DC0
 void Bf2MenuMapNode::setHudMode(int mode)
 {
     // The shared prologue: every mode, including the ones the switch
@@ -1458,6 +1510,7 @@ void Bf2MenuMapNode::applySquadViewTail(int mode)
 
 // 7737C0 (169 B), the +11C slot. The pair is biased by half a unit - x UP, y down -
 // and then clamped into the four bounds updateViewBounds maintains.
+// BF2.exe 0x007737C0
 void Bf2MenuMapNode::setViewCenter(hfe::Vec2 position)
 {
     m_viewCenter.x = position.x + 0.5f;
@@ -1472,6 +1525,7 @@ void Bf2MenuMapNode::setViewCenter(hfe::Vec2 position)
 // tail-jumps to applyZoom, so retail forwards its int return through this slot; no
 // caller in the image reads it, and the other arm produces nothing, so the slot is
 // spelled void here.
+// BF2.exe 0x00777980
 void Bf2MenuMapNode::setZoom(int level, bool remember)
 {
     if (m_expandedMap) applyZoom(level, remember);       // +68E, 776670
@@ -1480,6 +1534,7 @@ void Bf2MenuMapNode::setZoom(int level, bool remember)
 
 // 772810 (92 B). It re-derives the local player and the vehicle type itself
 // rather than taking them from setExpanded, which has both in hand one frame up.
+// BF2.exe 0x00772810
 void Bf2MenuMapNode::setCommanderZoom(int level, bool remember)
 {
     updateViewBounds();                                  // +120
@@ -1498,6 +1553,7 @@ int& Bf2MenuMapNode::savedZoomSlot(int type)
 }
 
 // Centers the map on the local player's vehicle.
+// BF2.exe 0x00773760
 void Bf2MenuMapNode::recenterOnPlayer()
 {
     hfe::world::IPlayer* const player = hfe::world::playerManager->getLocalHumanPlayer();
@@ -1509,6 +1565,7 @@ void Bf2MenuMapNode::recenterOnPlayer()
 }
 
 // Returns the extent of the current map view.
+// BF2.exe 0x007768E0
 hfe::Vec2 Bf2MenuMapNode::mapViewExtent()
 {
     const hfe::Vec2 zoom = getZoomScale(true);           // 773900, the selected level
@@ -1531,6 +1588,7 @@ hfe::Vec2 Bf2MenuMapNode::mapViewExtent()
 }
 
 // 7769C0 (141 B), the +120 slot. The four bounds setViewCenter clamps into.
+// BF2.exe 0x007769C0
 void Bf2MenuMapNode::updateViewBounds()
 {
     if (!m_expandedMap) {                                // +68E
@@ -1553,6 +1611,7 @@ void Bf2MenuMapNode::updateViewBounds()
 
 // Expands around the map center or restores the local vehicle's saved zoom when collapsed.
 // Collapsing requires the HUD manager and a local player.
+// BF2.exe 0x00776A50
 void Bf2MenuMapNode::setExpanded(bool expanded)
 {
     if (expanded) {
@@ -1573,6 +1632,7 @@ void Bf2MenuMapNode::setExpanded(bool expanded)
     m_field774 = false;                                  // +774
 }
 
+// BF2.exe 0x00772580
 bool Bf2MenuMapNode::updateSelf(System* system, const NodeState*, const Rect* bounds, float)
 {
     // 772580 (134 B). The map only claims the pointer while its +6C flag is
@@ -1593,6 +1653,7 @@ bool Bf2MenuMapNode::updateSelf(System* system, const NodeState*, const Rect* bo
 
 // 776FD0, virtual +104. The public bitset operation preserves retail's range
 // diagnostic for a type >= 43 rather than silently indexing past the set.
+// BF2.exe 0x00776FD0
 bool Bf2MenuMapNode::isMapFilterEnabled(unsigned int type)
 {
     int zoom = m_zoomLevel;
@@ -1603,6 +1664,7 @@ bool Bf2MenuMapNode::isMapFilterEnabled(unsigned int type)
 
 // 777030, virtual +108. This is a separate filter row from +104: row six
 // controls icon-size interpolation for the current compact/expanded zoom.
+// BF2.exe 0x00777030
 bool Bf2MenuMapNode::shouldScaleMapIcon(unsigned int type)
 {
     if (!m_field7f9) return false;
@@ -1613,6 +1675,7 @@ bool Bf2MenuMapNode::shouldScaleMapIcon(unsigned int type)
 }
 
 // 772C60, virtual +10C.
+// BF2.exe 0x00772C60
 bool Bf2MenuMapNode::shouldUseSecondaryIconTexture()
 {
     return (!m_field68d && !m_field68c && !m_expandedMap)
@@ -1620,6 +1683,7 @@ bool Bf2MenuMapNode::shouldUseSecondaryIconTexture()
 }
 
 // No level clamp and no HUD-manager guard exist in retail.
+// BF2.exe 0x00772C10
 float Bf2MenuMapNode::getZoomExponent(int level)
 {
     if (hfe::hudManager->isCommanderShown())
@@ -1630,6 +1694,7 @@ float Bf2MenuMapNode::getZoomExponent(int level)
 // Both axes deliberately repeat getZoomExponent (and therefore the
 // HUD callback). The negated comparisons preserve the shipped x87 unordered
 // behaviour: a NaN exponent or scaled size takes the write arm.
+// BF2.exe 0x0077D450
 void Bf2MenuMapNode::addMapIcon(unsigned int type, MapIconRecord& icon)
 {
     if (!isMapFilterEnabled(type)) return;
@@ -1652,6 +1717,7 @@ void Bf2MenuMapNode::addMapIcon(unsigned int type, MapIconRecord& icon)
 }
 
 // The five-float Rect at +B5C is the adjusted map viewport.
+// BF2.exe 0x00772170
 void Bf2MenuMapNode::screenCoordinatesToMap(const hfe::Vec2& input,
                                             hfe::Vec2& output)
 {
@@ -1662,6 +1728,7 @@ void Bf2MenuMapNode::screenCoordinatesToMap(const hfe::Vec2& input,
 }
 
 // The by-value Vec2 is present in the shipped call shape but unused.
+// BF2.exe 0x00775800
 void Bf2MenuMapNode::clampProjectedPosition(hfe::Vec2, MapIconRecord* icon)
 {
     if (!icon) return;
@@ -1679,6 +1746,7 @@ void Bf2MenuMapNode::clampProjectedPosition(hfe::Vec2, MapIconRecord* icon)
 
 // The final byte test intentionally reads MapIconRecord's +28 byte;
 // its default constructor leaves that byte untouched, matching retail.
+// BF2.exe 0x00776AF0
 void Bf2MenuMapNode::projectWorldPosition(hfe::Vec3 position,
                                           MapIconRecord* output)
 {
@@ -1700,6 +1768,7 @@ void Bf2MenuMapNode::projectWorldPosition(hfe::Vec3 position,
 
 // This overload performs the same projection as 776AF0 but writes
 // only the coordinates and therefore has no MapIconRecord clamp flag to test.
+// BF2.exe 0x00776C10
 void Bf2MenuMapNode::projectWorldPosition(hfe::Vec3 position,
                                           hfe::Vec2* output)
 {
@@ -1720,6 +1789,7 @@ void Bf2MenuMapNode::projectWorldPosition(hfe::Vec3 position,
 // [CHOSEN] extraction of the -1/-1 world-position arm of 7751D0 -> 774240.
 // It is the only shape 77EF50 calls. The full helper's network-id arm remains
 // outside this method rather than being guessed through an untyped manager.
+// BF2.exe 0x007751D0
 void Bf2MenuMapNode::makeWorldSupplyLineRecord(MapIconRecord& output,
                                                const Rect* bounds,
                                                const hfe::Vec3& source,
@@ -1760,6 +1830,7 @@ void Bf2MenuMapNode::makeWorldSupplyLineRecord(MapIconRecord& output,
 }
 
 // Bytes 8 and 17, plus every byte after 18, are deliberately untouched.
+// BF2.exe 0x00776570
 void Bf2MenuMapNode::updateFilterActiveFlags()
 {
     for (unsigned int bit = 0; bit != 8; ++bit)
@@ -1780,6 +1851,7 @@ void Bf2MenuMapNode::updateFilterActiveFlags()
 }
 
 // No HUD-manager guard exists in the shipped body.
+// BF2.exe 0x00773870
 void Bf2MenuMapNode::updatePaintCenter()
 {
     if (hfe::hudManager->getMode() == 2) {
@@ -1799,6 +1871,7 @@ hfe::geom::IMemeTexture* Bf2MenuMapNode::combatAreaTexture() const
 }
 
 // 774A60. [INFERRED] void return; the caller discards the incidental draw result.
+// BF2.exe 0x00774A60
 void Bf2MenuMapNode::drawMapTexture(TextureHandle texture, const Rect* adjusted,
                                     const Rect* bounds, System* system,
                                     RenderContext* context)
@@ -1816,6 +1889,7 @@ void Bf2MenuMapNode::drawMapTexture(TextureHandle texture, const Rect* adjusted,
 
 // The adjusted Rect argument is genuinely unused: retail constructs
 // the tint Quad with `bounds` as both its geometry and clipping rectangle.
+// BF2.exe 0x00774B30
 void Bf2MenuMapNode::drawMapTint(TextureHandle texture, const Color* color, const Rect*,
                                  const Rect* bounds, System* system,
                                  RenderContext* context)
@@ -1834,6 +1908,7 @@ void Bf2MenuMapNode::drawMapTint(TextureHandle texture, const Color* color, cons
 
 // The two-call protocol is intentional: measurement does not publish
 // the new mask; the draw pass recomputes it, publishes it, then rasterizes.
+// BF2.exe 0x0077DA70
 bool Bf2MenuMapNode::updateCombatAreaTexture(bool measureOnly)
 {
     hfe::CombatAreaManager* const manager = hfe::CombatAreaManager::getInstance();
@@ -1932,6 +2007,7 @@ bool Bf2MenuMapNode::updateCombatAreaTexture(bool measureOnly)
 }
 
 // 774EB0. [INFERRED] void return.
+// BF2.exe 0x00774EB0
 void Bf2MenuMapNode::drawCombatAreaTexture(TextureHandle texture, const Rect* adjusted,
                                            const Rect* bounds, System* system,
                                            RenderContext* context)
@@ -1963,6 +2039,7 @@ void Bf2MenuMapNode::drawCombatAreaTexture(TextureHandle texture, const Rect* ad
 
 // Four submissions in top/right/bottom/left order, all reusing one
 // default Quad exactly as the PE does.
+// BF2.exe 0x00774C00
 void Bf2MenuMapNode::drawMapBorder(const Rect* adjusted, const Rect* bounds,
                                    System* system, RenderContext* context)
 {
@@ -1996,12 +2073,14 @@ void Bf2MenuMapNode::drawMapBorder(const Rect* adjusted, const Rect* bounds,
 }
 
 // Capacity survives, just as in retail's resize(0, filler) loop.
+// BF2.exe 0x0077DE80
 void Bf2MenuMapNode::clearMapIcons()
 {
     for (int category = 0; category != 43; ++category) m_icons[category].clear();
 }
 
 // 7746E0, virtual +124. [INFERRED] void return/name.
+// BF2.exe 0x007746E0
 void Bf2MenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
                                   hfe::Vec2 size, std::uintptr_t texture, System* system,
                                   const Rect* adjusted, const Rect* bounds,
@@ -2042,6 +2121,7 @@ void Bf2MenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
 
 // 778520, virtual +128. The local typed copy is observable in the PE and
 // intentionally invokes MapIconRecord's recovered copy constructor.
+// BF2.exe 0x00778520
 void Bf2MenuMapNode::paintMapIcons(System* system, const Rect* adjusted,
                                    const Rect* bounds, RenderContext* context)
 {
@@ -2057,6 +2137,7 @@ void Bf2MenuMapNode::paintMapIcons(System* system, const Rect* adjusted,
 
 // 784A80, all 1,947 bytes. Every short-circuit and repeated virtual query is
 // retained; in particular, filter results are never cached across phases.
+// BF2.exe 0x00784A80
 void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                                const Rect* bounds, const Rect* clip,
                                RenderContext* context)
@@ -2181,6 +2262,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
 
 // Loads staged supply-line minimap textures, stopping at the first failure.
 // Remaining slots stay zero; the map name is queried for each stage.
+// BF2.exe 0x00772D80
 void Bf2MenuMapNode::loadSupplyLineTextures(System* system)
 {
     if (!hfe::gameLogic)
@@ -2198,6 +2280,7 @@ void Bf2MenuMapNode::loadSupplyLineTextures(System* system)
 }
 
 // Advances to the next supply-line group.
+// BF2.exe 0x0077C0A0
 void Bf2MenuMapNode::advanceSupplyLineGroup()
 {
     if (!hfe::gameLogic)
@@ -2230,6 +2313,7 @@ void Bf2MenuMapNode::advanceSupplyLineGroup()
 }
 
 // Updates the supply line for the selected group.
+// BF2.exe 0x0077F280
 void Bf2MenuMapNode::updateSupplyLine(System* system)
 {
     if (!hfe::gameLogic)
@@ -2301,6 +2385,7 @@ void Bf2MenuMapNode::updateSupplyLine(System* system)
 // The current stage texture (+940) over the whole map, turned with it, faded in
 // only once the map is more than 0.7 opaque.
 // The local player's team is asked and discarded - with no null test on the player.
+// BF2.exe 0x00775020
 void Bf2MenuMapNode::drawSupplyLine(const Rect* adjusted, const Rect* bounds, System* system,
                                     RenderContext* context)
 {
@@ -2322,6 +2407,7 @@ void Bf2MenuMapNode::drawSupplyLine(const Rect* adjusted, const Rect* bounds, Sy
 
 // 775110. [INFERRED] void return. The shadow is a full-bounds black quad whose opacity follows the
 // map layer alpha.  Retail does not rotate it or attach the secondary texture.
+// BF2.exe 0x00775110
 void Bf2MenuMapNode::drawMapShadow(TextureHandle texture, const Rect* bounds,
                                    System* system, RenderContext* context)
 {
@@ -2332,6 +2418,7 @@ void Bf2MenuMapNode::drawMapShadow(TextureHandle texture, const Rect* bounds,
 
 // 775170. [INFERRED] void return. Like the shadow pass this uses the same Rect for geometry and clip,
 // but the frame color is a constant opaque black.
+// BF2.exe 0x00775170
 void Bf2MenuMapNode::drawMapFrame(TextureHandle texture, const Rect* bounds,
                                   System* system, RenderContext* context)
 {
@@ -2341,6 +2428,7 @@ void Bf2MenuMapNode::drawMapFrame(TextureHandle texture, const Rect* bounds,
 }
 
 // Collects icons for eligible populated control-point groups within bounds.
+// BF2.exe 0x0077EF50
 void Bf2MenuMapNode::collectSupplyLineIcons(const Rect* bounds)
 {
     hfe::world::IPlayer* const local =
@@ -2427,6 +2515,7 @@ void Bf2MenuMapNode::collectSupplyLineIcons(const Rect* bounds)
 
 namespace {
 // Equality belongs to the accepted side of the radius test.
+// BF2.exe 0x007735C0
 bool __stdcall positionsWithinRadius(const hfe::Vec3* left,
                                      const hfe::Vec3* right,
                                      float radius)
@@ -2449,6 +2538,7 @@ double controlPointDistance(const hfe::Vec3& left, const hfe::Vec3& right)
 
 // 778680. [INFERRED] name; the __stdcall/free-function ABI, categories and
 // repeated player queries are all instruction-backed.
+// BF2.exe 0x00778680
 int __stdcall classifyObjectForMap(hfe::world::IObject* object,
                                    hfe::world::IPlayer** ownerOut)
 {
@@ -2512,6 +2602,7 @@ int __stdcall classifyObjectForMap(hfe::world::IObject* object,
 }
 
 // 7779B0 / 7779E0, virtual +E4/+E8.
+// BF2.exe 0x007779B0
 TextureHandle Bf2MenuMapNode::timedMarkerTexture(unsigned int id)
 {
     for (std::vector<MapTimedMarker>::const_iterator it = m_timedMarkers.begin();
@@ -2520,6 +2611,7 @@ TextureHandle Bf2MenuMapNode::timedMarkerTexture(unsigned int id)
     return 0;
 }
 
+// BF2.exe 0x007779E0
 hfe::Vec2 Bf2MenuMapNode::timedMarkerSize(unsigned int id)
 {
     for (std::vector<MapTimedMarker>::const_iterator it = m_timedMarkers.begin();
@@ -2530,6 +2622,7 @@ hfe::Vec2 Bf2MenuMapNode::timedMarkerSize(unsigned int id)
 
 // 775640, virtual +134. The unused pointer and the missing icon guard are
 // both shipped behaviour.
+// BF2.exe 0x00775640
 void Bf2MenuMapNode::populateVehicleMapIcon(hfe::world::IObject* object,
                                              MapIconRecord* icon,
                                              bool*, bool spotted)
@@ -2561,6 +2654,7 @@ void Bf2MenuMapNode::populateVehicleMapIcon(hfe::world::IObject* object,
 }
 
 // 775450, virtual +138.
+// BF2.exe 0x00775450
 void Bf2MenuMapNode::populatePlayerMapIcon(hfe::world::IPlayer* player,
                                             MapIconRecord* icon,
                                             bool* headingOut,
@@ -2605,6 +2699,7 @@ void Bf2MenuMapNode::populatePlayerMapIcon(hfe::world::IPlayer* player,
 
 // 7755A0, virtual +13C. The map name and the final two state flags are present
 // in both retail overrides but unused by this base implementation.
+// BF2.exe 0x007755A0
 void Bf2MenuMapNode::populateControlPointMapIcon(
     MapIconRecord* icon, int team, bool useTeamTexture, std::string,
     bool notCapturable, bool, bool)
@@ -2619,6 +2714,7 @@ void Bf2MenuMapNode::populateControlPointMapIcon(
 }
 
 // 775720, virtual +EC.
+// BF2.exe 0x00775720
 bool Bf2MenuMapNode::populateNetworkIcon(int id, MapIconRecord* icon,
                                          bool asPlayer)
 {
@@ -2646,6 +2742,7 @@ bool Bf2MenuMapNode::populateNetworkIcon(int id, MapIconRecord* icon,
 }
 
 // 772ED0, virtual +FC.
+// BF2.exe 0x00772ED0
 TextureHandle Bf2MenuMapNode::getSmallSquadIcon(int squadId)
 {
     TextureHandle& texture = m_field7fc[squadId];
@@ -2659,6 +2756,7 @@ TextureHandle Bf2MenuMapNode::getSmallSquadIcon(int squadId)
 
 // 772FB0, virtual +140. Retail deliberately indexes size + 2*squad, so the
 // cache rows overlap; preserve that quirk.
+// BF2.exe 0x00772FB0
 TextureHandle Bf2MenuMapNode::getLeaderMapIcon(int squadId, int sizeIndex)
 {
     TextureHandle& texture = m_field84c[sizeIndex + 2 * squadId];
@@ -2679,6 +2777,7 @@ TextureHandle Bf2MenuMapNode::getLeaderMapIcon(int squadId, int sizeIndex)
 }
 
 
+// BF2.exe 0x007770A0
 void Bf2MenuMapNode::projectObject(hfe::world::IObject* object,
                                     MapIconRecord* icon, bool heading)
 {
@@ -2692,6 +2791,7 @@ void Bf2MenuMapNode::projectObject(hfe::world::IObject* object,
 }
 
 
+// BF2.exe 0x00772CE0
 unsigned int Bf2MenuMapNode::remapMapIconType(unsigned int type, TextureHandle texture,
                                                bool timed, float* rotation)
 {
@@ -2713,6 +2813,7 @@ unsigned int Bf2MenuMapNode::remapMapIconType(unsigned int type, TextureHandle t
 
 // The heap temporary is intentionally leaked after push_back, exactly
 // as in retail.
+// BF2.exe 0x00781FF0
 void Bf2MenuMapNode::addTimedMarker(int networkId,
                                     hfe::Vec2 position,
                                     MapIconRecord icon,
@@ -2747,6 +2848,7 @@ void Bf2MenuMapNode::addTimedMarker(int networkId,
 }
 
 
+// BF2.exe 0x0077A9A0
 bool Bf2MenuMapNode::resolveTimedMarker(int networkId,
                                         hfe::world::IPlayer* player,
                                         MapIconRecord* icon,
@@ -2818,6 +2920,7 @@ bool Bf2MenuMapNode::resolveTimedMarker(int networkId,
 
 // 7788B0, virtual +F0. This is deliberately verbose: the shipped body repeats
 // player/manager queries and has distinct HUD-mode and ordinary-map branches.
+// BF2.exe 0x007788B0
 void Bf2MenuMapNode::colorMapIcon(hfe::world::IPlayer* player,
                                    MapIconRecord* icon, int type,
                                    bool compareTeam)
@@ -2958,6 +3061,7 @@ void Bf2MenuMapNode::colorMapIcon(hfe::world::IPlayer* player,
 }
 
 
+// BF2.exe 0x00782580
 void Bf2MenuMapNode::updateSatelliteTarget(hfe::world::IObject* object,
                                             int networkId, TextureHandle texture)
 {
@@ -2987,6 +3091,7 @@ void Bf2MenuMapNode::updateSatelliteTarget(hfe::world::IObject* object,
 
 // Source position and radius deliberately live across iterations:
 // malformed/null UAV entries reuse the last values observed by retail.
+// BF2.exe 0x00782710
 void Bf2MenuMapNode::updateUavTarget(hfe::world::IObject* object,
                                       int networkId, TextureHandle texture)
 {
@@ -3033,6 +3138,7 @@ void Bf2MenuMapNode::updateUavTarget(hfe::world::IObject* object,
     }
 }
 
+// BF2.exe 0x00783F90
 void Bf2MenuMapNode::collectIconFamily783F90()
 {
     // Body below is PE 783F90; its helper calls above are all typed C++ calls.
@@ -3316,6 +3422,7 @@ void Bf2MenuMapNode::collectIconFamily783F90()
 // control-point/template interfaces. The fixed cache key, repeated getters,
 // missing guards and the unreachable erase arm are all shipped behaviour.
 // Its three IGame +F0 calls pass the game mode, as in paintSelf (784A80).
+// BF2.exe 0x0077E720
 void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
 {
     hfe::world::IPlayer* const local =
@@ -3532,6 +3639,7 @@ void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
 // The squad leader's vehicle networkable id, or -1. A squad index in [0, 10) asks the
 // squad manager for that squad's leader (local team); anything else takes the local player when
 // alive, otherwise the local squad's leader. Only a live leader counts.
+// BF2.exe 0x00772AC0
 int Bf2MenuMapNode::getSquadLeaderNetworkId(int squad)
 {
     hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();
@@ -3567,6 +3675,7 @@ int Bf2MenuMapNode::getSquadLeaderNetworkId(int squad)
 
 // A networkable's map position: world (x, -z) times the scale; (-1, -1) when the id
 // resolves to nothing. `this` is not read.
+// BF2.exe 0x00773AF0
 hfe::Vec2 Bf2MenuMapNode::networkIdToMap(int networkId, float scale)
 {
     hfe::Vec2 out{-1.0f, -1.0f};
@@ -3585,6 +3694,7 @@ hfe::Vec2 Bf2MenuMapNode::networkIdToMap(int networkId, float scale)
 // and angle. The same arithmetic makeWorldSupplyLineRecord carries for its -1/-1 case.
 // An explicit start ends up invalid only when no start networkable was given; the end is
 // tested either way. Both tests are the shipped `<= epsilon` - a NaN end stays valid.
+// BF2.exe 0x00774240
 void Bf2MenuMapNode::completeLineRecord(float scale, MapLineRecord* line)
 {
     if (line->networkIdA > -1)
@@ -3614,6 +3724,7 @@ void Bf2MenuMapNode::completeLineRecord(float scale, MapLineRecord* line)
 }
 
 // +100, 772F40. Loaded on first use through the System, then cached. No bound on `squad`.
+// BF2.exe 0x00772F40
 TextureHandle Bf2MenuMapNode::getSquadNumberIcon(int squad)
 {
     if (m_squadNumberIcons[squad] == 0)
@@ -3624,6 +3735,7 @@ TextureHandle Bf2MenuMapNode::getSquadNumberIcon(int squad)
 }
 
 // Adds the order line and destination marker to the map.
+// BF2.exe 0x00782220
 bool Bf2MenuMapNode::addOrderIcons(hfe::SquadOrder* order, int squad, int leaderNetworkId,
                                    int kind, const Rect* bounds)
 {
@@ -3676,6 +3788,7 @@ bool Bf2MenuMapNode::addOrderIcons(hfe::SquadOrder* order, int squad, int leader
 // +130, 77D560. `kind` values outside 0..2 leave the marker's texture as it came. Nothing
 // bounds the order id either: it indexes the colour table and the texture table directly, so a
 // commander order of id 10 reads one past m_field8a8 - m_controlPointTextures[0], +904 - as shipped.
+// BF2.exe 0x0077D560
 void Bf2MenuMapNode::styleOrderIcons(int kind, MapLineRecord* line, MapIconRecord* marker,
                                      bool active)
 {
@@ -3731,6 +3844,7 @@ void Bf2MenuMapNode::styleOrderIcons(int kind, MapLineRecord* line, MapIconRecor
 
 // filter 20. A commander: every squad selected in the commander screen that has
 // players; anyone else: their own squad. getCommander() is asked twice per squad.
+// BF2.exe 0x00773CA0
 void Bf2MenuMapNode::collectSquadOrderIcons(const Rect* bounds)
 {
     hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();
@@ -3769,6 +3883,7 @@ void Bf2MenuMapNode::collectSquadOrderIcons(const Rect* bounds)
 }
 
 // filter 21. collectSquadOrderIcons' exact twin over getCommanderOrders (+14), kind 1.
+// BF2.exe 0x00774070
 void Bf2MenuMapNode::collectCommanderOrderIcons(const Rect* bounds)
 {
     hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();
@@ -3810,6 +3925,7 @@ void Bf2MenuMapNode::collectCommanderOrderIcons(const Rect* bounds)
 // squad with players - no commander-screen selection test here) or a squad leader (own squad).
 // the commander'S loop passes local->getSquadId() and the local leader's vehicle, not the loop's
 // squad: MSVC inlined 772AC0 there with -1. Every request lands on the commander's own line start.
+// BF2.exe 0x00773E10
 void Bf2MenuMapNode::collectRequestIcons(const Rect* bounds)
 {
     hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();
@@ -3850,6 +3966,7 @@ void Bf2MenuMapNode::collectRequestIcons(const Rect* bounds)
 }
 
 // Collects player and soldier icons, refreshes team-presence flags and adds nearby heal/ammo overlays.
+// BF2.exe 0x00783440
 void Bf2MenuMapNode::collectIconFamily783440()
 {
     const std::list<hfe::world::IPlayer*>& players =
@@ -4188,6 +4305,7 @@ void Bf2MenuMapNode::collectIconFamily783440()
 // Adds the local-player arrow when the vehicle or kit filter allows it.
 // Requires a local player. Position follows the vehicle; heading follows the commander vehicle or camera.
 // Kit and vehicle flags share native storage but represent separate filter tables.
+// BF2.exe 0x0077F4D0
 void Bf2MenuMapNode::collectLocalPlayerIcon()
 {
     hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();
@@ -4244,6 +4362,7 @@ void Bf2MenuMapNode::collectLocalPlayerIcon()
     addMapIcon(6, icon);
 }
 // Adds icons for pending squad requests.
+// BF2.exe 0x00782480
 void Bf2MenuMapNode::collectSquadRequestIcons()
 {
     MapIconRecord icon;                                                     // 773590, inlined
@@ -4274,6 +4393,7 @@ void Bf2MenuMapNode::collectSquadRequestIcons()
 // squad leader whose squad's request type (+F4) is exactly 1, and only while +A18 is set.
 // +F4 is asked twice, for the test and again for the palette row. The retail record is raw
 // stack: its clamp byte is never written, which the default constructor reproduces.
+// BF2.exe 0x0077E420
 void Bf2MenuMapNode::addSquadRequestIcon(unsigned int type, hfe::world::IPlayer* player,
                                          const MapIconRecord* icon)
 {
@@ -4328,6 +4448,7 @@ private:
 // component/icons and orientation while the holder supplies the averaged world
 // position. A remote-controlled descendant suppresses enemy landmarks and also
 // disables rotation for a friendly one.
+// BF2.exe 0x0077E500
 void Bf2MenuMapNode::collectIconFamily77E500()
 {
     if (!hfe::gameLogic)
@@ -4396,6 +4517,7 @@ void Bf2MenuMapNode::collectIconFamily77E500()
 }
 // Adds spawn-point icons with selection, squad and active-state styling.
 // Posts help once per matching active group. Team-presence flags are set here but are not cleared.
+// BF2.exe 0x0077F6E0
 void Bf2MenuMapNode::collectSpawnGroupIcons()
 {
     hfe::SpawnManager* const manager =
@@ -4453,6 +4575,7 @@ void Bf2MenuMapNode::collectSpawnGroupIcons()
         addMapIcon(31, icon);
     }
 }
+// BF2.exe 0x007820E0
 void Bf2MenuMapNode::collectIconFamily7820E0()
 {
     // Kind-three timed markers are the free-position map family. The
@@ -4494,11 +4617,13 @@ void Bf2MenuMapNode::collectIconFamily7820E0()
 
 // PE emits this as the shared member boundary used by the UAV update
 // and the status/team removals below; its complete body is map::erase(key).
+// BF2.exe 0x0077ACA0
 void Bf2MenuMapNode::removeUavObject(unsigned int networkId)
 {
     m_uavObjects.erase(networkId);
 }
 
+// BF2.exe 0x0077FC30
 void Bf2MenuMapNode::collectIconFamily77FC30()
 {
     // The map is deliberately re-resolved through ObjectManager by
@@ -4647,6 +4772,7 @@ void Bf2MenuMapNode::collectIconFamily77FC30()
     }
 }
 // Adds airstrike, supply and vehicle-drop markers.
+// BF2.exe 0x0077F8E0
 void Bf2MenuMapNode::collectAirstrikeIcon()
 {
     const float pulse = m_fielda14 * 58.0f;                          // +A14
@@ -4669,6 +4795,7 @@ void Bf2MenuMapNode::collectAirstrikeIcon()
     addMapIcon(33, ring);
     addMapIcon(33, marker);
 }
+// BF2.exe 0x0077FA00
 void Bf2MenuMapNode::collectSuppliesIcon()
 {
     const float pulse = m_fielda14 * 58.0f;
@@ -4692,6 +4819,7 @@ void Bf2MenuMapNode::collectSuppliesIcon()
     addMapIcon(34, ring);
     addMapIcon(34, marker);
 }
+// BF2.exe 0x0077FB20
 void Bf2MenuMapNode::collectVehicleDropIcon(const MapVehicleDrop* drop)
 {
     const float pulse = m_fielda14 * 58.0f;
@@ -4720,6 +4848,7 @@ void Bf2MenuMapNode::collectVehicleDropIcon(const MapVehicleDrop* drop)
 // then performs the otherwise unguarded local-player query.  The scan strip is
 // clipped by the map bounds but extends 30 pixels above and below them; its
 // color is the mutable first map-alert palette entry.
+// BF2.exe 0x007753A0
 void Bf2MenuMapNode::drawSatellite(System* system, const Rect* bounds,
                                    RenderContext* context)
 {
@@ -4741,6 +4870,7 @@ void Bf2MenuMapNode::drawSatellite(System* system, const Rect* bounds,
 // The fourth argument is unused: retail clips every temporary text transform against the
 // map bounds passed as the third argument. The initial GameLogic/map query deliberately precedes
 // the zero-font return, and the later manager/data uses retain their shipped missing null guards.
+// BF2.exe 0x0077DEE0
 void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* state,
                                             const Rect* bounds, const Rect*,
                                             RenderContext* context)
@@ -4810,11 +4940,7 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
         hfe::Vec2 position{0.0f, 0.0f};
         projectWorldPosition(object->getAbsolutePosition(), &mapPosition);
 
-        // 7721D0, the exact inverse of screenCoordinatesToMap (772170).
-        position.x = (mapPosition.x - 1.0f) * m_fieldb5c.width
-                   + m_fieldb5c.width * 0.5f + m_fieldb5c.x;
-        position.y = (mapPosition.y + 1.0f) * m_fieldb5c.height
-                   + m_fieldb5c.height * 0.5f + m_fieldb5c.y;
+        mapCoordinatesToScreen(position, mapPosition); // BF2.exe 0x0077E200
 
         const float centerX = bounds->x + bounds->width * 0.5f;
         const float centerY = bounds->y + bounds->height * 0.5f;
@@ -4831,16 +4957,7 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
         position.x += offset.x;
         position.y += offset.y;
 
-        // Each adjustment is visible to the checks against later entries.
-        for (std::vector<hfe::Vec2>::const_iterator occupied = occupiedPositions.begin();
-             occupied != occupiedPositions.end(); ++occupied) {
-            if (std::fabs(position.x - occupied->x) < 100.0f) {
-                const float deltaY = position.y - occupied->y;
-                if (std::fabs(deltaY) < 10.0f)
-                    position.y = deltaY >= 1.0f
-                        ? occupied->y + 10.0f : occupied->y - 10.0f;
-            }
-        }
+        separateLabelPosition(&position, occupiedPositions, 100.0f, 10.0f); // BF2.exe 0x0077E2D9
         occupiedPositions.push_back(position);
 
         transform.setPositionForHud(position.x, position.y);
@@ -4885,6 +5002,7 @@ int normalizeInPlace(hfe::Vec3& value)
 
 // Converts pointer coordinates to map coordinates using the supplied scales.
 // The caller supplies reciprocal height then width; axis calculations preserve this ordering.
+// BF2.exe 0x00774380
 hfe::Vec2 Bf2MenuMapNode::mapPointerToMapCoordinates(hfe::Vec2 pointer, hfe::Vec2 scale)
 {
     hfe::Vec2 out;
@@ -4939,6 +5057,7 @@ hfe::Vec2 Bf2MenuMapNode::mapPointerToMapCoordinates(hfe::Vec2 pointer, hfe::Vec
 }
 
 // Returns the pointer position in map coordinates.
+// BF2.exe 0x00776ED0
 hfe::Vec2 Bf2MenuMapNode::getPointerMapPosition(System* system)
 {
     const hfe::Vec2& size = getSize();                                   // 659990, asked first
@@ -4962,6 +5081,7 @@ hfe::Vec2 Bf2MenuMapNode::getPointerMapPosition(System* system)
 // position is mapped into m_commanderPosition, for the request menu (mode 27) the caller opens.
 // local->getTeam() is asked once per squad, not cached. getZoomScale is called once per
 // candidate, for the radius test alone (m_field734 / zoom.y), exactly as pickSpawnGroup does.
+// BF2.exe 0x00773B60
 bool Bf2MenuMapNode::pickSquadRequest(float scale, hfe::Vec2 position, float maxDistance)
 {
     bool found = false;
@@ -4998,6 +5118,7 @@ bool Bf2MenuMapNode::pickSquadRequest(float scale, hfe::Vec2 position, float max
 }
 
 // Returns the network id of the nearest eligible live enemy vehicle.
+// BF2.exe 0x0077B410
 unsigned short Bf2MenuMapNode::pickEnemyVehicle(float scale, hfe::Vec2 position,
                                                 float maxDistance)
 {
@@ -5034,6 +5155,7 @@ unsigned short Bf2MenuMapNode::pickEnemyVehicle(float scale, hfe::Vec2 position,
 }
 
 // Returns the nearest player ID among occupied vehicles on any team, or -1 when none is close enough.
+// BF2.exe 0x00776D10
 int Bf2MenuMapNode::pickPlayer(float scale, float x, float y, float maxDistance)
 {
     const std::list<hfe::world::IPlayer*>& players = hfe::world::playerManager->getPlayers();  // PE +0x40
@@ -5059,6 +5181,7 @@ int Bf2MenuMapNode::pickPlayer(float scale, float x, float y, float maxDistance)
 }
 
 // Selects a spawn group within the maximum pointer distance.
+// BF2.exe 0x00777BC0
 bool Bf2MenuMapNode::pickSpawnGroup(float scale, hfe::Vec2 position, float maxDistance)
 {
     if (m_fieldc78 > 132.0f && m_fieldc7c > 251.0f)    // 777BC9..777BED, ds:930180 / ds:93017C
@@ -5109,6 +5232,7 @@ bool Bf2MenuMapNode::pickSpawnGroup(float scale, hfe::Vec2 position, float maxDi
 
 // see the note at the top of this block for the four
 // arms that stop.
+// BF2.exe 0x0077B560
 bool Bf2MenuMapNode::onEvent1(System* system, const Rect*, const NodeState*,
                               int first, int, int)
 {
@@ -5350,6 +5474,7 @@ static_assert(sizeof(Bf2MenuMapNodeTypeDescriptor) == 16, "client BF2 map metada
 #endif
 
 // Stores the minimap position, requests recentering and returns true.
+// BF2.exe 0x0075F319
 bool Bf2MenuMapNode::setMiniPosForHud(float x, float y)
 {
     m_field788.x = x;
@@ -5360,6 +5485,7 @@ bool Bf2MenuMapNode::setMiniPosForHud(float x, float y)
 
 // 75F1BF, row 33. Stores the size and then drives the node's own +C8 slot with
 // the same pair - which is Bf2TransformNode's size accessor, inherited unchanged.
+// BF2.exe 0x0075F1BF
 bool Bf2MenuMapNode::setMiniSizeForHud(float x, float y)
 {
     m_field798.x = x;
@@ -5381,6 +5507,7 @@ bool Bf2MenuMapNode::setZoomIconsForHud(bool enabled)          // row 39, +7F9
 
 // 75F9D0, row 40. A map with no System silently keeps the handle it had; the
 // row reports nothing either way, and its console return type is void.
+// BF2.exe 0x0075F9D0
 void Bf2MenuMapNode::setControlPointFontForHud(std::string font)
 {
     if (m_system) m_fieldc64 = static_cast<std::uintptr_t>(m_system->loadFont(font.c_str()));
@@ -5400,6 +5527,7 @@ void Bf2MenuMapNode::setControlPointFontColorForHud(float red, float green,
 
 // 7764F0 (64 B), row 149. Flip one kit's paint filter, then retire VO help 41.
 // ds:A10890 is used for the VO call with no null test.
+// BF2.exe 0x007764F0
 void Bf2MenuMapNode::setPaintKitForHud(int kit)
 {
     if (static_cast<unsigned int>(kit) >= 8u)                        // 7764FC cmp ecx,8 / jb
@@ -5412,6 +5540,7 @@ void Bf2MenuMapNode::setPaintKitForHud(int kit)
 // bitset<8>::count() over the one +3C0 word (nibble table 97E3F0) against 8, then reset()
 // (777909: the word to 0) or set() (777914: the word to -1, then _Trim's and 0FFh).
 // No VO call here, unlike the single-kit row.
+// BF2.exe 0x007778E0
 void Bf2MenuMapNode::setPaintAllKitsForHud()
 {
     const std::bitset<39> kitWord(0xFFFFFFFFull);                    // the +3C0 word, bits 0..31
@@ -5422,6 +5551,7 @@ void Bf2MenuMapNode::setPaintAllKitsForHud()
 }
 
 // 776530 (64 B), row 151. setPaintKitForHud's twin over the +3C4 bitset<7>: bound 7.
+// BF2.exe 0x00776530
 void Bf2MenuMapNode::setPaintVehicleForHud(int type)
 {
     if (static_cast<unsigned int>(type) >= 7u)                       // 77653C cmp ecx,7 / jb
@@ -5432,6 +5562,7 @@ void Bf2MenuMapNode::setPaintVehicleForHud(int type)
 
 // 777930 (70 B), row 152. setPaintAllKitsForHud's twin: count the +3C4 word (nibble table
 // 97E404) against 7, then reset() (777959) or set() (777964: -1, then and 7Fh).
+// BF2.exe 0x00777930
 void Bf2MenuMapNode::setPaintAllVehiclesForHud()
 {
     const std::bitset<39> vehicleWord(0xFFFFFFFF00000000ull);        // the +3C4 word, bits 32..38
@@ -5450,6 +5581,7 @@ void Bf2MenuMapNode::toggleShowKitsForHud()                          // +38D
 // scaled by the world-to-map factor, and the result re-centres the view.
 // The two axes are biased in opposite directions: x loses 0.5 and y gains it
 // (the second constant at 8AAD08 is -0.5, and the body subtracts it).
+// BF2.exe 0x00773630
 bool Bf2MenuMapNode::mapRecenterForCommander(float x, float y)
 {
     if (!hfe::hudManager->isCommanderShown()) {          // vslot +1EC
@@ -5468,6 +5600,7 @@ bool Bf2MenuMapNode::mapRecenterForCommander(float x, float y)
 namespace {
 
 // Returns the shortest signed angular difference in radians.
+// BF2.exe 0x00772410
 float angleDifference(float a, float b)
 {
     float d;
@@ -5495,6 +5628,7 @@ inline float clampFloat(float value, float low, float high)
 }
 
 // Wraps angle symmetrically into [-pi, pi). [INFERRED] Helper name.
+// BF2.exe 0x007722D0
 float wrapAngleToPi(float angle)
 {
     const float turns = angle * 0.15915494f;            // ds:0x8AC43C = 1/(2*pi)
@@ -5502,6 +5636,7 @@ float wrapAngleToPi(float angle)
 }
 
 // Clamps the exponential interpolation factor to its supported range.
+// BF2.exe 0x0063D410
 float clampedExp(float x)
 {
     return std::exp(clampFloat(x, -10.0f, 10.0f));      // 402EE0, then the inline x87 exp
@@ -5509,6 +5644,7 @@ float clampedExp(float x)
 
 
 // Returns zero within tolerance, otherwise the direction to rotate from the first heading to the second.
+// BF2.exe 0x00772310
 int turnDirection(float from, float to, float tolerance)
 {
     if (std::fabs(to - from) < tolerance)               return 0;
@@ -5566,6 +5702,7 @@ void easeToward(float& value, float target, float threshold, float delta, float 
 } // anonymous namespace
 
 // Updates the player heading used by the map.
+// BF2.exe 0x00772470
 void Bf2MenuMapNode::setPlayerHeading(float heading)
 {
     if (std::fabs(angleDifference(heading, m_field75c)) > 0.2f)   // ds:0x8E5D84
@@ -5599,6 +5736,7 @@ void Bf2MenuMapNode::setPlayerHeading(float heading)
 }
 
 // Updates the player's map position and forward direction.
+// BF2.exe 0x007736D0
 void Bf2MenuMapNode::setPlayerPosition(hfe::Vec2 position, float heading)
 {
     mapRecenterForCommander(position.x, position.y);
@@ -5606,6 +5744,7 @@ void Bf2MenuMapNode::setPlayerPosition(hfe::Vec2 position, float heading)
 }
 
 // Advances the pulse used by blinking map markers.
+// BF2.exe 0x00772610
 void Bf2MenuMapNode::updateBlinkPulse(float delta)
 {
     m_fielda14 = static_cast<float>(
@@ -5617,6 +5756,7 @@ void Bf2MenuMapNode::updateBlinkPulse(float delta)
 }
 
 // Ages timed markers and removes those that have expired.
+// BF2.exe 0x0077A900
 void Bf2MenuMapNode::updateTimedMarkers(float delta)
 {
     for (std::vector<MapTimedMarker>::iterator it = m_timedMarkers.begin();
@@ -5635,6 +5775,7 @@ void Bf2MenuMapNode::updateTimedMarkers(float delta)
 }
 
 // Removes a timed marker.
+// BF2.exe 0x0077AC50
 void Bf2MenuMapNode::removeTimedMarker(int networkId)
 {
     for (std::vector<MapTimedMarker>::iterator it = m_timedMarkers.begin();
@@ -5649,6 +5790,7 @@ void Bf2MenuMapNode::removeTimedMarker(int networkId)
 }
 
 // Updates the satellite scan and its visible map markers.
+// BF2.exe 0x00772680
 void Bf2MenuMapNode::updateSatelliteScan(float delta)
 {
     if (!hfe::gameLogic)
@@ -5699,6 +5841,7 @@ void Bf2MenuMapNode::updateSatelliteScan(float delta)
 }
 
 // Updates the UAV's scan and reload state.
+// BF2.exe 0x0077B280
 void Bf2MenuMapNode::updateUav(float delta)
 {
     if (!hfe::gameLogic)
@@ -5758,6 +5901,7 @@ void Bf2MenuMapNode::updateUav(float delta)
 }
 
 // Removes vehicle-drop markers that no longer refer to a valid drop.
+// BF2.exe 0x00779AD0
 void Bf2MenuMapNode::retireStaleVehicleDrops()
 {
     std::list<MapVehicleDrop>::iterator stale = m_vehicleDrops.end();
@@ -5800,6 +5944,7 @@ float Bf2MenuMapNode::zoomExponentTarget()
 }
 
 // Advances map animation, scans and timed markers by delta seconds.
+// BF2.exe 0x0077C330
 void Bf2MenuMapNode::update(float delta)
 {
     const float entryZoom   = m_currentZoomExponent;    // saved before anything moves it

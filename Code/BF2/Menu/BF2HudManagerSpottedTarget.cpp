@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // [INFERRED] split in the attested BF2HudManager.cpp family. Complete PE755870
 // and every local helper read.
 #include "BF2HudManager.h"
@@ -64,7 +68,7 @@ static_assert(sizeof(SpottedRayPredicator)==16 && sizeof(SpottedPcoPredicator)==
 
 float multiplyAdd(float value, float factor, float translation)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     float result;
     __asm {
@@ -75,11 +79,11 @@ float multiplyAdd(float value, float factor, float translation)
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     return static_cast<float>(static_cast<double>(value) * factor + translation);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float result;
     // [CHOSEN, not recovered] Preserve x87 retained multiply/add.
     result = bf2x87::multiplyAdd(value, factor, translation);
@@ -91,7 +95,7 @@ float multiplyAdd(float value, float factor, float translation)
 // stores the X difference first. Both sums are Z^2 + X^2 + Y^2.
 float targetDistance(const Vec3& from, const Vec3& to, float scale, bool storeX)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float fromX=from.x, fromY=from.y, fromZ=from.z;
     const float toX=to.x, toY=to.y, toZ=to.z;
     float x, result;
@@ -136,7 +140,7 @@ float targetDistance(const Vec3& from, const Vec3& to, float scale, bool storeX)
         }
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // Sum order Z^2 + X^2 + Y^2; only the storeX arm rounds the X difference to float first.
     const double dz = static_cast<double>(toZ) - fromZ;
     double dx = static_cast<double>(toX) - fromX;
@@ -149,7 +153,7 @@ float targetDistance(const Vec3& from, const Vec3& to, float scale, bool storeX)
 #endif
     return result;
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float fromX=from.x, fromY=from.y, fromZ=from.z;
     const float toX=to.x, toY=to.y, toZ=to.z;
     float x, result;
@@ -171,7 +175,7 @@ float targetDistance(const Vec3& from, const Vec3& to, float scale, bool storeX)
 // differences are stored floats, X's difference is retained until its product.
 void pullHitTowardOrigin(const Vec3& hit, const Vec3& origin, Vec3& output)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float hx=hit.x, hy=hit.y, hz=hit.z;
     const float ox=origin.x, oy=origin.y, oz=origin.z;
     const float bias=0.2f;
@@ -220,7 +224,7 @@ void pullHitTowardOrigin(const Vec3& hit, const Vec3& origin, Vec3& output)
     pullDone:
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // Z and Y differences are stored as floats; X stays unrounded until its product. Only an
     // ordered root above the bias writes the output (x, y, z = +0/+4/+8).
     const double diffZ = static_cast<double>(hz) - oz;
@@ -239,7 +243,7 @@ void pullHitTowardOrigin(const Vec3& hit, const Vec3& origin, Vec3& output)
     }
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float hx=hit.x, hy=hit.y, hz=hit.z;
     const float ox=origin.x, oy=origin.y, oz=origin.z;
     const float bias=0.2f;
@@ -251,6 +255,7 @@ void pullHitTowardOrigin(const Vec3& hit, const Vec3& origin, Vec3& output)
 }
 }
 
+// BF2.exe 0x00755870
 bool BF2HudManager::findSpottedTarget(world::IObject*& object, Vec3& position,
                                     float distance, bool vehiclePosition)
 {

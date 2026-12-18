@@ -114,6 +114,42 @@ extern IBase* materialManager; // Core/Globals.cpp, ELF 8AD2820 / PE 861820.
 
 extern IBase* heightmapCluster;                  // ds:0x8ABAF24 - Core/Globals.cpp
 
+// ELF 0x081991E0: traverses siblings before children and fetches a nonnull child twice.
+void debug(IObject* object)
+{
+    if (object_detail::LayoutAccess::sibling(object))
+        debug(object_detail::LayoutAccess::sibling(object));
+    if (object->getChild())
+        debug(object->getChild());
+}
+
+// ELF 0x0819C5A0: applies server damage to each soldier in the child/sibling tree.
+void damageAllAttachedSoldiers(IObject* object, float damage)
+{
+    if (object && gameLogic->isServer())
+    {
+        do
+        {
+            if (object_detail::LayoutAccess::objectTemplate(object)->getClassID()
+                == CID_SoldierTemplate)
+            {
+                const Vec3 direction = {0.0f, 1.0f, 0.0f};
+                const Vec3 position = object->getAbsolutePosition();
+                gameLogic->giveDamage(object, damage, 0, 0, 0, -1, 0, 0,
+                                      position, direction, -1, false, true, false);
+            }
+            damageAllAttachedSoldiers(object->getChild(), damage);
+            object = object_detail::LayoutAccess::sibling(object);
+        } while (object);
+    }
+}
+
+// ELF 0x0819DD50: the optional carrier is at +0x28C, its material at +0x08.
+int PlayerControlObject::getContactMaterial() const
+{
+    return m_groundContactSound ? m_groundContactSound->m_material : 0;
+}
+
 
 // Shared initialization helpers.
 void postInitPcoId(IObject* root);
@@ -145,6 +181,10 @@ PlayerControlObject::PlayerControlObject(const PlayerControlObjectTemplate* obje
     m_pcoId = objectTemplate->m_pcoId;           // +0x154 <- template +0x258
     m_occupyingPlayer = 0;                       // +0x158 (control block)
     m_occupyingObject = 0;                       // +0x15C (control block)
+    // ELF 0x81963C6/0x81963CE; BF2.exe 0x5FA2C3/0x5FA2C9;
+    // dedicated PE 0x597873/0x597879. Camera cycling and fallback lookup read these.
+    _dword16C = 0;
+    m_activeCamera = 0;
     m_activeWeapons[0] = m_activeWeapons[1] = m_activeWeapons[2] = 0;   // +0x1C4 (the tail loop)
     m_spawnGroupId = -1;                         // +0x1DC
     _dword1E0 = 0;
@@ -159,11 +199,13 @@ PlayerControlObject::PlayerControlObject(const PlayerControlObjectTemplate* obje
     m_altExitPosition[1] = objectTemplate->m_altSoldierExitPosition.y;
     m_altExitPosition[2] = objectTemplate->m_altSoldierExitPosition.z;
     _byte20C = false;
-    m_driverDecalObject = 0;
+    // [CHOSEN, not recovered] Unread words left unwritten by retail are zeroed;
+    // see docs/tracks/README.md. ELF +0x210 has no class-family consumer.
+    _dword210 = 0;
     m_seatParentObject = 0;
     m_activeAnimationSystem = 0;                 // +0x218
     for (int i = 0; i < 9; ++i) m_vehicleMods[i] = 0;
-    _dword240 = 0;
+    m_driverDecalObject = 0;                     // ELF 0x8196597 / client 0x5FA414 / PE 0x5979C4
     m_specialTogglePressed = false;
     _dword278 = -1;
     m_ambientSoundFromTemplate2 = 0;
@@ -171,17 +213,25 @@ PlayerControlObject::PlayerControlObject(const PlayerControlObjectTemplate* obje
     m_ambientDamagedSoundFromTemplate = 0;
     m_listener3DObstruction = 0.0f;                  // +0x288 (re-)
     m_groundContactSound = 0;
-    m_inputTime = 0.0f;
+    // ELF 0x8196661/0x8196668; BF2.exe 0x5FA473/0x5FA479;
+    // dedicated PE 0x597A23/0x597A29: two distinct cleared bytes.
+    m_isDucking = false;
+    m_unresolved291 = 0;
     m_ammoStatus = 15; // All four ammo-status bits.
     m_driveWheelFirst.m_ctrl  = 0;               // +0x298 the ctor's raw zero, kept explicit
     m_driveWheelSecond.m_ctrl = 0; // +0x29C
     m_unmannedInputTick = 0;                      // ELF +0x2A0 / PE +0x2E4
-    m_isDucking = false;
-    for (int i = 0; i < 64; ++i) _inputState[i] = 0;   // the 0x100-byte input block
+    // ELF 0x819666F..0x81966A7; BF2.exe 0x5FA49B..0x5FA4C6;
+    // dedicated PE 0x597A4B..0x597A76. Clear 64 axes, the mapping mask,
+    // two state words and one flag byte. The remaining three bytes are tail padding:
+    // handlePlayerInput copies 0x111 bytes (ELF 0x819BF5A/0x819BFC5).
+    for (int i = 0; i < 64; ++i) m_unmannedInput.inputs[i] = 0.0f;
+    m_unmannedInput.mappingFlags = 0;
+    m_unmannedInput.dword0 = m_unmannedInput.dword1 = 0;
+    m_unmannedInput.flag = 0;
+    // [CHOSEN, not recovered] Keep the explicitly represented tail padding deterministic.
+    m_unmannedInput.byte1 = m_unmannedInput.byte2 = m_unmannedInput.byte3 = 0;
     m_giveUnmannedInput = false;
-    _dword3A8 = 0;                               // +0x3A8
-    _dword3AC = _dword3B0 = _dword3B4 = 0;
-    _byte3B8 = false;
     _byte3B9 = false;
     m_firstGhost = true;                         // +0x3BA
 }
@@ -406,7 +456,7 @@ void PlayerControlObject::reset()
     m_timeToLiveUnusedReset = -1.0f;
     m_handleUpdateTimeout = -1.0f;
     m_timeSpawned = -1.0f;
-    m_inputTime = 0.0f;
+    m_unresolved291 = 0;                         // ELF 0x8197848
     m_team = 0;
     m_unmannedInputTick = 0;                          // ELF +0x2A0
     m_objectSpawnerId = -1;
@@ -1326,6 +1376,7 @@ void PlayerControlObject::setProperKitGeometry()
     }
 }
 
+// BF2.exe 0x005FAA10.
 void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
 {
     // 1.
@@ -1337,7 +1388,7 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
                 object_detail::LayoutAccess::physicsNode(getRootParent(this)));
             if (node && !node->getIsSleeping())
             {
-                io::PlayerInput& input = reinterpret_cast<io::PlayerInput&>(_inputState[0]);   // +0x2A4 as the ELF's `lea`
+                io::PlayerInput& input = m_unmannedInput;
                 getUnmannedInput(input);
                 handlePlayerInput(0, input, deltaTime, 0);
             }
@@ -1363,7 +1414,9 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
             else
             {
                 m_handleUpdateTimeout -= deltaTime;
-                if (!(m_handleUpdateTimeout > 0.0f))     // `fucomip; jb` on the OLD value vs dt: ran out
+                // ELF 0x819CEB0..0x819CEBD, client 0x5FAAE3..0x5FAAFD,
+                // PE 0x594F8F..0x594FA9: unordered keeps the stored countdown.
+                if (m_handleUpdateTimeout <= 0.0f)
                 {
                     m_handleUpdateTimeout = -1.0f;
                     updateFlags(0, 0x800u);
@@ -1387,17 +1440,25 @@ void PlayerControlObject::handleUpdate(float deltaTime, unsigned int flags)
             if (node)
             {
                 const Vec3& v = node->getAbsolutePositionalSpeed();               // slot +0x14C
+#if !DEDICATED || defined(_WIN32)
+                // BF2.exe 0x005FAB96..0x005FAC01 / PE 0x595042..0x5950AD: (z*z + y*y) + x*x, positive-only
+                // lower clamp (including unordered), then multiply by the stored float reciprocal.
+                const float speed = std::sqrt((v.z * v.z + v.y * v.y) + v.x * v.x);
+                float obstruction = std::fabs(speed) - 0.1f;
+                if (!(obstruction > 0.0f)) obstruction = 0.0f;
+                // [CHOSEN, not recovered] A speed-to-obstruction mapping, not a time step: it keeps the retail
+                // constant at every tick rate.
+                obstruction *= 0.033333335f;
+#else
+                // Dedicated ELF 0x0819CC7C..0x0819CCD8 sums x/y first and divides by 30.
+                // Known precision difference: these float intermediates round before the final
+                // store; the ELF keeps x87 extended intermediates. This sound arm is unreachable
+                // on a dedicated server, whose sound objects are null.
                 float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
 
                 float obstruction = std::fabs(speed) - 0.1f;
-                if (obstruction < 0.0f) obstruction = 0.0f;
-                // [CHOSEN, not recovered] Retail scales the speed by the 30 Hz tick (speed / 30 -> 0..1). It
-                // is a speed-to-obstruction mapping, not a time step, so it keeps the retail constant at every
-                // tick rate (the live rate made fast vehicles 4x less obstructed at 120 Hz).
-#if defined(_WIN32)
-                obstruction *= tickrate::kRetailTickSeconds;
-#else
-                obstruction /= tickrate::kRetailTicksPerSecondF;
+                if (!(obstruction > 0.0f)) obstruction = 0.0f;  // fcmovbe also selects zero for NaN
+                obstruction /= 30.0f;
 #endif
                 if (obstruction > 1.0f) obstruction = 1.0f;
                 m_listener3DObstruction = obstruction;
@@ -2331,9 +2392,7 @@ bool PlayerControlObject::enter(IPlayer* player)
         if (incoming && --(*incoming) == 0)
             ::operator delete(incoming);
     }
-    _byte3B8 = false;                                                    // +0x3B8 [UNRESOLVED]
-                                                                         // NOT m_giveUnmannedInput,
-                                                                         // which is +0x3A4
+    m_giveUnmannedInput = false;                                        // ELF 0x8198294
 
     // 5. the three weapon slots
     // the shipped loop counter is a short (`movsx esi, ax` / `cmp si, 2`).
@@ -2795,8 +2854,8 @@ void PlayerControlObject::snapWheel(IObject* object)
 }
 
 // getUnmannedInput — ELF 0x819E000, 1,049 B / PE 0x5945F0, 456 B, read in full.
-// The old census start 0x819DFD0 precedes this function. The gate is an unsigned tick,
-// not the separate float m_inputTime at ELF +0x290. Stock content still does not enable
+// The old census start 0x819DFD0 precedes this function. The gate is an unsigned tick
+// at ELF +0x2A0. Stock content still does not enable
 // m_giveUnmannedInput. Preserve five shared-RNG draws, the major-axis ceil (1 or 2),
 // and the final overwrite of axis 0 even though a random value was just generated for it.
 void PlayerControlObject::getUnmannedInput(io::PlayerInput& input)

@@ -482,5 +482,16 @@ std::string BundleManager::listBundles() const
     return output.str();
 }
 
+// ELF 0x0833A9F0 / 0x0833AA00: neither binary hook performs stream operations.
+void Bundle::readBinary(hfe::io::IStream*) {}
+void Bundle::writeBinary(hfe::io::IStream*) const {}
+
+// ELF 0x0833C0F0: the names are appended to a by-value vector.
+void BundleManager::getBundles(std::vector<std::string> names) const
+{
+    for (auto it = m_bundles.begin(); it != m_bundles.end(); ++it)
+        names.push_back(it->first);
+}
+
 } // namespace anim
 } // namespace dice

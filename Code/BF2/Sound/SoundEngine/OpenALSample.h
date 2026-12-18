@@ -41,6 +41,9 @@ public:
 
     void  setObstruction(float obstruction);
     void  setOcclusion(float occlusion);
+    // Update the stored EAX fields only while EAX is available. [INFERRED] Names.
+    void  setAirAbsorption(float factor);
+    void  setRoomLevel(float gain);
     void  applyDistanceAndCone();
     float computeObstructionGain();
 
@@ -89,7 +92,7 @@ public:
 // The TU's free functions and pools
 
 // linear gain (0..1) to EAX millibels: -10000 at or below 1e-4, 0 at or above
-// 0.9999, else 2000 * log10(gain).
+// 0.9999, else 2000 * log10(gain). NaN reaches the integer-indefinite conversion.
 int  linearToMillibel(float gain);
 
 // OpenAL source pool.
@@ -98,6 +101,8 @@ void   releaseSourceToPool(ALuint source);
 void   purgeSourcePool();
 // Streaming-buffer pool.
 ALuint allocateStreamingBuffer();
+// Returns a buffer to the front of the pool without deleting it. [INFERRED] Name.
+void   releaseStreamingBufferToPool(ALuint buffer);
 void   purgeStreamingBufferPool();
 // Ogg seek-table cache.
 void   purgeLoopInfoCache();
@@ -115,6 +120,8 @@ extern int g_streamingBufferBytes;
 extern int g_streamingBufferCount;
 extern int g_sourceCount;
 extern int g_maxSources;
+// Sets the voice limit used by acquireSource. [INFERRED] Name.
+void setMaxSources(int count);
 
 } // namespace hfe
 } // namespace dice

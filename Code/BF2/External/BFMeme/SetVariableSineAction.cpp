@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // [INFERRED] path. Complete table94D000, metadata94CD6C, constructor8330D0,
 // factory/eager and all differing instructions read. No runtime math shim.
 #include "SetVariableSineAction.h"
@@ -21,7 +25,7 @@ namespace {
 bool chooseSineValue(float current, float target, float delta, float speed,
                      float braking, float& value)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float angle = 1.57075f;                        // 94CB68, bytes56 0E C9 3F
     float rounded;
     bool changed = false;
@@ -99,7 +103,7 @@ bool chooseSineValue(float current, float target, float delta, float speed,
     done:
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates) and the CRT cosine in
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in) and the CRT cosine in
     // place of fcos; the argument stays within [0, k], where both agree to double precision.
     // Equal or unordered samples write nothing; an unordered braking test takes full speed.
     if (current < target) {
@@ -123,7 +127,7 @@ bool chooseSineValue(float current, float target, float delta, float speed,
     if (changed) value = rounded;
     return changed;
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float angle = 1.57075f;                        // 94CB68, bytes56 0E C9 3F
     float rounded;
     bool changed = false;
@@ -134,7 +138,9 @@ bool chooseSineValue(float current, float target, float delta, float speed,
 #endif
 }
 }
+// BF2.exe 0x008330D0
 SetVariableSineAction::SetVariableSineAction() : m_brakingDistance(0.0f) {}
+// BF2.exe 0x00833090
 TypeDescriptor* SetVariableSineAction::getClassType()
 {
     static ClassTypeDescriptor<SetVariableSineAction, SetVariableSoftAction>
@@ -147,12 +153,14 @@ namespace {
 // CRT96E180 ->870FC0; same descriptorA39DB8, independent counterA39D48.
 TypeDescriptor* const registeredSetVariableSineActionType = SetVariableSineAction::getClassType();
 }
+// BF2.exe 0x00832AF0
 bool SetVariableSineAction::streamProperties(System* system, Stream* stream)
 {
     // The PE inlines Soft's property visitor: SetVariableAction, Speed, then braking.
     if (!SetVariableSoftAction::streamProperties(system, stream)) return false;
     return stream->streamFloat(&m_brakingDistance, "Braking distance") != false;
 }
+// BF2.exe 0x00832B40
 bool SetVariableSineAction::execute(System* system, const Rect*, const NodeState*,
                                     const NodeInputEvent* event)
 {

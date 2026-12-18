@@ -40,8 +40,10 @@ std::list<ConsoleObject*>& networkConsoleObjects();         // IO/Network/Networ
 }
 namespace world {
 std::list<ConsoleObject*>& objectManagerConsoleObjects();   // Scene/Object/ObjectManagerConsole.cpp
+std::list<ConsoleObject*>& objectConsoleObjects();          // Scene/Object/ModuleWorldObject.cpp
 std::list<ConsoleObject*>& objTemplBaseConsoleObjects();    // Game/Objects/Base/ModuleWorldObjTemplBase.cpp
 std::list<ConsoleObject*>& objTemplGameConsoleObjects();    // Game/Objects/Game/ModuleWorldObjTemplGame.cpp
+std::list<ConsoleObject*>& objTemplPortalConsoleObjects();  // Scene/Object/WorldObjTemplPortal/ModuleWorldObjTemplPortal.cpp
 std::list<ConsoleObject*>& objTemplFxConsoleObjects();      // Game/Objects/Fx/ModuleWorldObjTemplFx.cpp
 std::list<ConsoleObject*>& objTemplVehicleConsoleObjects(); // Game/Objects/Vehicle/ModuleWorldObjTemplVehicle.cpp
 void addConstantHelper(const std::string& name, unsigned int value);   // world:: twin of io::'s below - ELF 0x8576C50, defined in ModuleWorldObjTemplGame.cpp (its TU key)
@@ -508,7 +510,6 @@ void ModuleNetworkables::getClassList(std::vector<ClassRegInfo>& out)
     out.push_back(ClassRegInfo{CID_PlayerControlObjectNetworkable, "dice..bf2.Networkable.PlayerControlObject", &PlayerControlObjectNetworkable::create});
     out.push_back(ClassRegInfo{CID_KitNetworkable, "dice.bf2.Networkable.Kit", &KitNetworkable::create});
     // Projectile warm-up allocation consumes network IDs through this component.
-    // Client prediction and interpolation retain their named [FRONTIER] boundaries.
     out.push_back(ClassRegInfo{CID_GenericProjectileNetworkable, "dice.bf2.Networkable.GenericProjectile", &GenericProjectileNetworkable::create});
     out.push_back(ClassRegInfo{CID_ControlPointNetworkable, "dice.bf2.Networkable.ControlPoint", &ControlPointNetworkable::create});
     out.push_back(ClassRegInfo{CID_EngineNetworkable, "dice.bf2.Networkable.Engine", &EngineNetworkable::create});
@@ -613,6 +614,7 @@ void NetworkModule::getSingletonList(std::vector<SingletonRegInfo>& out)
 // Io::InputDX8Module
 BF2_MODULE_IBASE(InputDX8Module)
 #if !DEDICATED
+// BF2.exe 0x006AC3E6.
 void InputDX8Module::getClassList(std::vector<ClassRegInfo>& out) // PE6AC3E6, complete138 bytes
 {
     // [PLATFORM] Client table89AE6C supplies these two rows in this order.
@@ -978,6 +980,7 @@ inline ConsoleObjectList& listAt(unsigned int addr)
 #define BF2_MODULE_NOOP_CLOSE(cls)  bool cls::close() { return true; }
 
 // Registers engine console commands, including the native bindings associated with the original list.
+// BF2.exe 0x004346A6.
 bool ModuleBF2::init()
 {
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
@@ -989,6 +992,7 @@ bool ModuleBF2::init()
 #endif
     return true;
 }
+// BF2.exe 0x004346B9.
 bool ModuleBF2::close()
 {
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
@@ -1001,6 +1005,7 @@ bool ModuleBF2::close()
 
 // The one module that hooks the event system for itself. It registers `this + 4`  -  its
 // IEventListener subobject  -  which is what proves the multiple inheritance recorded in Modules.h.
+// BF2.exe 0x004107C3.
 bool ModuleGame::init()
 {
     consoleObjects()->registerConsoleObjects(listAt(0x8B1704C));
@@ -1148,6 +1153,7 @@ void ModuleGame::handleEvent(EventCategory category, unsigned int id, EventNode*
     (void)data;
 #endif
 }
+// BF2.exe 0x0041081B.
 bool ModuleGame::close()
 {
     //  reverse order  -  5, 0, 10 against init's 10, 0, 5. Transcribed as read.
@@ -1249,12 +1255,12 @@ bool BfSoundModule::init()
             g_soundEngine = getSoundEngine();
         else
             Debug(DebugTypeError, "Sound/BfSound.cpp", 1849, "")
-                << "Invalid " << "BF2Audio.dll" << ". Function getSoundEngine not found.";
+                << "Audio plugin " << "BF2Audio.dll" << " lacks the sound-engine entry point.";
         facade->init();
     }
     else
     {
-        Debug(DebugTypeError, "Sound/BfSound.cpp", 1854, "") << "BF2Audio.dll" << " not found";
+        Debug(DebugTypeError, "Sound/BfSound.cpp", 1854, "") << "Could not load audio plugin " << "BF2Audio.dll";
         facade->init();
     }
     return true;
@@ -1497,7 +1503,7 @@ bool AnimModule::init()
     if (!eventManager->registerEventHandler(static_cast<EventCategory>(5), this, 0))
     {
         Debug(DEBUGTYPE_6, "Animation/BoneAnimation/ModuleBoneAnimation.cpp", 255, "")
-            << "Failed to register AnimModuleEventListener as event handler for ECCore.";
+            << "Animation unload listener registration was refused by the core event manager.";
     }
     return true;
 }
@@ -1689,11 +1695,29 @@ bool Module::close()
     return true;
 }
 
-BF2_MODULE_CONSOLE_INIT (ObjectModule, 0x8B1ECA8)
-BF2_MODULE_CONSOLE_CLOSE(ObjectModule, 0x8B1ECA8)
+// ELF 0x087F9BE0/0x087F9C10: publish and withdraw ModuleWorldObject.cpp's list.
+bool ObjectModule::init()
+{
+    consoleObjects()->registerConsoleObjects(objectConsoleObjects());
+    return true;
+}
+bool ObjectModule::close()
+{
+    consoleObjects()->unregisterConsoleObjects(objectConsoleObjects());
+    return true;
+}
 
-BF2_MODULE_CONSOLE_INIT (ObjTemplPortalModule, 0x8B1ED88)
-BF2_MODULE_CONSOLE_CLOSE(ObjTemplPortalModule, 0x8B1ED88)
+// ELF 0x087FADB0/0x087FADE0: publish and withdraw the portal translation unit's list.
+bool ObjTemplPortalModule::init()
+{
+    consoleObjects()->registerConsoleObjects(objTemplPortalConsoleObjects());
+    return true;
+}
+bool ObjTemplPortalModule::close()
+{
+    consoleObjects()->unregisterConsoleObjects(objTemplPortalConsoleObjects());
+    return true;
+}
 
 BF2_MODULE_CONSOLE_INIT (ObjTemplBaseModule, 0x8B1ED68)
 BF2_MODULE_CONSOLE_CLOSE(ObjTemplBaseModule, 0x8B1ED68)
@@ -1734,12 +1758,15 @@ bool ScoreSystemModule::init()
 }
 BF2_MODULE_NOOP_CLOSE   (ScoreSystemModule)               //  registers, never unregisters
 
-// Registers HUD component commands. Dedicated builds include only the shared strategic properties.
+// Registers the HUD list when the module is constructed (clients only in game startup).
+// The dedicated ELF contains this body but never constructs the module; the dedicated PE omits the list.
+// BF2.exe 0x005844D3.
 bool HudCompModule::init()
 {
     consoleObjects()->registerConsoleObjects(hudCompConsoleObjects());
     return true;
 }
+// BF2.exe 0x005844E6.
 bool HudCompModule::close()
 {
     consoleObjects()->unregisterConsoleObjects(hudCompConsoleObjects());
@@ -1747,12 +1774,14 @@ bool HudCompModule::close()
 }
 
 // Registers armor-component console commands.
+// BF2.exe 0x0057F314.
 bool GameLogicCompModule::init()
 {
     consoleObjects()->registerConsoleObjects(listAt(0x8B0A564));
     consoleObjects()->registerConsoleObjects(gameLogicCompConsoleObjects());
     return true;
 }
+// BF2.exe 0x0057F327.
 bool GameLogicCompModule::close()
 {
     consoleObjects()->unregisterConsoleObjects(listAt(0x8B0A564));
@@ -1938,6 +1967,7 @@ bool GameLogicObjTemplBFModule::close()
 
 // Releases the current material manager, then creates classId with the material-manager IID.
 // The former [UNRESOLVED] constants are CID 50351 and IID 50350; failed creation leaves null.
+// BF2.exe 0x0054DE4C.
 void setMaterialManager(unsigned int classId)
 {
     if (materialManager)
@@ -1951,6 +1981,7 @@ void setMaterialManager(unsigned int classId)
 
 // Replaces the score manager: releases the old instance and clears the global before creation.
 // Failed creation leaves null. The requested interface ID is 50360.
+// BF2.exe 0x005498B8.
 void setScoreManager(unsigned int classId)
 {
     if (scoreManager)
@@ -1966,6 +1997,7 @@ void setScoreManager(unsigned int classId)
 
 // Replaces the spawn manager using the requested class ID. Preserve both exported getter spellings.
 // [UNRESOLVED] Purpose of the duplicate trailing-underscore getter.
+// BF2.exe 0x005835B7.
 void setSpawnManager(unsigned int classId)
 {
     if (spawnManager)
@@ -1982,6 +2014,7 @@ IBase* getSpawnManager_() { return spawnManager; }
 
 // Replaces the game-logic singleton with classId and returns its interface.
 // Release precedes creation, so failure leaves null. File placement is [CHOSEN].
+// BF2.exe 0x00437528.
 IGameLogic* setGameLogic(unsigned int classId)
 {
     if (gameLogic)

@@ -197,6 +197,7 @@ for /r "%ROOT%" %%F in (*.cpp) do (
             rem BFSingletonServer instead. CommonSingletonServer.cpp keeps the half that is in BOTH
             rem images and stays in this link. See that file's header for the census rows.
             if /i "%%~fF"=="%ROOT%\Game\Main\BF2Window.cpp" set "ENGINE_OBJECT=0"
+            rem The Linux server contains BF2FrameInterpolator; bf2_w32ded.exe does not carry its diagnostic text.
             if /i "%%~fF"=="%ROOT%\Game\Main\BF2FrameInterpolator.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Game\Main\BF2Render.cpp" set "ENGINE_OBJECT=0"
             if /i "%%~fF"=="%ROOT%\Game\Main\BF2RenderConsole.cpp" set "ENGINE_OBJECT=0"

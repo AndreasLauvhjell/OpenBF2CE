@@ -91,7 +91,7 @@ public:
     virtual void  setUseChildHud(bool);              virtual bool getUseChildHud();
     virtual void  setStandardHelpEnabled(bool);      virtual bool getStandardHelpEnabled();
     virtual void  setVehicleIconPos(const Vec2&);
-    virtual const Vec2& getVehicleIconPos();
+    virtual Vec2 getVehicleIconPos();
     virtual void  setHasTurretIcon(bool);            virtual bool getHasTurretIcon();
     virtual void  setShowInfo(bool);                 virtual bool getShowInfo();
     virtual void  setIsCoDriver(bool);               virtual bool getIsCoDriver();

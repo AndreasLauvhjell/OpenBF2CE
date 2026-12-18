@@ -17,6 +17,7 @@
 #include "BfSoundEngine.h"
 #include "SoundTrace.h"
 #include "SoundEngineMath.h"
+#include "../../Platform/X87Compat.h"
 
 #include <cmath>
 #include <climits>
@@ -71,12 +72,20 @@ int g_streamingBufferCount = 0;     // ds:10048DCC
 int g_sourceCount          = 0;     // ds:10048DD0
 int g_maxSources           = 0;     // ds:10048DD4
 
+// BF2Audio.dll 0x100156F0. [INFERRED] Name.
+void setMaxSources(int count)
+{
+    g_maxSources = count;
+}
+
+// BF2Audio.dll 0x100126E0.
 int linearToMillibel(float gain)
 {
-    if (gain <= 0.0001f)
+    if (bf2x87::lessEqual(bf2x87::wide(gain), bf2x87::wide(0.0001f)))
         return -10000;
-    if (gain < 0.9999f)
-        return (int) (std::log(gain) * 868.58331f);      // 2000 / ln 10
+    // 0x10012708 tests C0: less or unordered reaches the logarithm and FISTP.
+    if (!bf2x87::greaterEqual(bf2x87::wide(gain), bf2x87::wide(0.9999f)))
+        return bf2x87::toIntTruncate(bf2x87::wideExact(std::log(gain) * 868.58331f));
     return 0;
 }
 
@@ -187,7 +196,14 @@ void purgeStreamingBufferPool()
     s_streamingBufferPool.clear();
 }
 
+// BF2Audio.dll 0x10013D90. [INFERRED] Name.
+void releaseStreamingBufferToPool(ALuint buffer)
+{
+    s_streamingBufferPool.push_front(buffer);
+}
+
 // See the header block: nothing is ever added in this tree.
+// BF2Audio.dll 0x100138E0.
 void purgeLoopInfoCache()
 {
     s_loopInfoCache.clear();
@@ -484,6 +500,7 @@ done:
 
 // EAX obstruction from the evaluator's answer, scaled by how much the listener's
 // own 3D obstruction property leaves.
+// BF2Audio.dll 0x100129F0.
 void OpenALSample::setObstruction(float obstruction)
 {
     m_obstruction = obstruction;
@@ -494,10 +511,25 @@ void OpenALSample::setObstruction(float obstruction)
     }
 }
 
+// BF2Audio.dll 0x10012A70.
 void OpenALSample::setOcclusion(float occlusion)
 {
     if (g_eaxAvailable)
         m_eax.lOcclusion = linearToMillibel(1.0f - clamp01(occlusion));
+}
+
+// BF2Audio.dll 0x10012AD0. [INFERRED] Name.
+void OpenALSample::setAirAbsorption(float factor)
+{
+    if (g_eaxAvailable)
+        m_eax.flAirAbsorptionFactor = factor * 5.0f;
+}
+
+// BF2Audio.dll 0x10012AF0. [INFERRED] Name.
+void OpenALSample::setRoomLevel(float gain)
+{
+    if (g_eaxAvailable)
+        m_eax.lRoom = linearToMillibel(gain);
 }
 
 // unqueue every processed buffer; answers how many there were. BF2Audio.dll 0x10012B50.
@@ -550,6 +582,7 @@ void OpenALSample::applyDistanceAndCone()
 // global effect level, push it to EAX, and answer the gain multiplier the mixer applies: with EAX
 // or for a 2D sound just (1 - obstruction); for a 3D sound on a software path the listener's 3D
 // obstruction property and its factor shape it.
+// BF2Audio.dll 0x10013130.
 float OpenALSample::computeObstructionGain()
 {
     float obstruction = 0.0f;
@@ -567,8 +600,9 @@ float OpenALSample::computeObstructionGain()
         {
             obstruction = m_obstruction;
             float delta = raw - obstruction;
-            if (delta >= 0.1f) delta = 0.1f;
-            if (delta < -0.1f) delta = -0.1f;
+            if (bf2x87::greaterEqual(bf2x87::wide(delta), bf2x87::wide(0.1f))) delta = 0.1f;
+            // 0x100131B3 FCMOVB selects -0.1 for unordered delta too.
+            if (!bf2x87::greaterEqual(bf2x87::wide(delta), bf2x87::wide(-0.1f))) delta = -0.1f;
             obstruction += delta;
         }
     }
@@ -732,6 +766,7 @@ StaticSample::StaticSample(const Vec3* position)
 {
 }
 
+// BF2Audio.dll 0x10013E80.
 StaticSample::~StaticSample()
 {
     if (m_source)
@@ -840,6 +875,7 @@ StreamingSample::StreamingSample(const Vec3* position)
 }
 
 // Give the voice back, park the four buffers, close the decoder.
+// BF2Audio.dll 0x10013ED0.
 StreamingSample::~StreamingSample()
 {
     if (m_source)

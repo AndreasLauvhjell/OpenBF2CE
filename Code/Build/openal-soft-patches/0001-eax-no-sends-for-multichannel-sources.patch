@@ -1,0 +1,41 @@
+OpenBF2 change to OpenAL Soft 1.25.2, made 2026-12-09.
+
+Under EAX, a source whose buffers are not mono gets no auxiliary (effect)
+sends. Creative's OpenAL, which Battlefield 2 shipped as BF2OpenAL.dll, never
+fed a source whose buffer format is anything other than 16-bit mono to the EAX
+environment; Battlefield 2's stereo menu music therefore stayed dry while the
+listener's EAX room was an indoor one. Battlefield 2 only plays 16-bit mono
+and 16-bit stereo buffers, so this rule and Creative's give the same result
+for every sound the game plays (they differ only for 8-bit or float mono,
+which this patch leaves in the EAX room).
+Unchanged: mono sources, the direct path, and every program that never makes
+an EAX call (the rule applies only once the context's EAX state is in use).
+
+This change is licensed under the same terms as OpenAL Soft (GNU Library General
+Public License, version 2 or any later version).
+
+Apply inside the extracted openal-soft-1.25.2 tree with: git apply -p1 <this file>
+
+--- a/al/source.cpp
++++ b/al/source.cpp
+@@ -280,6 +280,20 @@
+     });
+     if(!props->Send[0].Slot && context->mDefaultSlot)
+         props->Send[0].Slot = context->mDefaultSlot->mSlot;
++#if ALSOFT_EAX
++    /* Changed by OpenBF2 on 2026-12-09: Creative's OpenAL, which Battlefield 2
++     * shipped as BF2OpenAL.dll and which this library replaces there, never fed
++     * a source whose buffer format is anything other than 16-bit mono to the EAX
++     * environment. Its software mixer forces such a source's Room and RoomHF to
++     * -10000 mB, and its hardware path plays it as a 2D buffer with no active FX
++     * slot. Here, under EAX, a voice that is not mono keeps no auxiliary send.
++     * Battlefield 2 only plays 16-bit mono and 16-bit stereo buffers, for which
++     * both rules give the same result.
++     */
++    if(context->hasEax() && voice->mFmtChannels != FmtMono)
++        std::ranges::for_each(props->Send, [](VoiceProps::SendData &send) noexcept
++        { send.Slot = nullptr; });
++#endif
+ 
+     /* Set the new container for updating internal parameters. */
+     props = voice->mUpdate.exchange(props, std::memory_order_acq_rel);

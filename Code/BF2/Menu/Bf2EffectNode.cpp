@@ -24,6 +24,7 @@ void releaseEffectNodeName(char*& owned)
 }
 }
 
+// BF2.exe 0x007C2040
 Bf2EffectNode::Bf2EffectNode(const char* name, Effect* effect)
     : EffectNode(nullptr), m_name(nullptr)
 {
@@ -35,6 +36,7 @@ Bf2EffectNode::Bf2EffectNode(const char* name, Effect* effect)
 }
 Bf2EffectNode::~Bf2EffectNode() { releaseEffectNodeName(m_name); }
 
+// BF2.exe 0x007C20D0
 TypeDescriptor* Bf2EffectNode::getClassType()
 {
     // Complete eight-slot metadata935FE0; independent counter A221B8.

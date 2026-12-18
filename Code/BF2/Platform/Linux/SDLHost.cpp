@@ -248,16 +248,16 @@ struct ClientHost::Impl : inputscript::IInputScriptSink
         event.characters.assign(chars.begin(), chars.end());
         dispatch([&](IHostEventListener& listener) { listener.onText(event); });
     }
-    // [CHOSEN, not recovered] issue #36 native host. While the pointer is not captured (the menus),
+    // [CHOSEN, not recovered] issue #36 native host. Unless focused with relative mode requested,
     // motion is merged per event pump, as Windows merges pending WM_MOUSEMOVE messages. The menu
     // queues one sample per motion event and hands the movie one sample per frame, so an unmerged
     // 1000 Hz mouse delays menu clicks by seconds. The merged event keeps the latest position and
     // the summed relative counts, and any other event flushes it first, so button, key and focus
     // events keep their order.
-    // While the pointer is captured (mouse look) every motion event is passed on by itself. The
-    // mouse device takes its relative counts from these events and hands them to the simulation
-    // ticks by time stamp (NativeMouseDevice::updateSamples), so merging would move a frame's
-    // motion into its last tick. Captured motion never reaches the menu
+    // While focused with relative mode requested (mouse look), every motion event is passed on by itself,
+    // even if SDL refuses capture. The mouse device takes its relative counts from these events
+    // and hands them to simulation ticks by time stamp (NativeMouseDevice::updateSamples).
+    // Merging would move a frame's motion into its last tick. Captured motion never reaches the menu
     // (WindowMessageSource::onMouseMove), so there is nothing to merge it for.
     void sendMotion(const SDL_MouseMotionEvent& motion)
     {
@@ -294,7 +294,7 @@ struct ClientHost::Impl : inputscript::IInputScriptSink
             event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_MOUSE_MOTION ||
             event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP ||
             event.type == SDL_EVENT_MOUSE_WHEEL)) return;
-        if (event.type == SDL_EVENT_MOUSE_MOTION && !captured()) {
+        if (event.type == SDL_EVENT_MOUSE_MOTION && !(focused && relative)) {
             queueMotion(event.motion);
             return;
         }

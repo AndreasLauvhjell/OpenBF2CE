@@ -3,14 +3,15 @@
 #include "BF2FrameInterpolator.h"
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
-#if !DEDICATED
-
 #include <cmath>                            // std::fabs - the 4.0f teleport guard
 #include <vector>
 
+#if !DEDICATED
 #include "BF2Console.h"
 #include "BF2Engine.h"
 #include "BF2ClientSeams.h"                 // hudManager (ds:0xA10890)
+#include "../../Menu/BF2HudManager.h"       // hasActiveMenu (+0x30)
+#endif
 
 #include "../../Core/ClassManager.h"
 #include "../../Core/Debug.h"               // the two DebugTypeError sites in update
@@ -19,7 +20,6 @@
 #include "../../IO/Input/Input.h"           // io::IInputDeviceManager / IAdvancedInputDevice
 #include "../../Math/Mat4.h"
 #include "../../Math/Quat.h"                // fromMat / slerp / toMat - the interpolation itself
-#include "../../Menu/BF2HudManager.h"       // hasActiveMenu (+0x30)
 #include "../../RendMisc/IRenderView.h"     // dx9rend::IRenderView - the frustum the visible set comes from
 #include "../../RendMisc/IRenderer.h"
 #include "../../Scene/Object/ObjectManager.h"
@@ -36,9 +36,11 @@ namespace dice {
 namespace hfe {
 
 extern ClassManager* classManager;          // Core/Globals.cpp; PE ds:0x9FF960
+#if !DEDICATED
 extern BF2Engine*    bf2Engine;             // Core/Globals.cpp; PE ds:0x986F48
 
 namespace io { extern IBase* inputDeviceManager; }   // Core/Globals.cpp; PE ds:0x9FFCB0
+#endif
 
 namespace {
 
@@ -65,12 +67,16 @@ void lerpTranslation(float* out, const float* a, const float* b, float t)
     out[2] = (b[2] - out[2]) * t + out[2];
 }
 
-// The attested __FILE__ the two Debug() sites carry (BF2.exe 0x89D770).
+// The attested __FILE__ the two Debug() sites carry.
+#if DEDICATED
+const char kSourcePath[] = "Game/Main/BF2FrameInterpolator.cpp";
+#else
 const char kSourcePath[] = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Game\\Main\\BF2FrameInterpolator.cpp";
+#endif
 
 } // namespace
 
-// BF2.exe 0x45BF10, 32 B. The shipped constructor writes a byte at +0, zeroes +4/+8, then
+// BF2.exe 0x45BF10; ELF 0x0813C450/0x0813C4A0. The constructor writes a byte at +0, zeroes +4/+8, then
 // default-constructs both vectors (their three pointer words are zero; each VC7.1 allocator word is
 // left to its empty allocator). Member initialisation preserves those source-level operations while
 // allowing the native compiler's STL representation to differ from retail VC7.1.
@@ -83,6 +89,7 @@ BF2FrameInterpolator::BF2FrameInterpolator()
 {
 }
 
+#if !DEDICATED
 // Interpolates the visible scene between simulation ticks, then the local vehicle and camera.
 // Requires initialized rendering, object/player managers, game logic and input services.
 // Only the optional player, vehicle, camera parent, Falcon device, console and HUD are null-checked.
@@ -230,7 +237,13 @@ void BF2FrameInterpolator::interpolate(double exactTime, double prevTickTime)
     interpolateObject(world::getRootParent(localVehicleRoot), fraction);
 }
 
-// Restores each object's simulation transform after rendering, then empties the
+#else
+// ELF 0x0813C4F0 and 0x0813CF30 contain only prologue/return instructions.
+void BF2FrameInterpolator::setExtrapolateFrame(bool) {}
+void BF2FrameInterpolator::interpolateObjectStates(float, float) {}
+#endif
+
+// ELF 0x0813CF40 (restoreObjectStates). Restores each object's simulation transform, then empties the
 // snapshot list with resize(0), retaining capacity.
 void BF2FrameInterpolator::postRender()
 {
@@ -245,7 +258,7 @@ void BF2FrameInterpolator::postRender()
     m_entries.resize(0);
 }
 
-// Snapshots eligible visible objects before simulation for later frame interpolation.
+// ELF 0x0813C500 (storeObjectStates). Snapshots eligible visible objects before simulation.
 // Requires initialized world/render services and a valid render view; missing view
 // is fatal. Keep repeated vehicle lookups because they may clear expired references.
 void BF2FrameInterpolator::update(int ticks)
@@ -265,9 +278,15 @@ void BF2FrameInterpolator::update(int ticks)
                                            world::IObject::OFHasMobilePhysics |
                                            world::IObject::OFIsRootParent);
 
+#if DEDICATED
+    // [PLATFORM] The dedicated ELF has no renderer lookup. It reports the missing
+    // view, then dereferences that null view if the diagnostic is filtered.
+    dx9rend::IRenderView* view = 0;
+#else
     dx9rend::IRenderer* renderer =
         static_cast<dx9rend::IRenderer*>(classManager->getSingleton("Renderer"));
     dx9rend::IRenderView* view = renderer->getRenderView();
+#endif
     if (!view)
         Debug(DebugTypeError, kSourcePath, 83, "") << "no renderview";
 
@@ -299,7 +318,7 @@ void BF2FrameInterpolator::update(int ticks)
     }
 }
 
-// Snapshots sibling and child transforms for interpolation, allocating storage on
+// ELF 0x0813D050 (storeObjectState). Snapshots sibling and child transforms, allocating storage on
 // first use. Roots use absolute transforms; only parented rotational bundles use
 // relative transforms. A terminal non-camera leaf without geometry ends the walk.
 void BF2FrameInterpolator::snapshotObject(world::IObject* object)
@@ -334,7 +353,7 @@ void BF2FrameInterpolator::snapshotObject(world::IObject* object)
     }
 }
 
-// Temporarily interpolates eligible objects between their snapshot and current
+// ELF 0x0813C910 (interpolateObjectState). Temporarily interpolates objects between their snapshot and current
 // transforms; postRender restores the originals. Skips vertical changes of 4 units
 // or more. Parented soldiers and rotational bundles use relative transforms.
 void BF2FrameInterpolator::interpolateObject(world::IObject* object, float fraction)
@@ -393,5 +412,3 @@ void BF2FrameInterpolator::interpolateObject(world::IObject* object, float fract
 
 } // namespace hfe
 } // namespace dice
-
-#endif // !dedicated

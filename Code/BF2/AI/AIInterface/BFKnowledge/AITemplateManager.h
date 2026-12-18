@@ -55,8 +55,12 @@ public:
     // Takes the name by value; this lookup is non-const in the original interface.
     AITemplate* getTemplate(std::string name);
 
-    // not declared: getAllUsedTemplates , getWorkingFileAndPath and
-    // getAllUsedTemplateFiles . None has a caller in either image.
+    // Appends templates with recorded defining files, in pointer-map order.
+    void getAllUsedTemplates(std::list<AITemplate*>& out) const;
+    // Requires a template with a recorded defining file.
+    std::string getWorkingFileAndPath(AITemplate* object) const;
+    // Appends distinct defining files in case-sensitive lexical order.
+    void getAllUsedTemplateFiles(std::list<std::string>& out) const;
 
     static AITemplateManager* m_instance;      // ds:
 

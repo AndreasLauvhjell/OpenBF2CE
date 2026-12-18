@@ -31,9 +31,19 @@ Paths below are relative to the selected CMake build directory.
 | `msvc-x64` | `bf2_aidll` | `bin_client/aidll.dll`; staged into `bin_w64ded/` | Strict; native AI image, pending MSVC validation |
 | `msvc-x64` | `bf2_editor` | `bin_editor/BF2Editor.exe` | Strict; voice dependency fix awaits VM verification |
 
-The Windows release package, `openbf2-windows.zip`, ships both Windows clients (`x64\`,
-`x86\`), the x86 dedicated server (`server\`) and the x86 editor (`editor\`). An x64 editor
-package is a future goal.
+The Windows release package, `openbf2-windows.zip`, ships the x64 client (`x64\`),
+the x86 dedicated server (`server\`) and the x86 editor (`editor\`). The ZIP does not
+include 64-bit `d3dx9_25.dll`: the client needs it beside `BF2.exe` or in `System32`
+to start. The Windows installer supplies it without administrator rights.
+The shipped client cannot join PunkBuster servers. An x64 editor package is a future goal.
+
+`[CHOSEN, not recovered]` Owner decision 2026-12-01: CI defaults the x86 client off,
+and releases do not ship it. Its source, `msvc-x86` preset and explicit `bf2_client`
+target remain buildable locally. Manual CI's `windows_x86_client` input is the single
+default-off switch for its client/plugins, patched OpenAL Soft, stereo check and per-role
+artifact on non-release refs; it does not add the client to the combined ZIP or installer.
+Published releases and `v*` tags always keep it off. The x86 server, editor, AI/voice DLLs
+and engine/editor checks retain their existing builds.
 
 The x86 preset uses `Reconstruction` with `BUILD_TESTING=ON`. Windows x64 uses `Release`;
 Linux uses `RelWithDebInfo`; both default to `BUILD_TESTING=OFF`. The client and editor
@@ -256,6 +266,18 @@ These build commands do not run a client
 or server. On an Intel host the arm64 vtable probes compile but their executable
 checks are left for the M2; universal executable checks use the host slice.
 
+`[CHOSEN, not recovered]` Clients except MSVC x86 (`DEDICATED=0`) use binary32 arithmetic through
+`Platform/X87Compat.h` on both x86/x86-64 and ARM64, following retail's 24-bit x87 precision
+after D3D9 device creation. GCC/Clang dedicated servers and AI (`DEDICATED=1`) keep native
+extended arithmetic where `LDBL_MANT_DIG == 64`, software `ExtendedFloat` otherwise.
+`BF2X87_CLIENT_EXACT_EXTENDED` opts a client into that extended arm;
+`BF2_TEST_SOFT_EXTENDED` forces software extended and `BF2_TEST_CLIENT_FLOAT` forces binary32.
+MSVC x86 and MSVC dedicated/AI retain their existing binary64 long-double selection.
+On MSVC native clients the explicit extended opt-in also keeps the legacy adapters;
+software extended is rejected on plain MSVC (clang-cl retains its existing software arm).
+See the [policy, per-image evidence and complete
+Windows source audit](native-client-numerics.md) and [port rules](macos-port.md#port-rules).
+
 `bf2_client` is the macOS client target ([CHOSEN, not recovered], package S2.0). Its
 renderer (Metal), movie and audio plugins are static libraries that are always linked into the
 executable; there is no build switch for them. Building `bf2_client` needs the native effect
@@ -384,7 +406,7 @@ build tree, and can be mixed only with each other.
 - **PunkBuster.** Not supported. PunkBuster exists only as 32-bit DLLs (`pbcl.dll`,
   `pbsv.dll`), and an x64 process cannot load them, so the x64 client takes the
   "PunkBuster Client Not Installed" path. It **cannot join servers that require PunkBuster**;
-  use the x86 client for those.
+  the x86 client is no longer shipped.
 - **Movies.** `binkw32.dll` exists only as a 32-bit DLL, so the x64 `RendDX9.dll` has no Bink
   import. Each movie is skipped with one log line per movie name (`Video::open(...): movie
   skipped`), through the same failure return the x86 renderer uses when a `.bik` is missing.
@@ -396,24 +418,93 @@ build tree, and can be mixed only with each other.
   OpenAL Soft built as a 64-bit `BF2OpenAL.dll` beside `BF2.exe`, and the application
   directory is searched first
   ([OpenAL Soft in the Windows clients](ci-releases.md#openal-soft-in-the-windows-clients),
-  `Code/Build/build_openal_soft.py`). A local build without that DLL has no sound, with a
-  `Could not find BF2OpenAL.dll` warning. Either run the script or select the **System OpenAL**
-  provider with a 64-bit `OpenAL32.dll` installed.
+  `Code/Build/build_openal_soft.py`, which applies `Code/Build/openal-soft-patches/` and needs
+  git on PATH; `bf2_openal_eax_stereo_check` checks the result). A local build without that
+  DLL has no sound, with a `Could not find BF2OpenAL.dll` warning. Either run the script or
+  select the **System OpenAL** provider with a 64-bit `OpenAL32.dll` installed. An existing
+  build tree with a library staged before the current patches fails
+  `bf2_openal_eax_stereo_check` (and packaging) until `build_openal_soft.py` runs again.
 - **D3DX.** The x64 renderer and atlas DLLs import the 64-bit `d3dx9_25.dll`, which the DirectX
   End-User Runtime installs in `System32`. The copy in the game directory is 32-bit.
+  The plain Windows ZIP does not include it and cannot start the client without it.
+  The OpenBF2 installer shows Microsoft's runtime licence and extracts the 64-bit DLL
+  from the June 2010 redist's `Apr2005_d3dx9_25_x64.cab` into `x64\`, without
+  administrator rights; it does not run DXSETUP or extract the DLL from the disc.
   `[CHOSEN, not recovered]` On Windows (x86 and x64), both DLLs delay-load it (`/DELAYLOAD`
   in `renddx9.cmd` and `textureatlasbuilder.cmd`). `BF2Render::init` loads it before the
   window and the renderer. If it is missing, the client shows one message box ("The DirectX 9
   runtime (d3dx9_25.dll, 64-bit) is missing; run the OpenBF2 installer or the Microsoft
   DirectX End-User Runtime") and exits with code 1, instead of failing to load
   `RendDX9.dll` with a system error.
+  `[CHOSEN, not recovered]` With real D3DX on Windows x64, Swiff menu pictures identified
+  successfully as DXT1 with at most one stored level and an extent larger than 1x1 request
+  A8R8G8B8 and a full mip chain. This avoids the x64 library's DXT1 encoder fault while
+  generating missing levels. Other loads keep the retail call. See
+  [the decision and texture-memory/pixel differences](reconstruction-choices.md#uncompressed-mipmaps-for-single-level-dxt1-menu-pictures).
 - **AI.** The native `aidll.dll` builds with the client and dedicated server and is packaged
   with both. It shares the host's native ABI; retail x86 AI DLLs cannot be used.
-  Windows compilation, exports, strict linking and bot execution await coordinator validation.
-- **Floating point.** Recovered x87 inline assembly keeps its x86 body; the x64 arms use SSE2
-  with the same operation order, rounding and NaN handling, marked
-  `[PLATFORM] x64: SSE2 arithmetic`. They match x87 at the CRT's 53-bit precision, not at the
-  24-bit precision Direct3D selects on a device thread without `D3DCREATE_FPU_PRESERVE`.
+  Windows compilation, exports, strict linking and bot execution await validation.
+- **Floating point (MSVC).** Recovered x87 inline assembly keeps its x86 body; the x64 arms use SSE2
+  with binary32 intermediates through `BF2X87_CLIENT_FLOAT`, like every client except
+  MSVC x86. This follows the 24-bit precision Direct3D selects on a device thread without
+  `D3DCREATE_FPU_PRESERVE`. MSVC x86 keeps inline x87 at the active control-word precision
+  and binary64 C++ long-double fallbacks. Dedicated/AI and explicit extended opt-in on MSVC
+  retain their binary64 selection. CMake and `Code/Build` use MSVC's default `/fp:precise`;
+  neither enables `/fp:fast` or `/fp:contract`.
+
+The [complete numeric source catalog](native-client-numerics.md#windows-build-audit)
+includes unchanged files whose existing `BF2_NATIVE_X87` guards become active.
+Check these sources and their include owners against the Windows compile logs;
+the patch's file list alone does not describe the compilation scope.
+
+The content-free `bf2_numeric_policy_{client,dedicated,aidll,float,exact}_check` targets
+check actual compiler/image selection and rounding, and are available on Windows and macOS.
+Build them explicitly and run each executable (or configure `BUILD_TESTING=ON` and use
+`ctest -R '^bf2_numeric_policy_' --output-on-failure`). On macOS the forced-float checks
+exercise binary32 arithmetic through the existing `BF2_TEST_CLIENT_FLOAT` switch. That switch
+bypasses compiler selection; it cannot prove MSVC's real `_MSC_VER && !_M_IX86` predicate or
+code generation. For that, run these targets on Windows x64 and x86, and build
+`bf2_client` (including its `FreeCamera.cpp` selection assertion), the renderer/SwiffPlayer
+plugins, and the dedicated/AI images. No `_MSC_VER` definition is faked on another compiler.
+GCC/Clang also expose `bf2_numeric_policy_soft_check`; the software extended implementation
+requires `unsigned __int128` and compiler builtins and is not a supported plain MSVC arm.
+Windows `bf2_run_checks` exists only with `BUILD_TESTING=ON`; the `msvc-x64`
+preset defaults to `OFF`, so it has no `bf2_run_checks` target by default. When
+enabled, that target builds all registered executable tests, including the
+numeric-policy checks and x64 portable/codec checks, before CTest.
+The numeric catalog and its include owners check `NumericPolicyCheck.h` before
+the adapter guards. On MSVC-family non-x86 compilers, a missing forced
+`Core/BuildConfig.h` is rejected for every image, including dedicated/AI and
+compilations with `DEDICATED` undefined. The adapter-selection checks remain
+client-only.
+`bf2_portable_x87_client_check` exercises the selected helpers and production matrix inversion;
+`bf2_bitstream_numeric_client_check` exercises the production codec, including invalid conversions
+and malformed buffers. Both are also available on MSVC x64 (and macOS), with `DEDICATED=0`.
+
+In the x64 developer terminal, build and run the three numeric client checks
+explicitly with the default `BUILD_TESTING=OFF` configuration:
+
+```powershell
+cmake --build out/build/local-x64 --target bf2_numeric_policy_client_check bf2_portable_x87_client_check bf2_bitstream_numeric_client_check -j2
+& .\out\build\local-x64\bf2_numeric_policy_client_check.exe
+& .\out\build\local-x64\bf2_portable_x87_client_check.exe
+& .\out\build\local-x64\bf2_bitstream_numeric_client_check.exe
+```
+
+Alternatively, reconfigure with `-DBUILD_TESTING=ON`, build those same three
+targets and run:
+
+```powershell
+ctest --test-dir out/build/local-x64 -R '^bf2_(numeric_policy_client|portable_x87_client|bitstream_numeric_client)_check$' --output-on-failure
+```
+
+The degree-constant fixture is separate:
+`bf2_degree_constants_check` and `bf2_degree_constants_dedicated_check` must also
+be built and run on Windows. In these fixtures, as in the portable and codec
+fixtures, FP-environment pragmas precede the helper includes on every compiler
+(`fenv_access(on)` on plain MSVC, `STDC FENV_ACCESS ON` otherwise). The inline
+production math included in the degree fixture therefore has FP-environment
+access enabled there; production translation units do not enable it.
 
 Every x64 compile treats pointer truncation (C4311, C4312) as an error. The client links
 strictly; `bf2_client_linkcheck` builds the same target.
@@ -491,12 +582,15 @@ selected.
 With the fallback:
 
 - **Import library.** `d3dx9_25.lib` is generated with `lib /def /machine:<arch>` from
-  `Code/RendDX9Abi/D3dx9_25.def`. The `.def` lists the 37 names the rebuilt images call,
+  `Code/RendDX9Abi/D3dx9_25.def`. The `.def` lists the names the rebuilt images call,
   without ordinals. The x86 and x64 DLLs export the same 323 names, but four names have
   different ordinals on x64. On x86 the D3DX functions are `__stdcall`, so callers reference
   `_Name@bytes` while the DLL exports `Name`. `lib.exe` cannot produce that pairing, so
   `Code/RendDX9Abi/D3dx9Fallback.h` maps each decorated name onto the library's plain one with
   `/alternatename`. If a byte count is wrong, the link fails.
+  Light perspective uses `D3DXMatrixPerspectiveFovLH` on both Windows architectures,
+  including this no-SDK path; its accepted library difference is recorded in
+  [Native client numerics](native-client-numerics.md#windows-light-perspective-library).
 - **Declarations.** `<d3dx9.h>` resolves to `Code/RendDX9Abi/D3dxFallbackInclude/d3dx9.h`. That
   header places the renderer's D3DX subset (`Code/BF2/Platform/Gfx/D3DX9Subset.h`, shared with
   the macOS build) on top of the Windows SDK's `<d3d9.h>`. `D3dx9Sdk.h` is unchanged: the subset
@@ -590,6 +684,17 @@ The production executable runs until normal shutdown. `BF2_FRAMES` and other har
 controls belong to `Code/Build/bootmain.cpp` and do not limit production run targets.
 `bf2_client_run` uses `BF2_GAME_DIR` and the `BF2_CLIENT_RUN_ARGS` semicolon list.
 
+On POSIX, `bf2_tool_objects_check` runs content-free layer, script, sampling,
+template-deletion and entry-point-display checks. Build that target and run
+`<build>/bf2_tool_objects_check`; no game startup or content is needed. See
+[Tool template administration](tool-template-administration.md) for the preserved
+behavior and remaining boundaries.
+
+`bf2_game_animation_helpers_check` checks synthetic bone sampling and relative
+transform application. `bf2_load_progress_check` checks the production callback's
+first zero-percent report and duplicate suppression. Build each target and run its
+executable from the build directory; neither check loads game content or starts a game.
+
 ### Online services
 
 Every image forms the GameSpy service names, URLs and HTTP Host headers exactly as retail
@@ -656,11 +761,11 @@ The option:
 - The path is one value after the option. On macOS and Linux, pass the option and the path as
   two separate arguments; the entry point joins the arguments and puts double quotes around an
   argument that contains a space or tab, for example
-  `+onlineProviderConfig "/Users/Jane/Library/Application Support/OpenBF2/Setup/Provider-BF2Hub.json"`.
+  `+onlineProviderConfig "$HOME/Library/Application Support/OpenBF2/Setup/Provider-BF2Hub.json"`.
   The Windows dedicated server joins its arguments the same way. The Windows client receives the
   raw command line, so the launcher must put the path in double quotes when it contains white
   space:
-  `+onlineProviderConfig "C:\Users\Jane Doe\AppData\Local\OpenBF2\Setup\Provider-BF2Hub.json"`.
+  In PowerShell: `+onlineProviderConfig "$env:LOCALAPPDATA\OpenBF2\Setup\Provider-BF2Hub.json"`.
   Option and path joined into one argument do not work (the entry point would quote both
   together, and the parser would read a wrong path).
 - Limits of the command-line parser, which reads every option value: the path must not contain

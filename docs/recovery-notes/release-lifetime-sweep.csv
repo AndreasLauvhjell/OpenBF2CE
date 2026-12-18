@@ -1,0 +1,558 @@
+class_or_function,source,line,result,retail_address,evidence,after_deletion
+FalconDevice::release,Code/Archive/NovintFalcon/IO/Input/FalconDevice.cpp,722,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+InformationFactory::release,Code/BF2/AI/AIDLL/AI/AIKnowledge/InformationFactory.cpp,76,clean,libaidll.so ELF 0x002DB420,retail instructions inspected with local llvm-objdump,"esi retained across virtual deletion; mov eax,esi"
+AIModule::release,Code/BF2/AI/AIDLL/AI/Main/AIModule.cpp,190,clean,libaidll.so ELF 0x40FAB0,ledger attribution only; retail body not re-inspected,returns saved value: n
+AIObject::release,Code/BF2/AI/AIInterface/BFKnowledge/AIObject.cpp,474,clean,bf2 ELF 0x0841D170,retail instructions inspected with local llvm-objdump,"ebx retained across virtual deletion; mov eax,ebx"
+AIObjectPrimaryReal::release,Code/BF2/AI/AIInterface/BFKnowledge/AIObjectPrimaryReal.cpp,319,clean,bf2 0x0841e4e0,ledger attribution only; retail body not re-inspected,returns saved value: refCount
+AIObjectPrimaryShared::release,Code/BF2/AI/AIInterface/BFKnowledge/AIObjectPrimaryShared.cpp,248,clean,bf2 0x0841efc0,ledger attribution only; retail body not re-inspected,returns saved value: refCount
+AIObjectReal::release,Code/BF2/AI/AIInterface/BFKnowledge/AIObjectReal.cpp,375,clean,bf2 0x0841fc00,ledger attribution only; retail body not re-inspected,returns saved value: refCount
+AIObjectSecondaryReal::release,Code/BF2/AI/AIInterface/BFKnowledge/AIObjectSecondaryReal.cpp,131,clean,bf2 0x084202b0,ledger attribution only; retail body not re-inspected,returns saved value: refCount
+AIObjectSecondaryShared::release,Code/BF2/AI/AIInterface/BFKnowledge/AIObjectSecondaryShared.cpp,116,clean,bf2 0x084208d0,ledger attribution only; retail body not re-inspected,returns saved value: refCount
+AIObjectShared::release,Code/BF2/AI/AIInterface/BFKnowledge/AIObjectShared.cpp,314,clean,bf2 0x08421250,ledger attribution only; retail body not re-inspected,returns saved value: refCount
+WeaponObject::release,Code/BF2/AI/AIInterface/BFKnowledge/WeaponObject.cpp,77,clean,BF2.exe 0x00812F80; bf2 0x084234c0,ledger attribution only; retail body not re-inspected,returns saved value: refCount
+AIConnection::release,Code/BF2/AI/AIInterface/Main/AIConnection.cpp,58,clean,bf2 0x083f7980,ledger attribution only; retail body not re-inspected,returns saved value: refs
+AnimationManager::release,Code/BF2/Animation/BoneAnimation/AnimationManager.cpp,28,clean,bf2 0x08333a40; bf2 0x08334a40,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+AnimationManager::release,Code/BF2/Animation/BoneAnimation/AnimationManager.cpp,130,clean,bf2 0x08333a40; bf2 0x08334a40,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+AnimationSystemTemplate::release,Code/BF2/Animation/BoneAnimation/AnimationSystem.cpp,88,clean,bf2 0x08338030,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+AnimationSystemTemplateManager::release,Code/BF2/Animation/BoneAnimation/AnimationSystem.cpp,295,clean,bf2 0x083356a0,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+ClassManager::release,Code/BF2/Core/ClassManager.cpp,243,clean,BF2VoipServer.exe 0x0040C310; bf2 0x083be4f0,ledger attribution only; retail body not re-inspected,returns saved value: count
+DebugCounterManager::release,Code/BF2/Core/DebugCounterManager.cpp,489,clean,BF2.exe 0x0068E7C0; bf2 0x083c30d0,ledger attribution only; retail body not re-inspected,returns saved value: count
+EventManager::release,Code/BF2/Core/EventManager.cpp,106,clean,BF2VoipServer.exe 0x0040DD40; bf2 0x083c4610,ledger attribution only; retail body not re-inspected,returns saved value: newCount
+EventNode::release,Code/BF2/Core/EventManager.h,31,clean,BF2VoipServer.exe 0x0040C9C0; bf2 0x08077eb0,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+MemoryPool::release,Code/BF2/Core/MemoryPool.cpp,170,clean,BF2.exe 0x0068D600; bf2 0x083c5f90,ledger attribution only; retail body not re-inspected,returns saved value: refCount
+Module::release,Code/BF2/Core/Module.cpp,159,clean,bf2 0x084fa320,ledger attribution only; retail body not re-inspected,returns saved value: n
+module reference-count macro,Code/BF2/Core/ModuleRegistry.cpp,353,clean,not mapped,source inspection only; retail address not mapped,returns saved value: n
+ModuleBF2::release,Code/BF2/Core/ModuleRegistry.cpp,363,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ModuleGame::release,Code/BF2/Core/ModuleRegistry.cpp,383,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ModuleGameLogic::release,Code/BF2/Core/ModuleRegistry.cpp,482,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ModuleNetworkables::release,Code/BF2/Core/ModuleRegistry.cpp,493,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+MathModule::release,Code/BF2/Core/ModuleRegistry.cpp,522,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+BfSoundModule::release,Code/BF2/Core/ModuleRegistry.cpp,527,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+SpawnSystemModule::release,Code/BF2/Core/ModuleRegistry.cpp,540,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ModuleIO::release,Code/BF2/Core/ModuleRegistry.cpp,552,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+FileModule::release,Code/BF2/Core/ModuleRegistry.cpp,582,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+NetworkModule::release,Code/BF2/Core/ModuleRegistry.cpp,604,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+InputDX8Module::release,Code/BF2/Core/ModuleRegistry.cpp,615,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ModuleConsole::release,Code/BF2/Core/ModuleRegistry.cpp,641,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ModuleToolObject::release,Code/BF2/Core/ModuleRegistry.cpp,647,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+AnimModule::release,Code/BF2/Core/ModuleRegistry.cpp,653,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+AIInterfaceModule::release,Code/BF2/Core/ModuleRegistry.cpp,659,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+Module::release,Code/BF2/Core/ModuleRegistry.cpp,674,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ObjectModule::release,Code/BF2/Core/ModuleRegistry.cpp,686,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ObjTemplBaseModule::release,Code/BF2/Core/ModuleRegistry.cpp,700,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ObjTemplPortalModule::release,Code/BF2/Core/ModuleRegistry.cpp,708,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+PhysicsModule::release,Code/BF2/Core/ModuleRegistry.cpp,720,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+BFMaterialSystemModule::release,Code/BF2/Core/ModuleRegistry.cpp,746,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ScoreSystemModule::release,Code/BF2/Core/ModuleRegistry.cpp,757,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+HudCompModule::release,Code/BF2/Core/ModuleRegistry.cpp,765,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+GameLogicCompModule::release,Code/BF2/Core/ModuleRegistry.cpp,781,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+GameLogicObjTemplBaseModule::release,Code/BF2/Core/ModuleRegistry.cpp,791,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+GameLogicObjTemplFxModule::release,Code/BF2/Core/ModuleRegistry.cpp,811,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+GameLogicObjTemplVehicleModule::release,Code/BF2/Core/ModuleRegistry.cpp,834,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+GameLogicObjTemplBFModule::release,Code/BF2/Core/ModuleRegistry.cpp,848,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+Profiler::release,Code/BF2/Core/Profiler.cpp,146,clean,BF2.exe 0x00459430; bf2 0x083ca0d0,ledger attribution only; retail body not re-inspected,returns saved value: refs
+SettingsRepostitory::release,Code/BF2/Core/SettingsRepostitory.cpp,86,clean,BF2.exe 0x0040E540; BF2VoipServer.exe 0x00406750; bf2 0x083cc610,ledger attribution only; retail body not re-inspected,returns saved value: refCount
+SpHandlePool::release,Code/BF2/Core/SpHandlePool.h,81,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+System::release,Code/BF2/Core/System.cpp,379,clean,bf2 0x083d25a0,ledger attribution only; retail body not re-inspected,returns saved value: refs
+drop_ref,Code/BF2/External/base/smart_ptr.h,128,clean,SwiffPlayer.dll 0x1006EC80,ledger attribution only; retail body not re-inspected,returns void; delete this is the final statement
+SwiffPlayer::release,Code/BF2/External/gameswf/SwiffPlayer/SwiffPlayer.cpp,10533,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+SwiffRenderHandler::text_release,Code/BF2/External/gameswf/SwiffPlayer/SwiffPlayer.cpp,11299,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+SwiffModule::release,Code/BF2/External/gameswf/SwiffPlayer/SwiffPlayerModule.cpp,34,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+ref_counted::drop_ref,Code/BF2/External/gameswf/gameswf_impl.cpp,285,clean,SwiffPlayer.dll 0x1006F2A0,ledger attribution only; retail body not re-inspected,returns void; delete this is the final statement
+gc_release,Code/BF2/External/gameswf/gameswf_impl.cpp,3230,clean,SwiffPlayer.dll 0x10081BB0,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+dice_xml_parser::release,Code/BF2/External/gameswf/gameswf_xml.cpp,52,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+AudioSettings::release,Code/BF2/Game/AudioSettings.cpp,237,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+AutoPatch::release,Code/BF2/Game/AutoPatch/AutoPatch.cpp,17,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+ClientVoteManager::release,Code/BF2/Game/Common/ClientVoteManager.cpp,96,clean,bf2 0x081281b0,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+GameEvent::release,Code/BF2/Game/Common/GameEvent.cpp,35,clean,bf2 0x08069590,ledger attribution only; retail body not re-inspected,returns saved value: left
+GameEventRegistry::release,Code/BF2/Game/Common/GameEvent.cpp,205,clean,bf2 0x08087370,ledger attribution only; retail body not re-inspected,returns saved value: refs
+StaticRemoteEvent::release,Code/BF2/Game/Common/GameEvent.h,103,clean,bf2 0x08077fd0,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+GameEventManager::release,Code/BF2/Game/Common/GameEventManager.cpp,343,clean,bf2 0x08090f10,ledger attribution only; retail body not re-inspected,deleting branch returns literal zero before any later member access
+GhostManager::release,Code/BF2/Game/Common/GhostManager.cpp,2312,clean,bf2 0x0809be30,ledger attribution only; retail body not re-inspected,deleting branch returns literal zero before any later member access
+PlayerActionManager::release,Code/BF2/Game/Common/PlayerActionManager.cpp,54,clean,bf2 0x0809dff0,ledger attribution only; retail body not re-inspected,deleting branch returns literal zero before any later member access
+ControlSettings::release,Code/BF2/Game/ControlSettings.cpp,85,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+DemoLibrary::release,Code/BF2/Game/DemoRecorder/DemoLibrary.cpp,60,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+DistributedLightRenderer::release,Code/BF2/Game/DistributedLightRenderer/DistributedLightRenderer.cpp,72,clean,BF2.exe 0x0046C1C0; bf2 0x080c4240,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+GameClient::release,Code/BF2/Game/GameClient/GameClient.cpp,217,clean,not mapped,source inspection only; retail address not mapped,returns saved value: r
+ClientGameLogic::release,Code/BF2/Game/GameLogic/ClientGameLogic.cpp,125,clean,bf2 0x080c6b80,ledger attribution only; retail body not re-inspected,returns saved value: r
+GameLogic::release,Code/BF2/Game/GameLogic/GameLogic.h,35,clean,bf2 0x080dc900,ledger attribution only; retail body not re-inspected,returns saved value: refs
+Player::release,Code/BF2/Game/GameLogic/Player.cpp,3020,clean,BF2.exe 0x00505120; bf2 0x080f8e50; bf2 0x080f8e90; bf2 0x080f8ea0,ledger attribution only; retail body not re-inspected,returns saved value: refs
+ScoreManager::release,Code/BF2/Game/GameLogic/ScoreSystem/ScoreManager.cpp,624,clean,BF2.exe 0x005C95B0; bf2 0x0810d200; bf2 0x0810d240,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ServerGameLogic::release,Code/BF2/Game/GameLogic/ServerGameLogic.cpp,2353,clean,bf2 0x08105b00,ledger attribution only; retail body not re-inspected,returns saved value: r
+SpawnGroup::release,Code/BF2/Game/GameLogic/SpawnSystem/SpawnGroup.cpp,60,clean,BF2.exe 0x006584A0; bf2 0x081149e0; bf2 0x08114a20,ledger attribution only; retail body not re-inspected,returns saved value: r
+SpawnManager::release,Code/BF2/Game/GameLogic/SpawnSystem/SpawnManager.cpp,37,clean,bf2 0x08114ba0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ClientSquadManager::release,Code/BF2/Game/GameLogic/SquadManager/ClientSquadManager.cpp,50,clean,bf2 0x08118ec0,ledger attribution only; retail body not re-inspected,returns saved value: r
+SquadManager::release,Code/BF2/Game/GameLogic/SquadManager/SquadManager.cpp,154,clean,bf2 0x08120080,ledger attribution only; retail body not re-inspected,returns saved value: count
+GameServer::release,Code/BF2/Game/GameServer/GameServer.cpp,2086,clean,bf2 0x080b92e0; bf2 0x080b9320,ledger attribution only; retail body not re-inspected,returns saved value: r
+ServerVoteManager::release,Code/BF2/Game/GameServer/ServerVoteManager.cpp,57,clean,bf2 0x08129270,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+GameServerSettings::release,Code/BF2/Game/GameServerSettings.cpp,63,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+GeneralSettings::release,Code/BF2/Game/GeneralSettings.cpp,363,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+GlobalSettings::release,Code/BF2/Game/GlobalSettings.cpp,37,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+HapticSettings::release,Code/BF2/Game/HapticSettings.cpp,44,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+HudInformationLayer::release,Code/BF2/Game/HudInformationLayer.cpp,1254,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+LocalProfileManager::release,Code/BF2/Game/LocalProfileManager.cpp,44,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+ProtectedData::release,Code/BF2/Game/MatchMaking/Client/CdKeyStore.cpp,81,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+ModInfo::release,Code/BF2/Game/ModInfo.cpp,81,clean,bf2 0x082ff740,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+AbilityHudComp::release,Code/BF2/Game/Objects/AbilityHudCompTemplate.cpp,91,clean,BF2.exe 0x0068AB00; bf2 0x08225140,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+AbilityHudCompTemplate::release,Code/BF2/Game/Objects/AbilityHudCompTemplate.cpp,308,clean,BF2.exe 0x0065CC70; bf2 0x08225bf0; bf2 0x08225c30,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+BundleTemplate::release,Code/BF2/Game/Objects/Base/BundleTemplate.cpp,93,clean,bf2 0x0816be90; bf2 0x0816bed0; bf2 0x0816bee0; bf2 0x0816bef0,ledger attribution only; retail body not re-inspected,returns saved value: refs
+Camera::release,Code/BF2/Game/Objects/Base/Camera.cpp,670,clean,bf2 0x081dfd30; bf2 0x081dfd70; bf2 0x081dfd80,ledger attribution only; retail body not re-inspected,returns saved value: now
+FreeCamera::release,Code/BF2/Game/Objects/Base/FreeCamera.cpp,121,clean,bf2 0x081e5c70; bf2 0x081e5cb0; bf2 0x081e5cc0; bf2 0x081e5cd0; bf2 0x081e5ce0,ledger attribution only; retail body not re-inspected,returns saved value: left
+SimpleObjectTemplate::release,Code/BF2/Game/Objects/Base/SimpleObjectTemplate.cpp,333,clean,bf2 0x081bc730; bf2 0x081bc770; bf2 0x081bc780,ledger attribution only; retail body not re-inspected,returns saved value: refs
+ControlPointTemplate::release,Code/BF2/Game/Objects/ControlPointTemplate.cpp,119,clean,bf2 0x08172a00; bf2 0x08172a40; bf2 0x08172a50; bf2 0x08172a60; bf2 0x08172a70,ledger attribution only; retail body not re-inspected,returns saved value: r
+DestroyableObjectTemplate::release,Code/BF2/Game/Objects/DestroyableObjectTemplate.cpp,38,clean,bf2 0x081742d0; bf2 0x08174310; bf2 0x08174320; bf2 0x08174330,ledger attribution only; retail body not re-inspected,returns saved value: r
+EngineTemplate::release,Code/BF2/Game/Objects/EngineTemplate.cpp,148,clean,bf2 0x082a6140; bf2 0x082a6180; bf2 0x082a6190; bf2 0x082a61a0; bf2 0x082a61b0,ledger attribution only; retail body not re-inspected,returns saved value: r
+DecalTemplate::release,Code/BF2/Game/Objects/Fx/DecalTemplate.cpp,132,clean,bf2 0x081f8f40; bf2 0x081f8f80,ledger attribution only; retail body not re-inspected,returns saved value: r
+Particle::release,Code/BF2/Game/Objects/Fx/Particle.cpp,257,clean,bf2 0x0820c520; bf2 0x0820c560; bf2 0x0820c570,ledger attribution only; retail body not re-inspected,returns saved value: count
+SpriteParticleSystemTemplate::release,Code/BF2/Game/Objects/Fx/ParticleSystemTemplates.cpp,399,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+MeshParticleSystemTemplate::release,Code/BF2/Game/Objects/Fx/ParticleSystemTemplates.cpp,475,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+NonScreenAlignedParticleSystemTemplate::release,Code/BF2/Game/Objects/Fx/ParticleSystemTemplates.cpp,576,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+TrailSystemTemplate::release,Code/BF2/Game/Objects/Fx/ParticleSystemTemplates.cpp,598,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ParticleSystemEmitterTemplate::release,Code/BF2/Game/Objects/Fx/ParticleSystemTemplates.cpp,628,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ParticleTemplate::release,Code/BF2/Game/Objects/Fx/ParticleTemplate.cpp,207,clean,bf2 0x0820c8b0; bf2 0x0820c8f0; bf2 0x0820c900,ledger attribution only; retail body not re-inspected,returns saved value: r
+SpriteParticleTemplate::release,Code/BF2/Game/Objects/Fx/SpriteParticle.cpp,19,clean,bf2 0x08211f70; bf2 0x08211fb0,ledger attribution only; retail body not re-inspected,returns saved value: count
+AmbientEffectAreaTemplate::release,Code/BF2/Game/Objects/Game/AmbientEffectArea.cpp,142,clean,bf2 0x08167340; bf2 0x08167380; bf2 0x08167390; bf2 0x081673a0,ledger attribution only; retail body not re-inspected,returns saved value: r
+AmbientEffectArea::release,Code/BF2/Game/Objects/Game/AmbientEffectArea.cpp,292,clean,bf2 0x08167220; bf2 0x08167260,ledger attribution only; retail body not re-inspected,returns saved value: r
+AnimatedBundle::release,Code/BF2/Game/Objects/Game/AnimatedBundle.cpp,68,clean,bf2 0x08168350; bf2 0x08168390; bf2 0x081683a0,ledger attribution only; retail body not re-inspected,returns saved value: left
+AntennaObject::release,Code/BF2/Game/Objects/Game/AntennaObject.cpp,138,clean,bf2 0x0816a790; bf2 0x0816a7d0,ledger attribution only; retail body not re-inspected,returns saved value: left
+ControlPoint::release,Code/BF2/Game/Objects/Game/ControlPoint.cpp,72,clean,bf2 0x08172500; bf2 0x08172540; bf2 0x08172550,ledger attribution only; retail body not re-inspected,returns saved value: r
+DestroyableObject::release,Code/BF2/Game/Objects/Game/DestroyableObject.cpp,38,clean,bf2 0x08174120; bf2 0x08174160,ledger attribution only; retail body not re-inspected,returns saved value: r
+DestroyableWindow::release,Code/BF2/Game/Objects/Game/DestroyableWindow.cpp,21,clean,bf2 0x08175030; bf2 0x08175070,ledger attribution only; retail body not re-inspected,returns saved value: result
+DestroyableWindowsBundle::release,Code/BF2/Game/Objects/Game/DestroyableWindowsBundle.cpp,101,clean,bf2 0x081765f0; bf2 0x08176630,ledger attribution only; retail body not re-inspected,returns saved value: result
+EntryPoint::release,Code/BF2/Game/Objects/Game/EntryPoint.cpp,37,clean,bf2 0x081e1640; bf2 0x081e1680; bf2 0x081e1690,ledger attribution only; retail body not re-inspected,returns saved value: left
+GrapplingHookRope::release,Code/BF2/Game/Objects/Game/GrapplingHookRope.cpp,98,clean,bf2 0x08181cf0; bf2 0x08181d30,ledger attribution only; retail body not re-inspected,returns saved value: left
+GrapplingHookRopeContainer::release,Code/BF2/Game/Objects/Game/GrapplingHookRopeContainer.cpp,108,clean,bf2 0x08181fa0; bf2 0x08181fe0; bf2 0x08181ff0; bf2 0x08182000,ledger attribution only; retail body not re-inspected,returns saved value: left
+KitPart::release,Code/BF2/Game/Objects/Game/KitPart.cpp,35,clean,bf2 0x08188180; bf2 0x081881c0; bf2 0x081881d0,ledger attribution only; retail body not re-inspected,returns saved value: count
+Ladder::release,Code/BF2/Game/Objects/Game/Ladder.cpp,157,clean,bf2 0x0818ccb0; bf2 0x0818ccf0,ledger attribution only; retail body not re-inspected,returns saved value: r
+LadderContainer::release,Code/BF2/Game/Objects/Game/LadderContainer.cpp,114,clean,bf2 0x0818cf40; bf2 0x0818cf80; bf2 0x0818cf90; bf2 0x0818cfa0,ledger attribution only; retail body not re-inspected,returns saved value: r
+ObjectSpawner::release,Code/BF2/Game/Objects/Game/ObjectSpawner.cpp,112,clean,bf2 0x08192300; bf2 0x08192340; bf2 0x08192350,ledger attribution only; retail body not re-inspected,returns saved value: r
+OverheadCamera::release,Code/BF2/Game/Objects/Game/OverheadCamera.cpp,69,clean,bf2 0x081e9530; bf2 0x081e9570; bf2 0x081e9580,ledger attribution only; retail body not re-inspected,returns saved value: r
+Parachute::release,Code/BF2/Game/Objects/Game/Parachute.cpp,103,clean,bf2 0x081960a0; bf2 0x081960e0; bf2 0x081960f0; bf2 0x08196100,ledger attribution only; retail body not re-inspected,returns saved value: r
+PlayerControlObject::release,Code/BF2/Game/Objects/Game/PlayerControlObject.cpp,250,clean,bf2 0x081a1860; bf2 0x081a18a0; bf2 0x081a18b0; bf2 0x081a18c0,ledger attribution only; retail body not re-inspected,returns saved value: r
+RemoteControlledObject::release,Code/BF2/Game/Objects/Game/RemoteControlledObject.cpp,66,clean,bf2 0x081a4bf0; bf2 0x081a4c30,ledger attribution only; retail body not re-inspected,returns saved value: left
+RopeLink::release,Code/BF2/Game/Objects/Game/RopeLink.cpp,149,clean,bf2 0x081a5910; bf2 0x081a5950,ledger attribution only; retail body not re-inspected,returns saved value: left
+Soldier::release,Code/BF2/Game/Objects/Game/Soldier.cpp,670,clean,bf2 0x081b1820; bf2 0x081b1860; bf2 0x081b1870; bf2 0x081b1880; bf2 0x081b1890,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SoldierTemplate::release,Code/BF2/Game/Objects/Game/SoldierTemplate.cpp,45,clean,bf2 0x081b8f70,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SupplyDropManager::Release,Code/BF2/Game/Objects/Game/SupplyDropManager.cpp,53,clean,bf2 0x081bd1f0,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+TriggerTemplate::release,Code/BF2/Game/Objects/Game/Trigger.cpp,91,clean,bf2 0x081c3430; bf2 0x081c3470; bf2 0x081c3480; bf2 0x081c3490,ledger attribution only; retail body not re-inspected,returns saved value: r
+Trigger::release,Code/BF2/Game/Objects/Game/Trigger.cpp,131,clean,bf2 0x081c3310,ledger attribution only; retail body not re-inspected,returns saved value: r
+Triggerable::release,Code/BF2/Game/Objects/Game/Triggerable.cpp,52,clean,bf2 0x081c94a0; bf2 0x081c94e0,ledger attribution only; retail body not re-inspected,returns saved value: result
+TriggerableTarget::release,Code/BF2/Game/Objects/Game/TriggerableTarget.cpp,70,clean,bf2 0x081c9750; bf2 0x081c9790,ledger attribution only; retail body not re-inspected,returns saved value: result
+TurnableRemoteControlledObject::release,Code/BF2/Game/Objects/Game/TurnableRemoteControlledObject.cpp,72,clean,bf2 0x081cc670; bf2 0x081cc6b0,ledger attribution only; retail body not re-inspected,returns saved value: left
+Zipline::release,Code/BF2/Game/Objects/Game/Zipline.cpp,130,clean,bf2 0x081d6610; bf2 0x081d6650,ledger attribution only; retail body not re-inspected,returns saved value: left
+ZiplineContainer::release,Code/BF2/Game/Objects/Game/ZiplineContainer.cpp,227,clean,bf2 0x081d6bc0; bf2 0x081d6c00; bf2 0x081d6c10; bf2 0x081d6c20,ledger attribution only; retail body not re-inspected,returns saved value: left
+ZiplineRope::release,Code/BF2/Game/Objects/Game/ZiplineRope.cpp,32,clean,bf2 0x081d6090; bf2 0x081d60d0,ledger attribution only; retail body not re-inspected,returns saved value: left
+AbilityGLComp::release,Code/BF2/Game/Objects/GameLogicComp/AbilityGLComp.cpp,33,clean,bf2 0x082169b0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+AbilityGLCompTemplate::release,Code/BF2/Game/Objects/GameLogicComp/AbilityGLCompTemplate.cpp,40,clean,bf2 0x08217240; bf2 0x08217280,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ArmorGLComp::release,Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp,224,clean,BF2.exe 0x00689550; bf2 0x0821d730,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ArmorGLCompTemplate::release,Code/BF2/Game/Objects/GameLogicComp/ArmorGLCompTemplate.cpp,103,clean,BF2.exe 0x00655FC0; bf2 0x08222790; bf2 0x082227d0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+RadioGLComp::release,Code/BF2/Game/Objects/GameLogicComp/RadioGLComp.cpp,54,clean,bf2 0x08223cf0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+RadioGLCompTemplate::release,Code/BF2/Game/Objects/GameLogicComp/RadioGLCompTemplate.cpp,42,clean,BF2.exe 0x00656B90; bf2 0x08224a00; bf2 0x08224a40,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+GenericFireArmTemplate::release,Code/BF2/Game/Objects/GenericFireArmTemplate.cpp,84,clean,bf2 0x08256b60; bf2 0x08256ba0; bf2 0x08256bb0; bf2 0x08256bc0; bf2 0x08256bd0,ledger attribution only; retail body not re-inspected,returns saved value: refs
+HelpHudComp::release,Code/BF2/Game/Objects/HelpHudCompTemplate.cpp,39,clean,BF2.exe 0x0068AEE0; bf2 0x08226080,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+HelpHudCompTemplate::release,Code/BF2/Game/Objects/HelpHudCompTemplate.cpp,205,clean,BF2.exe 0x0065D730; bf2 0x08227520; bf2 0x08227560,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+IkTemplateComponent::release,Code/BF2/Game/Objects/IkTemplateComponent.cpp,22,clean,BF2.exe 0x00640C90; bf2 0x081e7a70; bf2 0x081e7ab0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+Item::release,Code/BF2/Game/Objects/Item.cpp,45,clean,bf2 0x08182f50; bf2 0x08182f90; bf2 0x08182fa0,ledger attribution only; retail body not re-inspected,returns saved value: refs
+ItemContainerTemplate::release,Code/BF2/Game/Objects/ItemContainerTemplate.cpp,36,clean,bf2 0x08183a60; bf2 0x08183aa0; bf2 0x08183ab0; bf2 0x08183ac0; bf2 0x08183ad0,ledger attribution only; retail body not re-inspected,returns saved value: refs
+ItemTemplate::release,Code/BF2/Game/Objects/ItemTemplate.cpp,24,clean,bf2 0x08183230; bf2 0x08183270; bf2 0x08183280; bf2 0x08183290; bf2 0x081832a0,ledger attribution only; retail body not re-inspected,returns saved value: refs
+ControlPointNetworkable::release,Code/BF2/Game/Objects/Networkables/ControlPointNetworkable.cpp,63,clean,bf2 0x08232350; bf2 0x08232390,ledger attribution only; retail body not re-inspected,returns saved value: r
+DestroyableObjectNetworkable::release,Code/BF2/Game/Objects/Networkables/DestroyableObjectNetworkable.cpp,97,clean,bf2 0x08233340; bf2 0x08233380,ledger attribution only; retail body not re-inspected,returns saved value: r
+DestroyableWindowsBundleNetworkable::release,Code/BF2/Game/Objects/Networkables/DestroyableWindowsBundleNetworkable.cpp,34,clean,bf2 0x08233a90; bf2 0x08233ad0,ledger attribution only; retail body not re-inspected,returns saved value: result
+EngineNetworkable::release,Code/BF2/Game/Objects/Networkables/EngineNetworkable.cpp,233,clean,bf2 0x082360b0; bf2 0x082360f0,ledger attribution only; retail body not re-inspected,returns saved value: r
+FreeCameraNetworkable::release,Code/BF2/Game/Objects/Networkables/FreeCameraNetworkable.cpp,83,clean,bf2 0x08237650; bf2 0x08237690,ledger attribution only; retail body not re-inspected,returns saved value: left
+GenericProjectileNetworkable::release,Code/BF2/Game/Objects/Networkables/GenericProjectileNetworkable.cpp,169,clean,bf2 0x0823aa50; bf2 0x0823aa90,ledger attribution only; retail body not re-inspected,returns saved value: r
+ItemNetworkable::release,Code/BF2/Game/Objects/Networkables/ItemNetworkable.cpp,73,clean,bf2 0x0823bca0; bf2 0x0823bce0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+KitNetworkable::release,Code/BF2/Game/Objects/Networkables/KitNetworkable.cpp,52,clean,bf2 0x0823c010; bf2 0x0823c050,ledger attribution only; retail body not re-inspected,returns saved value: r
+OverheadCameraNetworkable::release,Code/BF2/Game/Objects/Networkables/OverheadCameraNetworkable.cpp,85,clean,bf2 0x0823d530; bf2 0x0823d570,ledger attribution only; retail body not re-inspected,returns saved value: left
+PlayerControlObjectNetworkable::release,Code/BF2/Game/Objects/Networkables/PlayerControlObjectNetworkable.cpp,138,clean,bf2 0x0823ec70; bf2 0x0823ecb0,ledger attribution only; retail body not re-inspected,returns saved value: r
+RotationalBundleNetworkable::release,Code/BF2/Game/Objects/Networkables/RotationalBundleNetworkable.cpp,174,clean,bf2 0x08241110; bf2 0x08241150,ledger attribution only; retail body not re-inspected,returns saved value: r
+SimpleObjectNetworkable::release,Code/BF2/Game/Objects/Networkables/SimpleObjectNetworkable.cpp,142,clean,bf2 0x08245c60; bf2 0x08245ca0,ledger attribution only; retail body not re-inspected,returns saved value: r
+SoldierNetworkable::release,Code/BF2/Game/Objects/Networkables/SoldierNetworkable.cpp,189,clean,bf2 0x0824bf00; bf2 0x0824bf40,ledger attribution only; retail body not re-inspected,returns saved value: r
+SpringNetworkable::release,Code/BF2/Game/Objects/Networkables/SpringNetworkable.cpp,77,clean,bf2 0x0824cd20; bf2 0x0824cd60,ledger attribution only; retail body not re-inspected,returns saved value: r
+TargetObjectNetworkable::release,Code/BF2/Game/Objects/Networkables/TargetObjectNetworkable.cpp,76,clean,bf2 0x0824d750; bf2 0x0824d790,ledger attribution only; retail body not re-inspected,returns saved value: left
+TriggerableTargetNetworkable::release,Code/BF2/Game/Objects/Networkables/TriggerableTargetNetworkable.cpp,71,clean,bf2 0x0824eb90; bf2 0x0824ebd0,ledger attribution only; retail body not re-inspected,returns saved value: result
+ObjectSpawnerTemplate::release,Code/BF2/Game/Objects/ObjectSpawnerTemplate.cpp,54,clean,bf2 0x08192a30; bf2 0x08192a70; bf2 0x08192a80; bf2 0x08192a90,ledger attribution only; retail body not re-inspected,returns saved value: r
+AntennaObjectTemplate::release,Code/BF2/Game/Objects/PerClassTemplateBodies.cpp,99,clean,bf2 0x0816a890; bf2 0x0816a8d0; bf2 0x0816a8e0,ledger attribution only; retail body not re-inspected,returns saved value: r
+AnimatedBundleTemplate::release,Code/BF2/Game/Objects/PerClassTemplateBodies.cpp,171,clean,bf2 0x08168500; bf2 0x08168540; bf2 0x08168550; bf2 0x08168560,ledger attribution only; retail body not re-inspected,returns saved value: r
+FreeCameraTemplate::release,Code/BF2/Game/Objects/PerClassTemplateBodies.cpp,257,clean,bf2 0x081e6830; bf2 0x081e6870; bf2 0x081e6880; bf2 0x081e6890,ledger attribution only; retail body not re-inspected,returns saved value: r
+RemoteControlledObjectTemplate::release,Code/BF2/Game/Objects/PerClassTemplateBodies.cpp,314,clean,bf2 0x081a4d40; bf2 0x081a4d80; bf2 0x081a4d90; bf2 0x081a4da0,ledger attribution only; retail body not re-inspected,returns saved value: r
+TurnableRemoteControlledObjectTemplate::release,Code/BF2/Game/Objects/PerClassTemplateBodies.cpp,375,clean,bf2 0x081cc7a0; bf2 0x081cc7e0; bf2 0x081cc7f0; bf2 0x081cc800,ledger attribution only; retail body not re-inspected,returns saved value: r
+OverheadCameraTemplate::release,Code/BF2/Game/Objects/PerClassTemplateBodies.cpp,617,clean,bf2 0x081e9af0; bf2 0x081e9b30; bf2 0x081e9b40; bf2 0x081e9b50,ledger attribution only; retail body not re-inspected,returns saved value: r
+GrapplingHookRopeTemplate::release,Code/BF2/Game/Objects/PerClassTemplateBodies.cpp,734,clean,bf2 0x08181de0; bf2 0x08181e20; bf2 0x08181e30,ledger attribution only; retail body not re-inspected,returns saved value: r
+PlayerControlObjectTemplate::release,Code/BF2/Game/Objects/PlayerControlObjectTemplate.cpp,180,clean,bf2 0x08195e20; bf2 0x08195e60; bf2 0x08195e70; bf2 0x08195e80; bf2 0x08195e90,ledger attribution only; retail body not re-inspected,returns saved value: refs
+LadderContainerTemplate::release,Code/BF2/Game/Objects/PlayerControlObjectTemplate.cpp,675,clean,bf2 0x0818d230; bf2 0x0818d270; bf2 0x0818d280; bf2 0x0818d290; bf2 0x0818d2a0,ledger attribution only; retail body not re-inspected,returns saved value: count
+ZiplineContainerTemplate::release,Code/BF2/Game/Objects/PlayerControlObjectTemplate.cpp,745,clean,bf2 0x081d6e90; bf2 0x081d6ed0; bf2 0x081d6ee0; bf2 0x081d6ef0; bf2 0x081d6f00,ledger attribution only; retail body not re-inspected,returns saved value: r
+GrapplingHookRopeContainerTemplate::release,Code/BF2/Game/Objects/PlayerControlObjectTemplate.cpp,789,clean,bf2 0x081821e0; bf2 0x08182220; bf2 0x08182230; bf2 0x08182240; bf2 0x08182250,ledger attribution only; retail body not re-inspected,returns saved value: left
+PostProcessComp::release,Code/BF2/Game/Objects/PostProcessCompTemplate.cpp,66,clean,bf2 0x08227d60,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PostProcessCompTemplate::release,Code/BF2/Game/Objects/PostProcessCompTemplate.cpp,147,clean,bf2 0x08228630; bf2 0x08228670,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultCollisionComp::release,Code/BF2/Game/Objects/Projectiles/CollisionComponents/DefaultCollisionComp.cpp,61,clean,bf2 0x08289450; bf2 0x08289490,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultCollisionCompTemplate::release,Code/BF2/Game/Objects/Projectiles/CollisionComponents/DefaultCollisionComp.cpp,243,clean,bf2 0x08289770; bf2 0x082897a0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ReplenishCollisionComp::release,Code/BF2/Game/Objects/Projectiles/CollisionComponents/ReplenishCollisionComp.cpp,50,clean,bf2 0x0828a460; bf2 0x0828a4a0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ReplenishCollisionCompTemplate::release,Code/BF2/Game/Objects/Projectiles/CollisionComponents/ReplenishCollisionComp.cpp,160,clean,bf2 0x0828a760; bf2 0x0828a790,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ResurrectCollisionComp::release,Code/BF2/Game/Objects/Projectiles/CollisionComponents/ResurrectCollisionComp.cpp,51,clean,bf2 0x0828b400; bf2 0x0828b440,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ResurrectCollisionCompTemplate::release,Code/BF2/Game/Objects/Projectiles/CollisionComponents/ResurrectCollisionComp.cpp,153,clean,bf2 0x0828b730; bf2 0x0828b760,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+StickyCollisionComp::release,Code/BF2/Game/Objects/Projectiles/CollisionComponents/StickyCollisionComp.cpp,107,clean,bf2 0x0828d9a0; bf2 0x0828d9e0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+StickyCollisionCompTemplate::release,Code/BF2/Game/Objects/Projectiles/CollisionComponents/StickyCollisionComp.cpp,485,clean,bf2 0x0828db20; bf2 0x0828db50,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultDetonationComp::release,Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp,168,clean,bf2 0x08291060; bf2 0x082910a0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultDetonationCompTemplate::release,Code/BF2/Game/Objects/Projectiles/DetonationComponents/DefaultDetonationComp.cpp,778,clean,bf2 0x08291190,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ReplenishDetonationComp::release,Code/BF2/Game/Objects/Projectiles/DetonationComponents/ReplenishDetonationComp.cpp,37,clean,bf2 0x082921a0; bf2 0x082921e0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ReplenishDetonationCompTemplate::release,Code/BF2/Game/Objects/Projectiles/DetonationComponents/ReplenishDetonationComp.cpp,170,clean,bf2 0x082922a0; bf2 0x08292340,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultFollowComp::release,Code/BF2/Game/Objects/Projectiles/FollowComponents/DefaultFollowComp.cpp,182,clean,bf2 0x08297a70; bf2 0x08297ab0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultFollowCompTemplate::release,Code/BF2/Game/Objects/Projectiles/FollowComponents/DefaultFollowComp.cpp,453,clean,bf2 0x08297b80; bf2 0x08297bb0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PreDestinedFollowComp::release,Code/BF2/Game/Objects/Projectiles/FollowComponents/PreDestinedFollowComp.cpp,55,clean,bf2 0x08298b80; bf2 0x08298bc0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PreDestinedFollowCompTemplate::release,Code/BF2/Game/Objects/Projectiles/FollowComponents/PreDestinedFollowComp.cpp,218,clean,bf2 0x08298c90; bf2 0x08298cc0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+GenericProjectile::release,Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,302,clean,bf2 0x082875d0; bf2 0x08287610; bf2 0x08287620,ledger attribution only; retail body not re-inspected,returns saved value: r
+GenericProjectileTemplate::release,Code/BF2/Game/Objects/Projectiles/GenericProjectileTemplate.cpp,140,clean,bf2 0x08287bd0; bf2 0x08287c10; bf2 0x08287c20; bf2 0x08287c30; bf2 0x08287c40,ledger attribution only; retail body not re-inspected,returns saved value: r
+DefaultPenetrateComp::release,Code/BF2/Game/Objects/Projectiles/PenetrateComponents/DefaultPenetrateComp.cpp,119,clean,bf2 0x0829bc70; bf2 0x0829bcb0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultPenetrateCompTemplate::release,Code/BF2/Game/Objects/Projectiles/PenetrateComponents/DefaultPenetrateComp.cpp,413,clean,bf2 0x0829bdc0; bf2 0x0829bdf0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultRicochetComp::release,Code/BF2/Game/Objects/Projectiles/RicochetComponents/DefaultRicochetComp.cpp,106,clean,bf2 0x0829a220; bf2 0x0829a260,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultRicochetCompTemplate::release,Code/BF2/Game/Objects/Projectiles/RicochetComponents/DefaultRicochetComp.cpp,264,clean,bf2 0x0829a370; bf2 0x0829a3a0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+FixedTargetComp::release,Code/BF2/Game/Objects/Projectiles/SeekComponents/FixedTargetComp.cpp,43,clean,bf2 0x08293e30; bf2 0x08293e70,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+FixedTargetCompTemplate::release,Code/BF2/Game/Objects/Projectiles/SeekComponents/FixedTargetComp.cpp,179,clean,bf2 0x08293fb0; bf2 0x08293fe0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SeekClosestTargetComp::release,Code/BF2/Game/Objects/Projectiles/SeekComponents/SeekClosestTargetComp.cpp,63,clean,bf2 0x08295860; bf2 0x082958a0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SeekClosestTargetCompTemplate::release,Code/BF2/Game/Objects/Projectiles/SeekComponents/SeekClosestTargetComp.cpp,298,clean,bf2 0x082959a0; bf2 0x082959d0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultProjectileSoundComp::release,Code/BF2/Game/Objects/Projectiles/SoundComponents/DefaultProjectileSoundComp.cpp,54,clean,bf2 0x08292f40; bf2 0x08292f80,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultProjectileSoundCompTemplate::release,Code/BF2/Game/Objects/Projectiles/SoundComponents/DefaultProjectileSoundComp.cpp,134,clean,bf2 0x08293070; bf2 0x082930a0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SpawnPoint::release,Code/BF2/Game/Objects/SpawnPoint.cpp,97,clean,bf2 0x08116880; bf2 0x081168c0; bf2 0x081168d0,ledger attribution only; retail body not re-inspected,returns saved value: r
+SpawnPointTemplate::release,Code/BF2/Game/Objects/SpawnPointTemplate.cpp,67,clean,bf2 0x081177d0; bf2 0x08117810; bf2 0x08117820,ledger attribution only; retail body not re-inspected,returns saved value: r
+StrategicObjectComp::release,Code/BF2/Game/Objects/StrategicObjectComp.cpp,23,clean,BF2.exe 0x006BC9A0; bf2 0x08228c60,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+StrategicObjectCompTemplate::release,Code/BF2/Game/Objects/StrategicObjectCompTemplate.cpp,33,clean,bf2 0x082297b0; bf2 0x082297f0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DestroyableWindowTemplate::release,Code/BF2/Game/Objects/TemplateLeaves.cpp,138,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+EnvMapTemplate::release,Code/BF2/Game/Objects/TemplateLeaves.cpp,340,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+HookLinkTemplate::release,Code/BF2/Game/Objects/TemplateLeaves.cpp,408,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+LadderTemplate::release,Code/BF2/Game/Objects/TemplateLeaves.cpp,431,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+RopeLinkTemplate::release,Code/BF2/Game/Objects/TemplateLeaves.cpp,465,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ZiplineRopeTemplate::release,Code/BF2/Game/Objects/TemplateLeaves.cpp,482,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+ZiplineTemplate::release,Code/BF2/Game/Objects/TemplateLeaves.cpp,506,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+DestroyableWindowsBundleTemplate::release,Code/BF2/Game/Objects/TemplateLeaves.cpp,830,clean,bf2 0x08176800; bf2 0x08176840; bf2 0x08176850; bf2 0x08176860,ledger attribution only; retail body not re-inspected,returns saved value: refs
+TriggerableTargetTemplate::release,Code/BF2/Game/Objects/TemplateLeaves.cpp,980,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+TriggerableTemplate::release,Code/BF2/Game/Objects/TemplateLeaves.cpp,1007,clean,not re-inspected,source macro expansion inspected,returns count saved before delete this
+VehicleHudComp::release,Code/BF2/Game/Objects/VehicleHudCompTemplate.cpp,90,clean,BF2.exe 0x0065B460; BF2.exe 0x0068A030; bf2 0x0822a1d0; bf2 0x0822cfb0; bf2 0x0822cff0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+VehicleHudCompTemplate::release,Code/BF2/Game/Objects/VehicleHudCompTemplate.cpp,335,clean,BF2.exe 0x0065B460; bf2 0x0822cfb0; bf2 0x0822cff0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+LightSourceTemplate::release,Code/BF2/Game/Objects/Visual/LightSourceTemplate.cpp,93,clean,bf2 0x082b3b90; bf2 0x082b3bd0,ledger attribution only; retail body not re-inspected,returns saved value: r
+WarningHudComp::release,Code/BF2/Game/Objects/WarningHudCompTemplate.cpp,40,clean,bf2 0x0822d820,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+WarningHudCompTemplate::release,Code/BF2/Game/Objects/WarningHudCompTemplate.cpp,156,clean,bf2 0x0822e320; bf2 0x0822e360,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+WeaponComp::release,Code/BF2/Game/Objects/WeaponComp.cpp,27,clean,bf2 0x082590c0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ProjectileComp::release,Code/BF2/Game/Objects/WeaponComp.cpp,101,clean,bf2 0x08289350,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+WeaponHudComp::release,Code/BF2/Game/Objects/WeaponHudCompTemplate.cpp,58,clean,BF2.exe 0x0065C870; bf2 0x0822eb10; bf2 0x08230820; bf2 0x08230860,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+WeaponHudCompTemplate::release,Code/BF2/Game/Objects/WeaponHudCompTemplate.cpp,238,clean,BF2.exe 0x0065C870; bf2 0x08230820; bf2 0x08230860,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultAmmoComp::release,Code/BF2/Game/Objects/Weapons/AmmoComponents/DefaultAmmoComp.cpp,36,clean,bf2 0x08259bc0; bf2 0x08259c00,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultAmmoCompTemplate::release,Code/BF2/Game/Objects/Weapons/AmmoComponents/DefaultAmmoComp.cpp,70,clean,bf2 0x08259ca0; bf2 0x08259d10,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ReplenishingAmmoComp::release,Code/BF2/Game/Objects/Weapons/AmmoComponents/ReplenishingAmmoComp.cpp,91,clean,bf2 0x0825c070; bf2 0x0825c0b0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ReplenishingAmmoCompTemplate::release,Code/BF2/Game/Objects/Weapons/AmmoComponents/ReplenishingAmmoComp.cpp,612,clean,bf2 0x0825c1e0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultAnimationComp::release,Code/BF2/Game/Objects/Weapons/AnimationComponents/DefaultAnimationComp.cpp,41,clean,bf2 0x0827b290; bf2 0x0827b2d0,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+DefaultAnimationCompTemplate::release,Code/BF2/Game/Objects/Weapons/AnimationComponents/DefaultAnimationComp.cpp,186,clean,bf2 0x0827b380; bf2 0x0827b3b0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ThrownAnimationComp::release,Code/BF2/Game/Objects/Weapons/AnimationComponents/ThrownAnimationComp.cpp,33,clean,bf2 0x0827bd30; bf2 0x0827bd70,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ThrownAnimationCompTemplate::release,Code/BF2/Game/Objects/Weapons/AnimationComponents/ThrownAnimationComp.cpp,129,clean,bf2 0x0827be60; bf2 0x0827be90,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SimpleDeviationComp::release,Code/BF2/Game/Objects/Weapons/DeviationComponents/SimpleDeviationComp.cpp,36,clean,bf2 0x0825dbf0; bf2 0x0825dc30,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SimpleDeviationCompTemplate::release,Code/BF2/Game/Objects/Weapons/DeviationComponents/SimpleDeviationComp.cpp,105,clean,bf2 0x0825dd40; bf2 0x0825dd80,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SoldierDeviationComp::release,Code/BF2/Game/Objects/Weapons/DeviationComponents/SoldierDeviationComp.cpp,94,clean,bf2 0x0825ef40; bf2 0x0825ef80,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SoldierDeviationCompTemplate::release,Code/BF2/Game/Objects/Weapons/DeviationComponents/SoldierDeviationComp.cpp,289,clean,bf2 0x0825f0b0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+TargetDeviationComp::release,Code/BF2/Game/Objects/Weapons/DeviationComponents/TargetDeviationComp.cpp,54,clean,bf2 0x08260340; bf2 0x08260380,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+TargetDeviationCompTemplate::release,Code/BF2/Game/Objects/Weapons/DeviationComponents/TargetDeviationComp.cpp,154,clean,bf2 0x08260490; bf2 0x082604d0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ExplosivesFireComp::release,Code/BF2/Game/Objects/Weapons/FireComponents/ExplosivesFireComp.cpp,66,clean,bf2 0x08262890; bf2 0x082628d0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ExplosivesFireCompTemplate::release,Code/BF2/Game/Objects/Weapons/FireComponents/ExplosivesFireComp.cpp,544,clean,bf2 0x08262a30; bf2 0x08262a70,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+LPFireComp::release,Code/BF2/Game/Objects/Weapons/FireComponents/LPFireComp.cpp,43,clean,bf2 0x08267630; bf2 0x08267670,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+LPFireCompTemplate::release,Code/BF2/Game/Objects/Weapons/FireComponents/LPFireComp.cpp,161,clean,bf2 0x08267870; bf2 0x082678b0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+MultiFireComp::release,Code/BF2/Game/Objects/Weapons/FireComponents/MultiFireComp.cpp,82,clean,bf2 0x0826af40; bf2 0x0826af80,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+MultiFireCompTemplate::release,Code/BF2/Game/Objects/Weapons/FireComponents/MultiFireComp.cpp,503,clean,bf2 0x0826b0d0; bf2 0x0826b110,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SingleFireComp::release,Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp,112,clean,bf2 0x0826d860; bf2 0x0826d8a0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SingleFireCompTemplate::release,Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp,523,clean,bf2 0x0826d9f0; bf2 0x0826da30,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SpawnObjectFireComp::release,Code/BF2/Game/Objects/Weapons/FireComponents/SpawnObjectFireComp.cpp,93,clean,bf2 0x0826eb20; bf2 0x0826eb60,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SpawnObjectFireCompTemplate::release,Code/BF2/Game/Objects/Weapons/FireComponents/SpawnObjectFireComp.cpp,301,clean,bf2 0x0826ed10; bf2 0x0826ed50,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ThrownFireComp::release,Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp,60,clean,bf2 0x08270c00; bf2 0x08270c40,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ThrownFireCompTemplate::release,Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp,493,clean,bf2 0x08270d60; bf2 0x08270da0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+GenericFireArm::release,Code/BF2/Game/Objects/Weapons/GenericFireArm.cpp,167,clean,bf2 0x08256540; bf2 0x08256580; bf2 0x08256590; bf2 0x082565a0; bf2 0x082565b0; bf2 0x082565c0,ledger attribution only; retail body not re-inspected,deleting branch returns literal zero before any later member access
+SoldierBasedRecoilComp::release,Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp,81,clean,bf2 0x0827e1a0; bf2 0x0827e1e0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SoldierBasedRecoilCompTemplate::release,Code/BF2/Game/Objects/Weapons/RecoilComponents/SoldierBasedRecoilComp.cpp,294,clean,bf2 0x0827e370; bf2 0x0827e3b0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+RecoilComp::release,Code/BF2/Game/Objects/Weapons/RecoilComponents/WeaponBasedRecoilComp.cpp,54,clean,bf2 0x0827c550; bf2 0x0827c590,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+WeaponBasedRecoilComp::release,Code/BF2/Game/Objects/Weapons/RecoilComponents/WeaponBasedRecoilComp.cpp,133,clean,bf2 0x0827f670; bf2 0x0827f6b0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+WeaponBasedRecoilCompTemplate::release,Code/BF2/Game/Objects/Weapons/RecoilComponents/WeaponBasedRecoilComp.cpp,349,clean,bf2 0x0827f7a0; bf2 0x0827f7e0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultSoundComp::release,Code/BF2/Game/Objects/Weapons/SoundComponents/DefaultSoundComp.cpp,92,clean,bf2 0x08272c40; bf2 0x08272c80,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultSoundCompTemplate::release,Code/BF2/Game/Objects/Weapons/SoundComponents/DefaultSoundComp.cpp,452,clean,bf2 0x08272ed0; bf2 0x08272f00,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+LPTargetComp::release,Code/BF2/Game/Objects/Weapons/TargetComponents/LPTargetComp.cpp,127,clean,bf2 0x082756e0; bf2 0x08275720,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+LPTargetCompTemplate::release,Code/BF2/Game/Objects/Weapons/TargetComponents/LPTargetComp.cpp,514,clean,bf2 0x08275810; bf2 0x08275900,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+MultiFireArmTargetComp::release,Code/BF2/Game/Objects/Weapons/TargetComponents/MultiFireArmTargetComp.cpp,69,clean,bf2 0x08276e80; bf2 0x08276ec0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+MultiFireArmTargetCompTemplate::release,Code/BF2/Game/Objects/Weapons/TargetComponents/MultiFireArmTargetComp.cpp,274,clean,bf2 0x08276f90; bf2 0x08277040,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SimpleTargetComp::release,Code/BF2/Game/Objects/Weapons/TargetComponents/SimpleTargetComp.cpp,34,clean,bf2 0x08277dd0; bf2 0x08277e10,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SimpleTargetCompTemplate::release,Code/BF2/Game/Objects/Weapons/TargetComponents/SimpleTargetComp.cpp,120,clean,bf2 0x08277ee0; bf2 0x08277f90,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+TargetComp::release,Code/BF2/Game/Objects/Weapons/TargetComponents/TargetComp.cpp,93,clean,bf2 0x082799d0; bf2 0x08279a10,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+TargetCompTemplate::release,Code/BF2/Game/Objects/Weapons/TargetComponents/TargetComp.cpp,420,clean,bf2 0x08279ae0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultZoomComp::release,Code/BF2/Game/Objects/Weapons/ZoomComponents/DefaultZoomComp.cpp,124,clean,bf2 0x0829d4b0; bf2 0x0829d4f0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultZoomCompTemplate::release,Code/BF2/Game/Objects/Weapons/ZoomComponents/DefaultZoomComp.cpp,444,clean,bf2 0x0829d670; bf2 0x0829d6b0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ToggleCameraComp::release,Code/BF2/Game/Objects/Weapons/ZoomComponents/ToggleCameraComp.cpp,84,clean,bf2 0x0829e880; bf2 0x0829e8c0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ToggleCameraCompTemplate::release,Code/BF2/Game/Objects/Weapons/ZoomComponents/ToggleCameraComp.cpp,283,clean,bf2 0x0829e9d0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+WindAffector::release,Code/BF2/Game/Objects/WindAffector.cpp,129,clean,bf2 0x082b4680,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+WindAffectorTemplate::release,Code/BF2/Game/Objects/WindAffector.cpp,317,clean,bf2 0x082b50a0; bf2 0x082b50e0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ClanManager::release,Code/BF2/Game/Persistence/ClanManager.cpp,17,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+GSServerSideNameValidation::release,Code/BF2/Game/Persistence/GSServerSideNameValidation.cpp,18,clean,bf2 0x082bde70,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+LeaderBoard::release,Code/BF2/Game/Persistence/LeaderBoard.cpp,18,clean,bf2 0x082c0cc0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+NewsManager::release,Code/BF2/Game/Persistence/NewsManager.cpp,20,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+Persistence::release,Code/BF2/Game/Persistence/Persistence.cpp,28,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+PlayerAwards::release,Code/BF2/Game/Persistence/PlayerAwards.cpp,45,clean,bf2 0x082c7230,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PlayerRankInfo::release,Code/BF2/Game/Persistence/PlayerRankInfo.cpp,21,clean,bf2 0x082c8150,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PlayerStats::release,Code/BF2/Game/Persistence/PlayerStats.cpp,30,clean,bf2 0x082c8980,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PlayerStatsManager::release,Code/BF2/Game/Persistence/PlayerStatsManager.cpp,223,clean,BF2.exe 0x004733F0; bf2 0x082f5a30,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PlayerUnlockInfo::release,Code/BF2/Game/Persistence/PlayerUnlockInfo.cpp,18,clean,bf2 0x082f6a70,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PlayerUnlocks::release,Code/BF2/Game/Persistence/PlayerUnlocks.cpp,44,clean,bf2 0x082f8110,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+RankManager::release,Code/BF2/Game/Persistence/RankManager.cpp,17,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+SearchForPlayer::release,Code/BF2/Game/Persistence/SearchForPlayer.cpp,21,clean,bf2 0x082f8d70,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+StatsManager::release,Code/BF2/Game/Persistence/StatsManager.cpp,25,clean,bf2 0x082f9500,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ProfileManager::release,Code/BF2/Game/ProfileManager.cpp,58,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+PythonComp::release,Code/BF2/Game/Python/PythonHost.cpp,678,clean,bf2 0x0815ca60,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+NullNametagManager::release,Code/BF2/Game/SingletonServer.cpp,30,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+VideoSettings::release,Code/BF2/Game/VideoSettings.cpp,116,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+VoipMixerLineList::release,Code/BF2/Game/VoipClient/VoipMixer.cpp,119,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+BundledMesh::release,Code/BF2/Geom/BundledMesh.cpp,163,clean,RendDX9.dll 0x101071F0,retail instructions inspected with local llvm-objdump,"esi retained across call [vptr+0x34]; mov eax,esi"
+BundledMeshOptimizer::release,Code/BF2/Geom/BundledMeshOptimizer.cpp,110,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+BundledMeshState::release,Code/BF2/Geom/BundledMeshStateManager.cpp,76,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+BundledMeshStateManager::release,Code/BF2/Geom/BundledMeshStateManager.cpp,134,clean,RendDX9.dll 0x10193830,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+BundledMeshTemplate::release,Code/BF2/Geom/BundledMeshTemplate.cpp,129,clean,not mapped,source inspection only; retail address not mapped,returns saved value: n
+DecalManager::release,Code/BF2/Geom/DecalSystem/DecalManager.cpp,157,clean,RendDX9.dll 0x10126F00,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DecalObject::release,Code/BF2/Geom/DecalSystem/DecalObject.cpp,546,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+decal_object::release,Code/BF2/Geom/DecalSystem/DecalObjectAccess.h,67,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+DecalShadowManager::release,Code/BF2/Geom/DecalSystem/DecalShadowManager.cpp,98,clean,RendDX9.dll 0x101274E0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+GeometryTemplateManager::release,Code/BF2/Geom/GeometryTemplateManager.cpp,229,clean,RendDX9.dll 0x100C8732,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+HemiMapManager::release,Code/BF2/Geom/HemiMapManager/HemiMapManager.cpp,205,clean,RendDX9.dll 0x1012C1C0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+LightGeometry::release,Code/BF2/Geom/LightGeometry.cpp,80,clean,RendDX9.dll 0x101329D0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+LightmapGeneration::release,Code/BF2/Geom/LightmapGeneration/LightmapGeneration.cpp,1153,clean,RendDX9.dll 0x100B04E0,ledger attribution only; retail body not re-inspected,returns saved value: count
+MeshLightSampler::release,Code/BF2/Geom/LightmapGeneration/MeshLightSampling.cpp,268,clean,RendDX9.dll 0x101BEF70,ledger attribution only; retail body not re-inspected,returns saved value: count
+LightningManager::release,Code/BF2/Geom/LightningManager.cpp,179,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+MeshOptimizer::release,Code/BF2/Geom/MeshOptimizer.cpp,171,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+MeshTemplate::release,Code/BF2/Geom/MeshTemplate.cpp,322,clean,not mapped,source inspection only; retail address not mapped,returns saved value: count
+ModuleGeom::release,Code/BF2/Geom/ModuleGeom.cpp,250,clean,RendDX9.dll 0x10051820,retail instructions inspected with local llvm-objdump,"esi retained across engine free; mov eax,esi"
+NametagManager::release,Code/BF2/Geom/NametagManager.cpp,801,clean,RendDX9.dll 0x10132880,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+od_release,Code/BF2/Geom/ObjectDrawer.cpp,143,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+ObjectDrawer::release,Code/BF2/Geom/ObjectDrawer.cpp,603,clean,RendDX9.dll 0x100FAFF0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+MeshParticleMesh::release,Code/BF2/Geom/ParticleSystem/MeshParticleMesh/MeshParticleMesh.cpp,194,clean,RendDX9.dll 0x10103C20,retail instructions inspected with local llvm-objdump,"esi retained across call [vptr+0x34]; mov eax,esi"
+mpm_release,Code/BF2/Geom/ParticleSystem/MeshParticleMesh/MeshParticleMesh.cpp,505,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+mpms_release,Code/BF2/Geom/ParticleSystem/MeshParticleMesh/MeshParticleMesh.cpp,559,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+MeshParticleMeshTemplate::release,Code/BF2/Geom/ParticleSystem/MeshParticleMesh/MeshParticleMeshTemplate.cpp,235,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+psm_release,Code/BF2/Geom/ParticleSystem/ParticleSystemManager.cpp,326,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+ParticleSystemManager::release,Code/BF2/Geom/ParticleSystem/ParticleSystemManager.cpp,1639,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+RainManager::release,Code/BF2/Geom/Rain/RainManager.cpp,199,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+rc_release,Code/BF2/Geom/RoadCompiled.cpp,118,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+rg_release,Code/BF2/Geom/RoadCompiled.cpp,183,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+RoadCompiled::release,Code/BF2/Geom/RoadCompiled.cpp,501,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+rcr_release,Code/BF2/Geom/RoadCompiledRenderer.cpp,218,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+RoadCompiledRenderer::release,Code/BF2/Geom/RoadCompiledRenderer.cpp,442,clean,RendDX9.dll 0x10145690,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+RoadCompiledTemplate::release,Code/BF2/Geom/RoadCompiledTemplate.cpp,89,clean,RendDX9.dll 0x1013B2B0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+RoadEditable::release,Code/BF2/Geom/RoadEditable.cpp,292,clean,RendDX9.dll 0x10143460,ledger attribution only; retail body not re-inspected,returns saved value: count
+RoadEditableRenderer::release,Code/BF2/Geom/RoadEditableRenderer.cpp,54,clean,RendDX9.dll 0x10144760,ledger attribution only; retail body not re-inspected,returns saved value: count
+RoadTemplate::release,Code/BF2/Geom/RoadTemplate.cpp,91,clean,RendDX9.dll 0x1013ADF0,ledger attribution only; retail body not re-inspected,returns saved value: count
+SkinnedMesh::release,Code/BF2/Geom/SkinnedMesh.cpp,747,clean,RendDX9.dll 0x101071F0,retail instructions inspected with local llvm-objdump,"esi retained across call [vptr+0x34]; mov eax,esi"
+skm_release,Code/BF2/Geom/SkinnedMesh.cpp,2040,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+skm_release,Code/BF2/Geom/SkinnedMeshRenderer.cpp,152,clean,RendDX9.dll 0x101240C0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+SkinnedMeshTemplate::release,Code/BF2/Geom/SkinnedMeshTemplate.cpp,170,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+SkyDome::release,Code/BF2/Geom/SkyDome.cpp,577,clean,RendDX9.dll 0x1013A0C0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+sm_release,Code/BF2/Geom/StaticMesh.cpp,146,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+sm_ls_release,Code/BF2/Geom/StaticMesh.cpp,493,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+StaticMesh::release,Code/BF2/Geom/StaticMesh.cpp,1074,corrected,RendDX9.dll 0x10103C20,retail instructions inspected with local llvm-objdump,"esi retained across call [vptr+0x34]; mov eax,esi"
+StaticMeshOptimizer::release,Code/BF2/Geom/StaticMeshOptimizer.cpp,117,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+smr_release,Code/BF2/Geom/StaticMeshRenderer.cpp,135,clean,RendDX9.dll 0x10123980,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+shaderMaterial_release,Code/BF2/Geom/StaticMeshStateManager.cpp,157,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+staticMeshStateManager_release,Code/BF2/Geom/StaticMeshStateManager.cpp,196,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+StaticMeshStateManager::release,Code/BF2/Geom/StaticMeshStateManager.cpp,269,clean,RendDX9.dll 0x101A9A20,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+StaticMeshTemplate::release,Code/BF2/Geom/StaticMeshTemplate.cpp,679,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+sr_release,Code/BF2/Geom/SwiffRender.cpp,1309,clean,RendDX9.dll 0x10155C70,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+Terrain::release,Code/BF2/Geom/Terrain.cpp,586,clean,not mapped,source inspection only; retail address not mapped,returns saved value: left
+TerrainEditable::release,Code/BF2/Geom/TerrainEditable.cpp,348,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+TerrainLightSampler::release,Code/BF2/Geom/TerrainLightSampling.cpp,184,clean,RendDX9.dll 0x1019AE20,ledger attribution only; retail body not re-inspected,returns saved value: count
+UndergrowthSystem::release,Code/BF2/Geom/UndergrowthSystem.cpp,258,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+WeatherManager::release,Code/BF2/Geom/WeatherManager.cpp,92,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+lm_release,Code/BF2/Geom/XpLightManager.cpp,5749,clean,RendDX9.dll 0x100F7A50,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+LightManager::release,Code/BF2/Geom/XpLightManager.cpp,7115,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+LightManager::HostAbi::release,Code/BF2/Geom/XpLightManager.cpp,8165,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+DebugBlockGraphD3D::release,Code/BF2/GeomMisc/DebugBlockGraphD3D.cpp,213,clean,RendDX9.dll 0x10097390,ledger attribution only; retail body not re-inspected,returns saved value: count
+DebugGraphRenderer::release,Code/BF2/GeomMisc/DebugBlockGraphD3D.cpp,482,clean,RendDX9.dll 0x10097640,ledger attribution only; retail body not re-inspected,returns saved value: count
+dgr_release,Code/BF2/GeomMisc/DebugBlockGraphD3D.cpp,531,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+box_release,Code/BF2/GeomMisc/DebugBoxMesh.cpp,144,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+boxTemplate_release,Code/BF2/GeomMisc/DebugBoxMesh.cpp,209,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+DebugCircleDrawer::release,Code/BF2/GeomMisc/DebugCircleDrawer.cpp,154,clean,not mapped,source inspection only; retail address not mapped,returns saved value: result
+cylinder_release,Code/BF2/GeomMisc/DebugCylinderMesh.cpp,95,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+cylinderTemplate_release,Code/BF2/GeomMisc/DebugCylinderMesh.cpp,183,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+DebugLineDrawer::release,Code/BF2/GeomMisc/DebugLineDrawer.cpp,215,clean,not mapped,source inspection only; retail address not mapped,returns saved value: result
+dlg_release,Code/BF2/GeomMisc/DebugLineGraphD3d.cpp,164,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+DebugLineGraphD3D::release,Code/BF2/GeomMisc/DebugLineGraphD3d.cpp,361,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+plane_release,Code/BF2/GeomMisc/DebugPlaneMesh.cpp,144,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+planeTemplate_release,Code/BF2/GeomMisc/DebugPlaneMesh.cpp,225,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+polygon_release,Code/BF2/GeomMisc/DebugPolygonMesh.cpp,84,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+polygonTemplate_release,Code/BF2/GeomMisc/DebugPolygonMesh.cpp,164,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+DebugRenderer::release,Code/BF2/GeomMisc/DebugRenderer.cpp,161,clean,not mapped,source inspection only; retail address not mapped,returns saved value: result
+sphere_release,Code/BF2/GeomMisc/DebugSphereMesh.cpp,138,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+sphereTemplate_release,Code/BF2/GeomMisc/DebugSphereMesh.cpp,219,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+drawer_release,Code/BF2/GeomMisc/DebugTextDrawer.cpp,67,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+DebugTextWriter::release,Code/BF2/GeomMisc/DebugTextWriter.cpp,184,clean,RendDX9.dll 0x1009BD00,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DebugTextWriterManager::release,Code/BF2/GeomMisc/DebugTextWriter.cpp,536,clean,RendDX9.dll 0x1009BD00; RendDX9.dll 0x1009BFC0,ledger attribution only; retail body not re-inspected,returns saved value: refs
+torus_release,Code/BF2/GeomMisc/DebugTorusMesh.cpp,86,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+torusTemplate_release,Code/BF2/GeomMisc/DebugTorusMesh.cpp,166,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+xMesh_release,Code/BF2/GeomMisc/DebugXMesh.cpp,102,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+xMeshTemplate_release,Code/BF2/GeomMisc/DebugXMesh.cpp,182,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+EditorSpline::release,Code/BF2/GeomMisc/EditorSpline.cpp,416,clean,not mapped,source inspection only; retail address not mapped,returns saved value: count
+FontPorted::release,Code/BF2/GeomMisc/FontSystem/FontSystem.cpp,248,clean,RendDX9.dll 0x10087220; RendDX9.dll 0x10087E30,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+EditorFont::release,Code/BF2/GeomMisc/FontSystem/FontSystem.cpp,683,clean,RendDX9.dll 0x10088070,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DifFont::release,Code/BF2/GeomMisc/FontSystem/SwiffFont.cpp,514,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+FontRenderer::release,Code/BF2/GeomMisc/FontSystem/SwiffFont.cpp,1621,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+fr_release,Code/BF2/GeomMisc/FontSystem/SwiffFont.cpp,1670,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+FontSystem::release,Code/BF2/GeomMisc/FontSystem/SwiffFont.cpp,2873,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+fs_release,Code/BF2/GeomMisc/FontSystem/SwiffFont.cpp,2895,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+LoadingScreen::release,Code/BF2/GeomMisc/LoadingScreen/LoadingScreen.cpp,115,clean,not mapped,source inspection only; retail address not mapped,returns saved value: count
+fsm_release,Code/BF2/GeomMisc/MenuRend/FSMoviePlayer.cpp,102,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+FSMoviePlayer::release,Code/BF2/GeomMisc/MenuRend/FSMoviePlayer.cpp,191,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+meme_release,Code/BF2/GeomMisc/MenuRend/MemeTexture.cpp,155,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+MemeTexture::release,Code/BF2/GeomMisc/MenuRend/MemeTexture.cpp,401,clean,RendDX9.dll 0x10089640,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+qd_release,Code/BF2/GeomMisc/MenuRend/QuadDrawer.cpp,208,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+QuadDrawer::release,Code/BF2/GeomMisc/MenuRend/QuadDrawer.cpp,404,clean,RendDX9.dll 0x1008CAB0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+QuadOutputCache::release,Code/BF2/GeomMisc/MenuRend/QuadOutputCache.cpp,112,clean,RendDX9.dll 0x1008ABE0,ledger attribution only; retail body not re-inspected,returns saved value: count
+VideoTarget::release,Code/BF2/GeomMisc/MenuRend/Video.cpp,230,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+vt_release,Code/BF2/GeomMisc/MenuRend/Video.cpp,272,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+Video::release,Code/BF2/GeomMisc/MenuRend/Video.cpp,646,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+vid_release,Code/BF2/GeomMisc/MenuRend/Video.cpp,693,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+ModuleGeomMisc::release,Code/BF2/GeomMisc/ModuleGeomMisc.cpp,105,clean,RendDX9.dll 0x10051820,retail instructions inspected with local llvm-objdump,"esi retained across engine free; mov eax,esi"
+OverlayTexture::release,Code/BF2/GeomMisc/OverlayTexture.cpp,205,clean,RendDX9.dll 0x10088830,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PerlinNoise::release,Code/BF2/GeomMisc/PerlinNoise.cpp,92,clean,not mapped,source inspection only; retail address not mapped,returns saved value: count
+BufferedStream::release,Code/BF2/IO/File/BufferedStream.cpp,23,clean,BF2.exe 0x006CC2D0; bf2 0x08480350; bf2 0x08480390; bf2 0x084803a0,ledger attribution only; retail body not re-inspected,returns saved value: count
+FileChangeManager::release,Code/BF2/IO/File/FileChangeManager.cpp,48,clean,BF2.exe 0x006CB820; bf2 0x08483060; bf2 0x084830a0,ledger attribution only; retail body not re-inspected,returns saved value: count
+FileManager::release,Code/BF2/IO/File/FileManager.cpp,1066,clean,bf2 0x084899c0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+UnixFileStream::release,Code/BF2/IO/File/UnixFileStream.cpp,77,clean,bf2 0x084a8810,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+UnixFileSystem::release,Code/BF2/IO/File/UnixFileSystem.cpp,146,clean,bf2 0x084a88a0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+Win32AsyncResult::release,Code/BF2/IO/File/Win32FileSystem.cpp,166,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+Win32FileStream::release,Code/BF2/IO/File/Win32FileSystem.cpp,235,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+Win32FileSystem::release,Code/BF2/IO/File/Win32FileSystem.cpp,445,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+ZipArchive::release,Code/BF2/IO/File/ZipArchive.cpp,49,clean,BF2.exe 0x006CE560; bf2 0x0848cd60,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ZipReadStream::release,Code/BF2/IO/File/ZipArchive.cpp,490,clean,bf2 0x0848ceb0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ZipArchiveHandler::release,Code/BF2/IO/File/ZipArchiveHandler.cpp,22,corrected,BF2.exe 0x006ABFD0; bf2 ELF 0x0848CE40,retail instructions inspected with local llvm-objdump,PE esi / ELF ebx retained across operator delete; copied to eax
+ControlMap::release,Code/BF2/IO/Input/ControlMap.cpp,179,clean,BF2.exe 0x006B0D30; bf2 0x08496f60,ledger attribution only; retail body not re-inspected,returns saved value: count
+ControlMapManager::release,Code/BF2/IO/Input/ControlMapManager.cpp,60,clean,BF2.exe 0x004B0370; bf2 0x08499620,ledger attribution only; retail body not re-inspected,returns saved value: count
+DX8InputDeviceManager::release,Code/BF2/IO/Input/DX8InputDeviceManager.cpp,23,clean,not mapped,source inspection only; retail address not mapped,returns saved value: count
+GameControllerDevice::release,Code/BF2/IO/Input/GameControllerDevice.cpp,153,clean,BF2.exe 0x006D7130,ledger attribution only; retail body not re-inspected,returns saved value: refs
+InputManager::release,Code/BF2/IO/Input/InputManager.cpp,148,clean,BF2.exe 0x006A45C0; bf2 0x084a0a10,ledger attribution only; retail body not re-inspected,returns saved value: count
+KeyboardDevice::release,Code/BF2/IO/Input/KeyboardDevice.cpp,41,clean,BF2.exe 0x006AE6E0,ledger attribution only; retail body not re-inspected,returns saved value: count
+MouseDevice::release,Code/BF2/IO/Input/MouseDevice.cpp,57,clean,BF2.exe 0x006D86F0,ledger attribution only; retail body not re-inspected,returns saved value: count
+NativeGameControllerDevice::release,Code/BF2/IO/Input/NativeGameControllerDevice.cpp,71,clean,not mapped,source inspection only; retail address not mapped,returns saved value: refs
+NativeInputDeviceManager::release,Code/BF2/IO/Input/NativeInputDeviceManager.cpp,29,clean,not mapped,source inspection only; retail address not mapped,returns saved value: count
+NativeKeyboardDevice::release,Code/BF2/IO/Input/NativeKeyboardDevice.cpp,37,clean,not mapped,source inspection only; retail address not mapped,returns saved value: count
+NativeMouseDevice::release,Code/BF2/IO/Input/NativeMouseDevice.cpp,53,clean,not mapped,source inspection only; retail address not mapped,returns saved value: count
+NullInputDeviceManager::release,Code/BF2/IO/Input/NullInputDeviceManager.cpp,35,clean,bf2 0x084a1790,ledger attribution only; retail body not re-inspected,returns saved value: count
+ExcelLexicon::release,Code/BF2/IO/Localization/ExcelLexicon.cpp,48,clean,BF2.exe 0x004A7480; bf2 0x08465720,ledger attribution only; retail body not re-inspected,returns saved value: count
+NetworkableInfo::release,Code/BF2/IO/Network/NetworkableInfo.cpp,52,clean,BF2.exe 0x006D8830; bf2 0x08466780,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+NetworkableInfoManager::release,Code/BF2/IO/Network/NetworkableInfo.cpp,228,clean,BF2.exe 0x006D0980; bf2 0x08468120,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+NetClient::release,Code/BF2/IO/Network/ProtocolLayer/NetClient.cpp,132,clean,not mapped,source inspection only; retail address not mapped,returns saved value: r
+NetServer::release,Code/BF2/IO/Network/ProtocolLayer/NetServer.cpp,105,clean,BF2.exe 0x006B99A0; bf2 0x08478760,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+NullCacheManager::release,Code/BF2/IO/Resource/NullCacheManager.cpp,33,clean,bf2 0x08435b90,ledger attribution only; retail body not re-inspected,returns saved value: count
+NullResourceManager::release,Code/BF2/IO/Resource/NullResourceManager.cpp,32,clean,bf2 0x08435cb0,ledger attribution only; retail body not re-inspected,returns saved value: count
+AsyncMultiStream::release,Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,29,clean,bf2 0x0847f610,ledger attribution only; retail body not re-inspected,returns saved value: count
+AsyncMultiStreamer::release,Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,165,clean,BF2.exe 0x006AC14B; bf2 0x0847f590,ledger attribution only; retail body not re-inspected,returns saved value: count
+MemStream::release,Code/BF2/IO/Stream/MemStream.cpp,73,clean,BF2.exe 0x006CBA90; bf2 0x0848a110; bf2 0x0848a150,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DummySyncResult::release,Code/BF2/IO/Stream/MemStream.h,39,clean,bf2 0x0848a1f0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ZStream::release,Code/BF2/IO/Stream/ZStream.cpp,49,clean,bf2 0x0848d410,ledger attribution only; retail body not re-inspected,returns saved value: references
+BetweenRoundsLogic::release,Code/BF2/Menu/BetweenRoundsLogic.cpp,92,clean,not mapped,source inspection only; retail address not mapped,returns saved value: left
+HudConsoleModule::release,Code/BF2/Menu/ClientConsoleModules.cpp,15,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+ProfileConsoleModule::release,Code/BF2/Menu/ClientConsoleModules.cpp,47,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+EndOfRoundLogic::release,Code/BF2/Menu/EndOfRoundLogic.cpp,42,clean,not mapped,source inspection only; retail address not mapped,returns saved value: left
+LoadGameLogic::release,Code/BF2/Menu/LoadGameLogic.cpp,45,clean,not mapped,source inspection only; retail address not mapped,returns saved value: left
+MainMenuLogic::release,Code/BF2/Menu/MainMenuLogic.cpp,105,clean,not mapped,source inspection only; retail address not mapped,returns saved value: left
+MenuTeamManager::release,Code/BF2/Menu/MenuTeamManager.cpp,42,clean,not mapped,source inspection only; retail address not mapped,returns saved value: count
+ServerBrowser::release,Code/BF2/Menu/ServerBrowser.cpp,208,clean,not mapped,source inspection only; retail address not mapped,returns saved value: left
+ServerBrowserManager::release,Code/BF2/Menu/ServerBrowserManager.cpp,42,clean,not mapped,source inspection only; retail address not mapped,returns saved value: left
+ServerLogoManager::release,Code/BF2/Menu/ServerLogoManager.cpp,38,clean,not mapped,source inspection only; retail address not mapped,returns saved value: references
+SwiffHost::release,Code/BF2/Menu/SwiffHost.cpp,246,clean,BF2.exe 0x004A2AD0,ledger attribution only; retail body not re-inspected,returns saved value: left
+BasicPhysicsSystem::release,Code/BF2/Physics/BasicPhysicsSystem.cpp,47,clean,bf2 0x0835c4d0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+CollisionManager::release,Code/BF2/Physics/CollisionManager.cpp,156,clean,bf2 0x0839d860,ledger attribution only; retail body not re-inspected,returns saved value: refs
+CollisionMesh::release,Code/BF2/Physics/CollisionMesh.cpp,79,clean,bf2 0x0839e560,ledger attribution only; retail body not re-inspected,returns saved value: r
+Heightmap::release,Code/BF2/Physics/Heightmap.cpp,166,clean,bf2 0x08384a30,ledger attribution only; retail body not re-inspected,returns saved value: r
+HeightmapCluster::release,Code/BF2/Physics/HeightmapCluster.cpp,101,clean,bf2 0x08386e60,ledger attribution only; retail body not re-inspected,returns saved value: count
+HeightmapClusterEditable::release,Code/BF2/Physics/HeightmapClusterEditable.cpp,101,clean,BF2.exe 0x006F86C0; bf2 0x0838b940; bf2 0x0838b980,ledger attribution only; retail body not re-inspected,returns saved value: refs
+HeightmapEditable::release,Code/BF2/Physics/HeightmapEditable.cpp,62,clean,BF2.exe 0x006F7E50; bf2 0x0838ccf0; bf2 0x0838cd30; bf2 0x0838cd40,ledger attribution only; retail body not re-inspected,returns saved value: refs
+MaterialManager::release,Code/BF2/Physics/MaterialManager.cpp,36,clean,bf2 0x08110dd0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PhysicsFloatingBundle::release,Code/BF2/Physics/PhysicsFloatingBundle.cpp,38,clean,bf2 0x082aa5d0,ledger attribution only; retail body not re-inspected,returns saved value: left
+PhysicsNode::release,Code/BF2/Physics/PhysicsNode.cpp,137,clean,bf2 0x083615d0,ledger attribution only; retail body not re-inspected,returns saved value: r
+PhysicsNodeManager::release,Code/BF2/Physics/PhysicsNodeManager.cpp,50,clean,bf2 0x08361d80,ledger attribution only; retail body not re-inspected,returns saved value: count
+PhysicsSpring::release,Code/BF2/Physics/PhysicsSpring.cpp,56,clean,bf2 0x082ab8a0,ledger attribution only; retail body not re-inspected,returns saved value: left
+PhysicsWing::release,Code/BF2/Physics/PhysicsWing.cpp,53,clean,bf2 0x082ac5e0,ledger attribution only; retail body not re-inspected,returns saved value: left
+PointPhysicsNode::release,Code/BF2/Physics/PointPhysicsNode.cpp,65,clean,bf2 0x08363510,ledger attribution only; retail body not re-inspected,returns saved value: r
+PointResponsePhysics::release,Code/BF2/Physics/PointResponsePhysics.cpp,65,clean,bf2 0x08364eb0,ledger attribution only; retail body not re-inspected,returns saved value: r
+ResponsePhysics::release,Code/BF2/Physics/ResponsePhysics.cpp,104,clean,bf2 0x0836fb50,ledger attribution only; retail body not re-inspected,returns saved value: r
+ResponsePhysicsManager::release,Code/BF2/Physics/ResponsePhysicsManager.cpp,187,clean,bf2 0x08372a40,ledger attribution only; retail body not re-inspected,returns saved value: count
+RotationalPointPhysicsNode::release,Code/BF2/Physics/RotationalPointPhysicsNode.cpp,51,clean,bf2 0x08373730,ledger attribution only; retail body not re-inspected,returns saved value: r
+RotationalPointResponsePhysics::release,Code/BF2/Physics/RotationalPointResponsePhysics.cpp,63,clean,bf2 0x083753f0,ledger attribution only; retail body not re-inspected,returns saved value: r
+SoldierPhysicsNode::release,Code/BF2/Physics/SoldierPhysicsNode.cpp,99,clean,bf2 0x083769e0,ledger attribution only; retail body not re-inspected,returns saved value: r
+SoldierResponsePhysics::release,Code/BF2/Physics/SoldierResponse.cpp,250,clean,bf2 0x0837cb50,ledger attribution only; retail body not re-inspected,returns saved value: r
+StaticPhysicsNode::release,Code/BF2/Physics/StaticPhysicsNode.cpp,33,clean,bf2 0x0837ce50,ledger attribution only; retail body not re-inspected,returns saved value: r
+StaticResponsePhysics::release,Code/BF2/Physics/StaticResponsePhysics.cpp,32,clean,bf2 0x0837db50,ledger attribution only; retail body not re-inspected,returns saved value: r
+Release,Code/BF2/Platform/Gfx/D3D9Forward/ForwardRuntime.h,90,clean,not mapped,intentional native implementation; source inspection,returns saved value: r
+Release,Code/BF2/Platform/Gfx/D3D9Forward/Generated/ForwardWrappers.cpp,1810,clean,not mapped,intentional native implementation; source inspection,returns saved value: static_cast<ULONG>(r)
+COM pointer release helper,Code/BF2/Platform/Gfx/Metal/D3DXLine.cpp,16,clean,not mapped,intentional native implementation; source inspection,no post-deletion member access; forwards or does not self-delete
+Release,Code/BF2/Platform/Gfx/Metal/D3DXLine.cpp,93,clean,not mapped,intentional native implementation; source inspection,returns saved value: n
+Release,Code/BF2/Platform/Gfx/Metal/D3DXMath.cpp,51,clean,not mapped,intentional native implementation; source inspection,returns saved value: n
+Release,Code/BF2/Platform/Gfx/Metal/D3DXMesh.cpp,109,clean,not mapped,intentional native implementation; source inspection,returns saved value: n
+Release,Code/BF2/Platform/Gfx/Metal/D3DXTextures.cpp,168,clean,not mapped,intentional native implementation; source inspection,returns saved value: n
+Release,Code/BF2/Platform/Gfx/Metal/Device.cpp,150,clean,not mapped,intentional native implementation; source inspection,returns saved value: n
+Release,Code/BF2/Platform/Gfx/Metal/Device.cpp,323,clean,not mapped,intentional native implementation; source inspection,returns saved value: n
+SwapChain::Release,Code/BF2/Platform/Gfx/Metal/Device.cpp,498,clean,not mapped,intentional native implementation; source inspection,returns saved value: n
+Release,Code/BF2/Platform/Gfx/Metal/Effect.cpp,75,clean,not mapped,intentional native implementation; source inspection,returns saved value: n
+Release,Code/BF2/Platform/Gfx/Metal/Effect.cpp,136,clean,not mapped,intentional native implementation; source inspection,returns saved value: n
+Release,Code/BF2/Platform/Gfx/Metal/Effect.cpp,700,clean,not mapped,intentional native implementation; source inspection,returns saved value: n
+Renderer::release,Code/BF2/RendDX9/BF2Render.cpp,1422,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+DX9RendModule::release,Code/BF2/RendDX9/BF2Render.cpp,6683,clean,RendDX9.dll 0x10051820,retail instructions inspected with local llvm-objdump,"esi retained across engine free; mov eax,esi"
+vertexBufferRelease,Code/BF2/RendDX9/BufferManager.cpp,569,clean,RendDX9.dll 0x10014510,ledger attribution only; retail body not re-inspected,returns void; engineFree is the final statement
+indexBufferRelease,Code/BF2/RendDX9/BufferManager.cpp,734,clean,RendDX9.dll 0x10014300,ledger attribution only; retail body not re-inspected,returns void; engineFree is the final statement
+vertexDeclarationRelease,Code/BF2/RendDX9/BufferManager.cpp,842,clean,RendDX9.dll 0x10014790,ledger attribution only; retail body not re-inspected,returns void; engineFree is the final statement
+vertexBufferReleaseReference,Code/BF2/RendDX9/BufferManager.cpp,1133,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+releaseThunk,Code/BF2/RendDX9/DiceEffect.h,181,clean,RendDX9.dll 0x1001D710,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+DefaultParameterOwner::release,Code/BF2/RendDX9/Effect.cpp,143,clean,RendDX9.dll 0x10021160; RendDX9.dll 0x100222B0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+ShaderParameter::release,Code/BF2/RendDX9/Effect.cpp,195,clean,RendDX9.dll 0x100222B0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+Effect::release,Code/BF2/RendDX9/Effect.cpp,367,clean,RendDX9.dll 0x10021160,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+effect_release,Code/BF2/RendDX9/Effect.cpp,1064,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+FXParameterImpl::release,Code/BF2/RendDX9/FXParameter.cpp,106,clean,RendDX9.dll 0x100222E0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+el_release,Code/BF2/RendDX9/PostProductionFrameWork.cpp,605,clean,not mapped,source inspection only; retail address not mapped,returns saved value: v
+queryReleaseRef,Code/BF2/RendDX9/QueryManager.cpp,446,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+em_release,Code/BF2/RendDX9/Ra/EffectManager.cpp,359,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+includeListenerRelease,Code/BF2/RendDX9/Ra/EffectManager.cpp,642,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+EffectManager::release,Code/BF2/RendDX9/Ra/EffectManager.cpp,687,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+MetaFx::release,Code/BF2/RendDX9/Ra/RaShaderPermutator.cpp,467,clean,RendDX9.dll 0x10041A20,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+sm_release,Code/BF2/RendDX9/ShaderManager.cpp,225,clean,RendDX9.dll 0x10025950,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+smRelease,Code/BF2/RendDX9/StateManager.cpp,688,clean,RendDX9.dll 0x100264B0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+textureReleaseRef,Code/BF2/RendDX9/Texture.cpp,163,clean,not mapped,source inspection only; retail address not mapped,returns void; afterwards only clears the caller's pointer
+tm_release,Code/BF2/RendDX9/TextureManager.cpp,356,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+TextureManager::release,Code/BF2/RendDX9/TextureManager.cpp,438,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+EnvMapManager::release,Code/BF2/RendMisc/EnvMapSystem/EnvMapManager.cpp,65,clean,RendDX9.dll 0x101C1F70,ledger attribution only; retail body not re-inspected,returns saved value: result
+EnvMapObject::release,Code/BF2/RendMisc/EnvMapSystem/EnvMapObject.cpp,84,clean,RendDX9.dll 0x101C4120,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+RendModule::release,Code/BF2/RendMisc/RendModule.cpp,30,clean,RendDX9.dll 0x10051820,retail instructions inspected with local llvm-objdump,"esi retained across engine free; mov eax,esi"
+RenderView::release,Code/BF2/RendMisc/RenderView.cpp,209,clean,not mapped,source inspection only; retail address not mapped,returns saved value: remaining
+BinTreeCuller::release,Code/BF2/Scene/Object/BinTreeCuller.cpp,80,clean,bf2 0x083060c0,ledger attribution only; retail body not re-inspected,returns saved value: result
+Object::release,Code/BF2/Scene/Object/Object.cpp,602,clean,bf2 ELF 0x0816BD70,retail instructions inspected with local llvm-objdump,"ebx retained across virtual deletion; mov eax,ebx"
+ObjectManager::release,Code/BF2/Scene/Object/ObjectManager.cpp,537,clean,bf2 ELF 0x0831B110,retail instructions inspected with local llvm-objdump,"ebx retained across virtual deletion; mov eax,ebx"
+ObjectPriorityCalculator::release,Code/BF2/Scene/Object/ObjectPriorityCalculator.cpp,19,clean,bf2 0x0831b6e0,ledger attribution only; retail body not re-inspected,returns saved value: result
+ObjectTemplateManager::release,Code/BF2/Scene/Object/ObjectTypes/Base/ObjectTemplateManager.cpp,80,clean,BF2.exe 0x00730A80; bf2 0x08325660,ledger attribution only; retail body not re-inspected,returns saved value: count
+PlayerManager::release,Code/BF2/Scene/Object/PlayerManager.cpp,84,clean,bf2 0x083035a0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+QuadTreeCuller::release,Code/BF2/Scene/Object/QuadTreeCuller.cpp,114,clean,bf2 0x0831f5c0,ledger attribution only; retail body not re-inspected,returns saved value: result
+WindManager::release,Code/BF2/Scene/Object/WindManager.cpp,60,clean,bf2 0x08320d20,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PortalManager::release,Code/BF2/Scene/Object/WorldObjTemplPortal/PortalManager.cpp,85,clean,bf2 0x083285d0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+PortalPassing::release,Code/BF2/Scene/Object/WorldObjTemplPortal/PortalPassing.cpp,38,clean,BF2.exe 0x007355E0; bf2 0x08328cb0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+Sector::release,Code/BF2/Scene/Object/WorldObjTemplPortal/Sector.cpp,37,clean,bf2 0x083294c0,ledger attribution only; retail body not re-inspected,returns saved value: remaining
+BfSoundNull::release,Code/BF2/Sound/BfSound.cpp,76,clean,bf2 0x083dc290,ledger attribution only; retail body not re-inspected,returns saved value: r
+BfSound::release,Code/BF2/Sound/BfSound.cpp,304,clean,not mapped,source inspection only; retail address not mapped,returns saved value: r
+NullSoundTemplate::release,Code/BF2/Sound/NullSound.cpp,19,clean,bf2 0x083dc860,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+NullSound::release,Code/BF2/Sound/NullSound.h,380,clean,bf2 0x083dc690,ledger attribution only; retail body not re-inspected,no post-deletion member access; forwards or does not self-delete
+SoundTemplate::release,Code/BF2/Sound/SoundEngine/Sound.cpp,65,clean,BF2Audio.dll 0x10015B00,ledger attribution only; retail body not re-inspected,deleting branch returns literal zero before any later member access
+Sound::release,Code/BF2/Sound/SoundEngine/Sound.cpp,427,clean,BF2Audio.dll 0x10016B30,retail instructions inspected with local llvm-objdump,"deleting arm calls [vptr+0x74], then xor eax,eax and returns"
+SoundFile::release,Code/BF2/Sound/SoundEngine/SoundFile.cpp,104,clean,not mapped,source inspection only; retail address not mapped,deleting branch returns literal zero before any later member access
+SoundObjectTemplate::release,Code/BF2/Sound/SoundObjectTemplate.cpp,126,clean,bf2 0x083f71c0; bf2 0x083f7200; bf2 0x083f7210,ledger attribution only; retail body not re-inspected,returns saved value: r
+ProbeGameLogic::release,Code/Build/bootmain.cpp,170,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+static_plugins::release,Code/StaticPlugins/StaticPlugins.cpp,137,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+vertexDeclarationRelease,Code/Tests/fsmovie_runtime.cpp,157,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+vertexBufferRelease,Code/Tests/fsmovie_runtime.cpp,168,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+textureReleaseRef,Code/Tests/light_manager_runtime.cpp,2214,clean,not mapped,source inspection only; retail address not mapped,returns void; afterwards only clears the caller's pointer
+textureReleaseRef,Code/Tests/particle_instance_type1_runtime.cpp,23,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+vertexBufferRelease,Code/Tests/particle_renderer_fixture_support.h,40,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+indexBufferRelease,Code/Tests/particle_renderer_fixture_support.h,41,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+vertexDeclarationRelease,Code/Tests/quad_drawer_states_runtime.cpp,133,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+textureReleaseRef,Code/Tests/resource_manager_lifecycle_runtime.cpp,133,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+vertexBufferRelease,Code/Tests/road_objects_runtime.cpp,593,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+indexBufferRelease,Code/Tests/road_objects_runtime.cpp,679,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+textureReleaseRef,Code/Tests/road_objects_runtime.cpp,689,clean,not mapped,source inspection only; retail address not mapped,no post-deletion member access; forwards or does not self-delete
+EditorGame::release,Code/Tools/BF2Editor/App/EditorGame.cpp,90,clean,not mapped,intentional native implementation; source inspection,never self-deletes; returns --m_refCount
+EditorLevel::release,Code/Tools/BF2Editor/App/EditorLevel.cpp,546,clean,not mapped,intentional native implementation; source inspection,no post-deletion member access; forwards or does not self-delete
+FrozenFrame::release,Code/Tools/BF2Editor/App/FrozenFrame.cpp,46,clean,not mapped,intentional native implementation; source inspection,no post-deletion member access; forwards or does not self-delete
+MinimapPanel::release,Code/Tools/BF2Editor/App/MinimapPanel.cpp,98,clean,not mapped,intentional native implementation; source inspection,no post-deletion member access; forwards or does not self-delete

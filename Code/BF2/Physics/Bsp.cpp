@@ -7,14 +7,27 @@
 #include <string>
 #include <cmath>
 #include <cstdio>
+#include <cfloat>
+#include <cstddef>
 
 #include "../Core/Debug.h"
 #include "../IO/Stream/IStream.h"
 #include "CollisionGeometry.h"
+#include "GeomUtil.h"
 
 namespace dice {
 namespace hfe {
 namespace world {
+
+#if defined(_M_IX86)
+static_assert(sizeof(BspNode) == 0x28, "retail BSP node extent");
+static_assert(offsetof(BspNode, childNode1) == 0x20, "retail BSP children");
+static_assert(sizeof(BspNode::Context) == 0x44, "retail legacy query context");
+static_assert(offsetof(BspNode::Context, closestPoint) == 0x30, "retail query output");
+static_assert(offsetof(Bsp, m_buildVertices) == 0x48, "retail legacy builder vertices");
+static_assert(sizeof(Bsp) == 0x54, "retail BSP extent");
+#endif
+static_assert(sizeof(BspNode::SplitPlane) == 0x18, "serialized split plane extent");
 
 int Bsp::m_totalCheckedFaces = 0;                          // the TU's first static
 
@@ -50,6 +63,217 @@ void BspNode::destroy()
 void BspNode::addFace(Face* face)
 {
     faces[faceCount++] = face;
+}
+
+// ELF 0x0838D7A0. Absent children retain their existing pointers; pools must contain fresh nodes.
+bool BspNode::load(io::IStream* stream, Face**& faceLists, Face*& faceRecords, BspNode*& nodes)
+{
+    stream->read(&planePoint, 24);
+    stream->read(&faceCount, 4);
+    if (faceCount)
+    {
+        faces = faceLists;
+        faceLists += faceCount;
+    }
+    else faces = 0;
+    for (unsigned int i = 0; i < static_cast<unsigned int>(faceCount); ++i)
+    {
+        int index;
+        stream->read(&index, 4);
+        faces[i] = faceRecords + index;
+    }
+    unsigned char hasLeft;
+    stream->read(&hasLeft, 1);
+    if (hasLeft)
+    {
+        childNode1 = nodes++;
+        childNode1->load(stream, faceLists, faceRecords, nodes);
+    }
+    unsigned char hasRight;
+    stream->read(&hasRight, 1);
+    if (hasRight)
+    {
+        childNode2 = nodes++;
+        childNode2->load(stream, faceLists, faceRecords, nodes);
+    }
+    return true;
+}
+
+// ELF 0x0838D950. Writes each child flag immediately before that child's recursive data.
+bool BspNode::save(io::IStream* stream, const Bsp& bsp) const
+{
+    stream->write(&planePoint, 24);
+    const int count = faceCount;
+    stream->write(&count, 4);
+    for (unsigned int i = 0; i < static_cast<unsigned int>(faceCount); ++i)
+    {
+        const unsigned int index = bsp.findFaceIndex(faces[i]);
+        stream->write(&index, 4);
+    }
+    const bool hasLeft = childNode1 != 0;
+    stream->write(&hasLeft, 1);
+    if (hasLeft) childNode1->save(stream, bsp);
+    const bool hasRight = childNode2 != 0;
+    stream->write(&hasRight, 1);
+    if (hasRight) childNode2->save(stream, bsp);
+    return true;
+}
+
+namespace {
+// [INFERRED] Packaging of the three inlined face-side loops in the legacy builder.
+unsigned int legacyFaceSides(const BspNode::Face& face, const std::vector<Vec3>& vertices,
+                              const Vec3& point, const Vec3& normal)
+{
+    const unsigned short indices[3] = {face.v0, face.v1, face.v2};
+    unsigned int previous = 0;
+    for (int i = 0; i < 3; ++i)
+    {
+        const Vec3& vertex = vertices[indices[i]];
+        const float distance = (vertex.x - point.x) * normal.x
+                             + (vertex.y - point.y) * normal.y
+                             + (vertex.z - point.z) * normal.z;
+        const unsigned int side = 1 + !(distance < 0.0f);
+        if (i > 0 && side != previous) return 3;
+        previous = side;
+    }
+    return previous;
+}
+}
+
+// ELF 0x0838DAB0.
+void BspNode::autoSplit(const LocalBoundingBox& bounds, Bsp& bsp)
+{
+    if (findSplitPlane(bounds, bsp))
+    {
+        createChildNodesFromSplitPlane(bsp);
+        LocalBoundingBox left, right;
+        const SplitPlane plane = {planePoint, planeNormal};
+        splitBoundingBox(&left, &right, bounds, plane);
+        if (childNode1) childNode1->autoSplit(left, bsp);
+        if (childNode2) childNode2->autoSplit(right, bsp);
+    }
+}
+
+// ELF 0x0838DBE0. The upper bound uses max + tolerance, as shipped.
+bool BspNode::findSplitPlane(const LocalBoundingBox& bounds, Bsp& bsp)
+{
+    if (faceCount != 0 && static_cast<unsigned int>(faceCount) < static_cast<unsigned int>(bsp.m_minSplitFaces))
+        return false;
+    const int axis = bounds.getMajorAxis();
+    const Vec3& size = const_cast<LocalBoundingBox&>(bounds).getSize();
+    float step = (&size.x)[axis];
+    if (step < bsp.m_minSplitSize) return false;
+    const Vec3 axes[3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
+    const float minimum = (&bounds.m_min.x)[axis];
+    planePoint = Vec3{axes[axis].x * minimum, axes[axis].y * minimum, axes[axis].z * minimum};
+    planeNormal = axes[axis];
+    step *= 0.5f;
+    float& split = (&planePoint.x)[axis];
+    split += step;
+    int leftCount = -1;
+    const float tolerance = bsp.m_minSplitSize / 25.0f;
+    int previous;
+    do
+    {
+        previous = leftCount;
+        leftCount = 0;
+        for (unsigned int i = 0; i < static_cast<unsigned int>(faceCount); ++i)
+            leftCount += legacyFaceSides(*faces[i], *bsp.m_buildVertices, planePoint, planeNormal) & 1;
+        step *= 0.5f;
+        if (step < tolerance) break;
+        const int half = static_cast<int>(static_cast<unsigned int>(faceCount) >> 1);
+        if (leftCount < half) split += step;
+        else
+        {
+            if (leftCount <= half) break;
+            split -= step;
+        }
+    } while (leftCount != previous);
+    if (!(split >= tolerance + (&bounds.m_min.x)[axis])) return false;
+    if (!(tolerance + (&bounds.m_max.x)[axis] >= split)) return false;
+    return bsp.m_minSplitFaces / 2 < leftCount
+        && leftCount < static_cast<int>(static_cast<unsigned int>(faceCount)
+                       - (static_cast<unsigned int>(bsp.m_minSplitFaces) >> 1));
+}
+
+// ELF 0x0838DEB0. Faces crossing the plane are retained by both children.
+void BspNode::createChildNodesFromSplitPlane(Bsp& bsp)
+{
+    std::vector<Face*> left, right;
+    for (unsigned int i = 0; i < static_cast<unsigned int>(faceCount); ++i)
+    {
+        const unsigned int sides = legacyFaceSides(*faces[i], *bsp.m_buildVertices, planePoint, planeNormal);
+        if (sides & 1) left.push_back(faces[i]);
+        if (sides & 2) right.push_back(faces[i]);
+    }
+    if (!left.empty()) childNode1 = bsp.allocateNewBspNode(left);
+    if (!right.empty()) childNode2 = bsp.allocateNewBspNode(right);
+    if (faces) delete[] faces;
+    faces = 0;
+    bsp.m_totalFaceRefs -= faceCount;
+    faceCount = 0;
+}
+
+// ELF 0x0838E140. Chooses the box's major axis, regardless of the supplied plane normal.
+void BspNode::splitBoundingBox(LocalBoundingBox* left, LocalBoundingBox* right,
+    const LocalBoundingBox& bounds, const SplitPlane& plane)
+{
+    left->m_min = bounds.m_min;
+    left->m_max = bounds.m_max;
+    left->m_derivedDataDirty = true;
+    right->m_min = bounds.m_min;
+    right->m_max = bounds.m_max;
+    right->m_derivedDataDirty = true;
+    const int axis = bounds.getMajorAxis();
+    (&left->m_max.x)[axis] = (&plane.point.x)[axis];
+    (&right->m_min.x)[axis] = (&plane.point.x)[axis];
+}
+
+// ELF 0x0838E1D0. Searches leaves with at least ten faces; steps are unchecked in retail.
+void BspNode::autoAddSplitPlane(const std::vector<Vec3>& vertices, const Vec3& minimum,
+    const Vec3& maximum, const Vec3& normal, float step, Bsp& bsp)
+{
+    const unsigned int count = static_cast<unsigned int>(faceCount);
+    if (count - 1 <= 8) return;
+    if (count)
+    {
+        Vec3 point = minimum;
+        for (int axis = 0; axis < 3; ++axis)
+            if ((&normal.x)[axis] == 0.0f) (&point.x)[axis] = 0.0f;
+        SplitPlane best = {};
+        Vec3 candidateNormal = normal;
+        const Vec3 increment = {normal.x * step, normal.y * step, step * normal.z};
+        float bestCost = 10.0f;
+        for (;;)
+        {
+            planePoint = point;
+            planeNormal = candidateNormal;
+            int leftCount = 0, rightCount = 0;
+            for (unsigned int i = 0; i < count; ++i)
+            {
+                const unsigned int sides = legacyFaceSides(*faces[i], vertices, point, candidateNormal);
+                leftCount += sides & 1;
+                if (sides & 2) ++rightCount;
+            }
+            float cost = std::fabs(static_cast<float>(leftCount) / static_cast<float>(faceCount) - 0.5f);
+            if (cost < bestCost) { best = SplitPlane{point, candidateNormal}; bestCost = cost; }
+            cost = std::fabs(static_cast<float>(rightCount) / static_cast<float>(faceCount) - 0.5f);
+            if (cost < bestCost) { best = SplitPlane{point, candidateNormal}; bestCost = cost; }
+            point.x += increment.x; point.y += increment.y; point.z += increment.z;
+            if (maximum.x < point.x || maximum.y < point.y || maximum.z < point.z)
+            {
+                if (bestCost == 10.0f)
+                    Debug(DebugTypeError, "Physics/Bsp.cpp", 0x304, "") << "no splitplane found";
+                planePoint = best.point;
+                planeNormal = best.normal;
+                createChildNodesFromSplitPlane(bsp);
+                return;
+            }
+            candidateNormal = normal;
+        }
+    }
+    if (childNode1) childNode1->autoAddSplitPlane(vertices, minimum, maximum, normal, step, bsp);
+    if (childNode2) childNode2->autoAddSplitPlane(vertices, minimum, maximum, normal, step, bsp);
 }
 
 // the legacy ray gather. A leaf (faceCount != 0) reports each unstamped face
@@ -134,6 +358,69 @@ bool BspNode::getCollidingFacesInsideCapsule() const
     return child ? child->getCollidingFacesInsideCapsule() : false;
 }
 
+// ELF 0x0838EFC0. Leaves stamp every visited face, including facing-test rejections.
+// The x87 jb branches accept unordered facing dots and select the right child for unordered distances.
+bool BspNode::getCollidingFacesInsideSphere() const
+{
+    if (faceCount)
+    {
+        for (unsigned int i = 0; i < static_cast<unsigned int>(faceCount); ++i)
+        {
+            Face* face = faces[i];
+            if (face->lastQueryStamp == s_legacyStamp)
+                continue;
+            face->lastQueryStamp = s_legacyStamp;
+            const float dot = s_legacyDir.y * face->normal.y + s_legacyDir.x * face->normal.x
+                            + s_legacyDir.z * face->normal.z;
+            if (!(dot >= 0.0f))
+                s_legacyResult->push_back(face);
+        }
+        return true;
+    }
+
+    const float distance = (s_legacyP0->y - planePoint.y) * planeNormal.y
+                         + (s_legacyP0->x - planePoint.x) * planeNormal.x
+                         + (s_legacyP0->z - planePoint.z) * planeNormal.z;
+    if (!(s_legacyRadius >= std::fabs(distance)))
+    {
+        const BspNode* child = distance < 0.0f ? childNode1 : childNode2;
+        return child ? child->getCollidingFacesInsideSphere() : false;
+    }
+    bool found = false;
+    if (childNode1)
+        found = childNode1->getCollidingFacesInsideSphere();
+    if (childNode2)
+        return childNode2->getCollidingFacesInsideSphere() | found;
+    return found;
+}
+
+// ELF 0x0838F320. Internal nodes call the segment walker, not getAllFaces recursively.
+// The leaf's x87 jb facing test also accepts unordered dots.
+bool BspNode::getAllFaces(bool frontFaces) const
+{
+    if (faceCount)
+    {
+        for (unsigned int i = 0; i < static_cast<unsigned int>(faceCount); ++i)
+        {
+            Face* face = faces[i];
+            if (face->lastQueryStamp == s_legacyStamp)
+                continue;
+            face->lastQueryStamp = s_legacyStamp;
+            const float dot = s_legacyDir.y * face->normal.y + s_legacyDir.x * face->normal.x
+                            + s_legacyDir.z * face->normal.z;
+            if (!(dot >= 0.0f))
+                s_legacyResult->push_back(face);
+        }
+        return true;
+    }
+    bool found = false;
+    if (childNode1)
+        found = childNode1->getCollidingFaces(frontFaces);
+    if (childNode2)
+        return childNode2->getCollidingFaces(frontFaces) | found;
+    return found;
+}
+
 // ELF 0x838E820 / PE 0x6C0FA0. The mangled ELF name has no K: the old const declaration
 // was wrong. Both retail bodies format into a shared buffer and produce no log/output.
 void BspNode::printInfo(int depth)
@@ -200,6 +487,12 @@ bool Bsp::load(io::IStream* stream, const std::vector<Vec3>* vertices,
     return tree->load(stream, vertices, faces);
 }
 
+// ELF 0x0838D050. Legacy trees are not serialized by this wrapper.
+bool Bsp::save(io::IStream* stream) const
+{
+    return bspV8 ? bspV8->save(stream) : false;
+}
+
 // the tool path (CollisionMeshTemplate::save). BspV8::build now
 // delegates to the recovered native BspBuilder; this wrapper is unchanged.
 bool Bsp::build(const std::vector<Vec3>* vertices, const std::vector<CollisionFace>* faces, int a4)
@@ -250,22 +543,140 @@ bool Bsp::getCollidingFacesInsideCapsule(std::vector<const BspNode::Face*>& out,
     return true;
 }
 
-// The legacy arm builds a BspNode::Context (0x38 B on the stack: a flag, the
-// two end points, 1/dir, four bools and the three outputs) and calls
-// BspNode::getClosestFace(ctx, box) - [FRONTIER] with the rest of the legacy walkers; on a server
-// bspV8 is always set for a loaded Lod. Declared here so the arm is honest.
+// ELF 0x0838D240. The legacy context holds segment endpoints and reciprocal direction.
 const BspNode::Face* Bsp::getClosestFace(Vec3* outPoint, float* outT, float* outPlaneDist,
                                          const Vec3& p0, const Vec3& dir,
-                                         const LocalBoundingBox& /*box*/,
-                                         const std::vector<Vec3>& /*verts*/,
+                                         const LocalBoundingBox& box,
+                                         const std::vector<Vec3>& verts,
                                          bool noFacingFilter, bool backFaces, bool firstHit) const
 {
     if (bspV8)
         return bspV8->getClosestFace(outPoint, outT, outPlaneDist, p0, dir,
                                      noFacingFilter, backFaces, firstHit);
-    // [FRONTIER] the legacy closest-face search (BspNode::getClosestFace 0x838EBA0, 1,056 B).
-    // Its early-out is reproduced: a zero-length direction finds nothing.
-    return 0;
+    BspNode::Context context;
+    context.inverseDirection = Vec3{0.0f, 0.0f, 0.0f};
+    context.closestPoint = Vec3{0.0f, 0.0f, 0.0f};
+    context.origin = p0;
+    context.end = Vec3{p0.x + dir.x, p0.y + dir.y, p0.z + dir.z};
+    for (int axis = 0; axis < 3; ++axis)
+        (&context.inverseDirection.x)[axis] = 1.0f / (&dir.x)[axis];
+    const float length = sqrtf(dir.z * dir.z + dir.x * dir.x + dir.y * dir.y);
+    if (!(length > FLT_EPSILON)) return 0;
+    context.vertices = &verts;
+    context.backFaces = backFaces;
+    context.noFacingFilter = noFacingFilter;
+    context.firstHit = firstHit;
+    const BspNode::Face* face = bspNode.getClosestFace(context, box);
+    if (face)
+    {
+        if (outPoint) *outPoint = context.closestPoint;
+        if (outT) *outT = context.closestAlong;
+        if (outPlaneDist) *outPlaneDist = context.closestPlaneDistance;
+    }
+    return face;
+}
+
+// ELF 0x0838EA90. Reciprocal zero-direction components retain infinities and NaNs.
+bool rayIntersectsBoundingBox(const Vec3& origin, const Vec3& inverseDirection,
+                               const LocalBoundingBox& bounds)
+{
+    float minimum, maximum;
+    if (!(inverseDirection.x >= 0.0f))
+    {
+        minimum = (bounds.m_max.x - origin.x) * inverseDirection.x;
+        maximum = (bounds.m_min.x - origin.x) * inverseDirection.x;
+    }
+    else
+    {
+        minimum = (bounds.m_min.x - origin.x) * inverseDirection.x;
+        maximum = (bounds.m_max.x - origin.x) * inverseDirection.x;
+    }
+    float low, high;
+    if (!(inverseDirection.y >= 0.0f))
+    {
+        low = (bounds.m_max.y - origin.y) * inverseDirection.y;
+        high = (bounds.m_min.y - origin.y) * inverseDirection.y;
+    }
+    else
+    {
+        low = (bounds.m_min.y - origin.y) * inverseDirection.y;
+        high = (bounds.m_max.y - origin.y) * inverseDirection.y;
+    }
+    if (minimum > high || low > maximum) return false;
+    if (!(low > minimum)) low = minimum;
+    if (high < maximum) maximum = high;
+    minimum = low;
+    if (!(inverseDirection.z >= 0.0f))
+    {
+        low = (bounds.m_max.z - origin.z) * inverseDirection.z;
+        high = (bounds.m_min.z - origin.z) * inverseDirection.z;
+    }
+    else
+    {
+        low = (bounds.m_min.z - origin.z) * inverseDirection.z;
+        high = (bounds.m_max.z - origin.z) * inverseDirection.z;
+    }
+    if (minimum > high || low > maximum) return false;
+    if (!(low > minimum)) low = minimum;
+    if (high < maximum) maximum = high;
+    if (!(low <= 1.0f)) return false;
+    return maximum >= 0.0f;
+}
+
+// ELF 0x0838EBA0. Stops at the first child containing any hit; each leaf resets its distance.
+const BspNode::Face* BspNode::getClosestFace(Context& context, const LocalBoundingBox& bounds) const
+{
+    if (!rayIntersectsBoundingBox(context.origin, context.inverseDirection, bounds)) return 0;
+    if (!faceCount)
+    {
+        LocalBoundingBox boxes[2];
+        const Vec3 offset = {context.origin.x - planePoint.x, context.origin.y - planePoint.y,
+                              context.origin.z - planePoint.z};
+        const float side = offset.z * planeNormal.z + offset.x * planeNormal.x + offset.y * planeNormal.y;
+        const BspNode* children[2];
+        const SplitPlane plane = {planePoint, planeNormal};
+        if (!(side >= 0.0f))
+        {
+            children[0] = childNode1; children[1] = childNode2;
+            splitBoundingBox(&boxes[0], &boxes[1], bounds, plane);
+        }
+        else
+        {
+            children[0] = childNode2; children[1] = childNode1;
+            splitBoundingBox(&boxes[1], &boxes[0], bounds, plane);
+        }
+        for (int i = 0; i < 2; ++i)
+            if (children[i])
+            {
+                const Face* face = children[i]->getClosestFace(context, boxes[i]);
+                if (face) return face;
+            }
+        return 0;
+    }
+    context.closestAlong = FLT_MAX;
+    const Face* closest = 0;
+    for (unsigned int i = 0; i < static_cast<unsigned int>(faceCount); ++i)
+    {
+        const Face* face = faces[i];
+        Vec3 hit = {0.0f, 0.0f, 0.0f};
+        const Vec3 normal = context.backFaces
+            ? Vec3{-face->normal.x, -face->normal.y, -face->normal.z} : face->normal;
+        float planeDistance, along;
+        const std::vector<Vec3>& vertices = *context.vertices;
+        if (checkFaceAndEdgeCollision(vertices[face->v0], vertices[face->v1], vertices[face->v2],
+            normal, context.origin, context.end, hit, planeDistance, along, context.noFacingFilter, 0.0f)
+            && along < context.closestAlong
+            && hit.x >= bounds.m_min.x && hit.y >= bounds.m_min.y && hit.z >= bounds.m_min.z
+            && hit.x <= bounds.m_max.x && hit.y <= bounds.m_max.y && hit.z <= bounds.m_max.z)
+        {
+            context.closestAlong = along;
+            context.closestPoint = hit;
+            context.closestPlaneDistance = planeDistance;
+            closest = face;
+            if (context.firstHit) return face;
+        }
+    }
+    return closest;
 }
 
 

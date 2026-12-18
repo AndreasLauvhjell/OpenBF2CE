@@ -3,6 +3,7 @@
 #if !DEDICATED
 #include "../../IO/File/FileManager.h"
 namespace dice { namespace meme {
+// BF2.exe 0x007D3790
 FileOStream::FileOStream(const char* path) : m_file(nullptr)
 {
     const std::string name(path);
@@ -12,9 +13,12 @@ FileOStream::FileOStream(const char* path) : m_file(nullptr)
     m_file = static_cast<hfe::io::INonlinearStream*>(opened);
 }
 FileOStream::~FileOStream() { if (m_file) m_file->release(); }
+// BF2.exe 0x007D36E0
 int FileOStream::write(const void* buffer, int bytes)
 { return static_cast<int>(m_file->write(buffer, bytes)); }
+// BF2.exe 0x007D36F0
 int FileOStream::getPosition() { return m_file->getPosition(); }
+// BF2.exe 0x007D3700
 bool FileOStream::setPosition(int position)
 { return static_cast<unsigned char>(m_file->seek(hfe::io::SEEKORIGIN_BEGIN, position)) != 0; }
 #if defined(_M_IX86)

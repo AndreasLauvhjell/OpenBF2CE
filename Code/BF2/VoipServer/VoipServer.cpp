@@ -26,6 +26,7 @@ CBF2VoipServer::CBF2VoipServer()
 
 // The socket manager is owned by Shutdown, which closes and deletes it; only the singleton is torn
 // down here, matching the shipped destructor.
+// BF2VoipServer.dll 0x100013D0
 CBF2VoipServer::~CBF2VoipServer()
 {
     CDebugStandard::Close();

@@ -14,8 +14,10 @@
 namespace dice { namespace hfe {
 extern ClassManager* classManager;
 
+// BF2.exe 0x004A7520.
 LocalProfile::LocalProfile() : totalPlayedTime(0.0f), numTimesLoggedIn(0) {}
 
+// BF2.exe 0x004AA1D0.
 LocalProfileManager::LocalProfileManager()
     : m_refCount(1), m_currentProfile(nullptr), m_hasDefaultProfile(false),
       m_profilesDirty(true), m_filterValidProfiles(false), m_field34(-1), m_field54(false)
@@ -24,6 +26,7 @@ LocalProfileManager::LocalProfileManager()
     // padding are not explicit stores; the source performs no event registration.
 }
 
+// BF2.exe 0x004104FC.
 IBase* LocalProfileManager::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -37,12 +40,14 @@ IBase* LocalProfileManager::create(unsigned int iid, IBase* outer)
 
 void LocalProfileManager::addRef() { ++m_refCount; }
 int LocalProfileManager::getRef() { return m_refCount; }
+// BF2.exe 0x004AA260.
 int LocalProfileManager::release()
 {
     const int references = --m_refCount;
     if (!references) delete this; // final concrete owner; PE dispatches deleting dtor+D4
     return references;
 }
+// BF2.exe 0x004AA230.
 void* LocalProfileManager::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_ILocalProfileManager)
@@ -55,6 +60,7 @@ void LocalProfileManager::handleEvent(EventCategory, unsigned int, EventNode*, v
     // Actual client secondary-table body5B74B0 is RET16.
 }
 
+// BF2.exe 0x004A81F0.
 void LocalProfileManager::shutdown()
 {
     IBase* online = classManager->getSingleton(std::string("ProfileManager"));
@@ -75,6 +81,7 @@ void LocalProfileManager::shutdown()
     m_profilesDirty = true;
 }
 
+// BF2.exe 0x004AA280.
 LocalProfileManager::~LocalProfileManager()
 {
     shutdown();

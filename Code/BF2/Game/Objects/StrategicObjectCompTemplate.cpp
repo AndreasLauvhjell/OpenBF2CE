@@ -16,6 +16,7 @@ namespace dice { namespace hfe { extern hud::BF2HudManager* hudManager; } }
 
 namespace dice { namespace hfe { namespace world {
 
+// BF2.exe 0x0065E0E0
 StrategicObjectCompTemplate::StrategicObjectCompTemplate()
     : m_refCount(1), m_mapIcon3D(-1), m_isOnePiece(false)
 {
@@ -75,6 +76,7 @@ void StrategicObjectCompTemplate::setDestroyedIcon(std::string value)
     m_destroyedIcon = value;
     m_destroyedIconPtr = resolveStrategicIcon(value);
 }
+// BF2.exe 0x0065DE30
 void StrategicObjectCompTemplate::setIntactIcon(std::string value)
 {
     m_intactIcon = value;
@@ -88,8 +90,11 @@ void StrategicObjectCompTemplate::setPart(int value) { m_part = value; }
 int StrategicObjectCompTemplate::getPart() { return m_part; }
 void StrategicObjectCompTemplate::set3dMapIcon(int value) { m_mapIcon3D = value; }
 int StrategicObjectCompTemplate::get3dMapIcon() const { return m_mapIcon3D; }
+// BF2.exe 0x0065DE90
 bool StrategicObjectCompTemplate::has3dMapIcon() const { return m_mapIcon3D != -1; }
+// BF2.exe 0x0065DEA0
 void StrategicObjectCompTemplate::setIsOnePiece(bool value) { m_isOnePiece = value; }
+// BF2.exe 0x0065DEB0
 bool StrategicObjectCompTemplate::getIsOnePiece() const { return m_isOnePiece; }
 
 // ELF 82291B0 / client PE 65DF40: authored values only, omit defaults, one write.

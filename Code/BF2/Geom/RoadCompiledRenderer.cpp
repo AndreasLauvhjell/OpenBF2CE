@@ -13,6 +13,7 @@
 #include "RoadCompiled.h"
 #include "RoadCompiledTemplate.h"
 #include "QuadPatch.h"                          // TerrainCuller
+#include "TerrainArithmetic.h"
 #include "Terrain.h"                            // Terrain, terrainOriginScratch
 #include "XpLightManager.h"                     // lightManagerSetRenderTargetTexture (sub_10005920)
 #include "HemiMapManager/HemiMapDependencies.h"
@@ -579,8 +580,8 @@ void RoadCompiledRenderer::drawAll()
         const float dy = road->m_origin.y - camera.y;
         const float dz = road->m_origin.z - camera.z;
         const float distance = std::sqrt((dz * dz + dy * dy) + dx * dx);
-        const float limit = static_cast<float>(m_terrain->m_culler->param18) * m_viewDistanceScale
-                          + road->m_radius;
+        const terrainarith::fp::Real limit = terrainarith::roadDistanceLimit(
+            m_terrain->m_culler->param18, m_viewDistanceScale, road->m_radius);
         if (limit < distance)
             continue;
 
@@ -637,11 +638,7 @@ void RoadCompiledRenderer::updateFrameConstants()
             ::renddx9abi::HostString("HeightmapCluster"));                                 // +0x48
 
     const TerrainCuller* const culler = m_terrain->m_culler;
-    const float viewDistance = static_cast<float>(culler->param18) * m_viewDistanceScale;
-    const float fadeStart = viewDistance * culler->lodFactor20;
-    const float scale = 1.0f / (viewDistance - fadeStart);
-    m_fadeOut[0] = scale;
-    m_fadeOut[1] = scale * fadeStart;
+    terrainarith::roadFade(culler->param18, m_viewDistanceScale, culler->lodFactor20, m_fadeOut);
     m_paramFadeOut->setValue(m_fadeOut, 0);
 
     m_paramScaleY->setFloat(m_terrain->getPrimaryWorldScale()->y);                          // +0x38

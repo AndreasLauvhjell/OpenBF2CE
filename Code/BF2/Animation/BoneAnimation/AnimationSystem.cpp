@@ -28,6 +28,23 @@
 namespace dice {
 namespace anim {
 
+// ELF ia-32 0x08337400 / AMD64 0x006B17F0: move by step, then clamp an ordered overshoot.
+void smoothSet(float& value, float target, float step)
+{
+    if (target > value)
+    {
+        value += step;
+        if (value > target)
+            value = target;
+    }
+    else if (value > target)
+    {
+        value -= step;
+        if (target > value)
+            value = target;
+    }
+}
+
 AnimationSystemTemplateManager* animationSystemTemplateManager = 0;
 // Global animation time scale.
 float AnimationSystemTemplate::globalTimeModifier = 1.0f;

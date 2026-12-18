@@ -3,6 +3,7 @@
 // only command arguments/results and configuration I/O; this is not a gameplay test.
 #include "../BF2/Core/ClassManager.h"
 #include "../BF2/Core/ConsoleObjectMacro.h"
+#include "console_bf_bindings_runtime.h"
 #include "../BF2/Core/EventManager.h"
 #include "../BF2/Core/SettingsRepostitory.h"
 #include "../BF2/Core/System.h"
@@ -27,6 +28,7 @@
 #include "../BF2/IO/Stream/IStream.h"
 #include "../BF2/IO/Input/PlayerInput.h"
 #include "../BF2/IO/Network/NetworkManager.h"
+#include "../BF2/IO/Network/NetworkStats.h"
 #include "../BF2/Scene/Object/PlayerManager.h"
 #include "../BF2/Scene/Object/ObjectManager.h"
 #include "../BF2/Scene/Object/BinTreeCuller.h"
@@ -34,11 +36,15 @@
 #include "../BF2/Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../BF2/AI/AIInterface/Module/BFConsole.h"
 #include "../BF2/AI/AIInterface/BFKnowledge/KitTemplateManager.h"
+#include "../BF2/AI/AIInterface/BFKnowledge/KitTemplate.h"
+#include "../BF2/Game/MapList.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <functional>
 
 namespace dice { namespace hfe {
 extern ClassManager* classManager;
@@ -77,6 +83,34 @@ std::string invoke(ConsoleObject* command, std::initializer_list<std::string> ar
     std::vector<std::string> args(arguments);
     return command->execute(args.data(), static_cast<int>(args.size()));
 }
+struct ArgumentMutation : ConsoleObjectBaseImpl
+{
+    static void string(ConsoleObject* command, unsigned index, const std::string& value)
+    {
+        auto* binding = static_cast<ConsoleObjectBaseImpl*>(command);
+        const auto arguments = &ArgumentMutation::m_args;
+        *((binding->*arguments)[index]) = value;
+    }
+};
+struct ServerSelectorSettings : SettingsRepostitory
+{
+    ConsoleObject* binding = nullptr;
+    int queries = 0;
+    bool enabled = true;
+    const bool& boolGet(const std::string& name, const bool& fallback) override
+    {
+        if (name != "GSIsServer") return SettingsRepostitory::boolGet(name, fallback);
+        ++queries;
+        ArgumentMutation::string(binding, 0, "replaced object name");
+        return enabled;
+    }
+};
+struct ObjectNameProbe : world::ObjectTemplateManager
+{
+    mutable std::string name;
+    world::IObjectTemplate* getTemplate(const std::string& value) const override
+    { name = value; return nullptr; }
+};
 struct MemoryStream : io::INonlinearStream
 {
     std::string text;
@@ -170,27 +204,53 @@ struct Logic : GameLogic
 #undef UNUSED_SLOT
     int calls = 0, team = -1, kit = -1;
     std::string kitName, soldierName;
+    std::function<void()> onKit;
     void setKit(int t, int k, const std::string& name, const std::string& soldier) override
-    { ++calls; team = t; kit = k; kitName = name; soldierName = soldier; }
+    { if (onKit) onKit(); ++calls; team = t; kit = k; kitName = name; soldierName = soldier; }
     void voice(VoiceMessages* value) { m_voiceMessages = value; }
     void roundState(int status, int phase) { m_gameStatus = status; m_beginRoundState = phase; }
+    int resets = 0;
+    void reset() override { ++resets; }
+    std::vector<int> remoteArgs;
+    bool remoteResult = false;
+    bool remoteCommand(int command, int a, int b, int c, int d) override
+    { remoteArgs = {command, a, b, c, d}; return remoteResult; }
+};
+struct ServerLogic : ServerGameLogic
+{
+    float wave() const { return m_timeToNextAIWave; }
+    float speed() const { return m_spawnObjectSpeed; }
+    int rounds() const { return m_roundsPlayed; }
+    bool spawning() const { return m_roundGoing; }
+    bool atCamera() const { return m_byte26B; }
 };
 struct PlayerObserver : Player
 {
     PlayerObserver() : Player(-1, nullptr) {}
     Vec3 position;
     world::IObject* vehicle = nullptr;
+    world::IObject* freeCamera = nullptr;
     world::ICameraObject* camera = nullptr;
     world::IObject* getVehicle() const override { return vehicle; }
     world::ICameraObject* getCamera() const override { return camera; }
-    world::IObject* getFreeCamera() const override { std::abort(); }
+    world::IObject* getFreeCamera() const override { return freeCamera; }
+    bool teamFlag = true;
+    void setTeam(int team, bool flag) override { teamFlag = flag; m_team = team; }
+    void setFov(float fov, float seconds) override { fovArgs = {fov, seconds}; }
+    std::vector<float> fovArgs;
+    bool leader = false, bot = false;
+    bool getIsSquadLeader() const override { return leader; }
+    bool getIsAIPlayer() const override { return bot; }
     std::string moveTo(const Vec3& value) override { position = value; return "moved"; }
 };
 struct Players : world::PlayerManager
 {
     PlayerObserver* player = nullptr;
     PlayerObserver* local = nullptr;
+    world::IPlayer* lookup = nullptr;
+    world::IPlayer* getPlayerFromId(int) override { return lookup; }
     int creates = 0;
+    std::function<void()> onCreate;
     std::list<world::IPlayer*> members;
     int memberReads = 0, memberTeam = -1, memberSquad = -1;
     const std::list<world::IPlayer*>& getPlayersInSquad(int team, int squad) override
@@ -198,6 +258,7 @@ struct Players : world::PlayerManager
     world::IPlayer* getLocalHumanPlayer() override { return local; }
     world::IPlayer* createPlayer(const std::string& type, const std::string& name, int id) override
     {
+        if (onCreate) onCreate();
         check(type == "Player" && name == "Console Player" && id == -1, "Player.create forwards both strings and automatic ID");
         ++creates;
         return player;
@@ -205,11 +266,59 @@ struct Players : world::PlayerManager
     world::IPlayer* getActivePlayer() const override { return player; }
 };
 
+// [TEMP] Seed only telemetry samples; updateServerStats itself is the production body.
+struct Stats : io::BasicNetworkStats
+{
+    void samples(float a, float b, float c)
+    { m_streamManagerReadBits = m_streamManagerWriteBits = {a, b, c}; }
+};
+
+static void networkStatsPrecision()
+{
+    check(world::playerManager->getPlayers().empty(), "telemetry fixture has no connection-status queries");
+    Stats stats;
+    const auto bits = [](float value) { unsigned result; std::memcpy(&result, &value, 4); return result; };
+    // BF2.exe 0x6BAF50..0x6BB03F: PC24 divide then multiply. Dedicated PE uses PC53;
+    // ELF 0x847181E..0x84718CF retains extended totals and multiplies before dividing.
+    stats.samples(1, 2, 4);
+    stats.updateServerStats();
+#if !DEDICATED
+    check(bits(stats.getStreamManagerReadPercent()[0]) == 0x4164924au
+              && bits(stats.getStreamManagerWritePercent()[0]) == 0x4164924au,
+          "client network percentage rounds the division to binary32");
+#else
+    check(bits(stats.getStreamManagerReadPercent()[0]) == 0x41649249u
+              && bits(stats.getStreamManagerWritePercent()[0]) == 0x41649249u,
+          "dedicated network percentage retains the division precision");
+#endif
+    // The tiny third sample changes the extended total but is lost at PC24 and PC53.
+    // Together these two inputs distinguish all three precision policies by output bits.
+    stats.samples(700003, 348573, std::ldexp(1.0f, -37));
+    stats.updateServerStats();
+#if !DEDICATED || defined(_WIN32)
+    check(bits(stats.getStreamManagerReadPercent()[0]) == 0x428583d6u
+              && bits(stats.getStreamManagerWritePercent()[0]) == 0x428583d6u,
+          "PE network percentage preserves its midpoint rounding");
+#else
+    check(bits(stats.getStreamManagerReadPercent()[0]) == 0x428583d5u
+              && bits(stats.getStreamManagerWritePercent()[0]) == 0x428583d5u,
+          "ELF network percentage retains the tiny third sample");
+#endif
+}
+
 struct Server : GameServer
 {
+    std::vector<int> squadCalls;
+    void joinSquad(int id) override { squadCalls = {0, id}; }
+    void leaveSquad(int id) override { squadCalls = {1, id}; }
+    void makeMeCommander() override { squadCalls = {2}; }
+    void popNextCommanderApplicant(int id) override { squadCalls = {3, id}; }
     mutable int interfaceQueries = 0;
+    std::function<void()> onQuery;
+    std::string kickId;
     void* queryInterface(unsigned iid) const override
-    { ++interfaceQueries; return GameServer::queryInterface(iid); }
+    { ++interfaceQueries; if (onQuery) onQuery(); return GameServer::queryInterface(iid); }
+    std::string consoleKickPlayer(const std::string& id) override { kickId = id; return "kicked"; }
     // Constructor/reset broadcasts are consumed here; this fixture has no network peers.
     void sendGameEventToAllPlaying(GameEvent* event) override { delete event; }
     void sendGameEventToAllConnected(GameEvent* event) override { delete event; }
@@ -256,14 +365,11 @@ struct Squads : ISquadManager
     UNUSED_SQUAD_SLOT(void, inviteToSquad, (int, int, int, bool, bool))
     UNUSED_SQUAD_SLOT(bool, addToSquad, (int, int, int))
     UNUSED_SQUAD_SLOT(void, removeFromSquad, (int, int, int, bool))
-    UNUSED_SQUAD_SLOT(void, setSquadLeader, (int, int, int, bool))
-    UNUSED_SQUAD_SLOT(int, getSquadLeader, (int, int))
     UNUSED_SQUAD_SLOT(int, getFirstUnusedSquad, (int) const)
     UNUSED_SQUAD_SLOT(void, issueSquadOrder, (int, int, SquadOrder&, bool))
     UNUSED_SQUAD_SLOT(void, issueCommanderOrder, (int, int, SquadOrder&, bool))
     UNUSED_SQUAD_SLOT(void, issueRequest, (int, int, SquadOrder&, bool))
     UNUSED_SQUAD_SLOT(void, resetSquad, (int, int))
-    UNUSED_SQUAD_SLOT(void, findNewSquadLeader, (int, int, int))
     UNUSED_SQUAD_SLOT(void, applyForCommander, (int, int))
     UNUSED_SQUAD_SLOT(int, popNextCommanderApplicant, (int))
     UNUSED_SQUAD_SLOT(void, acceptCommander, (int, int))
@@ -281,6 +387,13 @@ struct Squads : ISquadManager
     UNUSED_SQUAD_SLOT(void, removeOrderMarker, (int))
     UNUSED_SQUAD_SLOT(void, updateOrderMarkers, (world::IPlayer*))
 #undef UNUSED_SQUAD_SLOT
+    std::vector<int> leadership;
+    bool leadershipResult = false;
+    int getSquadLeader(int team, int squad) override { leadership = {team, squad}; return 7; }
+    bool setSquadLeader(int team, int squad, int player, bool flag) override
+    { leadership = {team, squad, player, flag}; return leadershipResult; }
+    bool findNewSquadLeader(int team, int squad, int excluded) override
+    { leadership = {team, squad, excluded}; return leadershipResult; }
     std::map<int, ISquadInfo*> entries;
     std::vector<int> reads;
     int renames = 0;
@@ -332,6 +445,15 @@ struct TeleportObject : world::Object, world::ICameraObject
     TeleportObject() : world::Object(nullptr) {}
     Vec3 position;
     world::IPhysicsNode* installOnMove = nullptr;
+    mutable int transformReads = 0;
+    int transformWrites = 0;
+    Mat4 transform = Mat4::getIdentity();
+    const Mat4& getAbsoluteTransformation() const override { ++transformReads; return transform; }
+    void setAbsoluteTransformation(const Mat4& value) override
+    {
+        ++transformWrites; transform = value; teleportCalls.push_back(4);
+        if (installOnMove) world::object_detail::LayoutAccess::physicsNode(this) = installOnMove;
+    }
     void setAbsolutePosition(const Vec3& value) override
     {
         position = value;
@@ -390,6 +512,7 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
     Files* files = new Files;
     io::fileManager = files;
     mainConsoleObjects->registerConsoleObjects(gameLogicConsoleObjects());
+    mainConsoleObjects->registerConsoleObjects(consoleBindingList("hfe.gameLogic.adminBanList"));
     mainConsoleObjects->registerConsoleObjects(moduleGameConsoleObjects());
     mainConsoleObjects->registerConsoleObjects(serverSettingsConsoleObjects());
     mainConsoleObjects->registerConsoleObjects(world::objectManagerConsoleObjects());
@@ -397,6 +520,42 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
 
     struct Metadata { const char* object; const char* command; int type, min, max; const char* result; bool dynamic; int access; };
     const Metadata expected[] = {
+        {"squadManager", "joinSquad", 0, 1, 1, "void", false, 2},
+        {"squadManager", "leaveSquad", 0, 1, 1, "void", false, 2},
+        {"squadManager", "makeMeCommander", 0, 0, 0, "void", false, 2},
+        {"squadManager", "popNextCommanderApplicant", 0, 1, 1, "void", false, 2},
+        {"pythonHost", "reinitialize", 0, 0, 0, "bool", true, 2},
+        {"kitTemplate", "active", 1, 0, 1, "std::string", true, 2},
+        {"kitTemplate", "getStrategicStrength", 0, 1, 1, "int", false, 2},
+        {"kitTemplate", "getBattleStrength", 0, 1, 1, "int", false, 2},
+        {"aiCheats", "code", 0, 1, 1, "std::string", true, 2},
+        {"gameLogic", "togglePause", 0, 0, 0, "void", false, 1},
+        {"gameLogic", "reset", 0, 0, 0, "void", false, 2},
+        {"gameLogic", "refreshTriggerables", 0, 0, 0, "void", false, 2},
+        {"gameLogic", "becomeSquadLeader", 0, 1, 1, "bool", true, 2},
+        {"gameLogic", "hitIndicationThreshold", 1, 0, 1, "float", true, 2},
+        {"gameLogic", "feslEnvironment", 1, 0, 1, "int", true, 2},
+        {"gameLogic", "teleport", 0, 0, 0, "void", false, 2},
+        {"gameLogic", "setAirMouseInverted", 0, 1, 1, "void", false, 2},
+        {"gameLogic", "setAirMouseSensitivity", 1, 0, 1, "float", true, 2},
+        {"gameLogic", "remoteCommand", 0, 1, 5, "bool", true, 2},
+        {"gameLogic", "outputPlayerStats", 1, 0, 1, "bool", true, 2},
+        {"gameLogic", "spawnPlayers", 1, 0, 1, "bool", true, 2},
+        {"gameLogic", "spawnAtCameraPosition", 1, 0, 1, "bool", true, 2},
+        {"gameLogic", "printCameraCoordToConsole", 0, 0, 0, "void", false, 2},
+        {"gameLogic", "getDefaultNumberOfTickets", 0, 1, 1, "U32", true, 2},
+        {"gameLogic", "setNumberOfTickets", 0, 2, 2, "void", false, 2},
+        {"gameLogic", "defaultTimeToNextAIWave", 1, 0, 1, "float", true, 2},
+        {"gameLogic", "timeToNextAIWave", 1, 0, 1, "float", true, 2},
+        {"gameLogic", "getTicketLossPerMin", 0, 1, 1, "float", true, 2},
+        {"gameLogic", "damageForBeingOutSideWorld", 1, 0, 1, "float", true, 2},
+        {"gameLogic", "timeAllowedOutSideWorld", 1, 0, 1, "float", true, 2},
+        {"gameLogic", "roundNr", 1, 0, 1, "int", true, 2},
+        {"gameLogic", "spawnObjectSpeed", 1, 0, 1, "float", true, 2},
+        {"player", "isAlive", 1, 0, 1, "bool", true, 2},
+        {"player", "team", 1, 0, 1, "int", true, 2},
+        {"player", "spawnGroup", 1, 0, 1, "int", true, 2},
+        {"player", "setFov", 0, 2, 2, "void", false, 2},
         {"squadManager", "changeSquadName", 0, 2, 2, "void", false, 2},
         {"squadManager", "listSquadMembers", 0, 2, 2, "std::string", true, 2},
         {"squadManager", "listSquads", 0, 1, 1, "std::string", true, 2},
@@ -431,6 +590,7 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
         check(c->getType() == m.type && c->getMinNoArgs() == m.min && c->getMaxNoArgs() == m.max &&
               std::strcmp(c->getReturnType(), m.result) == 0 && c->isDynamic() == m.dynamic &&
               c->getAccess() == m.access && c->getCategory() == 0, m.command);
+        check(c->isSetGet() == (m.type == 1) && !c->hasRange(), "unranged console shape");
     }
 
     gameLogic = nullptr;
@@ -520,6 +680,32 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
     settings->boolSet("GSIsServer", false);
     for (const char* name : {"teleportTo", "teleportCameraTo", "getNumberOfTickets"})
         check(!row("gameLogic", name)->isActive(), "live game logic without GSIsServer stays inactive");
+    check(!row("gameLogic", "reset")->isActive(), "reset queries the logic's server state");
+    check(line("gameLogic.setAirMouseInverted 1").empty() && logic->getAirMouseInverted(), "air inversion setter");
+    line("gameLogic.setAirMouseInverted 0");
+    check(!logic->getAirMouseInverted(), "air inversion clear");
+    for (const char* value : {"-2.5", "0", "3.25"})
+    {
+        check(line(std::string("gameLogic.setAirMouseSensitivity ") + value).empty(), "air sensitivity setter reply");
+        check(std::stof(line("gameLogic.setAirMouseSensitivity")) == std::stof(value)
+              && logic->getAirMouseSensitivity() == std::stof(value), "air sensitivity round trip");
+    }
+    line("gameLogic.feslEnvironment -23");
+    check(line("gameLogic.feslEnvironment") == "-23" && logic->getFeslEnvironment() == -23, "FESL integer round trip");
+    check(line("gameLogic.refreshTriggerables").empty(), "refresh without triggerable manager");
+    for (int count = 1; count <= 5; ++count)
+    {
+        std::vector<std::string> args;
+        std::vector<int> expected(5, 0);
+        for (int i = 0; i < count; ++i) { expected[i] = i - 3; args.push_back(std::to_string(expected[i])); }
+        logic->remoteResult = count % 2 != 0;
+        check(row("gameLogic", "remoteCommand")->execute(args.data(), count) == (logic->remoteResult ? "1" : "0")
+              && logic->remoteArgs == expected, "remote command arity, zero defaults and Boolean result");
+    }
+    const auto savedRemote = logic->remoteArgs;
+    invoke(row("gameLogic", "remoteCommand"), {});
+    invoke(row("gameLogic", "remoteCommand"), {"1", "2", "3", "4", "5", "6"});
+    check(logic->remoteArgs == savedRemote, "remote command rejects wrong arity");
     logic->setTeamName(1, "US");
     logic->setTeamLanguage(1, "English");
     check(line("gameLogic.getTeamName 1") == "US" && line("gameLogic.getTeamLanguage 1") == "English", "team string getters dispatch");
@@ -541,6 +727,16 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
         check(logic->kit == 13, "invalid/empty kit overwrites prior converted value");
     }
     int calls = logic->calls;
+    // ELF 0x853D040: both strings are owned before the virtual setter can reuse input storage.
+    logic->onKit = [setKit] {
+        ArgumentMutation::string(setKit, 2, "replaced kit");
+        ArgumentMutation::string(setKit, 3, "replaced soldier");
+    };
+    invoke(setKit, {"1", "Medic", "US_Medic", "us_light_soldier"});
+    check(logic->kitName == "US_Medic" && logic->soldierName == "us_light_soldier",
+          "setKit owns both names during receiver callbacks");
+    logic->onKit = {};
+    calls = logic->calls;
     invoke(setKit, {"1", "Medic"});
     check(logic->calls == calls, "setKit rejects wrong arity");
     check(!row("gameLogic", "messages.playRadioMessage")->isActive(), "missing voice-owner gate");
@@ -553,14 +749,33 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
     world::playerManager = players;
     check(!row("player", "moveTo")->isActive(), "empty active-player gate");
     players->player = new PlayerObserver;
-    std::ostringstream pointer;
-    pointer << static_cast<world::IPlayer*>(players->player);
-    check(invoke(row("player", "create"), {"Player", "Console Player"}) == pointer.str() && players->creates == 1, "Player.create publishes typed pointer");
+    // ELF ConsoleClass435::getReturnValueAsString (0x087F62A0) publishes the created player through
+    // world::operator<<(std::ostream&, const IPlayer*) (0x0831F920): its name, not its address.
+    players->player->setName("Console Player");
+    players->onCreate = [] {
+        ArgumentMutation::string(row("player", "create"), 0, "replaced class");
+        ArgumentMutation::string(row("player", "create"), 1, "replaced player");
+    };
+    check(invoke(row("player", "create"), {"Player", "Console Player"}) == "Console Player" && players->creates == 1, "Player.create publishes the player's name");
+    players->onCreate = {};
     invoke(row("player", "create"), {"Player"});
     check(players->creates == 1, "Player.create rejects wrong arity");
     check(line("player.moveTo 10/20/30") == "moved" && players->player->position.x == 10 && players->player->position.y == 20 && players->player->position.z == 30, "moveTo dispatches through concrete player's virtual");
+    for (const char* value : {"1", "0", "1"})
+    {
+        check(line(std::string("player.isAlive ") + value).empty(), "alive setter reply");
+        check(line("player.isAlive") == value, "alive Boolean round trip");
+    }
+    line("player.team -4");
+    check(line("player.team") == "-4" && !players->player->teamFlag, "team forwards signed integer and false flag");
+    line("player.spawnGroup -9");
+    check(line("player.spawnGroup") == "-9" && players->player->getSpawnGroup() == -9, "spawn group raw integer round trip");
+    line("player.setFov 1.25 0.5");
+    check(players->player->fovArgs == std::vector<float>({1.25f, 0.5f}), "FOV forwards both floats");
 
     world::objectTemplateManager = new world::ObjectTemplateManager;
+    mainConsoleObjects->registerConsoleObjects(consoleBindingList("world.objTemplGame"));
+    console_bf_bindings::run(check);
     check(line("ObjectTemplate.writeBinary unused.bin").empty() && line("ObjectTemplate.readBinary unused.bin").empty(), "cache commands retain retail no-op behavior");
     ai::KitTemplateManager* kits = new ai::KitTemplateManager;
     check(!row("kitTemplate", "getType")->isActive(), "empty active-kit gate");
@@ -571,6 +786,24 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
               "KitTemplate '" + std::string(types[k]) + "' successfully created", "create typed AI kit");
         check(line("kitTemplate.getType") == types[k], "AI kit type formatter names stock and extended kits");
     }
+    check(line("kitTemplate.active KTMedic").empty() && line("kitTemplate.active") == "KTMedic", "active kit selection round trip");
+    line("kitTemplate.setStrategicStrength 1 47");
+    check(line("kitTemplate.getStrategicStrength 1").empty()
+          && !row("kitTemplate", "getStrategicStrength")->hasReturnValue()
+          && kits->getActiveTemplate()->getStrategicStrength(1) == 47, "strategic getter discards the stored strength");
+    for (const char* token : {"CSTInfantry", "Infantery", "0", "CSTLightArmour", "lightarmour", "1"})
+    {
+        invoke(row("kitTemplate", "setBattleStrength"), {token, "63"});
+        check(invoke(row("kitTemplate", "getBattleStrength"), {token}).empty()
+              && !row("kitTemplate", "getBattleStrength")->hasReturnValue(), "battle getter accepts enum names and discards result");
+    }
+    check(kits->getActiveTemplate()->getBattleStrength(0) == 63 && kits->getActiveTemplate()->getBattleStrength(1) == 63,
+          "battle strengths use parsed indices");
+    line("kitTemplate.active missing");
+    check(line("kitTemplate.active").empty() && !row("kitTemplate", "getStrategicStrength")->isActive()
+          && !row("kitTemplate", "getBattleStrength")->isActive(), "missing selection clears active kit");
+    check(!row("aiCheats", "code")->isActive() && ai::BFConsole::getSinglePlayerInstance() == nullptr,
+          "retail AI cheat singleton gate remains inactive");
     for (int invalid : {-1, 13, 99})
     {
         std::ostringstream out;
@@ -584,6 +817,18 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
     gameEventRegistry = new GameEventRegistry;
     Server* squadGame = new Server;
     game = squadGame;
+    networkStatsPrecision();
+    // ELF 0x8555190 captures the ID before the server-interface query can reuse storage.
+    auto* kick = row("admin", "kickPlayer");
+    squadGame->onQuery = [kick] { ArgumentMutation::string(kick, 0, "replaced ID"); };
+    check(invoke(kick, {"17"}) == "kicked" && squadGame->kickId == "17",
+          "kickPlayer owns its ID across server-interface selection");
+    squadGame->onQuery = {};
+    squadGame->interfaceQueries = 0;
+    check(line("squadManager.joinSquad -3").empty() && squadGame->squadCalls == std::vector<int>({0, -3}), "join squad integer dispatch");
+    check(line("squadManager.leaveSquad 8").empty() && squadGame->squadCalls == std::vector<int>({1, 8}), "leave squad integer dispatch");
+    check(line("squadManager.makeMeCommander").empty() && squadGame->squadCalls == std::vector<int>({2}), "commander command dispatch");
+    check(line("squadManager.popNextCommanderApplicant 2").empty() && squadGame->squadCalls == std::vector<int>({3, 2}), "commander applicant dispatch");
     Squads* squads = new Squads;
     squadManager = nullptr;
     for (const char* name : {"changeSquadName", "listSquadMembers", "listSquads"})
@@ -595,6 +840,24 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
     }
     check(line("squadManager.listSquads 2").empty(), "absent squad manager returns an empty list");
     squadManager = squads;
+    check(line("gameLogic.becomeSquadLeader 1") == "0", "leadership without a local human returns false");
+    auto* human = new SquadPlayer;
+    auto* oldLeader = new SquadPlayer;
+    oldLeader->bot = true;
+    players->local = human; players->lookup = oldLeader;
+    for (bool result : {false, true})
+    {
+        squads->leadershipResult = result;
+        check(line("gameLogic.becomeSquadLeader 1") == (result ? "1" : "0")
+              && squads->leadership == std::vector<int>({2, 7, 31, 0}), "promotion returns the manager result");
+        human->leader = true;
+        check(line("gameLogic.becomeSquadLeader 0") == (result ? "1" : "0")
+              && squads->leadership == std::vector<int>({2, 7, 31}), "relinquishing returns replacement result");
+        human->leader = false;
+    }
+    oldLeader->bot = false;
+    check(line("gameLogic.becomeSquadLeader 1") == "0", "human leaders are not replaced");
+    players->local = nullptr; players->lookup = nullptr;
     SquadInfo* publicSquad = new SquadInfo;
     publicSquad->id = 0; publicSquad->name = "Public Squad";
     SquadInfo* privateSquad = new SquadInfo;
@@ -662,8 +925,67 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
     Scores* scores = new Scores;
     world::scoreManager = static_cast<world::IScoreManager*>(scores);
     gameLogic = nullptr;
-    ServerGameLogic* serverLogic = new ServerGameLogic;
+    ServerLogic* serverLogic = new ServerLogic;
     gameLogic = serverLogic;
+    settings->boolSet("GSIsServer", true);
+    // ELF 0x853F850 / BF2.exe 0x43AB0B select the server again during execution,
+    // after capturing the object name. The real createObject exits on a missing template.
+    auto* savedSettings = settings;
+    auto* savedTemplates = world::objectTemplateManager;
+    auto* selectorSettings = new ServerSelectorSettings;
+    auto* objectNames = new ObjectNameProbe;
+    selectorSettings->binding = row("gameLogic", "createObject");
+    settings = selectorSettings; world::objectTemplateManager = objectNames;
+    check(invoke(selectorSettings->binding, {"missing object"}).empty()
+          && selectorSettings->queries == 1 && objectNames->name == "missing object",
+          "createObject repeats server selection after owning its input");
+    settings = savedSettings; world::objectTemplateManager = savedTemplates;
+    for (const char* name : {"hitIndicationThreshold", "defaultTimeToNextAIWave", "timeToNextAIWave", "spawnObjectSpeed"})
+        for (const char* value : {"-1.5", "0", "6.25"})
+        {
+            check(line(std::string("gameLogic.") + name + " " + value).empty(), "float setter has no reply");
+            check(std::stof(line(std::string("gameLogic.") + name)) == std::stof(value), "float property raw round trip");
+        }
+    check(serverLogic->wave() == 6.25f && serverLogic->speed() == 6.25f
+          && serverLogic->getHitIndicationThreshold() == 6.25f && serverLogic->getDefaultTimeToNextAIWave() == 6.25f,
+          "float properties reach server fields");
+    for (const char* name : {"outputPlayerStats", "spawnPlayers", "spawnAtCameraPosition"})
+        for (const char* value : {"1", "0", "1"})
+        {
+            check(line(std::string("gameLogic.") + name + " " + value).empty(), "Boolean setter has no reply");
+            check(line(std::string("gameLogic.") + name) == value, "Boolean property round trip");
+        }
+    check(serverLogic->spawning() && serverLogic->atCamera() && serverLogic->getOutputPlayerStats(), "Boolean properties reach fields");
+    for (const char* value : {"1", "9", "0", "-3"})
+    {
+        line(std::string("gameLogic.roundNr ") + value);
+        check(line("gameLogic.roundNr") == value && serverLogic->rounds() == std::stoi(value) - 1, "one-based round number");
+    }
+    for (const char* name : {"damageForBeingOutSideWorld", "timeAllowedOutSideWorld"})
+    {
+        check(line(std::string("gameLogic.") + name + " 12.5").empty(), "outside-world setter emits no reply");
+        check(line(std::string("gameLogic.") + name) == "0", "outside-world setter is ignored in retail");
+    }
+    line("gameLogic.setDefaultNumberOfTickets 1 313");
+    check(line("gameLogic.getDefaultNumberOfTickets 1") == "313", "default ticket getter returns unsigned count");
+    line("gameLogic.setTicketLossPerMin 2 4.25");
+    check(line("gameLogic.getTicketLossPerMin 2") == "4.25", "ticket loss getter returns float");
+    line("gameLogic.setNumberOfTickets 1 12000");
+    check(scores->getTeamScore(1)->m_tickets == 9999, "ticket setter uses score clamp");
+    line("gameLogic.setNumberOfTickets 0 1");
+    check(scores->getTeamScore(1)->m_tickets == 9999, "invalid ticket team ignored");
+    line("gameLogic.togglePause"); check(serverLogic->getPause(), "pause command pauses");
+    line("gameLogic.togglePause"); check(!serverLogic->getPause(), "pause command restores previous state");
+    line("gameLogic.reset");
+    check(line("gameLogic.getDefaultNumberOfTickets 1") == "50", "reset restores ticket defaults");
+    line("gameLogic.teleport");
+    line("gameLogic.printCameraCoordToConsole");
+    settings->boolSet("GSIsServer", false);
+    for (const char* name : {"togglePause", "teleport", "outputPlayerStats", "spawnPlayers", "spawnAtCameraPosition",
+                             "printCameraCoordToConsole", "setNumberOfTickets", "timeToNextAIWave",
+                             "damageForBeingOutSideWorld", "timeAllowedOutSideWorld", "roundNr", "spawnObjectSpeed"})
+        check(!row("gameLogic", name)->isActive(), "server setting gates server properties and commands");
+    check(row("gameLogic", "reset")->isActive(), "authoritative reset does not use GSIsServer");
     settings->boolSet("GSIsServer", true);
     for (const char* name : {"teleportTo", "teleportCameraTo", "getNumberOfTickets"})
         check(row("gameLogic", name)->isActive(), "server receiver enables command");
@@ -707,6 +1029,15 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
     invoke(row("gameLogic", "teleportTo"), {});
     invoke(row("gameLogic", "teleportCameraTo"), {"1/2/3", "4/5/6"});
     check(teleportCalls.empty(), "teleports reject wrong arity");
+    teleportCalls.clear();
+    camera->transform.m[12] = 12; camera->transform.m[13] = -8; camera->transform.m[14] = 25;
+    line("gameLogic.teleport");
+    check(teleportCalls == std::vector<int>({3, 4, 2}) && camera->transformReads == 1
+          && vehicle->transformWrites == 1 && vehicle->transform.m[12] == 12 && vehicle->transform.m[14] == 25,
+          "camera teleport copies the whole transform then resets newly cached physics");
+    players->local->freeCamera = camera;
+    check(line("gameLogic.printCameraCoordToConsole").empty() && camera->transformReads == 2,
+          "camera coordinate command queries the free camera and emits no text");
 
     ConsoleObject* send = row("pythonHost", "sendCommand");
     check(send->isActive(), "Python command requires the host pointer, not initialization");
@@ -794,6 +1125,23 @@ extern "C" int bf2ConsoleCommandsMain(int, char**)
     logic->roundState(GameStatus_Playing, 3);
     check(line("pythonHost.sendCommand playing payload") == "1" && PyList_Size(gated) == 1,
           "ordinary handlers receive console commands in a running round");
+    check(python::pythonHost()->shutdown(), "Python shutdown returns its shipped success result");
+    check(python::pythonHost()->initialize(true), "minimal host initializes without game content");
+    mapList = new MapList;
+    mapList->m_entries.push_back(MapList::Entry{"fixture", "", 16});
+    mapList->m_currentMap = 0;
+    serverSettings->m_adminScript.clear();
+    const int resetsBefore = logic->resets;
+    check(line("pythonHost.reinitialize") == "0" && logic->resets == resetsBefore + 1
+          && python::pythonHost()->isInitialized(), "reinitialize resets first and returns a game-mode refusal");
+    mapList->m_entries[0].gameMode = "fixture";
+    serverSettings->m_adminScript = "fixture_admin";
+    check(line("pythonHost.reinitialize") == "1" && logic->resets == resetsBefore + 2,
+          "reinitialize retains minimal mode and returns true after mode/admin initialization");
+    serverSettings->m_adminScript = "absent_console_fixture_admin";
+    check(line("pythonHost.reinitialize") == "0" && logic->resets == resetsBefore + 3,
+          "reinitialize propagates admin initialization failure");
+    check(python::pythonHost()->shutdown(), "reinitialized host shuts down");
     mainConsoleObjects->unregisterConsoleObjects(moduleGameConsoleObjects());
     check(mainConsoleObjects->getConsoleObject("pythonHost", "sendCommand") == nullptr,
           "ModuleGame command list unregisters");

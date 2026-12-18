@@ -2354,16 +2354,11 @@ void SwiffFontObject::drawRun(const float* m)
         const unsigned int count = static_cast<unsigned int>(cells.size()) < m_textLen ?
             static_cast<unsigned int>(cells.size()) : m_textLen;
         std::vector<float> lefts(count);
-        std::vector<unsigned char> breaks(count);
         for (unsigned int i = 0; i < count; ++i)
-        {
-            const unsigned short ch = static_cast<unsigned short>(m_textBuf[i]);
             lefts[i] = cells[i].left;
-            breaks[i] = (ch == 32 || ch == 160 || !m_font->glyph(ch)) ? 1 : 0;
-        }
         snappedLeft.resize(count);
         if (count)
-            glyphsnap::snapLefts(lefts.data(), breaks.data(), count, snapScaleX, snappedLeft.data());
+            glyphsnap::snapLefts(lefts.data(), count, snapScaleX, snappedLeft.data());
     }
     unsigned int vc = 0;
     for (unsigned int i = first; i < end && i < m_textLen; ++i)

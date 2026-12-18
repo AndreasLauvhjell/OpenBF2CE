@@ -2,6 +2,7 @@
 
 #include "INetworkable.h"
 #include "NetworkableInfo.h"     // setNetworkableInfo reads the policy's base priority; PredictionMode
+#include "ProtocolLayer/PResult.h"
 
 #include <istream>
 #include <ostream>
@@ -10,6 +11,37 @@
 namespace dice {
 namespace hfe {
 namespace io {
+
+// ELF 0x084FA940 (ModuleNetwork.cpp): unmapped result codes print Unknown.
+std::ostream& operator<<(std::ostream& stream, PResult result)
+{
+    const char* text;
+    switch (static_cast<int>(result))
+    {
+    case 0: text = "PROk"; break;
+    case 1: text = "PRNewConnection"; break;
+    case 2: text = "PRServerIsFull"; break;
+    case 4: text = "PRConnectFailed"; break;
+    case 5: text = "PRInvalidParam"; break;
+    case 6: text = "PRSocketFailed"; break;
+    case 7: text = "PRAllocFailed"; break;
+    case 8: text = "PRNoPacket"; break;
+    case 9: text = "PRFailed"; break;
+    case 10: text = "PRTimeOut"; break;
+    case 11: text = "PRIgnored"; break;
+    case 12: text = "PRSystem"; break;
+    case 13: text = "PRDisconnect"; break;
+    case 14: text = "PRRecvBufferOverflow"; break;
+    case 15: text = "PRSendBufferOverflow"; break;
+    case 16: text = "PRPacketTooBig"; break;
+    case 17: text = "PRInvalidPassword"; break;
+    case 18: text = "PRConnecting"; break;
+    case 30: text = "PRInvalidReservedPassword"; break;
+    default: text = "Unknown"; break;
+    }
+    stream << text;
+    return stream;
+}
 
 // Six stores, then return — no base-class call, no allocation.
 

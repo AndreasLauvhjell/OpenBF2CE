@@ -20,11 +20,13 @@ bool readResourceName(IStream* input, char* name)
     return true;
 }
 }
+// BF2.exe 0x0083A1A0
 IStream::IStream(IStream* source) : m_source(source ? source : this) {}
 IStream::~IStream() {} // 794CA0, borrowed source is not deleted
 // 83A160 is both the +04 slot and the class getter: a guarded "dice::meme::IStream" descriptor
 // whose base slot jumps to RuntimeObject's (82B9E0) and whose factory 83A1C0 builds a
 // self-sourced eight-byte IStream.
+// BF2.exe 0x0083A160
 TypeDescriptor* IStream::getClassType()
 {
     static ClassTypeDescriptor<IStream, RuntimeObject> type("dice::meme::IStream");
@@ -32,14 +34,17 @@ TypeDescriptor* IStream::getClassType()
 }
 TypeDescriptor* IStream::getType() { return getClassType(); }
 unsigned int IStream::getObjectSize() { return sizeof(IStream); }
+// BF2.exe 0x00839B60
 IStream* IStream::getSource() // 839B60; repeated forwarding, no cycle/null guard
 {
     IStream* source = this;
     while (source->m_source != source) source = source->m_source;
     return source;
 }
+// BF2.exe 0x00839B80
 bool IStream::streamUByte(unsigned char* value, const char*) { return getSource()->read(value, 1) == 1; }
 bool IStream::streamByte(char* value, const char*) { return getSource()->read(value, 1) == 1; }
+// BF2.exe 0x00839BB0
 bool IStream::streamUShort(unsigned short* value, const char*) { return getSource()->read(value, 2) == 2; }
 bool IStream::streamShort(short* value, const char*) { return getSource()->read(value, 2) == 2; }
 #if defined(_WIN32)
@@ -64,7 +69,9 @@ bool IStream::streamLong(long* value, const char*)
     return true;
 }
 #endif
+// BF2.exe 0x00839BE0
 bool IStream::streamFloat(float* value, const char*) { return getSource()->read(value, 4) == 4; }
+// BF2.exe 0x00839C10
 bool IStream::streamBool(bool* value, const char* label) // 839C10, clear before attempted read
 {
     *value = false;
@@ -73,6 +80,7 @@ bool IStream::streamBool(bool* value, const char* label) // 839C10, clear before
     if (byte) *value = true;
     return true;
 }
+// BF2.exe 0x00839C50
 bool IStream::streamInt(int* value, const char* label)
 {
     long temporary;
@@ -80,6 +88,7 @@ bool IStream::streamInt(int* value, const char* label)
     *value = temporary;
     return true;
 }
+// BF2.exe 0x00839C90
 bool IStream::streamString(char** value, const char*) // 839C90, same shipped count-comparison defect
 {
     ::operator delete(*value); *value = nullptr;
@@ -92,6 +101,7 @@ bool IStream::streamString(char** value, const char*) // 839C90, same shipped co
     }
     return true;
 }
+// BF2.exe 0x00839D30
 bool IStream::streamWideString(wchar_t** value, const char*)
 {
     ::operator delete(*value); *value = nullptr;
@@ -118,6 +128,7 @@ bool IStream::streamWideString(wchar_t** value, const char*)
     }
     return true;
 }
+// BF2.exe 0x00839DC0
 bool IStream::streamCharacter(wchar_t* value, const char* label) // 839DC0, wire value is32 bits
 {
     int temporary;
@@ -125,6 +136,7 @@ bool IStream::streamCharacter(wchar_t* value, const char* label) // 839DC0, wire
     *value = static_cast<wchar_t>(temporary);
     return true;
 }
+// BF2.exe 0x00839E00
 bool IStream::streamTexture(System* system, TextureHandle* texture, const char*)
 {
     *texture = 0;
@@ -133,6 +145,7 @@ bool IStream::streamTexture(System* system, TextureHandle* texture, const char*)
     *texture = system->loadTexture(name, true);
     return true;
 }
+// BF2.exe 0x00839EB0
 bool IStream::streamFont(System* system, FontHandle* font, const char*)
 {
     *font = 0;
@@ -141,6 +154,7 @@ bool IStream::streamFont(System* system, FontHandle* font, const char*)
     *font = system->loadFont(name);
     return true;
 }
+// BF2.exe 0x00839F60
 bool IStream::streamSound(System* system, int* sound, const char*)
 {
     *sound = 0;
@@ -149,10 +163,13 @@ bool IStream::streamSound(System* system, int* sound, const char*)
     *sound = system->loadSound(name);
     return true;
 }
+// BF2.exe 0x0083A010
 bool IStream::streamCollection(System* system, ObjectCollection* collection, const char*)
 { return collection->read(system, getSource()); }
+// BF2.exe 0x0083A040
 bool IStream::streamEnum(int* value, EnumNext, EnumName, const char* label)
 { return getSource()->streamInt(value, label); }
+// BF2.exe 0x0083A070
 bool IStream::streamObject(System* system, Object*& value, const char*, TypeDescriptor*)
 { return readObject(system, value, getSource()); }
 int IStream::getAvailableBytes() { return 0; } // 80D430, real base default
@@ -160,6 +177,7 @@ int IStream::skip(int) { return 0; }
 int IStream::read(void*, int) { return 0; }
 int IStream::getPosition() { return 0; }
 bool IStream::setPosition(int) { return false; }
+// BF2.exe 0x0083A0A0
 bool IStream::readShortString(System*, char* buffer, int capacity, const char*)
 {
     unsigned char length;

@@ -8,6 +8,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include "../../IO/File/IFileSystem.h"     // hfe::NoCaseStringCompare - the map's comparator
 #include "../../IO/File/FileChangeManager.h"
@@ -69,9 +70,11 @@ public:
     const std::string* debugFindRegisteredName(const BoneAnimation* animation) const;
     int debugPostLoadCalls() const;
 
-    const std::string& getShortName(BoneAnimation* animation);    // [FRONTIER]
+    // Returns the registered basename truncated at its first lowercase .baf occurrence.
+    std::string getShortName(BoneAnimation* animation);
     std::string listAnimations() const;
-    // [UNRESOLVED] getAnimations takes its vector by value; no guessed output-reference API is exposed.
+    // Appends registered names to a local copy; the caller's vector is unchanged.
+    void getAnimations(std::vector<std::string> names) const;
 
 private:
     // Byte offsets for the x86 layout.

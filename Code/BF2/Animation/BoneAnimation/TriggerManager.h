@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 #include <sstream>
+#include <vector>
 
 #include "../../IO/File/IFileSystem.h"     // hfe::NoCaseStringCompare - the map's comparator
 #include "Trigger.h"                       // the real hierarchy - Trigger::TriggerType is nested
@@ -53,7 +54,8 @@ public:
     void makeScript(hfe::io::IStream* stream);
     static std::string listTriggerTypes();
     std::string listTriggers() const;
-    // [UNRESOLVED] getTriggers takes its vector by value and remains undeclared.
+    // Appends registered names to a local copy; the caller's vector is unchanged.
+    void getTriggers(std::vector<std::string> names) const;
 
 private:
     void listTriggers(Trigger* trigger, std::stringstream& output, int indent) const;

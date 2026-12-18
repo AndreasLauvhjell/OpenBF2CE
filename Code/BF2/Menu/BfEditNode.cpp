@@ -16,13 +16,16 @@
 #include <new>
 #include <string>
 namespace dice { namespace meme {
+// BF2.exe 0x007AAE90
 BfEditNode::BfEditNode()
     : m_editData(nullptr), m_string(nullptr), m_selectAction(nullptr), m_font(0),
       m_maxCharacters(-1), m_firstVisible(0), m_cursor(0), m_blinkTime(-0.4f),
       m_focused(false), m_pendingInput(0), m_ignoreClick(false), m_flag39(false),
       m_slowBlink(false), m_skipCharacter(false), m_limitWidth(false), m_outline(false),
       m_color{0.0f, 0.0f, 1.0f, 1.0f} {}
+// BF2.exe 0x007AAE00
 unsigned int BfEditNode::getObjectSize() { return sizeof(BfEditNode); }
+// BF2.exe 0x007AC550
 bool BfEditNode::streamProperties(System* system, Stream* stream)
 {
     if (!Node::streamProperties(system, stream)) return false;
@@ -39,6 +42,7 @@ bool BfEditNode::streamProperties(System* system, Stream* stream)
     }
     return stream->streamBool(&m_focused, "Focus") != false;
 }
+// BF2.exe 0x007AA850
 bool BfEditNode::updateSelf(System* system, const NodeState* state, const Rect* rect,
                           float delta)
 {
@@ -61,6 +65,7 @@ bool BfEditNode::updateSelf(System* system, const NodeState* state, const Rect* 
     }
     return true;
 }
+// BF2.exe 0x007AA910
 void BfEditNode::updateVisibleStart(System* system, const Rect* rect)
 {
     if (!m_string) return;
@@ -84,6 +89,7 @@ void BfEditNode::updateVisibleStart(System* system, const Rect* rect)
         }
     }
 }
+// BF2.exe 0x007AB9B0
 bool BfEditNode::onEvent4(System* system, const Rect* rect, const NodeState*,
                          int character, int, int) // 7AB9B0; final two integers unused
 {
@@ -121,6 +127,7 @@ bool BfEditNode::onEvent4(System* system, const Rect* rect, const NodeState*,
     }
     return true;
 }
+// BF2.exe 0x007AC340
 TypeDescriptor* BfEditNode::getClassType()                 // 7AC340, singletonA20EFC
 {
     static ClassTypeDescriptor<BfEditNode, Node> type("dice::meme::BfEditNode");
@@ -131,6 +138,7 @@ TypeDescriptor* BfEditNode::getType() { return getClassType(); }
 // Draws the visible characters from m_firstVisible onward, each glyph clipped
 // to the node's own bounds, with an optional eight-neighbour outline, and the
 // blinking two-unit cursor while focused. A carriage return ends the line.
+// BF2.exe 0x007AAEF0
 void BfEditNode::paintSelf(System* system, const NodeState*, const Rect* bounds,
                            const Rect*, RenderContext* context) // 7AAEF0; clip unused
 {
@@ -239,6 +247,7 @@ void BfEditNode::paintSelf(System* system, const NodeState*, const Rect* bounds,
 // forwards the click to the System pointer outside them, then places the
 // cursor. Editing keys apply only while focused. Returns false when the event
 // was refused or focus was lost.
+// BF2.exe 0x007AB5F0
 bool BfEditNode::onEvent1(System* system, const Rect* rect, const NodeState* state,
                           int key, int index, int second) // 7AB5F0
 {

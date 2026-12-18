@@ -6,6 +6,7 @@
 
 #include "Base/BundleTemplate.h"
 #include "IItemTemplate.h"
+#include "Item.h"
 
 namespace dice {
 namespace hfe {
@@ -25,11 +26,21 @@ public:
     // Identifies ItemTemplate independently of its BundleTemplate base.
     virtual unsigned int getClassID() const;               // +0x10
     virtual void* queryImplementation(unsigned int cid);   // +0x50
+    // ELF 0x08183360 / dedicated PE 0x0058F520: creates the carryable item with this template.
+    virtual IObject* createObject() const { return new Item(this); }
 
     virtual void setItemIndex(int itemIndex);
     virtual int getItemIndex() const;
     virtual void setItemType(int itemType);
     virtual int getItemType() const;
+
+    // Primary tail, ELF vtable 0x08899668 +0x150..+0x164.
+    virtual void setRank(int rank);
+    virtual int getRank() const;
+    virtual void setTeam(int team);
+    virtual int getTeam();
+    virtual void setTeamChange(bool enabled);
+    virtual bool getTeamChange();
 
     // Item reads identity and availability fields directly.
     friend class Item;

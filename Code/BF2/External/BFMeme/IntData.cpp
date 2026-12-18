@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // [INFERRED] path. Complete primary94AFC8, metadata94B0C0, constructor82D8C0,
 // factory82DB60, eager870360 and every differing body read before recovery.
 // The class is reachable from Bf2HudBuilder::setNodeLogicShowVariable, which
@@ -14,6 +18,7 @@
 #include <new>
 namespace dice { namespace meme {
 
+// BF2.exe 0x0082D8C0
 IntData::IntData(int value, const char* name)
     : Data(name), m_value(value), m_cachedValue(0), m_text(nullptr) {}
 IntData::~IntData()
@@ -21,6 +26,7 @@ IntData::~IntData()
     ::operator delete(m_text);
     m_text = nullptr;
 }
+// BF2.exe 0x0082DC50
 TypeDescriptor* IntData::getClassType()
 {
     // Full eight-slot metadata, Data parent and independent counterA3990C.
@@ -35,11 +41,13 @@ namespace {
 TypeDescriptor* const registeredIntDataType = IntData::getClassType();
 }
 
+// BF2.exe 0x0082D9D0
 bool IntData::streamProperties(System* system, Stream* stream)
 {
     if (!Data::streamProperties(system, stream)) return false;
     return stream->streamInt(&m_value, "Value <do not edit>") != false;
 }
+// BF2.exe 0x0082D8F0
 bool IntData::setFloat(System*, float value)
 {
     // Round half away from zero, then the ordinary truncating x86 cast
@@ -52,12 +60,15 @@ bool IntData::setFloat(System*, float value)
 #endif
     return true;
 }
+// BF2.exe 0x0082E110
 bool IntData::setString(System* system, const char* value)
 {
     // No null guard or validation; preserve prefix parsing and virtual result.
     return setFloat(system, static_cast<float>(std::atof(value)));
 }
+// BF2.exe 0x0082D9C0
 float IntData::getFloat(System*) { return static_cast<float>(m_value); }
+// BF2.exe 0x0082D950
 int IntData::getCharacter(System*, int character)
 {
     if (!m_text) {

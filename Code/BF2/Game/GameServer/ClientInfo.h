@@ -31,7 +31,9 @@ public:
     // NO ELF symbols - GCC inlined both at their one call site. MSVC emitted them as COMDATs in
     // GameClient.cpp's TU (BF2.exe 4C4D00 and 4D1C50, 25 and 28 B: assign the string, set the dirty
     // byte), so they exist as functions in the client image. [INFERRED] names.
+    // BF2.exe 0x004C4D00.
     void setPlayerName(const std::string& name) { m_playerName = name; m_shouldUpdateNetBuffer = true; }
+    // BF2.exe 0x004D1C50.
     void setClanTag(const std::string& tag)     { m_clanTag = tag;     m_shouldUpdateNetBuffer = true; }
 
     /* +0x00 */ std::string   m_playerName;              // "Player"

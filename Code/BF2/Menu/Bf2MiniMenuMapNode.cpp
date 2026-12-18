@@ -52,6 +52,7 @@ inline float clampFloat(float value, float low, float high)
 
 // Everything below the base call is this class's own initialisation; it
 // overwrites a slice of what Bf2MenuMapNode just set up.
+// BF2.exe 0x007CF910
 Bf2MiniMenuMapNode::Bf2MiniMenuMapNode(System* system, const char* name,
                                        int x, int y, int width, int height)
     : Bf2MenuMapNode(system, name, x, y, width, height)
@@ -142,6 +143,7 @@ Bf2MiniMenuMapNode::Bf2MiniMenuMapNode(System* system, const char* name,
 // Both vptrs are restored and the base does all the work.
 Bf2MiniMenuMapNode::~Bf2MiniMenuMapNode() {}
 
+// BF2.exe 0x007CF750
 TypeDescriptor* Bf2MiniMenuMapNode::getClassType()       // 7CF750, singletonA23414
 {
     static ClassTypeDescriptor<Bf2MiniMenuMapNode, Bf2MenuMapNode>
@@ -149,6 +151,7 @@ TypeDescriptor* Bf2MiniMenuMapNode::getClassType()       // 7CF750, singletonA23
     return &type;
 }
 TypeDescriptor* Bf2MiniMenuMapNode::getType() { return getClassType(); }
+// BF2.exe 0x007CE3C0
 unsigned int Bf2MiniMenuMapNode::getObjectSize() { return sizeof(Bf2MiniMenuMapNode); }
 
 namespace {
@@ -157,6 +160,7 @@ TypeDescriptor* const registeredBf2MiniMenuMapNodeType = Bf2MiniMenuMapNode::get
 
 // 7CEDB0, the +158 slot. Two constants into the pair the base zeroes; the
 // constructor is its only caller in this image.
+// BF2.exe 0x007CEDB0
 void Bf2MiniMenuMapNode::resetViewBiasForHud()
 {
     m_field7e8.x = 0.5f;
@@ -169,6 +173,7 @@ void Bf2MiniMenuMapNode::resetViewBiasForHud()
 // one as "off". 15 and 21 are the first two entries of
 // BF2HudManager::isCommanderMode's list (74FE40) - this node takes that pair, not
 // the whole commander set, which fits a node the builder names "CommanderMiniMap".
+// BF2.exe 0x007CE3D0
 void Bf2MiniMenuMapNode::setHudMode(int mode)
 {
     if (mode != 15 && mode != 21) {
@@ -189,16 +194,20 @@ void Bf2MiniMenuMapNode::setHudMode(int mode)
 // 7CE470 (8 B) and 7CE480 (11 B), the +118 and +11C overrides. Both are a single
 // tail-call into this class's own added slot +158, and 7CE480 throws the Vec2
 // away: a mini-map does not track a view centre, it just re-seats the bias pair.
+// BF2.exe 0x007CE470
 void Bf2MiniMenuMapNode::recenterOnPlayer() { resetViewBiasForHud(); }       // jmp +158
+// BF2.exe 0x007CE480
 void Bf2MiniMenuMapNode::setViewCenter(hfe::Vec2) { resetViewBiasForHud(); } // call +158
 
 // The mini-map replaces the base timed-marker lookup quartet. The shared
 // 4553E0 body returns zero for +E4/+FC; +E8 and +EC were read at 7CF690/7CF660.
 TextureHandle Bf2MiniMenuMapNode::timedMarkerTexture(unsigned int) { return 0; }
+// BF2.exe 0x007CF690
 hfe::Vec2 Bf2MiniMenuMapNode::timedMarkerSize(unsigned int)
 {
     return hfe::Vec2{4.0f, 4.0f};
 }
+// BF2.exe 0x007CF660
 bool Bf2MiniMenuMapNode::populateNetworkIcon(int, MapIconRecord* icon, bool)
 {
     if (!icon) return false;
@@ -211,6 +220,7 @@ TextureHandle Bf2MiniMenuMapNode::getSmallSquadIcon(int) { return 0; }
 TextureHandle Bf2MiniMenuMapNode::getSupportRequestTexture(int) { return 0; }
 
 // Adds order markers to the compact map.
+// BF2.exe 0x007CF240
 bool Bf2MiniMenuMapNode::addOrderIcons(hfe::SquadOrder* order, int, int leaderNetworkId,
                                        int kind, const Rect* bounds)
 {
@@ -260,6 +270,7 @@ bool Bf2MiniMenuMapNode::addOrderIcons(hfe::SquadOrder* order, int, int leaderNe
 }
 
 // Styles order and request icons for the minimap. Requests have no line; orders keep their assigned color.
+// BF2.exe 0x007CF470
 void Bf2MiniMenuMapNode::styleOrderIcons(int kind, MapLineRecord* line, MapIconRecord* marker,
                                          bool)
 {
@@ -290,6 +301,7 @@ void Bf2MiniMenuMapNode::styleOrderIcons(int kind, MapLineRecord* line, MapIconR
 
 // 7CF5A0, virtual +13C. The by-value map name and the four style flags are
 // intentionally ignored; retail still destroys the string on every exit.
+// BF2.exe 0x007CF5A0
 void Bf2MiniMenuMapNode::populateControlPointMapIcon(
     MapIconRecord* icon, int team, bool, std::string, bool, bool, bool)
 {
@@ -311,6 +323,7 @@ void Bf2MiniMenuMapNode::populateControlPointMapIcon(
 // 7CF020, virtual +124. It intentionally differs from the base painter: sizes
 // are floored first, positions are not half-pixel snapped, and no mask texture
 // is installed.
+// BF2.exe 0x007CF020
 void Bf2MiniMenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
                                       hfe::Vec2 size, std::uintptr_t texture, System* system,
                                       const Rect* adjusted, const Rect* bounds,
@@ -349,6 +362,7 @@ void Bf2MiniMenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
 }
 
 // Advances the compact map by delta seconds.
+// BF2.exe 0x007CE340
 void Bf2MiniMenuMapNode::update(float delta)
 {
     m_fielda30 += delta;                                                    // +A30
@@ -365,6 +379,7 @@ void Bf2MiniMenuMapNode::update(float delta)
 }
 
 // Draws the compact map and its visible icon families.
+// BF2.exe 0x007CE970
 void Bf2MiniMenuMapNode::paintSelf(System* system, const NodeState*, const Rect* bounds,
                                    const Rect*, RenderContext* context)
 {
@@ -418,6 +433,7 @@ void Bf2MiniMenuMapNode::paintSelf(System* system, const NodeState*, const Rect*
 }
 
 // Adds the local-player arrow to the compact map.
+// BF2.exe 0x007CEDD0
 void Bf2MiniMenuMapNode::collectLocalPlayerIcon()
 {
     hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();  // +0x30
@@ -462,6 +478,7 @@ void Bf2MiniMenuMapNode::collectLocalPlayerIcon()
 }
 
 // Chooses the color for a compact-map icon.
+// BF2.exe 0x007CE490
 void Bf2MiniMenuMapNode::colorMiniMapIcon(hfe::world::IPlayer* player, MapIconRecord* icon,
                                           bool highlightSelection)
 {
@@ -550,6 +567,7 @@ void Bf2MiniMenuMapNode::colorMiniMapIcon(hfe::world::IPlayer* player, MapIconRe
 }
 
 // Fills a player icon for the compact map.
+// BF2.exe 0x007CF1C0
 void Bf2MiniMenuMapNode::populateMiniPlayerIcon(hfe::world::IPlayer* player, MapIconRecord* icon,
                                                 bool* headingOut, bool* rotateOut,
                                                 bool, bool specialRoleIcons)
@@ -573,6 +591,7 @@ void Bf2MiniMenuMapNode::populateMiniPlayerIcon(hfe::world::IPlayer* player, Map
 }
 
 // Moves the commander view to the clicked map position.
+// BF2.exe 0x007CEBE0
 bool Bf2MiniMenuMapNode::onEvent1(System* system, const Rect* rect, const NodeState*,
                                   int first, int, int)
 {
@@ -616,6 +635,7 @@ bool Bf2MiniMenuMapNode::onEvent1(System* system, const Rect* rect, const NodeSt
 }
 
 // Handles compact-map HUD events in place of the base handler.
+// BF2.exe 0x007CF790
 void Bf2MiniMenuMapNode::handleHudEvent(unsigned int id, hfe::EventNode*, void* data)
 {
     // 7CF799, before the switch and for every id, including the ones the switch

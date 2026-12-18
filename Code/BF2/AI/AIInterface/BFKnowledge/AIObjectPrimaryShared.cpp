@@ -133,6 +133,7 @@ void AIObjectPrimaryShared::setSide(int side)
 }
 
 // the iterator protocol; see AIObjectPrimaryReal.cpp.
+// BF2.exe 0x00814710
 IAIObject* AIObjectPrimaryShared::getSecondaryObject(int& iterator)
 {
     const int index = iterator;
@@ -145,6 +146,7 @@ IAIObject* AIObjectPrimaryShared::getSecondaryObject(int& iterator)
     return 0;
 }
 
+// BF2.exe 0x00814760
 IAIObject* AIObjectPrimaryShared::getFirstSecondaryObject(int& iterator)
 {
     if (!m_secondaryObjects.empty())

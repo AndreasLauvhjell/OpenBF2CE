@@ -18,6 +18,7 @@ namespace hfe {
 
 // Parses TargetChannel tokens for console argument conversion.
 std::istream& operator>>(std::istream& stream, TargetChannel& channel);
+std::ostream& operator<<(std::ostream& stream, TargetChannel channel);
 
 class Game : public IGame
 {

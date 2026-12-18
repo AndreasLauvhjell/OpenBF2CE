@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Light ownership, active-light culling and shadow-map rendering.
 // [RETIRE-WHEN: the XpLightManager GPU resources, listener registration, XpLight coordinator and
 // complete 189-slot operational surface are recovered]
@@ -15,6 +19,7 @@
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "XpLightManager.h"
+#include "../Math/PortableX87.h"
 #include <cstdint>
 #include <cstdio>
 #include "LightMerger.h"
@@ -143,6 +148,8 @@ LightShadowRecord::LightShadowRecord()
 }
 
 // Vector growth and the +0x7CC -> +0x7DC range append each copy a record with its own caster set.
+// PE 0x100F7550. Retail copies a list of casters in insertion order; this set copy changes
+// ordering and removes duplicates. The body is retained for a separate renderer review.
 LightShadowRecord::LightShadowRecord(const LightShadowRecord& other)
     : frustum(other.frustum), geometry(0), source(0), casters()
 {
@@ -1886,12 +1893,8 @@ struct ShadowProjectionLayout
         {
             const float sign = shadowAngleSign(angles[i]);
             const float magnitude = std::fabs(angles[i]);
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-            // [CHOSEN, not recovered] FSIN result multiplied before the single store.
-            destination[i] = bf2x87::store(bf2x87::sinValue(bf2x87::wide(magnitude)) * sign);
-#else
-            destination[i] = std::sin(magnitude) * sign;
-#endif
+            // PE 0x101BAAC5..0x101BAAC9: FSIN is multiplied before its float store.
+            destination[i] = bf2x87::sineProduct(magnitude, sign);
         }
         destination[4] = nearDistance * nearDistance;
         destination[5] = farDistance * farDistance;
@@ -2116,31 +2119,19 @@ struct ShadowProjectionLayout
     static void limitExtents(const float* bounds, float& left, float& right, float& bottom,
                              float& top, float* extents, bool adjust)
     {
-        left = std::acos(shadowClampValue(bounds[0], -1.0f, 1.0f));
-        right = std::acos(shadowClampValue(bounds[1], -1.0f, 1.0f));
-        bottom = std::acos(shadowClampValue(bounds[2], -1.0f, 1.0f));
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-        // [CHOSEN, not recovered] The vertical span subtracts from the unstored top angle.
-        const bf2x87::Real topWide =
-            bf2x87::wide(std::acos(static_cast<double>(shadowClampValue(bounds[3], -1.0f, 1.0f))));
-        top = bf2x87::store(topWide);
-        extents[1] = bf2x87::store(bf2x87::abs(topWide - bottom));
-#else
-        top = std::acos(shadowClampValue(bounds[3], -1.0f, 1.0f));
-        extents[1] = std::fabs(top - bottom);
-#endif
+        left = bf2x87::store(bf2x87::runtimeArcCosine(shadowClampValue(bounds[0], -1.0f, 1.0f)));
+        right = bf2x87::store(bf2x87::runtimeArcCosine(shadowClampValue(bounds[1], -1.0f, 1.0f)));
+        bottom = bf2x87::store(bf2x87::runtimeArcCosine(shadowClampValue(bounds[2], -1.0f, 1.0f)));
+        // The vertical span subtracts from the unstored top angle.
+        extents[1] = bf2x87::clampedArcCosineSpan(
+            shadowClampValue(bounds[3], -1.0f, 1.0f), bottom, top);
         extents[0] = std::fabs(right - left);
         extents[2] = std::sqrt(bounds[4]);
         extents[3] = std::sqrt(bounds[5]);
         if (!adjust)
         {
             const float widest = extents[1] < extents[0] ? extents[0] : extents[1];
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-            extents[2] = bf2x87::store(
-                bf2x87::cosValue(bf2x87::wide(widest) * 0.5f) * extents[2]);
-#else
-            extents[2] = std::cos(widest * 0.5f) * extents[2];
-#endif
+            extents[2] = bf2x87::cosineProduct(bf2x87::mul(widest, 0.5f), extents[2]);
         }
         if (1.0f < extents[2])
             extents[2] = 1.0f;
@@ -2166,6 +2157,9 @@ struct ShadowProjectionLayout
         Mat4 result = Mat4::getIdentity();
 #if defined(__APPLE__) || defined(BF2_LINUX_CLIENT) || defined(RENDDX9ABI_D3DX9FALLBACK_H)
         // [CHOSEN, not recovered] These D3DX subsets omit D3DXMatrixRotationYawPitchRoll.
+        // This Euler approximation is not instruction-equivalent to the original D3DX9_25:
+        // its 0x0043FF06 dispatch goes through a quaternion, with CPU-selected trigonometry.
+        // Matching it requires identifying the active optimization table in the reference run.
         const float sy = std::sin(yaw),   cy = std::cos(yaw);
         const float sp = std::sin(pitch), cp = std::cos(pitch);
         const float sr = std::sin(roll),  cr = std::cos(roll);
@@ -2633,16 +2627,11 @@ void RD9_THUNK spotFillRecordSlot(void* self RD9_THUNK_EDX, unsigned char* recor
     const float degreesToRadians = 0.01745329251994329577f;
     const float inner = culler->light->source->getConeAngle1();
     const float outer = culler->light->source->getConeAngle2();
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Each degree product feeds FCOS unstored.
+    // PE 0x101BCFD9..0x101BCFF0: each degree product feeds FCOS before the float store.
     *reinterpret_cast<float*>(record + 0x3C) =
-        bf2x87::store(bf2x87::cosValue(bf2x87::wide(inner) * degreesToRadians));
+        bf2x87::store(bf2x87::cosineOperand(bf2x87::mul(inner, degreesToRadians)));
     *reinterpret_cast<float*>(record + 0x40) =
-        bf2x87::store(bf2x87::cosValue(bf2x87::wide(outer) * degreesToRadians));
-#else
-    *reinterpret_cast<float*>(record + 0x3C) = std::cos(inner * degreesToRadians);
-    *reinterpret_cast<float*>(record + 0x40) = std::cos(outer * degreesToRadians);
-#endif
+        bf2x87::store(bf2x87::cosineOperand(bf2x87::mul(outer, degreesToRadians)));
 }
 // PE 0x101BCDB0.
 void RD9_THUNK pointDebugSlot(void* RD9_THUNK_EDX) {}
@@ -3610,20 +3599,16 @@ void buildSpotProjection(void* manager, ShadowBuildContext& context,
 // PE 0x10079720.
 void makeFrustumPerspectiveMatrix(const Frustum& frustum, Mat4& output)
 {
-#if defined(__APPLE__) || defined(BF2_LINUX_CLIENT) || defined(RENDDX9ABI_D3DX9FALLBACK_H)
-    // [CHOSEN, not recovered] These D3DX subsets omit the perspective helper.
-    const float aspect = 1.0f / frustum.m_aspect;
-    const float halfFov = frustum.m_fov * 0.5f;
-    const float scale = std::cos(halfFov) / std::sin(halfFov);
-    output = Mat4::getZero();
-    output.m[0] = scale / aspect;
-    output.m[5] = scale;
-    output.m[10] = frustum.m_farDist / (frustum.m_farDist - frustum.m_nearDist);
-    output.m[11] = 1.0f;
-    output.m[14] = -frustum.m_nearDist * output.m[10];
-#else
+#if defined(_WIN32) && !defined(BF2_GFX_SEAM)
+    // The 64-bit library can differ from the 32-bit one by one unit in rare cases; see docs/native-client-numerics.md.
     ::D3DXMatrixPerspectiveFovLH(reinterpret_cast<D3DXMATRIX*>(&output),
         frustum.m_fov, 1.0f / frustum.m_aspect, frustum.m_nearDist, frustum.m_farDist);
+#else
+    // Platforms whose D3DX subset lacks the helper, including the Windows seam build (BF2_GFX_SEAM).
+    // D3DX9_25 0x00440609 uses a stored FSINCOS pair, then rounded divisions.
+    bf2x87::storedTrigPerspective(frustum.m_fov,
+        bf2x87::store(bf2x87::div(1.0f, frustum.m_aspect)),
+        frustum.m_nearDist, frustum.m_farDist, output.m);
 #endif
 }
 
@@ -7565,7 +7550,7 @@ LightDistanceMap* LightManager::getVisibleLightsByDistance(unsigned int required
         const Vec3& position = light->getAbsolutePosition();
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87)) || defined(BF2_TEST_SOFT_EXTENDED)
         // [CHOSEN, not recovered] Preserve the PE's explicit x store and the retained y/z
-        // intermediates through the native extended-arithmetic policy.
+        // intermediates through the shared native numeric policy.
         const float x = bf2x87::store(bf2x87::sub(bf2x87::wide(camera->m[12]),
                                                bf2x87::wide(position.x)));
         const bf2x87::Real y = bf2x87::sub(bf2x87::wide(camera->m[13]), bf2x87::wide(position.y));

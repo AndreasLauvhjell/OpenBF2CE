@@ -16,6 +16,9 @@ namespace dice {
 namespace hfe {
 namespace world {
 
+void implicitEulerSpring(float& position, float& velocity, float dt, float stiffness,
+                         float damping, float initialPosition, float initialVelocity);
+
 class Camera : public RotationalBundle, public ICameraObject
 {
 public:
@@ -157,22 +160,26 @@ public:
     /* ELF +0x2AC / PE +0x2D0 */ double m_explosionShakeStartTime; // ctor leaves untouched;
                                                                       // written with the first
                                                                       // stronger accepted shake
-    // [UNRESOLVED] presentation working state between the accepted-explosion timestamp and the
-    // recovered recoil block. Its bounds are direct: ELF +0x2B4..+0x2F3, PE +0x2D8..+0x31F.
-    // The PE has eight extra bytes here after its differently aligned/client-side prefix.
-    unsigned char m_cameraPresentationPrefix[0x10];
+    // [CHOSEN, not recovered] Neutral names and unsigned types for unread scalar state.
+    // ELF C2 0x81DA673/0x81DA69A, BF2.exe 0x5A510D/0x5A511F and dedicated PE
+    // 0x5F26DD/0x5F26EF clear three words and a byte. No later access was found in those images.
+    /* ELF +0x2B4 / PE +0x2D8 */ unsigned int _words2B4[3];
+    /* ELF +0x2C0 / PE +0x2E4 */ bool _byte2C0;
     /* ELF +0x2C4 / PE +0x2E8 */ float m_speedShakeTime;   // updateCameraShake's clock [INFERRED] name
     /* ELF +0x2C8 / PE +0x2EC */ float m_speedShakeRoll;
     /* ELF +0x2CC / PE +0x2F0 */ int   m_unresolved2CC;    // [UNRESOLVED]
     // updateCloseVehicleShake's grid-query result (ELF +0x2D0..+0x2DB begin/end/capacity).
     /* ELF +0x2D0 */ std::vector<IObject*> m_closeVehicles;  // [INFERRED] name
-#if defined(_MSC_VER) && defined(_M_IX86)
-    unsigned char m_cameraPresentationSuffix[0x30 - 4 - sizeof(std::vector<IObject*>)];
-#elif defined(__i386__)
-    unsigned char m_cameraPresentationSuffix[0x28 - 4 - sizeof(std::vector<IObject*>)];
-#else
-    unsigned char m_cameraPresentationSuffix[0x18];
-#endif
+    // Owns its allocation. ELF 0x81DFC16/0x81DFC2D/0x81DFCAB and the Windows
+    // destructors (BF2.exe 0x5A55A0, dedicated PE 0x5F30C0) free the vector buffer.
+    // [CHOSEN, not recovered] Name and unsigned element type: all three images keep
+    // it empty, with no producer or element access. Only its four-byte stride is exposed.
+    /* ELF +0x2DC / PE vector +0x304 */ std::vector<unsigned int> _vector2DC;
+    // [CHOSEN, not recovered] Names/types: the constructors clear these two words;
+    // no consumer was found (ELF 0x81DA6E9/0x81DA6F3, client 0x5A515B/0x5A5161,
+    // dedicated PE 0x5F272B/0x5F2731). The following word is neither written nor read.
+    /* ELF +0x2E8 / PE +0x314 */ unsigned int _words2E8[2];
+    /* ELF +0x2F0 / PE +0x31C */ unsigned int _word2F0;
     // The recoil/shake block. Its shipped absolute offsets differ between ELF and PE because
     // Camera's client-side preceding layout differs. addRecoilImpulse touches the first three and
     // m_cameraRecoilX; handleExplosion touches the two intervening explosion fields.

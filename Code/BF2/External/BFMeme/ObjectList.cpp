@@ -23,9 +23,12 @@ struct ObjectList::Link
         return memory ? new(memory) Link(object) : nullptr;
     }
 };
+// BF2.exe 0x00839780
 ObjectList::ObjectList(TypeDescriptor* type) : m_first(nullptr), m_last(nullptr),
     m_cursor(nullptr), m_type(type) {}
+// BF2.exe 0x008397B0
 ObjectList::~ObjectList() { delete m_first; }             // 8397B0, payloads remain borrowed here
+// BF2.exe 0x008397E0
 bool ObjectList::clear(System* system)
 {
     for (Link* link = m_first; link; link = link->next)
@@ -38,24 +41,29 @@ ObjectCollectionPosition* ObjectList::first()
 { return reinterpret_cast<ObjectCollectionPosition*>(m_first); }
 ObjectCollectionPosition* ObjectList::last()
 { return reinterpret_cast<ObjectCollectionPosition*>(m_last); }
+// BF2.exe 0x00839850
 ObjectCollectionPosition* ObjectList::next(ObjectCollectionPosition* position)
 {
     Link* link = reinterpret_cast<Link*>(position);
     return link ? reinterpret_cast<ObjectCollectionPosition*>(link->next) : nullptr;
 }
+// BF2.exe 0x00839870
 ObjectCollectionPosition* ObjectList::previous(ObjectCollectionPosition* position)
 {
     Link* link = reinterpret_cast<Link*>(position);
     return link ? reinterpret_cast<ObjectCollectionPosition*>(link->previous) : nullptr;
 }
+// BF2.exe 0x00839890
 int ObjectList::size()
 {
     int count = 0;
     for (Link* link = m_first; link; link = link->next) ++count;
     return count;
 }
+// BF2.exe 0x008398B0
 Object* ObjectList::getObject(ObjectCollectionPosition* position)
 { return position ? reinterpret_cast<Link*>(position)->object : nullptr; }
+// BF2.exe 0x008398D0
 bool ObjectList::setObject(ObjectCollectionPosition* position, Object* object)
 {
     if (!position) return false;
@@ -63,6 +71,7 @@ bool ObjectList::setObject(ObjectCollectionPosition* position, Object* object)
     return true;
 }
 TypeDescriptor* ObjectList::getObjectType() { return m_type; }
+// BF2.exe 0x008398F0
 bool ObjectList::append(System*, Object* object)
 {
     if (!object) return false;
@@ -84,6 +93,7 @@ bool ObjectList::append(System*, Object* object)
     m_last = last->next;
     return true;
 }
+// BF2.exe 0x008399C0
 bool ObjectList::insert(System* system, ObjectCollectionPosition* position, Object* object)
 {
     if (!object) return false;
@@ -107,6 +117,7 @@ bool ObjectList::insert(System* system, ObjectCollectionPosition* position, Obje
     }
     return true;
 }
+// BF2.exe 0x00839A70
 void ObjectList::remove(System*, ObjectCollectionPosition* position)
 {
     Link* link = reinterpret_cast<Link*>(position);
@@ -119,6 +130,7 @@ void ObjectList::remove(System*, ObjectCollectionPosition* position)
     link->next = nullptr;
     delete link; // Only this detached link, never its payload.
 }
+// BF2.exe 0x00839AE0
 bool ObjectList::readObjects(System* system, IStream* stream)
 {
     if (!ObjectCollection::readObjects(system, stream)) return false;

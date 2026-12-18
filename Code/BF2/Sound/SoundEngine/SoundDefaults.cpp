@@ -9,16 +9,19 @@
 namespace dice {
 namespace hfe {
 
+// BF2Audio.dll 0x10008F30.
 void* DefaultSoundFileIO::open(const char* name)
 {
     return std::fopen(name, "rb");
 }
 
+// BF2Audio.dll 0x10008F50.
 int DefaultSoundFileIO::close(void* handle)
 {
     return std::fclose((FILE*) handle);
 }
 
+// BF2Audio.dll 0x10008F70.
 int DefaultSoundFileIO::seek(void* handle, int offset, int origin)
 {
     if (std::fseek((FILE*) handle, offset, origin))
@@ -26,6 +29,7 @@ int DefaultSoundFileIO::seek(void* handle, int offset, int origin)
     return (int) std::ftell((FILE*) handle);
 }
 
+// BF2Audio.dll 0x10008FB0.
 int DefaultSoundFileIO::read(void* handle, void* buffer, int bytes)
 {
     return (int) std::fread(buffer, 1, (size_t) bytes, (FILE*) handle);

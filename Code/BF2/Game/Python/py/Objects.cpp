@@ -245,6 +245,7 @@ void destruct_token(void* p)
 }
 
 // Binds a method as an instance attribute, allowing each wrapper to expose its object's supported operations.
+// BF2.exe 0x005912C0.
 bool addSingleMethod(PyObject* instance, PyMethodDef* def)
 {
     PyObject* fn = PyCFunction_NewEx(def, instance, NULL);
@@ -495,6 +496,7 @@ struct FilterTemplateName
     }
 };
 
+// BF2.exe 0x00592500.
 template <typename Filter>
 static void filterObjects_impl(Filter filter,
                                const std::map<unsigned int, world::IObject*>& grid,
@@ -579,6 +581,7 @@ void getAllPlayers(world::IObject* obj, std::list<world::IPlayer*>& out)
         getAllPlayers(child, out);
 }
 
+// BF2.exe 0x00591590.
 PyObject* object_getPosition(PyObject*, PyObject* args)
 {
     world::IObject* obj = 0;
@@ -590,6 +593,7 @@ PyObject* object_getPosition(PyObject*, PyObject* args)
 
 // always absolute, even for a child object - unlike the rotation pair below, which switches on
 // whether the object has a parent. That asymmetry is in the binary, not a transcription slip.
+// BF2.exe 0x00591600.
 PyObject* object_setPosition(PyObject*, PyObject* args)
 {
     world::IObject* obj = 0;
@@ -608,6 +612,7 @@ PyObject* object_setPosition(PyObject*, PyObject* args)
 
 // Returns negated, reversed engine ZXY angles: (-c, -b, -a). Child objects use
 // relative rotation; roots use absolute rotation. setRotation uses the same convention.
+// BF2.exe 0x00591700.
 PyObject* object_getRotation(PyObject*, PyObject* args)
 {
     world::IObject* obj = 0;
@@ -629,6 +634,7 @@ PyObject* object_getRotation(PyObject*, PyObject* args)
 }
 
 // Replaces rotation while preserving translation by updating the existing matrix.
+// BF2.exe 0x00591780.
 PyObject* object_setRotation(PyObject*, PyObject* args)
 {
     world::IObject* obj = 0;
@@ -675,6 +681,7 @@ PyObject* object_getChildren(PyObject*, PyObject* args)
 
 // A field read, NOT A virtual - IObject +0x28. to_py(IObject*) tail-jumps to wrapObject, so a
 // root object yields None rather than NULL.
+// BF2.exe 0x00592880.
 PyObject* object_getParent(PyObject*, PyObject* args)
 {
     world::IObject* obj = 0;
@@ -685,6 +692,7 @@ PyObject* object_getParent(PyObject*, PyObject* args)
 }
 
 // Returns None if the armor component disappeared after wrapping; scripts must handle that case.
+// BF2.exe 0x00591880.
 PyObject* object_getDamage(PyObject*, PyObject* args)
 {
     world::IObject* obj = 0;
@@ -703,6 +711,7 @@ PyObject* object_getDamage(PyObject*, PyObject* args)
 
 // silently does nothing when there is no armor component - and still returns None, so the script
 // cannot tell the write was dropped. The double is narrowed to float before the call.
+// BF2.exe 0x00591910.
 PyObject* object_setDamage(PyObject*, PyObject* args)
 {
     world::IObject* obj = 0;
@@ -758,6 +767,7 @@ PyObject* object_getTemplateProperty(PyObject*, PyObject* args)
 }
 
 // Tests the token directly, returning false for a destroyed target instead of raising a lookup error.
+// BF2.exe 0x00591230.
 PyObject* object_isValid(PyObject*, PyObject* args)
 {
     ObjectToken* token = 0;
@@ -797,6 +807,7 @@ PyObject* object_pco_getPlayers(PyObject*, PyObject* args)
 
 // Checks direct children for a remote-controlled template.
 // The unused deque still performs its original allocation and destruction.
+// BF2.exe 0x00592720.
 PyObject* object_pco_getIsRemoteControlled(PyObject*, PyObject* args)
 {
     world::IObject* obj = 0;
@@ -816,6 +827,7 @@ PyObject* object_pco_getIsRemoteControlled(PyObject*, PyObject* args)
 }
 
 // Returns whether armor destruction state is exactly 1; objects without armor return false.
+// BF2.exe 0x00591C90.
 PyObject* object_pco_getIsWreck(PyObject*, PyObject* args)
 {
     world::IObject* obj = 0;
@@ -831,6 +843,7 @@ PyObject* object_pco_getIsWreck(PyObject*, PyObject* args)
 // dereferences null. addObjectMethods only attaches the method when the query succeeded, so it is
 // guarded by construction - but the wrapper is cached and outlives that check, so an object that
 // stops being a PCO keeps a method that will crash. Preserved.
+// BF2.exe 0x00591D10.
 PyObject* object_pco_getTeam(PyObject*, PyObject* args)
 {
     world::IObject* obj = 0;

@@ -1,6 +1,6 @@
 // Console bindings for the active control map and its manager. File split [INFERRED].
 // The console checks object activity before invoking executors; executors require a live target.
-// Only create and both setAxisScale overloads are available in the dedicated image.
+// Control-map commands are registered in both client and dedicated images.
 // Preserve command spelling, omitted-argument defaults and the declared overload order.
 // [PLATFORM] manager names are passed by value in PE and by const reference in ELF;
 // these typed bindings use the ELF declarations.
@@ -28,6 +28,8 @@ IControlMapManager* manager()
 {
     return static_cast<IControlMapManager*>(static_cast<void*>(controlMapManager));
 }
+// BF2VoipServer.dll 0x1000DAAF
+// BF2VoipServer.exe 0x00416DF8
 IControlMap* activeMap()                               // 0x68F80F: `controlMapManager->[+0x34]()`
 {
     return manager()->getActive();
@@ -35,6 +37,8 @@ IControlMap* activeMap()                               // 0x68F80F: `controlMapM
 
 // Sets an input device's axis scale. Returns false when the device is unavailable.
 // The returned device must support the advanced input interface.
+// BF2VoipServer.dll 0x1000DAF2
+// BF2VoipServer.exe 0x00416E3B
 bool consoleSetDeviceAxisScale(InputDeviceFlags device, InputDeviceAxes axis, float scale)
 {
     IInputDevice* dev = inputDeviceManager
@@ -47,6 +51,8 @@ bool consoleSetDeviceAxisScale(InputDeviceFlags device, InputDeviceAxes axis, fl
 }
 
 // BF2.exe 0x68F82D: unavailable devices return false; advanced devices receive the axis and flag.
+// BF2VoipServer.dll 0x1000DACD
+// BF2VoipServer.exe 0x00416E16
 bool consoleSetDeviceInvertAxis(InputDeviceFlags device, InputDeviceAxes axis, bool invert)
 {
     IInputDevice* dev = inputDeviceManager
@@ -90,12 +96,12 @@ void consoleAddButtonsToAxisMapping(int axisId, InputDeviceFlags device, InputDe
 // Maps the first key to positive input and the second to negative input.
 void consoleAddKeysToAxisMapping(int axisId, InputDeviceFlags device, InputDeviceKeys positive, InputDeviceKeys negative, bool a)
 { activeMap()->addAxisMapping(axisId, device, positive, negative, a); }
-// The console parses the fourth token as a key/button enum, then passes its value as device flags.
-// Preserve this existing descriptor mismatch when forwarding mixed-device bindings.
-void consoleAddKeyAndButtonToAxisMapping(int axisId, InputDeviceFlags device, InputDeviceKeys key, InputDeviceKeys device2, InputDeviceButtons button, bool a)
-{ activeMap()->addAxisMapping(axisId, device, key, static_cast<InputDeviceFlags>(device2), button, a); }
-void consoleAddButtonAndKeyToAxisMapping(int axisId, InputDeviceFlags device, InputDeviceButtons button, InputDeviceButtons device2, InputDeviceKeys key, bool a)
-{ activeMap()->addAxisMapping(axisId, device, button, static_cast<InputDeviceFlags>(device2), key, a); }
+// Each mixed-device mapping parses its fourth token as device flags (ELF 0x851EB70/0x851F610;
+// BF2.exe constructors 0x696273/0x696591 store InputDeviceFlags in argument slot four).
+void consoleAddKeyAndButtonToAxisMapping(int axisId, InputDeviceFlags device, InputDeviceKeys key, InputDeviceFlags device2, InputDeviceButtons button, bool a)
+{ activeMap()->addAxisMapping(axisId, device, key, device2, button, a); }
+void consoleAddButtonAndKeyToAxisMapping(int axisId, InputDeviceFlags device, InputDeviceButtons button, InputDeviceFlags device2, InputDeviceKeys key, bool a)
+{ activeMap()->addAxisMapping(axisId, device, button, device2, key, a); }
 // 0x696D8C -> +0x4C = addTriggerMapping(int, Flags, Buttons, float, bool)          [ELF +0x44]
 void consoleAddButtonToTriggerMapping(int triggerId, InputDeviceFlags device, InputDeviceButtons button, float f, bool b)
 { activeMap()->addTriggerMapping(triggerId, device, button, f, b); }
@@ -130,6 +136,7 @@ namespace {
 class ConsoleSetInvertAxis : public ConsoleObjectBaseImpl
 {
 public:
+    // BF2VoipServer.dll 0x10012041
     ConsoleSetInvertAxis()
     {
         m_objectName = consoleDefaultName();
@@ -144,6 +151,7 @@ public:
         consoleBindingList(kControlMapConsoleTag).push_back(this);
     }
     bool isObjectActive() const { return true; }
+    // BF2VoipServer.dll 0x100121B0
     void executeObjectMethod()
     {
         if (m_argCount != 3) return;
@@ -151,6 +159,7 @@ public:
         m_returnValue = consoleSetDeviceInvertAxis(BF2_CC_ARG(InputDeviceFlags, 0),
             BF2_CC_ARG(InputDeviceAxes, 1), BF2_CC_ARG(bool, 2));
     }
+    // BF2VoipServer.dll 0x100120F1
     void setArgFromString(int index, const std::string& value)
     {
         BF2_CC_CONVERT(InputDeviceFlags, 1)
@@ -166,13 +175,14 @@ static ConsoleSetInvertAxis s_consoleSetInvertAxis;
 BF2_CONSOLE_METHOD_3_RET_ACTIVE(setAxisScale, consoleSetDeviceAxisScale, bool, true,
                                 InputDeviceFlags, InputDeviceAxes, float, kControlMapConsoleTag)
 
-#if !DEDICATED
+// ELF 0x0851C040..0x08523470 and dedicated PE 0x006486CC..0x0064A862 retain this
+// command group. The client executors are at 0x0069581C..0x00697973.
 BF2_CONSOLE_OBJECT("ControlMap", 1, 0)
 // ctor 0x69579F, exec 0x69581C.
-BF2_CONSOLE_METHOD_1_ACTIVE(setActive, consoleSetActive, controlMapManager != 0,
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setActive, consoleSetActive, controlMapManager != 0,
                             std::string, kControlMapConsoleTag)
 // ctor 0x6958D0, exec 0x695941.
-BF2_CONSOLE_METHOD_1_ACTIVE(deleteControlMap, consoleDeleteControlMap, controlMapManager != 0,
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(deleteControlMap, consoleDeleteControlMap, controlMapManager != 0,
                             std::string, kControlMapConsoleTag)
 // ctor 0x6959F5, exec 0x695A47. argc exactly 0; the executor passes a literal 1 to dump(bool).
 BF2_CONSOLE_METHOD_0_ACTIVE(dump, consoleDump, activeMap() != 0, kControlMapConsoleTag)
@@ -194,13 +204,13 @@ BF2_CONSOLE_METHOD_4_5_ACTIVE(addAxisToAxisMapping, consoleAddAxisToAxisMapping,
 BF2_CONSOLE_METHOD_4_5_ACTIVE(addButtonsToAxisMapping, consoleAddButtonsToAxisMapping, activeMap() != 0,
                               int, InputDeviceFlags, InputDeviceButtons, InputDeviceButtons, bool, false,
                               kControlMapConsoleTag)
-// ctor 0x696273, exec 0x6964F9. {int, InputDeviceFlags, InputDeviceKeys, InputDeviceKeys, InputDeviceButtons, bool}.
+// ctor 0x696273, exec 0x6964F9. {int, InputDeviceFlags, InputDeviceKeys, InputDeviceFlags, InputDeviceButtons, bool}.
 BF2_CONSOLE_METHOD_5_6_ACTIVE(addKeyAndButtonToAxisMapping, consoleAddKeyAndButtonToAxisMapping, activeMap() != 0,
-                              int, InputDeviceFlags, InputDeviceKeys, InputDeviceKeys, InputDeviceButtons, bool, false,
+                              int, InputDeviceFlags, InputDeviceKeys, InputDeviceFlags, InputDeviceButtons, bool, false,
                               kControlMapConsoleTag)
-// ctor 0x696591, exec 0x696817. {int, InputDeviceFlags, InputDeviceButtons, InputDeviceButtons, InputDeviceKeys, bool}.
+// ctor 0x696591, exec 0x696817. {int, InputDeviceFlags, InputDeviceButtons, InputDeviceFlags, InputDeviceKeys, bool}.
 BF2_CONSOLE_METHOD_5_6_ACTIVE(addButtonAndKeyToAxisMapping, consoleAddButtonAndKeyToAxisMapping, activeMap() != 0,
-                              int, InputDeviceFlags, InputDeviceButtons, InputDeviceButtons, InputDeviceKeys, bool, false,
+                              int, InputDeviceFlags, InputDeviceButtons, InputDeviceFlags, InputDeviceKeys, bool, false,
                               kControlMapConsoleTag)
 // ctor 0x6968AF, exec 0x696AD9. {int, InputDeviceFlags, InputDeviceKeys, InputDeviceKeys, bool}.
 BF2_CONSOLE_METHOD_4_5_ACTIVE(addKeysToAxisMapping, consoleAddKeysToAxisMapping, activeMap() != 0,
@@ -235,7 +245,6 @@ BF2_CONSOLE_PROPERTY_FN(mouseSensitivity, float, activeMap() != 0,
 // ctor 0x6978B5, exec 0x697973 - type 1, argc 0..1, returnType "float".
 BF2_CONSOLE_PROPERTY_FN(keyboardSensitivity, float, activeMap() != 0,
                         consoleGetKeyboardSensitivity(), consoleSetKeyboardSensitivity, kControlMapConsoleTag)
-#endif // !dedicated
 
 // Handed to the console registry by ModuleIO::init (Core/ModuleRegistry.cpp), beside the
 // FileManager list from the same retail translation unit.

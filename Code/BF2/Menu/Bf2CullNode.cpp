@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Menu culling node. [INFERRED] Source placement.
 // Inherited unimplemented Node operations retain their diagnostic stops.
 #include "Bf2CullNode.h"
@@ -18,7 +22,9 @@ class Bf2CullNodeTypeDescriptor final : public TypeDescriptor
 {
 public:
     Bf2CullNodeTypeDescriptor() : TypeDescriptor("dice::meme::Bf2CullNode") {}
+    // BF2.exe 0x007CE1A0
     TypeDescriptor* getBaseType() override { return CullNode::getClassType(); }
+    // BF2.exe 0x007CE2A0
     RuntimeObject* create() override
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -27,8 +33,11 @@ public:
         return allocation ? new(allocation) Bf2CullNode(nullptr, nullptr) : nullptr;
     }
     // Inherited destructor/description are the recovered no-unlink/null bodies.
+    // BF2.exe 0x007CE1B0
     void addInstance() override { ++bf2CullNodeInstances; }
+    // BF2.exe 0x007CE1C0
     void removeInstance() override { --bf2CullNodeInstances; } // 7CE1C0, no zero guard
+    // BF2.exe 0x007CE1D0
     int getInstanceCount() override { return bf2CullNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(Bf2CullNode); }
 };
@@ -47,7 +56,7 @@ char* cloneCullNodeName(const char* name)
 // Names are [INFERRED]. Typed float storage avoids any cross-build field offset.
 void decreaseCullFade(float& current, float delta, float duration)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     const float zero = 0.0f;
     __asm {
@@ -64,14 +73,14 @@ void decreaseCullFade(float& current, float delta, float duration)
     decreased:
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // The rounded value is stored first; only an ordered negative result then becomes +0.
     const double unrounded = static_cast<double>(current) - static_cast<double>(delta) / duration;
     current = static_cast<float>(unrounded);
     if (unrounded < 0.0) current = 0.0f;
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float zero = 0.0f;
     // [CHOSEN, not recovered] Preserve x87 retained decrease comparison after store.
     bf2x87::fadeInPlace(current, delta, duration, false);
@@ -79,7 +88,7 @@ void decreaseCullFade(float& current, float delta, float duration)
 }
 void increaseCullFade(float& current, float delta, float duration)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     const float one = 1.0f;
     __asm {
@@ -96,14 +105,14 @@ void increaseCullFade(float& current, float delta, float duration)
     increased:
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // The rounded value is stored first; only an ordered result above one is then clamped.
     const double unrounded = static_cast<double>(delta) / duration + current;
     current = static_cast<float>(unrounded);
     if (unrounded > 1.0) current = 1.0f;
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float one = 1.0f;
     // [CHOSEN, not recovered] Preserve x87 retained increase comparison after store.
     bf2x87::fadeInPlace(current, delta, duration, true);
@@ -111,6 +120,7 @@ void increaseCullFade(float& current, float delta, float duration)
 }
 }
 
+// BF2.exe 0x007CE1F0
 Bf2CullNode::Bf2CullNode(const char* name, Data* data) : m_name(nullptr)
 {
     ::operator delete(m_name); // 737EE0, clear even the initially null name
@@ -125,6 +135,7 @@ Bf2CullNode::~Bf2CullNode()
     m_name = nullptr;
     // Successor and Data remain borrowed, without counter changes or unlinking.
 }
+// BF2.exe 0x007CE300
 TypeDescriptor* Bf2CullNode::getClassType()
 {
     static Bf2CullNodeTypeDescriptor type;
@@ -137,8 +148,10 @@ namespace {
 // the descriptor's function-local lifetime, registration and teardown.
 TypeDescriptor* const registeredBf2CullNodeType = Bf2CullNode::getClassType();
 }
+// BF2.exe 0x007CE1E0
 unsigned int Bf2CullNode::getObjectSize() { return sizeof(Bf2CullNode); }
 const char* Bf2CullNode::getName() { return m_name; }
+// BF2.exe 0x007CDFD0
 bool Bf2CullNode::setName(const char* name)
 {
     ::operator delete(m_name);
@@ -148,13 +161,17 @@ bool Bf2CullNode::setName(const char* name)
 }
 bool Bf2CullNode::slot_0x24() { return true; }
 Data* Bf2CullNode::getDataForHud() { return m_data; }
+// BF2.exe 0x007CDFC0
 bool Bf2CullNode::setDataForHud(Data* data)
 { m_data = data; return true; }
+// BF2.exe 0x007CE240
 bool Bf2CullNode::setOutTimeForHud(float value)
 { m_outTime = value; return true; }
+// BF2.exe 0x007CE250
 bool Bf2CullNode::setInTimeForHud(float value)
 { m_inTime = value; return true; }
 
+// BF2.exe 0x007CDFF0
 bool Bf2CullNode::update(System* system, const NodeState* state,
                         const Rect* bounds, float delta)
 {

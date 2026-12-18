@@ -132,7 +132,7 @@ void MMCell::setSoundTemplate(int index, IObjectTemplate* t)
     cs.soundTemplate = t;
     cs.sound = 0;
     m_soundTemplates.insert(std::make_pair(key, cs));
-    soundTemplateOnBound(t);                                                // PE 0x5ECA74 [FRONTIER]
+    soundTemplateOnBound(t);                         // ELF 0x0810E2D1 / PE 0x5ECA74
 }
 
 // the entry at `index` if it is mapped with a non-null template; else, with
@@ -164,7 +164,7 @@ void* MMCell::getSound(int index, bool fallback)
     if (!cs)
         return 0;
     if (!cs->sound && cs->soundTemplate)
-        cs->sound = soundInstanceCreate(cs->soundTemplate);                  // PE 0x5ECAD8 [FRONTIER]
+        cs->sound = soundInstanceCreate(cs->soundTemplate); // ELF 0x0810E3A0..0x0810E3C5 / PE 0x5ECAD8
     return cs->sound;
 }
 

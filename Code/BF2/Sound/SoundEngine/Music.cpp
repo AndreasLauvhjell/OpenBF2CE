@@ -138,6 +138,7 @@ void __cdecl musicThreadMain(win32::Thread* thread)
 // The same name is a no-op; otherwise the old file is deleted outright (through
 // its deleting destructor, not release) and a fresh one made, marked used, referenced twice and
 // wanted at every quality.
+// BF2Audio.dll 0x1000F8C0.
 bool musicLoadFile(const char* name)
 {
     if (s_musicFile)
@@ -158,6 +159,7 @@ bool musicLoadFile(const char* name)
 }
 }
 
+// BF2Audio.dll 0x1000FF00.
 bool musicLoad(const char* name)
 {
     musicStop(0.0f);
@@ -216,6 +218,7 @@ bool musicStop(float fadeSeconds)
     return wasPlaying;
 }
 
+// BF2Audio.dll 0x1000F980.
 void musicUpdateVolume()
 {
     if (s_musicPlaying)

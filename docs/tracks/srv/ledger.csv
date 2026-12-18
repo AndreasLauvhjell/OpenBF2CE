@@ -104,7 +104,7 @@ bf2,0x080a4050,136,"__static_initialization_and_destruction_0(int, int)",Code/BF
 bf2,0x080a40e0,16,__tcf_0,Code/BF2/Game/GameServer/BanList.cpp,todo,,BanList.cpp,1
 bf2,0x080a40f0,62,__tcf_1,Code/BF2/Game/GameServer/BanList.cpp,todo,,BanList.cpp,1
 bf2,0x080a4130,31,_GLOBAL__I__ZN4dice3hfe7banListE,Code/BF2/Game/GameServer/BanList.cpp,todo,,BanList.cpp,1
-bf2,0x080a4c20,432,"(anonymous namespace)::cdkey_auth_callback(int, dice::hfe::AuthResult, void*)",Code/BF2/Game/GameServer/GameServer.cpp,todo,,GameServer.cpp,1
+bf2,0x080a4c20,432,"(anonymous namespace)::cdkey_auth_callback(int, dice::hfe::AuthResult, void*)",Code/BF2/Game/GameServer/GameServer.cpp,done,18728f5e,GameServer.cpp,0
 bf2,0x080a4dd0,1645,dice::hfe::GameServer::GameServer(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080a5440,1465,dice::hfe::GameServer::GameServer(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080a5a00,1177,dice::hfe::GameServer::~GameServer(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
@@ -149,14 +149,14 @@ bf2,0x080af090,2281,"dice::hfe::GameServer::enterVehicle(dice::hfe::world::IPlay
 bf2,0x080af980,792,"dice::hfe::GameServer::exitVehicle(dice::hfe::world::IPlayer*, bool, bool)",Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080afca0,700,"dice::hfe::GameServer::createPlayerWithValidName(std::string const&, int)",Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080aff60,31,dice::hfe::GameServer::getPlayer(int) const,Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
-bf2,0x080aff80,58,dice::hfe::GameServer::destroyObject(int),Code/BF2/Game/GameServer/GameServer.cpp,todo,,GameServer.cpp,1
+bf2,0x080aff80,58,dice::hfe::GameServer::destroyObject(int),Code/BF2/Game/GameServer/GameServer.cpp,done,11681321,GameServer.cpp,0
 bf2,0x080affc0,31,dice::hfe::GameServer::destroyObject(dice::hfe::world::IObject*),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080affe0,1080,dice::hfe::GameServer::destroyPlayer(dice::hfe::world::IPlayer*),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b0420,1060,"dice::hfe::GameServer::createObjectOnAllClients(dice::hfe::world::IObjectTemplate const*, dice::hfe::Vec3, dice::hfe::Vec3, bool, int, int)",Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b0850,107,dice::hfe::GameServer::addScopableGhost(dice::hfe::io::NetworkableDescriptor*),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b08c0,161,dice::hfe::GameServer::resetGhost(dice::hfe::io::NetworkableDescriptor*),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b0970,93,dice::hfe::GameServer::removeGhost(dice::hfe::io::NetworkableDescriptor*),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
-bf2,0x080b09d0,207,dice::hfe::GameServer::removeGhostRecursive(dice::hfe::world::IObject*),Code/BF2/Game/GameServer/GameServer.cpp,todo,,GameServer.cpp,1
+bf2,0x080b09d0,207,dice::hfe::GameServer::removeGhostRecursive(dice::hfe::world::IObject*),Code/BF2/Game/GameServer/GameServer.cpp,done,11681321,GameServer.cpp,0
 bf2,0x080b0aa0,116,dice::hfe::GameServer::addStaticGhost(dice::hfe::io::NetworkableDescriptor*),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b0b20,848,"dice::hfe::GameServer::createPlayer(std::string const&, bool)",Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b0e70,333,"dice::hfe::GameServer::createAndSpawnAIPlayer(std::string const&, int, int)",Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
@@ -170,8 +170,8 @@ bf2,0x080b1270,3421,dice::hfe::GameServer::loadPath(std::string const&),Code/BF2
 bf2,0x080b1fd0,492,dice::hfe::GameServer::unload(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b21c0,9,dice::hfe::GameServer::clientLoadLevel(int),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b21d0,275,dice::hfe::GameServer::sendClientMapInfo(int),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
-bf2,0x080b22f0,106,dice::hfe::GameServer::authDrm(int),Code/BF2/Game/GameServer/GameServer.cpp,todo,,GameServer.cpp,1
-bf2,0x080b2360,106,dice::hfe::GameServer::authXPack(int),Code/BF2/Game/GameServer/GameServer.cpp,todo,,GameServer.cpp,1
+bf2,0x080b22f0,106,dice::hfe::GameServer::authDrm(int),Code/BF2/Game/GameServer/GameServer.cpp,done,11681321,GameServer.cpp,0
+bf2,0x080b2360,106,dice::hfe::GameServer::authXPack(int),Code/BF2/Game/GameServer/GameServer.cpp,done,11681321,GameServer.cpp,0
 bf2,0x080b23d0,436,dice::hfe::GameServer::clientUnloadLevel(int),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b2590,382,dice::hfe::GameServer::clientLoadComplete(int),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b2710,798,dice::hfe::GameServer::clientSendDatabaseComplete(int),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
@@ -220,7 +220,7 @@ bf2,0x080b59b0,96,dice::hfe::GameServer::debugShowStreamManagerSizes(),Code/BF2/
 bf2,0x080b5a10,5,dice::hfe::GameServer::debugShowGhostPriorities(int),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b5a20,96,dice::hfe::GameServer::getTotalActiveGhosts(),Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b5a80,309,"dice::hfe::GameServer::sendRadioMessageToAI(dice::hfe::GameServer::IEventWrapper&, int)",Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
-bf2,0x080b5bc0,53,dice::hfe::GameServer::isRecordingDemo() const,Code/BF2/Game/GameServer/GameServer.cpp,stop,,GameServer.cpp,0
+bf2,0x080b5bc0,53,dice::hfe::GameServer::isRecordingDemo() const,Code/BF2/Game/GameServer/GameServer.cpp,done,f6664928,GameServer.cpp,0
 bf2,0x080b5c00,450,"dice::hfe::GameServer::onAutoRecordingAvailable(std::string const&, std::string const&)",Code/BF2/Game/GameServer/GameServer.cpp,done,6f2fb0c1,GameServer.cpp,0
 bf2,0x080b5dd0,302,"dice::hfe::GameServer::getPlayerConnectionIp(dice::hfe::world::IPlayer*, std::string&)",Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
 bf2,0x080b5f00,55,"dice::hfe::GameServer::getPlayerConnectionIpAndPort(dice::hfe::world::IPlayer*, std::string&)",Code/BF2/Game/GameServer/GameServer.cpp,done,74a4af14,GameServer.cpp,0
@@ -495,14 +495,14 @@ bf2,0x08433de0,1098,dice::hfe::io::ChecksumContext::runArchiveChecksum(),Code/BF
 bf2,0x08434230,11,dice::hfe::io::ChecksumContext::getMiscHash() const,Code/BF2/IO/ChecksumContext.cpp,done,74a4af14,ChecksumContext.cpp,0
 bf2,0x08434240,11,dice::hfe::io::ChecksumContext::getArchiveHash() const,Code/BF2/IO/ChecksumContext.cpp,done,74a4af14,ChecksumContext.cpp,0
 bf2,0x08434250,11,dice::hfe::io::ChecksumContext::getLevelHash() const,Code/BF2/IO/ChecksumContext.cpp,done,74a4af14,ChecksumContext.cpp,0
-bf2,0x08434d60,36,dice::hfe::io::Crc32::~Crc32(),,todo,,Crc32.cpp,1
-bf2,0x08434d90,37,dice::hfe::io::Crc32::~Crc32(),,todo,,Crc32.cpp,1
-bf2,0x08434dc0,297,"dice::hfe::io::Crc32::calcFileCheckSum(std::string const&, unsigned int*, unsigned short, unsigned short)",,todo,,Crc32.cpp,1
-bf2,0x08434ef0,98,"dice::hfe::io::Crc32::crc32(unsigned int*, unsigned char*, int)",,todo,,Crc32.cpp,1
-bf2,0x08434f60,118,dice::hfe::io::Crc32::initCrc32(),,todo,,Crc32.cpp,1
-bf2,0x08434fe0,66,"__static_initialization_and_destruction_0(int, int)",,todo,,Crc32.cpp,1
-bf2,0x08435030,16,__tcf_0,,todo,,Crc32.cpp,1
-bf2,0x08435040,31,_GLOBAL__I__ZN4dice3hfe2io5Crc3212m_crc32TableE,,todo,,Crc32.cpp,1
+bf2,0x08434d60,36,dice::hfe::io::Crc32::~Crc32(),Code/BF2/IO/File/Crc32.cpp,done,11681321,Crc32.cpp,0
+bf2,0x08434d90,37,dice::hfe::io::Crc32::~Crc32(),Code/BF2/IO/File/Crc32.cpp,done,11681321,Crc32.cpp,0
+bf2,0x08434dc0,297,"dice::hfe::io::Crc32::calcFileCheckSum(std::string const&, unsigned int*, unsigned short, unsigned short)",Code/BF2/IO/File/Crc32.cpp,done,11681321,Crc32.cpp,0
+bf2,0x08434ef0,98,"dice::hfe::io::Crc32::crc32(unsigned int*, unsigned char*, int)",Code/BF2/IO/File/Crc32.cpp,done,11681321,Crc32.cpp,0
+bf2,0x08434f60,118,dice::hfe::io::Crc32::initCrc32(),Code/BF2/IO/File/Crc32.cpp,done,11681321,Crc32.cpp,0
+bf2,0x08434fe0,66,"__static_initialization_and_destruction_0(int, int)",Code/BF2/IO/File/Crc32.cpp,todo,,Crc32.cpp,1
+bf2,0x08435030,16,__tcf_0,Code/BF2/IO/File/Crc32.cpp,todo,,Crc32.cpp,1
+bf2,0x08435040,31,_GLOBAL__I__ZN4dice3hfe2io5Crc3212m_crc32TableE,Code/BF2/IO/File/Crc32.cpp,todo,,Crc32.cpp,1
 bf2,0x08435060,14,dice::hfe::io::File::File(),Code/BF2/IO/File/File.cpp,done,74a4af14,FileUtil.cpp,0
 bf2,0x08435070,14,dice::hfe::io::File::File(),Code/BF2/IO/File/File.cpp,done,74a4af14,FileUtil.cpp,0
 bf2,0x08435080,54,"dice::hfe::io::File::File(std::string const&, dice::hfe::io::FileMode, dice::hfe::io::FileAccess, unsigned int)",Code/BF2/IO/File/File.cpp,done,74a4af14,FileUtil.cpp,0
@@ -577,35 +577,35 @@ bf2,0x08435ce0,32,dice::hfe::io::NullResourceManager::queryInterface(unsigned in
 bf2,0x08435d00,5,dice::hfe::io::NullResourceManager::tempPrintPriorityList(),Code/BF2/IO/Resource/NullResourceManager.cpp,done,74a4af14,,0
 bf2,0x08435d10,5,dice::hfe::io::NullResourceManager::setInstantLoading(bool),Code/BF2/IO/Resource/NullResourceManager.cpp,done,74a4af14,,0
 bf2,0x08435d20,7,dice::hfe::io::NullResourceManager::getInstantLoading(),Code/BF2/IO/Resource/NullResourceManager.cpp,done,74a4af14,,0
-bf2,0x08435d30,50,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, bool)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435d70,50,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, char)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435db0,54,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, short)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435df0,46,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, int)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435e20,46,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, float)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435e50,52,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, double)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435e90,50,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, unsigned char)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435ed0,54,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, unsigned short)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435f10,46,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, unsigned int)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435f40,58,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, long long)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435f80,58,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, unsigned long long)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435fc0,44,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, bool&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08435ff0,44,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, char&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436020,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, short&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436050,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, int&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436080,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, float&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x084360b0,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, double&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x084360e0,44,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, unsigned char&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436110,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, unsigned short&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436140,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, unsigned int&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436170,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, long long&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x084361a0,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, unsigned long long&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x084361d0,91,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, std::string const&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436230,208,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, std::string&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436300,94,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t>> const&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436360,214,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t>>&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436440,183,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, std::basic_ostringstream<char, std::char_traits<char>, std::allocator<char>> const&)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436500,49,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, void const*, unsigned int)",,todo,,SafeStreamUtil.cpp,1
-bf2,0x08436540,49,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, void*, unsigned int)",,todo,,SafeStreamUtil.cpp,1
+bf2,0x08435d30,50,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, bool)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435d70,50,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, char)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435db0,54,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, short)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435df0,46,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, int)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435e20,46,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, float)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435e50,52,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, double)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435e90,50,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, unsigned char)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435ed0,54,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, unsigned short)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435f10,46,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, unsigned int)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435f40,58,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, long long)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435f80,58,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, unsigned long long)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435fc0,44,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, bool&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08435ff0,44,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, char&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436020,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, short&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436050,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, int&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436080,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, float&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x084360b0,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, double&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x084360e0,44,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, unsigned char&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436110,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, unsigned short&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436140,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, unsigned int&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436170,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, long long&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x084361a0,46,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, unsigned long long&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x084361d0,91,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, std::string const&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436230,208,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, std::string&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436300,94,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t>> const&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436360,214,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, std::basic_string<wchar_t, std::char_traits<wchar_t>, std::allocator<wchar_t>>&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436440,183,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, std::basic_ostringstream<char, std::char_traits<char>, std::allocator<char>> const&)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436500,49,"dice::hfe::io::safeWrite(dice::hfe::io::IStream*, void const*, unsigned int)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
+bf2,0x08436540,49,"dice::hfe::io::safeRead(dice::hfe::io::IStream*, void*, unsigned int)",Code/BF2/IO/Stream/SafeStreamUtil.cpp,done,366d3211,SafeStreamUtil.cpp,0
 bf2,0x08436580,5,dice::hfe::io::initSettingsManager(),Code/BF2/IO/SettingsManager.cpp,done,74a4af14,SettingsManager.cpp,0
 bf2,0x08436590,500,dice::hfe::io::shutdownSettingsManager(),Code/BF2/IO/SettingsManager.cpp,done,74a4af14,SettingsManager.cpp,0
 bf2,0x08436790,757,dice::hfe::io::SettingsManagerBase::load(std::string const&),Code/BF2/IO/SettingsManager.cpp,done,74a4af14,SettingsManager.cpp,0
@@ -638,8 +638,8 @@ bf2,0x08438da0,198,dice::hfe::Tokenizer::~Tokenizer(),Code/BF2/IO/Tokenizer.cpp,
 bf2,0x08438e70,514,dice::hfe::Tokenizer::init(char const*),Code/BF2/IO/Tokenizer.cpp,done,74a4af14,Tokenizer.cpp,0
 bf2,0x08439080,1196,"dice::hfe::Tokenizer::init(char const*, unsigned int)",Code/BF2/IO/Tokenizer.cpp,done,74a4af14,Tokenizer.cpp,0
 bf2,0x08439530,189,dice::hfe::Tokenizer::clean(),Code/BF2/IO/Tokenizer.cpp,done,74a4af14,Tokenizer.cpp,0
-bf2,0x084395f0,495,dice::hfe::Tokenizer::getNumber(dice::hfe::Token&),Code/BF2/IO/Tokenizer.cpp,todo,,Tokenizer.cpp,1
-bf2,0x084397e0,230,dice::hfe::Tokenizer::getIntNumber(dice::hfe::Token&),Code/BF2/IO/Tokenizer.cpp,todo,,Tokenizer.cpp,1
+bf2,0x084395f0,495,dice::hfe::Tokenizer::getNumber(dice::hfe::Token&),Code/BF2/IO/Tokenizer.cpp,done,11681321,Tokenizer.cpp,0
+bf2,0x084397e0,230,dice::hfe::Tokenizer::getIntNumber(dice::hfe::Token&),Code/BF2/IO/Tokenizer.cpp,done,11681321,Tokenizer.cpp,0
 bf2,0x084398d0,418,dice::hfe::Tokenizer::getInt64Number(dice::hfe::Token&),Code/BF2/IO/Tokenizer.cpp,done,6f2fb0c1,Tokenizer.cpp,0
 bf2,0x0843a550,74,dice::hfe::io::ZReader::ZReader(),Code/BF2/IO/ZUtil.cpp,done,74a4af14,ZUtil.cpp,0
 bf2,0x0843a5a0,74,dice::hfe::io::ZReader::ZReader(),Code/BF2/IO/ZUtil.cpp,done,74a4af14,ZUtil.cpp,0
@@ -691,7 +691,7 @@ bf2,0x0844cfc0,1155,dice::hfe::io::OldConsole::updateAsciiKey(char),Code/BF2/IO/
 bf2,0x0844d450,360,dice::hfe::io::OldConsole::updateGameInput(dice::hfe::io::GameInput const&),Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
 bf2,0x0844d5c0,5,dice::hfe::io::OldConsole::updateKeyMacros(dice::hfe::io::GameInput const&),Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
 bf2,0x0844d5d0,665,"dice::hfe::io::OldConsole::getLines(int, std::vector<std::string, std::allocator<std::string>>&) const",Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
-bf2,0x0844d870,131,dice::hfe::io::OldConsole::setPrompt(std::string const&),Code/BF2/IO/Console/Console.cpp,todo,,Console.cpp,1
+bf2,0x0844d870,131,dice::hfe::io::OldConsole::setPrompt(std::string const&),Code/BF2/IO/Console/Console.cpp,done,366d3211,Console.cpp,0
 bf2,0x0844d900,114,"dice::hfe::io::OldConsole::runFullAccess(std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string&)",Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
 bf2,0x0844d980,4191,"dice::hfe::io::OldConsole::run(std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string&)",Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
 bf2,0x0844e9e0,4159,"dice::hfe::io::OldConsole::include(std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string&)",Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
@@ -699,7 +699,7 @@ bf2,0x0844fa20,64,"dice::hfe::io::OldConsole::bindKeyToConsoleScript(int, std::s
 bf2,0x0844fa60,434,"dice::hfe::io::OldConsole::update(char, std::string&, std::vector<std::string, std::allocator<std::string>>&)",Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
 bf2,0x0844fc20,162,dice::hfe::io::OldConsole::setMaxHistorySize(int),Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
 bf2,0x0844fcd0,162,dice::hfe::io::OldConsole::setMaxCommandHistorySize(int),Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
-bf2,0x0844fd80,2218,"dice::hfe::io::OldConsole::addAlias(std::string&, std::string&, std::string&)",Code/BF2/IO/Console/Console.cpp,todo,,Console.cpp,1
+bf2,0x0844fd80,2218,"dice::hfe::io::OldConsole::addAlias(std::string&, std::string&, std::string&)",Code/BF2/IO/Console/Console.cpp,done,366d3211,Console.cpp,0
 bf2,0x08450630,95,dice::hfe::io::OldConsole::getWorkingFileAndLine() const,Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
 bf2,0x08450690,482,dice::hfe::io::OldConsole::addToCommandHistory(std::string const&),Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
 bf2,0x08450880,5,dice::hfe::io::OldConsole::loadCommandHistory(std::string const&),Code/BF2/IO/Console/Console.cpp,done,74a4af14,Console.cpp,0
@@ -742,161 +742,161 @@ bf2,0x08451a20,57,dice::hfe::io::ConsoleCompiler::~ConsoleCompiler(),Code/BF2/IO
 bf2,0x08451a60,57,dice::hfe::io::ConsoleCompiler::~ConsoleCompiler(),Code/BF2/IO/Console/ConsoleCompiler.cpp,done,74a4af14,ConsoleCompiler.cpp,0
 bf2,0x08451aa0,117,dice::hfe::io::ConsoleCompiler::setWorkingDir(std::string const&),Code/BF2/IO/Console/ConsoleCompiler.cpp,done,74a4af14,ConsoleCompiler.cpp,0
 bf2,0x08451b20,285,dice::hfe::io::ConsoleCompiler::addLine(std::string const&),Code/BF2/IO/Console/ConsoleCompiler.cpp,done,74a4af14,ConsoleCompiler.cpp,0
-bf2,0x08451c40,361,dice::hfe::io::ConsoleCompiler::executeCompiled(),Code/BF2/IO/Console/ConsoleCompiler.cpp,todo,,ConsoleCompiler.cpp,1
+bf2,0x08451c40,361,dice::hfe::io::ConsoleCompiler::executeCompiled(),Code/BF2/IO/Console/ConsoleCompiler.cpp,done,11681321,ConsoleCompiler.cpp,0
 bf2,0x08451db0,66,"__static_initialization_and_destruction_0(int, int)",Code/BF2/IO/Console/ConsoleCompiler.cpp,todo,,ConsoleCompiler.cpp,1
 bf2,0x08451e00,16,__tcf_0,Code/BF2/IO/Console/ConsoleCompiler.cpp,todo,,ConsoleCompiler.cpp,1
 bf2,0x08451e10,31,_GLOBAL__I__ZN4dice3hfe2io15ConsoleCompilerC2ERKSsb,Code/BF2/IO/Console/ConsoleCompiler.cpp,todo,,ConsoleCompiler.cpp,1
 bf2,0x08451e30,1518,"dice::hfe::io::console_expr(std::string const&, std::string const&, std::string const&, std::string&)",Code/BF2/IO/Console/Console.cpp,done,74a4af14,ConsoleUtils.cpp,0
-bf2,0x08452420,232,"dice::hfe::io::console_mathExprF(float, std::string const&, float)",,todo,,ConsoleUtils.cpp,1
-bf2,0x08452510,239,"dice::hfe::io::console_mathExprI(int, std::string const&, int)",,todo,,ConsoleUtils.cpp,1
-bf2,0x08452600,197,"dice::hfe::io::console_mathExprV2(dice::hfe::Vec2, std::string const&, dice::hfe::Vec2)",,todo,,ConsoleUtils.cpp,1
-bf2,0x084526d0,232,"dice::hfe::io::console_mathExprV3(dice::hfe::Vec3, std::string const&, dice::hfe::Vec3)",,todo,,ConsoleUtils.cpp,1
-bf2,0x084527c0,287,"dice::hfe::io::console_mathExprV4(dice::hfe::Vec4, std::string const&, dice::hfe::Vec4)",,todo,,ConsoleUtils.cpp,1
-bf2,0x084528e0,66,"__static_initialization_and_destruction_0(int, int)",,todo,,ConsoleUtils.cpp,1
-bf2,0x08452930,16,__tcf_0,,todo,,ConsoleUtils.cpp,1
-bf2,0x08452940,31,_GLOBAL__I__ZN4dice3hfe2io12console_exprERKSsS3_S3_RSs,,todo,,ConsoleUtils.cpp,1
-bf2,0x08452960,409,dice::hfe::console::InteractiveConsole::InteractiveConsole(dice::hfe::console::Console*),,todo,,InteractiveConsole.cpp,1
-bf2,0x08452b00,409,dice::hfe::console::InteractiveConsole::InteractiveConsole(dice::hfe::console::Console*),,todo,,InteractiveConsole.cpp,1
-bf2,0x08452ca0,628,dice::hfe::console::InteractiveConsole::~InteractiveConsole(),,todo,,InteractiveConsole.cpp,1
-bf2,0x08452f20,628,dice::hfe::console::InteractiveConsole::~InteractiveConsole(),,todo,,InteractiveConsole.cpp,1
-bf2,0x084531a0,644,dice::hfe::console::InteractiveConsole::~InteractiveConsole(),,todo,,InteractiveConsole.cpp,1
-bf2,0x08453430,1146,dice::hfe::console::InteractiveConsole::output(std::string const&),,todo,,InteractiveConsole.cpp,1
-bf2,0x084538b0,2775,dice::hfe::console::InteractiveConsole::autoCompletion(),,todo,,InteractiveConsole.cpp,1
-bf2,0x08454390,4150,"dice::hfe::console::InteractiveConsole::executeLine(std::string const&, std::string&, bool, bool, bool, bool, bool)",,todo,,InteractiveConsole.cpp,1
-bf2,0x084553d0,350,"dice::hfe::console::InteractiveConsole::executeLines(std::list<std::string, std::allocator<std::string>> const&, std::list<std::string, std::allocator<std::string>>&, bool, bool, bool)",,todo,,InteractiveConsole.cpp,1
-bf2,0x08455530,926,dice::hfe::console::InteractiveConsole::updateAsciiKey(char),,todo,,InteractiveConsole.cpp,1
-bf2,0x084558d0,5,dice::hfe::console::InteractiveConsole::updateGameInput(dice::hfe::io::GameInput const&),,todo,,InteractiveConsole.cpp,1
-bf2,0x084558e0,5,dice::hfe::console::InteractiveConsole::updateKeyMacros(dice::hfe::io::GameInput const&),,todo,,InteractiveConsole.cpp,1
-bf2,0x084558f0,665,"dice::hfe::console::InteractiveConsole::getLines(int, std::vector<std::string, std::allocator<std::string>>&) const",,todo,,InteractiveConsole.cpp,1
-bf2,0x08455b90,131,dice::hfe::console::InteractiveConsole::setPrompt(std::string const&),,todo,,InteractiveConsole.cpp,1
-bf2,0x08455c20,64,"dice::hfe::console::InteractiveConsole::bindKeyToConsoleScript(int, std::string const&)",,todo,,InteractiveConsole.cpp,1
-bf2,0x08455c60,434,"dice::hfe::console::InteractiveConsole::update(char, std::string&, std::vector<std::string, std::allocator<std::string>>&)",,todo,,InteractiveConsole.cpp,1
-bf2,0x08455e20,162,dice::hfe::console::InteractiveConsole::setMaxHistorySize(int),,todo,,InteractiveConsole.cpp,1
-bf2,0x08455ed0,162,dice::hfe::console::InteractiveConsole::setMaxCommandHistorySize(int),,todo,,InteractiveConsole.cpp,1
-bf2,0x08455f80,66,"__static_initialization_and_destruction_0(int, int)",,todo,,InteractiveConsole.cpp,1
-bf2,0x08455fd0,16,__tcf_0,,todo,,InteractiveConsole.cpp,1
-bf2,0x08455fe0,31,_GLOBAL__I__ZN4dice3hfe7console18InteractiveConsoleC2EPNS1_7ConsoleE,,todo,,InteractiveConsole.cpp,1
-bf2,0x08456000,100,"dice::hfe::console::InteractiveConsole::run(std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string&)",,todo,,,1
-bf2,0x08456070,25,"dice::hfe::console::InteractiveConsole::setExitCallBack(void (*)(void*), void*)",,todo,,,1
-bf2,0x08456090,44,"dice::hfe::console::InteractiveConsole::addVariable(std::string const&, std::string const&)",,todo,,,1
-bf2,0x084560c0,44,"dice::hfe::console::InteractiveConsole::addConstant(std::string const&, std::string const&)",,todo,,,1
-bf2,0x084560f0,54,dice::hfe::console::InteractiveConsole::listVariables(std::string const&),,todo,,,1
-bf2,0x08456130,54,dice::hfe::console::InteractiveConsole::listConstants(std::string const&),,todo,,,1
-bf2,0x08456170,17,dice::hfe::console::InteractiveConsole::setEchoErrors(bool),,todo,,,1
-bf2,0x08456190,15,dice::hfe::console::InteractiveConsole::getEchoErrors() const,,todo,,,1
-bf2,0x084561a0,17,dice::hfe::console::InteractiveConsole::setEcho(bool),,todo,,,1
-bf2,0x084561c0,15,dice::hfe::console::InteractiveConsole::getEcho() const,,todo,,,1
-bf2,0x084561d0,17,dice::hfe::console::InteractiveConsole::setMaxLineSize(int),,todo,,,1
-bf2,0x084561f0,14,dice::hfe::console::InteractiveConsole::getMaxLineSize() const,,todo,,,1
-bf2,0x08456200,11,dice::hfe::console::InteractiveConsole::getMaxHistorySize() const,,todo,,,1
-bf2,0x08456210,11,dice::hfe::console::InteractiveConsole::getMaxCommandHistorySize() const,,todo,,,1
-bf2,0x08456220,30,dice::hfe::console::LocalConsole::~LocalConsole(),,todo,,LocalConsole.cpp,1
-bf2,0x08456240,30,dice::hfe::console::LocalConsole::~LocalConsole(),,todo,,LocalConsole.cpp,1
-bf2,0x08456260,43,dice::hfe::console::LocalConsole::~LocalConsole(),,todo,,LocalConsole.cpp,1
-bf2,0x08456290,10,"dice::hfe::console::LocalConsole::connect(std::string const&, int, void (*)(std::string const&))",,todo,,LocalConsole.cpp,1
-bf2,0x084562a0,10,dice::hfe::console::LocalConsole::disconnect(),,todo,,LocalConsole.cpp,1
-bf2,0x084562b0,10,dice::hfe::console::LocalConsole::isConnected(),,todo,,LocalConsole.cpp,1
-bf2,0x084562c0,47,"dice::hfe::console::LocalConsole::executeLine(std::string const&, std::string&)",,todo,,LocalConsole.cpp,1
-bf2,0x084562f0,115,dice::hfe::console::LocalConsole::executeLine(std::string const&),,todo,,LocalConsole.cpp,1
-bf2,0x08456370,270,"dice::hfe::console::LocalConsole::executeLines(std::list<std::string, std::allocator<std::string>> const&, std::list<std::pair<dice::hfe::console::Console::ResultType, std::string>, std::allocator<std::pair<dice::hfe::console::Console::ResultType, std::string>>>&)",,todo,,LocalConsole.cpp,1
-bf2,0x08456480,161,"dice::hfe::console::LocalConsole::executeLines(std::list<std::string, std::allocator<std::string>> const&)",,todo,,LocalConsole.cpp,1
-bf2,0x08456530,446,"dice::hfe::console::LocalConsole::autoComplete(char const*, char const*, std::list<std::string, std::allocator<std::string>>&)",,todo,,LocalConsole.cpp,1
-bf2,0x084566f0,66,"__static_initialization_and_destruction_0(int, int)",,todo,,LocalConsole.cpp,1
-bf2,0x08456740,16,__tcf_0,,todo,,LocalConsole.cpp,1
-bf2,0x08456750,31,_GLOBAL__I__ZN4dice3hfe7console12LocalConsoleD2Ev,,todo,,LocalConsole.cpp,1
-bf2,0x08456880,11,dice::hfe::console::LocalConsole::getParser(),,todo,,,1
-bf2,0x08456890,397,dice::hfe::console::Manager::Manager(),Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08456a20,218,dice::hfe::console::Manager::Manager(),Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08456b00,298,dice::hfe::console::Manager::~Manager(),Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08456c30,298,dice::hfe::console::Manager::~Manager(),Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08456d60,790,"dice::hfe::console::Manager::registerObjects(std::vector<dice::hfe::console::Object*, std::allocator<dice::hfe::console::Object*>>*, char const*, char const*)",Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08457080,5,"dice::hfe::console::Manager::unregisterObjects(std::vector<dice::hfe::console::Object*, std::allocator<dice::hfe::console::Object*>>*)",Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08457090,85,dice::hfe::console::Manager::getObjectOfId(unsigned int) const,Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
+bf2,0x08452420,232,"dice::hfe::io::console_mathExprF(float, std::string const&, float)",Code/BF2/IO/Console/ConsoleUtils.cpp,done,11681321,ConsoleUtils.cpp,0
+bf2,0x08452510,239,"dice::hfe::io::console_mathExprI(int, std::string const&, int)",Code/BF2/IO/Console/ConsoleUtils.cpp,done,11681321,ConsoleUtils.cpp,0
+bf2,0x08452600,197,"dice::hfe::io::console_mathExprV2(dice::hfe::Vec2, std::string const&, dice::hfe::Vec2)",Code/BF2/IO/Console/ConsoleUtils.cpp,done,11681321,ConsoleUtils.cpp,0
+bf2,0x084526d0,232,"dice::hfe::io::console_mathExprV3(dice::hfe::Vec3, std::string const&, dice::hfe::Vec3)",Code/BF2/IO/Console/ConsoleUtils.cpp,done,11681321,ConsoleUtils.cpp,0
+bf2,0x084527c0,287,"dice::hfe::io::console_mathExprV4(dice::hfe::Vec4, std::string const&, dice::hfe::Vec4)",Code/BF2/IO/Console/ConsoleUtils.cpp,done,11681321,ConsoleUtils.cpp,0
+bf2,0x084528e0,66,"__static_initialization_and_destruction_0(int, int)",Code/BF2/IO/Console/ConsoleUtils.cpp,todo,,ConsoleUtils.cpp,1
+bf2,0x08452930,16,__tcf_0,Code/BF2/IO/Console/ConsoleUtils.cpp,todo,,ConsoleUtils.cpp,1
+bf2,0x08452940,31,_GLOBAL__I__ZN4dice3hfe2io12console_exprERKSsS3_S3_RSs,Code/BF2/IO/Console/ConsoleUtils.cpp,todo,,ConsoleUtils.cpp,1
+bf2,0x08452960,409,dice::hfe::console::InteractiveConsole::InteractiveConsole(dice::hfe::console::Console*),Code/BF2/IO/Console/InteractiveConsole.cpp,done,0859e7c0,InteractiveConsole.cpp,0
+bf2,0x08452b00,409,dice::hfe::console::InteractiveConsole::InteractiveConsole(dice::hfe::console::Console*),Code/BF2/IO/Console/InteractiveConsole.cpp,done,0859e7c0,InteractiveConsole.cpp,0
+bf2,0x08452ca0,628,dice::hfe::console::InteractiveConsole::~InteractiveConsole(),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x08452f20,628,dice::hfe::console::InteractiveConsole::~InteractiveConsole(),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x084531a0,644,dice::hfe::console::InteractiveConsole::~InteractiveConsole(),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x08453430,1146,dice::hfe::console::InteractiveConsole::output(std::string const&),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x084538b0,2775,dice::hfe::console::InteractiveConsole::autoCompletion(),Code/BF2/IO/Console/InteractiveConsole.cpp,done,0859e7c0,InteractiveConsole.cpp,0
+bf2,0x08454390,4150,"dice::hfe::console::InteractiveConsole::executeLine(std::string const&, std::string&, bool, bool, bool, bool, bool)",Code/BF2/IO/Console/InteractiveConsole.cpp,done,0859e7c0,InteractiveConsole.cpp,0
+bf2,0x084553d0,350,"dice::hfe::console::InteractiveConsole::executeLines(std::list<std::string, std::allocator<std::string>> const&, std::list<std::string, std::allocator<std::string>>&, bool, bool, bool)",Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x08455530,926,dice::hfe::console::InteractiveConsole::updateAsciiKey(char),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x084558d0,5,dice::hfe::console::InteractiveConsole::updateGameInput(dice::hfe::io::GameInput const&),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x084558e0,5,dice::hfe::console::InteractiveConsole::updateKeyMacros(dice::hfe::io::GameInput const&),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x084558f0,665,"dice::hfe::console::InteractiveConsole::getLines(int, std::vector<std::string, std::allocator<std::string>>&) const",Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x08455b90,131,dice::hfe::console::InteractiveConsole::setPrompt(std::string const&),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x08455c20,64,"dice::hfe::console::InteractiveConsole::bindKeyToConsoleScript(int, std::string const&)",Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x08455c60,434,"dice::hfe::console::InteractiveConsole::update(char, std::string&, std::vector<std::string, std::allocator<std::string>>&)",Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x08455e20,162,dice::hfe::console::InteractiveConsole::setMaxHistorySize(int),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x08455ed0,162,dice::hfe::console::InteractiveConsole::setMaxCommandHistorySize(int),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,InteractiveConsole.cpp,0
+bf2,0x08455f80,66,"__static_initialization_and_destruction_0(int, int)",Code/BF2/IO/Console/InteractiveConsole.cpp,todo,,InteractiveConsole.cpp,1
+bf2,0x08455fd0,16,__tcf_0,Code/BF2/IO/Console/InteractiveConsole.cpp,todo,,InteractiveConsole.cpp,1
+bf2,0x08455fe0,31,_GLOBAL__I__ZN4dice3hfe7console18InteractiveConsoleC2EPNS1_7ConsoleE,Code/BF2/IO/Console/InteractiveConsole.cpp,todo,,InteractiveConsole.cpp,1
+bf2,0x08456000,100,"dice::hfe::console::InteractiveConsole::run(std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string&)",Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x08456070,25,"dice::hfe::console::InteractiveConsole::setExitCallBack(void (*)(void*), void*)",Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x08456090,44,"dice::hfe::console::InteractiveConsole::addVariable(std::string const&, std::string const&)",Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x084560c0,44,"dice::hfe::console::InteractiveConsole::addConstant(std::string const&, std::string const&)",Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x084560f0,54,dice::hfe::console::InteractiveConsole::listVariables(std::string const&),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x08456130,54,dice::hfe::console::InteractiveConsole::listConstants(std::string const&),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x08456170,17,dice::hfe::console::InteractiveConsole::setEchoErrors(bool),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x08456190,15,dice::hfe::console::InteractiveConsole::getEchoErrors() const,Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x084561a0,17,dice::hfe::console::InteractiveConsole::setEcho(bool),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x084561c0,15,dice::hfe::console::InteractiveConsole::getEcho() const,Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x084561d0,17,dice::hfe::console::InteractiveConsole::setMaxLineSize(int),Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x084561f0,14,dice::hfe::console::InteractiveConsole::getMaxLineSize() const,Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x08456200,11,dice::hfe::console::InteractiveConsole::getMaxHistorySize() const,Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x08456210,11,dice::hfe::console::InteractiveConsole::getMaxCommandHistorySize() const,Code/BF2/IO/Console/InteractiveConsole.cpp,done,366d3211,,0
+bf2,0x08456220,30,dice::hfe::console::LocalConsole::~LocalConsole(),Code/BF2/IO/Console/LocalConsole.cpp,done,eb4f610b,LocalConsole.cpp,0
+bf2,0x08456240,30,dice::hfe::console::LocalConsole::~LocalConsole(),Code/BF2/IO/Console/LocalConsole.cpp,done,eb4f610b,LocalConsole.cpp,0
+bf2,0x08456260,43,dice::hfe::console::LocalConsole::~LocalConsole(),Code/BF2/IO/Console/LocalConsole.cpp,done,eb4f610b,LocalConsole.cpp,0
+bf2,0x08456290,10,"dice::hfe::console::LocalConsole::connect(std::string const&, int, void (*)(std::string const&))",Code/BF2/IO/Console/LocalConsole.cpp,done,0859e7c0,LocalConsole.cpp,0
+bf2,0x084562a0,10,dice::hfe::console::LocalConsole::disconnect(),Code/BF2/IO/Console/LocalConsole.cpp,done,0859e7c0,LocalConsole.cpp,0
+bf2,0x084562b0,10,dice::hfe::console::LocalConsole::isConnected(),Code/BF2/IO/Console/LocalConsole.cpp,done,0859e7c0,LocalConsole.cpp,0
+bf2,0x084562c0,47,"dice::hfe::console::LocalConsole::executeLine(std::string const&, std::string&)",Code/BF2/IO/Console/LocalConsole.cpp,done,0859e7c0,LocalConsole.cpp,0
+bf2,0x084562f0,115,dice::hfe::console::LocalConsole::executeLine(std::string const&),Code/BF2/IO/Console/LocalConsole.cpp,done,0859e7c0,LocalConsole.cpp,0
+bf2,0x08456370,270,"dice::hfe::console::LocalConsole::executeLines(std::list<std::string, std::allocator<std::string>> const&, std::list<std::pair<dice::hfe::console::Console::ResultType, std::string>, std::allocator<std::pair<dice::hfe::console::Console::ResultType, std::string>>>&)",Code/BF2/IO/Console/LocalConsole.cpp,done,0859e7c0,LocalConsole.cpp,0
+bf2,0x08456480,161,"dice::hfe::console::LocalConsole::executeLines(std::list<std::string, std::allocator<std::string>> const&)",Code/BF2/IO/Console/LocalConsole.cpp,done,0859e7c0,LocalConsole.cpp,0
+bf2,0x08456530,446,"dice::hfe::console::LocalConsole::autoComplete(char const*, char const*, std::list<std::string, std::allocator<std::string>>&)",Code/BF2/IO/Console/LocalConsole.cpp,done,0859e7c0,LocalConsole.cpp,0
+bf2,0x084566f0,66,"__static_initialization_and_destruction_0(int, int)",Code/BF2/IO/Console/LocalConsole.cpp,todo,,LocalConsole.cpp,1
+bf2,0x08456740,16,__tcf_0,Code/BF2/IO/Console/LocalConsole.cpp,todo,,LocalConsole.cpp,1
+bf2,0x08456750,31,_GLOBAL__I__ZN4dice3hfe7console12LocalConsoleD2Ev,Code/BF2/IO/Console/LocalConsole.cpp,todo,,LocalConsole.cpp,1
+bf2,0x08456880,11,dice::hfe::console::LocalConsole::getParser(),Code/BF2/IO/Console/LocalConsole.cpp,done,0859e7c0,,0
+bf2,0x08456890,397,dice::hfe::console::Manager::Manager(),Code/BF2/IO/Console/Manager.cpp,done,eb4f610b,Manager.cpp,0
+bf2,0x08456a20,218,dice::hfe::console::Manager::Manager(),Code/BF2/IO/Console/Manager.cpp,done,eb4f610b,Manager.cpp,0
+bf2,0x08456b00,298,dice::hfe::console::Manager::~Manager(),Code/BF2/IO/Console/Manager.cpp,done,eb4f610b,Manager.cpp,0
+bf2,0x08456c30,298,dice::hfe::console::Manager::~Manager(),Code/BF2/IO/Console/Manager.cpp,done,eb4f610b,Manager.cpp,0
+bf2,0x08456d60,790,"dice::hfe::console::Manager::registerObjects(std::vector<dice::hfe::console::Object*, std::allocator<dice::hfe::console::Object*>>*, char const*, char const*)",Code/BF2/IO/Console/Manager.cpp,done,0859e7c0,Manager.cpp,0
+bf2,0x08457080,5,"dice::hfe::console::Manager::unregisterObjects(std::vector<dice::hfe::console::Object*, std::allocator<dice::hfe::console::Object*>>*)",Code/BF2/IO/Console/Manager.cpp,done,366d3211,Manager.cpp,0
+bf2,0x08457090,85,dice::hfe::console::Manager::getObjectOfId(unsigned int) const,Code/BF2/IO/Console/Manager.cpp,done,366d3211,Manager.cpp,0
 bf2,0x084570f0,319,"dice::hfe::console::Manager::registerNameForType(char const*, char const*)",Code/BF2/IO/Console/Manager.cpp,done,74a4af14,Manager.cpp,0
 bf2,0x08457230,133,dice::hfe::console::Manager::getNameForType(char const*) const,Code/BF2/IO/Console/Manager.cpp,done,74a4af14,Manager.cpp,0
-bf2,0x084572c0,133,dice::hfe::console::Manager::getFunctionObjectProperty(char const*) const,Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08457350,9,dice::hfe::console::Manager::getObjectProperty(char const*) const,Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08457360,484,dice::hfe::console::Manager::addObjectToObjectVecMap(dice::hfe::console::Object*),Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08457550,62,dice::hfe::console::Manager::getObjects(char const*) const,Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08457590,93,"dice::hfe::console::Manager::getObject(char const*, char const*) const",Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
+bf2,0x084572c0,133,dice::hfe::console::Manager::getFunctionObjectProperty(char const*) const,Code/BF2/IO/Console/Manager.cpp,done,366d3211,Manager.cpp,0
+bf2,0x08457350,9,dice::hfe::console::Manager::getObjectProperty(char const*) const,Code/BF2/IO/Console/Manager.cpp,done,366d3211,Manager.cpp,0
+bf2,0x08457360,484,dice::hfe::console::Manager::addObjectToObjectVecMap(dice::hfe::console::Object*),Code/BF2/IO/Console/Manager.cpp,done,0859e7c0,Manager.cpp,0
+bf2,0x08457550,62,dice::hfe::console::Manager::getObjects(char const*) const,Code/BF2/IO/Console/Manager.cpp,done,366d3211,Manager.cpp,0
+bf2,0x08457590,93,"dice::hfe::console::Manager::getObject(char const*, char const*) const",Code/BF2/IO/Console/Manager.cpp,done,0859e7c0,Manager.cpp,0
 bf2,0x084575f0,109,"__static_initialization_and_destruction_0(int, int)",Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
 bf2,0x08457660,16,__tcf_0,Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
 bf2,0x08457670,31,_GLOBAL__I__ZN4dice3hfe7console7managerE,Code/BF2/IO/Console/Manager.cpp,todo,,Manager.cpp,1
-bf2,0x08458dc0,274,"dice::hfe::console::Object::execute(std::string*, int, void*) const",,todo,,Object.cpp,1
-bf2,0x08458ee0,14,dice::hfe::console::Object::~Object(),,todo,,,1
-bf2,0x08458ef0,21,dice::hfe::console::Object::~Object(),,todo,,,1
-bf2,0x08458f10,7,"dice::hfe::console::Object::executeBinary(unsigned char*, int, std::string*, void*) const",,todo,,,1
-bf2,0x08458f20,7,"dice::hfe::console::Object::compile(std::string*, int, unsigned char*) const",,todo,,,1
-bf2,0x08458f30,8,dice::hfe::console::Object::applyConverter(void*) const,,todo,,,1
-bf2,0x08458f40,7,dice::hfe::console::Object::getReturnObjectPtr(void*) const,,todo,,,1
-bf2,0x08458f50,7,dice::hfe::console::Object::getReturnObjectName() const,,todo,,,1
-bf2,0x08458f60,67,dice::hfe::console::ObjectWrapper::ObjectWrapper(dice::hfe::ConsoleObject*),,todo,,ObjectWrapper.cpp,1
-bf2,0x08458fb0,67,dice::hfe::console::ObjectWrapper::ObjectWrapper(dice::hfe::ConsoleObject*),,todo,,ObjectWrapper.cpp,1
-bf2,0x08459000,48,dice::hfe::console::ObjectWrapper::~ObjectWrapper(),,todo,,ObjectWrapper.cpp,1
-bf2,0x08459030,48,dice::hfe::console::ObjectWrapper::~ObjectWrapper(),,todo,,ObjectWrapper.cpp,1
-bf2,0x08459060,58,dice::hfe::console::ObjectWrapper::~ObjectWrapper(),,todo,,ObjectWrapper.cpp,1
-bf2,0x084590a0,289,"dice::hfe::console::ObjectWrapper::executeBinary(unsigned char*, int, std::string*, void*) const",,todo,,ObjectWrapper.cpp,1
-bf2,0x084591d0,96,"dice::hfe::console::ObjectWrapper::compile(std::string*, int, unsigned char*) const",,todo,,ObjectWrapper.cpp,1
-bf2,0x08459230,24,dice::hfe::console::ObjectWrapper::getMaxNumArgs() const,,todo,,ObjectWrapper.cpp,1
-bf2,0x08459250,24,dice::hfe::console::ObjectWrapper::getMinNumArgs() const,,todo,,ObjectWrapper.cpp,1
-bf2,0x08459270,119,dice::hfe::console::ObjectWrapper::getFlags() const,,todo,,ObjectWrapper.cpp,1
-bf2,0x084592f0,60,dice::hfe::console::ObjectWrapper::getArgTypeName(int) const,,todo,,ObjectWrapper.cpp,1
-bf2,0x08459330,66,"__static_initialization_and_destruction_0(int, int)",,todo,,ObjectWrapper.cpp,1
-bf2,0x08459380,16,__tcf_0,,todo,,ObjectWrapper.cpp,1
-bf2,0x08459390,31,_GLOBAL__I__ZN4dice3hfe7console13ObjectWrapperC2EPNS0_13ConsoleObjectE,,todo,,ObjectWrapper.cpp,1
-bf2,0x084593b0,381,dice::hfe::console::Parser::Level::Level(),,todo,,Parser.cpp,1
-bf2,0x08459530,210,dice::hfe::console::Parser::Level::Level(),,todo,,Parser.cpp,1
-bf2,0x08459610,308,dice::hfe::console::Parser::Level::reset(),,todo,,Parser.cpp,1
-bf2,0x08459750,106,dice::hfe::console::Parser::Parser(),,todo,,Parser.cpp,1
-bf2,0x084597c0,106,dice::hfe::console::Parser::Parser(),,todo,,Parser.cpp,1
-bf2,0x08459830,400,dice::hfe::console::Parser::~Parser(),,todo,,Parser.cpp,1
-bf2,0x084599c0,400,dice::hfe::console::Parser::~Parser(),,todo,,Parser.cpp,1
-bf2,0x08459b50,82,dice::hfe::console::Parser::incDepth(),,todo,,Parser.cpp,1
-bf2,0x08459bb0,77,dice::hfe::console::Parser::decDepth(),,todo,,Parser.cpp,1
-bf2,0x08459c00,130,"dice::hfe::console::Parser::exchangeConstant(std::string const&, std::string&)",,todo,,Parser.cpp,1
-bf2,0x08459c90,130,"dice::hfe::console::Parser::exchangeVariable(std::string const&, std::string&)",,todo,,Parser.cpp,1
-bf2,0x08459d20,1373,dice::hfe::console::Parser::listVariables(std::string const&),,todo,,Parser.cpp,1
-bf2,0x0845a280,1045,dice::hfe::console::Parser::listConstants(std::string const&),,todo,,Parser.cpp,1
-bf2,0x0845a6a0,1463,"dice::hfe::console::Parser::exchangeVarsAndConsts(std::string const&, std::string&, std::string&)",,todo,,Parser.cpp,1
-bf2,0x0845ac60,130,"dice::hfe::console::Parser::setVariable(std::string const&, std::string const&)",,todo,,Parser.cpp,1
-bf2,0x0845acf0,232,"dice::hfe::console::Parser::addVariable(std::string const&, std::string const&)",,todo,,Parser.cpp,1
-bf2,0x0845ade0,232,"dice::hfe::console::Parser::addConstant(std::string const&, std::string const&)",,todo,,Parser.cpp,1
-bf2,0x0845aed0,1120,"dice::hfe::console::Parser::getArgs(std::basic_istringstream<char, std::char_traits<char>, std::allocator<char>>&, std::string*, std::string*, int, std::string&, int)",,todo,,Parser.cpp,1
-bf2,0x0845b330,69,"dice::hfe::console::Parser::calcBooleanExpr(std::string const&, std::string const&, std::string const&, bool&, std::string&)",,todo,,Parser.cpp,1
-bf2,0x0845b380,32943,"dice::hfe::console::Parser::handleCommand(std::string const&, std::string&, dice::hfe::AccessType)",,todo,,Parser.cpp,1
-bf2,0x08463430,4042,"dice::hfe::console::Parser::run(std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string&)",,todo,,Parser.cpp,1
-bf2,0x08464400,127,"__static_initialization_and_destruction_0(int, int)",,todo,,Parser.cpp,1
-bf2,0x08464480,16,__tcf_0,,todo,,Parser.cpp,1
-bf2,0x08464490,62,__tcf_1,,todo,,Parser.cpp,1
-bf2,0x084644d0,31,_GLOBAL__I__ZN4dice3hfe7console15g_ignoredStringE,,todo,,Parser.cpp,1
-bf2,0x084644f0,48,dice::hfe::console::Wrapper::~Wrapper(),,todo,,Wrapper.cpp,1
-bf2,0x08464520,48,dice::hfe::console::Wrapper::~Wrapper(),,todo,,Wrapper.cpp,1
-bf2,0x08464550,58,dice::hfe::console::Wrapper::~Wrapper(),,todo,,Wrapper.cpp,1
-bf2,0x08464590,105,dice::hfe::console::Wrapper::getActiveObject() const,,todo,,Wrapper.cpp,1
-bf2,0x08464600,97,dice::hfe::console::Wrapper::isActive() const,,todo,,Wrapper.cpp,1
-bf2,0x08464670,67,"dice::hfe::console::Wrapper::execute(std::string*, int)",,todo,,Wrapper.cpp,1
-bf2,0x084646c0,62,dice::hfe::console::Wrapper::getType() const,,todo,,Wrapper.cpp,1
-bf2,0x08464700,82,dice::hfe::console::Wrapper::getReturnType() const,,todo,,Wrapper.cpp,1
-bf2,0x08464760,88,dice::hfe::console::Wrapper::getArgType(int) const,,todo,,Wrapper.cpp,1
-bf2,0x084647c0,66,"__static_initialization_and_destruction_0(int, int)",,todo,,Wrapper.cpp,1
-bf2,0x08464810,16,__tcf_0,,todo,,Wrapper.cpp,1
-bf2,0x08464820,31,_GLOBAL__I__ZN4dice3hfe7console7WrapperD2Ev,,todo,,Wrapper.cpp,1
-bf2,0x08464840,11,dice::hfe::console::Wrapper::getObject() const,,todo,,,1
-bf2,0x08464850,14,dice::hfe::console::Wrapper::getObjectName() const,,todo,,,1
-bf2,0x08464860,14,dice::hfe::console::Wrapper::getFunctionName() const,,todo,,,1
-bf2,0x08464870,7,dice::hfe::console::Wrapper::getAccess() const,,todo,,,1
-bf2,0x08464880,7,dice::hfe::console::Wrapper::getCategory() const,,todo,,,1
-bf2,0x08464890,24,dice::hfe::console::Wrapper::getMinNoArgs() const,,todo,,,1
-bf2,0x084648b0,24,dice::hfe::console::Wrapper::getMaxNoArgs() const,,todo,,,1
-bf2,0x084648d0,7,dice::hfe::console::Wrapper::hasRange() const,,todo,,,1
-bf2,0x084648e0,23,dice::hfe::console::Wrapper::getRange() const,,todo,,,1
-bf2,0x08464900,175,dice::hfe::console::Wrapper::getRangeAsString() const,,todo,,,1
-bf2,0x084649b0,33,dice::hfe::console::Wrapper::getDeltaAsString() const,,todo,,,1
-bf2,0x084649e0,33,dice::hfe::console::Wrapper::hasReturnValue() const,,todo,,,1
-bf2,0x08464a10,7,dice::hfe::console::Wrapper::isDynamic() const,,todo,,,1
-bf2,0x08464a20,7,dice::hfe::console::Wrapper::isSetGet() const,,todo,,,1
-bf2,0x08464a30,7,dice::hfe::console::Wrapper::hasBundledType() const,,todo,,,1
-bf2,0x08464a40,47,dice::hfe::console::Wrapper::getTypeDescription() const,,todo,,,1
+bf2,0x08458dc0,274,"dice::hfe::console::Object::execute(std::string*, int, void*) const",Code/BF2/IO/Console/Object.cpp,done,0859e7c0,Object.cpp,0
+bf2,0x08458ee0,14,dice::hfe::console::Object::~Object(),Code/BF2/IO/Console/Object.cpp,done,eb4f610b,,0
+bf2,0x08458ef0,21,dice::hfe::console::Object::~Object(),Code/BF2/IO/Console/Object.cpp,done,eb4f610b,,0
+bf2,0x08458f10,7,"dice::hfe::console::Object::executeBinary(unsigned char*, int, std::string*, void*) const",Code/BF2/IO/Console/Object.cpp,done,0859e7c0,,0
+bf2,0x08458f20,7,"dice::hfe::console::Object::compile(std::string*, int, unsigned char*) const",Code/BF2/IO/Console/Object.cpp,done,0859e7c0,,0
+bf2,0x08458f30,8,dice::hfe::console::Object::applyConverter(void*) const,Code/BF2/IO/Console/Object.cpp,done,0859e7c0,,0
+bf2,0x08458f40,7,dice::hfe::console::Object::getReturnObjectPtr(void*) const,Code/BF2/IO/Console/Object.cpp,done,0859e7c0,,0
+bf2,0x08458f50,7,dice::hfe::console::Object::getReturnObjectName() const,Code/BF2/IO/Console/Object.cpp,done,0859e7c0,,0
+bf2,0x08458f60,67,dice::hfe::console::ObjectWrapper::ObjectWrapper(dice::hfe::ConsoleObject*),Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x08458fb0,67,dice::hfe::console::ObjectWrapper::ObjectWrapper(dice::hfe::ConsoleObject*),Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x08459000,48,dice::hfe::console::ObjectWrapper::~ObjectWrapper(),Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x08459030,48,dice::hfe::console::ObjectWrapper::~ObjectWrapper(),Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x08459060,58,dice::hfe::console::ObjectWrapper::~ObjectWrapper(),Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x084590a0,289,"dice::hfe::console::ObjectWrapper::executeBinary(unsigned char*, int, std::string*, void*) const",Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x084591d0,96,"dice::hfe::console::ObjectWrapper::compile(std::string*, int, unsigned char*) const",Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x08459230,24,dice::hfe::console::ObjectWrapper::getMaxNumArgs() const,Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x08459250,24,dice::hfe::console::ObjectWrapper::getMinNumArgs() const,Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x08459270,119,dice::hfe::console::ObjectWrapper::getFlags() const,Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x084592f0,60,dice::hfe::console::ObjectWrapper::getArgTypeName(int) const,Code/BF2/IO/Console/ObjectWrapper.cpp,done,0859e7c0,ObjectWrapper.cpp,0
+bf2,0x08459330,66,"__static_initialization_and_destruction_0(int, int)",Code/BF2/IO/Console/ObjectWrapper.cpp,todo,,ObjectWrapper.cpp,1
+bf2,0x08459380,16,__tcf_0,Code/BF2/IO/Console/ObjectWrapper.cpp,todo,,ObjectWrapper.cpp,1
+bf2,0x08459390,31,_GLOBAL__I__ZN4dice3hfe7console13ObjectWrapperC2EPNS0_13ConsoleObjectE,Code/BF2/IO/Console/ObjectWrapper.cpp,todo,,ObjectWrapper.cpp,1
+bf2,0x084593b0,381,dice::hfe::console::Parser::Level::Level(),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x08459530,210,dice::hfe::console::Parser::Level::Level(),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x08459610,308,dice::hfe::console::Parser::Level::reset(),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x08459750,106,dice::hfe::console::Parser::Parser(),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x084597c0,106,dice::hfe::console::Parser::Parser(),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x08459830,400,dice::hfe::console::Parser::~Parser(),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x084599c0,400,dice::hfe::console::Parser::~Parser(),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x08459b50,82,dice::hfe::console::Parser::incDepth(),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x08459bb0,77,dice::hfe::console::Parser::decDepth(),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x08459c00,130,"dice::hfe::console::Parser::exchangeConstant(std::string const&, std::string&)",Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x08459c90,130,"dice::hfe::console::Parser::exchangeVariable(std::string const&, std::string&)",Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x08459d20,1373,dice::hfe::console::Parser::listVariables(std::string const&),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x0845a280,1045,dice::hfe::console::Parser::listConstants(std::string const&),Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x0845a6a0,1463,"dice::hfe::console::Parser::exchangeVarsAndConsts(std::string const&, std::string&, std::string&)",Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x0845ac60,130,"dice::hfe::console::Parser::setVariable(std::string const&, std::string const&)",Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x0845acf0,232,"dice::hfe::console::Parser::addVariable(std::string const&, std::string const&)",Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x0845ade0,232,"dice::hfe::console::Parser::addConstant(std::string const&, std::string const&)",Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x0845aed0,1120,"dice::hfe::console::Parser::getArgs(std::basic_istringstream<char, std::char_traits<char>, std::allocator<char>>&, std::string*, std::string*, int, std::string&, int)",Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x0845b330,69,"dice::hfe::console::Parser::calcBooleanExpr(std::string const&, std::string const&, std::string const&, bool&, std::string&)",Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x0845b380,32943,"dice::hfe::console::Parser::handleCommand(std::string const&, std::string&, dice::hfe::AccessType)",Code/BF2/IO/Console/Parser.cpp,done,0859e7c0,Parser.cpp,0
+bf2,0x08463430,4042,"dice::hfe::console::Parser::run(std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string const&, std::string&)",Code/BF2/IO/Console/Parser.cpp,done,366d3211,Parser.cpp,0
+bf2,0x08464400,127,"__static_initialization_and_destruction_0(int, int)",Code/BF2/IO/Console/Parser.cpp,todo,,Parser.cpp,1
+bf2,0x08464480,16,__tcf_0,Code/BF2/IO/Console/Parser.cpp,todo,,Parser.cpp,1
+bf2,0x08464490,62,__tcf_1,Code/BF2/IO/Console/Parser.cpp,todo,,Parser.cpp,1
+bf2,0x084644d0,31,_GLOBAL__I__ZN4dice3hfe7console15g_ignoredStringE,Code/BF2/IO/Console/Parser.cpp,todo,,Parser.cpp,1
+bf2,0x084644f0,48,dice::hfe::console::Wrapper::~Wrapper(),Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,Wrapper.cpp,0
+bf2,0x08464520,48,dice::hfe::console::Wrapper::~Wrapper(),Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,Wrapper.cpp,0
+bf2,0x08464550,58,dice::hfe::console::Wrapper::~Wrapper(),Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,Wrapper.cpp,0
+bf2,0x08464590,105,dice::hfe::console::Wrapper::getActiveObject() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,Wrapper.cpp,0
+bf2,0x08464600,97,dice::hfe::console::Wrapper::isActive() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,Wrapper.cpp,0
+bf2,0x08464670,67,"dice::hfe::console::Wrapper::execute(std::string*, int)",Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,Wrapper.cpp,0
+bf2,0x084646c0,62,dice::hfe::console::Wrapper::getType() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,Wrapper.cpp,0
+bf2,0x08464700,82,dice::hfe::console::Wrapper::getReturnType() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,Wrapper.cpp,0
+bf2,0x08464760,88,dice::hfe::console::Wrapper::getArgType(int) const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,Wrapper.cpp,0
+bf2,0x084647c0,66,"__static_initialization_and_destruction_0(int, int)",Code/BF2/IO/Console/Wrapper.cpp,todo,,Wrapper.cpp,1
+bf2,0x08464810,16,__tcf_0,Code/BF2/IO/Console/Wrapper.cpp,todo,,Wrapper.cpp,1
+bf2,0x08464820,31,_GLOBAL__I__ZN4dice3hfe7console7WrapperD2Ev,Code/BF2/IO/Console/Wrapper.cpp,todo,,Wrapper.cpp,1
+bf2,0x08464840,11,dice::hfe::console::Wrapper::getObject() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x08464850,14,dice::hfe::console::Wrapper::getObjectName() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x08464860,14,dice::hfe::console::Wrapper::getFunctionName() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x08464870,7,dice::hfe::console::Wrapper::getAccess() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x08464880,7,dice::hfe::console::Wrapper::getCategory() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x08464890,24,dice::hfe::console::Wrapper::getMinNoArgs() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x084648b0,24,dice::hfe::console::Wrapper::getMaxNoArgs() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x084648d0,7,dice::hfe::console::Wrapper::hasRange() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x084648e0,23,dice::hfe::console::Wrapper::getRange() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x08464900,175,dice::hfe::console::Wrapper::getRangeAsString() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x084649b0,33,dice::hfe::console::Wrapper::getDeltaAsString() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x084649e0,33,dice::hfe::console::Wrapper::hasReturnValue() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x08464a10,7,dice::hfe::console::Wrapper::isDynamic() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x08464a20,7,dice::hfe::console::Wrapper::isSetGet() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x08464a30,7,dice::hfe::console::Wrapper::hasBundledType() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
+bf2,0x08464a40,47,dice::hfe::console::Wrapper::getTypeDescription() const,Code/BF2/IO/Console/Wrapper.cpp,done,0859e7c0,,0
 bf2,0x08464a70,121,dice::hfe::io::ExcelLexicon::ExcelLexicon(),Code/BF2/IO/Localization/ExcelLexicon.cpp,done,74a4af14,ExcelLexicon.cpp,0
 bf2,0x08464af0,121,dice::hfe::io::ExcelLexicon::ExcelLexicon(),Code/BF2/IO/Localization/ExcelLexicon.cpp,done,74a4af14,ExcelLexicon.cpp,0
 bf2,0x08464b70,90,dice::hfe::io::ExcelLexicon::~ExcelLexicon(),Code/BF2/IO/Localization/ExcelLexicon.cpp,done,74a4af14,ExcelLexicon.cpp,0
@@ -1008,13 +1008,13 @@ bf2,0x08469610,39,"dice::hfe::io::NetworkManager::addObject(dice::hfe::world::IO
 bf2,0x08469640,311,dice::hfe::io::NetworkManager::addNetworkable(dice::hfe::io::INetworkable*),Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
 bf2,0x08469780,1374,"dice::hfe::io::NetworkManager::addNetworkable(dice::hfe::io::INetworkable*, unsigned short)",Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
 bf2,0x08469ce0,1375,"dice::hfe::io::NetworkManager::addDescriptor(dice::hfe::io::NetworkableDescriptor*, unsigned short)",Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
-bf2,0x0846a240,126,dice::hfe::io::NetworkManager::removeNetworkable(unsigned short),Code/BF2/IO/Network/NetworkManager.cpp,stop,,NetworkManager.cpp,0
+bf2,0x0846a240,126,dice::hfe::io::NetworkManager::removeNetworkable(unsigned short),Code/BF2/IO/Network/NetworkManager.cpp,done,090eac35,NetworkManager.cpp,0
 bf2,0x0846a2c0,129,dice::hfe::io::NetworkManager::regressNetworkableIds(),Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
 bf2,0x0846a350,123,dice::hfe::io::NetworkManager::getHighestUsedNetID(),Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
 bf2,0x0846a3d0,252,dice::hfe::io::NetworkManager::removeDescriptors(dice::hfe::world::IObject*),Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
 bf2,0x0846a4d0,418,dice::hfe::io::NetworkManager::deleteDescriptorForId(unsigned short),Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
 bf2,0x0846a680,389,dice::hfe::io::NetworkManager::addActiveDescriptor(dice::hfe::io::NetworkableDescriptor*),Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
-bf2,0x0846a810,39,dice::hfe::io::NetworkManager::removeActiveDescriptor(unsigned short),Code/BF2/IO/Network/NetworkManager.cpp,todo,,NetworkManager.cpp,1
+bf2,0x0846a810,39,dice::hfe::io::NetworkManager::removeActiveDescriptor(unsigned short),Code/BF2/IO/Network/NetworkManager.cpp,done,18728f5e,NetworkManager.cpp,0
 bf2,0x0846a840,274,dice::hfe::io::NetworkManager::removeActiveDescriptor(dice::hfe::io::NetworkableDescriptor*),Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
 bf2,0x0846a960,68,dice::hfe::io::NetworkManager::getObject(unsigned short),Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
 bf2,0x0846a9b0,11,dice::hfe::io::NetworkManager::getObjectMap(),Code/BF2/IO/Network/NetworkManager.cpp,done,74a4af14,NetworkManager.cpp,0
@@ -1047,16 +1047,16 @@ bf2,0x08471710,136,"dice::hfe::io::BasicNetworkStats::sampleStreamManagerWriteSt
 bf2,0x084717a0,383,dice::hfe::io::BasicNetworkStats::updateServerStats(),Code/BF2/IO/Network/NetworkStats.cpp,done,74a4af14,NetworkStats.cpp,0
 bf2,0x08471920,63,dice::hfe::io::BasicNetworkStats::updateClientStats(),Code/BF2/IO/Network/NetworkStats.cpp,done,74a4af14,NetworkStats.cpp,0
 bf2,0x08471960,34,dice::hfe::io::BasicNetworkStats::update(),Code/BF2/IO/Network/NetworkStats.cpp,done,74a4af14,NetworkStats.cpp,0
-bf2,0x08471990,18,dice::hfe::io::getStatsSize(),Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
-bf2,0x084719b0,133,dice::hfe::io::getNetworkableColors(unsigned int*),Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
-bf2,0x08471a40,61,dice::hfe::io::GraphicalNetworkStats::GraphicalNetworkStats(),Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
-bf2,0x08471a80,61,dice::hfe::io::GraphicalNetworkStats::GraphicalNetworkStats(),Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
-bf2,0x08471ac0,83,dice::hfe::io::GraphicalNetworkStats::~GraphicalNetworkStats(),Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
-bf2,0x08471b20,83,dice::hfe::io::GraphicalNetworkStats::~GraphicalNetworkStats(),Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
-bf2,0x08471b80,91,dice::hfe::io::GraphicalNetworkStats::~GraphicalNetworkStats(),Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
-bf2,0x08471be0,3699,dice::hfe::io::GraphicalNetworkStats::initGraphs(),Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
-bf2,0x08472a60,154,dice::hfe::io::GraphicalNetworkStats::updateGraphs(),Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
-bf2,0x08472b00,34,dice::hfe::io::GraphicalNetworkStats::update(),Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
+bf2,0x08471990,18,dice::hfe::io::getStatsSize(),Code/BF2/IO/Network/NetworkStats.cpp,done,366d3211,NetworkStats.cpp,0
+bf2,0x084719b0,133,dice::hfe::io::getNetworkableColors(unsigned int*),Code/BF2/IO/Network/NetworkStats.cpp,done,366d3211,NetworkStats.cpp,0
+bf2,0x08471a40,61,dice::hfe::io::GraphicalNetworkStats::GraphicalNetworkStats(),Code/BF2/IO/Network/NetworkStats.cpp,done,366d3211,NetworkStats.cpp,0
+bf2,0x08471a80,61,dice::hfe::io::GraphicalNetworkStats::GraphicalNetworkStats(),Code/BF2/IO/Network/NetworkStats.cpp,done,366d3211,NetworkStats.cpp,0
+bf2,0x08471ac0,83,dice::hfe::io::GraphicalNetworkStats::~GraphicalNetworkStats(),Code/BF2/IO/Network/NetworkStats.cpp,done,366d3211,NetworkStats.cpp,0
+bf2,0x08471b20,83,dice::hfe::io::GraphicalNetworkStats::~GraphicalNetworkStats(),Code/BF2/IO/Network/NetworkStats.cpp,done,366d3211,NetworkStats.cpp,0
+bf2,0x08471b80,91,dice::hfe::io::GraphicalNetworkStats::~GraphicalNetworkStats(),Code/BF2/IO/Network/NetworkStats.cpp,done,366d3211,NetworkStats.cpp,0
+bf2,0x08471be0,3699,dice::hfe::io::GraphicalNetworkStats::initGraphs(),Code/BF2/IO/Network/NetworkStats.cpp,done,366d3211,NetworkStats.cpp,0
+bf2,0x08472a60,154,dice::hfe::io::GraphicalNetworkStats::updateGraphs(),Code/BF2/IO/Network/NetworkStats.cpp,done,366d3211,NetworkStats.cpp,0
+bf2,0x08472b00,34,dice::hfe::io::GraphicalNetworkStats::update(),Code/BF2/IO/Network/NetworkStats.cpp,done,366d3211,NetworkStats.cpp,0
 bf2,0x08472b30,66,"__static_initialization_and_destruction_0(int, int)",Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
 bf2,0x08472b80,16,__tcf_0,Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
 bf2,0x08472b90,31,_GLOBAL__I__ZN4dice3hfe2io17BasicNetworkStatsC2Ev,Code/BF2/IO/Network/NetworkStats.cpp,todo,,NetworkStats.cpp,1
@@ -1193,7 +1193,7 @@ bf2,0x0847bb80,324,dice::hfe::io::SWConnection::~SWConnection(),Code/BF2/IO/Netw
 bf2,0x0847bcd0,552,dice::hfe::io::SWConnection::updateStats(),Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp,done,74a4af14,SWConnection.cpp,0
 bf2,0x0847bf00,301,dice::hfe::io::SWConnection::getConnectionStats(dice::hfe::io::CONNSTATSENTRY*),Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp,done,74a4af14,SWConnection.cpp,0
 bf2,0x0847c030,418,dice::hfe::io::SWConnection::reset(),Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp,done,74a4af14,SWConnection.cpp,0
-bf2,0x0847c1e0,13,dice::hfe::io::SWConnection::outputStats() const,Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp,todo,,SWConnection.cpp,1
+bf2,0x0847c1e0,13,dice::hfe::io::SWConnection::outputStats() const,Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp,done,da59ac3f,SWConnection.cpp,0
 bf2,0x0847c1f0,13,dice::hfe::io::SWConnection::getPeerAddress() const,Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp,done,74a4af14,SWConnection.cpp,0
 bf2,0x0847c200,64,dice::hfe::io::SWConnection::setPeerAddress(dice::hfe::io::ISocket::Address const&),Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp,done,74a4af14,SWConnection.cpp,0
 bf2,0x0847c240,17,dice::hfe::io::SWConnection::setConnectionId(int),Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp,done,74a4af14,SWConnection.cpp,0
@@ -1251,7 +1251,7 @@ bf2,0x0847e490,11,dice::hfe::io::UDPSocket::getPeerAddress() const,Code/BF2/IO/N
 bf2,0x0847e4a0,33,dice::hfe::io::UDPSocket::getPacketInfo(dice::hfe::io::ISocket::PacketInfo*),Code/BF2/IO/Network/NetworkLayer/Socket/UDPSocket.cpp,done,74a4af14,UDPSocket.cpp,0
 bf2,0x0847e4d0,23,dice::hfe::io::UDPSocket::getPacketDropRatio() const,Code/BF2/IO/Network/NetworkLayer/Socket/UDPSocket.cpp,done,74a4af14,UDPSocket.cpp,0
 bf2,0x0847e4f0,40,dice::hfe::io::UDPSocket::setPacketDropRatio(float),Code/BF2/IO/Network/NetworkLayer/Socket/UDPSocket.cpp,done,74a4af14,UDPSocket.cpp,0
-bf2,0x0847e520,270,"dice::hfe::io::UDPSocket::getNonLocalInterfaceList(std::vector<dice::hfe::io::ISocket::Address, std::allocator<dice::hfe::io::ISocket::Address>>&)",Code/BF2/IO/Network/NetworkLayer/Socket/UDPSocket.cpp,todo,,UDPSocket.cpp,1
+bf2,0x0847e520,270,"dice::hfe::io::UDPSocket::getNonLocalInterfaceList(std::vector<dice::hfe::io::ISocket::Address, std::allocator<dice::hfe::io::ISocket::Address>>&)",Code/BF2/IO/Network/NetworkLayer/Socket/UDPSocket.cpp,done,da59ac3f,UDPSocket.cpp,0
 bf2,0x0847e740,14,dice::hfe::io::ISocket::~ISocket(),Code/BF2/IO/Network/NetworkLayer/Socket/ISocket.h,done,74a4af14,,0
 bf2,0x0847e750,21,dice::hfe::io::ISocket::~ISocket(),Code/BF2/IO/Network/NetworkLayer/Socket/ISocket.h,done,74a4af14,,0
 bf2,0x0847e770,31,"dice::hfe::io::UDPSocket::addressToString(dice::hfe::io::ISocket::Address const&, std::string*)",Code/BF2/IO/Network/NetworkLayer/Socket/UDPSocket.cpp,done,74a4af14,,0
@@ -1263,29 +1263,29 @@ bf2,0x0847e900,134,dice::hfe::io::AsyncMultiStreamer::endMultiStream(dice::hfe::
 bf2,0x0847e990,85,dice::hfe::io::AsyncMultiStreamer::update(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,74a4af14,AsyncMultiStreamer.cpp,0
 bf2,0x0847e9f0,78,dice::hfe::io::AsyncMultiStream::AsyncMultiStream(dice::hfe::io::IAsyncStream*),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,74a4af14,AsyncMultiStreamer.cpp,0
 bf2,0x0847ea40,78,dice::hfe::io::AsyncMultiStream::AsyncMultiStream(dice::hfe::io::IAsyncStream*),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,74a4af14,AsyncMultiStreamer.cpp,0
-bf2,0x0847ea90,132,dice::hfe::io::AsyncMultiStream::~AsyncMultiStream(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847eb20,132,dice::hfe::io::AsyncMultiStream::~AsyncMultiStream(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847ebb0,148,dice::hfe::io::AsyncMultiStream::~AsyncMultiStream(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847ec50,28,dice::hfe::io::AsyncMultiStream::isCompleted(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847ec70,7,dice::hfe::io::AsyncMultiStream::wait(int),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847ec80,57,dice::hfe::io::AsyncMultiStream::start(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847ecc0,223,"dice::hfe::io::AsyncMultiStream::addRead(void*, unsigned int, unsigned int)",Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847eda0,223,"dice::hfe::io::AsyncMultiStream::addWrite(void const*, unsigned int, unsigned int)",Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847ee80,25,dice::hfe::io::AsyncMultiStream::getNumOps(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847eea0,40,dice::hfe::io::AsyncMultiStream::isOpCompleted(int),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847eed0,25,dice::hfe::io::AsyncMultiStream::getBytesTransferred(int),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
+bf2,0x0847ea90,132,dice::hfe::io::AsyncMultiStream::~AsyncMultiStream(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847eb20,132,dice::hfe::io::AsyncMultiStream::~AsyncMultiStream(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847ebb0,148,dice::hfe::io::AsyncMultiStream::~AsyncMultiStream(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847ec50,28,dice::hfe::io::AsyncMultiStream::isCompleted(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847ec70,7,dice::hfe::io::AsyncMultiStream::wait(int),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847ec80,57,dice::hfe::io::AsyncMultiStream::start(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847ecc0,223,"dice::hfe::io::AsyncMultiStream::addRead(void*, unsigned int, unsigned int)",Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847eda0,223,"dice::hfe::io::AsyncMultiStream::addWrite(void const*, unsigned int, unsigned int)",Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847ee80,25,dice::hfe::io::AsyncMultiStream::getNumOps(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847eea0,40,dice::hfe::io::AsyncMultiStream::isOpCompleted(int),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847eed0,25,dice::hfe::io::AsyncMultiStream::getBytesTransferred(int),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
 bf2,0x0847eef0,171,dice::hfe::io::AsyncMultiStream::update(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,74a4af14,AsyncMultiStreamer.cpp,0
-bf2,0x0847efa0,194,dice::hfe::io::AsyncMultiStream::start(int),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847f070,42,dice::hfe::io::AsyncMultiStream::Entry::Entry(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
-bf2,0x0847f0a0,42,dice::hfe::io::AsyncMultiStream::Entry::Entry(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,AsyncMultiStreamer.cpp,1
+bf2,0x0847efa0,194,dice::hfe::io::AsyncMultiStream::start(int),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847f070,42,dice::hfe::io::AsyncMultiStream::Entry::Entry(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
+bf2,0x0847f0a0,42,dice::hfe::io::AsyncMultiStream::Entry::Entry(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,AsyncMultiStreamer.cpp,0
 bf2,0x0847f570,15,dice::hfe::io::AsyncMultiStreamer::addRef(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,74a4af14,,0
 bf2,0x0847f580,11,dice::hfe::io::AsyncMultiStreamer::getRef(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,74a4af14,,0
 bf2,0x0847f590,57,dice::hfe::io::AsyncMultiStreamer::release(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,74a4af14,,0
 bf2,0x0847f5d0,32,dice::hfe::io::AsyncMultiStreamer::queryInterface(unsigned int) const,Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,74a4af14,,0
-bf2,0x0847f5f0,15,dice::hfe::io::AsyncMultiStream::addRef(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,,1
-bf2,0x0847f600,11,dice::hfe::io::AsyncMultiStream::getRef(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,,1
-bf2,0x0847f610,57,dice::hfe::io::AsyncMultiStream::release(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,,1
-bf2,0x0847f650,40,dice::hfe::io::AsyncMultiStream::queryInterface(unsigned int) const,Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,todo,,,1
+bf2,0x0847f5f0,15,dice::hfe::io::AsyncMultiStream::addRef(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,,0
+bf2,0x0847f600,11,dice::hfe::io::AsyncMultiStream::getRef(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,,0
+bf2,0x0847f610,57,dice::hfe::io::AsyncMultiStream::release(),Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,,0
+bf2,0x0847f650,40,dice::hfe::io::AsyncMultiStream::queryInterface(unsigned int) const,Code/BF2/IO/Stream/AsyncMultiStreamer.cpp,done,11681321,,0
 bf2,0x0847f680,35,dice::hfe::io::BufferedStream::Buffer::Buffer(),Code/BF2/IO/File/BufferedStream.cpp,done,74a4af14,BufferedStream.cpp,0
 bf2,0x0847f6b0,35,dice::hfe::io::BufferedStream::Buffer::Buffer(),Code/BF2/IO/File/BufferedStream.cpp,done,74a4af14,BufferedStream.cpp,0
 bf2,0x0847f6e0,25,dice::hfe::io::BufferedStream::Buffer::~Buffer(),Code/BF2/IO/File/BufferedStream.cpp,done,74a4af14,BufferedStream.cpp,0
@@ -1346,7 +1346,7 @@ bf2,0x08483040,11,dice::hfe::io::FileChangeManager::getRef(),Code/BF2/IO/File/Fi
 bf2,0x08483060,57,dice::hfe::io::FileChangeManager::release(),Code/BF2/IO/File/FileChangeManager.cpp,done,74a4af14,,0
 bf2,0x084830b0,45,dice::hfe::io::FileChangeManager::queryInterface(unsigned int) const,Code/BF2/IO/File/FileChangeManager.cpp,done,74a4af14,,0
 bf2,0x084830f0,10,dice::hfe::io::FileChangeManager::allowFileChange(std::string const&),Code/BF2/IO/File/FileChangeManager.cpp,done,74a4af14,,0
-bf2,0x084831c0,1354,"(anonymous namespace)::expandPath(std::string, std::string const&, std::string*, dice::hfe::io::IFileSystem*)",,todo,,FileChangeManager.cpp|FileManager.cpp,1
+bf2,0x084831c0,1354,"(anonymous namespace)::expandPath(std::string, std::string const&, std::string*, dice::hfe::io::IFileSystem*)",Code/BF2/IO/File/FileManager.cpp,done,11681321,FileManager.cpp,0
 bf2,0x08483710,468,dice::hfe::io::removeBf2ContentPart(std::string&),Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
 bf2,0x084838f0,509,dice::hfe::io::FileManager::FileManager(),Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
 bf2,0x08483af0,334,dice::hfe::io::FileManager::FileManager(),Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
@@ -1390,10 +1390,10 @@ bf2,0x084881a0,350,dice::hfe::io::FileManager::findArchives(std::string const&),
 bf2,0x08488300,490,"dice::hfe::io::FileManager::findAllMatchingArchives(std::string const&, std::vector<std::vector<dice::hfe::io::IArchive*, std::allocator<dice::hfe::io::IArchive*>>*, std::allocator<std::vector<dice::hfe::io::IArchive*, std::allocator<dice::hfe::io::IArchive*>>*>>&)",Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
 bf2,0x084884f0,139,dice::hfe::io::FileManager::removeMergeDirectory(std::string const&),Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
 bf2,0x08488580,398,"dice::hfe::io::FileManager::openArchive(std::string const&, bool)",Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
-bf2,0x08488710,755,"dice::hfe::io::FileManager::findMergeDir(std::string const&, std::string&, dice::hfe::io::FileManager::MergeDirectory*&)",Code/BF2/IO/File/FileManager.cpp,todo,,FileManager.cpp,1
+bf2,0x08488710,755,"dice::hfe::io::FileManager::findMergeDir(std::string const&, std::string&, dice::hfe::io::FileManager::MergeDirectory*&)",Code/BF2/IO/File/FileManager.cpp,done,11681321,FileManager.cpp,0
 bf2,0x08488a10,214,dice::hfe::io::FileManager::updateArchiveExts(),Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
 bf2,0x08488af0,11,dice::hfe::io::FileManager::getFileResolveMode() const,Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
-bf2,0x08488b00,71,"dice::hfe::io::operator<<(std::ostream&, dice::hfe::io::FileResolveMode)",Code/BF2/IO/File/FileManager.cpp,todo,,FileManager.cpp,1
+bf2,0x08488b00,71,"dice::hfe::io::operator<<(std::ostream&, dice::hfe::io::FileResolveMode)",Code/BF2/IO/File/FileManager.cpp,done,11681321,FileManager.cpp,0
 bf2,0x08488b50,22,dice::hfe::io::FileManager::setFileResolveMode(dice::hfe::io::FileResolveMode),Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
 bf2,0x08488b70,55,dice::hfe::io::FileManager::MergeDirectory::MergeDirectory(),Code/BF2/IO/File/FileManager.cpp,todo,,FileManager.cpp,1
 bf2,0x08488bb0,55,dice::hfe::io::FileManager::MergeDirectory::MergeDirectory(),Code/BF2/IO/File/FileManager.cpp,todo,,FileManager.cpp,1
@@ -1401,7 +1401,7 @@ bf2,0x08488bf0,85,dice::hfe::io::FileManager::MergeDirectory::~MergeDirectory(),
 bf2,0x08488c50,85,dice::hfe::io::FileManager::MergeDirectory::~MergeDirectory(),Code/BF2/IO/File/FileManager.cpp,todo,,FileManager.cpp,1
 bf2,0x08488cb0,39,dice::hfe::io::FileManager::getHomeSubstitution() const,Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
 bf2,0x08488ce0,39,dice::hfe::io::FileManager::getRootSubstitution() const,Code/BF2/IO/File/FileManager.cpp,done,74a4af14,FileManager.cpp,0
-bf2,0x08488d10,10,dice::hfe::io::FileManager::createMiniDumpDirectory(),Code/BF2/IO/File/FileManager.cpp,todo,,FileManager.cpp,1
+bf2,0x08488d10,10,dice::hfe::io::FileManager::createMiniDumpDirectory(),Code/BF2/IO/File/FileManager.cpp,done,11681321,FileManager.cpp,0
 bf2,0x08488d20,62,__tcf_0,Code/BF2/IO/File/FileManager.cpp,todo,,FileManager.cpp,1
 bf2,0x08488d60,62,__tcf_1,Code/BF2/IO/File/FileManager.cpp,todo,,FileManager.cpp,1
 bf2,0x08488da0,62,__tcf_2,Code/BF2/IO/File/FileManager.cpp,todo,,FileManager.cpp,1
@@ -1578,7 +1578,7 @@ bf2,0x084919f0,164,"dice::hfe::io::ControlMap::addAxisMapping(int, int, dice::hf
 bf2,0x08491aa0,333,"dice::hfe::io::ControlMap::povToAxis(dice::hfe::io::IAdvancedInputDevice*, dice::hfe::io::AxisMapping&, float)",Code/BF2/IO/Input/ControlMap.cpp,done,74a4af14,ControlMap.cpp,0
 bf2,0x08491bf0,149,"dice::hfe::io::ControlMap::addAxisMapping(int, int, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceAxes, bool, bool)",Code/BF2/IO/Input/ControlMap.cpp,done,74a4af14,ControlMap.cpp,0
 bf2,0x08491c90,67,"dice::hfe::io::ControlMap::addAxisMapping(int, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceAxes, bool, bool)",Code/BF2/IO/Input/ControlMap.cpp,done,74a4af14,ControlMap.cpp,0
-bf2,0x08491ce0,73,"dice::hfe::io::ControlMap::addAxisMapping(int, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceButtons, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceKeys, bool)",Code/BF2/IO/Input/ControlMap.cpp,todo,,ControlMap.cpp,1
+bf2,0x08491ce0,73,"dice::hfe::io::ControlMap::addAxisMapping(int, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceButtons, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceKeys, bool)",Code/BF2/IO/Input/ControlMap.cpp,done,18728f5e,ControlMap.cpp,0
 bf2,0x08491d30,76,"dice::hfe::io::ControlMap::addAxisMapping(int, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceKeys, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceButtons, bool)",Code/BF2/IO/Input/ControlMap.cpp,done,74a4af14,ControlMap.cpp,0
 bf2,0x08491d80,500,"dice::hfe::io::ControlMap::_addAxisMapping(int, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceButtons, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceKeys, bool, bool)",Code/BF2/IO/Input/ControlMap.cpp,done,74a4af14,ControlMap.cpp,0
 bf2,0x08491f80,359,"dice::hfe::io::ControlMap::addAxisMapping(int, dice::hfe::io::InputDeviceFlags, dice::hfe::io::InputDeviceButtons, dice::hfe::io::InputDeviceButtons, bool)",Code/BF2/IO/Input/ControlMap.cpp,done,74a4af14,ControlMap.cpp,0
@@ -1694,7 +1694,7 @@ bf2,0x08499ed0,7,dice::hfe::io::FalconDevice::getAxisAdd(dice::hfe::io::InputDev
 bf2,0x08499ee0,11,dice::hfe::io::FalconDevice::getNumButtons() const,,todo,,,1
 bf2,0x08499ef0,7,dice::hfe::io::FalconDevice::isActive() const,,todo,,,1
 bf2,0x08499f00,780,"dice::hfe::io::operator<<(std::ostream&, dice::hfe::io::GameInputMap)",Code/BF2/IO/Input/InputMapStream.cpp,done,74a4af14,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,0
-bf2,0x0849a210,11214,"dice::hfe::io::operator>>(std::basic_istream<wchar_t, std::char_traits<wchar_t>>&, dice::hfe::io::GameInputMap&)",,todo,,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,1
+bf2,0x0849a210,11214,"dice::hfe::io::operator>>(std::basic_istream<wchar_t, std::char_traits<wchar_t>>&, dice::hfe::io::GameInputMap&)",Code/BF2/IO/Input/InputMapStream.cpp,done,18728f5e,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,0
 bf2,0x0849cde0,10846,"dice::hfe::io::operator>>(std::istream&, dice::hfe::io::GameInputMap&)",Code/BF2/IO/Input/InputMapStream.cpp,done,74a4af14,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,0
 bf2,0x0849f840,7,"dice::hfe::io::InputHandler::mouse(int, int, unsigned char)",,todo,,InputHandler.cpp,1
 bf2,0x0849f850,14,dice::hfe::io::IInputFilter::~IInputFilter(),Code/BF2/IO/IInputFilter.h,done,74a4af14,GameInput.cpp|InputHandler.cpp|InputManager.cpp|InputUtils.cpp,0
@@ -1810,27 +1810,27 @@ bf2,0x084fa1c0,160,__tcf_1,Code/BF2/Core/Module.cpp,todo,,Module.cpp,1
 bf2,0x084fa260,71,__tcf_2,Code/BF2/Core/Module.cpp,todo,,Module.cpp,1
 bf2,0x084fa2b0,44,__tcf_3,Code/BF2/Core/Module.cpp,todo,,Module.cpp,1
 bf2,0x084fa2e0,31,_GLOBAL__I__ZN4dice3hfe12classManagerE,Code/BF2/Core/Module.cpp,todo,,Module.cpp,1
-bf2,0x084fa300,15,dice::hfe::Module::addRef(),Code/BF2/Core/Module.cpp,todo,,,1
-bf2,0x084fa310,11,dice::hfe::Module::getRef(),Code/BF2/Core/Module.cpp,todo,,,1
-bf2,0x084fa320,42,dice::hfe::Module::release(),Code/BF2/Core/Module.cpp,todo,,,1
-bf2,0x084fa350,40,dice::hfe::Module::queryInterface(unsigned int) const,Code/BF2/Core/Module.cpp,todo,,,1
+bf2,0x084fa300,15,dice::hfe::Module::addRef(),Code/BF2/Core/Module.cpp,done,18728f5e,,0
+bf2,0x084fa310,11,dice::hfe::Module::getRef(),Code/BF2/Core/Module.cpp,done,18728f5e,,0
+bf2,0x084fa320,42,dice::hfe::Module::release(),Code/BF2/Core/Module.cpp,done,18728f5e,,0
+bf2,0x084fa350,40,dice::hfe::Module::queryInterface(unsigned int) const,Code/BF2/Core/Module.cpp,done,18728f5e,,0
 bf2,0x084fa550,108,dice::hfe::console::ModuleConsole::init(),Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleConsole.cpp,0
-bf2,0x084fa5c0,10,dice::hfe::console::ModuleConsole::close(),Code/BF2/Core/ModuleRegistry.cpp,todo,,ModuleConsole.cpp,1
+bf2,0x084fa5c0,10,dice::hfe::console::ModuleConsole::close(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,ModuleConsole.cpp,0
 bf2,0x084fa5d0,5,"dice::hfe::console::ModuleConsole::getSingletonList(std::vector<dice::hfe::SingletonRegInfo, std::allocator<dice::hfe::SingletonRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleConsole.cpp,0
 bf2,0x084fa5e0,5,"dice::hfe::console::ModuleConsole::getClassList(std::vector<dice::hfe::ClassRegInfo, std::allocator<dice::hfe::ClassRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleConsole.cpp,0
 bf2,0x084fa5f0,66,"__static_initialization_and_destruction_0(int, int)",,todo,,ModuleConsole.cpp,1
 bf2,0x084fa640,16,__tcf_0,,todo,,ModuleConsole.cpp,1
 bf2,0x084fa650,31,_GLOBAL__I__ZN4dice3hfe7console13ModuleConsole4initEv,,todo,,ModuleConsole.cpp,1
-bf2,0x084fa670,15,dice::hfe::console::ModuleConsole::addRef(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fa680,11,dice::hfe::console::ModuleConsole::getRef(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fa690,42,dice::hfe::console::ModuleConsole::release(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fa6c0,40,dice::hfe::console::ModuleConsole::queryInterface(unsigned int) const,Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
+bf2,0x084fa670,15,dice::hfe::console::ModuleConsole::addRef(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fa680,11,dice::hfe::console::ModuleConsole::getRef(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fa690,42,dice::hfe::console::ModuleConsole::release(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fa6c0,40,dice::hfe::console::ModuleConsole::queryInterface(unsigned int) const,Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
 bf2,0x084fa6f0,30,dice::hfe::io::getActiveNetworkableInfo(),Code/BF2/IO/Network/NetworkConsole.cpp,done,74a4af14,ModuleNetwork.cpp,0
 bf2,0x084fa710,37,dice::hfe::io::NetworkModule::init(),Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleNetwork.cpp,0
 bf2,0x084fa740,37,dice::hfe::io::NetworkModule::close(),Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleNetwork.cpp,0
 bf2,0x084fa770,237,"dice::hfe::io::NetworkModule::getSingletonList(std::vector<dice::hfe::SingletonRegInfo, std::allocator<dice::hfe::SingletonRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleNetwork.cpp,0
 bf2,0x084fa860,213,"dice::hfe::io::NetworkModule::getClassList(std::vector<dice::hfe::ClassRegInfo, std::allocator<dice::hfe::ClassRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleNetwork.cpp,0
-bf2,0x084fa940,228,"dice::hfe::io::operator<<(std::ostream&, dice::hfe::io::PResult)",,todo,,ModuleNetwork.cpp,1
+bf2,0x084fa940,228,"dice::hfe::io::operator<<(std::ostream&, dice::hfe::io::PResult)",Code/BF2/IO/Network/INetworkable.cpp,done,090eac35,ModuleNetwork.cpp,0
 bf2,0x084faa30,2440,"__static_initialization_and_destruction_0(int, int)",,todo,,ModuleNetwork.cpp,1
 bf2,0x084fb3c0,16,__tcf_2,,todo,,ModuleNetwork.cpp,1
 bf2,0x084fb3d0,44,__tcf_3,,todo,,ModuleNetwork.cpp,1
@@ -1844,19 +1844,19 @@ bf2,0x084fb460,15,__tcf_10,,todo,,ModuleNetwork.cpp,1
 bf2,0x084fb470,62,__tcf_0,,todo,,ModuleNetwork.cpp,1
 bf2,0x084fb4b0,62,__tcf_1,,todo,,ModuleNetwork.cpp,1
 bf2,0x084fb4f0,31,_GLOBAL__I__ZN4dice3hfe2io24getActiveNetworkableInfoEv,,todo,,ModuleNetwork.cpp,1
-bf2,0x084fb510,15,dice::hfe::io::NetworkModule::addRef(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fb520,11,dice::hfe::io::NetworkModule::getRef(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fb530,42,dice::hfe::io::NetworkModule::release(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fb560,40,dice::hfe::io::NetworkModule::queryInterface(unsigned int) const,Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
+bf2,0x084fb510,15,dice::hfe::io::NetworkModule::addRef(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fb520,11,dice::hfe::io::NetworkModule::getRef(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fb530,42,dice::hfe::io::NetworkModule::release(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fb560,40,dice::hfe::io::NetworkModule::queryInterface(unsigned int) const,Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
 bf2,0x084fb590,89,"dice::hfe::io::NetworkableInfoManager::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/Network/NetworkableInfo.cpp,done,74a4af14,,0
 bf2,0x084fd170,10,dice::hfe::io::FileModule::init(),Code/BF2/Core/ModuleRegistry.cpp,todo,,ModuleFile.cpp,1
-bf2,0x084fd180,10,dice::hfe::io::FileModule::close(),Code/BF2/Core/ModuleRegistry.cpp,todo,,ModuleFile.cpp,1
+bf2,0x084fd180,10,dice::hfe::io::FileModule::close(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,ModuleFile.cpp,0
 bf2,0x084fd190,5,"dice::hfe::io::FileModule::getSingletonList(std::vector<dice::hfe::SingletonRegInfo, std::allocator<dice::hfe::SingletonRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleFile.cpp,0
 bf2,0x084fd1a0,1438,"dice::hfe::io::FileModule::getClassList(std::vector<dice::hfe::ClassRegInfo, std::allocator<dice::hfe::ClassRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleFile.cpp,0
-bf2,0x084fd740,15,dice::hfe::io::FileModule::addRef(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fd750,11,dice::hfe::io::FileModule::getRef(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fd760,42,dice::hfe::io::FileModule::release(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fd790,40,dice::hfe::io::FileModule::queryInterface(unsigned int) const,Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
+bf2,0x084fd740,15,dice::hfe::io::FileModule::addRef(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fd750,11,dice::hfe::io::FileModule::getRef(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fd760,42,dice::hfe::io::FileModule::release(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fd790,40,dice::hfe::io::FileModule::queryInterface(unsigned int) const,Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
 bf2,0x084fd7c0,89,"dice::hfe::io::FileManager::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/File/FileManager.cpp,done,74a4af14,,0
 bf2,0x084fd820,89,"dice::hfe::io::FileChangeManager::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/File/FileChangeManager.cpp,done,74a4af14,,0
 bf2,0x084fd880,89,"dice::hfe::io::UnixFileSystem::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/File/UnixFileSystem.cpp,done,74a4af14,,0
@@ -1864,16 +1864,16 @@ bf2,0x084fd8e0,95,"dice::hfe::io::ZipArchiveHandler::create(unsigned int, dice::
 bf2,0x084fd940,89,"dice::hfe::io::MemStream::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/Stream/MemStream.cpp,done,74a4af14,,0
 bf2,0x084fd9a0,89,"dice::hfe::io::BufferedStream::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/File/BufferedStream.cpp,done,74a4af14,,0
 bf2,0x084fda00,10,dice::hfe::io::InputDX8Module::init(),Code/BF2/Core/ModuleRegistry.cpp,todo,,ModuleInput.cpp,1
-bf2,0x084fda10,10,dice::hfe::io::InputDX8Module::close(),Code/BF2/Core/ModuleRegistry.cpp,todo,,ModuleInput.cpp,1
+bf2,0x084fda10,10,dice::hfe::io::InputDX8Module::close(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,ModuleInput.cpp,0
 bf2,0x084fda20,5,"dice::hfe::io::InputDX8Module::getSingletonList(std::vector<dice::hfe::SingletonRegInfo, std::allocator<dice::hfe::SingletonRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleInput.cpp,0
 bf2,0x084fda30,5,"dice::hfe::io::InputDX8Module::getClassList(std::vector<dice::hfe::ClassRegInfo, std::allocator<dice::hfe::ClassRegInfo>>&)",Code/BF2/Core/ModuleRegistry.cpp,done,74a4af14,ModuleInput.cpp,0
 bf2,0x084fda40,66,"__static_initialization_and_destruction_0(int, int)",,todo,,ModuleInput.cpp,1
 bf2,0x084fda90,16,__tcf_0,,todo,,ModuleInput.cpp,1
 bf2,0x084fdaa0,31,_GLOBAL__I__ZN4dice3hfe2io14InputDX8Module4initEv,,todo,,ModuleInput.cpp,1
-bf2,0x084fdac0,15,dice::hfe::io::InputDX8Module::addRef(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fdad0,11,dice::hfe::io::InputDX8Module::getRef(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fdae0,42,dice::hfe::io::InputDX8Module::release(),Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
-bf2,0x084fdb10,40,dice::hfe::io::InputDX8Module::queryInterface(unsigned int) const,Code/BF2/Core/ModuleRegistry.cpp,todo,,,1
+bf2,0x084fdac0,15,dice::hfe::io::InputDX8Module::addRef(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fdad0,11,dice::hfe::io::InputDX8Module::getRef(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fdae0,42,dice::hfe::io::InputDX8Module::release(),Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
+bf2,0x084fdb10,40,dice::hfe::io::InputDX8Module::queryInterface(unsigned int) const,Code/BF2/Core/ModuleRegistry.cpp,done,eb4f610b,,0
 bf2,0x0850bae0,157,"dice::hfe::io::NullInputDeviceManager::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/Input/NullInputDeviceManager.cpp,done,74a4af14,,0
 bf2,0x0850bb80,89,"dice::hfe::io::NullResourceManager::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/Resource/NullResourceManager.cpp,done,74a4af14,,0
 bf2,0x0850bbe0,95,"dice::hfe::io::NullCacheManager::create(unsigned int, dice::hfe::IBase*)",Code/BF2/IO/Resource/NullCacheManager.cpp,done,74a4af14,,0

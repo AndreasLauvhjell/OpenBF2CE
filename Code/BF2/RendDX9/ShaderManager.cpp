@@ -17,6 +17,7 @@
 #include "RendDX9Base.h"
 #include "ShaderLoading.h"
 #include "ShaderSource.h"
+#include "ShaderIncludeHandler.h"
 #include "DiceEffect.h"
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
@@ -198,6 +199,9 @@ void deobfuscateShader(unsigned char* buf, unsigned int size);   // the include 
 
 namespace {
 
+// [CHOSEN, not recovered] Retail terrain-height fix; invalidate on source reload or teardown.
+TerrainShaderPairCache terrainShaderPairs;
+
 bool shaderManagerReloadEffect(ShaderManager* sm, const std::string& path);
 bool shaderManagerReloadDiceEffect(ShaderManager* sm, const std::string& path);
 
@@ -216,6 +220,7 @@ int RD9_THUNK sm_getRef(void* self RD9_THUNK_EDX)
 // not release the device.
 void destructShaderManager(ShaderManager* sm)
 {
+    terrainShaderPairs.clear();
     static_cast<io::IFileChangeManager*>(fileChangeManager)->removeListener(
         reinterpret_cast<io::IFileChangeListener*>(sm));
     sm->~ShaderManager();
@@ -243,6 +248,7 @@ void* RD9_THUNK sm_queryInterface(void* self RD9_THUNK_EDX, unsigned int iid)
 // PE 0x10023690. Only the two recognized effect extensions trigger reloads.
 bool shaderManagerReloadPath(ShaderManager* sm, const std::string& path)
 {
+    terrainShaderPairs.clear();
     bool matches;
     {
         std::string extension;
@@ -453,19 +459,17 @@ void updateShaderDefines(void* shaderManager, void* base)
     // and then tests `result - 1`: quality 1 (result 0) defines nothing, quality 2 (result 1) is
     // midterrain, quality 3 (result 2) is highterrain, anything else is the :980 diagnostic. The
     // earlier transcription made quality 2 high and quality 3 "undefined", which compiled the LOW
-    // include for a High-terrain profile and left the terrain effect without `Hi_Terrain` (run gr10).
+    // include for a High-terrain profile and left the terrain effect without `Hi_Terrain`.
+    // The pair comes from terrainQualityDefines, which the device-free compiler check also uses.
     const int terrain = vo->quality[0] - 1;
-    if (terrain == 1)
+    ShaderDefine terrainDefines[2];
+    const int terrainDefineCount = terrainQualityDefines(terrain, terrainDefines);
+    for (int i = 0; i < terrainDefineCount; ++i)
     {
-        pushDefine(sm, "HIGHTERRAIN"); pushDefine(sm, "0");
-        pushDefine(sm, "MIDTERRAIN");  pushDefine(sm, "1");
+        pushDefine(sm, terrainDefines[i].name);
+        pushDefine(sm, terrainDefines[i].value);
     }
-    else if (terrain == 2)
-    {
-        pushDefine(sm, "HIGHTERRAIN"); pushDefine(sm, "1");
-        pushDefine(sm, "MIDTERRAIN");  pushDefine(sm, "0");
-    }
-    else if (terrain != 0)
+    if (terrainDefineCount < 0)
     {
         // Preserve the diagnostic's original texture/terrain wording mismatch.
         ::renddx9abi::logf("ShaderManager.cpp:980 Undefined texture filter quality. (terrain %d)",
@@ -499,6 +503,49 @@ const void* shaderManagerDefineTable()
 }
 
 
+namespace {
+thread_local ShaderSourceScope* shaderSourceScope = nullptr;
+}
+
+ShaderSourceScope::ShaderSourceScope(const void* data) : ShaderSourceParents(data), previous(shaderSourceScope)
+{ shaderSourceScope = this; }
+ShaderSourceScope::~ShaderSourceScope() { shaderSourceScope = previous; }
+
+void releaseShaderSource(const void* data)
+{
+    if (shaderSourceScope) shaderSourceScope->parents.erase(data);
+}
+
+// [CHOSEN, not recovered] Retail fix "Terrain colour passes no longer leave black patches in
+// the middle distance". Effect compilation and DiceEffect include expansion establish
+// parent scopes. The paired read goes
+// straight through FileManager, so it sees the same mounted overrides/fallback as compilation,
+// without recursively preparing the sibling. Prepared bytes enter the native request hash.
+void prepareShaderSource(const char* path, unsigned char* source, unsigned int& size,
+                         bool obfuscated, const void* parentData)
+{
+    if (obfuscated) deobfuscateShader(source, size);
+    if (!shaderSourceScope) return;
+    std::string modPath;
+    readStringSettingDefault("GSModDirectory", "mods/bf2", modPath);
+    shaderSourceScope->prepare(terrainShaderPairs, modPath, path, source, size, obfuscated, parentData,
+        [obfuscated](const std::string& siblingPath, std::string& decoded) {
+            // Match smIncludeOpen's path preparation, including loose-file resolution.
+            std::string resolvedPath = stripShaderModPath(siblingPath.c_str());
+            if (g_Renderer) rendererPatchModPath(resolvedPath);
+            renddx9abi::EngineStream stream;
+            if (!stream.open(resolvedPath, 2, 0, 0)) return false;
+            const int length = stream.getSize();
+            if (length <= 0) return false;
+            decoded.resize(static_cast<unsigned int>(length));
+            if (stream.read(&decoded[0], static_cast<unsigned int>(length)) != static_cast<unsigned int>(length))
+                return false;
+            if (obfuscated) deobfuscateShader(reinterpret_cast<unsigned char*>(&decoded[0]),
+                                             static_cast<unsigned int>(decoded.size()));
+            return true;
+        });
+}
+
 // ID3DXInclude occupies the ShaderManager face at +0x04; it has Open/Close only.
 // Open resolves the mod path, reads into engine-owned storage, and prepares shader source.
 // A short read fails. Close frees the returned buffer.
@@ -506,9 +553,7 @@ const void* shaderManagerDefineTable()
 namespace {
 
 // PE 0x10022610.
-long __stdcall smIncludeOpen(void* /*self*/, int /*includeType*/, const char* fileName,
-                             const void* /*parentData*/, const void** outData,
-                             unsigned int* outBytes)
+long smReadInclude(const char* fileName, const void** outData, unsigned int* outBytes)
 {
     if (!fileName || !outData || !outBytes)
         return (long)-2005529767;
@@ -545,17 +590,32 @@ long __stdcall smIncludeOpen(void* /*self*/, int /*includeType*/, const char* fi
         if (obfuscated) deobfuscateShader(buf, *outBytes);
         return (long)-2005529767;
     }
-    prepareShaderSource(path.c_str(), buf, *outBytes, obfuscated);
     return 0;
+}
+
+ShaderIncludeHandler& preparedIncludeHandler()
+{
+    static ShaderIncludeHandler handler(smReadInclude,
+        [](const char* name, unsigned char* data, unsigned int& size, const void* parent) {
+            prepareShaderSource(name, data, size,
+                settings->boolGet(std::string("GSLoadObfuscated"), true), parent);
+        }, [](const void* data) {
+            releaseShaderSource(data);
+            ::renddx9abi::engineFree(const_cast<void*>(data));
+        });
+    return handler;
+}
+
+long __stdcall smIncludeOpen(void*, int, const char* fileName, const void* parentData,
+                            const void** outData, unsigned int* outBytes)
+{
+    return preparedIncludeHandler().Open(D3DXINC_LOCAL, fileName, parentData, outData, outBytes);
 }
 
 // PE 0x10022770.
 long __stdcall smIncludeClose(void* /*self*/, const void* data)
 {
-    if (!data)
-        return (long)-2005529767;
-    ::renddx9abi::engineFree(const_cast<void*>(data));
-    return 0;
+    return preparedIncludeHandler().Close(data);
 }
 
 void* const kShaderManagerIncludeVtable[2] =
@@ -1015,6 +1075,7 @@ bool shaderManagerReloadDiceEffect(ShaderManager* sm, const std::string& path)
 // "<key>.dfx" (sub_100229C0). Results are not checked.
 void shaderManagerReloadAllEffects(void* shaderManager)
 {
+    terrainShaderPairs.clear();
     ShaderManager* const sm = static_cast<ShaderManager*>(shaderManager);
     for (std::map<std::string, Effect*>::iterator node = sm->effectCache.begin();
          node != sm->effectCache.end(); ++node)

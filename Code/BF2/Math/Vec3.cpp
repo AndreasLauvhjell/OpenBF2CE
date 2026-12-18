@@ -100,6 +100,7 @@ const Vec3& Vec3::getIdentity()
 }
 
 // [CHOSEN] Stream operators for slash-separated vector coordinates.
+// BF2.exe 0x0043A3C4.
 std::istream& operator>>(std::istream& in, Vec3& v)
 {
     float f = 0.0f;
@@ -116,6 +117,7 @@ std::istream& operator>>(std::istream& in, Vec3& v)
 }
 
 // PE 0x100277C0: fastcall, receiver ecx and vector edx; float, then each '/' separator and float, stream returned by the last insertion.
+// BF2.exe 0x0043B175.
 std::ostream& operator<<(std::ostream& out, const Vec3& v)
 {
     out << v.x << '/' << v.y << '/' << v.z;    // default precision, '/' separators
@@ -136,6 +138,7 @@ std::istream& operator>>(std::istream& in, Vec2& v)
 }
 
 // PE 0x1005BD40: fastcall, receiver ecx and vector edx; float, then each '/' separator and float, stream returned by the last insertion.
+// BF2.exe 0x0043D5D0.
 std::ostream& operator<<(std::ostream& out, const Vec2& v)
 {
     out << v.x << '/' << v.y;
@@ -143,6 +146,7 @@ std::ostream& operator<<(std::ostream& out, const Vec2& v)
 }
 
 // Parses/prints four slash-separated components; separators are consumed without validation.
+// BF2.exe 0x0043F953.
 std::istream& operator>>(std::istream& in, Vec4& v)
 {
     float f = 0.0f;
@@ -162,6 +166,7 @@ std::istream& operator>>(std::istream& in, Vec4& v)
 }
 
 // PE 0x100584B0: fastcall, receiver ecx and vector edx; float, then each '/' separator and float, stream returned by the last insertion.
+// BF2.exe 0x0043F879.
 std::ostream& operator<<(std::ostream& out, const Vec4& v)
 {
     out << v.x << '/' << v.y << '/' << v.z << '/' << v.w;

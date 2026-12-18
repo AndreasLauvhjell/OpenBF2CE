@@ -18,6 +18,8 @@ public:
 private:
     unsigned char m_inputIndex;                    // +4, zero means every input
 };
+// [INFERRED] helper spelling. The event may be null; the input is passed unchanged.
+bool __fastcall matchesEvent(System*, Event*, const NodeInputEvent*);
 } }
 #endif
 #endif

@@ -491,12 +491,14 @@ void DefaultZoomCompTemplate::addZoomFactor(float value)
     m_zoomFactors.push_back(value);
 }
 
+// BF2.exe 0x006068A0.
 void DefaultZoomCompTemplate::setZoomDelay(float value)
 {
     m_zoomDelay = value;
     m_zoomDelayInTicks = static_cast<int>(value * tickrate::ticksPerSecondF());
 }
 
+// BF2.exe 0x006068E0.
 void DefaultZoomCompTemplate::setChangeFovDelay(float value)
 {
     m_changeFovDelay = value;

@@ -46,6 +46,7 @@ world::IPlayerControlObject* playerControlAncestor(world::IObject* object)
 }
 }
 
+// BF2.exe 0x00752F50
 bool BF2HudManager::filterPlayerInput(io::PlayerInput& input)
 {
     if (m_field0bf || !m_field248 || !game || gameLogic->getGameStatus() != 1)

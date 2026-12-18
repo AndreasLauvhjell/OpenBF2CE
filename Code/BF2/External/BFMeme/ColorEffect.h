@@ -18,7 +18,7 @@ public:
                        Quad*, RenderContext*) override;
     bool drawTexture(System*, TextureHandle texture, Quad*, RenderContext*) override;
     static TypeDescriptor* getClassType();
-private:
+protected:
     Color m_color;
 };
 } }

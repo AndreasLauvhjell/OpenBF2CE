@@ -34,16 +34,19 @@ float clampFloat(float value, float low, float high)
 
 // [CHOSEN, not recovered] Defaults autoRecordRounds to 10 and friendlyFireWithMines to false.
 // The original leaves these values uninitialized on some reset paths.
+// BF2.exe 0x004B4A00.
 GameServerSettings::GameServerSettings() : m_refCount(1), m_autoRecordRounds(10), m_friendlyFireWithMines(false)
 {
     reset();
 }
 
 //: the thirteen strings in reverse order, which the compiler reproduces.
+// BF2.exe 0x004B38C0.
 GameServerSettings::~GameServerSettings() = default;
 
 //: the settings-factory shape - aggregation refused, 520 retail bytes, construction only
 // on a non-null allocation, unconditional queryInterface (the shipped null defect is kept).
+// BF2.exe 0x0041067C.
 IBase* GameServerSettings::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -56,6 +59,7 @@ IBase* GameServerSettings::create(unsigned int iid, IBase* outer)
 void GameServerSettings::addRef() { ++m_refCount; }
 int GameServerSettings::getRef() { return m_refCount; }
 //: decrement, destroy through the (withheld) deleting destructor at zero.
+// BF2.exe 0x004B3EC0.
 int GameServerSettings::release()
 {
     const int references = --m_refCount;
@@ -63,6 +67,7 @@ int GameServerSettings::release()
     return references;
 }
 //: IBase, then IGameServerSettings (dword_892C98 = 121047).
+// BF2.exe 0x004B3960.
 void* GameServerSettings::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IGameServerSettings)
@@ -70,10 +75,12 @@ void* GameServerSettings::queryInterface(unsigned int iid) const
     return nullptr;
 }
 
+// BF2.exe 0x004B3EA0.
 std::string GameServerSettings::getFileName() { return std::string("ServerSettings.con"); }
 
 // (1,641 B): thirty-six rows. The server name and password insert c_str() in quotes; the
 // VoIP remote IP and shared password insert the std::string unquoted; bools print as 0/1.
+// BF2.exe 0x004B4AB0.
 std::string GameServerSettings::getSettingsScript()
 {
     std::stringstream stream;
@@ -118,6 +125,7 @@ std::string GameServerSettings::getSettingsScript()
 
 // Copies settings to the dedicated record, clamps percentages, and saves it; requires that record.
 // Setter error messages are discarded.
+// BF2.exe 0x004B3F10.
 bool GameServerSettings::apply()
 {
     if (!serverSettings) return false;
@@ -163,6 +171,7 @@ bool GameServerSettings::apply()
 
 // Loads the mod's settings/serversettings.con and mirrors the dedicated record.
 // Without a file manager, installs the built-in defaults.
+// BF2.exe 0x004B4280.
 void GameServerSettings::reset()
 {
     std::string path(settings->stringGet(std::string("GSModDirectory"), std::string("mods/bf2")));
@@ -282,9 +291,12 @@ void GameServerSettings::reset()
 
 // The fifty-one accessor pairs, table +20..+1B4. Strings return a copy and take their value by
 // value, as the sret/retn 1Ch bodies do; every other pair is a plain load/store.
+// BF2.exe 0x004B71E0.
 std::string GameServerSettings::getServerName() { return m_serverName; }
 void GameServerSettings::setServerName(std::string value) { m_serverName = value; }
+// BF2.exe 0x004B3990.
 std::string GameServerSettings::getPassword() { return m_password; }
+// BF2.exe 0x004B39B0.
 void GameServerSettings::setPassword(std::string value) { m_password = value; }
 bool GameServerSettings::getInternet() { return m_internet; }
 void GameServerSettings::setInternet(bool value) { m_internet = value; }
@@ -293,13 +305,16 @@ void GameServerSettings::setBandwidthChoke(int value) { m_bandwidthChoke = value
 int GameServerSettings::getMaxPlayers() { return m_maxPlayers; }
 void GameServerSettings::setMaxPlayers(int value) { m_maxPlayers = value; }
 std::string GameServerSettings::getGameMode() { return m_gameMode; }
+// BF2.exe 0x004B39E0.
 void GameServerSettings::setGameMode(std::string value) { m_gameMode = value; }
 int GameServerSettings::getStartDelay() { return m_startDelay; }
 void GameServerSettings::setStartDelay(int value) { m_startDelay = value; }
 int GameServerSettings::getEndDelay() { return m_endDelay; }
 void GameServerSettings::setEndDelay(int value) { m_endDelay = value; }
+// BF2.exe 0x004B3A00.
 float GameServerSettings::getSpawnTime() { return m_spawnTime; }
 void GameServerSettings::setSpawnTime(float value) { m_spawnTime = value; }
+// BF2.exe 0x004B3A10.
 float GameServerSettings::getManDownTime() { return m_manDownTime; }
 void GameServerSettings::setManDownTime(float value) { m_manDownTime = value; }
 int GameServerSettings::getTicketRatio() { return m_ticketRatio; }
@@ -319,19 +334,26 @@ void GameServerSettings::setSoldierSplashFF(int value) { m_soldierSplashFF = val
 int GameServerSettings::getVehicleSplashFF() { return m_vehicleSplashFF; }
 void GameServerSettings::setVehicleSplashFF(int value) { m_vehicleSplashFF = value; }
 bool GameServerSettings::getPunishTeamKills() { return m_punishTeamKills; }
+// BF2.exe 0x004B3A80.
 void GameServerSettings::setPunishTeamKills(bool value) { m_punishTeamKills = value; }
 int GameServerSettings::getVoteTime() { return m_voteTime; }
 void GameServerSettings::setVoteTime(int value) { m_voteTime = value; }
 int GameServerSettings::getMinPlayersForVoting() { return m_minPlayersForVoting; }
 void GameServerSettings::setMinPlayersForVoting(int value) { m_minPlayersForVoting = value; }
 bool GameServerSettings::getTeamVoteOnly() { return m_teamVoteOnly; }
+// BF2.exe 0x004B3AB0.
 void GameServerSettings::setTeamVoteOnly(bool value) { m_teamVoteOnly = value; }
+// BF2.exe 0x004B3AC0.
 bool GameServerSettings::getVoipEnabled() { return m_voipEnabled; }
+// BF2.exe 0x004B3AD0.
 void GameServerSettings::setVoipEnabled(bool value) { m_voipEnabled = value; }
 int GameServerSettings::getVoipQuality() { return m_voipQuality; }
+// BF2.exe 0x004B1C80.
 void GameServerSettings::setVoipQuality(int value) { m_voipQuality = value; }
 bool GameServerSettings::getVoipServerRemote() { return m_voipServerRemote; }
+// BF2.exe 0x004B18F0.
 void GameServerSettings::setVoipServerRemote(bool value) { m_voipServerRemote = value; }
+// BF2.exe 0x004B3AE0.
 std::string GameServerSettings::getVoipServerRemoteIP() { return m_voipServerRemoteIP; }
 void GameServerSettings::setVoipServerRemoteIP(std::string value) { m_voipServerRemoteIP = value; }
 int GameServerSettings::getVoipServerPort() { return m_voipServerPort; }
@@ -340,49 +362,84 @@ int GameServerSettings::getVoipBFClientPort() { return m_voipBFClientPort; }
 void GameServerSettings::setVoipBFClientPort(int value) { m_voipBFClientPort = value; }
 int GameServerSettings::getVoipBFServerPort() { return m_voipBFServerPort; }
 void GameServerSettings::setVoipBFServerPort(int value) { m_voipBFServerPort = value; }
+// BF2.exe 0x004B3B30.
 std::string GameServerSettings::getVoipSharedPassword() { return m_voipSharedPassword; }
+// BF2.exe 0x004B3B50.
 void GameServerSettings::setVoipSharedPassword(std::string value) { m_voipSharedPassword = value; }
 int GameServerSettings::getGameSpyPort() { return m_gameSpyPort; }
 void GameServerSettings::setGameSpyPort(int value) { m_gameSpyPort = value; }
+// BF2.exe 0x004B3B80.
 bool GameServerSettings::getAllowNATNegotiation() { return m_allowNATNegotiation; }
+// BF2.exe 0x004B3B90.
 void GameServerSettings::setAllowNATNegotiation(bool value) { m_allowNATNegotiation = value; }
+// BF2.exe 0x004B3BA0.
 std::string GameServerSettings::getInterfaceIP() { return m_interfaceIP; }
+// BF2.exe 0x004B3BC0.
 void GameServerSettings::setInterfaceIP(std::string value) { m_interfaceIP = value; }
+// BF2.exe 0x004B3BE0.
 bool GameServerSettings::getAutoRecord() { return m_autoRecord; }
 void GameServerSettings::setAutoRecord(bool value) { m_autoRecord = value; }
+// BF2.exe 0x004B3C00.
 std::string GameServerSettings::getDemoIndexURL() { return m_demoIndexURL; }
+// BF2.exe 0x004B3C20.
 void GameServerSettings::setDemoIndexURL(std::string value) { m_demoIndexURL = value; }
+// BF2.exe 0x004B3C40.
 std::string GameServerSettings::getDemoDownloadURL() { return m_demoDownloadURL; }
+// BF2.exe 0x004B3C60.
 void GameServerSettings::setDemoDownloadURL(std::string value) { m_demoDownloadURL = value; }
+// BF2.exe 0x004B3C80.
 std::string GameServerSettings::getDemoHook() { return m_demoHook; }
+// BF2.exe 0x004B3CA0.
 void GameServerSettings::setDemoHook(std::string value) { m_demoHook = value; }
+// BF2.exe 0x004B3CC0.
 std::string GameServerSettings::getAdminScript() { return m_adminScript; }
+// BF2.exe 0x004B3CE0.
 void GameServerSettings::setAdminScript(std::string value) { m_adminScript = value; }
 float GameServerSettings::getTimeBeforeRestartMap() { return m_timeBeforeRestartMap; }
+// BF2.exe 0x004B3D00.
 void GameServerSettings::setTimeBeforeRestartMap(float value) { m_timeBeforeRestartMap = value; }
+// BF2.exe 0x004B3D10.
 std::string GameServerSettings::getSponsorText() { return m_sponsorText; }
+// BF2.exe 0x004B3D30.
 void GameServerSettings::setSponsorText(std::string value) { m_sponsorText = value; }
+// BF2.exe 0x004B3D50.
 std::string GameServerSettings::getSponsorLogoURL() { return m_sponsorLogoURL; }
+// BF2.exe 0x004B3D70.
 void GameServerSettings::setSponsorLogoURL(std::string value) { m_sponsorLogoURL = value; }
+// BF2.exe 0x004B3D90.
 bool GameServerSettings::getAutoBalanceTeam() { return m_autoBalanceTeam; }
+// BF2.exe 0x004B3DA0.
 void GameServerSettings::setAutoBalanceTeam(bool value) { m_autoBalanceTeam = value; }
 int GameServerSettings::getAutoRecordRounds() { return m_autoRecordRounds; }
 void GameServerSettings::setAutoRecordRounds(int value) { m_autoRecordRounds = value; }
+// BF2.exe 0x004B3DB0.
 float GameServerSettings::getTeamRatio() { return m_teamRatio; }
+// BF2.exe 0x004B3DC0.
 void GameServerSettings::setTeamRatio(float value) { m_teamRatio = value; }
+// BF2.exe 0x004B3DD0.
 bool GameServerSettings::getSvPunkBuster() { return m_svPunkBuster; }
+// BF2.exe 0x004B3DE0.
 void GameServerSettings::setSvPunkBuster(bool value) { m_svPunkBuster = value; }
+// BF2.exe 0x004B3DF0.
 std::string GameServerSettings::getField1D8() { return m_field1D8; }
+// BF2.exe 0x004B3E10.
 void GameServerSettings::setField1D8(std::string value) { m_field1D8 = value; }
+// BF2.exe 0x004B3E30.
 bool GameServerSettings::getFriendlyFireWithMines() { return m_friendlyFireWithMines; }
+// BF2.exe 0x004B3E40.
 void GameServerSettings::setFriendlyFireWithMines(bool value) { m_friendlyFireWithMines = value; }
 float GameServerSettings::getCoopBotRatio() { return m_coopBotRatio; }
+// BF2.exe 0x004B3E50.
 void GameServerSettings::setCoopBotRatio(float value) { m_coopBotRatio = value; }
+// BF2.exe 0x004B3E60.
 int GameServerSettings::getCoopBotCount() { return m_coopBotCount; }
+// BF2.exe 0x004B3E70.
 void GameServerSettings::setCoopBotCount(int value) { m_coopBotCount = value; }
 float GameServerSettings::getCoopBotDifficulty() { return m_coopBotDifficulty; }
 void GameServerSettings::setCoopBotDifficulty(float value) { m_coopBotDifficulty = value; }
+// BF2.exe 0x004B3E80.
 bool GameServerSettings::getNoVehicles() { return m_noVehicles; }
+// BF2.exe 0x004B3E90.
 void GameServerSettings::setNoVehicles(bool value) { m_noVehicles = value; }
 
 } }

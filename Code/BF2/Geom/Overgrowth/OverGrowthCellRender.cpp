@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Packs cell LOD vertices and submits batched vegetation streams.
 // Rebuild cells before drawing so both leaf and trunk shader pointers are valid.
 #ifdef BF2_IMAGE_RENDDX9

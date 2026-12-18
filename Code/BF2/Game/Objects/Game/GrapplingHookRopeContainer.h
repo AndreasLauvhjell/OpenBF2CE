@@ -77,7 +77,7 @@ private:
     friend class ::dice::hfe::ServerConnection;
 
     /* ELF +0x3BC */ int m_refCount;
-    /* ELF +0x3C0 */ float _float3C0;                   // ctor 0.029999999 [UNRESOLVED]
+    /* ELF +0x3C0 */ float _float3C0;                   // frame interval, ctor 1/30
     /* ELF +0x3C4 */ const GrapplingHookRopeContainerTemplate* m_containerTemplate;
     /* ELF +0x3C8 */ GrapplingHookRope* m_rope;
     /* ELF +0x3CC */ Soldier* m_soldier;

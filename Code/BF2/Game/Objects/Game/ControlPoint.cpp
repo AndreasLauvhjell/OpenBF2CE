@@ -34,6 +34,8 @@ namespace world {
 // Starts on the authored team on a server. Clients use team -1 until updated unless the template fixes team ownership.
 ControlPoint::ControlPoint(const ControlPointTemplate* objectTemplate)
     : Bundle(objectTemplate)
+    // [CHOSEN, not recovered] "Control-point baseline capture state starts defined".
+    , m_capturingState(0)
 {
     m_refCount = 1;                                  // +0x140
     m_template = objectTemplate;                     // +0x144
@@ -43,9 +45,10 @@ ControlPoint::ControlPoint(const ControlPointTemplate* objectTemplate)
     m_takeOverChangeTime = 0.0f;                     // +0x150
     m_takeOverCounter = 0.0f;                        // +0x154
     m_isNeutral = false;                             // +0x158
-    // m_flagObjects (+0x15C..+0x164) and m_capturingState (+0x16C): NOT written by the ctor -
-    // addFlags, setFlag and setCapturingState own them. Preserved: no zeroing here that the ELF
-    // does not do.
+    // Flag slots are filled by addFlags before their first read.
+    // [CHOSEN, not recovered] Retail fix: "Control-point baseline capture state starts defined".
+    // ELF 0816E5E0/0816E6F0, client 5EAA10 and dedicated 58BD90 omit this word.
+    // Base init seeds replication (ELF 0823123D) before addFlags can assign it.
     m_currentFlagTeam = 0;                           // +0x168
     m_allowCaptureByTeam[0] = true;                  // +0x170 (team 1)
     m_allowCaptureByTeam[1] = true;                  // +0x171 (team 2)

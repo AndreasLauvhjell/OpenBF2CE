@@ -56,6 +56,7 @@ world::IResponsePhysics* responsePhysics(world::IObject* object)
 
 // . +0x0C is left unwritten.
 // ELF 0x8419940 / 0x8419980.
+// BF2.exe 0x008252C0
 AIObjectPhysical::AIObjectPhysical(IAIObject* object, AITemplatePhysical* aiTemplate)
     : IAIObjectPhysical(object), m_template(aiTemplate), m_physicsNode(0), m_mapPosId(-1)
 {
@@ -78,6 +79,7 @@ int AIObjectPhysical::getId() const
 
 // - the factory's three-argument request under this plug-in's own id.
 // ELF 0x8419BF0.
+// BF2.exe 0x008227A0; shared with AIObjectUnit through its virtual getId call.
 void AIObjectPhysical::createInformationPlugIn(unsigned int handle, bool real)
 {
     informationFactory()->requestInformationPlugin(handle, getId(), real);         // +0x20

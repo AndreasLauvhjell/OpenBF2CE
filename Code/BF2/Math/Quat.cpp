@@ -3,6 +3,7 @@
 #include <cmath>          // acosf / sinf - slerp
 
 #include "Quat.h"
+#include "PortableX87.h"
 
 #include <math.h>
 
@@ -13,6 +14,56 @@ namespace hfe {
 
 namespace {
 const int nxt[3] = { 1, 2, 0 };
+#if !DEDICATED
+// BF2.exe 0x006D92FF..0x006D932F / 0x006D937C..0x006D93AC.
+void sphericalWeights(float cosine, float t, bf2x87::Real& first, bf2x87::Real& second)
+{
+    using namespace bf2x87;
+    if (cosine >= 1.0f) cosine = 1.0f;
+    if (!(cosine >= -1.0f)) cosine = -1.0f;
+#if defined(_MSC_VER) && defined(_M_IX86) && !defined(BF2X87_CLIENT_FLOAT)
+    float storedTheta, inverseSine;
+    const float one = 1.0f;
+    Real* firstDestination = &first;
+    Real* secondDestination = &second;
+    // This arm retains FPATAN through FSIN, with only the two retail float spills.
+    __asm {
+        fld cosine
+        fld1
+        fadd st(0), st(1)
+        fld1
+        fsub st(0), st(2)
+        fmulp st(1), st(0)
+        fsqrt
+        fxch st(1)
+        fpatan
+        fst storedTheta
+        fsin
+        fdivr one
+        fstp inverseSine
+        fld1
+        fsub t
+        fmul storedTheta
+        fsin
+        fmul inverseSine
+        mov eax, firstDestination
+        fstp qword ptr [eax]
+        fld storedTheta
+        fmul t
+        fsin
+        fmul inverseSine
+        mov eax, secondDestination
+        fstp qword ptr [eax]
+    }
+#else
+    const Operand theta = runtimeArcCosine(cosine);
+    const float storedTheta = store(theta);
+    const float inverseSine = store(div(1.0f, sineOperand(theta)));
+    first = mul(sineOperand(mul(sub(1.0f, t), storedTheta)), inverseSine);
+    second = mul(sineOperand(mul(storedTheta, t)), inverseSine);
+#endif
+}
+#endif
 } // namespace
 
 // See the header for the shape and for the one shipped oddity.
@@ -110,14 +161,27 @@ void Quat::toMat(Mat4& out) const
 
 void Quat::slerp(const Quat& a, const Quat& b, float t)
 {
+#if !DEDICATED
+    // BF2.exe 0x006D929F..0x006D92BD: z, y, x, w; the dot is then stored to float.
+    using namespace bf2x87;
+    const float dot = store(add(add(add(mul(b.z, a.z), mul(b.y, a.y)), mul(a.x, b.x)), mul(b.w, a.w)));
+    bf2x87::Real scale0, scale1;
+    if (!(dot < 0.0f))
+#else
     const float dot = b.y * a.y + b.x * a.x + b.z * a.z + a.w * b.w;
 
     float scale0;
     float scale1;
 
     if (dot >= 0.0f)
+#endif
     {
+#if !DEDICATED
+        // BF2.exe 0x006D9364: C0|C3 also selects linear interpolation when unordered.
+        if (!greater(sub(1.0f, dot), wideExact(0.000001)))
+#else
         if (1.0f - dot <= 0.000001f)
+#endif
         {
             scale0 = 1.0f - t;                       // a plain lerp - see the header
             scale1 = t;
@@ -128,21 +192,37 @@ void Quat::slerp(const Quat& a, const Quat& b, float t)
             if (dot < -1.0f)      c = -1.0f;         // dead here: dot >= 0
             else if (dot > 1.0f)  c = 1.0f;
 
+#if !DEDICATED
+            sphericalWeights(c, t, scale0, scale1);
+#else
             const float theta = acosf(c);
             const float sinTheta = sinf(theta);
             scale0 = sinf((1.0f - t) * theta) / sinTheta;
             scale1 = sinf(t * theta) / sinTheta;
+#endif
         }
 
+#if !DEDICATED
+        w = store(add(mul(a.w, scale0), mul(b.w, scale1)));
+        x = store(add(mul(a.x, scale0), mul(b.x, scale1)));
+        y = store(add(mul(a.y, scale0), mul(b.y, scale1)));
+        z = store(add(mul(a.z, scale0), mul(b.z, scale1)));
+#else
         w = a.w * scale0 + b.w * scale1;
         x = a.x * scale0 + b.x * scale1;
         y = a.y * scale0 + b.y * scale1;
         z = a.z * scale0 + b.z * scale1;
+#endif
     }
     else
     {
         // the short WAY round: work on -dot and subtract the second term.
+#if !DEDICATED
+        // BF2.exe 0x006D92E2 compares the rounded sum with a binary64 epsilon.
+        if (!greater(add(dot, 1.0f), wideExact(0.000001)))
+#else
         if (dot + 1.0f <= 0.000001f)
+#endif
         {
             scale0 = 1.0f - t;
             scale1 = t;
@@ -153,16 +233,51 @@ void Quat::slerp(const Quat& a, const Quat& b, float t)
             if (c < -1.0f)      c = -1.0f;
             else if (c > 1.0f)  c = 1.0f;
 
+#if !DEDICATED
+            sphericalWeights(c, t, scale0, scale1);
+#else
             const float theta = acosf(c);
             const float sinTheta = sinf(theta);
             scale0 = sinf((1.0f - t) * theta) / sinTheta;
             scale1 = sinf(t * theta) / sinTheta;
+#endif
         }
 
+#if !DEDICATED
+        w = store(sub(mul(a.w, scale0), mul(b.w, scale1)));
+        x = store(sub(mul(a.x, scale0), mul(b.x, scale1)));
+        y = store(sub(mul(a.y, scale0), mul(b.y, scale1)));
+        z = store(sub(mul(a.z, scale0), mul(b.z, scale1)));
+#else
         w = a.w * scale0 - b.w * scale1;
         x = a.x * scale0 - b.x * scale1;
         y = a.y * scale0 - b.y * scale1;
         z = a.z * scale0 - b.z * scale1;
+#endif
+    }
+}
+
+// ELF 0x083B8870: w is excluded from the sign test. Keep input vector components
+// before the stores so either input may alias the output. NaNs take the additive arm.
+void Quat::lerp(const Quat& a, const Quat& b, float t)
+{
+    const float ax = a.x, ay = a.y, az = a.z;
+    const float bx = b.x, by = b.y, bz = b.z;
+    const float dot = ay * by + ax * bx + az * bz;
+    const float scale = 1.0f - t;
+    if (!(dot < 0.0f))
+    {
+        x = ax * scale + bx * t;
+        y = ay * scale + by * t;
+        z = az * scale + bz * t;
+        w = a.w * scale + b.w * t;
+    }
+    else
+    {
+        x = ax * scale - bx * t;
+        y = ay * scale - by * t;
+        z = az * scale - bz * t;
+        w = a.w * scale - b.w * t;
     }
 }
 

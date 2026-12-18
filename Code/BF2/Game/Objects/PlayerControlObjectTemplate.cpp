@@ -22,6 +22,12 @@ namespace dice {
 namespace hfe {
 namespace world {
 
+// ELF 0x081A0ED0: const set lookup at original +0x2C8.
+bool PlayerControlObjectTemplate::watchesTargetObjectType(int type) const
+{
+    return m_targetObjectTypesToWatch.find(type) != m_targetObjectTypesToWatch.end();
+}
+
 // Defined in Game/ModuleWorldObjTemplGame.cpp, their attested retail translation unit.
 std::ostream& operator<<(std::ostream&, VehicleCategory);
 std::ostream& operator<<(std::ostream&, VehicleType);
@@ -51,7 +57,8 @@ PlayerControlObjectTemplate::PlayerControlObjectTemplate()
     m_nameTagOffset.x = 0.0f;    m_nameTagOffset.y = 0.0f;    m_nameTagOffset.z = 0.0f;      // 492..500
     m_ridingWithOffset.x = 0.0f; m_ridingWithOffset.y = 0.0f; m_ridingWithOffset.z = 0.0f;   // 504..512
 
-    m_damageForBeingOutSideWorld = 1000000.0f;    // instant kill outside the world
+    // ELF 0x819E958 (+0x208), BF2.exe 0x5FBEEB / dedicated PE 0x597FAB (+0x2D0).
+    m_damageForBeingOutSideWorld = 999999.0f;
     m_ridingWithDistMod = 1.0f;
 
     m_dontClearTeamOnExit = false;

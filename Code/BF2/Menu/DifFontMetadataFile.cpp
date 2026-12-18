@@ -5,6 +5,7 @@
 #include "../Core/StringUtil.h"
 #include <strstream>
 namespace dice { namespace hfe { namespace menu {
+// BF2.exe 0x007D6A90
 DifFontMetadata::DifFontMetadata(const std::string& name)
     : m_scale(1.0f)
 {

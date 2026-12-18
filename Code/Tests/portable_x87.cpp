@@ -1,9 +1,39 @@
 // [TEMP] [CHOSEN, not recovered] Scaffolding for the native inline-assembly arms.
 // No engine, renderer, game content, sockets or factory registrations are used.
+#if defined(_MSC_VER) && !defined(__clang__)
+#pragma fenv_access(on)
+#else
+#pragma STDC FENV_ACCESS ON
+#endif
 #include "../BF2/Math/PortableX87.h"
 #include "../BF2/Math/Mat4.h"
 #include <climits>
-#if defined(BF2X87_CLIENT_FLOAT) && defined(__x86_64__) && defined(__clang__)
+#include <type_traits>
+#if !defined(_MSC_VER) || !defined(_M_IX86)
+// [TEMP] Check policy selection independently of the arithmetic expectations below.
+#if defined(BF2_TEST_CLIENT_FLOAT) \
+    || (!defined(BF2_TEST_SOFT_EXTENDED) && !defined(BF2X87_CLIENT_EXACT_EXTENDED) && !DEDICATED)
+static_assert(std::is_same<bf2x87::Real, float>::value, "clients select binary32");
+static_assert(!std::is_same<bf2x87::Operand, float>::value, "loads stay exact until arithmetic");
+#if defined(BF2X87_NATIVE_EXTENDED) || defined(BF2X87_SOFT_EXTENDED)
+#error binary32 clients must not advertise an extended arm
+#endif
+#else
+static_assert(!std::is_same<bf2x87::Real, float>::value, "dedicated/AI and opt-in stay extended");
+#if defined(BF2X87_NATIVE_EXTENDED)
+static_assert(std::is_same<bf2x87::Real, long double>::value, "native extended keeps long double");
+static_assert(std::numeric_limits<bf2x87::Real>::digits == 64, "native extended keeps x87 precision");
+#elif defined(BF2X87_SOFT_EXTENDED)
+static_assert(std::is_same<bf2x87::Real, bf2x87::ExtendedFloat>::value, "software extended stays exact");
+#elif defined(_MSC_VER)
+static_assert(std::is_same<bf2x87::Real, long double>::value, "legacy MSVC extended selection stays binary64");
+static_assert(std::numeric_limits<bf2x87::Real>::digits == 53, "MSVC long double stays binary64");
+#else
+#error dedicated/AI and opt-in builds must select an extended arm
+#endif
+#endif
+#endif
+#if defined(BF2X87_CLIENT_FLOAT) && defined(__x86_64__) && defined(__clang__) && !defined(_MSC_VER)
 // [TEMP] Oracle for the binary32 client arm: the same expression arms again, in namespace
 // bf2x87_pc24, on the host x87 (long double), run below with 24-bit precision control as the
 // retail client's main thread runs after device creation. Not original-game evidence.
@@ -12,15 +42,15 @@
 #undef BF2_MATH_PORTABLEX87_H
 #undef BF2_TEST_CLIENT_FLOAT
 #undef BF2X87_CLIENT_FLOAT
+#define BF2X87_CLIENT_EXACT_EXTENDED 1
 #define bf2x87 bf2x87_pc24
 #include "../BF2/Platform/X87Compat.h"
 #include "../BF2/Math/PortableX87.h"
 #undef bf2x87
+#undef BF2X87_CLIENT_EXACT_EXTENDED
 #undef BF2X87_NATIVE_EXTENDED
 #define BF2X87_CLIENT_FLOAT 1
 #endif
-
-#pragma STDC FENV_ACCESS ON
 
 namespace {
 int checks;
@@ -42,7 +72,7 @@ void same(float actual, float expected)
     CHECK((std::isnan(actual) && std::isnan(expected)) || bits(actual)==bits(expected));
 }
 
-#if defined(__x86_64__) && defined(__clang__)
+#if defined(__x86_64__) && defined(__clang__) && !defined(_MSC_VER)
 // [TEMP] Host x87 oracle for the native math library; not original-game evidence.
 // These GNU blocks use native-width addresses and never enter production code.
 long double oracleCosine(long double angle)
@@ -346,7 +376,7 @@ int main()
             CHECK(si==0 && ci==0);
     }
     CHECK(std::fesetround(rounding)==0);
-#if defined(__x86_64__) && defined(__clang__)
+#if defined(__x86_64__) && defined(__clang__) && !defined(_MSC_VER)
     // Verify the extended results, not only their binary32 stores. Darwin's
     // sinl/cosl agree with the host x87 instructions for these samples.
     CHECK(std::fesetround(FE_TONEAREST)==0);

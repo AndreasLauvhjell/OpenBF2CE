@@ -109,6 +109,20 @@ bool BspV8::load(io::IStream* stream, const std::vector<Vec3>* vertices,
     return true;
 }
 
+// ELF 0x08394C50. Zero-length pools still issue writes; transfer counts are ignored.
+bool BspV8::save(io::IStream* stream) const
+{
+    stream->write(&m_min, 12);
+    stream->write(&m_max, 12);
+    const unsigned int nodeCount = static_cast<unsigned int>(m_nodes.size());
+    stream->write(&nodeCount, 4);
+    stream->write(m_nodes.data(), static_cast<unsigned int>(m_nodes.size()) * 16);
+    const unsigned int indexCount = static_cast<unsigned int>(m_faceIndices.size());
+    stream->write(&indexCount, 4);
+    stream->write(m_faceIndices.data(), static_cast<unsigned int>(m_faceIndices.size()) * 2);
+    return true;
+}
+
 // ELF 83948F0 / dedicated PE 6C38A0. Native builder pointers are consumed here;
 // only the fixed 16-byte Node and u16 face indices enter the stored/query format.
 bool BspV8::build(const std::vector<Vec3>* vertices, const std::vector<CollisionFace>* faces, int mode)

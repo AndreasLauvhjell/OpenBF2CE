@@ -46,7 +46,7 @@ private:
     unsigned int tickAtRetailIndex(int index) const;
 
     /* +0x5C */ int m_soldierRefCount;
-    // Retail deliberately leaves the complete ten-entry history untouched in its constructor.
+    // Shot ticks, populated one slot at a time by postFire. Retail leaves them unwritten initially.
     /* +0x60 */ unsigned int m_recoilTicks[10];
     /* +0x88 */ int m_currentRecoilIndex;
     /* +0x8C */ bool m_zoomed;

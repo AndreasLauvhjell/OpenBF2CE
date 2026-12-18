@@ -144,6 +144,7 @@ void PhysicsWing::setIsAwake()
 
 // Returns lift from airflow speed, surface-normal angle and scale; zero speed yields zero.
 // The second Vec3 is unused. Preserve the angle curve and repeated upper clamp.
+// BF2.exe 0x00684C60.
 float calculateLift(const Vec3& airflow, const Vec3&, const Vec3& surfaceNormal, float scale)
 {
     const float speed = sqrtf(airflow.x * airflow.x + airflow.y * airflow.y + airflow.z * airflow.z);

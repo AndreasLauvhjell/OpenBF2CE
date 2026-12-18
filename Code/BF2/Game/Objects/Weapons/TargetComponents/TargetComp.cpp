@@ -483,6 +483,7 @@ bool TargetCompTemplate::makeScript(io::IStream* stream)
     return stream->write(text.c_str(), static_cast<unsigned int>(text.length())) == text.length();
 }
 
+// BF2.exe 0x005069C9.
 std::ostream& operator<<(std::ostream& stream, TargetSystem value)
 {
     switch (value)

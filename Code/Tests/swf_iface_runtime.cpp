@@ -1,5 +1,6 @@
 // [TEMP] [CHOSEN, not recovered] Synthetic observers for S3 interface recovery.
 // No engine startup, renderer device, game content or network is used.
+#include "../BF2/Platform/X87Compat.h"
 #include <cmath>
 #include <cstdio>
 #include <type_traits>
@@ -333,8 +334,14 @@ static void gradient_checks(observer& handler)
 	box->set_member("matrixType", as_value("box"));
 	invoke("linear");
 	check(handler.images == 1 && handler.image_width == 256 && handler.image_height == 1, "linear gradient bitmap");
-	check(handler.first_pixel[0] == 255 && handler.first_pixel[1] == 0 && handler.first_pixel[2] == 0 && handler.first_pixel[3] == 127, "first gradient record and alpha truncation");
-	check(handler.last_pixel[0] == 0 && handler.last_pixel[1] == 0 && handler.last_pixel[2] == 255 && handler.last_pixel[3] == 255, "last gradient record");
+#if defined(BF2X87_CLIENT_FLOAT)
+	// PC24 rounds 50 * 2.56f to 128 and 100 * 2.56f to 256; the latter wraps to byte zero.
+	const int first_alpha = 128, last_alpha = 0;
+#else
+	const int first_alpha = 127, last_alpha = 255;
+#endif
+	check(handler.first_pixel[0] == 255 && handler.first_pixel[1] == 0 && handler.first_pixel[2] == 0 && handler.first_pixel[3] == first_alpha, "first gradient record and alpha truncation");
+	check(handler.last_pixel[0] == 0 && handler.last_pixel[1] == 0 && handler.last_pixel[2] == 255 && handler.last_pixel[3] == last_alpha, "last gradient record");
 	check(result.to_number() == 77, "gradient result untouched");
 	as_value canvas;
 	check(root->get_member("_____defaultShape", &canvas), "gradient canvas created");
@@ -507,7 +514,7 @@ static void timer_checks()
 	check(read("ticks") == 1 && read("gotA") == 20 && read("gotB") == 10, "script timer and saved argument reversal");
 	check(env->get_top_index() == -1, "timer removes saved arguments");
 	update_intervals(1.125f);
-	check(read("ticks") == 1, "strict extended millisecond comparison");
+	check(read("ticks") == 1, "strict millisecond comparison");
 	update_intervals(std::nextafter(1.125f, 2.0f));
 	check(read("ticks") == 2, "clock beyond interval");
 	receiver->set_member("tick", as_value(native_timer));
@@ -1018,14 +1025,23 @@ static void text_property_checks(bool invalid_tab = false)
 	matrix transform;
 	transform.m_[0][2] = 1.1f; transform.m_[1][2] = -1.1f;
 	field->set_matrix(transform);
-	check(field->get_member("_x", &value) && value.to_number() == double(1.1f) * double(0.05f),
-		"text X getter avoids an intermediate float store");
-	check(field->get_member("_y", &value) && value.to_number() == double(-1.1f) * double(0.05f),
-		"text Y getter avoids an intermediate float store");
+#if defined(BF2X87_CLIENT_FLOAT)
+	const double coordinate = 0.0550000034272670745849609375; // PC24 product, published as double.
+	const double alpha_product = 110.0;
+	const double extent_product = 1.0; // 20 * 0.05f at PC24.
+#else
+	const double coordinate = double(1.1f) * double(0.05f);
+	const double alpha_product = double(1.1f) * 100.0;
+	const double extent_product = 20.0 * double(0.05f);
+#endif
+	check(field->get_member("_x", &value) && value.to_number() == coordinate,
+		"text X getter publishes the selected numeric arm as double");
+	check(field->get_member("_y", &value) && value.to_number() == -coordinate,
+		"text Y getter publishes the selected numeric arm as double");
 	cxform color;
 	color.m_[3][0] = 1.1f;
 	field->set_cxform(color);
-	check(field->get_member("_alpha", &value) && value.to_number() == double(1.1f) * 100.0,
+	check(field->get_member("_alpha", &value) && value.to_number() == alpha_product,
 		"text alpha getter publishes a double product");
 	const double alphas[] = { 1.0000001, -1, 0, 100, 300,
 		std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity() };
@@ -1043,8 +1059,8 @@ static void text_property_checks(bool invalid_tab = false)
 		"border color includes alpha");
 	check(field->get_member("backgroundColor", &value) && value.to_number() == -1.0,
 		"background color includes alpha");
-	check(field->get_member("_width", &value) && value.to_number() == 20.0 * double(0.05f), "text width bridge yields pixels");
-	check(field->get_member("_height", &value) && value.to_number() == 20.0 * double(0.05f), "text height bridge yields pixels");
+	check(field->get_member("_width", &value) && value.to_number() == extent_product, "text width bridge yields pixels");
+	check(field->get_member("_height", &value) && value.to_number() == extent_product, "text height bridge yields pixels");
 	check(field->get_member("_parent", &value) && value.to_object_raw() == root, "text parent adjusts native interface");
 	// set_int has the shipped duplicate release; use a single release to reset
 	// this OBJECT result without consuming the movie's own reference.
@@ -1125,7 +1141,11 @@ static void matrix_interface_checks()
 	matrix right;
 	right.m_[0][0] = 4097; right.m_[1][0] = 4098;
 	left.concatenate(right);
-	check(left.m_[0][0] == 1, "matrix concatenate retains precision across cancelling products");
+#if defined(BF2X87_CLIENT_FLOAT)
+	check(left.m_[0][0] == 0, "PC24 rounds both cancelling products to 16785408");
+#else
+	check(left.m_[0][0] == 1, "extended matrix concatenate retains cancelling product bits");
+#endif
 	matrix square;
 	square.m_[0][0] = 2; square.m_[0][1] = 1; square.m_[0][2] = 3;
 	square.m_[1][0] = 1; square.m_[1][1] = 1; square.m_[1][2] = 4;
@@ -1627,6 +1647,9 @@ static void character_interface_checks()
 
 int main(int argc, char** argv)
 {
+	// The shared client-check launcher always supplies the owner's no-sound option.
+	if (argc >= 3 && std::strcmp(argv[argc - 2], "+noSound") == 0
+		&& std::strcmp(argv[argc - 1], "1") == 0) argc -= 2;
 	if (argc == 2 && std::strcmp(argv[1], "--new-method-c-function") == 0)
 	{
 		unsigned char code[] = { 0x53, 0 };

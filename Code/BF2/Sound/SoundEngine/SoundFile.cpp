@@ -7,6 +7,7 @@
 // Code/BF2/RendDX9/BF2Render.cpp's BF2_IMAGE_RENDDX9 guard. Build with Code\Build\bf2audio.cmd.
 #if defined(BF2_IMAGE_BF2AUDIO)
 #include "SoundFile.h"
+#include "../../Platform/X87Compat.h"
 #include "OpenALSample.h"
 #include "BfSoundEngine.h"
 #include "SoundTrace.h"
@@ -24,6 +25,28 @@ namespace hfe {
 namespace {
 const char* const kFile = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Sound\\SoundEngine\\SoundFile.cpp";
 const char* const kVendor = "Xiph.Org libVorbis I 20030909";
+
+// BF2Audio.dll 0x1001AF30. [INFERRED] Helper name; copies every factor-th mono frame.
+void downsampleMono(short* output, const short* input, int count, int factor)
+{
+    short* end = output + count;
+    while (output < end)
+    {
+        *output++ = *input;
+        input += factor;
+    }
+}
+
+// BF2Audio.dll 0x1001AF70. [INFERRED] Helper name; keeps the left channel of each selected frame.
+void downsampleStereo(short* output, const short* input, int count, int factor)
+{
+    short* end = output + count;
+    while (output < end)
+    {
+        *output++ = *input;
+        input += factor * 2;
+    }
+}
 }
 
 int g_loadedSampleBytes = 0;    // ds:10048E38
@@ -55,6 +78,7 @@ const char* ovErrorString(int code)
     }
 }
 
+// BF2Audio.dll 0x1001AA10.
 SoundFile::SoundFile(const std::string& name)
     : m_oggLoopInfo(0), m_failCount(0), m_name(name), m_loaded(false), m_refCount(0), m_usageCount(0),
       m_type(0), m_numSamples(0), m_blockAlign(0), m_loopStart(0), m_loopEnd(-1), m_loadedBytes(0),
@@ -66,6 +90,7 @@ SoundFile::SoundFile(const std::string& name)
     m_sampleInfo.introSeconds = 0.0f; m_sampleInfo.loopSeconds = 0.0f; m_sampleInfo.outroSeconds = 0.0f;
 }
 
+// BF2Audio.dll 0x1001ACE0 (non-deleting destructor).
 SoundFile::~SoundFile()
 {
     unload();
@@ -90,19 +115,23 @@ int SoundFile::release()
 }
 
 // "used" is either a usage count or a reference beyond the engine's own.
+// BF2Audio.dll 0x1001A440; retail selects the reference-count arm for NaN too.
 bool SoundFile::isUsed() const
 {
-    if (g_soundProperties->get(SoundProperties::SoundfileUseUsageRefcount) <= 0.0f)
+    if (!bf2x87::greater(bf2x87::wide(g_soundProperties->get(SoundProperties::SoundfileUseUsageRefcount)),
+                         bf2x87::wide(0.0f)))
         return m_refCount > 1;
     return m_usageCount > 0;
 }
 
+// BF2Audio.dll 0x1001A9A0.
 bool SoundFile::isWantedAtQuality() const
 {
     return (m_qualityMask & (1u << g_soundEngineInstance->getQualityLevel())) != 0;
 }
 
 // at least five characters, and the last three match `ext` case-insensitively.
+// BF2Audio.dll 0x1001A100; retail sign-extends the character passed to tolower.
 bool SoundFile::extensionIs(const char* ext) const
 {
     const unsigned int n = (unsigned int) m_name.size();
@@ -114,6 +143,7 @@ bool SoundFile::extensionIs(const char* ext) const
     return true;
 }
 
+// BF2Audio.dll 0x1001A9D0.
 SoundFile::MemoryFile* SoundFile::createMemoryFile() const
 {
     MemoryFile* m = new MemoryFile;
@@ -202,6 +232,7 @@ bool SoundFile::load(int sampleRate, int bits)
 // Parse the RIFF, then decimate to the quality's rate when the file is faster:
 // mono keeps every `factor`-th frame; stereo keeps the left channel of every `factor`-th frame,
 // so a decimated stereo file comes out mono. 16-bit is assumed throughout.
+// BF2Audio.dll 0x1001ABC0; retail also takes a filename argument, supplied here from m_name.
 bool SoundFile::loadWav(int* loopStart, int* loopEnd)
 {
     m_type = 1;
@@ -248,6 +279,7 @@ bool SoundFile::loadWav(int* loopStart, int* loopEnd)
 
 namespace {
 // the memory-file callbacks (off_1003F370).
+// BF2Audio.dll 0x1001A160.
 size_t oggRead(void* dst, size_t size, size_t count, void* source)
 {
     SoundFile::MemoryFile* m = (SoundFile::MemoryFile*) source;
@@ -260,6 +292,7 @@ size_t oggRead(void* dst, size_t size, size_t count, void* source)
     m->position += (int) bytes;
     return bytes;
 }
+// BF2Audio.dll 0x1001A1C0.
 int oggSeek(void* source, ogg_int64_t offset, int whence)
 {
     SoundFile::MemoryFile* m = (SoundFile::MemoryFile*) source;
@@ -269,7 +302,9 @@ int oggSeek(void* source, ogg_int64_t offset, int whence)
     if (whence == 2) { m->position = m->size - off; return 0; }
     return 0;
 }
+// BF2Audio.dll 0x1001A220.
 int  oggClose(void* source) { ((SoundFile::MemoryFile*) source)->position = 0; return 0; }
+// BF2Audio.dll 0x1001A240.
 long oggTell(void* source)  { return ((SoundFile::MemoryFile*) source)->position; }
 }
 
@@ -423,6 +458,7 @@ void SoundFile::releaseBuffers()
 }
 
 // everything back to the constructor's state except the name and the counts.
+// BF2Audio.dll 0x1001AAA0.
 void SoundFile::unload()
 {
     if (m_format.data && m_type == 2)
@@ -448,11 +484,13 @@ void SoundFile::unload()
 }
 
 // Unload when the caller says so for this file's kind, or when nobody uses it.
+// BF2Audio.dll 0x1001AB60; retail selects the reference-count arm for NaN too.
 void SoundFile::unloadIfUnused(bool unloadStatic, bool unloadStreams)
 {
     if (!m_loaded)
         return;
-    const bool unused = g_soundProperties->get(SoundProperties::SoundfileUseUsageRefcount) <= 0.0f
+    const bool unused = !bf2x87::greater(
+        bf2x87::wide(g_soundProperties->get(SoundProperties::SoundfileUseUsageRefcount)), bf2x87::wide(0.0f))
                       ? m_refCount <= 1 : m_usageCount <= 0;
     const bool go = (m_type == 2 ? unloadStreams : unloadStatic) || unused;
     if (go)

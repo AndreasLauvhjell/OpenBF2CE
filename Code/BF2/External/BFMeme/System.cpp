@@ -28,14 +28,18 @@ class SystemTypeDescriptor final : public TypeDescriptor
 public:
     SystemTypeDescriptor() : TypeDescriptor("dice::meme::System") {}
     TypeDescriptor* getBaseType() override { return Object::getClassType(); }
+    // BF2.exe 0x0082A510
     RuntimeObject* create() override
     {
         void* allocation = ::operator new(sizeof(System));
         return allocation ? new(allocation) System(0.0f, 0.0f) : nullptr;
     }
     const char* getDescription() override { return nullptr; }
+    // BF2.exe 0x0082A530
     void addInstance() override { ++instanceCount; }
+    // BF2.exe 0x0082A540
     void removeInstance() override { --instanceCount; }
+    // BF2.exe 0x0082A550
     int getInstanceCount() override { return instanceCount; }
     unsigned int getInstanceSize() override { return sizeof(System); } // 7CDCD0, retail 0x58
 private:
@@ -62,6 +66,7 @@ void destroySystemTypeDescriptor()
 }
 }
 
+// BF2.exe 0x0082A9B0
 TypeDescriptor* System::getClassType() // 82A9B0, same body used by the virtual getter
 {
     if ((systemTypeGuard & 1u) == 0)
@@ -74,6 +79,7 @@ TypeDescriptor* System::getClassType() // 82A9B0, same body used by the virtual 
 }
 TypeDescriptor* System::getType() { return getClassType(); }
 
+// BF2.exe 0x00829E30
 System::System(float width, float height)
     : m_originX(width * -0.5f), m_originY(height * -0.5f)
     , m_width(width), m_height(height), m_field014(0), m_field018(nullptr)
@@ -87,7 +93,9 @@ System::System(float width, float height)
 
 // 0x829EB0 delegates directly to Object's empty destructor. It does not close
 // the UI system or free its runtime collaborators; close is a separate virtual.
+// BF2.exe 0x00829EB0
 System::~System() {}
+// BF2.exe 0x0082A410
 bool System::visit0x3c(System* system, Stream* stream)
 {
     return Object::visit0x3c(system, stream)
@@ -95,6 +103,7 @@ bool System::visit0x3c(System* system, Stream* stream)
         && stream->streamObject(this, m_field020, "Pointer", Pointer::getClassType())
         && stream->streamNode(this, m_field018, "Start node", nullptr);
 }
+// BF2.exe 0x0082A5C0
 bool System::init() // 82A5C0, real named Style/queue/Pointer lifecycle
 {
     void* storage = ::operator new(sizeof(NameTreeRoot));
@@ -107,6 +116,7 @@ bool System::init() // 82A5C0, real named Style/queue/Pointer lifecycle
     createObject(this, m_field020, Pointer::getClassType());
     return true; // Shipped code ignores register/create failure here.
 }
+// BF2.exe 0x0082A660
 bool System::close()
 {
     deleteObject(this, m_field020);
@@ -121,8 +131,10 @@ bool System::close()
     m_field024 = nullptr;
     return true;
 }
+// BF2.exe 0x0082A2C0
 bool System::setPointerPosition(float x, float y)
 { return positionPointer(this, static_cast<Pointer*>(m_field020), x, y); }
+// BF2.exe 0x0082A1A0
 bool System::update(float delta)
 {
     if (!preUpdate(delta)) return false;
@@ -134,6 +146,7 @@ bool System::update(float delta)
     if (!updatePointer(this, static_cast<Pointer*>(m_field020), delta)) return false;
     return postUpdate(delta);
 }
+// BF2.exe 0x0082A150
 void System::setSize(float width, float height)
 {
     const float oldSize[2] = {m_width, m_height};
@@ -143,6 +156,7 @@ void System::setSize(float width, float height)
     m_height = height;
     sizeChanged(oldSize, &m_width);
 }
+// BF2.exe 0x0082A240
 bool System::paint()
 {
     beginPaint();
@@ -168,6 +182,7 @@ void System::deleteInputStream(IStream* stream) { delete stream; }
 bool System::pointerPositionChanged(float*, float*) { return true; }
 bool System::drawCharacter(int, FontHandle, Quad*) { return false; }
 bool System::getGlyphMetrics(int, FontHandle, GlyphMetrics*) { return false; }
+// BF2.exe 0x0082A2F0
 float System::getKerning(int, int, FontHandle) { return 0.0f; }
 float System::getFontHeight(FontHandle) { return 0.0f; }
 FontHandle System::loadFont(const char*) { return 0; }
@@ -190,6 +205,7 @@ void System::sizeChanged(const float*, const float*) {}
 void System::setPointerOwner(Node* owner) { m_field01c = owner; }
 Node* System::getPointerOwner() { return m_field01c; }
 
+// BF2.exe 0x00829EC0
 Object* System::registerObject(Object* object, const char* container)
 {
     const char* const file = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\External\\BFMeme\\System.cpp";
@@ -218,8 +234,10 @@ Object* System::registerObject(Object* object, const char* container)
     object->getType()->addInstance();
     return object;
 }
+// BF2.exe 0x0082A140
 Data* System::registerData(Data* data, const char* container)
 { return static_cast<Data*>(registerObject(data, container)); }
+// BF2.exe 0x0082A480
 IStream* System::openNamedInputStream(const char* path)
 {
     if (m_field050) {
@@ -236,6 +254,7 @@ IStream* System::openNamedInputStream(const char* path)
     }
     return createInputStream(path);
 }
+// BF2.exe 0x0082A300
 Object* System::findNamedObject(const char* path)
 { return m_registry->findObject(this, path); }
 namespace {
@@ -244,8 +263,10 @@ namespace {
 class EventNodeVisitor : public NodeVisitor
 {
 public:
+    // BF2.exe 0x00829DC0
     explicit EventNodeVisitor(const NodeInputEvent& event)
         : NodeVisitor(0), m_event(event) {}
+    // BF2.exe 0x0083B000
     void visit(System* system, Node*& node, const Rect* rect, NodeState* state) override
     {
         if (node) {
@@ -273,6 +294,7 @@ Node* castMenuNode(Object* object)
     return nullptr;
 }
 }
+// BF2.exe 0x0082A6D0
 bool System::loadMenu(const char* mainPath, const char* cachePath)
 {
     if (cachePath) {
@@ -312,6 +334,7 @@ bool System::loadMenu(const char* mainPath, const char* cachePath)
     if (output) delete output;
     return result;
 }
+// BF2.exe 0x0082A890
 bool System::assignObjectPath(Object* object, const char* path)
 {
     if (!object) return false;
@@ -340,12 +363,14 @@ bool System::assignObjectPath(Object* object, const char* path)
     return true; // Retail ignores erase/setName/insert results.
 }
 
+// BF2.exe 0x0082A3D0
 void System::enqueueEvent(int type, int index, float first, float second, std::uint32_t field14)
 {
     const QueuedEvent event(type, index, first, second, field14);
     m_eventQueue->enqueue(this, event); // 82A3D0, no queue-null guard
 }
 
+// BF2.exe 0x0082A340
 void systemPrintf(System* system, const char* format, ...)
 {
     OStream* stream = system->getOutputStream();

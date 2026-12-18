@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Path:     attested - "C:\dice\Projects\BF2Branches\Patch_1_50\Code\BF2\RendDX9\VideoOptions.cpp"
 //           appears verbatim in RendDX9.dll at 0x101DDEB8, and initialize quotes it with line 129,
 //           "Failed to register VideoOptions as event handler for ECCore."
@@ -40,8 +44,11 @@
 #include <sys/sysinfo.h>
 #include <cstdint>
 #endif
-#if defined(__APPLE__) || defined(BF2_LINUX_CLIENT)
+#if defined(__APPLE__) || defined(BF2_LINUX_CLIENT) \
+    || (defined(_MSC_VER) && defined(BF2_NATIVE_X87))
 #include "../Platform/X87Compat.h"
+#endif
+#if defined(__APPLE__) || defined(BF2_LINUX_CLIENT)
 #include "../Platform/Host/ClientHost.h"
 #else
 #include <intrin.h>     // __rdtsc / __cpuid - the CPU-speed benchmark inside detectQualityLevel (+0x34)

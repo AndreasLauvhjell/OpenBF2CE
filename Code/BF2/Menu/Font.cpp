@@ -9,11 +9,14 @@
 #include <cstdio>
 namespace dice { namespace hfe { namespace menu {
 namespace { int previousCharacter = 0; }           // PE A23DBC, shared across fonts
+// BF2.exe 0x007D3800
 Font::Font(const char* name) : m_name(name), m_references(0) {}
+// BF2.exe 0x007D3830
 Font::~Font() {}
 bool Font::drawCharacter(int, meme::Quad*) { return false; }
 float Font::getHeight() { return 0.0f; }
 bool Font::getGlyphMetrics(int, meme::GlyphMetrics*) { return false; }
+// BF2.exe 0x007D5240
 float Font::getKerning(int, int) { return 0.0f; }
 
 DifFont::DifFont(const char* name) : Font(name), m_texture(0), m_metadata(0) {}
@@ -22,9 +25,12 @@ DifFont::~DifFont()
     if (m_texture) m_texture->release();
     if (m_metadata) delete m_metadata;
 }
+// BF2.exe 0x007D50D0
 float DifFont::getHeight() { return m_metadata->getLineHeight(); }
+// BF2.exe 0x007D50E0
 float DifFont::getKerning(int previous, int current)
 { return m_metadata->getKerning(previous, current); }
+// BF2.exe 0x007D50F0
 bool DifFont::getGlyphMetrics(int character, meme::GlyphMetrics* output)
 {
     DifGlyph* glyph = m_metadata->findGlyph(character);
@@ -47,6 +53,7 @@ bool DifFont::getGlyphMetrics(int character, meme::GlyphMetrics* output)
     output->verticalOffset = vertical;
     return true;
 }
+// BF2.exe 0x007D4FA0
 bool DifFont::drawCharacter(int character, meme::Quad* quad)
 {
     const int lookup = character < 0 ? static_cast<unsigned char>(character) : character;
@@ -75,6 +82,7 @@ bool DifFont::drawCharacter(int character, meme::Quad* quad)
     return true;                                  // renderer result ignored
 }
 
+// BF2.exe 0x007D5200
 BitmapFont::BitmapFont(const char* name)
     : Font(name), m_texture(0), m_height(0.0f), m_glyphs(new BitmapGlyph[256]) {}
 BitmapFont::~BitmapFont()
@@ -83,6 +91,7 @@ BitmapFont::~BitmapFont()
     delete[] m_glyphs;
 }
 float BitmapFont::getHeight() { return m_height; }
+// BF2.exe 0x007D5290
 bool BitmapFont::getGlyphMetrics(int character, meme::GlyphMetrics* output)
 {
     const float height = m_height;
@@ -94,6 +103,7 @@ bool BitmapFont::getGlyphMetrics(int character, meme::GlyphMetrics* output)
     output->height = height;
     return true;
 }
+// BF2.exe 0x007D5250
 bool BitmapFont::drawCharacter(int character, meme::Quad* quad)
 {
     const BitmapGlyph& glyph = m_glyphs[character]; // retail has no index guard

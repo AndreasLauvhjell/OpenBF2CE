@@ -28,6 +28,7 @@ void closeMath()
 // ELF 0x49BAC0 / 0x49BB00; bf2 0x83B7F10 / 0x83B7F40.
 PController::PController() { init(0, 0.0f); }
 // ELF 0x49BB40 / 0x49BB80; bf2 0x83B7F70 / 0x83B7F80.
+// BF2.exe 0x006DBDB0: initializes the borrowed target, rate and current value inline.
 PController::PController(const float* target, float rate) { init(target, rate); }
 
 // ELF 0x49BBC0; bf2 0x83B7F90 / PE 0x68D2E0. Constructors forward this initialization.
@@ -42,6 +43,7 @@ void PController::init(const float* target, float rate)
 // Negative steps and rates are accepted.
 // ELF 0x49BC00; bf2 0x83B7FC0. [PLATFORM] The two x87 builds spill different intermediate
 // values around fabs; native float arithmetic follows their shared source-level operations.
+// BF2.exe 0x006DBDE0: FILD steps, FMUL rate, FMUL error; dedicated ELF keeps its own ordering.
 void PController::update(int steps)
 {
     if (!m_target)
@@ -53,7 +55,10 @@ void PController::update(int steps)
     float change;
     if (error > 0.0f)
     {
-#if defined(_WIN32)
+#if !DEDICATED
+        // BF2.exe 0x006DBE14..0x006DBE1B: each client arithmetic result rounds at 24 bits.
+        change = static_cast<float>(static_cast<double>(steps) * m_rate) * error;
+#elif defined(_WIN32)
         change = static_cast<float>(static_cast<double>(steps) * m_rate * error);
 #else
         change = static_cast<float>(steps) * error * m_rate;
@@ -62,7 +67,10 @@ void PController::update(int steps)
     }
     else if (error < 0.0f)
     {
-#if defined(_WIN32)
+#if !DEDICATED
+        // BF2.exe 0x006DBE3C..0x006DBE43: same multiplication order for negative errors.
+        change = static_cast<float>(static_cast<double>(steps) * m_rate) * error;
+#elif defined(_WIN32)
         change = static_cast<float>(static_cast<double>(steps) * m_rate * error);
 #else
         change = static_cast<float>(steps) * error * m_rate;

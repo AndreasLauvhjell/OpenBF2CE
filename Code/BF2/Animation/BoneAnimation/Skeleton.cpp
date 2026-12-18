@@ -21,7 +21,11 @@
 #include "../../IO/Stream/IStream.h"     // ... or takes a stream it is handed
 #include "../../Math/Quat.h"             // Quat::toMat / fromMat / slerp
 #include "../../Math/Vec3.h"             // Quat::toMat - one call per bone
+#include "../../Platform/X87Compat.h"
 #include "../../Physics/GeomUtil.h"       // getIntersectionOfCapsAndEdgeNew
+#include "../../Core/SmartItf.h"
+#include "../../GeomMisc/DebugRenderer.h"
+#include "../../Game/Utility/Vars.h"
 
 namespace dice {
 namespace anim {
@@ -82,6 +86,235 @@ void Skeleton::closeMemory()
 {
 }
 
+// ELF 0x0834D7A0: the original body is only a prologue and return.
+void Skeleton::addHitPoint(int, const hfe::Vec3&)
+{
+}
+
+// ELF 0x0834FCA0: the original body is only a prologue and return.
+void Skeleton::debugDrawBlendInfo()
+{
+}
+
+namespace {
+// The geometry interface has no complete native C++ declaration. Keep these two calls narrow:
+// ELF Skeleton calls +0x6C (0x083501FA/0x08350252) and +0xFC (0x0834FBA0/0x0834FBF9).
+// PE RendDX9 DebugCylinderMesh table 0x1020BD00 uses +0x68 (0x10082D30) and +0xF8 (0x10090480).
+void skeletonDebugGeometryName(void* geometry, const std::string& name)
+{
+    typedef void (__thiscall* SetName)(void*, const std::string&);
+    void* const* table = *static_cast<void* const* const*>(geometry);
+#if defined(_MSC_VER) || defined(BF2_STATIC_PLUGINS)
+    // [CHOSEN, not recovered] Native static renderer providers publish explicit PE-order tables.
+    reinterpret_cast<SetName>(table[0x68 / 4])(geometry, name);
+#else
+    reinterpret_cast<SetName>(table[0x6C / 4])(geometry, name);
+#endif
+}
+
+void skeletonDebugGeometryColour(void* geometry, const hfe::Vec4& colour)
+{
+    typedef void (__thiscall* SetColour)(void*, const hfe::Vec4&);
+    void* const* table = *static_cast<void* const* const*>(geometry);
+#if defined(_MSC_VER) || defined(BF2_STATIC_PLUGINS)
+    // [CHOSEN, not recovered] Native static renderer providers publish explicit PE-order tables.
+    reinterpret_cast<SetColour>(table[0xF8 / 4])(geometry, colour);
+#else
+    reinterpret_cast<SetColour>(table[0xFC / 4])(geometry, colour);
+#endif
+}
+
+// [INFERRED] Packaging of the inlined matrix/vector operations in the two drawing bodies.
+hfe::Vec3 skeletonDebugRotate(const hfe::Mat4& transform, const float* vector)
+{
+    return hfe::Vec3{transform.m[0] * vector[0] + transform.m[4] * vector[1] + transform.m[8] * vector[2],
+                      transform.m[1] * vector[0] + transform.m[5] * vector[1] + transform.m[9] * vector[2],
+                      vector[0] * transform.m[2] + vector[1] * transform.m[6] + vector[2] * transform.m[10]};
+}
+
+hfe::Mat4 skeletonDebugBasis(const hfe::Vec3& direction, const hfe::Vec3& position)
+{
+    hfe::Mat4 basis = {{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}};
+    hfe::Vec3 x = {1.0f, 0.0f, 0.0f}, y = {0.0f, 1.0f, 0.0f}, z = direction;
+    y.makeOrthonormalBasis(z, x);
+    basis.m[0] = x.x; basis.m[1] = x.y; basis.m[2] = x.z;
+    basis.m[4] = y.x; basis.m[5] = y.y; basis.m[6] = y.z;
+    basis.m[8] = z.x; basis.m[9] = z.y; basis.m[10] = z.z;
+    basis.m[12] = position.x; basis.m[13] = position.y; basis.m[14] = position.z;
+    return basis;
+}
+}
+
+// ELF 0x0834EFD0. Only the acquired mesh's colour interface is checked for null.
+void Skeleton::debugDraw(const hfe::Mat4& transformation) const
+{
+    hfe::geom::IDebugRenderer* renderer = static_cast<hfe::geom::IDebugRenderer*>(
+        hfe::classManager->getSingleton(std::string("DebugRenderer")));
+    for (int i = 0; i < m_boneCount; ++i)
+    {
+        const int parent = m_boneTemplates[i].m_parentIndex;
+        hfe::Vec3 start = {0.0f, 0.0f, 0.0f};
+        if (parent == -1)
+            start = hfe::Vec3{transformation.m[12], transformation.m[13], transformation.m[14]};
+        else
+        {
+            const hfe::Mat4& transform = parent < 0 ? hfe::Mat4::getIdentity() : m_transforms[parent];
+            start = skeletonDebugRotate(transformation, transform.m + 12);
+            start.x += transformation.m[12];
+            start.y += transformation.m[13];
+            start.z += transformation.m[14];
+        }
+        const hfe::Mat4& transform = i < 0 ? hfe::Mat4::getIdentity() : m_transforms[i];
+        hfe::Vec3 end = skeletonDebugRotate(transformation, transform.m + 12);
+        end.x += transformation.m[12]; end.y += transformation.m[13]; end.z += transformation.m[14];
+        const hfe::Vec3 delta = {end.x - start.x, end.y - start.y, end.z - start.z};
+        hfe::Mat4 cylinder = {{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}};
+        cylinder.scale(hfe::Vec3{0.005f, 0.005f,
+            sqrtf(delta.z * delta.z + delta.y * delta.y + delta.x * delta.x)});
+        const hfe::Vec3 midpoint = {delta.x * 0.5f + start.x, delta.y * 0.5f + start.y, delta.z * 0.5f + start.z};
+        const hfe::Mat4 basis = skeletonDebugBasis(delta, midpoint);
+        const hfe::Mat4 scaled = cylinder;
+        cylinder.mult(scaled, basis);
+        renderer->queueGeometry(81016u, cylinder, std::string(""));
+        hfe::IBase* geometry = static_cast<hfe::IBase*>(renderer->acquireGeometry(81016u));
+        void* colour = geometry->queryInterface(80007u);
+        if (colour) skeletonDebugGeometryColour(colour, hfe::Vec4{0.0f, 0.0f, 1.0f, 1.0f});
+        if (parent != -1)
+        {
+            const int axes[3] = {2, 1, 0};
+            const float lengths[3] = {0.1f, 2.0f, 0.2f};
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                if (axis == 1) continue;
+                const hfe::Mat4& parentTransform = parent < 0 ? hfe::Mat4::getIdentity() : m_transforms[parent];
+                const hfe::Vec3 direction = skeletonDebugRotate(transformation, parentTransform.m + axes[axis] * 4);
+                hfe::Mat4 axisCylinder = {{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}};
+                axisCylinder.scale(hfe::Vec3{0.002f, 0.002f, lengths[axis]});
+                const hfe::Vec3 position = {direction.x * lengths[axis] * 0.5f + start.x,
+                    direction.y * lengths[axis] * 0.5f + start.y, direction.z * lengths[axis] * 0.5f + start.z};
+                const hfe::Mat4 axisBasis = skeletonDebugBasis(direction, position);
+                const hfe::Mat4 axisScaled = axisCylinder;
+                axisCylinder.mult(axisScaled, axisBasis);
+                renderer->queueGeometry(81016u, axisCylinder, std::string(""));
+                geometry = static_cast<hfe::IBase*>(renderer->acquireGeometry(81016u));
+                colour = geometry->queryInterface(80007u);
+                if (colour) skeletonDebugGeometryColour(colour, hfe::Vec4{1.0f, 1.0f, 1.0f, 1.0f});
+            }
+        }
+    }
+}
+
+// ELF 0x08350150. The five float variables are registered, but their values are never read.
+void Skeleton::debugDrawCollisionBones(const hfe::Mat4& transformation) const
+{
+    hfe::geom::IDebugRenderer* renderer = static_cast<hfe::geom::IDebugRenderer*>(
+        hfe::classManager->getSingleton(std::string("DebugRenderer")));
+    skeletonDebugGeometryName(renderer->acquireGeometry(81010u), std::string(""));
+    skeletonDebugGeometryName(renderer->acquireGeometry(81016u), std::string(""));
+    hfe::Vars::getFloat("cskel-len", 0.0f);
+    hfe::Vars::getFloat("cskel-rad", -1.0f);
+    hfe::Vars::getFloat("cskel-ofsx", 0.0f);
+    hfe::Vars::getFloat("cskel-ofsy", 0.0f);
+    hfe::Vars::getFloat("cskel-ofsz", 0.0f);
+    const int requested = *hfe::Vars::getInt("cskel-bone", -1);
+    const int selected = requested < static_cast<int>(m_vector24.size()) ? requested : -1;
+    for (unsigned int i = selected >= 0 ? static_cast<unsigned int>(selected) : 0; i < m_vector24.size(); ++i)
+    {
+        hfe::Mat4 boneTransform = {{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}};
+        const int bone = m_vector24[i];
+        const BoneTemplate& metadata = m_boneTemplates[bone];
+        getCollisionBoneTransform(&boneTransform, transformation, bone, m_bones[bone]);
+        const float radius = metadata.m_float1C;
+        const float length = std::fabs(metadata.m_float18);
+        hfe::Mat4 cylinder = hfe::Mat4::getIdentity();
+        cylinder.m[14] = 0.5f;
+        cylinder.scale(hfe::Vec3{radius, radius, length});
+        const hfe::Mat4 scaled = cylinder;
+        cylinder.mult(scaled, boneTransform);
+        renderer->queueGeometry(81016u, cylinder, std::string(""));
+        hfe::Vec3 direction = {cylinder.m[8], cylinder.m[9], cylinder.m[10]};
+        const float squared = direction.z * direction.z + direction.x * direction.x + direction.y * direction.y;
+        if (FLT_EPSILON <= std::fabs(squared - 1.0f))
+        {
+            if (FLT_EPSILON <= std::fabs(squared))
+            {
+                const float inverse = 1.0f / sqrtf(squared);
+                direction.x *= inverse; direction.y *= inverse; direction.z *= inverse;
+            }
+            else direction = hfe::Vec3{0.0f, 0.0f, 0.0f};
+        }
+        hfe::Mat4 sphere = {{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}};
+        sphere.scale(hfe::Vec3{radius, radius, radius});
+        const hfe::Vec3 half = {length * direction.x * 0.5f, length * direction.y * 0.5f,
+                                length * direction.z * 0.5f};
+        const hfe::Vec3 start = {cylinder.m[12] - half.x, cylinder.m[13] - half.y, cylinder.m[14] - half.z};
+        sphere.m[12] += start.x; sphere.m[13] += start.y; sphere.m[14] += start.z;
+        renderer->queueGeometry(81010u, sphere, std::string(""));
+        sphere.m[12] += length * direction.x;
+        sphere.m[13] += length * direction.y;
+        sphere.m[14] += length * direction.z;
+        renderer->queueGeometry(81010u, sphere, std::string(""));
+        if (selected >= 0) break;
+    }
+}
+
+
+// ELF 0x08339960: preserve translation across toMat and retain the asymmetric product spills.
+void Skeleton::setRelativeBoneTransform(int boneIndex, const hfe::Quat& rotation,
+                                        const hfe::Vec3* position, float weight)
+{
+    hfe::Mat4& transform = m_bones[boneIndex].m_transform;
+    const hfe::Vec3 previous = {transform.m[12], transform.m[13], transform.m[14]};
+    // FUCOMIP/JB also takes the blend path for an unordered weight.
+    if (!(weight >= 1.0f))
+    {
+        hfe::Quat current = {0.0f, 0.0f, 0.0f, 1.0f};
+        current.fromMat(transform);
+        hfe::Quat blended = {0.0f, 0.0f, 0.0f, 1.0f};
+        blended.slerp(current, rotation, weight);
+        blended.toMat(transform);
+        transform.m[12] = previous.x;
+        transform.m[13] = previous.y;
+        transform.m[14] = previous.z;
+        if (position)
+        {
+#if !defined(_MSC_VER)
+            const auto dx = bf2x87::sub(bf2x87::wide(position->x), bf2x87::wide(previous.x));
+            const auto dy = bf2x87::sub(bf2x87::wide(position->y), bf2x87::wide(previous.y));
+            const auto dz = bf2x87::sub(bf2x87::wide(position->z), bf2x87::wide(previous.z));
+            // FSTS writes temporary floats but leaves the extended differences live.
+            bf2x87::store(dx);
+            bf2x87::store(dy);
+            bf2x87::store(dz);
+            const auto x = bf2x87::mul(dx, bf2x87::wide(weight));
+            bf2x87::store(x);
+            const float y = bf2x87::store(bf2x87::mul(dy, bf2x87::wide(weight)));
+            const float z = bf2x87::store(bf2x87::mul(dz, bf2x87::wide(weight)));
+            transform.m[12] = bf2x87::store(bf2x87::add(x, bf2x87::wide(transform.m[12])));
+            transform.m[13] = bf2x87::store(bf2x87::add(bf2x87::wide(y), bf2x87::wide(transform.m[13])));
+            transform.m[14] = bf2x87::store(bf2x87::add(bf2x87::wide(z), bf2x87::wide(transform.m[14])));
+#else
+            // [CHOSEN, not recovered] MSVC keeps native float expressions here, including
+            // the binary32 client; this branch does not use bf2x87::Real.
+            const float dx = position->x - previous.x;
+            const float dy = position->y - previous.y;
+            const float dz = position->z - previous.z;
+            const float y = dy * weight, z = dz * weight;
+            transform.m[12] += dx * weight;
+            transform.m[13] += y;
+            transform.m[14] += z;
+#endif
+        }
+    }
+    else
+    {
+        rotation.toMat(transform);
+        const hfe::Vec3 next = position ? *position : previous;
+        transform.m[12] = next.x;
+        transform.m[13] = next.y;
+        transform.m[14] = next.z;
+    }
+}
 
 // Creates an empty skeleton with animation weight one.
 

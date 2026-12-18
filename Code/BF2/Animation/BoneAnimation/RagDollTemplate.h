@@ -117,6 +117,11 @@ public:
     /* +0x7C */ float m_particleCollisionCriteria2;      // seconds between reports
 
 private:
+    // Untouched between the collision criteria and registry in ELF C2 0x833EE20,
+    // BF2.exe 0x7EAFD0 and dedicated PE 0x70B490 (PE +0xC4).
+    // [CHOSEN, not recovered] Name and type of this unaccessed four-byte member.
+    /* +0x80 */ unsigned int m_unaccessed80;
+
     // +0x84/+0x88 - SGI _Rb_tree<RagDoll*, pair<RagDoll* const, bool>>; std::map is the ordinary
     // C++ that emits exactly that. Key order = pointer order, which is what makes the no-viewer
     // update order reproducible. The bool payload is always true. [INFERRED name]

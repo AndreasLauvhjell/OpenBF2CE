@@ -14,6 +14,7 @@
 #include "../../../Core/ClassManager.h"
 #include "../../../Geom/XpLightManager.h"
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#include "../../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -22,7 +23,7 @@ extern ClassManager* classManager;              // ds:0x8AC85A0 - Core/Globals.c
 
 namespace world {
 
-// . Query order, dirty-bit transitions and repeated transform
+// Query order, dirty-bit transitions and repeated transform
 // dispatch for moving parents are observable. Cone angle 2, not m_fov, drives non-projectors.
 Frustum* LightSource::getSpotlightFrustum()
 {
@@ -30,13 +31,13 @@ Frustum* LightSource::getSpotlightFrustum()
     {
         if (m_template->getLightTypeEnum() == 3)
         {
-#if defined(_WIN32)
+#if !DEDICATED || defined(_WIN32)
             // [PLATFORM] PE retains this template across virtual calls; ELF reloads it below.
             const LightSourceTemplate* objectTemplate = m_template;
 #endif
             const bool transformed = m_transformDirty;
             const Mat4& transformation = transformed ? getAbsoluteTransformation() : Mat4::getIdentity();
-#if defined(_WIN32)
+#if !DEDICATED || defined(_WIN32)
             const float farDistance = objectTemplate->getProjectorFar();
             const float nearDistance = objectTemplate->getProjectorNear();
             const float aspect = objectTemplate->getProjectorAspect();
@@ -92,6 +93,22 @@ inline geom::LightManager* lightManagerSingleton()
 {
     return geom::asLightManager(
         classManager->getSingleton(std::string("LightManager")));    // ClassManager +0x4C
+}
+
+// ELF 0x082B0CAA/0x082B0E13/0x082B106A/0x082B11E3/0x082B137A dispatch Object::getName.
+// The PE calls are at client 0x0067DFA2/0x0067E074/0x0067E142/0x0067E212/0x0067E2F2
+// and dedicated 0x00627F02/0x00627FD4/0x006280A2/0x00628174/0x00628242.
+void reportLightCap(const LightSource& light, int line, const char* text)
+{
+#if !DEDICATED || defined(_WIN32)
+    // Both PEs construct the diagnostic before querying the object's name.
+    Debug message(DEBUGTYPE_6, "Game/Objects/Visual/LightSource.cpp", line);
+    const std::string& name = light.getName();
+#else
+    const std::string& name = light.getName();
+    Debug message(DEBUGTYPE_6, "Game/Objects/Visual/LightSource.cpp", line);
+#endif
+    message << "Light source '" << name << "'" << text;
 }
 } // namespace
 
@@ -266,15 +283,28 @@ void LightSource::setRelativeTransformation(const Mat4& m)
 void LightSource::setDirection(const Vec3& direction)
 {
     m_direction = direction;                                     // +0x130
-    const float lengthSq = direction.z * direction.z + direction.y * direction.y + direction.x * direction.x;
-    if (std::fabs(lengthSq - 1.0f) >= 1.1920929e-07f)
+    const auto x = bf2x87::wide(m_direction.x);
+    const auto y = bf2x87::wide(m_direction.y);
+    const auto z = bf2x87::wide(m_direction.z);
+    auto lengthSq = bf2x87::add(bf2x87::add(bf2x87::mul(x, x), bf2x87::mul(y, y)), bf2x87::mul(z, z));
+    // [PLATFORM] Both PE normalize helpers store the squared length as binary32;
+    // ELF 0x082B0A14 retains it in the x87 register and stores only the unit-distance test.
+#if !DEDICATED || defined(_WIN32)
+    lengthSq = bf2x87::wide(bf2x87::store(lengthSq));
+    const auto unitDistance = bf2x87::abs(bf2x87::sub(lengthSq, bf2x87::wide(1.0f)));
+#else
+    const float unitDistance = std::fabs(bf2x87::store(bf2x87::sub(bf2x87::wide(1.0f), lengthSq)));
+#endif
+    // ELF 0x082B0A39/0x082B0A45 and PE normalize helpers 0x004639B0/0x0045BFA0:
+    // unordered comparisons enter normalization, rather than retaining the input vector.
+    if (!(unitDistance < bf2x87::wide(1.1920929e-07f)))
     {
-        if (std::fabs(lengthSq) >= 1.1920929e-07f)
+        if (!(bf2x87::abs(lengthSq) < bf2x87::wide(1.1920929e-07f)))
         {
-            const float inv = 1.0f / std::sqrt(lengthSq);
-            m_direction.x *= inv;
-            m_direction.y *= inv;
-            m_direction.z *= inv;
+            const auto inv = bf2x87::div(bf2x87::wide(1.0f), bf2x87::squareRoot(lengthSq));
+            m_direction.x = bf2x87::store(bf2x87::mul(bf2x87::wide(m_direction.x), inv));
+            m_direction.y = bf2x87::store(bf2x87::mul(bf2x87::wide(m_direction.y), inv));
+            m_direction.z = bf2x87::store(bf2x87::mul(bf2x87::wide(m_direction.z), inv));
         }
         else
         {
@@ -323,19 +353,13 @@ const Vec3& LightSource::getAbsoluteDirection() const
     return m_absoluteDirection;
 }
 
-// The three capped setters - 350 B each: over the cap, a type-6 Debug ("Light " << name << ...)
-// with dice's own __LINE__ (271 / 288 / 335 / 360 / 387; the 4th argument is the .rodata empty
-// string) and the cap stored instead. Debug type 6 aborts as shipped (Core/Debug.h) - a light
-// beyond the caps is a content error the server dies on. setAttenuationRange2 (0x82B0DC0, 353 B,
-// " attenuation2 >100, capped to 100.", line 288) and setConeAngle2 (0x82B1190, 353 B,
-// " coneAngle2 >180, capped to 180.", line 360) are the same shape - all five texts read.
+// Capped setters report Debug type 6 before storing the limit. Diagnostic wording is
+// project-authored; the original report locations and ordering are retained.
 void LightSource::setAttenuationRange1(float range)
 {
     if (range > 100.0f)
     {
-        const std::string& name = getTemplate()->getName();     // IObject +0x14 -> template +0x2C
-        Debug(DEBUGTYPE_6, "Game/Objects/Visual/LightSource.cpp", 271)
-            << "Light " << name << " attenuation1 >100, capped to 100.";
+        reportLightCap(*this, 271, " attenuation range 1 exceeds its limit of 100.");
         range = 100.0f;
     }
     m_attenuationRange1 = range;                                 // +0x148
@@ -345,12 +369,12 @@ void LightSource::setAttenuationRange2(float range)
 {
     if (range > 100.0f)
     {
-        const std::string& name = getTemplate()->getName();
-        Debug(DEBUGTYPE_6, "Game/Objects/Visual/LightSource.cpp", 288)
-            << "Light " << name << " attenuation2 >100, capped to 100.";
+        reportLightCap(*this, 288, " attenuation range 2 exceeds its limit of 100.");
         range = 100.0f;
     }
     m_attenuationRange2 = range;                                 // +0x14C
+    // ELF 0x082B0DEC; BF2.exe 0x0067E0C5; bf2_w32ded.exe 0x00628025.
+    m_lightDirty = true;
 }
 
 float LightSource::getAttenuationRange1() const { return m_attenuationRange1; }
@@ -367,9 +391,7 @@ void LightSource::setConeAngle1(float degrees)
 {
     if (degrees > 180.0f)
     {
-        const std::string& name = getTemplate()->getName();
-        Debug(DEBUGTYPE_6, "Game/Objects/Visual/LightSource.cpp", 335)
-            << "Light " << name << " coneAngle1>180, capped to 180.";
+        reportLightCap(*this, 335, " inner cone angle exceeds its limit of 180 degrees.");
         degrees = 180.0f;
     }
     m_coneAngle1 = degrees;                                      // +0x16C
@@ -385,9 +407,7 @@ void LightSource::setConeAngle2(float degrees)
 {
     if (degrees > 180.0f)
     {
-        const std::string& name = getTemplate()->getName();
-        Debug(DEBUGTYPE_6, "Game/Objects/Visual/LightSource.cpp", 360)
-            << "Light " << name << " coneAngle2 >180, capped to 180.";
+        reportLightCap(*this, 360, " outer cone angle exceeds its limit of 180 degrees.");
         degrees = 180.0f;
     }
     m_coneAngle2 = degrees;                                      // +0x174
@@ -433,9 +453,7 @@ void LightSource::setFov(float degrees)
 {
     if (degrees > 180.0f)
     {
-        const std::string& name = getTemplate()->getName();
-        Debug(DEBUGTYPE_6, "Game/Objects/Visual/LightSource.cpp", 387)
-            << "Light " << name << " fov >180, capped to 180.";
+        reportLightCap(*this, 387, " field of view exceeds its limit of 180 degrees.");
         degrees = 180.0f;
     }
     m_fov = degrees;                                             // +0x184

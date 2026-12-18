@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // attested: Geom/BundledMeshTemplate.cpp, RendDX9.dll1.50 string1021A3C8.
 // PE-only renderer recovery. Addresses identify the instruction-read witnesses.
 // The template's containers are std containers (issue #7); retail layouts are in the header comments.

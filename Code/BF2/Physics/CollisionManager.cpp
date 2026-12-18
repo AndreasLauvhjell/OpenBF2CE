@@ -672,7 +672,10 @@ void CollisionManager::deleteCollisionMesh(const std::string& name)
 namespace {
 
 const char* const kCollisionManagerConsoleTag = "world.physics.collisionManager";
+typedef unsigned int U32;
+typedef unsigned int uint;
 
+// BF2.exe 0x006DEBB0
 void collisionManager_createTemplate(const std::string& name)
 {
     CollisionMeshTemplate* meshTemplate =
@@ -698,12 +701,91 @@ namespace {
 void consoleGetNameOfObjectInFocus() { collisionManager->getNameOfObjectInFocus(); }
 void consoleIdentityRotateObjectInFocus() { collisionManager->identityRotateObjectInFocus(); }
 void consoleBuildDebugCollisionMeshes() { collisionManager->buildDebugCollisionMeshes(); }
+void consoleCollisionCreate(std::string name) { collisionManager->create(name); }
+void consoleSetActiveLod(int value) { collisionManager->setActiveLod(value); }
+void consoleSetGeometry(bool value) { collisionManager->setGeometry(value); }
+void consoleSetDrawDistance(float value) { collisionManager->setDrawDistance(value); }
+void consoleDrawOnlyRoot(float value) { collisionManager->drawOnlyRoot(value != 0.0f); }
+void consoleDrawMeshes(bool value) { collisionManager->drawMeshes(value); }
+void consoleDrawBoundingBoxes(bool value) { collisionManager->drawBoundingBoxes(value); }
+void consoleDrawPivots(bool value) { collisionManager->drawPivots(value); }
+void consoleDrawNormals(bool value) { collisionManager->drawNormals(value); }
+void consoleDrawTestedFaces(bool value) { collisionManager->drawTestedFaces(value); }
+void consoleDrawIntersectFaces(bool value) { collisionManager->drawIntersectFaces(value); }
+void consoleDrawSoldierMesh(bool value) { collisionManager->drawSoldierMesh(value); }
+void consoleDrawPrimitives(bool value) { collisionManager->drawPrimitives(value); }
+void consoleDrawForces(bool value) { collisionManager->drawForces(value); }
+void consoleUpdateFlagsOfObjectInFocus(U32 set, U32 clear)
+{ collisionManager->updateFlagsOfObjectInFocus(set, clear); }
+void consoleSetSleepinessOfObjectInFocus(int value)
+{ collisionManager->setSleepinessOfObjectInFocus(value); }
+void consoleRotateObjectInFocusAroundAxis(uint axis, float degrees)
+{ collisionManager->rotateObjectInFocusAroundAxis(axis, degrees); }
+void consoleRotateObjectInFocusAroundVector(Vec3 axis, float degrees)
+{ collisionManager->rotateObjectInFocusAroundVector(axis, degrees); }
 }
+// ELF ConsoleClass174, executor 0x884CC60; BF2.exe constructor 0x6E02C4.
+BF2_CONSOLE_PROPERTY(useDeferredLoading, bool, collisionManager, setUseDeferredLoading,
+                     getUseDeferredLoading, kCollisionManagerConsoleTag)
+// ELF ConsoleClass175, executor 0x884D060; BF2.exe constructor 0x6E03D3.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(create, consoleCollisionCreate, collisionManager != 0,
+                                   std::string, kCollisionManagerConsoleTag)
+// ELF ConsoleClass176, executor 0x884D410; BF2.exe constructor 0x6E04F8.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setActiveLod, consoleSetActiveLod, collisionManager != 0,
+                                   int, kCollisionManagerConsoleTag)
+// ELF ConsoleClass177, executor 0x884D790; BF2.exe constructor 0x6E05D7.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setGeometry, consoleSetGeometry, collisionManager != 0,
+                                   bool, kCollisionManagerConsoleTag)
+// ELF ConsoleClass178, executor 0x884DB10; BF2.exe constructor 0x6E06C0.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setDrawDistance, consoleSetDrawDistance, collisionManager != 0,
+                                   float, kCollisionManagerConsoleTag)
+// ELF ConsoleClass179, executor 0x884DE90; BF2.exe constructor 0x6E07A2: float to bool.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(drawOnlyRoot, consoleDrawOnlyRoot, collisionManager != 0,
+                                   float, kCollisionManagerConsoleTag)
+// ELF ConsoleClass180, executor 0x884E230; BF2.exe constructor 0x6E089A.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(drawMeshes, consoleDrawMeshes, collisionManager != 0,
+                                   bool, kCollisionManagerConsoleTag)
+// ELF ConsoleClass181, executor 0x884E5B0; BF2.exe constructor 0x6E0983.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(drawBoundingBoxes, consoleDrawBoundingBoxes, collisionManager != 0,
+                                   bool, kCollisionManagerConsoleTag)
+// ELF ConsoleClass182, executor 0x884E930; BF2.exe constructor 0x6E0A6C.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(drawPivots, consoleDrawPivots, collisionManager != 0,
+                                   bool, kCollisionManagerConsoleTag)
+// ELF ConsoleClass183, executor 0x884ECB0; BF2.exe constructor 0x6E0B55.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(drawNormals, consoleDrawNormals, collisionManager != 0,
+                                   bool, kCollisionManagerConsoleTag)
+// ELF ConsoleClass184, executor 0x884F030; BF2.exe constructor 0x6E0C3E.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(drawTestedFaces, consoleDrawTestedFaces, collisionManager != 0,
+                                   bool, kCollisionManagerConsoleTag)
+// ELF ConsoleClass185, executor 0x884F3B0; BF2.exe constructor 0x6E0D27.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(drawIntersectFaces, consoleDrawIntersectFaces, collisionManager != 0,
+                                   bool, kCollisionManagerConsoleTag)
+// ELF ConsoleClass186, executor 0x884F730; BF2.exe constructor 0x6E0E10.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(drawSoldierMesh, consoleDrawSoldierMesh, collisionManager != 0,
+                                   bool, kCollisionManagerConsoleTag)
+// ELF ConsoleClass187, executor 0x884FAB0; BF2.exe constructor 0x6E0EF9.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(drawPrimitives, consoleDrawPrimitives, collisionManager != 0,
+                                   bool, kCollisionManagerConsoleTag)
+// ELF ConsoleClass188, executor 0x884FE30; BF2.exe constructor 0x6E0FE2.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(drawForces, consoleDrawForces, collisionManager != 0,
+                                   bool, kCollisionManagerConsoleTag)
 // BF2.exe 0x6E10CB/0x6E135C/0x6E1695: file-static void commands with the manager guard.
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(getNameOfObjectInFocus, consoleGetNameOfObjectInFocus,
                                    collisionManager != 0, kCollisionManagerConsoleTag)
+// ELF ConsoleClass190, executor 0x8850540; BF2.exe constructor 0x6E113B.
+BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(updateFlagsOfObjectInFocus, consoleUpdateFlagsOfObjectInFocus,
+                                   collisionManager != 0, U32, U32, kCollisionManagerConsoleTag)
+// ELF ConsoleClass191, executor 0x88508D0; BF2.exe constructor 0x6E127A.
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setSleepinessOfObjectInFocus, consoleSetSleepinessOfObjectInFocus,
+                                   collisionManager != 0, int, kCollisionManagerConsoleTag)
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(identityRotateObjectInFocus, consoleIdentityRotateObjectInFocus,
                                    collisionManager != 0, kCollisionManagerConsoleTag)
+// ELF ConsoleClass193, executor 0x8850FE0; BF2.exe constructor 0x6E13CC.
+BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(rotateObjectInFocusAroundAxis, consoleRotateObjectInFocusAroundAxis,
+                                   collisionManager != 0, uint, float, kCollisionManagerConsoleTag)
+// ELF ConsoleClass194, executor 0x88515D0; BF2.exe constructor 0x6E1511.
+BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(rotateObjectInFocusAroundVector, consoleRotateObjectInFocusAroundVector,
+                                   collisionManager != 0, Vec3, float, kCollisionManagerConsoleTag)
 BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(buildDebugCollisionMeshes, consoleBuildDebugCollisionMeshes,
                                    collisionManager != 0, kCollisionManagerConsoleTag)
 
@@ -715,8 +797,7 @@ ConsoleObjectList& collisionManagerConsoleObjects()
 // Loads all parts of a named collision mesh, or builds the exact Soldier_CollisionMesh fallback.
 // Skips loaded entries; a failed part deletes and truncates the remaining tail.
 // If no part supplies geometry 0, enables first-person collision on every surviving part.
-// The optional pre-v8 save-as-.new tool branch remains [FRONTIER].
-// buildEdgeInfo runs only on part 0; its former [FRONTIER - 1,399 B] body is implemented.
+// Optional conversion writes a V8 .new file; buildEdgeInfo runs only on part 0.
 namespace {
 int  s_collisionNewSuffixValue = 0;                         // ds:0x8ABB8B0
 int* s_collisionNewSuffixPtr   = &s_collisionNewSuffixValue; // ds:0x8ABB8B4 (the ".new" debug cell)
@@ -799,10 +880,22 @@ void CollisionManager::load(std::vector<CollisionMeshTemplate*>& parts)
         for (unsigned int i = 0; i < partCount; ++i)
             parts[i]->setUseCollisionAsFirstPerson();
 
-    // (tool mode: `if (*s_collisionConfigPtr && minor <= 7)` re-save as .new via
-    //  CollisionMeshTemplate::save - [FRONTIER], the cell is dormant, the arm is banked)
+    // ELF 0x083990E2..0x083992F9. The original does not guard a failed output open.
+    if (*s_collisionConfigPtr && minor <= 7)
+    {
+        const std::string outputPath = std::string("mods/bf2/") + path + ".new";
+        io::IStream* output = io::fileManager->open(outputPath, (io::IFileSystem::FileMode)0,
+                                                   (io::IFileSystem::FileAccess)2, 0);
+        const unsigned int outputMajor = 0, outputMinor = 8;
+        output->write(&outputMajor, 4);
+        output->write(&outputMinor, 4);
+        output->write(&partCount, 4);
+        for (int i = 0; i < static_cast<int>(partCount); ++i)
+            parts[i]->save(static_cast<io::INonlinearStream*>(output));
+        output->release();
+    }
 
-    parts[0]->buildEdgeInfo();                               // [FRONTIER] - part 0 only, as read
+    parts[0]->buildEdgeInfo();
 }
 
 // Records a line as two vertices and one segment color. drawDebugPrimitives consumes

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Compiled road instances with per-chunk visibility and renderer submission.
 // Distance arithmetic retains float association and unordered-comparison behavior.
 

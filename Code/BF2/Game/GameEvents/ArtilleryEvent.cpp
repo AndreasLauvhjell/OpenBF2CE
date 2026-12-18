@@ -44,6 +44,7 @@ ArtilleryEvent::ArtilleryEvent()
 // Complete PE7B23F0. The request constructor does not initialize the other
 // direction's fire tick/net id or the surrounding padding. See header for the
 // explicitly chosen source spelling of the unread fourth stack word.
+// BF2.exe 0x007B23F0
 ArtilleryEvent::ArtilleryEvent(int team, Vec2 target, unsigned int /*unusedWord*/)
     : GameEvent(), m_target(target), m_team(static_cast<unsigned char>(team)),
       m_artilleryType(ArtilleryTypeRequestFire)

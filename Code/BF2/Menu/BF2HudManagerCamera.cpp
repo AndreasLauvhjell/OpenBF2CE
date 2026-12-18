@@ -16,6 +16,7 @@ namespace dice { namespace hfe {
 extern IBase* squadManager;
 namespace hud {
 
+// BF2.exe 0x007513E0
 float BF2HudManager::getCommanderCameraHeight()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -31,6 +32,7 @@ float BF2HudManager::getCommanderCameraHeight()
     return m_field2bc;
 }
 
+// BF2.exe 0x007B2D20
 bool BF2HudManager::setCommanderCameraPosition(Vec2 position)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -49,6 +51,7 @@ bool BF2HudManager::setCommanderCameraPosition(Vec2 position)
     return true;
 }
 
+// BF2.exe 0x007B2E00
 Vec2 BF2HudManager::getCommanderPosition(bool relative)
 {
     Vec3 position(Vec3::getZero());
@@ -64,6 +67,7 @@ Vec2 BF2HudManager::getCommanderPosition(bool relative)
     return Vec2{position.x - center.x, position.z - center.y};
 }
 
+// BF2.exe 0x007B23B0
 bool BF2HudManager::zoomCommander()
 {
     if (!hudMap) return false;

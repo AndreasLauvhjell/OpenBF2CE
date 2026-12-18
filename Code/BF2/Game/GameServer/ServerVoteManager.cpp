@@ -255,6 +255,7 @@ void ServerVoteManager::changeMap(int mapIndex)
 
 // Checks conflicts against the relevant team vote, or all running votes for a map issue.
 // Team-only votes reject teams outside 1 and 2.
+// BF2.exe 0x005BE2B0.
 bool ServerVoteManager::voteInProgressConflictsWithNewIssue(Vote::VoteType type, int team)
 {
     if (type == Vote::VTMutiny)
@@ -290,6 +291,7 @@ bool ServerVoteManager::voteInProgressConflictsWithNewIssue(Vote::VoteType type,
 //   map -> m_mapVote (and any unknown type: `this`, as shipped);
 //   kick -> team-vote-only with a team in {1, 2}: that team's; else kickVotes[1] (the "all" box);
 //   mutiny -> the team's for {1, 2}, else mutinyVotes[0].
+// BF2.exe 0x005BE3A0.
 Vote* ServerVoteManager::getVoteObjectFromType(Vote::VoteType type, int team)
 {
     if (type == Vote::VTKickPlayer)

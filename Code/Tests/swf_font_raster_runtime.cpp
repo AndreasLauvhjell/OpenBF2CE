@@ -27,10 +27,16 @@ static void scanline_checks()
 	s_render_buffer = pixels;
 	s_glyph_render_size = 8;
 	software_trapezoid(0, 4, 1, std::nextafter(1.0f, 2.0f), 5, 5);
+#if defined(BF2X87_CLIENT_FLOAT)
+	// The quarter-ulp and half-ulp additions round back to one before the double store for ceil.
+	const int interpolated_left[] = { 1, 1, 1, 2 };
+#else
+	const int interpolated_left[] = { 1, 2, 2, 2 };
+#endif
 	for (int y = 0; y < 8; ++y)
 		for (int x = 0; x < 8; ++x)
-			check(pixels[y * 8 + x] == ((y < 4 && x >= (y ? 2 : 1) && x < 5) ? 255 : 0),
-				"interpolation retains fractional edge through double ceil");
+			check(pixels[y * 8 + x] == ((y < 4 && x >= interpolated_left[y] && x < 5) ? 255 : 0),
+				"interpolation follows the selected numeric arm before double ceil");
 	std::memset(pixels, 0, sizeof(pixels));
 	software_trapezoid(-2, 10, -4, -4, 20, 20);
 	for (int y = 0; y < 8; ++y)
@@ -52,10 +58,16 @@ static void scanline_checks()
 		std::nextafter(1.0f, 2.0f), 4, 4 };
 	draw_into_software_buffer accepter;
 	accepter.accept_trapezoid(99, trapezoid);
+#if defined(BF2X87_CLIENT_FLOAT)
+	// (1 + 2^-23)^2 rounds to 1 + 2^-22, so the offset cancels it to zero before ceil.
+	const int first_column = 0;
+#else
+	const int first_column = 1;
+#endif
 	for (int y = 0; y < 8; ++y)
 		for (int x = 0; x < 8; ++x)
-			check(pixels[y * 8 + x] == ((y == 0 && x >= 1 && x < 4) ? 255 : 0),
-				"transformed edge preserves product cancellation before float store");
+			check(pixels[y * 8 + x] == ((y == 0 && x >= first_column && x < 4) ? 255 : 0),
+				"transformed edge cancellation follows the selected numeric arm");
 	s_render_buffer = NULL;
 }
 
@@ -90,11 +102,21 @@ static void outline_checks()
 	check(render_glyph(&result, &shape), "nonempty outline produces image");
 	check(shape.calls == 1 && shape.tolerance == 24, "outline dispatch and tolerance");
 	check(result.m_image->m_width == 2 && result.m_image->m_height == 1, "oversample bounds crop");
-	// Rounded transform translation leaves the left edge just above zero.
-	check(image::scanline(result.m_image, 0)[0] == 191
+#if defined(BF2X87_CLIENT_FLOAT)
+	// PC24 cancels the transformed left edge to zero and rounds the origin ratio before products.
+	const int first_coverage = 255;
+	const float origin_x = 0.52083337306976318359375f;
+	const float origin_y = 0.47916698455810546875f;
+#else
+	// Rounded transform translation leaves the extended left edge just above zero.
+	const int first_coverage = 191;
+	const float origin_x = float(100.0L / 192.0L);
+	const float origin_y = float(1436.0L / 192.0L - 7);
+#endif
+	check(image::scanline(result.m_image, 0)[0] == first_coverage
 		&& image::scanline(result.m_image, 0)[1] == 63, "four-by-four sample coverage");
-	check(result.m_offset_x == float(100.0L / 192.0L)
-		&& result.m_offset_y == float(1436.0L / 192.0L - 7), "image origin uses shared wide ratio");
+	check(result.m_offset_x == origin_x && result.m_offset_y == origin_y,
+		"image origin follows the selected numeric ratio");
 	check(result.m_image_hash == result.m_image->compute_hash(), "image hash published after copying");
 	delete result.m_image;
 	s_render_buffer = NULL;
@@ -144,8 +166,13 @@ static void bitmap_checks()
 	glyph.m_uv_origin = point(-1, -1);
 	matrix transform;
 	draw_glyph(transform, glyph, rgba(7, 8, 9, 10), 131072);
-	check(observer.calls == 1 && observer.coordinates.m_x_min == 50331652.0f
-		&& observer.coordinates.m_y_min == 50331648.0f, "X subtraction stays wide while Y narrows");
+#if defined(BF2X87_CLIENT_FLOAT)
+	const float expected_x = 50331648.0f; // PC24 rounds 16777216 - (-1) before scaling by three.
+#else
+	const float expected_x = 50331652.0f;
+#endif
+	check(observer.calls == 1 && observer.coordinates.m_x_min == expected_x
+		&& observer.coordinates.m_y_min == 50331648.0f, "glyph subtraction and scaling follow the numeric arm");
 	const rect first = observer.coordinates;
 	draw_glyph(transform, glyph, rgba(7, 8, 9, 10), 65536);
 	check(observer.calls == 2 && observer.coordinates.m_x_min == first.m_x_min,
@@ -182,6 +209,8 @@ static void nominal_size_checks()
 
 int main(int argc, char** argv)
 {
+	if (argc >= 3 && std::strcmp(argv[argc - 2], "+noSound") == 0
+		&& std::strcmp(argv[argc - 1], "1") == 0) argc -= 2;
 	if (argc == 1 || std::strcmp(argv[1], "--nominal-size") == 0) nominal_size_checks();
 	if (argc == 1 || std::strcmp(argv[1], "--scanline") == 0) scanline_checks();
 	if (argc == 1 || std::strcmp(argv[1], "--outline") == 0) outline_checks();

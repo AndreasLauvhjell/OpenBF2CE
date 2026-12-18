@@ -316,6 +316,7 @@ void* RecoilCompTemplate::queryImplementation(unsigned int classId)
     return classId == CID_RecoilCompTemplate ? this : 0;
 }
 
+// BF2.exe 0x0061BEE0.
 bool RecoilCompTemplate::makeScript(io::IStream* stream)
 {
     const std::string text;

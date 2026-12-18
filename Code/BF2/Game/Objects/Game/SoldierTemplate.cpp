@@ -8,17 +8,21 @@
 #include "../../../Sound/SoldierSound.h"
 #include "../../../Core/ContentError.h"
 #include "../../../Core/Ids.h"
+#include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 
 namespace dice {
 namespace hfe {
 namespace world {
 
+// ELF .bss 0x08AADA00/01/04; BF2.exe 0x009F4A04/05/08.
+bool SoldierTemplate::m_drawSkeleton;
+bool SoldierTemplate::m_drawCollision;
+int SoldierTemplate::m_debugCharacterMode;
+
 // ELF D1 0x81B8A00 (D0 0x81B8B10) / dedicated PE 0x592670 (deleting wrapper
 // ). Both call releaseAnimation first, then destroy soundFilter, geometry3P,
 // geometry1P, another string, and BundleTemplate. The existing typed C++ members
-// supply their own teardown after this body. [UNRESOLVED] The additional string at
-// ELF +0x204 / PE +0x2B4 is still within the header's unmodeled _pad1F4 region;
-// its construction/layout recovery is separate, not an invented raw destructor call.
+// supply their own teardown after this body, including the string at ELF +0x204 / PE +0x2B4.
 SoldierTemplate::~SoldierTemplate()
 {
     releaseAnimation();
@@ -43,6 +47,15 @@ int SoldierTemplate::release()
     if (remaining == 0)
         delete this;
     return remaining;
+}
+
+// [INFERRED] Helper name for the complete block in Soldier's constructor:
+// ELF 0x81A67A3..0x81A67F9 (C1 0x81A6D13..0x81A6D69),
+// BF2.exe 0x5AC728..0x5AC745; dedicated PE 0x553838..0x553855.
+void SoldierTemplate::resolveTemplateCache() const
+{
+    if (!m_unresolved208)
+        m_unresolved208 = objectTemplateManager->getTemplate(m_unresolved204);
 }
 
 // BF2.exe 0x5F4830 / ELF 0x081B8C20: the manager calls this after assigning the template name.
@@ -86,6 +99,7 @@ bool SoldierTemplate::makeScript(io::IStream*)
 
 // , 23 B. The null guard and the exclusive use of the third-person
 // skeleton are identical on both ports; authoring before skeleton3P is therefore silently ignored.
+// BF2.exe 0x005F48F0.
 void SoldierTemplate::setSkeletonCollisionBone(const std::string& name, int material,
                                                 const Vec3& offset, float radius, float length)
 {

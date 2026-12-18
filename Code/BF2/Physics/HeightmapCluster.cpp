@@ -235,7 +235,8 @@ void HeightmapCluster::addHeightmap(const std::string& name, int sectorX, int se
     if (sectorX == 0 && sectorZ == 0)
         m_primaryHeightmap = heightmap;
 
-    // Tile origin in grid units: sector index times tile size, truncated to int by the ABI.
+    // Tile origin in world units: sector index times the tile's world size (m_heightmapSize, the
+    // metres per tile getWorldSize multiplies), truncated to int by the ABI.
     heightmap->setPos(static_cast<int>(sectorX * m_heightmapSize),
                       static_cast<int>(sectorZ * m_heightmapSize));      // vtable +0x34
 }
@@ -804,6 +805,7 @@ void HeightmapCluster::intersectCameraRay()
 
 // Updates the object grid, bakes intersecting water meshes into each tile, then processes consumed objects.
 // Requires every sector to contain a heightmap; tile results are not null-checked.
+// ELF 0x8386A30; BF2.exe 0x6E3580 (vtable 0x917060 +0xA4).
 void HeightmapCluster::compileWaterMeshesIntoHeightmap()
 {
     std::vector<IObject*> waterObjects;                                  // three zeroed words
@@ -820,11 +822,11 @@ void HeightmapCluster::compileWaterMeshesIntoHeightmap()
         }
     }
 
-    for (size_t i = 0; i < waterObjects.size(); ++i)
+    const unsigned int count = static_cast<unsigned int>(waterObjects.size());
+    for (unsigned int i = 0; i < count; ++i)
     {
-        // [UNRESOLVED] Missing absorbed-object state update with arguments (0,256).
-        // Identify and implement the correct IObject dispatch before treating this loop as complete.
-        (void)waterObjects[i];                                           // see above
+        // ELF 0x8386B00..0x8386B18 / PE 0x6E3620..0x6E362C: clear collision after all tiles.
+        waterObjects[i]->updateFlags(0, 0x100);
     }
 }
 

@@ -17,8 +17,118 @@ namespace bf2x87 {
 // Native libm supplies the transcendental approximation inside that range.
 inline Real sine(Real a) { return isFinite(a) && abs(a) >= std::ldexp(1.0L,63) ? a : sinValue(a); }
 inline Real cosine(Real a) { return isFinite(a) && abs(a) >= std::ldexp(1.0L,63) ? a : cosValue(a); }
+// [CHOSEN, not recovered] The binary32 policy keeps an unstored transcendental in binary64
+// until its consuming arithmetic operation. FSIN/FCOS do not obey precision control.
+inline Operand sineOperand(Operand a)
+{
+#if defined(_MSC_VER) && defined(_M_IX86) && defined(DEDICATED) && !DEDICATED
+    Operand result;
+    __asm {
+        fld a
+        fsin
+        fstp result
+    }
+    return result;
+#elif defined(BF2X87_CLIENT_FLOAT)
+    return isFinite(a) && std::fabs(a) >= std::ldexp(1.0,63) ? a : std::sin(a);
+#else
+    return sine(a);
+#endif
+}
+inline Operand cosineOperand(Operand a)
+{
+#if defined(_MSC_VER) && defined(_M_IX86) && defined(DEDICATED) && !DEDICATED
+    Operand result;
+    __asm {
+        fld a
+        fcos
+        fstp result
+    }
+    return result;
+#elif defined(BF2X87_CLIENT_FLOAT)
+    return isFinite(a) && std::fabs(a) >= std::ldexp(1.0,63) ? a : std::cos(a);
+#else
+    return cosine(a);
+#endif
+}
+// A retained FSIN followed by two multiplies, each obeying precision control.
+inline float sineProduct(Operand angle, Operand factor)
+{
+#if defined(_MSC_VER) && defined(_M_IX86) && defined(DEDICATED) && !DEDICATED
+    float result;
+    __asm {
+        fld angle
+        fsin
+        fmul factor
+        fstp result
+    }
+    return result;
+#else
+    return store(mul(sineOperand(angle), factor));
+#endif
+}
+inline float sineProduct(Operand angle, Operand first, Operand second)
+{
+#if defined(_MSC_VER) && defined(_M_IX86) && defined(DEDICATED) && !DEDICATED
+    float result;
+    __asm {
+        fld angle
+        fsin
+        fmul first
+        fmul second
+        fstp result
+    }
+    return result;
+#else
+    return store(mul(mul(sineOperand(angle), first), second));
+#endif
+}
+inline float cosineProduct(Operand angle, Operand factor)
+{
+#if defined(_MSC_VER) && defined(_M_IX86) && defined(DEDICATED) && !DEDICATED
+    float result;
+    __asm {
+        fld angle
+        fcos
+        fmul factor
+        fstp result
+    }
+    return result;
+#else
+    return store(mul(cosineOperand(angle), factor));
+#endif
+}
+inline float cosineProduct(Operand angle, Operand first, Operand second)
+{
+#if defined(_MSC_VER) && defined(_M_IX86) && defined(DEDICATED) && !DEDICATED
+    float result;
+    __asm {
+        fld angle
+        fcos
+        fmul first
+        fmul second
+        fstp result
+    }
+    return result;
+#else
+    return store(mul(mul(cosineOperand(angle), first), second));
+#endif
+}
 inline void trig(float angle, float& sineOut, float& cosineOut)
 {
+#if defined(_MSC_VER) && defined(_M_IX86) && defined(DEDICATED) && !DEDICATED
+    // MSVC x86 keeps the original instructions and both float stores.
+    float* sineDestination = &sineOut;
+    float* cosineDestination = &cosineOut;
+    __asm {
+        fld angle
+        fsincos
+        mov eax, cosineDestination
+        fstp dword ptr [eax]
+        mov eax, sineDestination
+        fstp dword ptr [eax]
+    }
+#else
     if (isFinite(angle) && abs(wide(angle)) >= std::ldexp(1.0L,63)) {
         // FSINCOS did not push a cosine. The second FSTP underflows the stack.
         cosineOut = angle;
@@ -29,6 +139,194 @@ inline void trig(float angle, float& sineOut, float& cosineOut)
     }
     cosineOut = store(cosine(wide(angle)));
     sineOut = store(sine(wide(angle)));
+#endif
+}
+
+// MSVCR71 _CIacos 0x7C343931 / _CIasin 0x7C3439FC. Their shared setup retains
+// precision control, so each add/subtract, multiply and root rounds before FPATAN.
+// The returned transcendental remains an Operand, never a policy-rounded Real.
+inline Operand arcTangentOperand(Operand y, Operand x)
+{
+#if defined(_MSC_VER) && defined(_M_IX86) && defined(DEDICATED) && !DEDICATED
+    Operand result;
+    __asm {
+        fld y
+        fld x
+        fpatan
+        fstp result
+    }
+    return result;
+#elif defined(__i386__) || defined(__x86_64__)
+    double yy = static_cast<double>(y), xx = static_cast<double>(x), result;
+    __asm__ volatile("fldl %1; fldl %2; fpatan; fstpl %0"
+                     : "=m"(result) : "m"(yy), "m"(xx) : "st", "st(1)");
+    return wideExact(result);
+#else
+    return wideExact(std::atan2(static_cast<double>(y), static_cast<double>(x)));
+#endif
+}
+inline Operand runtimeArcCosine(Operand value)
+{
+    if (std::fabs(static_cast<double>(value)) < 1.0)
+    {
+        const Real root = squareRoot(mul(add(1.0f, value), sub(1.0f, value)));
+        return arcTangentOperand(root, value);
+    }
+    if (value == 1) return wideExact(0.0);
+    if (value == -1) return wideExact(3.141592653589793238462643383279502884L);
+    // The domain arm loads the negative indefinite; a NaN is quieted and propagated.
+    if (isNaN(value)) return wideQuiet(value);
+    std::feraiseexcept(FE_INVALID);
+    std::uint64_t indefinite = 0xfff8000000000000ULL;
+    double result;
+    std::memcpy(&result, &indefinite, sizeof(result));
+    return wideExact(result);
+}
+inline Operand runtimeArcSine(Operand value)
+{
+    if (std::fabs(static_cast<double>(value)) < 1.0)
+    {
+        const Real root = squareRoot(mul(add(1.0f, value), sub(1.0f, value)));
+        return arcTangentOperand(value, root);
+    }
+    if (value == 1 || value == -1)
+        return wideExact(std::copysign(1.570796326794896619231321691639751442, static_cast<double>(value)));
+    return runtimeArcCosine(value); // same domain/NaN handling
+}
+
+// Clamped acos consumers in RendDX9 0x101AD41E/0x101ADEF1 and 0x101BA926.
+// MSVC x86 has no extended C++ carrier: keep FPATAN (or FLDPI) live until FCOM/FSUB.
+inline bool clampedArcCosineExceeds(float value, Operand limit, const float* factor = nullptr)
+{
+#if defined(_MSC_VER) && defined(_M_IX86) && !DEDICATED
+    const int endpoint = value == -1 ? -1 : value == 1 ? 1 : 0;
+    bool result;
+    __asm {
+        cmp endpoint, -1
+        je negativeEndpoint
+        cmp endpoint, 1
+        je positiveEndpoint
+        fld value
+        fld1
+        fadd st(0), st(1)
+        fld1
+        fsub st(0), st(2)
+        fmulp st(1), st(0)
+        fsqrt
+        fxch st(1)
+        fpatan
+        jmp compareAngle
+    negativeEndpoint:
+        fldpi
+        jmp compareAngle
+    positiveEndpoint:
+        fldz
+    compareAngle:
+        mov eax, factor
+        test eax, eax
+        jz unscaledLimit
+        fld dword ptr [eax]
+        fmul limit
+        jmp compareLimit
+    unscaledLimit:
+        fld limit
+    compareLimit:
+        fcompp
+        fnstsw ax
+        test ah, 5
+        setnp result
+    }
+    return result;
+#else
+    const Operand angle = runtimeArcCosine(value);
+    if (factor) limit = mul(*factor, limit);
+    return less(limit, angle);
+#endif
+}
+
+inline float clampedArcCosineSpan(float value, float bottom, float& top)
+{
+#if defined(_MSC_VER) && defined(_M_IX86) && !DEDICATED
+    const int endpoint = value == -1 ? -1 : value == 1 ? 1 : 0;
+    float result;
+    float* destination = &top;
+    __asm {
+        cmp endpoint, -1
+        je negativeEndpoint
+        cmp endpoint, 1
+        je positiveEndpoint
+        fld value
+        fld1
+        fadd st(0), st(1)
+        fld1
+        fsub st(0), st(2)
+        fmulp st(1), st(0)
+        fsqrt
+        fxch st(1)
+        fpatan
+        jmp subtractBottom
+    negativeEndpoint:
+        fldpi
+        jmp subtractBottom
+    positiveEndpoint:
+        fldz
+    subtractBottom:
+        mov eax, destination
+        fst dword ptr [eax]
+        fsub bottom
+        fabs
+        fstp result
+    }
+    return result;
+#else
+    const Operand angle = runtimeArcCosine(value);
+    top = store(angle);
+    return store(abs(sub(angle, bottom)));
+#endif
+}
+
+// MSVCR71 _CIfmod 0x7C343D6C / kernel 0x7C343D76: repeat FPREM while C2 is set.
+// FPREM itself ignores precision control; its incoming multiply/add does not.
+inline Operand runtimeRemainder(Operand numerator, double denominator)
+{
+#if defined(_MSC_VER) && defined(_M_IX86) && defined(DEDICATED) && !DEDICATED
+    Operand result;
+    __asm {
+        fld denominator
+        fld numerator
+    remainderLoop:
+        fprem
+        fnstsw ax
+        test ah, 4
+        jnz remainderLoop
+        fstp result
+        fstp st(0)
+    }
+    return result;
+#else
+    return wideExact(std::fmod(static_cast<double>(numerator), denominator));
+#endif
+}
+inline float advancePhase(float delta, float speed, float phase)
+{
+    return store(runtimeRemainder(add(mul(delta, speed), phase), 6.2831854820251465));
+}
+
+// D3DX9_25 0x00440609: unlike perspectiveScales, both trigonometric results are stored.
+inline void storedTrigPerspective(float fov, float aspect, float nearDistance,
+                                  float farDistance, float* output)
+{
+    float sine, cosine;
+    trig(store(mul(fov, 0.5f)), sine, cosine);
+    const Real scale = div(cosine, sine);
+    for (int i = 0; i < 16; ++i)
+        output[i] = 0.0f;
+    output[0] = store(div(scale, aspect));
+    output[5] = store(scale);
+    const Real depth = div(farDistance, sub(farDistance, nearDistance));
+    output[10] = store(depth);
+    output[11] = 1.0f;
+    output[14] = store(-mul(depth, nearDistance));
 }
 
 inline float multiply(float a, float b)
@@ -245,21 +543,37 @@ inline float effectiveDistance(float renderer, float global, float factor)
 }
 inline void packedRotation(float angle, short& sineOut, short& cosineOut)
 {
-    sineOut = lowShort(integer<std::int64_t>(mul(sine(wide(angle)),32767.0L)));
-    cosineOut = lowShort(integer<std::int64_t>(mul(cosine(wide(angle)),32767.0L)));
+    // RendDX9 0x1016F082..0x1016F0A1: no float spill between each transcendental and FMUL.
+#if defined(_MSC_VER) && defined(_M_IX86) && !DEDICATED
+    sineOut = lowShort(integer<std::int64_t>(sineProduct(wide(angle),32767.0L)));
+    cosineOut = lowShort(integer<std::int64_t>(cosineProduct(wide(angle),32767.0L)));
+#else
+    sineOut = lowShort(integer<std::int64_t>(mul(sineOperand(wide(angle)),32767.0L)));
+    cosineOut = lowShort(integer<std::int64_t>(mul(cosineOperand(wide(angle)),32767.0L)));
+#endif
 }
 inline void tableRotation(unsigned index, short& sineOut, short& cosineOut)
 {
     // FILD dword is signed even though the C++ parameter is unsigned.
-    const Real angle = mul(wide(lowWord(index)),wide(0.0015339808305725455284f));
-    sineOut = integer<short>(mul(sine(angle),32767.0L));
-    cosineOut = integer<short>(mul(cosine(angle),32767.0L));
+    const Real angle = mul(wideExact(lowWord(index)),wide(0.0015339808305725455284f));
+    // RendDX9 0x10171758..0x10171771: quantize the rounded product, not a rounded sine/cosine.
+#if defined(_MSC_VER) && defined(_M_IX86) && !DEDICATED
+    sineOut = integer<short>(sineProduct(angle,32767.0L));
+    cosineOut = integer<short>(cosineProduct(angle,32767.0L));
+#else
+    sineOut = integer<short>(mul(sineOperand(angle),32767.0L));
+    cosineOut = integer<short>(mul(cosineOperand(angle),32767.0L));
+#endif
 }
 inline void zoom(float radians, float halfScale, float reference, float& zoomOut, float& inverseOut)
 {
     const Real angle = mul(wide(radians),wide(halfScale));
     const float ref = store(mul(wide(reference),wide(halfScale)));
+#if defined(BF2X87_CLIENT_FLOAT) || (defined(_MSC_VER) && defined(_M_IX86) && defined(DEDICATED) && !DEDICATED)
+    const Real ratio = div(cotangentFromSinCos(angle), cotangentFromSinCos(ref));
+#else
     const Real ratio = div(div(cosine(angle),sine(angle)),div(cosine(wide(ref)),sine(wide(ref))));
+#endif
     zoomOut = store(ratio);
     inverseOut = ratio == 0 ? 0.0f : store(div(1.0L,ratio));
 }

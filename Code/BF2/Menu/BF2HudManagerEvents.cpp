@@ -37,6 +37,7 @@ extern IBase* squadManager;                      // ds:99EF84
 extern hud::BF2HudManager* hudManager;
 namespace hud {
 
+// BF2.exe 0x0074FB70
 void BF2HudManager::configureMap(const std::string& name)
 {
     if (!hudMap || !gameLogic) return;
@@ -57,6 +58,7 @@ void BF2HudManager::configureMap(const std::string& name)
     hudMap->setControlPointBaseTexture(std::move(texture), 2);
 }
 
+// BF2.exe 0x00752950
 void BF2HudManager::resetHudState()
 {
     setMenuLoading(false);
@@ -94,6 +96,7 @@ void BF2HudManager::resetHudState()
         if (*it) (*it)->resetSpamFilter();
 }
 
+// BF2.exe 0x0075C6F0
 void BF2HudManager::handleEvent(EventCategory category, unsigned int id,
                               EventNode* node, void* data)
 {
@@ -140,6 +143,7 @@ void BF2HudManager::handleEvent(EventCategory category, unsigned int id,
     }
 }
 
+// BF2.exe 0x00753B10
 void BF2HudManager::handleGameEvent(unsigned int id, EventNode*, void* data)
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
@@ -203,6 +207,7 @@ void BF2HudManager::handleGameEvent(unsigned int id, EventNode*, void* data)
 }
 
 // Leaves the previous HUD mode before entering the requested mode.
+// BF2.exe 0x00750510
 void BF2HudManager::applyModeTransition()
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();

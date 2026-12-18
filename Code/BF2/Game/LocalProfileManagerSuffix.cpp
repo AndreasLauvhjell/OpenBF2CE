@@ -25,6 +25,7 @@ namespace dice { namespace hfe {
 extern ClassManager* classManager;
 
 // Applies settings, discarding individual results. ControlSettings is applied separately.
+// BF2.exe 0x004A77E0.
 bool LocalProfileManager::applySettings(bool audioOnly)
 {
     if (!m_currentProfile)
@@ -43,6 +44,7 @@ bool LocalProfileManager::applySettings(bool audioOnly)
     return true;
 }
 
+// BF2.exe 0x004A7AD0.
 bool LocalProfileManager::hasDefaultVoiceSettings()
 {
     std::string path = getProfilesPath();
@@ -50,16 +52,19 @@ bool LocalProfileManager::hasDefaultVoiceSettings()
     return io::fileManager->fileExists(path); // PE4A7AD0; no singleton guard
 }
 
+// BF2.exe 0x004A84A0.
 unsigned int LocalProfileManager::getNumDemoBookmarks()
 {
     return static_cast<unsigned int>(m_demoBookmarks.size()); // PE4A84A0
 }
 
+// BF2.exe 0x004A9680.
 LocalDemoBookmark* LocalProfileManager::getDemoBookmark(unsigned int index)
 {
     return m_demoBookmarks.data() + index; // PE4A9680 is deliberately unchecked
 }
 
+// BF2.exe 0x004ABA00.
 bool LocalProfileManager::removeDemoBookmark(unsigned int index)
 {
     // PE4ABA08 calls the virtual count, then uses an unsigned comparison.
@@ -70,6 +75,7 @@ bool LocalProfileManager::removeDemoBookmark(unsigned int index)
 }
 
 // : no host, no validation; otherwise the host's rule set (Menu/SwiffHost.cpp +0x26C).
+// BF2.exe 0x004A7D50.
 bool LocalProfileManager::validateProfileName(const std::string& name, std::string& error)
 {
     IBase* host = classManager->getSingleton(std::string("SwiffHost"));
@@ -134,11 +140,13 @@ bool loginOnlineAccount(LocalProfileManager& self, LocalProfile*& current, bool&
 }
 }
 
+// BF2.exe 0x004AA500.
 bool LocalProfileManager::loginOnline(const std::string& email, const std::string& password, bool remember)
 {
     return loginOnlineAccount(*this, m_currentProfile, m_profilesDirty, false, email, password, remember);
 }
 
+// BF2.exe 0x004AA750.
 bool LocalProfileManager::loginOnlineAlternate(const std::string& nick, const std::string& password, bool remember)
 {
     return loginOnlineAccount(*this, m_currentProfile, m_profilesDirty, true, nick, password, remember);
@@ -169,6 +177,7 @@ AudioSettings* voiceAudioSettings()                                     // ds:0x
 
 // Reads voice settings for the current profile and applies them through AudioSettings when successful.
 // Requires AudioSettings; rereads its singleton before each call.
+// BF2.exe 0x004A7B20.
 bool LocalProfileManager::loadVoiceSettings()
 {
     if (!m_currentProfile)
@@ -188,6 +197,7 @@ bool LocalProfileManager::loadVoiceSettings()
 }
 
 // Saves four voice settings, one per line, to BattleCommoDefaultUserSettings.con at the profiles root.
+// BF2.exe 0x004A8390.
 bool LocalProfileManager::saveVoiceSettings()
 {
     std::stringstream script(std::ios::in | std::ios::out);
@@ -202,6 +212,7 @@ bool LocalProfileManager::saveVoiceSettings()
 // Reads four voice defaults from a 512-byte buffer. Returns false for a missing,
 // unreadable, or empty file; otherwise returns true even if extraction fails.
 // A full buffer lacks a terminator and retains the original strlen overrun risk.
+// BF2.exe 0x004A7BC0.
 bool LocalProfileManager::readVoiceSettings(float& playback, float& capture, float& threshold, bool& boost)
 {
     if (!hasDefaultVoiceSettings())                                              // +0x94
@@ -225,6 +236,7 @@ bool LocalProfileManager::readVoiceSettings(float& playback, float& capture, flo
 
 // Logs in the first matching cached profile; refuses if one is already active.
 // With a password, matches the GameSpy nickname; without one, matches a password-free local profile name.
+// BF2.exe 0x004AAD00.
 bool LocalProfileManager::quickLogin(const std::string& name, const std::string& password)
 {
     if (m_currentProfile) {
@@ -267,6 +279,7 @@ std::string LocalProfileManager::getLoginPassword()
     return m_field38;
 }
 
+// BF2.exe 0x004A9440.
 bool LocalProfileManager::saveGlobalSettings()
 {
     IGlobalSettings* global = static_cast<IGlobalSettings*>(g_globalSettings);

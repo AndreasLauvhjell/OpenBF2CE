@@ -10,6 +10,8 @@
 #include <map>                                    // debug faces grouped by material
 #include "../Core/Debug.h"
 #include "../Core/Ids.h"
+#include "../Core/ClassManager.h"
+#include "../GeomMisc/DebugRenderer.h"
 #include "../Core/SettingsRepostitory.h"         // settings->boolGet("keepAINav") - dice's spelling
 #include "../Game/Objects/ObjectTemplate.h"      // getMaterialVector (+0xBC) - createMaterialMapping
 #include "../Game/Utility/Vars.h"                 // the load tail's two debug-mesh cells
@@ -26,6 +28,7 @@
 
 namespace dice {
 namespace hfe {
+extern ClassManager* classManager;
 #if !DEDICATED
 extern IBase* g_geometryTemplateManager;           // Game/Main/BF2Render.cpp
 #endif
@@ -513,6 +516,20 @@ void CollisionMeshTemplate::buildDebugMeshes(bool wreck)
                 continue;
             if (!getValidLod(static_cast<int>(geom), static_cast<int>(lod))->debugMesh)   // +0xAC
                 buildDebugMesh(static_cast<int>(geom), static_cast<int>(lod), wreck);
+        }
+    }
+}
+
+// ELF 83A12C0: the dedicated body retains the validity walk but emits no log text.
+void CollisionMeshTemplate::debugInfoToLog(int) const
+{
+    for (unsigned int geom = 0; geom < m_lods.size(); ++geom)
+    {
+        if (isGeomValid(static_cast<int>(geom)))
+        {
+            const CollisionGeom& data = m_lods[geom];
+            for (unsigned int lod = 0; lod < data.lods.size(); ++lod)
+                isLodValid(static_cast<int>(geom), static_cast<int>(lod));
         }
     }
 }
@@ -1140,6 +1157,41 @@ bool CollisionMeshTemplate::getDistance(int geom, int lod, bool noFacingFilter,
     return true;
 }
 
+// ELF 0x083A1380. Serializes raw LODs and builds their V8 trees before saving them.
+bool CollisionMeshTemplate::save(io::INonlinearStream* stream)
+{
+    if (!m_loaded)
+        return false;
+    const unsigned int geomCount = static_cast<unsigned int>(m_lods.size());
+    stream->write(&geomCount, 4);
+    for (unsigned int geom = 0; geom < geomCount; ++geom)
+    {
+        CollisionGeom& geometry = m_lods[geom];
+        const unsigned int lodCount = static_cast<unsigned int>(geometry.lods.size());
+        stream->write(&lodCount, 4);
+        for (unsigned int lod = 0; lod < lodCount; ++lod)
+        {
+            CollisionLod* data = geometry.lods[lod];
+            const unsigned int faceCount = static_cast<unsigned int>(data->faces.size());
+            stream->write(&faceCount, 4);
+            stream->write(data->faces.data(), faceCount * 8);
+            const unsigned int vertexCount = static_cast<unsigned int>(data->vertices.size());
+            stream->write(&vertexCount, 4);
+            stream->write(data->vertices.data(), vertexCount * 12);
+            stream->write(data->materials.data(), vertexCount * 2);
+            stream->write(&data->boundingBox, 24);
+            if (data->bsp.build(&data->vertices, &data->faces, static_cast<int>(lod)))
+            {
+                stream->write("1", 1);
+                data->bsp.save(stream);
+            }
+            else
+                stream->write("0", 1);
+        }
+    }
+    return true;
+}
+
 // Tests the capsule p0->p0+axis with radius against a valid LOD and appends contacts.
 // Output vectors are normals, positions and distances; only new entries transform back to world space.
 // Returns whether this call hit anything. Missing V8 trees return false; invalid LOD pointers are unguarded.
@@ -1208,13 +1260,27 @@ bool CollisionMeshTemplate::getDistanceToCapsules(int geom, int lod,
         p.z = pl.z * o2w[10] + pl.y * o2w[6] + pl.x * o2w[2] + o2w[14];
         if (s_debugDrawQueries)
         {
-            // ELF: DebugRenderer singleton +0x14 (CID_DebugSphereMeshTemplate, a 0x50-byte
-            // sphere descriptor at radius 0.1) - a client debug renderer [FRONTIER]; then the
-            // CollisionManager's +0x78 drawLine(position, position + normal, 0xFFFF).
+            // ELF 0x083A3E90..0x083A40E8; BF2.exe 0x705A10..0x705B6D.
+            ICollisionManager* manager = static_cast<ICollisionManager*>(
+                classManager->getSingleton(std::string("CollisionManager")));
+            geom::IDebugRenderer* renderer = static_cast<geom::IDebugRenderer*>(
+                classManager->getSingleton(std::string("DebugRenderer")));
+            Mat4 sphere;
+            std::memset(sphere.m, 0, sizeof(sphere.m));
+            sphere.m[0] = sphere.m[5] = sphere.m[10] = 0.1f;
+            const Vec3& spherePosition = outPositions[i];
+            sphere.m[12] = spherePosition.x;
+            sphere.m[13] = spherePosition.y;
+            sphere.m[14] = spherePosition.z;
+            sphere.m[15] = 1.0f;
+            renderer->queueGeometry(geom::CID_DebugSphereMeshTemplate, sphere, std::string(""));
+            const Vec3& normal = outNormals[i];
+            const Vec3& position = outPositions[i];
             Vec3 tip;
-            tip.x = n.x + p.x; tip.y = n.y + p.y; tip.z = n.z + p.z;
-            if (collisionManager)
-                collisionManager->drawLine(p, tip, 0xFFFFu);
+            tip.x = normal.x + position.x;
+            tip.y = normal.y + position.y;
+            tip.z = normal.z + position.z;
+            manager->drawLine(position, tip, 0xFFFFu);
         }
     }
     return anyHit;

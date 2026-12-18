@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Force-object lifecycle and input-driven force application.
 
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))

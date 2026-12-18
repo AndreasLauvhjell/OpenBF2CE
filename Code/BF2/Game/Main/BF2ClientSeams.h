@@ -8,8 +8,6 @@
 
 #include "../../Core/BuildConfig.h"
 
-#if !DEDICATED
-
 #include <string>
 #include <vector>
 
@@ -71,6 +69,7 @@ private:
 static_assert(sizeof(BF2Render) == 0x20, "BF2Render must retain the retail x86 allocation size");
 #endif
 
+#if !DEDICATED
 namespace hud {
 class BF2HudManager; // Menu/BF2HudManager.h: recovered construction, incomplete virtual surface
 } // namespace hud
@@ -122,8 +121,9 @@ extern IBase* g_serverLogoManager;                   // ds:0x987340  "ServerLogo
 bool        modInfo_vslot0x30(IBase* modInfo, const std::string& modName);      // IModInfo +0x30   startGame join result 8: getModFromPath != null
 bool        unresolvedGlobalA33C08_vslot0x18();                                 // +0x18   mainLoop (ragdoll viewer), 0x40D227: IAIInstance::isInitialized
 
+#endif // !DEDICATED
+
 } // namespace hfe
 } // namespace dice
 
-#endif // !dedicated
 #endif // GAME_MAIN_BF2CLIENTSEAMS_H

@@ -11,21 +11,25 @@
 
 namespace VOIP {
 
+// BF2VoipServer.dll 0x10008DC0
 CVoipRouterInstance::CVoipRouterInstance()
     : m_running(false)
 {
 }
 
+// BF2VoipServer.dll 0x10008E20
 CVoipRouterInstance::~CVoipRouterInstance()
 {
 }
 
+// BF2VoipServer.dll 0x100090F0
 VRESULT CVoipRouterInstance::Start()
 {
     m_running = true;
     return VRESULT_SUCCESS;
 }
 
+// BF2VoipServer.dll 0x10009100
 VRESULT CVoipRouterInstance::Stop()
 {
     m_running = false;
@@ -33,6 +37,7 @@ VRESULT CVoipRouterInstance::Stop()
 }
 
 // Empties the client table and then the channel table.
+// BF2VoipServer.dll 0x10008E80
 VRESULT CVoipRouterInstance::RemoveAllClients()
 {
     m_clients.Reset();
@@ -41,6 +46,7 @@ VRESULT CVoipRouterInstance::RemoveAllClients()
 }
 
 // Drops the session from both tables; the client table's result is the return value.
+// BF2VoipServer.dll 0x10008EA0
 VRESULT CVoipRouterInstance::RemoveClient(unsigned short sessionId)
 {
     m_outgoingChannels.RemoveSessionId(sessionId);
@@ -49,6 +55,7 @@ VRESULT CVoipRouterInstance::RemoveClient(unsigned short sessionId)
 
 // Rebuilds a client's routing state: drop any previous rows, insert the client, then add its
 // current channel to the outgoing table.
+// BF2VoipServer.dll 0x10008ED0
 VRESULT CVoipRouterInstance::SetClientData(const ClientData& data)
 {
     m_clients.Remove(data.m_sessionId);
@@ -62,6 +69,7 @@ VRESULT CVoipRouterInstance::SetClientData(const ClientData& data)
 }
 
 // Pops the trailing 16-bit session id; VRESULT_FAILURE when fewer than two bytes remain.
+// BF2VoipServer.dll 0x10008F60
 VRESULT CVoipRouterInstance::ExtractClientSessionId(char* data, int& length, unsigned short& sessionId)
 {
     if (length <= 1)
@@ -73,6 +81,7 @@ VRESULT CVoipRouterInstance::ExtractClientSessionId(char* data, int& length, uns
 }
 
 // Pops the trailing 8-bit packet id; VRESULT_FAILURE on an empty buffer.
+// BF2VoipServer.dll 0x10008F30
 VRESULT CVoipRouterInstance::ExtractPacketId(char* data, int& length, unsigned char& packetId)
 {
     if (length <= 0)
@@ -84,6 +93,7 @@ VRESULT CVoipRouterInstance::ExtractPacketId(char* data, int& length, unsigned c
 // Reads the speaker's session id from the tail, refreshes its connection identity, then dispatches
 // by packet id: 1/2/3 voice frames, 6 keep-alive. -4 when the id is missing, -7 when the speaker is
 // unknown, -1 otherwise.
+// BF2VoipServer.dll 0x10009440
 VRESULT CVoipRouterInstance::HandleIncomingPacket(unsigned char packetType, unsigned int connectionId, unsigned short clientId, char* data, int length)
 {
     int remaining = length;
@@ -113,6 +123,7 @@ VRESULT CVoipRouterInstance::HandleIncomingPacket(unsigned char packetType, unsi
 }
 
 // Selects outgoing set 0, then routes the whole frame.
+// BF2VoipServer.dll 0x10008F90
 VRESULT CVoipRouterInstance::HandlePacketVoiceFrameDefaultChannelSet(unsigned short sessionId, char* data, int length)
 {
     VRESULT result = m_clients.SelectOutgoingSingleChannelSet(sessionId, 0);
@@ -122,6 +133,7 @@ VRESULT CVoipRouterInstance::HandlePacketVoiceFrameDefaultChannelSet(unsigned sh
 }
 
 // The trailing byte is the outgoing set index and is not part of the routed audio.
+// BF2VoipServer.dll 0x10008FD0
 VRESULT CVoipRouterInstance::HandlePacketVoiceFrameAlternateChannelSet(unsigned short sessionId, char* data, int length)
 {
     if (!data || length <= 0)
@@ -135,6 +147,7 @@ VRESULT CVoipRouterInstance::HandlePacketVoiceFrameAlternateChannelSet(unsigned 
 
 // The trailing byte is a channel count; that many set indices precede it (read back to front) and
 // are not part of the routed audio.
+// BF2VoipServer.dll 0x100092B0
 VRESULT CVoipRouterInstance::HandlePacketVoiceFrameMultiChannelSet(unsigned short sessionId, char* data, int length)
 {
     if (!data || length <= 0)
@@ -161,6 +174,7 @@ VRESULT CVoipRouterInstance::HandlePacketVoiceFrameMultiChannelSet(unsigned shor
 
 // Appends the speaker's player id to the frame, then fans out through the client's selected
 // single set or every entry of its multi set. Refuses a frame that cannot take the extra field.
+// BF2VoipServer.dll 0x10009110
 VRESULT CVoipRouterInstance::RouteVoiceData(unsigned short sessionId, char* data, int length)
 {
     ClientData* client = m_clients.GetClientData(sessionId);
@@ -184,6 +198,7 @@ VRESULT CVoipRouterInstance::RouteVoiceData(unsigned short sessionId, char* data
 // Fans the frame out to every session listed on every channel of from->m_outgoingSets[setIndex],
 // skipping the speaker and any destination that is the sender's own connection/client. The index
 // is used unchecked, as shipped.
+// BF2VoipServer.dll 0x100091C0
 VRESULT CVoipRouterInstance::RouteVoiceDataToChannelSet(unsigned int setIndex, const ClientData* from, unsigned short sessionId, char* data, int length)
 {
     const ChannelArray& channels = from->m_outgoingSets[setIndex];
@@ -214,6 +229,7 @@ VRESULT CVoipRouterInstance::RouteVoiceDataToChannelSet(unsigned int setIndex, c
 
 // Pumps up to 128 packets. A failed or empty Receive ends the pass; a zero connection id is a
 // VRESULT_INVALID_STATE stop.
+// BF2VoipServer.dll 0x10009030
 VRESULT CVoipRouterInstance::Update()
 {
     if (!m_running)

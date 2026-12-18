@@ -547,7 +547,7 @@ void NetworkManager::removeNetworkable(unsigned short netId)
     INetworkableObject* networkableObject =
         static_cast<INetworkableObject*>(first->queryInterface(IID_INetworkableObject));
     if (networkableObject)
-        removeDescriptors(objectOfNetworkableObject(networkableObject));   // [FRONTIER]
+        removeDescriptors(objectOfNetworkableObject(networkableObject));
     else
         deleteDescriptorForId(netId);
 }

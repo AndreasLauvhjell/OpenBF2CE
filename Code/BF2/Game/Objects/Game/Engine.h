@@ -18,9 +18,9 @@ public:
 
     virtual void  handleUpdate(float, unsigned int);
     virtual void  reset();
-    virtual float getCurrentTorque() const;
+    virtual bf2x87::EngineValue getCurrentTorque() const;
     virtual void  updatePhysics(float dt);                                  // (+0x1B8)
-    virtual float getCurrentRatio() const;                                  // (+0x1BC)
+    virtual bf2x87::EngineValue getCurrentRatio() const;                     // (+0x1BC)
 
     void  feedbackLoop(Vec3 force, const Vec3& direction);
     float getAirDensity(float height) const;

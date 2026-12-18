@@ -139,6 +139,7 @@ public:
 
     // Options exposed through GeneralSettings console bindings and saved in General.con.
     // String setters take values by copy; float setters preserve the raw value bits.
+// BF2.exe 0x004B71E0.
     std::string getSortKey() const override        { return m_sortKey; }           //+28
     void  setSortKey(std::string value) override   { m_sortKey = value; }          //+2C
     int   getSortOrder() const override            { return m_sortOrder; }         //+30
@@ -151,63 +152,88 @@ public:
     void  setHUDTransparency(float value) override { m_hudTransparency = value; }  //+4C
     //  copies the four ints at +0x4C..+0x58 into the caller's record; 4B73F0 (retn 10h) stores
     // its four arguments there in argument order.
+// BF2.exe 0x004B7230.
     GeneralSettingsRgba getCrosshairColor() const override                         //+50
     { GeneralSettingsRgba c = { m_crosshairColor[0], m_crosshairColor[1], m_crosshairColor[2], m_crosshairColor[3] }; return c; }
+// BF2.exe 0x004B73F0.
     void  setCrosshairColor(int red, int green, int blue, int alpha) override      //+54
     { m_crosshairColor[0] = red; m_crosshairColor[1] = green; m_crosshairColor[2] = blue; m_crosshairColor[3] = alpha; }
     //  / 4BD5E0 copy three ints out; 4B7420 / 4B7440 (retn 0Ch) store three.
     GeneralSettingsRgb getBuddytagColor() const override                           //+58
     { GeneralSettingsRgb c = { m_buddytagColor[0], m_buddytagColor[1], m_buddytagColor[2] }; return c; }
+// BF2.exe 0x004B7420.
     void  setBuddytagColor(int red, int green, int blue) override                  //+5C
     { m_buddytagColor[0] = red; m_buddytagColor[1] = green; m_buddytagColor[2] = blue; }
     GeneralSettingsRgb getSquadtagColor() const override                           //+60
     { GeneralSettingsRgb c = { m_squadtagColor[0], m_squadtagColor[1], m_squadtagColor[2] }; return c; }
+// BF2.exe 0x004B7440.
     void  setSquadtagColor(int red, int green, int blue) override                  //+64
     { m_squadtagColor[0] = red; m_squadtagColor[1] = green; m_squadtagColor[2] = blue; }
     bool  getMinimapRotate() const override        { return m_minimapRotate; }     //+68
     void  setMinimapRotate(bool value) override    { m_minimapRotate = value; }    //+6C
+// BF2.exe 0x004B7270.
     float getMinimapTransparency() const override  { return m_minimapTransparency; } //+70
     void  setMinimapTransparency(float value) override { m_minimapTransparency = value; } //+74
     // Voting participation is the inverse of m_outOfVoting.
+// BF2.exe 0x004B7280.
     bool  getViewIntroMovie() const override       { return m_viewIntroMovie; }    //+78
+// BF2.exe 0x004B7290.
     void  setViewIntroMovie(bool value) override   { m_viewIntroMovie = value; }   //+7C
+// BF2.exe 0x004B72A0.
     bool  getOutOfVoting() const override          { return m_outOfVoting; }       //+80
+// BF2.exe 0x004B72B0.
     void  setOutOfVoting(bool value) override      { m_outOfVoting = value; }      //+84
     std::string getBFTVSaveDirectory() const override { return m_bftvSaveDirectory; } //+88
     void  setBFTVSaveDirectory(std::string value) override { m_bftvSaveDirectory = value; } //+8C
+// BF2.exe 0x004B72C0.
     bool  getConfirmQuit() const override          { return m_confirmQuit; }       //+90
+// BF2.exe 0x004B72D0.
     void  setConfirmQuit(bool value) override      { m_confirmQuit = value; }      //+94
     float getMapIconAlphaTransparency() const override { return m_mapIconAlphaTransparency; } //+98
     void  setMapIconAlphaTransparency(float value) override { m_mapIconAlphaTransparency = value; } //+9C
+// BF2.exe 0x004B72E0.
     bool  getUseAdvancedServerBrowser() const override { return m_useAdvancedServerBrowser; } //+A0
+// BF2.exe 0x004B72F0.
     void  setUseAdvancedServerBrowser(bool value) override { m_useAdvancedServerBrowser = value; } //+A4
     // SwiffPlayer's getListEntries("installedMaps") reads +0xA8 to keep only AI-capable map types.
+// BF2.exe 0x004B7300.
     bool  getUseBots() const override              { return m_useBots; }           //+A8
+// BF2.exe 0x004B7310.
     void  setUseBots(bool value) override          { m_useBots = value; }          //+AC
     int   getMaxBots() const override              { return m_maxBots; }           //+B0
     // Coop limits update max bots before the current bot count.
     void  setMaxBots(int value) override;                                          //+B4, out of line
+// BF2.exe 0x004B7330.
     bool  getMaxBotsIncludeHumans() const override { return m_maxBotsIncludeHumans; } //+B8
     void  setMaxBotsIncludeHumans(bool value) override { m_maxBotsIncludeHumans = value; } //+BC
+// BF2.exe 0x004B7350.
     float getBotSkill() const override             { return m_botSkill; }          //+C0
     void  setBotSkill(float value) override        { m_botSkill = value; }         //+C4
     // The awards date has no console binding, so profile loading reseeds it from the current time.
     // The movie's updateLastAwardsCheckDate action calls the setter directly.
     int   getLastAwardsCheckDate() const override  { return m_lastAwardsCheckDate; } //+C8
+// BF2.exe 0x004B1910.
     void  setLastAwardsCheckDate(int value) override { m_lastAwardsCheckDate = value; } //+CC
     bool  getAllowPunkBuster() const override      { return m_allowPunkBuster; }   //+D0
     void  setAllowPunkBuster(bool value) override  { m_allowPunkBuster = value; }  //+D4
+// BF2.exe 0x004B7370.
     bool  getItemSelectionReverseItems() const override { return m_itemSelectionReverseItems; } //+D8
+// BF2.exe 0x004B7380.
     void  setItemSelectionReverseItems(bool value) override { m_itemSelectionReverseItems = value; } //+DC
+// BF2.exe 0x004B7390.
     bool  getAutoReload() const override           { return m_autoReload; }        //+E0
+// BF2.exe 0x004B73A0.
     void  setAutoReload(bool value) override       { m_autoReload = value; }       //+E4
     // Runtime-only coop ratio and count; construction, defaults, and profile scripts leave them uninitialized.
+// BF2.exe 0x004B73B0.
     float getCoopBotRatio() const override         { return m_coopBotRatio; }      //+E8
+// BF2.exe 0x004B1930.
     void  setCoopBotRatio(float value) override    { m_coopBotRatio = value; }     //+EC
     int   getCoopBotCount() const override         { return m_coopBotCount; }      //+F0
     void  setCoopBotCount(int value) override;                                     //+F4, out of line
     // Auto-ready is forced during demo playback; otherwise it uses the stored setting.
     bool  getAutoReady() const override;                                           //+F8, out of line
+// BF2.exe 0x004B3B90.
     void  setAutoReady(bool value) override        { m_autoReady = value; }        //+FC
     //  is `mov eax, [ecx+0xC0]; ret` - the whole function. Retail's other caller is
     // GameClient::handleEvent's ECNetwork 3 arm, which reaches the object by name and hands the value
@@ -218,7 +244,9 @@ public:
     // ORs or clears single bits. SwiffPlayer's dice.bf2.Multiplay.getToggleFilter / setToggleFilter
     // rows are the callers of +0x10C / +0x110 - one per server-browser filter checkbox.
     void  setToggleFilters(int value) override     { m_toggleFilters = value; }    //+108
+// BF2.exe 0x004B5230.
     bool  getToggleFilter(int mask) const override { return (mask & m_toggleFilters) != 0; } //+10C
+// BF2.exe 0x004B5250.
     void  setToggleFilter(int mask, bool on) override                              //+110
     { if (on) m_toggleFilters |= mask; else m_toggleFilters &= ~mask; }
     // The played voice-over-help list: General.con's one row per entry reads back as a set.
@@ -228,9 +256,11 @@ public:
     // the favourite servers (+0xD4) and the server history (+0xE4)
     void  addFavouriteServer(const std::string& address, int queryPort,
                              const std::string& name) override;                   //+11C, out of line
+// BF2.exe 0x004B53D0.
     int   getNumFavouriteServers() const override { return static_cast<int>(m_favouriteServers.size()); } //+120
     //  / 4B6350 are `first + (index << 6)` with NO bounds test - spelled on the raw storage so a
     // checked-iterator build does not add one either.
+// BF2.exe 0x004B6330.
     GeneralServerEntry* getFavouriteServer(unsigned int index) override { return m_favouriteServers.data() + index; } //+124
     bool  isFavouriteServer(const std::string& address, int queryPort) override;  //+128, out of line
     bool  removeFavouriteServerEntry(unsigned int index) override;                 //+12C, out of line
@@ -238,7 +268,9 @@ public:
     GeneralServerEntry* findFavouriteServer(const std::string& address, int queryPort) override; //+134
     void  addServerHistory(const std::string& address, int queryPort,
                            const std::string& name, int lastPlayed) override;     //+138, out of line
+// BF2.exe 0x004B53F0.
     int   getServerHistoryCount() const override { return static_cast<int>(m_serverHistory.size()); } //+13C
+// BF2.exe 0x004B6350.
     GeneralServerEntry* getServerHistory(unsigned int index) override { return m_serverHistory.data() + index; } //+140
     void  sortServerHistory() override;                                            //+144, out of line
     bool  removeServerHistoryEntry(unsigned int index) override;                   //+148, out of line
@@ -248,6 +280,7 @@ public:
     void  clearFavouriteServers() override;                                        //+158, out of line
     // LCD display mode setting, also exposed through the movie's VideoSettings namespace.
     bool  getLCDDisplayModes() const override      { return m_lcdDisplayModes; }   //+15C
+// BF2.exe 0x004B5290.
     void  setLCDDisplayModes(bool value) override  { m_lcdDisplayModes = value; }  //+160
 
     // [CHOSEN, not recovered] Owner's tutorial option.

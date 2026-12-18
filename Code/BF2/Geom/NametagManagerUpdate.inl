@@ -863,14 +863,14 @@ void NametagManager::updatePlayerItemPosition(NametagItem* item)
         const float yTerm = vehicleForwardY * 0.0f;                          // [ebp+8]
         const float forwardDot = vehicleMatrix.m[10] * cameraMatrix.m[10]
                                + vehicleMatrix.m[8] * cameraMatrix.m[8] + yTerm;
-        const double angle = std::acos(static_cast<double>(
-            nametagClampFloat(forwardDot, -1.0f, 1.0f)));                    // 0x1000ED40, _CIacos
+        const bf2x87::Operand angle = bf2x87::runtimeArcCosine(
+            nametagClampFloat(forwardDot, -1.0f, 1.0f));                    // 0x1000ED40, _CIacos
         if (cameraMatrix.m[0] * vehicleMatrix.m[8] + cameraMatrix.m[2] * vehicleMatrix.m[10]
             + yTerm > 0.0f)
             item->m_iconRotation =
-                static_cast<float>(static_cast<double>(6.28318548f) - angle); // flt_101E2B9C
+                bf2x87::store(bf2x87::sub(6.28318548f, angle));             // flt_101E2B9C
         else
-            item->m_iconRotation = static_cast<float>(angle);
+            item->m_iconRotation = bf2x87::store(angle);
     }
 
     item->m_worldPosition = item->updatePosition();                          // slot +0x00

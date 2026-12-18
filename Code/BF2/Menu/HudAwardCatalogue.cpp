@@ -7,6 +7,7 @@
 namespace dice { namespace hfe { extern hud::BF2HudManager* hudManager; } }
 namespace dice { namespace hfe { namespace hud {
 
+// BF2.exe 0x007BF910
 HudAwardCatalogue::HudAwardCatalogue()
 {
     populateFirstGroup();
@@ -14,6 +15,7 @@ HudAwardCatalogue::HudAwardCatalogue()
     populateThirdGroup();
 }
 
+// BF2.exe 0x007B4600
 HudAwardDescription* HudAwardCatalogue::findAward(unsigned int awardId, unsigned int level)
 {
     const auto found = m_awards.find((std::uint64_t(level) << 32) | awardId);
@@ -41,6 +43,7 @@ void HudAwardCatalogue::addAward(unsigned int awardId, unsigned int level)
     value.notification = notification;
 }
 
+// BF2.exe 0x007B49E0
 void HudAwardCatalogue::populateFirstGroup()
 {
     addAward(1220118, 1);
@@ -136,6 +139,7 @@ void HudAwardCatalogue::populateFirstGroup()
     addAward(3242303, 0);
 }
 
+// BF2.exe 0x007BBB60
 void HudAwardCatalogue::populateSecondGroup()
 {
     addAward(1261119, 1);
@@ -185,6 +189,7 @@ void HudAwardCatalogue::populateSecondGroup()
     addAward(3260803, 0);
 }
 
+// BF2.exe 0x007BF660
 void HudAwardCatalogue::populateThirdGroup()
 {
     addAward(2270521, 0);

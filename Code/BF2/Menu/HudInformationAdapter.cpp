@@ -23,11 +23,29 @@
 #include <new>
 namespace dice { namespace hfe { namespace world { extern IBase* scoreManager; } } }
 namespace dice { namespace hfe { namespace hud {
+// BF2.exe 0x0075E703
+void HudInformationAdapter::setDisplayTickets(bool visible)
+{
+    setBool("EnemyTicketsShow", visible);
+    setBool("FriendlyTicketsShow", visible);
+}
 namespace {
 HudInformationLayer* information()
 {
     return static_cast<HudInformationLayer*>(g_hudInformationLayer);
 }
+// BF2.exe 0x00785860
+void __fastcall reportRegistrationError(const std::string& name, const std::string& container)
+{
+    const std::string caption = formatString("Failed to register: %s in %s", name.c_str(), container.c_str());
+#if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT))
+    // [CHOSEN, not recovered] Native counterpart of the MessageBoxA import.
+    macos::showMessageBox("Error RegisterData", caption.c_str());
+#else
+    MessageBoxA(0, "Error RegisterData", caption.c_str(), 0);
+#endif
+}
+// BF2.exe 0x007858C0
 bool registerBoolData(meme::System* system, bool* value,
                       const std::string& name, const std::string& container)
 {
@@ -39,19 +57,16 @@ bool registerBoolData(meme::System* system, bool* value,
         system->registerData(data, container.c_str());
         return true;
     }
-    const std::string caption = formatString("Failed to register: %s in %s", name.c_str(), container.c_str());
-#if (defined(__APPLE__) || defined(BF2_LINUX_CLIENT))
-    macos::showMessageBox("Error RegisterData", caption.c_str());
-#else
-    MessageBoxA(0, "Error RegisterData", caption.c_str(), 0); // caption/text ordering is retail
-#endif
+    reportRegistrationError(name, container); // BF2.exe 0x007858FB
     return false;
 }
+// BF2.exe 0x00785940
 bool __fastcall executeConsoleCommand(const std::string& command)
 {
     hudManager->queueConsoleCommand(command); // PE 0x78594B, virtual +35C
     return true;
 }
+// BF2.exe 0x00787110
 std::wstring teamDisplayName(int team) // 0x787110; name [INFERRED]
 {
     const std::string army = gameLogic->getTeamName(team);
@@ -64,6 +79,7 @@ std::wstring teamDisplayName(int team) // 0x787110; name [INFERRED]
     }
     return std::wstring(L"");
 }
+// BF2.exe 0x00786080
 std::wstring victoryHeadline() // 786080; [INFERRED] helper name
 {
     int winningTeam;
@@ -81,6 +97,7 @@ std::wstring victoryHeadline() // 786080; [INFERRED] helper name
     return hudManager->replaceWideTokenFromString(std::move(text), "#TEAMNAME#", std::move(team));
 }
 }
+// BF2.exe 0x007870B0
 HudInformationAdapter::HudInformationAdapter() : m_system(0)
 {
     eventManager->registerEventHandler(ECGame, this, 0);
@@ -90,12 +107,14 @@ HudInformationAdapter::HudInformationAdapter() : m_system(0)
     m_field018 = 0;
     m_mapZoom = 1;
 }
+// BF2.exe 0x00785960
 HudInformationAdapter::~HudInformationAdapter()
 {
     eventManager->unregisterEventHandler(ECGame, this);
     eventManager->unregisterEventHandler(ECHud, this);
 }
 void HudInformationAdapter::setSystem(meme::System* system) { m_system = system; }
+// BF2.exe 0x00785990
 bool HudInformationAdapter::registerData()
 {
     {
@@ -108,11 +127,13 @@ bool HudInformationAdapter::registerData()
     }
     return true;
 }
+// BF2.exe 0x00785A70
 bool HudInformationAdapter::registerFunctions()
 {
     information()->registerStringFunction("executeConsoleCommand", executeConsoleCommand);
     return true; // Retail ignores duplicate-registration failure.
 }
+// BF2.exe 0x00785D00
 bool HudInformationAdapter::setBool(std::string name, bool value)
 {
     bool* target = information()->getBoolByName(std::string(name.c_str()));
@@ -120,11 +141,13 @@ bool HudInformationAdapter::setBool(std::string name, bool value)
     *target = value;
     return true;
 }
+// BF2.exe 0x00785D70
 bool HudInformationAdapter::getBool(std::string name)
 {
     bool* target = information()->getBoolByName(std::string(name.c_str()));
     return target ? *target : false;
 }
+// BF2.exe 0x00785DD0
 bool HudInformationAdapter::setInt(std::string name, int value)
 {
     int* target = information()->getIntByName(std::string(name.c_str()));
@@ -132,11 +155,13 @@ bool HudInformationAdapter::setInt(std::string name, int value)
     *target = value;
     return true;
 }
+// BF2.exe 0x00785E40
 int HudInformationAdapter::getInt(std::string name)
 {
     int* target = information()->getIntByName(std::string(name.c_str()));
     return target ? *target : 0;
 }
+// BF2.exe 0x00785BE0
 bool HudInformationAdapter::setString(std::string name, std::string value)
 {
     const char** target = information()->getStringByName(std::string(name.c_str()));
@@ -144,6 +169,7 @@ bool HudInformationAdapter::setString(std::string name, std::string value)
     information()->updateString(target, value.c_str());
     return true;
 }
+// BF2.exe 0x00785C70
 bool HudInformationAdapter::setWideString(std::string name, std::wstring value)
 {
     const wchar_t** target = information()->getWideStringByName(std::string(name.c_str()));
@@ -151,11 +177,13 @@ bool HudInformationAdapter::setWideString(std::string name, std::wstring value)
     information()->updateWideString(target, value.c_str());
     return true;
 }
+// BF2.exe 0x00785F10
 float HudInformationAdapter::getFloat(std::string name)
 {
     float* target = information()->getFloatByName(std::string(name.c_str()));
     return target ? *target : 0.0f;
 }
+// BF2.exe 0x00785EA0
 bool HudInformationAdapter::setFloat(std::string name, float value)
 {
     float* target = information()->getFloatByName(std::string(name.c_str()));
@@ -163,15 +191,18 @@ bool HudInformationAdapter::setFloat(std::string name, float value)
     *target = value;
     return true;
 }
+// BF2.exe 0x00787090
 void HudInformationAdapter::handleEvent(EventCategory category, unsigned int, EventNode*, void*)
 {
     if (category == ECGame) world::playerManager->getLocalHumanPlayer();
 }
+// BF2.exe 0x00785BA0
 void HudInformationAdapter::setMapStatic(bool value)
 {
     setBool("MapStatic", value);
     eventManager->postEvent(ECHud, 10u, static_cast<void*>(0), 0.0f);
 }
+// BF2.exe 0x007893D0
 void HudInformationAdapter::setCloseToMine(bool value)
 {
     // The whole body: one setBool through +0x0C, its Boolean result discarded.
@@ -179,6 +210,7 @@ void HudInformationAdapter::setCloseToMine(bool value)
     setBool("CloseToMine", value);
 }
 
+// BF2.exe 0x00785AB0
 void HudInformationAdapter::setMapZoom(int level)
 {
     setInt("MapZoom", level); // The Boolean result is discarded before querying the HUD.
@@ -194,6 +226,7 @@ void HudInformationAdapter::setMapZoom(int level)
         else m_field010 = level;
     }
 }
+// BF2.exe 0x00785B40
 int HudInformationAdapter::getMapZoom()
 {
     if (!hudManager->getMap()->isExpandedMap()) return m_mapZoom;
@@ -201,6 +234,7 @@ int HudInformationAdapter::getMapZoom()
     const int mode = hudManager->getMode(); // complete helper74FEB0
     return mode == 17 || mode == 18 ? m_field018 : m_field010;
 }
+// BF2.exe 0x00787260
 void HudInformationAdapter::setTeam(int team)
 {
     const int enemy = team == 1 ? 2 : 1;
@@ -227,11 +261,13 @@ void HudInformationAdapter::setTeam(int team)
     setWideString("Team2NameString", team2Name);
 }
 
+// BF2.exe 0x00785F80
 void HudInformationAdapter::setSelectedTeam(int team)
 {
     setBool("Team1Selected", team == 1);
     setBool("Team2Selected", team == 2);
 }
+// BF2.exe 0x00786030
 bool HudInformationAdapter::setSelectedKit(int kit)
 {
     bool result;
@@ -241,6 +277,7 @@ bool HudInformationAdapter::setSelectedKit(int kit)
     }
     return result;
 }
+// BF2.exe 0x00785FD0
 bool HudInformationAdapter::setKitIconCount(int count)
 {
     bool visible = true;
@@ -253,6 +290,7 @@ bool HudInformationAdapter::setKitIconCount(int count)
     return result;
 }
 
+// BF2.exe 0x00786190
 void HudInformationAdapter::updateVictory()
 {
     setWideString("WinHeadlineString", victoryHeadline());
@@ -268,6 +306,7 @@ void HudInformationAdapter::updateVictory()
     } // Retail has no corresponding team-2/equal alpha arm.
 }
 
+// BF2.exe 0x00786260
 void HudInformationAdapter::setHudMode(int mode) // 786260, complete two-switch transition
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();

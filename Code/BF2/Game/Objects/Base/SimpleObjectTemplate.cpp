@@ -329,6 +329,7 @@ int SimpleObjectTemplate::getRef()
     return m_refCount;
 }
 
+// BF2.exe 0x00537048.
 int SimpleObjectTemplate::release()
 {
     const int refs = --m_refCount;

@@ -15,8 +15,11 @@ char* cloneFunctionName(const char* name)
     return result;
 }
 }
+// BF2.exe 0x0082E550
 Function::Function(const char* name) : m_name(cloneFunctionName(name)) {}
+// BF2.exe 0x0082E400
 Function::~Function() { ::operator delete(m_name); m_name = nullptr; }
+// BF2.exe 0x0082E510
 TypeDescriptor* Function::getClassType()
 {
     static ClassTypeDescriptor<Function, Object> type("dice::meme::Function");
@@ -32,6 +35,7 @@ bool Function::setName(const char* name)
     m_name = cloneFunctionName(name); // Retail frees before cloning; self-aliasing unsafe.
     return true;
 }
+// BF2.exe 0x0082E440
 bool Function::call(System* system)
 {
     if (m_name) systemPrintf(system, "Meme: FunctionCall: %s\r\n", m_name);

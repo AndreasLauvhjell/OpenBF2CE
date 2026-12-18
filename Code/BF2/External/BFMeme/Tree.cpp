@@ -19,6 +19,7 @@ namespace {
 
 const char kPresentName[] = "Bool";                       // ds:0x94F4D0
 
+// BF2.exe 0x00737DC0
 char* cloneTreeName(const char* name)                     // 0x737DC0
 {
     if (!name) return nullptr;
@@ -30,6 +31,7 @@ char* cloneTreeName(const char* name)                     // 0x737DC0
 
 // 0x83C900. Streams the node through +0x2C, then its child, previous and next (each sibling unlinked
 // from this node first), then deletes it.
+// BF2.exe 0x0083C900
 bool destroyNodes(System* system, Tree* tree, Stream* stream, TreeNode*& slot)
 {
     TreeNode* node = slot;
@@ -52,6 +54,7 @@ bool destroyNodes(System* system, Tree* tree, Stream* stream, TreeNode*& slot)
 bool streamNextProperties(System*, Tree*, Stream*, TreeNode*&);
 bool streamPreviousProperties(System*, Tree*, Stream*, TreeNode*&);
 
+// BF2.exe 0x0083CF00
 bool streamNodeProperties(System* system, Tree* tree, Stream* stream, TreeNode*& slot)   // 0x83CF00
 {
     TreeNode* node = slot;
@@ -62,6 +65,7 @@ bool streamNodeProperties(System* system, Tree* tree, Stream* stream, TreeNode*&
     return streamPreviousProperties(system, tree, stream, slot->m_previous);
 }
 
+// BF2.exe 0x0083CAE0
 bool streamNextProperties(System* system, Tree* tree, Stream* stream, TreeNode*& slot)   // 0x83CAE0
 {
     TreeNode* node = slot;
@@ -71,6 +75,7 @@ bool streamNextProperties(System* system, Tree* tree, Stream* stream, TreeNode*&
     return streamNextProperties(system, tree, stream, slot->m_next);
 }
 
+// BF2.exe 0x0083CF80
 bool streamPreviousProperties(System* system, Tree* tree, Stream* stream, TreeNode*& slot) // 0x83CF80
 {
     TreeNode* node = slot;
@@ -83,6 +88,7 @@ bool streamPreviousProperties(System* system, Tree* tree, Stream* stream, TreeNo
 bool saveNext(System*, Tree*, Stream*, TreeNode*);
 bool savePrevious(System*, Tree*, Stream*, TreeNode*);
 
+// BF2.exe 0x0083CC70
 bool saveNode(System* system, Tree* tree, Stream* stream, TreeNode* node)              // 0x83CC70
 {
     bool present = node != nullptr;
@@ -94,6 +100,7 @@ bool saveNode(System* system, Tree* tree, Stream* stream, TreeNode* node)       
     return savePrevious(system, tree, stream, node->m_previous);
 }
 
+// BF2.exe 0x0083C9B0
 bool saveNext(System* system, Tree* tree, Stream* stream, TreeNode* node)              // 0x83C9B0
 {
     bool present = node != nullptr;
@@ -104,6 +111,7 @@ bool saveNext(System* system, Tree* tree, Stream* stream, TreeNode* node)       
     return saveNext(system, tree, stream, node->m_next);
 }
 
+// BF2.exe 0x0083CD10
 bool savePrevious(System* system, Tree* tree, Stream* stream, TreeNode* node)          // 0x83CD10
 {
     bool present = node != nullptr;
@@ -122,6 +130,7 @@ bool loadPrevious(System*, Tree*, Stream*, TreeNode*&, TreeNode*);
 // starts false here.
 
 // 0x83CDA0: a child of `parent` (null for the root).
+// BF2.exe 0x0083CDA0
 bool loadNode(System* system, Tree* tree, Stream* stream, TreeNode*& slot, TreeNode* parent)
 {
     slot = nullptr;
@@ -136,6 +145,7 @@ bool loadNode(System* system, Tree* tree, Stream* stream, TreeNode*& slot, TreeN
 }
 
 // 0x83CA40: the next sibling of `previous`.
+// BF2.exe 0x0083CA40
 bool loadNext(System* system, Tree* tree, Stream* stream, TreeNode*& slot, TreeNode* previous)
 {
     slot = nullptr;
@@ -149,6 +159,7 @@ bool loadNext(System* system, Tree* tree, Stream* stream, TreeNode*& slot, TreeN
 }
 
 // 0x83CE60: the previous sibling of `next`.
+// BF2.exe 0x0083CE60
 bool loadPrevious(System* system, Tree* tree, Stream* stream, TreeNode*& slot, TreeNode* next)
 {
     slot = nullptr;
@@ -170,6 +181,7 @@ TreeNode::TreeNode(TreeNode* parent, TreeNode* next, TreeNode* previous, TreeNod
 {
 }
 TreeNode::~TreeNode() {}
+// BF2.exe 0x0083C8F0
 bool TreeNode::visit0x2c(System* system, Stream* stream) { return streamProperties(system, stream); }
 bool TreeNode::visit0x34(System* system, Stream* stream) { return streamProperties(system, stream); }
 bool TreeNode::visit0x38(System* system, Stream* stream) { return streamProperties(system, stream); }
@@ -179,6 +191,7 @@ bool TreeNode::visit0x38(System* system, Stream* stream) { return streamProperti
 Tree::Tree() : m_root(nullptr), m_name(nullptr) {}
 Tree::~Tree() { ::operator delete(m_name); m_name = nullptr; }   // the nodes are not freed here
 // 0x83D010: published on first use; the only caller is Stream::streamTree's null-type branch (0x837F80).
+// BF2.exe 0x0083D010
 TypeDescriptor* Tree::getClassType()
 {
     static ClassTypeDescriptor<Tree, Object> type("dice::meme::Tree");
@@ -187,6 +200,7 @@ TypeDescriptor* Tree::getClassType()
 TypeDescriptor* Tree::getType() { return getClassType(); }
 unsigned int Tree::getObjectSize() { return sizeof(Tree); }
 const char* Tree::getName() { return m_name; }
+// BF2.exe 0x008375C0
 bool Tree::setName(const char* name)
 {
     ::operator delete(m_name);
@@ -196,40 +210,47 @@ bool Tree::setName(const char* name)
 }
 bool Tree::slot_0x20() { return true; }
 
+// BF2.exe 0x0083CBC0
 bool Tree::visit0x2c(System* system, Stream* stream)
 {
     if (!Object::visit0x2c(system, stream)) return false;    // 0x82AC70: this->streamProperties
     return destroyNodes(system, this, stream, m_root);
 }
 
+// BF2.exe 0x0083D050
 bool Tree::streamProperties(System* system, Stream* stream)
 {
     if (!Object::streamProperties(system, stream)) return false;   // 0x4553F0: true
     return streamNodeProperties(system, this, stream, m_root);
 }
 
+// BF2.exe 0x0083D090
 bool Tree::visit0x34(System* system, Stream* stream)
 {
     return loadNode(system, this, stream, m_root, nullptr);
 }
 
+// BF2.exe 0x0083D0B0
 bool Tree::visit0x38(System* system, Stream* stream)
 {
     return saveNode(system, this, stream, m_root);
 }
 
+// BF2.exe 0x0083C8C0
 TreeNode* Tree::slot_0x40(System*, void*, bool* found, void*)
 {
     *found = false;
     return nullptr;
 }
 
+// BF2.exe 0x0083CC00
 TreeNode* Tree::createNode(System*, TreeNode* parent, TreeNode* next, TreeNode* previous, TreeNode* child)
 {
     void* allocation = ::operator new(sizeof(TreeNode));          // 0x737D60(0x14)
     return allocation ? new(allocation) TreeNode(parent, next, previous, child) : nullptr;
 }
 
+// BF2.exe 0x0083C8D0
 void Tree::deleteNode(System*, TreeNode*& node)
 {
     if (node)

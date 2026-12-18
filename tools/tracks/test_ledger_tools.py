@@ -159,6 +159,60 @@ BF2_CONSOLE_THING(gamma, f)
         self.assertNotIn("PE", got["gamma"][0])
         self.assertFalse(any(s for _, s in got.values()))
 
+
+class ImageCitations(Tree):
+    def test_image_tags_and_path_ownership_are_exclusive(self):
+        import pe_ledger as pe
+        address = 0x10001000
+        pool = {name: {address} for name in ("RendDX9.dll", "BF2Audio.dll", "Memory.dll",
+                "TextureAtlasBuilder.dll", "BF2VoipServer.dll", "BF2VoipServer.exe", "BF2.exe")}
+        cases = [
+            ("Code/BF2/Geom/A.cpp", "PE 0x10001000", "RendDX9.dll"),
+            ("Code/BF2/RendDX9/A.cpp", "sub_10001000", "RendDX9.dll"),
+            ("Code/BF2/RendMisc/A.cpp", "10001000", "RendDX9.dll"),
+            ("Code/BF2/Core/A.cpp", "RendDX9.dll 0x10001000", "RendDX9.dll"),
+            ("Code/BF2/RendDX9/TextureAtlas/TextureAtlasBuilder/A.cpp", "RendDX9 copy (0x10001000)", "RendDX9.dll"),
+            ("Code/BF2/IO/A.cpp", "ELF 0x08001000 / sub_10001000", "RendDX9.dll"),
+            ("Code/BF2/Core/A.cpp", "BF2VoipServer.dll 0x10001000", "BF2VoipServer.dll"),
+            ("Code/BF2/Geom/A.cpp", "BF2Audio.dll 0x10001000", "BF2Audio.dll"),
+            ("Code/BF2/Geom/A.cpp", "Memory.dll 0x10001000", "Memory.dll"),
+            ("Code/BF2/RendDX9/TextureAtlas/TextureAtlasBuilder/A.cpp", "PE 0x10001000", "TextureAtlasBuilder.dll"),
+            ("Code/BF2/RendDX9/TextureAtlas/TextureAtlasBuilder/A.cpp", "TAB 0x10001000", "TextureAtlasBuilder.dll"),
+            ("Code/BF2/Sound/SoundEngine/A.h", "sub_10001000", "BF2Audio.dll"),
+            ("Code/BF2/Memory/A.cpp", "PE 0x10001000", "Memory.dll"),
+            ("Code/BF2/VoipServer/A.cpp", "PE 0x10001000", "BF2VoipServer.dll"),
+            ("Code/BF2/VoipServer/BF2VoipServerShell.cpp", "PE 0x10001000", "BF2VoipServer.exe"),
+            ("Code/BF2/Sound/SoundEngine/A.h", "RendDX9.dll 0x10001000", "RendDX9.dll"),
+        ]
+        for path, text, owner in cases:
+            with self.subTest(path=path, text=text):
+                renderer = rl.addresses(text, pool, path)
+                other = pe.addresses(text, path, {k: v for k, v in pool.items() if k not in ("RendDX9.dll", "BF2.exe")})
+                self.assertEqual(renderer + other, [(owner, address)])
+
+    def test_tag_persists_until_next_tag_and_ranges_do_not_claim(self):
+        funcs = {"RendDX9.dll": {0x10001000, 0x10001010}, "BF2.exe": {0x401000}}
+        self.assertEqual([], rl.addresses("BF2Audio.dll " + "x " * 50 + "0x10001000", funcs))
+        for tag in ("ELF", "fh2", "E9", "editor", "RendDX9_r.dll", "SwiffPlayer.dll", "bf2_w32ded.exe",
+                    "OtherImage.dll", "OtherImage.exe", "libother.so", "libother.dylib"):
+            with self.subTest(tag=tag):
+                self.assertEqual([], rl.addresses(tag + " 0x10001000", funcs))
+        self.assertEqual([("RendDX9.dll", 0x10001010)], rl.addresses(
+            "BF2Audio.dll 0x10001000\n// RendDX9.dll 0x10001010", funcs))
+        for form in ("ds:0x10001000", "loc_10001000", "off_10001000", "+ 0x10001000", "..0x10001000"):
+            self.assertEqual([], rl.addresses(form, funcs))
+        self.assertEqual([("BF2.exe", 0x401000)], rl.addresses("client 0x00401000", funcs))
+        self.assertEqual([], rl.addresses("BF2Audio.dll 0x00401000", funcs))
+
+    def test_explicit_renderer_lists_and_foreign_lists(self):
+        funcs = {"RendDX9.dll": {0x10001000, 0x10001010}, "BF2.exe": {}}
+        self.assertEqual(2, len(rl.claimed("// RendDX9.dll 0x10001000, 0x10001010.", funcs)[0]))
+        self.assertEqual(([], []), rl.claimed("// BF2Audio.dll 0x10001000, 0x10001010.", funcs))
+        self.assertEqual(([], []), rl.claimed("// PE 0x10001000, 0x10001010.", funcs,
+                                            "Code/BF2/Sound/SoundEngine/A.cpp"))
+        self.assertEqual([("RendDX9.dll", 0x10001000)],
+                         rl.claimed("// PE 0x10001000, client 0x10001010.", funcs)[0])
+
     def test_ledger_row_done_and_stopping_macro_stops(self):
         self.write("Code/BF2/Geom/Con.cpp", """
 #define BF2_CONSOLE_THING(name, fn) static int s_##name = 1;

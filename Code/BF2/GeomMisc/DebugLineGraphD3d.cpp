@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Sample-history graphs for frame timing and renderer counters.
 
 #ifdef BF2_IMAGE_RENDDX9

@@ -136,6 +136,7 @@ ResourceManager::ResourceManager()
             << "Failed to register ResourceManager as event handler for ECCore.";
 }
 
+// PE 0x1000E3E0. The scalar-deleting wrapper inlines this destructor before its optional heap free.
 ResourceManager::~ResourceManager()
 {
     // The deleting destructor frees the object, not its reserved surface.

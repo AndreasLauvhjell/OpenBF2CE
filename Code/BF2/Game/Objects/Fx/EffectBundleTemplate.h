@@ -61,7 +61,7 @@ public:
     // for nothing else. [UNRESOLVED] what the distribution means when it is not -1.
     RandomDistribution m_dist2E0;                             // +0x2E0..+0x2F3
     RandomDistribution m_dist2F4;                             // +0x2F4..+0x307 [UNRESOLVED role]
-    float           m_field308;                               // 500.0f
+    float           m_field308;                               // emitter LOD distance cap, 501.0f
     float           m_emitFrequencyScaleFactorLowerBound;     // +0x30C = 0.05f
     float           m_field310;                               // -1.0f
     unsigned char   m_byte314;

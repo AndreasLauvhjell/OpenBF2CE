@@ -8,6 +8,7 @@
 #include <new>
 namespace dice { namespace meme {
 namespace {
+// BF2.exe 0x00737DC0
 char* copyName(const char* name) // 737DC0, ordinary allocation; no null guard on allocation
 {
     if (!name) return nullptr;
@@ -16,12 +17,14 @@ char* copyName(const char* name) // 737DC0, ordinary allocation; no null guard o
     std::memcpy(copy, name, size);
     return copy;
 }
+// BF2.exe 0x0083A1E0
 const char* separator(const char* name)
 {
     if (name) for (; *name; ++name) if (*name == '/' || *name == '\\') return name;
     return nullptr;
 }
 }
+// BF2.exe 0x00829CE0
 NameTreeNode::~NameTreeNode() { delete next; }
 const char* NameTreeNode::getName() { return nullptr; }
 bool NameTreeNode::setName(const char*) { return false; }
@@ -48,9 +51,11 @@ bool NameTreeNode::stream(System*, Stream*) { return false; }
 
 NameTreeContainer::NameTreeContainer(const char* name)
     : m_children(nullptr), m_name(copyName(name)) {}
+// BF2.exe 0x00829D30
 NameTreeContainer::~NameTreeContainer() // name, children, then base-owned next
 { ::operator delete(m_name); m_name = nullptr; delete m_children; }
 const char* NameTreeContainer::getName() { return m_name; }
+// BF2.exe 0x0083A4E0
 bool NameTreeContainer::setName(const char* name)
 {
     if (!name) return false;
@@ -62,6 +67,7 @@ void NameTreeContainer::setPayload(void* payload) { m_children = static_cast<Nam
 bool NameTreeContainer::isContainer() { return true; }
 NameTreeNode* NameTreeContainer::getChildren() { return m_children; }
 void NameTreeContainer::setChildren(NameTreeNode* children) { m_children = children; }
+// BF2.exe 0x0083A560
 bool NameTreeContainer::save(System* system) // next is visited even after child failure
 {
     bool result = true;
@@ -69,12 +75,14 @@ bool NameTreeContainer::save(System* system) // next is visited even after child
     if (next && !next->save(system)) return false;
     return result;
 }
+// BF2.exe 0x0083A510
 bool NameTreeContainer::contains(Object* object)
 {
     if (!object) return false;
     if (m_children && m_children->contains(object)) return true;
     return next ? next->contains(object) : false;
 }
+// BF2.exe 0x0083A5B0
 bool NameTreeContainer::insert(System* system, Object* object, const char* container)
 {
     if (!object) return false;
@@ -97,6 +105,7 @@ bool NameTreeContainer::insert(System* system, Object* object, const char* conta
     else { entry->next = m_children; m_children = entry; }
     return true;
 }
+// BF2.exe 0x0083A6A0
 NameTreeNode* NameTreeContainer::createContainer(System* system, const char* path)
 {
     if (!path || !*path) return nullptr;
@@ -123,6 +132,7 @@ NameTreeNode* NameTreeContainer::createContainer(System* system, const char* pat
     else { node->next = m_children; m_children = node; }
     return rest ? node->createContainer(system, rest) : node;
 }
+// BF2.exe 0x0083A7E0
 bool NameTreeContainer::eraseObject(System* system, Object* object)
 {
     NameTreeNode* previous = nullptr;
@@ -135,6 +145,7 @@ bool NameTreeContainer::eraseObject(System* system, Object* object)
     }
     return false;
 }
+// BF2.exe 0x0083A870
 bool NameTreeContainer::eraseNode(System* system, NameTreeNode* target)
 {
     NameTreeNode* previous = nullptr;
@@ -147,18 +158,21 @@ bool NameTreeContainer::eraseNode(System* system, NameTreeNode* target)
     }
     return false;
 }
+// BF2.exe 0x0083A900
 bool NameTreeContainer::preClose(System* system)
 {
     if (m_children && !m_children->preClose(system)) return false;
     if (next && !next->preClose(system)) return false;
     return true;
 }
+// BF2.exe 0x0083A940
 bool NameTreeContainer::close(System* system)
 {
     if (m_children && !m_children->close(system)) return false;
     if (next && !next->close(system)) return false;
     return true;
 }
+// BF2.exe 0x0083A980
 Object* NameTreeContainer::findObject(System* system, const char* path)
 {
     if (!path) return nullptr;
@@ -181,6 +195,7 @@ Object* NameTreeContainer::findObject(System* system, const char* path)
     }
     return next ? next->findObject(system, path) : nullptr;
 }
+// BF2.exe 0x0083AA30
 NameTreeNode* NameTreeContainer::findEntry(System* system, Object* object)
 {
     if (m_children) {
@@ -189,12 +204,14 @@ NameTreeNode* NameTreeContainer::findEntry(System* system, Object* object)
     }
     return next ? next->findEntry(system, object) : nullptr;
 }
+// BF2.exe 0x0083AAD0
 NameTreeNode* NameTreeContainer::findChild(const char* name)
 {
     for (NameTreeNode* node = m_children; node; node = node->next)
         if (!std::strcmp(node->getName(), name)) return node;
     return nullptr;
 }
+// BF2.exe 0x0083AA80
 NameTreeNode* NameTreeContainer::findParent(Object* object)
 {
     for (NameTreeNode* node = m_children; node; node = node->next) {
@@ -205,6 +222,7 @@ NameTreeNode* NameTreeContainer::findParent(Object* object)
     }
     return nullptr;
 }
+// BF2.exe 0x0083AB10
 bool NameTreeContainer::objectPath(Object* object, char* buffer, int capacity)
 {
     if (m_children) {
@@ -215,6 +233,7 @@ bool NameTreeContainer::objectPath(Object* object, char* buffer, int capacity)
     }
     return next ? next->objectPath(object, buffer, capacity) : false;
 }
+// BF2.exe 0x0083ABA0
 bool NameTreeContainer::nodePath(NameTreeNode* node, char* buffer, int capacity)
 {
     if (node == this) { std::strcat(buffer, m_name); return true; }
@@ -226,12 +245,14 @@ bool NameTreeContainer::nodePath(NameTreeNode* node, char* buffer, int capacity)
     }
     return next ? next->nodePath(node, buffer, capacity) : false;
 }
+// BF2.exe 0x0083AC40
 bool NameTreeContainer::stream(System* system, Stream* output)
 {
     if (m_children && !m_children->stream(system, output)) return false;
     if (next && !next->stream(system, output)) return false;
     return true;
 }
+// BF2.exe 0x0083AC90
 bool NameTreeRoot::close(System* system) // 83AC90, two passes before destroying anything
 {
     if (m_children && !m_children->preClose(system)) return false;
@@ -240,6 +261,7 @@ bool NameTreeRoot::close(System* system) // 83AC90, two passes before destroying
     if (next && !next->close(system)) return false;
     return true;
 }
+// BF2.exe 0x0083AD00
 bool NameTreeRoot::objectPath(Object* object, char* buffer, int capacity)
 {
     if (!buffer || !capacity) return false;
@@ -247,6 +269,7 @@ bool NameTreeRoot::objectPath(Object* object, char* buffer, int capacity)
     if (!object) return false;
     return NameTreeContainer::objectPath(object, buffer, capacity);
 }
+// BF2.exe 0x0083AD40
 bool NameTreeRoot::nodePath(NameTreeNode* node, char* buffer, int capacity)
 {
     if (!buffer) return false;
@@ -255,22 +278,28 @@ bool NameTreeRoot::nodePath(NameTreeNode* node, char* buffer, int capacity)
     return NameTreeContainer::nodePath(node, buffer, capacity);
 }
 const char* NameTreeObjectEntry::getName() { return m_object->getName(); }
+// BF2.exe 0x0083A220
 bool NameTreeObjectEntry::setName(const char* name) // 83A220, ignores object return
 { if (!name) return false; m_object->setName(name); return true; }
 Object* NameTreeObjectEntry::getObject() { return m_object; }
 void NameTreeObjectEntry::setPayload(void* object) { m_object = static_cast<Object*>(object); }
+// BF2.exe 0x0083A240
 bool NameTreeObjectEntry::contains(Object* object) // 83A240 includes null equality
 { return m_object == object || (next ? next->contains(object) : false); }
+// BF2.exe 0x0083A2C0
 bool NameTreeObjectEntry::eraseObject(System* system, Object* object)
 { return next ? next->eraseObject(system, object) : false; }
+// BF2.exe 0x0083A2E0
 bool NameTreeObjectEntry::eraseNode(System* system, NameTreeNode* node)
 { return next ? next->eraseNode(system, node) : false; }
+// BF2.exe 0x0083A300
 bool NameTreeObjectEntry::close(System* system)
 {
     if (m_object && !destroyRuntimeObject(reinterpret_cast<RuntimeObject*&>(m_object))) return false;
     if (next && !next->close(system)) return false;
     return true;
 }
+// BF2.exe 0x0083A340
 Object* NameTreeObjectEntry::findObject(System* system, const char* path)
 {
     if (!path || separator(path)) return nullptr;
@@ -279,18 +308,22 @@ Object* NameTreeObjectEntry::findObject(System* system, const char* path)
     if (comparison > 0) return nullptr;
     return next ? next->findObject(system, path) : nullptr;
 }
+// BF2.exe 0x0083A3B0
 NameTreeNode* NameTreeObjectEntry::findEntry(System* system, Object* object)
 { return m_object == object ? this : (next ? next->findEntry(system, object) : nullptr); }
+// BF2.exe 0x0083A3E0
 bool NameTreeObjectEntry::objectPath(Object* object, char* buffer, int capacity)
 {
     if (m_object == object) { std::strcat(buffer, object->getName()); return true; }
     return next ? next->objectPath(object, buffer, capacity) : false;
 }
+// BF2.exe 0x0083A430
 bool NameTreeObjectEntry::nodePath(NameTreeNode* node, char* buffer, int capacity)
 {
     if (this == node) { std::strcat(buffer, m_object->getName()); return true; }
     return next ? next->nodePath(node, buffer, capacity) : false;
 }
+// BF2.exe 0x0083A270
 bool NameTreeObjectEntry::save(System* system) // 83A270, next visited after failure
 {
     bool result = true;
@@ -298,6 +331,7 @@ bool NameTreeObjectEntry::save(System* system) // 83A270, next visited after fai
     if (next && !next->save(system)) return false;
     return result;
 }
+// BF2.exe 0x0083ADB0
 bool NameTreeObjectEntry::preClose(System* system)
 {
     if (m_object) {
@@ -307,6 +341,7 @@ bool NameTreeObjectEntry::preClose(System* system)
     if (next && !next->preClose(system)) return false;
     return true;
 }
+// BF2.exe 0x0083A480
 bool NameTreeObjectEntry::stream(System* system, Stream* output)
 {
     if (m_object && !output->streamObject(system, m_object, "Object", nullptr)) return false;

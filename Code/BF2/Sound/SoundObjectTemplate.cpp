@@ -462,15 +462,23 @@ void SoundObjectTemplate::setMinDistance(float v)
 float SoundObjectTemplate::getMinDistance() const { return m_minDistance; }
 
 // the one setter with a computed default: a (near-)zero half-volume distance is replaced
-// by 2 x getMinDistance() (virtual - through +0x120) x the minDistance multiplier before the
-// forward. The stored mirror keeps the RAW argument either way.
+// by a scaled minimum distance. The stored mirror keeps the raw argument either way.
 void SoundObjectTemplate::setHalfVolumeDistance(float v)
 {
     m_halfVolumeDistance = v;
     float forwarded = v;
     float av = v < 0.0f ? -v : v;                // andnps sign-strip in the ELF
     if (av <= 0.00000011920929f)                 // FLT_EPSILON as the ELF spells it
-        forwarded = (getMinDistance() + getMinDistance()) * m_minDistanceMultiplier;
+    {
+        // ELF 0x083F5457, client 0x007E3930, dedicated 0x00705360: one virtual query.
+        const float minimum = getMinDistance();
+        // [PLATFORM] The PEs multiply before doubling; the ELF doubles before multiplying.
+#if !DEDICATED || defined(_WIN32)
+        forwarded = (minimum * m_minDistanceMultiplier) * 2.0f;
+#else
+        forwarded = (minimum + minimum) * m_minDistanceMultiplier;
+#endif
+    }
     m_impl->setHalfVolumeDistance(forwarded * m_halfVolumeDistanceMultiplier);
 }
 float SoundObjectTemplate::getHalfVolumeDistance() const { return m_halfVolumeDistance; }

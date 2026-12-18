@@ -40,8 +40,13 @@ public:
             return false;
         while (m_position < m_text.size() && !isDelimiter(m_text[m_position]))
             ++m_position;
-        token = m_text.substr(start, m_position - start);
+        token = mid(m_text, start, m_position - start);
         return true;
+    }
+    // ELF 0x082B5640: preserves substring range checks and length clipping.
+    std::string mid(const std::string& text, unsigned long start, unsigned long count) const
+    {
+        return text.substr(start, count);
     }
 private:
     bool isDelimiter(unsigned char c) const

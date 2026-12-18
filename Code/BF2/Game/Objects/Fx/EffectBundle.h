@@ -18,6 +18,7 @@ extern bool g_effectsDisabled; // ; enableParticles is its inverse.
 
 class EffectBundle : public Bundle, public ISoundNode, public IEffectController
 {
+    friend struct EffectBundleConsoleAccess; // effectTweak's direct sound-intensity write
     friend class WheelEffectBundle; // ELF 82159CE / PE 5FC6AA: direct speed/has-speed stores.
 #if !DEDICATED
     friend class AirDraftEffectBundle; // BF2.exe 0x645B24..0x645B46: direct speed/has-speed stores.

@@ -80,7 +80,7 @@ offsets and base offsets. Python, zlib and Vorbis are excluded.
 | Area | Result |
 | --- | --- |
 | `char` signedness | Signed on both (`__CHAR_UNSIGNED__` undefined for `-arch arm64` and `-arch x86_64`). `wchar_t` is 4 bytes and signed on both. No difference. |
-| `long double` | arm64: 8 bytes, 53-bit mantissa. x86_64: 16 bytes, 64-bit mantissa. All 9 S2.10 files that use `long double` select `bf2x87::Real` under `__APPLE__`. The remaining `long double` text is in non-Apple arms or X87Compat. There are no `strtold`, `*l` libm calls or `%Lf`, and no project struct contains a `long double` (layout check). |
+| `long double` | arm64: 8 bytes, 53-bit mantissa. x86_64: 16 bytes, 64-bit mantissa. The audited native expressions use `bf2x87::Real`: binary32 for every client except MSVC x86, native/software extended for dedicated/AI and opt-in clients. See [current numeric policy](macos-port.md#port-rules). Remaining explicit `long double` uses include inactive platform arms and native-extended libm. No project struct contains a `long double` (layout check). |
 | `__BIGGEST_ALIGNMENT__` | 16 on x86_64, 8 on arm64. It affects only libc++ `max_align_t` users (above). malloc is 16-byte aligned on both. |
 | Float-to-unsigned conversion | New AST scan (`tools/macos/float_to_unsigned_scan.py`): 49 explicit or implicit FloatingToIntegral casts to 32/64-bit unsigned types in project code. 33 are clamped quantizers (25 network/player codecs) or Metal/effect conversions of non-negative or clamped values (8). For those, NaN also gives 0 on both architectures, so nothing differs. The 8 script-reachable unclamped sites are fixed (4272ca6). Left unchanged (8): `DestroyableObjectNetworkable.cpp:168` (hit points plus max wreck hit points; non-negative unless the armor invariant breaks), `SupplyDepot.cpp:241` (ammo ≥ 0; -1 is handled before), the settings-driven delays in `ServerGameLogic.cpp:459/516/750` and `GameClient.cpp:1723`, `EndOfRoundInfo.cpp:244`, and `CocoaHost.mm:27`. |
 | Float-to-signed out of range | Not scanned site by site. x86_64 gives INT_MIN, arm64 saturates, NaN gives 0. The S2.10 41-file inventory already routes x87 conversions through `bf2x87::integer`. The remaining plain `int` casts of in-range values are equal. The scanner can be pointed at signed types if a site shows up. (Retail MSVC `_ftol2` wraps through 64 bits, so x86_64 already differs from retail there. That is not arm64-specific.) |
@@ -392,7 +392,7 @@ What to watch for on arm64:
 - The `run.sh` watch list is a text filter. It finds named symptoms in the logs but does not
   replace reading the summaries and crash stacks.
 - No full x86_64 relink of this branch (touched TUs compiled for x86_64 only). The
-  coordinator's merge gate should rebuild `bf2_client` and `bf2` for x86_64.
+  integration gate should rebuild `bf2_client` and `bf2` for x86_64.
 - Signed float-to-int out-of-range sites are not inventoried (see the table above).
 - MSVC x86/x64 and Linux are not checked here. All edits are inside `__APPLE__`, in macOS
   or cross-build CMake branches, or in includes guarded by `_WIN32 && !_M_IX86` (the same

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Post-processing settings and device/event-listener owner. [INFERRED] source placement.
 // The published singleton is the owner's third interface (owner+8 on x86); preserve that adjustment.
 // [CHOSEN] named storage wraps the fixed owner layout. Also here: the mode selector (dword_1023F3D8)
@@ -40,9 +44,7 @@
 #include "../RendMisc/IRenderView.h"
 #include "../Menu/BF2HudManager.h"          // the mode selector's vehicle-HUD query
 #include "../Menu/HudVehicleInformation.h"
-#if !defined(_M_IX86)
-#include "../Platform/X87Compat.h"
-#endif
+#include "../Math/PortableX87.h"
 
 #include <new>
 #include <deque>
@@ -323,7 +325,7 @@ void RD9_THUNK pp_setRange(void* self RD9_THUNK_EDX, const float* a2)
 
     const float farRange = a2[1], nearRange = a2[0];
     float range[4];
-    // MSVC x64 takes the float arm too: its long double is binary64, so bf2x87::wide stops there.
+    // MSVC x64 evaluates these ordinary float expressions in binary32; x86 keeps its legacy path.
 #if defined(_M_IX86) || defined(_MSC_VER)
     const float inverse = 1.0f / (farRange - nearRange);
     range[0] = inverse;
@@ -875,7 +877,7 @@ void* postProductionCreateSineTexture()
     const float kStep = 0.0245436933f;                       // 0x3CC90FDB, 2pi / 256
     for (int y = 0; y < 0x100; ++y)
     {
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2X87_CLIENT_FLOAT)
         // [CHOSEN, not recovered] fsin and the scale stay in the x87 register before _ftol2.
         const unsigned int blue = static_cast<unsigned int>(bf2x87::toIntTruncate(bf2x87::add(
             bf2x87::mul(bf2x87::sinValue(bf2x87::mul(bf2x87::wide(y), bf2x87::wide(kStep))),
@@ -887,7 +889,7 @@ void* postProductionCreateSineTexture()
 #endif
         for (int x = 0; x < 0x100; ++x)
         {
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2X87_CLIENT_FLOAT)
             const unsigned int green = static_cast<unsigned int>(bf2x87::toIntTruncate(bf2x87::add(
                 bf2x87::mul(bf2x87::cosValue(bf2x87::mul(bf2x87::wide(x), bf2x87::wide(kStep))),
                             bf2x87::wide(127.0f)),
@@ -1517,8 +1519,7 @@ void drawGasMask(PostProductionOwner* o)
     effectBegin(o->effect);
     const float time = static_cast<float>(rendererPostTime());
     const float* const viewport = rendererGetRenderView()->getViewport();   // +0x48, +0x14
-    const float fraction = static_cast<float>(
-        std::fmod(static_cast<double>(time) * 0.3f, 1.0));
+    const float fraction = bf2x87::store(bf2x87::runtimeRemainder(bf2x87::mul(time, 0.3f), 1.0));
     if (raPath > 1)
         parameterAt<0x180>(o)->setValue(o->helperTextures[2], 0);      // TEXLAYER1: sine
     parameterAt<0x17C>(o)->setValue(target<0x7B4>(), 0);               // TEXLAYER0
@@ -1705,7 +1706,8 @@ void drawTV(PostProductionOwner* o)
     parameterAt<0x1D0>(o)->setValue(scalarBytes<0xC4, 12>(o), 0);     // TVCOLOR
 
     // fmod(time * 0.1f, 1.0) as a float; then its 256 multiple's fraction and sin(2 pi t).
-    const float fraction = static_cast<float>(std::fmod(rendererPostTime() * 0.1f, 1.0));
+    const float fraction = bf2x87::store(bf2x87::runtimeRemainder(
+        bf2x87::mul(bf2x87::wideExact(rendererPostTime()), 0.1f), 1.0));
     parameterAt<0x1A8>(o)->setFloat(fraction);
     const double scaled = static_cast<double>(fraction) * 256.0f;
     parameterAt<0x1AC>(o)->setFloat(static_cast<float>(scaled - static_cast<int>(scaled)));

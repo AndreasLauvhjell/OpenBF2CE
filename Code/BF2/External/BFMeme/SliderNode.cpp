@@ -15,6 +15,7 @@ namespace dice { namespace meme {
 // Node() first, then nine own words in the shipped order: the vptr
 // store sits between the zeroed group and the two 1.0 pairs, which is why the
 // member initializers below are not in declaration order in the binary.
+// BF2.exe 0x008337D0
 SliderNode::SliderNode()
     : Node(), m_grabOffset(0.0f), m_thumbOffset(0.0f), m_minimum(0.0f),
       m_maximum(1.0f), m_thumbSpan(1.0f), m_data(nullptr), m_child1(nullptr)
@@ -23,6 +24,7 @@ SliderNode::SliderNode()
     m_state.current = 1.0f;  // +28
 }
 
+// BF2.exe 0x00833AB0
 TypeDescriptor* SliderNode::getClassType()                // 833AB0, singletonA39E34
 {
     static ClassTypeDescriptor<SliderNode, Node> type("dice::meme::SliderNode");
@@ -34,6 +36,7 @@ int SliderNode::getChildCount() { return 2; }             // 828A70, shared with
 
 // not an array and not a range check: index 1 is the thumb and
 // everything else - zero, negative, out of range - is Node's own +04 slot.
+// BF2.exe 0x00833610
 Node*& SliderNode::getChild(int index)
 {
     if (index == 1) return m_child1;
@@ -42,6 +45,7 @@ Node*& SliderNode::getChild(int index)
 
 // The setter's fallback differs from the getter's: only 0 and 1 are
 // accepted here, and any other index writes nothing and still returns.
+// BF2.exe 0x00833630
 void SliderNode::setChild(int index, Node* child)
 {
     if (index == 0) { m_next = child; return; }
@@ -55,6 +59,7 @@ void SliderNode::setChild(int index, Node* child)
 // The span is the ordered difference, chosen by a single `fcomp`: only a
 // maximum strictly below the minimum takes the reversed subtraction, so an
 // unordered (NaN) compare falls with the normal case exactly as `<` does here.
+// BF2.exe 0x00833AF0
 void SliderNode::visitChildren(System* system, NodeState* state, const Rect* bounds,
                                NodeVisitor* visitor)
 {
@@ -74,6 +79,7 @@ void SliderNode::visitChildren(System* system, NodeState* state, const Rect* bou
 using namespace slider;
 
 // 833700: the thumb's width on a track of the given width.
+// BF2.exe 0x00833700
 float SliderNode::thumbExtent(const float* width) const
 {
     return static_cast<float>(m_thumbSpan / orderedSpan(m_minimum, m_maximum) * *width);
@@ -81,6 +87,7 @@ float SliderNode::thumbExtent(const float* width) const
 
 // 833740: places the thumb from the bound value; nothing without a Data. The value
 // scale uses the plain max - min (not the ordered span) as shipped.
+// BF2.exe 0x00833740
 void SliderNode::syncFromData(System* system, const float* width)
 {
     if (!m_data) return;
@@ -93,6 +100,7 @@ void SliderNode::syncFromData(System* system, const float* width)
 
 // 833660: Node's properties, then the cursor (thumb) node, the bound Data and the three
 // range floats, each stream answer gating the next.
+// BF2.exe 0x00833660
 bool SliderNode::streamProperties(System* system, Stream* stream)
 {
     if (!Node::streamProperties(system, stream)) return false;
@@ -106,6 +114,7 @@ bool SliderNode::streamProperties(System* system, Stream* stream)
 // 833B80: the thumb rectangle, painted with the slider's own state; under an effect it
 // gets a child context (the parent, no effect, the decoded state and its rate) as a
 // TransformNode builds one. Then Node's own paint.
+// BF2.exe 0x00833B80
 void SliderNode::paint(System* system, const NodeState* state, const Rect* bounds,
                        const Rect* clip, RenderContext* context)
 {
@@ -128,6 +137,7 @@ void SliderNode::paint(System* system, const NodeState* state, const Rect* bound
 // 833C90: the slider's state follows the pointer over the thumb (only while the parent
 // is pressed, edges included, NaN inside) and the parent's decoded state; then the thumb
 // updates, and a refusal stops the walk before Node's own update.
+// BF2.exe 0x00833C90
 bool SliderNode::update(System* system, const NodeState* state, const Rect* bounds, float delta)
 {
     Rect thumb = *bounds;
@@ -144,6 +154,7 @@ bool SliderNode::update(System* system, const NodeState* state, const Rect* boun
 // 833810: while a press is held the thumb follows the pointer (clamped into the track,
 // less the grab offset, kept inside [0, width - thumb]) and writes the value back to the
 // Data; otherwise it is placed from the Data. Always true.
+// BF2.exe 0x00833810
 bool SliderNode::updateSelf(System* system, const NodeState* state, const Rect* rect, float)
 {
     if (!m_data) return true;
@@ -172,6 +183,7 @@ bool SliderNode::updateSelf(System* system, const NodeState* state, const Rect* 
 // and records where on the thumb it landed. A press beside the thumb pages it by whole
 // thumb widths towards the pointer (clamped at both track ends), then the slider updates
 // once with a zero delta. A held or other press is refused.
+// BF2.exe 0x00833900
 bool SliderNode::onEvent1(System* system, const Rect* rect, const NodeState* state,
                           int first, int, int second)
 {
@@ -207,6 +219,7 @@ bool SliderNode::onEvent1(System* system, const Rect* rect, const NodeState* sta
 
 // 833A30, both slots +78 and +7C: the release of the primary press unlocks the pointer and
 // re-places the thumb from the Data. Never consumes the event.
+// BF2.exe 0x00833A30
 bool SliderNode::onEvent2(System* system, const Rect* rect, const NodeState*, int first, int)
 {
     if (first == 1) {

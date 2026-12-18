@@ -89,7 +89,8 @@ io::RegistredNetworkStats SimpleObjectNetworkable::m_stats("SimpleObjectNetworka
                                                            simpleStatsColour());
 
 // Initializes time, flags, vectors, and identity rotations.
-// exactTime and fields from hitPoints onward remain uninitialized until a snapshot writes them.
+// The retail-fixes entry "First replication comparisons use defined records" supplies
+// zeros for the timing probe and optional payload after the recovered vector stores.
 SimpleObjectNetworkable::UPDATE::UPDATE()
 {
     time   = 0.0f;
@@ -105,6 +106,17 @@ SimpleObjectNetworkable::UPDATE::UPDATE()
     vec74.x = 0.0f; vec74.y = 0.0f; vec74.z = 0.0f;
     vec80.x = 0.0f; vec80.y = 0.0f; vec80.z = 0.0f;
     vec8C.x = 0.0f; vec8C.y = 0.0f; vec8C.z = 0.0f;
+    // [CHOSEN, not recovered] Retail fix: "First replication comparisons use defined records".
+    // UPDATE constructors stop at +94 (ELF 08245B70, client 0062EDC0, dedicated 005E3180).
+    exactTime = 0.0f;
+    hitPoints = 0;
+    byte9C = false;
+    replicationState = 0;
+    weaponIndex[0] = weaponIndex[1] = weaponIndex[2] = 0;
+    parachuteAC = 0;
+    supplyB0 = 0;
+    pcoB4 = 0;
+    isDucking = 0;
 }
 
 // create - 0x8779920, 145 B: outer -> 0; new(0x5C); the usual factory shape; +0x50 = 1, +0x58 = 0.

@@ -8,6 +8,7 @@
 #include <cstring>
 namespace dice { namespace meme {
 namespace {
+// BF2.exe 0x00737DC0
 char* cloneTileName(const char* name)                       // 737DC0
 {
     if (!name) return nullptr;
@@ -18,6 +19,7 @@ char* cloneTileName(const char* name)                       // 737DC0
 }
 }
 
+// BF2.exe 0x007CB9E0
 Bf2TileNode::Bf2TileNode(const char* name, int count)
     : m_name(nullptr), m_count(count), m_thickness(0), m_horizontal(0)
 {
@@ -28,6 +30,7 @@ Bf2TileNode::Bf2TileNode(const char* name, int count)
 
 Bf2TileNode::~Bf2TileNode() { ::operator delete(m_name); m_name = nullptr; }
 
+// BF2.exe 0x007CBBD0
 TypeDescriptor* Bf2TileNode::getClassType()
 {
     static ClassTypeDescriptor<Bf2TileNode, Node> type("dice::meme::Bf2TileNode");
@@ -45,6 +48,7 @@ bool Bf2TileNode::setName(const char* name)
 }
 bool Bf2TileNode::slot_0x24() { return true; }
 
+// BF2.exe 0x007CB990
 bool Bf2TileNode::setOptions(int count, int thickness, int horizontal)
 {
     m_count = count;
@@ -56,6 +60,7 @@ bool Bf2TileNode::setOptions(int count, int thickness, int horizontal)
 // 7CBA60. The bounds are split into `count` steps along the run (the x87 quotient truncated to an
 // integer); each tile is `thickness` across, the bounds' extent along the run, and draws an
 // untextured quad with no clip through the context.
+// BF2.exe 0x007CBA60
 void Bf2TileNode::paintSelf(System* system, const NodeState*, const Rect* bounds, const Rect*,
                             RenderContext* context)
 {

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Owns the HUD modules and their shared menu system.
 #include "BF2HudManager.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
@@ -74,7 +78,7 @@ const std::string defaultSquadNames[27] = {
 // values. Only the rejected arm then materializes the double passed to ceil.
 bool commanderWaitRemaining(double last, double cooldown, double now, double& remaining)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const double minutesPerSecond = 1.0 / 60.0;
     double value;
     bool denied;
@@ -96,7 +100,7 @@ bool commanderWaitRemaining(double last, double cooldown, double now, double& re
     wait_done:
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // setp after test ah,41h: denied for a positive or unordered wait, not for <= 0.
     value = cooldown - (now - last) * minutesPerSecond;
     denied = !(value <= 0.0);
@@ -104,7 +108,7 @@ bool commanderWaitRemaining(double last, double cooldown, double now, double& re
     if (denied) remaining = value;
     return denied;
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const double minutesPerSecond = 1.0 / 60.0;
     double value;
     bool denied;
@@ -116,7 +120,7 @@ bool commanderWaitRemaining(double last, double cooldown, double now, double& re
 }
 int commanderWaitInteger(double remaining)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const double rounded = std::ceil(remaining);
 #if defined(_M_IX86)
     unsigned short original, truncating;
@@ -137,7 +141,7 @@ int commanderWaitInteger(double remaining)
     return _mm_cvttsd_si32(_mm_set_sd(rounded));
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const double rounded = std::ceil(remaining);
     unsigned short original, truncating;
     int result;
@@ -148,6 +152,7 @@ int commanderWaitInteger(double remaining)
 }
 }
 
+// BF2.exe 0x0074F0C0
 void BF2HudManager::cacheMouseInput(bool button)
 {
     io::IControlMap* map = static_cast<io::IControlMapManager*>(io::controlMapManager)->getActive();
@@ -157,6 +162,7 @@ void BF2HudManager::cacheMouseInput(bool button)
     }
 }
 
+// BF2.exe 0x007B1C50.
 void BF2HudManager::commanderApply() // 7B1C50; complete PE instructions read
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -188,6 +194,7 @@ void BF2HudManager::commanderApply() // 7B1C50; complete PE instructions read
     hudManager->enableVOHelpMessage(22);
 }
 
+// BF2.exe 0x007B2060
 void BF2HudManager::toggleUAVState()
 {
     if (!isCommanderShown()) return;
@@ -211,6 +218,7 @@ void BF2HudManager::toggleUAVState()
     }
 }
 
+// BF2.exe 0x0074F110
 void BF2HudManager::paint() // 74F110, complete21-instruction body
 {
     if (!menuLogic && game && gameLogic) {
@@ -219,10 +227,14 @@ void BF2HudManager::paint() // 74F110, complete21-instruction body
             ref2System->paint(); // Retail ignores the UI system's bool result.
     }
 }
+// BF2.exe 0x00751900
 bool BF2HudManager::isSayAllActive() { return m_field0b0; }
+// BF2.exe 0x00751910
 bool BF2HudManager::isSayTeamActive() { return m_field0b1; }
+// BF2.exe 0x00751920
 bool BF2HudManager::isSaySquadActive() { return m_field0b2; }
 
+// BF2.exe 0x007AFD10
 void BF2HudManager::sendKitMessage()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -234,6 +246,7 @@ void BF2HudManager::sendKitMessage()
     game->radioMessage(TCTeam, narrow, player, 0, true, false);
 }
 
+// BF2.exe 0x007AF8E0
 void BF2HudManager::refreshChatCategory(int category)
 {
     if (!hudChat) return;
@@ -245,6 +258,7 @@ void BF2HudManager::refreshChatCategory(int category)
     }
 }
 
+// BF2.exe 0x007AFE90
 void BF2HudManager::sendRequestForOrder()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -258,6 +272,7 @@ void BF2HudManager::sendRequestForOrder()
     sendRequestEvent(team, squad, static_cast<RequestEvent::RequestTypes>(1));
 }
 
+// BF2.exe 0x007AFF10
 void BF2HudManager::sendRequestEvent(int team, int squad, RequestEvent::RequestTypes type)
 {
     const bool server = gameLogic->isServer();
@@ -271,6 +286,7 @@ void BF2HudManager::sendRequestEvent(int team, int squad, RequestEvent::RequestT
     }
 }
 
+// BF2.exe 0x007B1340
 void BF2HudManager::submitSquadRename()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -282,6 +298,7 @@ void BF2HudManager::submitSquadRename()
     }
 }
 
+// BF2.exe 0x007B1520
 void BF2HudManager::leaveSquad()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -295,6 +312,7 @@ void BF2HudManager::leaveSquad()
     static_cast<ISquadManager*>(squadManager)->inviteToSquad(newTeam, squad, newId, false, false);
 }
 
+// BF2.exe 0x007B1750
 int BF2HudManager::findEmptySquad(int team)
 {
     for (int squad = 1; squad < 10; ++squad)
@@ -302,6 +320,7 @@ int BF2HudManager::findEmptySquad(int team)
     return -1;
 }
 
+// BF2.exe 0x007B15F0
 void BF2HudManager::createSquad(std::string name)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -322,6 +341,7 @@ void BF2HudManager::createSquad(std::string name)
     }
 }
 
+// BF2.exe 0x0074F180
 void BF2HudManager::setDone(bool done)
 {
     m_field24a = done;
@@ -342,6 +362,7 @@ void BF2HudManager::setDone(bool done)
     }
 }
 
+// BF2.exe 0x007B1F60
 void BF2HudManager::toggleArtilleryState()
 {
     if (!isCommanderShown() || !world::playerManager->getLocalHumanPlayer()) return;
@@ -353,6 +374,7 @@ void BF2HudManager::toggleArtilleryState()
         game->localGameInfoMessage(static_cast<TargetChannel>(14), "artillery_in_use");
     else setMode(22, true);
 }
+// BF2.exe 0x007B2180
 void BF2HudManager::toggleSupplyState()
 {
     if (!isCommanderShown()) return;
@@ -362,6 +384,7 @@ void BF2HudManager::toggleSupplyState()
         game->localGameInfoMessage(static_cast<TargetChannel>(14), "supplies_in_use");
     } else setMode(24, true);
 }
+// BF2.exe 0x007B2220
 void BF2HudManager::toggleVehicleDropState()
 {
     if (!isCommanderShown()) return;
@@ -372,6 +395,7 @@ void BF2HudManager::toggleVehicleDropState()
     } else setMode(25, true);
 }
 
+// BF2.exe 0x00751460
 void BF2HudManager::onManDown()
 {
     static_cast<HudInformationLayer*>(g_hudInformationLayer)->setDeathMessage(
@@ -382,6 +406,7 @@ void BF2HudManager::onManDown()
     if (isCommanderShown()) setMode(15, true);
     if (getMode() != 12) setMode(0, true);
 }
+// BF2.exe 0x007554F0
 void BF2HudManager::setSquadOrder(const SquadOrder& order)
 {
     m_order.orderId = order.orderId;
@@ -392,6 +417,7 @@ void BF2HudManager::setSquadOrder(const SquadOrder& order)
     m_order.flag2C = order.flag2C;
     // The retail ushort/byte stores leave the two padding regions untouched.
 }
+// BF2.exe 0x007B1440
 void BF2HudManager::toggleSquadCommander()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -411,6 +437,7 @@ void BF2HudManager::toggleSquadCommander()
     setMode(18, true);
 }
 
+// BF2.exe 0x00751560
 void BF2HudManager::onSpawn() // 751560, complete76 instructions
 {
     const float previous = m_field2ac;
@@ -430,6 +457,7 @@ void BF2HudManager::onSpawn() // 751560, complete76 instructions
     }
 }
 
+// BF2.exe 0x00751650
 void BF2HudManager::playRoundResultSound() // 751650, complete69 instructions
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -446,6 +474,7 @@ void BF2HudManager::playRoundResultSound() // 751650, complete69 instructions
     g_bfSound->playSound(m_field304);
 }
 
+// BF2.exe 0x00751720
 void BF2HudManager::showRoundResult() // 751720, complete146 instructions
 {
     if (m_field320 || !world::playerManager->getLocalHumanPlayer()) return;
@@ -470,27 +499,32 @@ void BF2HudManager::showRoundResult() // 751720, complete146 instructions
     }
 }
 
+// BF2.exe 0x007AFDD0
 void BF2HudManager::callForMedic()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     game->callForSpecialist(player, static_cast<HudNodeTypes>(46));
 }
+// BF2.exe 0x007AFE00
 void BF2HudManager::callForRevive()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     game->callForSpecialist(player, static_cast<HudNodeTypes>(49));
 }
+// BF2.exe 0x007AFE30
 void BF2HudManager::callForAmmo()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     game->callForSpecialist(player, static_cast<HudNodeTypes>(47));
 }
+// BF2.exe 0x007AFE60
 void BF2HudManager::callForRepair()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     game->callForSpecialist(player, static_cast<HudNodeTypes>(48));
 }
 
+// BF2.exe 0x00751520
 bool BF2HudManager::isPlayerAlive(world::IPlayer* player)
 {
     if (!player) return false;
@@ -499,6 +533,7 @@ bool BF2HudManager::isPlayerAlive(world::IPlayer* player)
     return static_cast<world::IArmorGLComp*>(object->m_armorComponent)->getStatus() == 1;
 }
 
+// BF2.exe 0x0074F320
 std::intptr_t BF2HudManager::getPlayerKitIcon(world::IPlayer* player, bool mapIcon, bool spotted)
 {
     if (!player) return 0;
@@ -532,6 +567,7 @@ std::intptr_t BF2HudManager::getPlayerKitIcon(world::IPlayer* player, bool mapIc
     return hud->getHudIcons()->miniMapIconPtr;
 }
 
+// BF2.exe 0x00751DB0
 bool BF2HudManager::isWithinAimThreshold(world::IObject* object, float threshold)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -567,10 +603,12 @@ bool BF2HudManager::isWithinAimThreshold(world::IObject* object, float threshold
     return dot > threshold; // A missing camera still compares zero with threshold.
 }
 
+// BF2.exe 0x00755E20
 void BF2HudManager::queueConsoleCommand(const std::string& command)
 {
     m_field2e0.push_back(command);
 }
+// BF2.exe 0x00755E60
 void BF2HudManager::executeQueuedConsoleCommands()
 {
     if (!m_field2e0.empty()) {
@@ -582,6 +620,7 @@ void BF2HudManager::executeQueuedConsoleCommands()
         m_field2e0.clear();
     }
 }
+// BF2.exe 0x00755F00
 void BF2HudManager::addTextureAtlas(const std::string& name)
 {
     bool found = false;
@@ -589,10 +628,12 @@ void BF2HudManager::addTextureAtlas(const std::string& name)
         if (entry == name) found = true; // Retail scans to the end even after a match.
     if (!found) m_field33c.push_back(name);
 }
+// BF2.exe 0x00756970
 const std::list<std::string>& BF2HudManager::getAtlasList()
 {
     return m_field33c;
 }
+// BF2.exe 0x00751B50
 void BF2HudManager::addFavouriteServer(bool favorite) // 751B50 tail call
 {
     static_cast<HudInformationLayer*>(g_hudInformationLayer)->setServerFavorite(favorite);
@@ -600,18 +641,21 @@ void BF2HudManager::addFavouriteServer(bool favorite) // 751B50 tail call
 
 // all three replace the same primary input data, then
 // dispatch their own no-argument send slot. The data callback result is ignored.
+// BF2.exe 0x007B3D00
 void BF2HudManager::sendSayAllText(std::string text)
 {
     m_field08c = text;
     m_field0a8[0]->setString(ref2System, m_field08c.c_str());
     sendSayAll();
 }
+// BF2.exe 0x007B3D60
 void BF2HudManager::sendSayTeamText(std::string text)
 {
     m_field08c = text;
     m_field0a8[0]->setString(ref2System, m_field08c.c_str());
     sendSayTeam();
 }
+// BF2.exe 0x007B3DC0
 void BF2HudManager::sendSaySquadText(std::string text)
 {
     m_field08c = text;
@@ -622,6 +666,7 @@ void BF2HudManager::sendSaySquadText(std::string text)
 // 7AF4A0..7AF8DB: first dispatch the ordinary chat, then always query the
 // local player, even with neither chat owner present. The second owner is the
 // commander view. Preserve the asymmetric category forwarding and null player.
+// BF2.exe 0x007AF4A0
 void BF2HudManager::addGlobalChat(std::wstring text, world::IPlayer* player, int team)
 {
     if (hudChat) hudChat->addPlayerMessage(text, player, team);
@@ -629,6 +674,7 @@ void BF2HudManager::addGlobalChat(std::wstring text, world::IPlayer* player, int
     if (m_field140 && local && local->getIsCommander())
         m_field140->addPlayerMessage(text, player, team);
 }
+// BF2.exe 0x007AF540
 void BF2HudManager::addTeamChat(std::wstring text, world::IPlayer* player, int team)
 {
     if (hudChat) hudChat->addGameMessage(text, player, team);
@@ -636,6 +682,7 @@ void BF2HudManager::addTeamChat(std::wstring text, world::IPlayer* player, int t
     if (m_field140 && local && local->getIsCommander())
         m_field140->addGameMessage(text, player, team);
 }
+// BF2.exe 0x007AF5E0
 void BF2HudManager::addSquadChat(std::wstring text, world::IPlayer* player, int team)
 {
     if (hudChat) hudChat->addKillMessage(text, player, team);
@@ -643,6 +690,7 @@ void BF2HudManager::addSquadChat(std::wstring text, world::IPlayer* player, int 
     if (m_field140 && local && local->getIsCommander())
         m_field140->addKillMessage(text, player, team);
 }
+// BF2.exe 0x007AF680
 void BF2HudManager::addRadioChat(std::wstring text, world::IPlayer* player, int team, int alternateCategory)
 {
     if (hudChat) hudChat->addRankMessage(text, player, team, alternateCategory);
@@ -650,6 +698,7 @@ void BF2HudManager::addRadioChat(std::wstring text, world::IPlayer* player, int 
     if (m_field140 && local && local->getIsCommander())
         m_field140->addRankMessage(text, player, team, 0);
 }
+// BF2.exe 0x007AF720
 void BF2HudManager::addCommanderChat(std::wstring text, world::IPlayer* player, int team)
 {
     if (hudChat) hudChat->addPersonalMessage(text, player, team);
@@ -657,6 +706,7 @@ void BF2HudManager::addCommanderChat(std::wstring text, world::IPlayer* player, 
     if (m_field140 && local && local->getIsCommander())
         m_field140->addGameMessage(text, player, team);
 }
+// BF2.exe 0x007AF7C0
 void BF2HudManager::addServerChat(std::wstring text, int team)
 {
     if (hudChat) hudChat->addNotice(text, team);
@@ -664,6 +714,7 @@ void BF2HudManager::addServerChat(std::wstring text, int team)
     if (m_field140 && local && local->getIsCommander())
         m_field140->addGameMessage(text, nullptr, team);
 }
+// BF2.exe 0x007AF850
 void BF2HudManager::addServerTeamChat(std::wstring text, int team)
 {
     if (hudChat) hudChat->addRequest(text, team);
@@ -672,18 +723,21 @@ void BF2HudManager::addServerTeamChat(std::wstring text, int team)
         m_field140->addGameMessage(text, nullptr, team);
 }
 
+// BF2.exe 0x00751930
 bool BF2HudManager::getChatFlag089() { return m_field089; }
 
 // 5AB2A0 is exactly RET 4. Caller756150 retains update's float dt in EDI;
 // 756325..756328 pushes that same word. This empty hook is retail, not a stub.
 void BF2HudManager::tickChatHook(float) {}
 
+// BF2.exe 0x00751320
 void BF2HudManager::enableVOHelpMessage(int id)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     if (player && !player->getVOHelpMessagePlayed(id))
         player->enableVOHelpMessage(id);
 }
+// BF2.exe 0x00751360
 void BF2HudManager::disableVOHelpMessage(int id)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -691,6 +745,7 @@ void BF2HudManager::disableVOHelpMessage(int id)
         player->disableVOHelpMessage(id);
 }
 
+// BF2.exe 0x007AF310
 void BF2HudManager::showDisconnectMessage(std::wstring text)
 {
     if (!m_field0bd) {
@@ -698,6 +753,7 @@ void BF2HudManager::showDisconnectMessage(std::wstring text)
         static_cast<HudInformationLayer*>(g_hudInformationLayer)->setDisconnectMessage(text);
     }
 }
+// BF2.exe 0x007AF360
 void BF2HudManager::clearDisconnectMessage()
 {
     if (m_field0bd) {
@@ -705,10 +761,12 @@ void BF2HudManager::clearDisconnectMessage()
         static_cast<HudInformationLayer*>(g_hudInformationLayer)->setDisconnectMessage(L"");
     }
 }
+// BF2.exe 0x007AF470
 void BF2HudManager::clearDeathMessage()
 {
     static_cast<HudInformationLayer*>(g_hudInformationLayer)->setDeathMessage(L"");
 }
+// BF2.exe 0x007AF3A0
 void BF2HudManager::showConnectionMessage(std::wstring text)
 {
     if (!m_field0be) {
@@ -717,6 +775,7 @@ void BF2HudManager::showConnectionMessage(std::wstring text)
     }
     static_cast<HudInformationLayer*>(g_hudInformationLayer)->setDisconnectMessage(text);
 }
+// BF2.exe 0x007AF3F0
 void BF2HudManager::clearConnectionMessage()
 {
     if (m_field0be) {
@@ -726,14 +785,20 @@ void BF2HudManager::clearConnectionMessage()
         if (player) hudVehicleInformation->m_killedState = !player->getIsAlive() || player->getIsManDown();
     }
 }
+// BF2.exe 0x0074F160
 meme::BfOccupiedVehicleData* BF2HudManager::getOccupiedVehicleData(int selector)
 { return selector == 1 ? hudVehicleInformation->m_occupiedData : nullptr; }
 void BF2HudManager::setMenuLoading(bool loading) { m_field0bf = loading; }
 bool BF2HudManager::isMenuLoading() { return m_field0bf; }
+// BF2.exe 0x00751B20
 void BF2HudManager::setSpottedObjectId(unsigned short id) { m_field1e4 = id; }
+// BF2.exe 0x00751F50
 void BF2HudManager::setSpottedPosition(Vec3 position) { m_field1e8 = position; }
+// BF2.exe 0x00751980
 void BF2HudManager::setAimThreshold(float threshold) { m_field1f4 = threshold; }
+// BF2.exe 0x00751990
 bool BF2HudManager::isPointerEnabled() { return m_field15c; }
+// BF2.exe 0x00751300
 void BF2HudManager::disablePointer()
 {
     m_field15c = false;
@@ -742,6 +807,7 @@ void BF2HudManager::disablePointer()
     // Retail guards the system only; its pointer object is unconditionally used.
 }
 
+// BF2.exe 0x007564A0
 BF2HudManager::BF2HudManager()
     : m_field010(), m_field038(), m_field060(), m_field084(150), m_field088(false),
       m_field08c(), m_field0b0(false), m_field0b1(false), m_field0b2(false),
@@ -797,6 +863,7 @@ BF2HudManager::BF2HudManager()
                                   0.0f, 0.7f, 0.3f, true));
 }
 
+// BF2.exe 0x00751B70
 bool BF2HudManager::onLevelLoaded()
 {
     if (m_field104)
@@ -822,6 +889,7 @@ bool BF2HudManager::onLevelUnloaded()
 }
 
 // Keep registration order, repeated global reads and the retail spelling.
+// BF2.exe 0x0074E090
 bool BF2HudManager::registerHudEvents()
 {
     eventManager->registerEvent(ECHud, 1, "ECHudHECloseToControlPoint");
@@ -903,12 +971,14 @@ bool BF2HudManager::refresh()
 }
 
 // preserve virtual forwarding, including overrides of setUpdate.
+// BF2.exe 0x007519D0
 void BF2HudManager::setPaint(bool enabled)
 {
     m_field248 = enabled;
     setUpdate(enabled);
 }
 
+// BF2.exe 0x007519F0
 void BF2HudManager::setUpdate(bool enabled)
 {
     m_field249 = enabled;
@@ -919,6 +989,7 @@ menu::Ref2System* BF2HudManager::getSystem()
     return ref2System;
 }
 
+// BF2.exe 0x007513A0
 bool BF2HudManager::hasActiveMenu()
 {
     if (isChatActive())
@@ -927,6 +998,7 @@ bool BF2HudManager::hasActiveMenu()
     return state != 0 && state != 2 && state != 9 && state != 10;
 }
 
+// BF2.exe 0x0074F480
 std::intptr_t BF2HudManager::getPlayerVehicleIcon(world::IPlayer* player, bool typeIcon)
 {
     if (!player)
@@ -941,6 +1013,7 @@ std::intptr_t BF2HudManager::getPlayerVehicleIcon(world::IPlayer* player, bool t
     return typeIcon ? component->getHudIcons()->typeIconPtr : component->getHudIcons()->miniMapIconPtr;
 }
 
+// BF2.exe 0x0074F210
 world::ICameraObject* BF2HudManager::getCameraObject(int team)
 {
     world::IObject* object = static_cast<world::IObject*>(
@@ -954,6 +1027,7 @@ world::ICameraObject* BF2HudManager::getCameraObject(int team)
     return camera;
 }
 
+// BF2.exe 0x0074F8D0
 std::intptr_t BF2HudManager::getPlayerRankIcon(world::IPlayer* player)
 {
     if (player)
@@ -974,6 +1048,7 @@ std::intptr_t BF2HudManager::getPlayerRankIcon(world::IPlayer* player)
     return m_field18c[0];
 }
 
+// BF2.exe 0x0074F980
 std::intptr_t BF2HudManager::getVehicleTypeIcon(int type)
 {
     switch (type)
@@ -995,6 +1070,7 @@ std::intptr_t BF2HudManager::getVehicleTypeIcon(int type)
 
 // The second default-vehicle and repeated current-vehicle reads are
 // observable virtual calls. A missing default vehicle is the special value 7.
+// BF2.exe 0x0074FAF0
 int BF2HudManager::getPlayerVehicleType(world::IPlayer* player)
 {
     if (!player)
@@ -1012,6 +1088,7 @@ int BF2HudManager::getPlayerVehicleType(world::IPlayer* player)
     return static_cast<world::IVehicleHudComp*>(object->m_vehicleHudComponent)->getHudInfo()->vehicleType;
 }
 
+// BF2.exe 0x0074F550
 void BF2HudManager::selectBoolColor(bool value, bool comparison,
     float& r, float& g, float& b, float& a,
     float unequalR, float unequalG, float unequalB, float unequalA,
@@ -1027,6 +1104,7 @@ void BF2HudManager::selectBoolColor(bool value, bool comparison,
     }
 }
 
+// BF2.exe 0x0074F4F0
 void BF2HudManager::selectFloatColor(float value, float comparison,
     float& r, float& g, float& b, float& a,
     float otherR, float otherG, float otherB, float otherA,
@@ -1044,12 +1122,14 @@ void BF2HudManager::selectFloatColor(float value, float comparison,
     }
 }
 
+// BF2.exe 0x0074F270
 world::Kit* BF2HudManager::getPlayerKit(world::IPlayer* player)
 {
     world::ISoldier* soldier = getPlayerSoldier(player);
     return soldier ? soldier->getKit() : nullptr;
 }
 
+// BF2.exe 0x0074F2A0
 world::ISoldier* BF2HudManager::getPlayerSoldier(world::IPlayer* player)
 {
     if (!player || !player->getDefaultVehicle())
@@ -1057,6 +1137,7 @@ world::ISoldier* BF2HudManager::getPlayerSoldier(world::IPlayer* player)
     return static_cast<world::ISoldier*>(player->getDefaultVehicle()->queryInterface(world::IID_ISoldier));
 }
 
+// BF2.exe 0x0074F2E0
 bool BF2HudManager::isPlayerOnFoot(world::IPlayer* player)
 {
     if (!player)
@@ -1065,12 +1146,14 @@ bool BF2HudManager::isPlayerOnFoot(world::IPlayer* player)
     return defaultVehicle == player->getVehicle(); // both null also compares equal
 }
 
+// BF2.exe 0x0074F250
 int BF2HudManager::getLocalPlayerTeam()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     return player ? player->getTeam() : 0;
 }
 
+// BF2.exe 0x007B09D0
 void BF2HudManager::ignorePlayer(int id)
 {
     if (isPlayerIgnored(id))
@@ -1081,6 +1164,7 @@ void BF2HudManager::ignorePlayer(int id)
         outputChatMessage(formatString("Error: Could not locate player: %d", id));
 }
 
+// BF2.exe 0x007B06A0
 void BF2HudManager::unignorePlayer(int id)
 {
     const auto found = std::find(m_field0e8.begin(), m_field0e8.end(), id);
@@ -1088,11 +1172,13 @@ void BF2HudManager::unignorePlayer(int id)
         m_field0e8.erase(found);
 }
 
+// BF2.exe 0x007B05A0
 bool BF2HudManager::isPlayerIgnored(int id)
 {
     return std::find(m_field0e8.begin(), m_field0e8.end(), id) != m_field0e8.end();
 }
 
+// BF2.exe 0x007B05D0
 std::string BF2HudManager::listIgnoredPlayers()
 {
     std::string result;
@@ -1126,6 +1212,7 @@ std::string& replaceChatMarker(std::string& text, const std::string& marker,
 }
 }
 
+// BF2.exe 0x007B0390
 void BF2HudManager::outputChatMessage(std::string text)
 {
     // Exact two-byte markers at 0x9357B4/B0/AC/A8, in shipped order.
@@ -1138,11 +1225,13 @@ void BF2HudManager::outputChatMessage(std::string text)
     io::mainConsole->output(output.str()); // unconditional; no newline is added
 }
 
+// BF2.exe 0x007518D0
 bool BF2HudManager::isChatActive()
 {
     return m_field0b0 || m_field0b1 || m_field0b2;
 }
 
+// BF2.exe 0x0074F5B0
 void BF2HudManager::showRankUpIcon(std::string path, float seconds)
 {
     if (seconds > 0.0f)
@@ -1157,6 +1246,7 @@ void BF2HudManager::showRankUpIcon(std::string path, float seconds)
         m_field104->setBool("ShowRankUpIcon", false);
 }
 
+// BF2.exe 0x0074F6B0
 void BF2HudManager::showMedalIcon(std::string path, float seconds)
 {
     if (seconds > 0.0f)
@@ -1171,6 +1261,7 @@ void BF2HudManager::showMedalIcon(std::string path, float seconds)
         m_field104->setBool("ShowMedalIcon", false);
 }
 
+// BF2.exe 0x0074F7F0
 void BF2HudManager::showWideHelp(std::wstring text, float seconds)
 {
     // PE +DC is ELF +E0: the single MSVC destructor slot shifts isPlayingDemo.
@@ -1184,11 +1275,13 @@ void BF2HudManager::showWideHelp(std::wstring text, float seconds)
         m_field104->setBool("IngameHelpShow", false);
 }
 
+// BF2.exe 0x0074F7B0
 void BF2HudManager::showHelp(std::string text, float seconds)
 {
     showWideHelp(hfe::toWideString(text), seconds);
 }
 
+// BF2.exe 0x0074EBD0
 void BF2HudManager::getString(meme::Data* data, std::string& out)
 {
     char buffer[256];
@@ -1199,6 +1292,7 @@ void BF2HudManager::getString(meme::Data* data, std::string& out)
 
 // Lookup is unconditional; the HUD-global test follows the nonempty
 // result test. The fallback is the Core conversion, not this object's +0x54.
+// BF2.exe 0x0074EF30
 std::wstring BF2HudManager::getLocalizedString(std::string key)
 {
     std::wstring localized = static_cast<io::ILexicon*>(io::lexicon)->getString(key);
@@ -1207,6 +1301,7 @@ std::wstring BF2HudManager::getLocalizedString(std::string key)
     return hfe::toWideString(key);
 }
 
+// BF2.exe 0x0074ED80
 std::wstring BF2HudManager::replaceWideToken(std::wstring text, std::string token,
                                             std::wstring replacement)
 {
@@ -1219,6 +1314,7 @@ std::wstring BF2HudManager::replaceWideToken(std::wstring text, std::string toke
     return result;
 }
 
+// BF2.exe 0x0074ECD0
 std::wstring BF2HudManager::replaceWideTokenFromString(std::wstring text, std::string token,
                                                        std::string replacement)
 {
@@ -1231,6 +1327,7 @@ std::wstring BF2HudManager::replaceWideTokenFromString(std::wstring text, std::s
     return result;
 }
 
+// BF2.exe 0x0074EEB0
 std::wstring BF2HudManager::replaceWideTokenFromInt(std::wstring text, std::string token,
                                                    int replacement)
 {
@@ -1239,6 +1336,7 @@ std::wstring BF2HudManager::replaceWideTokenFromInt(std::wstring text, std::stri
     return replaceWideTokenFromString(text, token, std::string(buffer));
 }
 
+// BF2.exe 0x0074EE30
 std::wstring BF2HudManager::replaceStringTokenFromInt(std::string text, std::string token,
                                                      int replacement)
 {
@@ -1247,6 +1345,7 @@ std::wstring BF2HudManager::replaceStringTokenFromInt(std::string text, std::str
     return replaceStringToken(text, token, std::string(buffer));
 }
 
+// BF2.exe 0x0074EC20
 std::wstring BF2HudManager::replaceStringToken(std::string text, std::string token,
                                               std::string replacement)
 {
@@ -1262,6 +1361,7 @@ std::wstring BF2HudManager::replaceStringToken(std::string text, std::string tok
 // Preserve the retail allocation bound (wide length + 1 bytes).
 // [UNRESOLVED] In a multibyte locale a truncated successful conversion can lack
 // a terminator; the shipped code still assigns it as a C string. Do not harden it.
+// BF2.exe 0x0074EFA0
 std::string BF2HudManager::toNarrowString(const std::wstring& text)
 {
     char* buffer = new char[text.size() + 1];
@@ -1275,6 +1375,7 @@ std::string BF2HudManager::toNarrowString(const std::wstring& text)
     return result;
 }
 
+// BF2.exe 0x0074F030
 std::wstring BF2HudManager::toWideString(const std::string& text)
 {
     wchar_t* buffer = new wchar_t[text.size() + 1];
@@ -1291,6 +1392,7 @@ std::wstring BF2HudManager::toWideString(const std::string& text)
 
 // The signed selection favors GI when both markers exist,
 // even when PI occurs first. Keep the shipped fallback and virtual call order.
+// BF2.exe 0x00751F80
 std::string BF2HudManager::replaceInputKeys(std::string text)
 {
     for (;;)
@@ -1365,6 +1467,7 @@ std::string BF2HudManager::replaceInputKeys(std::string text)
 
 // The signed selection favors GI when both markers exist,
 // even when PI occurs first. Keep the shipped fallback and virtual call order.
+// BF2.exe 0x00752490
 std::wstring BF2HudManager::replaceWideInputKeys(std::wstring text)
 {
     for (;;)

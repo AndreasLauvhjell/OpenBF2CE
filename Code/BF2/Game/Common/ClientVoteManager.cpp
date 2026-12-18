@@ -809,6 +809,7 @@ void ClientVoteManager::setVotingParticipationStatus(bool participate)
 // Synchronizes voting enablement, participation and team changes before advancing vote timers.
 // Team changes store the new team before resetting commander votes. Requires HUD services
 // on active paths; a missing player manager returns immediately.
+// BF2.exe 0x00599290.
 void ClientVoteManager::update(float dt)
 {
     if (!world::playerManager)                                     // : ds:0xA08F60

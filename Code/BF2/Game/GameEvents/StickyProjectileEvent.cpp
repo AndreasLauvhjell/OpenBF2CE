@@ -212,7 +212,7 @@ void StickyProjectileEvent::executeClient()
         {
             int out = 0;
             stickTo = world::findChildTypeIndex(anchor, m_childIndex,
-                                         world::CID_RotationalBundleTemplate, out);   // [FRONTIER]
+                                         world::CID_RotationalBundleTemplate, out);
         }
     }
 

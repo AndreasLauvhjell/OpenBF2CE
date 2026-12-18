@@ -19,6 +19,7 @@
 #include "../DestroyableObjectTemplate.h"                 // respawn/corner console block
 #include "../AntennaObjectTemplate.h"                     // the antenna.* console block
 #include "../ItemContainerTemplate.h"                     // unlockLevel / replaceItem
+#include "../ItemTemplate.h"
 #include "KitTemplate.h"                                  // the kit console block
 #include "KitPart.h"
 #include "SupplyDepot.h"
@@ -31,6 +32,8 @@
 #include "ObjectSpawner.h"
 #include "SoldierTemplate.h"
 #include "Trigger.h"
+#include "TemplateValueTypes.h"
+#include <utility>
 #include "AreaObject.h"
 #include <cstdio>
 #include <cstdlib>
@@ -45,6 +48,138 @@ void addConstantToAllConsoles(const std::string& name, const std::string& value)
 }
 
 namespace world {
+
+// ELF 0x0857C790: values outside 0..6 append nothing.
+std::ostream& operator<<(std::ostream& stream, AmmoType type)
+{
+    switch (static_cast<int>(type))
+    {
+    case 0: stream << "ATNone"; break;
+    case 1: stream << "ATAmmoBar"; break;
+    case 2: stream << "ATIcon"; break;
+    case 3: stream << "ATIconAndStrengthBar"; break;
+    case 4: stream << "ATIconAndReloadBar"; break;
+    case 5: stream << "ATIconNoText"; break;
+    case 6: stream << "ATIconAndHeatBar"; break;
+    }
+    return stream;
+}
+
+// ELF 0x0857C810: full name then short name, case-sensitive; no numeric conversion.
+std::istream& operator>>(std::istream& stream, AmmoType& type)
+{
+    std::string token;
+    stream >> token;
+    if (token == "ATNone" || token == "None") type = static_cast<AmmoType>(0);
+    else if (token == "ATAmmoBar" || token == "AmmoBar") type = static_cast<AmmoType>(1);
+    else if (token == "ATIcon" || token == "Icon") type = static_cast<AmmoType>(2);
+    else if (token == "ATIconAndStrengthBar" || token == "IconAndStrengthBar") type = static_cast<AmmoType>(3);
+    else if (token == "ATIconAndReloadBar" || token == "IconAndReloadBar") type = static_cast<AmmoType>(4);
+    else if (token == "ATIconNoText" || token == "IconNoText") type = static_cast<AmmoType>(5);
+    else if (token == "ATIconAndHeatBar" || token == "IconAndHeatBar") type = static_cast<AmmoType>(6);
+    else type = static_cast<AmmoType>(7);
+    return stream;
+}
+
+// ELF 0x0857CA00: values outside 0..6 append nothing.
+std::ostream& operator<<(std::ostream& stream, AmmoBar type)
+{
+    switch (static_cast<int>(type))
+    {
+    case 0: stream << "ABNone"; break;
+    case 1: stream << "ABAmmoBarOnly"; break;
+    case 2: stream << "ABAmmoBarHeatBar"; break;
+    case 3: stream << "ABAmmoBarReloadBar"; break;
+    case 4: stream << "ABHeatBarOnly"; break;
+    case 5: stream << "ABReloadBarOnly"; break;
+    case 6: stream << "ABIconOnly"; break;
+    }
+    return stream;
+}
+
+// ELF 0x0857CA80: unknown tokens and failed reads write 7.
+std::istream& operator>>(std::istream& stream, AmmoBar& type)
+{
+    std::string token;
+    stream >> token;
+    if (token == "ABNone" || token == "None") type = static_cast<AmmoBar>(0);
+    else if (token == "ABAmmoBarOnly" || token == "AmmoBarOnly") type = static_cast<AmmoBar>(1);
+    else if (token == "ABAmmoBarHeatBar" || token == "AmmoBarHeatBar") type = static_cast<AmmoBar>(2);
+    else if (token == "ABAmmoBarReloadBar" || token == "AmmoBarReloadBar") type = static_cast<AmmoBar>(3);
+    else if (token == "ABHeatBarOnly" || token == "HeatBarOnly") type = static_cast<AmmoBar>(4);
+    else if (token == "ABReloadBarOnly" || token == "ReloadBarOnly") type = static_cast<AmmoBar>(5);
+    else if (token == "ABIconOnly" || token == "IconOnly") type = static_cast<AmmoBar>(6);
+    else type = static_cast<AmmoBar>(7);
+    return stream;
+}
+
+// ELF 0x0857CC70: values outside 0..2 append nothing.
+std::ostream& operator<<(std::ostream& stream, CrossHairType type)
+{
+    switch (static_cast<int>(type))
+    {
+    case 0: stream << "CHTNone"; break;
+    case 1: stream << "CHTIcon"; break;
+    case 2: stream << "CHTCrossHair"; break;
+    }
+    return stream;
+}
+
+// ELF 0x0857CCD0: exact full/short names; unknown tokens and failed reads write 3.
+std::istream& operator>>(std::istream& stream, CrossHairType& type)
+{
+    std::string token;
+    stream >> token;
+    if (token == "CHTNone" || token == "None") type = static_cast<CrossHairType>(0);
+    else if (token == "CHTIcon" || token == "Icon") type = static_cast<CrossHairType>(1);
+    else if (token == "CHTCrossHair" || token == "CrossHair") type = static_cast<CrossHairType>(2);
+    else type = static_cast<CrossHairType>(3);
+    return stream;
+}
+
+// ELF 0x0857DB20: DefGun (15), the sentinel (22), and other values append nothing.
+std::ostream& operator<<(std::ostream& stream, ToolTipType type)
+{
+    static const char* const names[] = {"TTHeavyTank", "TTLightTank", "TTArtillery", "TTApc", "TTScoutCar",
+        "TTFighter", "TTDiveBomber", "TTBomber", "TTAAGun", "TTStationaryMG", "TTDestroyer", "TTBattleship",
+        "TTCarrier", "TTSubmarine", "TTLcvp", "", "TTBF110", "TTMosquito", "TTATGun", "TTArmoredCar",
+        "TTSturmGeschutz", "TTM3GMC"};
+    const int value = static_cast<int>(type);
+    if (value >= 0 && value < 22 && value != 15) stream << names[value];
+    return stream;
+}
+
+// ELF 0x08580820: only the four individual trigger values have text forms.
+std::ostream& operator<<(std::ostream& stream, TriggerType type)
+{
+    switch (static_cast<int>(type))
+    {
+    case 0: stream << "TTYNone"; break;
+    case 1: stream << "TTYTime"; break;
+    case 2: stream << "TTYFire"; break;
+    case 4: stream << "TTYMove"; break;
+    }
+    return stream;
+}
+
+// ELF 0x08580890: every one-character token is normalized with atoi and the writer.
+// Unknown tokens and failed extractions leave the destination unchanged.
+std::istream& operator>>(std::istream& stream, TriggerType& type)
+{
+    std::string token;
+    stream >> token;
+    std::ostringstream normalized;
+    if (token.length() == 1)
+    {
+        normalized << static_cast<TriggerType>(std::atoi(token.c_str()));
+        token = normalized.str();
+    }
+    if (equalsIgnoreCase(token, "TTYNone")) type = static_cast<TriggerType>(0);
+    else if (equalsIgnoreCase(token, "TTYTime")) type = static_cast<TriggerType>(1);
+    else if (equalsIgnoreCase(token, "TTYMove")) type = static_cast<TriggerType>(4);
+    else if (equalsIgnoreCase(token, "TTYFire")) type = static_cast<TriggerType>(2);
+    return stream;
+}
 
 // BF2.exe 0x50871A: exact full or short names, no numeric arm; unknown tokens select 22.
 std::istream& operator>>(std::istream& stream, ToolTipType& type)
@@ -100,6 +235,7 @@ void addConstantHelper(const std::string& name, unsigned int value)
 // leaves an out-of-range value blank (ELF 0x857CDF0 / PE 0x47D280); VehicleType maps every
 // unhandled value, including the intentional hole at 15, to VTNoVehicleType (ELF 0x857D3F0 /
 
+// BF2.exe 0x005066D7.
 std::ostream& operator<<(std::ostream& stream, VehicleCategory category)
 {
     switch (static_cast<int>(category))
@@ -148,6 +284,7 @@ std::istream& operator>>(std::istream& stream, VehicleCategory& category)
 // / 0x47F7B0. The range metadata deliberately extends one value past the named
 // vocabulary; 6 therefore remains unnamed and an input spelling that normalizes to it leaves the
 // destination unchanged.
+// BF2.exe 0x0050697B.
 std::ostream& operator<<(std::ostream& stream, RemoteControlledObjectType type)
 {
     switch (static_cast<int>(type))
@@ -375,7 +512,8 @@ struct GameTemplateConsoleAccess
         return static_cast<MaskObjectTemplate*>(getActiveTemplate(CID_MaskObjectTemplate));
     }
     static Vec3 getMaskOffset() { return maskObject()->m_maskOffset; }
-    static void setMaskOffset(const Vec3& value) { maskObject()->m_maskOffset = value; }
+    // ELF 0x086252F0; client/dedicated PE 0x0052683C/0x004AF2C0: snapshot before selection.
+    static void setMaskOffset(Vec3 value) { maskObject()->m_maskOffset = value; }
 
     // GrapplingHookRopeTemplate rope constants. The dedicated PE template ctor writes them at
     // +0x240..+0x294 and each generated ConsoleClass executor stores/loads its float directly
@@ -385,10 +523,10 @@ struct GameTemplateConsoleAccess
         return static_cast<GrapplingHookRopeTemplate*>(
             getActiveTemplate(CID_GrapplingHookRopeTemplate));
     }
-    static float getMaxRopeLength() { return grapplingHookRope()->_float174; }
-    static void setMaxRopeLength(float value) { grapplingHookRope()->_float174 = value; }
-    static int getNumberOfLinks() { return grapplingHookRope()->_dword178; }
-    static void setNumberOfLinks(int value) { grapplingHookRope()->_dword178 = value; }
+    static float getMaxRopeLength() { return grapplingHookRope()->m_maxRopeLength; }
+    static void setMaxRopeLength(float value) { grapplingHookRope()->m_maxRopeLength = value; }
+    static int getNumberOfLinks() { return grapplingHookRope()->m_numberOfLinks; }
+    static void setNumberOfLinks(int value) { grapplingHookRope()->m_numberOfLinks = value; }
     static float getThrowStrength() { return grapplingHookRope()->m_throwStrength; }
     static void setThrowStrength(float v) { grapplingHookRope()->m_throwStrength = v; }
     static float getUpThrowBoost() { return grapplingHookRope()->m_upThrowBoost; }
@@ -457,6 +595,10 @@ struct GameTemplateConsoleAccess
     }
     static float getShakeFactor() { return playerControlObject()->m_shakeFactor; }
     static void setShakeFactor(float value) { playerControlObject()->m_shakeFactor = value; }
+    static float getDamageForBeingOutSideWorld() { return playerControlObject()->m_damageForBeingOutSideWorld; }
+    static void setDamageForBeingOutSideWorld(float value) { playerControlObject()->m_damageForBeingOutSideWorld = value; }
+    static float getRegWhenMinInput() { return playerControlObject()->m_regWhenMinInput; }
+    static void setRegWhenMinInput(float value) { playerControlObject()->m_regWhenMinInput = value; }
     // BF2.exe 0x52C60A/0x52C740 -> 0x402EE0; ELF 0x863BDA0/0x863C220.
     // [PLATFORM] PE selects zero for NaN; ELF retains it. Both preserve signed zero.
     static float clampSoundLevel(float value)
@@ -869,7 +1011,8 @@ struct GameTemplateConsoleAccess
         out.x = c[0]; out.y = c[1]; out.z = c[2];
         return out;
     }
-    static void  setMinCorner(const Vec3& v)
+    // ELF 0x086184E0; client/dedicated PE 0x00523081/0x004A9EE0.
+    static void  setMinCorner(Vec3 v)
     {
         float* c = destroyable()->minCorner;
         c[0] = v.x; c[1] = v.y; c[2] = v.z;
@@ -881,7 +1024,8 @@ struct GameTemplateConsoleAccess
         out.x = c[0]; out.y = c[1]; out.z = c[2];
         return out;
     }
-    static void  setMaxCorner(const Vec3& v)
+    // ELF 0x08618A60; client/dedicated PE 0x00523231/0x004AA140.
+    static void  setMaxCorner(Vec3 v)
     {
         float* c = destroyable()->maxCorner;
         c[0] = v.x; c[1] = v.y; c[2] = v.z;
@@ -899,7 +1043,8 @@ struct GameTemplateConsoleAccess
         out.x = a[0]; out.y = a[1];
         return out;
     }
-    static void  setAntennaMaxSwayAngle(const Vec2& v)
+    // ELF 0x085C0820; client/dedicated PE 0x0050CBBF/0x00487DE0.
+    static void  setAntennaMaxSwayAngle(Vec2 v)
     {
         float* a = antenna()->maxSwayAngle;
         a[0] = v.x; a[1] = v.y;
@@ -1034,7 +1179,8 @@ BF2_CONSOLE_PROPERTY_FN(exitSpeedMod, float,
                         getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                         GameTemplateConsoleAccess::getExitSpeedMod(),
                         GameTemplateConsoleAccess::setExitSpeedMod, kObjTemplGameConsoleTag)
-BF2_CONSOLE_METHOD_2_ACTIVE(setSoldierExitLocation,
+// ELF 0x8633140 / BF2.exe 0x52A383: copy both vectors before template selection.
+BF2_CONSOLE_METHOD_2_VALUE_ACTIVE(setSoldierExitLocation,
                             GameTemplateConsoleAccess::setSoldierExitLocation,
                             getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                             Vec3, Vec3, kObjTemplGameConsoleTag)
@@ -1074,6 +1220,13 @@ BF2_CONSOLE_PROPERTY_FN(dontAllowExit, bool,
                         getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                         GameTemplateConsoleAccess::getDontAllowExit(),
                         GameTemplateConsoleAccess::setDontAllowExit, kObjTemplGameConsoleTag)
+// ConsoleClass1033: ELF 0x08631FA0, direct +0x208 float; BF2.exe 0x00529DFB, +0x2D0.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 15)
+BF2_CONSOLE_PROPERTY_FN(damageForBeingOutSideWorld, float,
+                        GameTemplateConsoleAccess::playerControlObject() != 0,
+                        GameTemplateConsoleAccess::getDamageForBeingOutSideWorld(),
+                        GameTemplateConsoleAccess::setDamageForBeingOutSideWorld, kObjTemplGameConsoleTag)
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 9)
 BF2_CONSOLE_PROPERTY_FN(disableSpawnPointsOnEnter, bool,
                         getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                         GameTemplateConsoleAccess::getDisableSpawnPointsOnEnter(),
@@ -1100,6 +1253,15 @@ BF2_CONSOLE_METHOD_1_ACTIVE(addTargetObjectTypeToWatch,
                             GameTemplateConsoleAccess::addTargetObjectTypeToWatch,
                             getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                             int, kObjTemplGameConsoleTag)
+// ELF ConsoleClass1003, executor 0x0862C480: ObstacleTemplate float +0x17C.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
+BF2_CONSOLE_FIELD(damage, float, static_cast<ObstacleTemplate*>(getActiveTemplate(CID_ObstacleTemplate)),
+                  m_unknown17C, kObjTemplGameConsoleTag)
+// ELF ConsoleClass1016, executor 0x0862D1A0: PCO virtual +0x1FC/+0x200.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 15)
+BF2_CONSOLE_PROPERTY(seatAnimationSystem, std::string, GameTemplateConsoleAccess::playerControlObject(),
+                     setSeatAnimationSystem, getSeatAnimationSystem, kObjTemplGameConsoleTag)
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 9)
 BF2_CONSOLE_PROPERTY_FN(seatParent, std::string,
                         getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                         GameTemplateConsoleAccess::getSeatParent(),
@@ -1229,6 +1391,12 @@ BF2_CONSOLE_FIELD(collisionStartRadius, float, GameTemplateConsoleAccess::ziplin
                   m_collisionStartRadius, kObjTemplGameConsoleTag)
 BF2_CONSOLE_FIELD(heightOffset, float, GameTemplateConsoleAccess::zipline(),
                   m_creationHeightOffset, kObjTemplGameConsoleTag)
+// ConsoleClass1104: ELF 0x08640150 reads +0x178 and calls setZiplineSoldierHeight;
+// BF2.exe 0x0052D701 reads +0x23C and calls 0x005DA080 (shared height, then member).
+BF2_CONSOLE_PROPERTY_FN(ziplineSoldierHeight, float,
+                        GameTemplateConsoleAccess::zipline() != 0,
+                        GameTemplateConsoleAccess::zipline()->m_ziplineSoldierHeight,
+                        GameTemplateConsoleAccess::zipline()->setZiplineSoldierHeight, kObjTemplGameConsoleTag)
 BF2_CONSOLE_FIELD(distanceCannotEnter, float, GameTemplateConsoleAccess::zipline(),
                   m_minZiplineLength, kObjTemplGameConsoleTag)
 // BF2.exe 0x52D959; dedicated PE 0x4B9E90. Zipline::init scales link geometry with this value.
@@ -1254,13 +1422,8 @@ BF2_CONSOLE_PROPERTY_FN(noPassengerTimeToLive, int,
                         GameTemplateConsoleAccess::getNoPassengerTimeToLive(),
                         GameTemplateConsoleAccess::setNoPassengerTimeToLive, kObjTemplGameConsoleTag)
 
-// Ground-effect and destroyable-window bundle fields exposed as plain ObjectTemplate properties.
+// Destroyable-window bundle fields exposed as plain ObjectTemplate properties.
 namespace {
-GroundEffectBundleTemplate* activeGroundEffectBundle()
-{
-    return static_cast<GroundEffectBundleTemplate*>(
-        getActiveTemplate(CID_GroundEffectBundleTemplate));
-}
 DestroyableWindowsBundleTemplate* activeDestroyableWindowsBundle()
 {
     return static_cast<DestroyableWindowsBundleTemplate*>(
@@ -1273,18 +1436,19 @@ void objectTemplateSetNumWindows(int count)
     activeDestroyableWindowsBundle()->numWindows = count;
 }
 } // namespace
-BF2_CONSOLE_FIELD(maxTriggerDistance, float, activeGroundEffectBundle(),
-                  m_maxTriggerDistance, kObjTemplGameConsoleTag)
 BF2_CONSOLE_FIELD(clientHitDetection, bool, activeDestroyableWindowsBundle(),
                   clientHitDetection, kObjTemplGameConsoleTag)
-// BF2.exe 0x523633: direct string get/set on the window bundle.
-BF2_CONSOLE_FIELD(effectTemplateBaseName, std::string, activeDestroyableWindowsBundle(),
-                  effectTemplateBaseName, kObjTemplGameConsoleTag)
 // BF2.exe 0x523395: separate from the destroyable-object and dynamic-bundle overloads.
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
 BF2_CONSOLE_FIELD(respawnDelay, float, activeDestroyableWindowsBundle(),
                   respawnDelay, kObjTemplGameConsoleTag)
+// ConsoleClass909: ELF 0x08619440, Vec3 at +0x18C; BF2.exe 0x005234EC, +0x23C.
+BF2_CONSOLE_FIELD(windowSizeVector, Vec3, activeDestroyableWindowsBundle(),
+                  windowSizeVector, kObjTemplGameConsoleTag)
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 9)
+// BF2.exe 0x523633: direct string get/set on the window bundle.
+BF2_CONSOLE_FIELD(effectTemplateBaseName, std::string, activeDestroyableWindowsBundle(),
+                  effectTemplateBaseName, kObjTemplGameConsoleTag)
 // objectTemplate.setNumWindows - dedicated PE gate 0x4AAAF0 =
 // `getActiveTemplate(0xC4DC = CID_DestroyableWindowsBundleTemplate) != 0`; ctor 0x4AAA00,
 // executor 0x4AAB70, one int argument, void, file-static. Set-only: the shipped executor's only
@@ -1322,6 +1486,9 @@ void setVehicleShake(CameraShakeTriggers value)
 BF2_CONSOLE_PROPERTY_FN_RANGED(vehicleCameraShake, CameraShakeTriggers,
                                GameTemplateConsoleAccess::playerControlObject() != 0,
                                getVehicleShake(), setVehicleShake, -1, 3, kObjTemplGameConsoleTag)
+// ConsoleClass1036: ELF 0x08632B20, primary +0x1E0/+0x1E4; BF2.exe 0x0052A1AF.
+BF2_CONSOLE_PROPERTY(vehicleFov, float, GameTemplateConsoleAccess::playerControlObject(),
+                     setVehicleFov, getVehicleFov, kObjTemplGameConsoleTag)
 // BF2.exe 0x52BB49; dedicated PE 0x4B6FC0. PlayerControlObject::getShakeFactor reads this field.
 BF2_CONSOLE_PROPERTY_FN(shakeFactor, float,
                         GameTemplateConsoleAccess::playerControlObject() != 0,
@@ -1333,6 +1500,9 @@ BF2_CONSOLE_PROPERTY(maintainCameraOnExit, bool,
 BF2_CONSOLE_PROPERTY(maintainCameraOnEnter, bool,
                      GameTemplateConsoleAccess::playerControlObject(),
                      setMaintainCameraOnEnter, getMaintainCameraOnEnter, kObjTemplGameConsoleTag)
+// ConsoleClass1086: ELF 0x0863D8B0, primary +0x240/+0x244; BF2.exe 0x0052CC96.
+BF2_CONSOLE_PROPERTY(neverDrawAs1p, bool, GameTemplateConsoleAccess::playerControlObject(),
+                     setNeverDrawAs1p, getNeverDrawAs1p, kObjTemplGameConsoleTag)
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 9)
 
 // BF2.exe 0x535EE2/0x535F53: set-only method on the player-control secondary interface.
@@ -1377,7 +1547,13 @@ static ConsoleSetToolTipType s_consoleSetToolTipType;
 // dispatch seatInformation. The duplicate retail converters have the same argument types.
 // Stock parachutes name themselves as the seat parent; without this registration enter()
 // instead takes the no-seat-parent fallback and sets the carried soldier's disabled flag.
-BF2_CONSOLE_METHOD_3(seatInformation, GameTemplateConsoleAccess::seatInformation,
+// ELF 0x0862E9F0; BF2.exe name reference 0x00528E2C; dedicated PE 0x004B2D35.
+BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(seatInformation, GameTemplateConsoleAccess::seatInformation,
+                     getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
+                     std::string, Vec3, Vec3, kObjTemplGameConsoleTag)
+// ELF 0x0862F1D0; BF2.exe name reference 0x0052908B; dedicated PE 0x004B3005:
+// retain the second registration, which registry enumeration exposes independently.
+BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(seatInformation, GameTemplateConsoleAccess::seatInformation,
                      getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                      std::string, Vec3, Vec3, kObjTemplGameConsoleTag)
 
@@ -1390,6 +1566,11 @@ BF2_CONSOLE_PROPERTY_FN(cockpitSubGeom, U32,
                         getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                         GameTemplateConsoleAccess::getCockpitSubGeom(),
                         GameTemplateConsoleAccess::setCockpitSubGeom, kObjTemplGameConsoleTag)
+// ELF ConsoleClass1046, executor 0x08634EC0: PCO virtual getter +0x220/setter +0x224.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 15)
+BF2_CONSOLE_PROPERTY(soundFilter, std::string, GameTemplateConsoleAccess::playerControlObject(),
+                     setSoundFilter, getSoundFilter, kObjTemplGameConsoleTag)
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 9)
 
 // Vehicle sprint and afterburner properties use range-checked setters and raw getters.
 // Soldier bindings with the same names are separate plain stores. Category metadata currently differs from retail.
@@ -1423,6 +1604,13 @@ BF2_CONSOLE_PROPERTY_FN_RANGED(specialToggleWeaponInput, io::PlayerInputMap,
 
 // Stock vehicle scripts configure stabilization through these live template properties.
 // Input mappings include PINone; gain pairs and attitude thresholds are stored without clamping.
+// ConsoleClass1049: ELF 0x08635370 stores +0x21C; BF2.exe 0x0052AC56 stores +0x2E4.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 15)
+BF2_CONSOLE_PROPERTY_FN(regWhenMinInput, float,
+                        GameTemplateConsoleAccess::playerControlObject() != 0,
+                        GameTemplateConsoleAccess::getRegWhenMinInput(),
+                        GameTemplateConsoleAccess::setRegWhenMinInput, kObjTemplGameConsoleTag)
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 9)
 BF2_CONSOLE_PROPERTY_FN_RANGED(regulateYawInput, io::PlayerInputMap,
                                getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                                GameTemplateConsoleAccess::getRegulateYawInput(),
@@ -1608,17 +1796,27 @@ BF2_CONSOLE_PROPERTY(minimapNameOffset, Vec2, activeCP(), setMinimapNameOffset, 
 
 // Vehicle and control categories select input maps and gameplay classification.
 // Vehicle type uses a one-argument method; categories use getter/setter properties.
-BF2_CONSOLE_PROPERTY_FN(vehicleCategory, dice::hfe::world::VehicleCategory,
-                        getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
-                        GameTemplateConsoleAccess::getPcoVehicleCategory(),
-                        GameTemplateConsoleAccess::setPcoVehicleCategory, kObjTemplGameConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(controlsCategory, dice::hfe::world::VehicleCategory,
-                        getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
-                        GameTemplateConsoleAccess::getPcoControlsCategory(),
-                        GameTemplateConsoleAccess::setPcoControlsCategory, kObjTemplGameConsoleTag)
+// ELF ConsoleClass1285, executor 0x0865F860: PCO virtual +0x140/+0x144.
+BF2_CONSOLE_PROPERTY(pcoId, int, GameTemplateConsoleAccess::playerControlObject(),
+                     setPcoId, getPcoId, kObjTemplGameConsoleTag)
+// ConsoleClass1286: ELF 0x0865FCF0, primary +0x148/+0x14C; BF2.exe 0x005358FF.
+// The int console type preserves signed formatting; the setter ORs the supplied bits.
+BF2_CONSOLE_PROPERTY(pcoFlags, int, GameTemplateConsoleAccess::playerControlObject(),
+                     setPcoFlags, getPcoFlags, kObjTemplGameConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_RANGED(vehicleCategory, dice::hfe::world::VehicleCategory,
+    getActiveTemplate(CID_PlayerControlObjectTemplate) != 0, GameTemplateConsoleAccess::getPcoVehicleCategory(), GameTemplateConsoleAccess::setPcoVehicleCategory, 0, 3, kObjTemplGameConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_RANGED(controlsCategory, dice::hfe::world::VehicleCategory,
+    getActiveTemplate(CID_PlayerControlObjectTemplate) != 0, GameTemplateConsoleAccess::getPcoControlsCategory(), GameTemplateConsoleAccess::setPcoControlsCategory, 0, 4, kObjTemplGameConsoleTag)
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setVehicleType, GameTemplateConsoleAccess::setPcoVehicleType,
                                    getActiveTemplate(CID_PlayerControlObjectTemplate) != 0,
                                    dice::hfe::world::VehicleType, kObjTemplGameConsoleTag)
+// ConsoleClass1296/1307: ELF 0x086615A0/0x08661E90; BF2.exe 0x0053608C/0x0053635B.
+BF2_CONSOLE_PROPERTY(artPos, bool, GameTemplateConsoleAccess::playerControlObject(),
+                     setArtPos, getArtPos, kObjTemplGameConsoleTag)
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(addPcoPosId,
+                                   GameTemplateConsoleAccess::playerControlObject()->addPcoPosId,
+                                   GameTemplateConsoleAccess::playerControlObject() != 0,
+                                   int, kObjTemplGameConsoleTag)
 
 // Spawner-template methods and properties. spawnDelay and setSpawnDelay both set minimum and maximum delay.
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
@@ -1655,25 +1853,12 @@ LadderTemplate* activeLadderTempl()
 {
     return static_cast<LadderTemplate*>(getActiveTemplate(CID_LadderTemplate));
 }
-// The same property has a PCO-family executor (ELF 0x862D1A0 / PE 0x4B2590).
-// Keep both retail active-template gates; parachutes inherit the PCO seat animation owner.
-std::string getSeatAnimationSystem()
-{
-    PlayerControlObjectTemplate* const pco = GameTemplateConsoleAccess::playerControlObject();
-    return pco ? pco->getSeatAnimationSystem() : activeLadderTempl()->getSeatAnimationSystem();
-}
-void setSeatAnimationSystem(const std::string& path)
-{
-    PlayerControlObjectTemplate* const pco = GameTemplateConsoleAccess::playerControlObject();
-    if (pco)
-        pco->setSeatAnimationSystem(path);
-    else
-        activeLadderTempl()->setSeatAnimationSystem(path);
-}
 } // namespace
-BF2_CONSOLE_PROPERTY_FN(seatAnimationSystem, std::string,
-                        GameTemplateConsoleAccess::playerControlObject() || activeLadderTempl(),
-                        getSeatAnimationSystem(), setSeatAnimationSystem, kObjTemplGameConsoleTag)
+// ELF ConsoleClass1095, executor 0x0863E6C0: category 15, LadderTemplate only.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 15)
+BF2_CONSOLE_PROPERTY(seatAnimationSystem, std::string, activeLadderTempl(),
+                     setSeatAnimationSystem, getSeatAnimationSystem, kObjTemplGameConsoleTag)
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
 
 namespace {
 ObjectSpawnerTemplate* activeSpawner()
@@ -1682,19 +1867,44 @@ ObjectSpawnerTemplate* activeSpawner()
 }
 void objTemplSpawnerSetObjectTemplate(int index, const std::string& name)
 {
-    activeSpawner()->setObjectTemplate(static_cast<unsigned int>(index), name);
+#if !DEDICATED || defined(_WIN32)
+    // BF2.exe 0x523A05 / dedicated PE 0x4AAD08 select before the by-value copy.
+    auto* receiver = activeSpawner();
+    std::string argument(name);
+    receiver->setObjectTemplate(static_cast<unsigned int>(index), std::move(argument));
+#else
+    // ELF 0x861A72F copies before selecting the template at 0x861A73C.
+    std::string argument(name);
+    activeSpawner()->setObjectTemplate(static_cast<unsigned int>(index), std::move(argument));
+#endif
+}
+void objTemplSpawnerSetCurrentObjectTemplate(const std::string& name)
+{
+#if !DEDICATED || defined(_WIN32)
+    // BF2.exe 0x524259 / dedicated PE 0x4AB9A1 select before the by-value copy.
+    auto* receiver = activeSpawner();
+    std::string argument(name);
+    receiver->setObjectTemplate(std::move(argument));
+#else
+    // ELF 0x861C4E6 copies before selecting the template at 0x861C4F3.
+    std::string argument(name);
+    activeSpawner()->setObjectTemplate(std::move(argument));
+#endif
 }
 void objTemplSpawnerSpawnDelay(float v)    { activeSpawner()->spawnDelay(v); }        // +0x128
 void objTemplSpawnerSetSpawnDelay(float v) { activeSpawner()->setSpawnDelay(v); }     // +0x124
 } // namespace
-BF2_CONSOLE_METHOD_2_ACTIVE(setObjectTemplate, objTemplSpawnerSetObjectTemplate, getActiveTemplate(CID_ObjectSpawnerTemplate) != 0, int, std::string, kObjTemplGameConsoleTag)
+// ELF 0x861A6E0 / BF2.exe 0x5239D6: snapshot index then string before the result flag.
+BF2_CONSOLE_METHOD_2_VALUE_ACTIVE(setObjectTemplate, objTemplSpawnerSetObjectTemplate, getActiveTemplate(CID_ObjectSpawnerTemplate) != 0, int, std::string, kObjTemplGameConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(setSpawnDelay, objTemplSpawnerSetSpawnDelay, getActiveTemplate(CID_ObjectSpawnerTemplate) != 0, float, kObjTemplGameConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(spawnDelay, objTemplSpawnerSpawnDelay, getActiveTemplate(CID_ObjectSpawnerTemplate) != 0, float, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(spawnDelayAtStart, bool, activeSpawner(), setSpawnDelayAtStart, getSpawnDelayAtStart, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(timeToLive, float, activeSpawner(), setTimeToLive, getTimeToLive, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(distance, float, activeSpawner(), setDistance, getDistance, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(team, U32, activeSpawner(), setTeam, getTeam, kObjTemplGameConsoleTag)
-BF2_CONSOLE_PROPERTY(objectTemplate, std::string, activeSpawner(), setObjectTemplate, getObjectTemplate, kObjTemplGameConsoleTag)
+// ELF 0x861C490 / BF2.exe 0x5241ED: own SET input before the flag; GET returns an owned string.
+BF2_CONSOLE_PROPERTY_FN_VALUE(objectTemplate, std::string, activeSpawner() != 0,
+    activeSpawner()->getObjectTemplate(), objTemplSpawnerSetCurrentObjectTemplate, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(nrOfObjectToSpawn, int, activeSpawner(), setNrOfObjectToSpawn, getNrOfObjectToSpawn, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(maxNrOfObjectSpawned, U32, activeSpawner(), setMaxNrOfObjectSpawned, getMaxNrOfObjectSpawned, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(maxSpawnDelay, float, activeSpawner(), setMaxSpawnDelay, getMaxSpawnDelay, kObjTemplGameConsoleTag)
@@ -1738,6 +1948,16 @@ BF2_CONSOLE_METHOD_1_ACTIVE(setActive, objSpawnerSetActive, activeSpawnerObject(
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setTeam, objSpawnerSetTeam, activeSpawnerObject() != 0, int, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(team, int, activeSpawnerObject(), setTeamOnStart, getTeamOnStart, kObjTemplGameConsoleTag)
 
+// ConsoleClass257..259: ELF 0x085B9630/0x085B9A60/0x085B9EB0;
+// BF2.exe 0x0050AC6D/0x0050AD61/0x0050AE55. Static, always-active, unranged properties.
+BF2_CONSOLE_OBJECT("Renderer", 2, 0)
+BF2_CONSOLE_PROPERTY_STATIC(soldier.debugDrawSkeletons, bool, SoldierTemplate::m_drawSkeleton,
+    [](bool value) { SoldierTemplate::m_drawSkeleton = value; }, kObjTemplGameConsoleTag)
+BF2_CONSOLE_PROPERTY_STATIC(soldier.debugDrawCollision, bool, SoldierTemplate::m_drawCollision,
+    [](bool value) { SoldierTemplate::m_drawCollision = value; }, kObjTemplGameConsoleTag)
+BF2_CONSOLE_PROPERTY_STATIC(soldier.debugCharacterMode, int, SoldierTemplate::m_debugCharacterMode,
+    [](int value) { SoldierTemplate::m_debugCharacterMode = value; }, kObjTemplGameConsoleTag)
+
 // Restore the console object before registering ObjectTemplate properties.
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 9)
 
@@ -1763,10 +1983,12 @@ void objTemplSoldierCollisionBone(std::string name, int material, Vec3 offset,
     activeSoldierTempl()->setSkeletonCollisionBone(name, material, offset, radius, length);
 }
 } // namespace
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(geometry1P, GameTemplateConsoleAccess::setSoldierGeometry1P,
+// ELF 0x085BA220/0x085BA5C0; BF2.exe 0x0050AF0E/0x0050B03F;
+// dedicated PE 0x00485270/0x00485440: own the name before selecting the soldier template.
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(geometry1P, GameTemplateConsoleAccess::setSoldierGeometry1P,
                                    getActiveTemplate(CID_SoldierTemplate) != 0,
                                    std::string, kObjTemplGameConsoleTag)
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(geometry3P, GameTemplateConsoleAccess::setSoldierGeometry3P,
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(geometry3P, GameTemplateConsoleAccess::setSoldierGeometry3P,
                                    getActiveTemplate(CID_SoldierTemplate) != 0,
                                    std::string, kObjTemplGameConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(skeleton1P, objTemplSoldierSkeleton1P, getActiveTemplate(CID_SoldierTemplate) != 0, std::string, kObjTemplGameConsoleTag)
@@ -1782,6 +2004,14 @@ BF2_CONSOLE_METHOD_5(setSkeletonCollisionBone, objTemplSoldierCollisionBone,
                      getActiveTemplate(CID_SoldierTemplate) != 0,
                      std::string, int, Vec3, float, float, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY(soundFilter, std::string, activeSoldierTempl(), setSoundFilter, getSoundFilter, kObjTemplGameConsoleTag)
+// ConsoleClass275/276: ELF 0x085BD220/0x085BD690, primary +0x158..+0x164;
+// BF2.exe 0x0050BD5D/0x0050BE86. Both float pairs have no range or clamping.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
+BF2_CONSOLE_PROPERTY(manDownCameraOffsetInDof, float, activeSoldierTempl(),
+                     setManDownCameraOffsetInDof, getManDownCameraOffsetInDof, kObjTemplGameConsoleTag)
+BF2_CONSOLE_PROPERTY(manDownCameraOffsetInUp, float, activeSoldierTempl(),
+                     setManDownCameraOffsetInUp, getManDownCameraOffsetInUp, kObjTemplGameConsoleTag)
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 9)
 BF2_CONSOLE_PROPERTY_FN(sprintRecoverTime, float,
                         getActiveTemplate(CID_SoldierTemplate) != 0,
                         GameTemplateConsoleAccess::getSoldierSprintRecoverTime(),
@@ -1792,11 +2022,8 @@ BF2_CONSOLE_PROPERTY_FN(sprintDissipationTime, float,
                         GameTemplateConsoleAccess::getSoldierSprintDissipationTime(),
                         GameTemplateConsoleAccess::setSoldierSprintDissipationTime,
                         kObjTemplGameConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(sprintLimit, float,
-                        getActiveTemplate(CID_SoldierTemplate) != 0,
-                        GameTemplateConsoleAccess::getSoldierSprintLimit(),
-                        GameTemplateConsoleAccess::setSoldierSprintLimit,
-                        kObjTemplGameConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_RANGED_FLOAT(sprintLimit, float,
+    getActiveTemplate(CID_SoldierTemplate) != 0, GameTemplateConsoleAccess::getSoldierSprintLimit(), GameTemplateConsoleAccess::setSoldierSprintLimit, 0.0f, 1.0f, kObjTemplGameConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(sprintLossAtJump, float,
                         getActiveTemplate(CID_SoldierTemplate) != 0,
                         GameTemplateConsoleAccess::getSoldierSprintLossAtJump(),
@@ -1966,6 +2193,14 @@ BF2_CONSOLE_METHOD_0_STATIC_ACTIVE(addAbsolutePoint, addAreaAbsolutePoint,
     activeAreaObject() != 0, kObjTemplGameConsoleTag)
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
 
+// ELF ConsoleClass310, executor 0x085C2730: ItemTemplate primary +0x158/+0x15C.
+BF2_CONSOLE_PROPERTY(team, int, static_cast<ItemTemplate*>(getActiveTemplate(CID_ItemTemplate)),
+                     setTeam, getTeam, kObjTemplGameConsoleTag)
+// ConsoleClass311: ELF 0x085C2BA0, ItemTemplate primary +0x160/+0x164;
+// BF2.exe 0x0050D4CC, primary +0x110/+0x114. Select ItemTemplate, not IItemTemplate.
+BF2_CONSOLE_PROPERTY(teamChange, bool,
+                     static_cast<ItemTemplate*>(getActiveTemplate(CID_ItemTemplate)),
+                     setTeamChange, getTeamChange, kObjTemplGameConsoleTag)
 // Item-container unlock level and replacement-item bindings.
 BF2_CONSOLE_PROPERTY_FN(unlockLevel, int, getActiveTemplate(CID_ItemContainerTemplate) != 0,
                         GameTemplateConsoleAccess::getUnlockLevel(),
@@ -2012,6 +2247,20 @@ BF2_CONSOLE_FIELD(cycles, int, activeTriggerableTargetTemplate(), m_cycles, kObj
 ConsoleObjectList& objTemplGameConsoleObjects()
 {
     return consoleBindingList(kObjTemplGameConsoleTag);
+}
+
+namespace {
+// ELF 0x08577040: exact names, no numeric arm; failed reads also select spawn groups.
+std::istream& operator>>(std::istream& stream, ControlPointType& type)
+{
+    std::string token;
+    stream >> token;
+    type = static_cast<ControlPointType>(2);
+    if (token == "CPSpawnGroup") type = static_cast<ControlPointType>(2);
+    else if (token == "CPObjectSpawner") type = static_cast<ControlPointType>(4);
+    else if (token == "CPAreaValue") type = static_cast<ControlPointType>(16);
+    return stream;
+}
 }
 
 } // namespace world

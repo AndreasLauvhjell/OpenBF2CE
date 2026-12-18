@@ -13,6 +13,7 @@ MoveEffect::MoveEffect(Data* direction, Data* length)
     : m_length(length), m_direction(direction) {}
 MoveEffect::~MoveEffect() {}                               // 835660, owns neither
 
+// BF2.exe 0x00832700
 TypeDescriptor* MoveEffect::getClassType()                 // 832700 / factory832740
 {
     static ClassTypeDescriptor<MoveEffect, Effect> type("dice::meme::MoveEffect");
@@ -21,6 +22,7 @@ TypeDescriptor* MoveEffect::getClassType()                 // 832700 / factory83
 TypeDescriptor* MoveEffect::getType() { return getClassType(); }
 unsigned int MoveEffect::getObjectSize() { return sizeof(MoveEffect); }
 
+// BF2.exe 0x008322E0
 bool MoveEffect::streamProperties(System* system, Stream* stream)
 {
     if (!Effect::streamProperties(system, stream)) return false;
@@ -51,6 +53,7 @@ void computeMoveOffset(MoveEffect* self, System* system, Data* direction, Data* 
 }
 }
 
+// BF2.exe 0x008325B0
 bool MoveEffect::drawCharacter(System* system, int character, FontHandle font,
                                int elementIndex, Quad* quad, RenderContext* context)
 {
@@ -75,6 +78,7 @@ bool MoveEffect::drawCharacter(System* system, int character, FontHandle font,
     return drawn;
 }
 
+// BF2.exe 0x008321E0
 bool MoveEffect::drawTexture(System* system, TextureHandle texture, Quad* quad,
                              RenderContext* context)
 {

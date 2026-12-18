@@ -17,6 +17,7 @@ namespace {
 }
 
 // SimpleObject(template); the two vptrs; +0x13C = 1; +0x140 = 0.
+// BF2.exe 0x0063C890
 EntryPoint::EntryPoint(const EntryPointTemplate* objectTemplate)
     : SimpleObject(objectTemplate)
     , m_refCount(1)

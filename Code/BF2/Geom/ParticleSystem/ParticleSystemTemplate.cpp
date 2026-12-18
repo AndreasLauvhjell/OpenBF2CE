@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Sprite-particle descriptor with derived properties and sorted/additive collector selection.
 // Owns direct textures when the requested region is not in the particle atlas.
 

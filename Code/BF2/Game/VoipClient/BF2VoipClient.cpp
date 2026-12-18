@@ -63,6 +63,7 @@ IAudioSettings* audioSettings()
 
 } // namespace
 
+// BF2.exe 0x004519B0.
 BF2VoipClient::BF2VoipClient()
     : m_usingLeaderChannel(false), m_pushToTalkPressed(false), m_pushToTalkEnabled(true),
       m_localMuted(false), m_talkLimit(10.0), m_mutedAt(0.0), m_muteDuration(5.0),
@@ -74,6 +75,7 @@ BF2VoipClient::BF2VoipClient()
     s_captureFilter->setup(2.0, 2500.0, 8000.0, 1.75, true);   // 0x89C180 / 0x89C188 / 0x89C190 / 0x89C198
 }
 
+// BF2.exe 0x00451DB0 (deleting wrapper).
 BF2VoipClient::~BF2VoipClient()
 {
     if (s_captureFilter)
@@ -85,6 +87,7 @@ BF2VoipClient::~BF2VoipClient()
 
 // Each captured frame goes through the band-pass filter (its history cleared per frame), then is
 // clamped to 16 bits and truncated back into the buffer.
+// BF2.exe 0x004510F0.
 void BF2VoipClient::captureFilter(VoipDevice, std::int16_t* audio, std::uint16_t)
 {
     s_captureFilter->reset();
@@ -94,6 +97,7 @@ void BF2VoipClient::captureFilter(VoipDevice, std::int16_t* audio, std::uint16_t
         audio[i] = static_cast<std::int16_t>(s_captureFilter->process(static_cast<double>(audio[i]), 32767.0));
 }
 
+// BF2.exe 0x00451160.
 bool BF2VoipClient::setEnabled(bool enabled)
 {
     if (!m_active)
@@ -113,6 +117,7 @@ bool BF2VoipClient::setEnabled(bool enabled)
 
 // Disabling turns the transport off and tells the server through the local player; enabling starts
 // the session again when it is not running (outside the pre-game) and re-announces the player.
+// BF2.exe 0x004511D0.
 bool BF2VoipClient::setUserDisabled(bool disabled)
 {
     world::IPlayer* local = world::playerManager ? localPlayer() : 0;
@@ -137,6 +142,7 @@ bool BF2VoipClient::setUserDisabled(bool disabled)
 
 // A squad leader talks on the commander channel and a commander on the leaders' channel; anybody
 // else always uses the default channel.
+// BF2.exe 0x004512A0.
 bool BF2VoipClient::updateLeaderChannel(bool pressed)
 {
     if (!m_active)
@@ -164,6 +170,7 @@ void BF2VoipClient::setPushToTalkEnabled(bool on)  { m_pushToTalkEnabled = on; }
 bool BF2VoipClient::getPushToTalkPressed()         { return m_pushToTalkPressed; }
 
 // Push to talk opens the capture gate (threshold 0) on press and closes it (threshold 1) on release.
+// BF2.exe 0x00451360.
 bool BF2VoipClient::setPushToTalk(bool pressed)
 {
     if (!m_pushToTalkEnabled)
@@ -179,6 +186,7 @@ bool BF2VoipClient::setPushToTalk(bool pressed)
     return true;
 }
 
+// BF2.exe 0x004513D0.
 bool BF2VoipClient::squadLeaderChannel(bool pressed)
 {
     if (!m_active)
@@ -193,6 +201,7 @@ bool BF2VoipClient::squadLeaderChannel(bool pressed)
 
 // The commander's key held talks to every squad leader (default channel, mode 1); released, the
 // commander screen's selected squads become the channel list (mode 3).
+// BF2.exe 0x00452250.
 bool BF2VoipClient::commanderChannel(bool pressed)
 {
     if (!m_active)
@@ -227,6 +236,7 @@ bool BF2VoipClient::commanderChannel(bool pressed)
     return m_usingLeaderChannel;
 }
 
+// BF2.exe 0x00451820.
 void BF2VoipClient::setLocalMuted(bool muted)
 {
     if (!m_active)
@@ -240,6 +250,7 @@ void BF2VoipClient::setLocalMuted(bool muted)
 }
 
 // [INFERRED] name: mutes the local player and stores the duration (0x451880).
+// BF2.exe 0x00451880.
 void BF2VoipClient::muteFor(double seconds)
 {
     if (!m_active)
@@ -251,23 +262,32 @@ void BF2VoipClient::muteFor(double seconds)
 void BF2VoipClient::slotC0(int, int) {}
 
 bool BF2VoipClient::mixerOpen()                       { return VoipMixer::getInstance()->open(); }
+// BF2.exe 0x00451AA0.
 bool BF2VoipClient::mixerHasBoost()                   { return VoipMixer::getInstance()->findBoostControl(0); }
+// BF2.exe 0x00451AB0.
 bool BF2VoipClient::mixerSetBoost(bool enabled)       { return VoipMixer::getInstance()->setBoost(enabled); }
+// BF2.exe 0x00451AD0.
 bool BF2VoipClient::mixerSetCaptureVolume(float v)    { return VoipMixer::getInstance()->setCaptureVolume(v); }
+// BF2.exe 0x00451AF0.
 bool BF2VoipClient::mixerGetBoost(bool* enabled)      { return VoipMixer::getInstance()->getBoost(enabled); }
+// BF2.exe 0x00451B10.
 bool BF2VoipClient::mixerGetCaptureVolume(float volume)
 {
     return VoipMixer::getInstance()->getCaptureVolume(&volume);   // into the argument's own slot
 }
+// BF2.exe 0x00451B30.
 bool BF2VoipClient::mixerSelectMicrophone()           { return VoipMixer::getInstance()->selectMicrophoneRecordingSource(); }
+// BF2.exe 0x00451B40.
 bool BF2VoipClient::mixerSetMonitorMute(bool muted)   { return VoipMixer::getInstance()->setMicrophoneMonitorMute(muted); }
 
-// Talking loud enough for the HUD's "voice busy" cue (0x89C2B0 = 0.95).
+// Talking loud enough for the HUD's "voice busy" cue (0x89C2B0 = float 0.95 widened).
+// BF2.exe 0x00451A70.
 bool BF2VoipClient::isBusy()
 {
-    return m_capturing && m_captureLevel > 0.95;
+    return m_capturing && m_captureLevel > static_cast<double>(0.95f);
 }
 
+// BF2.exe 0x00451940.
 void BF2VoipClient::onDeviceUnplugged(GVDevice device)
 {
     if (m_active && world::playerManager && localPlayer())
@@ -276,6 +296,7 @@ void BF2VoipClient::onDeviceUnplugged(GVDevice device)
 }
 
 // While anybody is heard, sound group 0 is muted (0x4518D0).
+// BF2.exe 0x004518D0.
 void BF2VoipClient::updateTalkDucking()
 {
     if (!g_bfSound || !bf2Engine)
@@ -287,6 +308,7 @@ void BF2VoipClient::updateTalkDucking()
 
 // True while at most 12 frames wait in the capture buffer. Only on internet servers; captured audio
 // is then sent once the backlog exceeds that (0x451610).
+// BF2.exe 0x00451610.
 bool BF2VoipClient::captureBacklogLow()
 {
     if (!m_internetServer)
@@ -294,11 +316,13 @@ bool BF2VoipClient::captureBacklogLow()
     return gvGetAvailableCaptureBytes(m_captureDevice) / m_encodedFrameSize <= 12;   // 0x58DD50
 }
 
+// BF2.exe 0x004518B0.
 bool BF2VoipClient::canTransmit()
 {
     return !m_pushToTalkEnabled || m_pushToTalkPressed;
 }
 
+// BF2.exe 0x00451920.
 void BF2VoipClient::unpluggedCallback(GVDevice device)
 {
     bf2VoipClient->onDeviceUnplugged(device);
@@ -308,6 +332,7 @@ void BF2VoipClient::unpluggedCallback(GVDevice device)
 // Address 1 is the game server's own address: the listen server's NetServer address (127.0.0.1
 // without one), or for a client the joined "host:port" resolved through UDPSocket. Address 0, a
 // disabled VoIP setting or a failed start marks the user as disabled.
+// BF2.exe 0x00451B60.
 bool BF2VoipClient::startSession(std::uint32_t address, std::uint16_t port, std::uint16_t localPort,
                                  int quality, bool useMixer)
 {
@@ -379,6 +404,7 @@ bool BF2VoipClient::startSession(std::uint32_t address, std::uint16_t port, std:
 
 // The local player's datagrams: frame stamp, then sender session id at the end. Muted senders are
 // dropped. Malformed lengths are rejected before reading the trailer or looking up the sender.
+// BF2.exe 0x00451640.
 bool BF2VoipClient::handleIncoming(std::uint8_t* packet, int length, std::uint16_t* sender)
 {
     if (!m_active || !m_playbackDevice)
@@ -400,6 +426,7 @@ bool BF2VoipClient::handleIncoming(std::uint8_t* packet, int length, std::uint16
     return true;
 }
 
+// BF2.exe 0x00451420.
 bool BF2VoipClient::think(int* receiveError, int* sendError)
 {
     if (!m_active || !m_captureDevice)
@@ -478,6 +505,7 @@ bool BF2VoipClient::think(int* receiveError, int* sendError)
 
 // The local player's talking flag follows the capture level; ten seconds of continuous talk mute
 // the player for m_muteDuration.
+// BF2.exe 0x004516D0.
 void BF2VoipClient::onCaptureLevel(double level)
 {
     if (!m_localLoopback && !canTransmit())
@@ -503,6 +531,7 @@ void BF2VoipClient::onCaptureLevel(double level)
         local->setIsTalking(m_capturing);                   // +0x288
 }
 
+// BF2.exe 0x004517C0.
 void BF2VoipClient::onVoiceEnded()
 {
     VoipClient::onVoiceEnded();
@@ -511,6 +540,7 @@ void BF2VoipClient::onVoiceEnded()
         local->setIsTalking(m_capturing);
 }
 
+// BF2.exe 0x004517F0.
 void BF2VoipClient::onIncomingHandled(std::uint16_t* sender)
 {
     if (!m_active)
@@ -522,6 +552,7 @@ void BF2VoipClient::onIncomingHandled(std::uint16_t* sender)
 
 // Per frame: GameSpy's think, the channel enable from squad membership, the commander screen, the
 // transport, the anti-spam unmute, the talk timeout, the keep-alive and the sound ducking.
+// BF2.exe 0x00451E00.
 bool BF2VoipClient::updateClient()
 {
     if (!m_active)

@@ -17,6 +17,7 @@ class EffectNodeTypeDescriptor final : public TypeDescriptor
 public:
     EffectNodeTypeDescriptor() : TypeDescriptor("dice::meme::EffectNode") {}
     TypeDescriptor* getBaseType() override { return Node::getClassType(); }
+    // BF2.exe 0x0082CB10
     RuntimeObject* create() override
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -25,8 +26,11 @@ public:
         return allocation ? new(allocation) EffectNode : nullptr;
     }
     // Inherited destructor/description are the recovered no-unlink/null bodies.
+    // BF2.exe 0x0082CB40
     void addInstance() override { ++effectNodeInstances; }
+    // BF2.exe 0x0082CB50
     void removeInstance() override { --effectNodeInstances; } // 82CB50, no zero guard
+    // BF2.exe 0x0082CB60
     int getInstanceCount() override { return effectNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(EffectNode); }
 };
@@ -35,9 +39,11 @@ static_assert(sizeof(EffectNodeTypeDescriptor) == 16, "EffectNode metadata stora
 #endif
 }
 
+// BF2.exe 0x0082C220
 EffectNode::EffectNode(Effect* effect) : Node(), m_effect(effect) {}
 EffectNode::~EffectNode() {}                              // 835660, borrowed links
 unsigned int EffectNode::getObjectSize() { return sizeof(EffectNode); }
+// BF2.exe 0x0082D250
 TypeDescriptor* EffectNode::getClassType()
 {
     static EffectNodeTypeDescriptor type;
@@ -50,12 +56,14 @@ namespace {
 TypeDescriptor* const registeredEffectNodeType = EffectNode::getClassType();
 }
 
+// BF2.exe 0x0082C2F0
 bool EffectNode::streamProperties(System* system, Stream* stream)
 {
     if (!Node::streamProperties(system, stream)) return false;
     return stream->streamEffect(system, m_effect, "Effect", nullptr) != false;
 }
 
+// BF2.exe 0x0082C240
 void EffectNode::paint(System* system, const NodeState* state, const Rect* bounds,
                        const Rect* clip, RenderContext* context)
 {
@@ -79,6 +87,7 @@ void EffectNode::paint(System* system, const NodeState* state, const Rect* bound
     }
 }
 
+// BF2.exe 0x0082C330
 bool EffectNode::updateSelf(System* system, const NodeState*, const Rect*, float delta)
 {
     return updateEffect(system, m_effect, delta);

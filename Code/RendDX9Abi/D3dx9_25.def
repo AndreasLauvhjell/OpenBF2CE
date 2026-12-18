@@ -34,6 +34,7 @@ EXPORTS
     D3DXCreateTexture
     D3DXCreateTextureFromFileExA
     D3DXCreateTextureFromFileInMemory
+    D3DXCreateTextureFromFileInMemoryEx
     D3DXCreateTorus
     D3DXDisassembleEffect
     D3DXFillTexture
@@ -49,6 +50,7 @@ EXPORTS
     D3DXMatrixLookAtLH
     D3DXMatrixMultiply
     D3DXMatrixOrthoLH
+    D3DXMatrixPerspectiveFovLH
     D3DXMatrixRotationZ
     D3DXMatrixScaling
     D3DXMatrixTranslation

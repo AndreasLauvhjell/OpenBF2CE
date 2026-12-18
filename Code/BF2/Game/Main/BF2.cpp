@@ -341,6 +341,7 @@ static int pushConsoleChar(char c)
     return 0;
 }
 
+// BF2.exe 0x00401040.
 static int pushMenuKey(char key)
 {
     int index = menuKeyWrite;
@@ -427,7 +428,7 @@ static int bf2MessageHandler(HWND /*hwnd*/, UINT message, WPARAM wParam, LPARAM 
             return 0;
         if (!controlKeyDown() || (controlKeyDown() && altKeyDown()))
         {
-            if (wParam == 27)
+            if (static_cast<unsigned char>(wParam) == 27) // BF2.exe 401604/401685: BL only
                 menuLogic->onEscape();
             else
                 pushMenuKey(static_cast<char>(wParam));
@@ -567,6 +568,7 @@ static void restoreDesktopSettings()
 // the memory-locking trio of BF2::init (client only)
 
 // . The IDB named it after its use: every loaded module's pages get locked.
+// BF2.exe 0x004011B0.
 static BOOL CALLBACK lockLoadedModule(PCSTR /*moduleName*/, LoadedModuleBase moduleBase, ULONG moduleSize, PVOID /*userContext*/)
 {
     VirtualLock(reinterpret_cast<LPVOID>(static_cast<ULONG_PTR>(moduleBase)), moduleSize);
@@ -576,6 +578,7 @@ static BOOL CALLBACK lockLoadedModule(PCSTR /*moduleName*/, LoadedModuleBase mod
 // . The SDK's SetPrivilege shape: look the luid up, adjust with the attribute
 // cleared to learn the previous state, then adjust the previous state with the attribute set or
 // cleared. [INFERRED] name.
+// BF2.exe 0x004011D0.
 static BOOL enablePrivilege(HANDLE token, LPCSTR privilegeName, bool enable)
 {
     TOKEN_PRIVILEGES newState;
@@ -602,6 +605,7 @@ typedef LONG (WINAPI* NtSetSystemInformationFn)(ULONG, PVOID, ULONG);
 // 21) with both working-set bounds -1 - the "flush the system file cache" trick, which needs
 // SeIncreaseQuotaPrivilege. Two shipped quirks kept: the token is not closed on the successful
 // path, and the failure text goes to stdout, which a GUI image has no console for. [INFERRED] name.
+// BF2.exe 0x00401280.
 static void flushSystemFileCache()
 {
     static NtSetSystemInformationFn   s_ntSetSystemInformation;
@@ -639,6 +643,7 @@ static void flushSystemFileCache()
 }
 
 // . Every other process gets its working set emptied, then the file cache goes.
+// BF2.exe 0x00401350.
 static void trimOtherProcessesAndFileCache()
 {
     DWORD processIds[1024];
@@ -683,6 +688,7 @@ static int pushConsoleChar(char c)
     return 0;
 }
 
+// BF2.exe 0x00401040.
 static int pushMenuKey(char key)
 {
     int index = menuKeyWrite;
@@ -735,6 +741,7 @@ static void menuPointerToViewport(HWND hwnd, LPARAM lParam, int& x, int& y)
     y = static_cast<int>(static_cast<long long>(clientY) * height / client.bottom);
 }
 
+// BF2.exe 0x00401570.
 // 0x2D0 B. Added to the window by BF2::init and called by Window::wndProc for every
 // message; the return value is ignored there. Every arm re-reads "GSDedicated" from the settings
 // repository: it is the same handler in the client's own `+dedicated 1` mode, although in that mode
@@ -812,7 +819,7 @@ static int bf2MessageHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
         if (!GetAsyncKeyState(VK_CONTROL) || (GetAsyncKeyState(VK_CONTROL) && GetAsyncKeyState(VK_MENU)))
         {
             // No Ctrl, or Ctrl+Alt (AltGr): ESC goes to the menu, anything else to its key ring.
-            if (wParam == 27)
+            if (static_cast<unsigned char>(wParam) == 27) // BF2.exe 401604/401685: BL only
                 menuLogic->onEscape();              // +0x48
             else
                 pushMenuKey(static_cast<char>(wParam));

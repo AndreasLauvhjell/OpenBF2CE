@@ -30,10 +30,12 @@ namespace dice {
 namespace hfe {
 namespace world {
 
-// (C2) / 0x81CC8E0 (C1), 63 B: Bundle, vptrs, the template pointer - AND nothing else.
-// m_turnRate and m_team stay uninitialised until the manager's spawn path pokes them.
+// [CHOSEN, not recovered] Retail fix "UAVs have a defined team before manager initialization".
+// The manager supplies both flight parameters before its first update; destruction can precede it.
 UAVVehicle::UAVVehicle(const UAVVehicleTemplate* objectTemplate)
     : Bundle(objectTemplate)
+    , m_turnRate(0.0f)
+    , m_team(0)
 {
     m_template = objectTemplate;                  // +0x13C
 }

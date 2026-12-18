@@ -53,12 +53,16 @@ private:
     /* +0x12C */ float        m_fireStrength;
     /* +0x130 */ unsigned int m_pullbackStartedAtTick;
     /* +0x134 */ unsigned int m_launchDelayStartedAtTick;
-    /* +0x138 */ bool         m_requestingFire;
-    /* +0x139 */ bool         m_reloading;
-    /* +0x13C */ mutable Mat4 m_thrownProjectileOrigin;
-    /* +0x17C */ unsigned int m_fireCompleteAtTick;
-    /* +0x180 */ bool         m_pendingFireStop;
-    /* +0x184 */ ThrownFireCompTemplate* m_thrownTemplate;
+    // C2 0x826EE80 leaves this word untouched. reload 0x826F3D8 writes it before
+    // updateComponent 0x826F2D5 reads it; it is distinct from FireComp's reload tick.
+    // BF2.exe 0x60F8CF and dedicated PE 0x5AE95F write PE +0x144 through this+0x10.
+    /* +0x138 */ unsigned int m_reloadStartedAtTick;
+    /* +0x13C */ bool         m_requestingFire;
+    /* +0x13D */ bool         m_reloading;
+    /* +0x140 */ mutable Mat4 m_thrownProjectileOrigin;
+    /* +0x180 */ unsigned int m_fireCompleteAtTick;
+    /* +0x184 */ bool         m_pendingFireStop;
+    /* +0x188 */ ThrownFireCompTemplate* m_thrownTemplate;
 };
 
 } // namespace world

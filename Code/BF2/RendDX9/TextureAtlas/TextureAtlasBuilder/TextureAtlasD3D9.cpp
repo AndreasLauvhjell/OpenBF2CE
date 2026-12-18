@@ -74,6 +74,7 @@ std::string nativeAtlasErrorString(HRESULT result)
 // with the char sign-extended (`movsx`), returned by value (through EBX: the DLL was built with /GL).
 // end() is re-read on every pass - a hand-written loop, not std::transform. RendDX9 carries its own
 // copy (0x10015650).
+// TextureAtlasBuilder.dll 0x10008360.
 std::string toUpper(std::string s)
 {
     for (std::string::iterator it = s.begin(); it != s.end(); ++it)
@@ -275,6 +276,7 @@ bool TextureAtlasD3D9::buildTextures()
 // (out of line, `retn 4`; inlined into create) - the base constructor, the leaf vptr,
 // 0 x 0, the device stored; a non-null device is AddRef'd (+0x04) and lifts the limit to 2048 x 2048.
 
+// TextureAtlasBuilder.dll 0x10008B70.
 TextureAtlasD3D9::TextureAtlasD3D9(IDirect3DDevice9* device)
     : m_maxWidth(0),
       m_maxHeight(0),
@@ -288,6 +290,7 @@ TextureAtlasD3D9::TextureAtlasD3D9(IDirect3DDevice9* device)
     }
 }
 
+// TextureAtlasBuilder.dll 0x10008B50.
 // (inlined into the scalar deleting destructor 0x10008C10, the vftable's slot +0x00):
 // Release (+0x08) the device when there is one, then the base destructor.
 TextureAtlasD3D9::~TextureAtlasD3D9()

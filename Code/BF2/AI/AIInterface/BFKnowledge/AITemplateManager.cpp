@@ -2,6 +2,8 @@
 
 #include "AITemplateManager.h"
 
+#include <set>
+
 #include "AITemplate.h"
 #include "AITemplatePlugInManager.h"
 
@@ -92,6 +94,7 @@ std::string AITemplateManager::addPlugIn(std::string name)
 }
 
 // the active template is the named one, or none - a miss clears it.
+// BF2.exe 0x0080AAC0
 void AITemplateManager::setActive(std::string name)
 {
     std::map<std::string, MgrTemplate*, NoCaseStringCompare>::iterator it = m_byName.find(name);
@@ -102,6 +105,7 @@ void AITemplateManager::setActive(std::string name)
 }
 
 // the wrapper's name, or "" (constructed from a literal) with none active.
+// BF2.exe 0x0080A470
 std::string AITemplateManager::getActive() const
 {
     if (m_active)
@@ -109,6 +113,7 @@ std::string AITemplateManager::getActive() const
     return "";
 }
 
+// BF2.exe 0x0080A4A0
 AITemplate* AITemplateManager::getActiveTemplate() const
 {
     if (m_active)
@@ -136,6 +141,31 @@ AITemplate* AITemplateManager::getTemplate(std::string name)
         return it->second->m_template;
 
     return 0;
+}
+
+// ELF 0x08426570.
+void AITemplateManager::getAllUsedTemplates(std::list<AITemplate*>& out) const
+{
+    for (std::map<AITemplate*, std::string>::const_iterator it = m_workingFiles.begin();
+         it != m_workingFiles.end(); ++it)
+        out.insert(out.end(), it->first);
+}
+
+// ELF 0x084265D0. The shipped lookup does not check for end().
+std::string AITemplateManager::getWorkingFileAndPath(AITemplate* object) const
+{
+    return m_workingFiles.find(object)->second;
+}
+
+// ELF 0x08426620.
+void AITemplateManager::getAllUsedTemplateFiles(std::list<std::string>& out) const
+{
+    std::set<std::string> files;
+    for (std::map<AITemplate*, std::string>::const_iterator it = m_workingFiles.begin();
+         it != m_workingFiles.end(); ++it)
+        files.insert(it->second);
+    for (std::set<std::string>::const_iterator it = files.begin(); it != files.end(); ++it)
+        out.insert(out.end(), *it);
 }
 
 } // namespace ai

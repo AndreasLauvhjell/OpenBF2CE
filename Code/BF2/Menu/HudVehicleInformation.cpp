@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // HUD vehicle information. [INFERRED] Class and source placement.
 #include "HudVehicleInformation.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
@@ -54,6 +58,7 @@ namespace dice { namespace hfe { namespace hud {
 char HudVehicleInformation::s_emptyString;
 wchar_t HudVehicleInformation::s_emptyWideString;
 
+// BF2.exe 0x0078A6D0
 void HudVehicleInformation::assignString(char*& destination, const char* source)
 {
     if (source && std::strcmp(source, destination)) {
@@ -69,6 +74,7 @@ void HudVehicleInformation::assignString(char*& destination, const char* source)
 
 // Replaces a wide string when its contents differ, preserving the shared empty-string sentinel.
 // Requires a nonnull destination because comparison precedes its null check.
+// BF2.exe 0x0078A740
 void HudVehicleInformation::assignString(wchar_t*& destination, const wchar_t* source)
 {
     if (source && std::wcscmp(source, destination)) {
@@ -82,6 +88,7 @@ void HudVehicleInformation::assignString(wchar_t*& destination, const wchar_t* s
     }
 }
 
+// BF2.exe 0x0078D8F0
 void HudVehicleInformation::refreshVehicle()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -91,6 +98,7 @@ void HudVehicleInformation::refreshVehicle()
     }
 }
 
+// BF2.exe 0x0078A830
 bool HudVehicleInformation::canSelectWeapon(bool checkVehicle)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -118,6 +126,7 @@ bool HudVehicleInformation::canSelectWeapon(bool checkVehicle)
     return false;
 }
 
+// BF2.exe 0x0078DC30
 void HudVehicleInformation::handleEvent(EventCategory category, unsigned int id,
                                        EventNode* node, void* data)
 {
@@ -139,6 +148,7 @@ void HudVehicleInformation::handleEvent(EventCategory category, unsigned int id,
 // the jump table covers (2..81) including the seventy that do nothing. Ids 57/58 and 69 dereference
 // `data` with no null test, and 69 dispatches on the local player with no null test. Both missing
 // guards are retail and are preserved.
+// BF2.exe 0x0078BFD0
 void HudVehicleInformation::handleHudEvent(unsigned int id, EventNode*, void* data)
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
@@ -199,6 +209,7 @@ void HudVehicleInformation::handleHudEvent(unsigned int id, EventNode*, void* da
 // The same unconditional local-player lookup, again before the switch. The jump table covers ids
 // 6..11; 7 and 10 fall straight through to the exit. The payload is the posted IPlayer* for 6, 9 and
 // 11, and the kill payload's first int for 8.
+// BF2.exe 0x0078D940
 void HudVehicleInformation::handleGameEvent(unsigned int id, EventNode*, void* data)
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
@@ -282,6 +293,7 @@ void HudVehicleInformation::handleGameEvent(unsigned int id, EventNode*, void* d
 // evaluated before the local-player test even though nothing consumes it until the very last line.
 // Both orders are retail. isPlayerAlive is BF2HudManager +0x34C, whose body reads the soldier
 // component's +0x5C: a true answer skips the refresh, which is why its polarity looks inverted here.
+// BF2.exe 0x0078BB30
 void HudVehicleInformation::applyHudState(int mode)
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
@@ -304,6 +316,7 @@ void HudVehicleInformation::applyHudState(int mode)
 // including the one with no local player. The vehicle-hud component and its showInfo flag are read
 // twice, once before the default-vehicle test and once after the ladder test. That repetition is in
 // the binary.
+// BF2.exe 0x0078B870
 void HudVehicleInformation::updateHudMode()
 {
     if (hudManager->isCommanderShown() && hudManager->isCommanderMode(hudManager->getMode()))
@@ -328,6 +341,7 @@ void HudVehicleInformation::updateHudMode()
 }
 
 // Selects the vehicle GUI index. Some exit paths clear it while others retain its previous value.
+// BF2.exe 0x0078B340
 void HudVehicleInformation::updateGuiIndex()
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
@@ -377,6 +391,7 @@ void HudVehicleInformation::updateGuiIndex()
 }
 
 // Updates the local player's post-processing state.
+// BF2.exe 0x0078B1E0
 bool HudVehicleInformation::updatePostProcessing()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -403,6 +418,7 @@ bool HudVehicleInformation::updatePostProcessing()
     return true; // Retail succeeds once a component exists, even without the singleton.
 }
 
+// BF2.exe 0x0078D0F0
 void HudVehicleInformation::update(float dt)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -490,6 +506,7 @@ void HudVehicleInformation::update(float dt)
     }
 }
 
+// BF2.exe 0x0078C560
 HudVehicleInformation::HudVehicleInformation()
     : m_system(nullptr), m_field018(0.0f), m_field020(false), m_field021(false),
       m_field024(1.0f), m_connectionMessage(), m_maxClimbSpeed(10), m_guiIndex(0),
@@ -542,6 +559,7 @@ HudVehicleInformation::HudVehicleInformation()
 namespace {
 HudInformationLayer* vehicleInformation()
 { return static_cast<HudInformationLayer*>(g_hudInformationLayer); }
+// BF2.exe 0x00789400
 bool registerVehicleFloat(meme::System* system, float* value,
                           const std::string& name, const std::string& container)
 {
@@ -565,6 +583,7 @@ HudBlinker* makeVehicleBlinker(float* source, bool* output)
     return allocation ? new(allocation) HudBlinker(source, output, 0.3f, 0.0f, 0.7f, 0.15f, true) : nullptr;
 }
 }
+// BF2.exe 0x00789480
 bool HudVehicleInformation::init() // 789480; every registration result is discarded
 {
     void* allocation = ::operator new(sizeof(meme::BfOccupiedVehicleData));
@@ -687,11 +706,13 @@ void HudVehicleInformation::unknown0C() {} // 83D270 RET
 void HudVehicleInformation::unknown10() {} // 83D270 RET
 void HudVehicleInformation::unknown14() {} // 83D270 RET
 void HudVehicleInformation::unknown18() {} // 83D270 RET
+// BF2.exe 0x0078BFC0
 int HudVehicleInformation::getGuiIndex() { return m_guiIndex; }
 
+// BF2.exe 0x0078A790
 void HudVehicleInformation::setMouseLook(bool active)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     if (!player || !player->getCamera() || !player->getCamera()->getToggleMouseLook())
         return;
@@ -716,14 +737,14 @@ void HudVehicleInformation::setMouseLook(bool active)
             setnp aligned
         }
 #else
-        // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+        // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
         // setnp after test ah,41h: an ordered difference at or below the tolerance.
         aligned = std::fabs(static_cast<double>(first) - second) <= tolerance;
 #endif
         if (aligned) m_guiIndex = m_field0a4;
     }
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     if (!player || !player->getCamera() || !player->getCamera()->getToggleMouseLook())
         return;
@@ -745,6 +766,7 @@ void HudVehicleInformation::setMouseLook(bool active)
 }
 
 // Updates proximity indicators for nearby medics, mechanics and ammunition sources.
+// BF2.exe 0x0078BBE0
 void HudVehicleInformation::updateProximity(float)
 {
     world::IPlayer* const player = world::playerManager->getLocalHumanPlayer();
@@ -772,6 +794,7 @@ void HudVehicleInformation::updateProximity(float)
                           > static_cast<unsigned>(WorldPref::getTickCount()));
 }
 
+// BF2.exe 0x0078B4E0
 void HudVehicleInformation::setCloseToMedic(bool close)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -787,6 +810,7 @@ void HudVehicleInformation::setCloseToMedic(bool close)
     }
 }
 
+// BF2.exe 0x0078B540
 void HudVehicleInformation::setCloseToRepair(bool close)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -802,6 +826,7 @@ void HudVehicleInformation::setCloseToRepair(bool close)
     }
 }
 
+// BF2.exe 0x0078B5A0
 void HudVehicleInformation::setCloseToAmmo(bool close)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -817,6 +842,7 @@ void HudVehicleInformation::setCloseToAmmo(bool close)
     }
 }
 
+// BF2.exe 0x0078B940
 void HudVehicleInformation::reset(bool keepKilledState)
 {
     m_field170 = 0;
@@ -839,6 +865,7 @@ void HudVehicleInformation::reset(bool keepKilledState)
     hudManager->getInformationAdapter()->setBool("CloseToMine", false);
 }
 
+// BF2.exe 0x0078BDB0
 void HudVehicleInformation::clear()
 {
     m_field020 = false;
@@ -849,6 +876,7 @@ void HudVehicleInformation::clear()
     m_field018 = 0.0f;
 }
 
+// BF2.exe 0x0078BE00
 HudVehicleInformation::~HudVehicleInformation()
 {
     for (int i = 0; i != 10; ++i) {

@@ -28,12 +28,14 @@ void HudConsoleModule::getClassList(std::vector<ClassRegInfo>&) {} // actual RET
 void HudConsoleModule::getSingletonList(std::vector<SingletonRegInfo>&) {} // actual RET4
 
 // 75C923 registers the complete A1781C list, then returns true.
+// BF2.exe 0x0075C923
 bool HudConsoleModule::init()
 {
     mainConsoleObjects->registerConsoleObjects(hudConsoleObjects());
     return true;
 }
 // 75C936 unregisters that same list, then returns true.
+// BF2.exe 0x0075C936
 bool HudConsoleModule::close()
 {
     mainConsoleObjects->unregisterConsoleObjects(hudConsoleObjects());
@@ -59,6 +61,7 @@ void ProfileConsoleModule::getSingletonList(std::vector<SingletonRegInfo>&) {} /
 
 // allocation/null test, native owner construction, then list registration.
 // Use native sizeof: the retail48-byte owner's STL layout is compiler-specific.
+// BF2.exe 0x00770217
 bool ProfileConsoleModule::init()
 {
     void* allocation = ::operator new(sizeof(ProfileConsoleOwner));
@@ -67,6 +70,7 @@ bool ProfileConsoleModule::init()
     return true;
 }
 // 7702A6 unregisters the list before deleting the optional A22158 profile owner.
+// BF2.exe 0x007702A6
 bool ProfileConsoleModule::close()
 {
     mainConsoleObjects->unregisterConsoleObjects(profileConsoleBindingList());

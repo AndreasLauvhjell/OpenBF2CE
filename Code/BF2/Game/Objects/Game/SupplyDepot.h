@@ -67,6 +67,11 @@ public:
     bool isHealing();
     bool isRepairing();
     bool isReloading();
+    // Menu eligibility by team, vehicle relationship, distance and supplied types.
+    // Player and the referenced vehicles must be valid; weapon interfaces are unchecked.
+    bool showRepairIconInMenu(IPlayer*);
+    bool showHealIconInMenu(IPlayer*);
+    bool showAmmoIconInMenu(IPlayer*);
     void debugInfo();
 private:
     const SupplyDepotTemplate* m_depotTemplate; // ELF +0x138 / PE +0x150

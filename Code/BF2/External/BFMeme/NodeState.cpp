@@ -7,16 +7,20 @@ namespace dice { namespace meme {
 namespace {
 double decoded(float value) // 7C1BB0 and inlined equivalents; unordered stays raw
 { return value < 0.0f ? -(static_cast<double>(value) + 1.0) : value; }
+// BF2.exe 0x0082BD30
 float transitionRate(Node*, float target, float current) // 82BD30, receiver unused
 {
     if (target < current) return -3.0f;
     if (target > current) return 3.0f;
     return 0.0f;
 }
+// BF2.exe 0x00836390
 void setTarget(NodeState* state, float value, bool inside)
 { state->target = inside ? static_cast<float>(-(static_cast<double>(value) + 1.0)) : value; }
+// BF2.exe 0x00838DA0
 void setTargetValue(NodeState* state, float value) // 838DA0, retain encoded flag
 { setTarget(state, value, state->target < 0.0f); }
+// BF2.exe 0x00838EA0
 bool setCurrentInside(NodeState* state, System* system, bool inside)
 {
     if (!system->getLockCount()) {
@@ -45,8 +49,10 @@ bool pointerUnchanged(System* system)
 class StateEventVisitor : public NodeVisitor
 {
 public:
+    // BF2.exe 0x00838DD0
     explicit StateEventVisitor(const NodeInputEvent& event)
         : NodeVisitor(0), m_event(event), m_first(true) {}
+    // BF2.exe 0x00838E10
     void visit(System* system, Node*& node, const Rect* rect, NodeState* state) override
     {
         if (node) {
@@ -70,6 +76,7 @@ void emitStateEvent(int type, System* system, Node*& eventRoot, const Rect* rect
 static_assert(sizeof(StateEventVisitor) == 32, "client state event visitor");
 #endif
 }
+// BF2.exe 0x00838FB0
 void updateNodeState(NodeState* state, System* system, Node* transitionSource,
                      Node* eventRoot, const Rect* rect, float delta, bool pointerInside, bool enabled)
 {

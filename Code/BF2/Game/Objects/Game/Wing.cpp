@@ -124,6 +124,7 @@ void Wing::handleUpdate(float deltaTime, unsigned int)
     setRelativeTransformation(combined);
 }
 
+// BF2.exe 0x006844F0.
 float Wing::calculateNeutralLift(const Vec3& airflow, float pitchDegrees, float scale)
 {
     Mat4 frame = Mat4::getIdentity();

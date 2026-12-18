@@ -22,6 +22,7 @@ extern ClassManager* classManager;
 
 OnlineProfile::OnlineProfile() : profileId(0) {}
 
+// BF2.exe 0x004A5A70.
 ProfileManager::ProfileManager()
     : m_refCount(1), m_currentProfile(nullptr), m_connection(nullptr),
       m_pendingTransition(false)
@@ -39,6 +40,7 @@ ProfileManager::~ProfileManager()
     }
 }
 
+// BF2.exe 0x00410382.
 IBase* ProfileManager::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -52,12 +54,14 @@ IBase* ProfileManager::create(unsigned int iid, IBase* outer)
 
 void ProfileManager::addRef() { ++m_refCount; }
 int ProfileManager::getRef() { return m_refCount; }
+// BF2.exe 0x004A5AE0.
 int ProfileManager::release()
 {
     const int references = --m_refCount;
     if (!references) delete this; // PE4A5AE0 dispatches deleting destructor+60
     return references;
 }
+// BF2.exe 0x004A5AB0.
 void* ProfileManager::queryInterface(unsigned int iid) const
 {
     // PE4A5AB0 reads initialized constants90D358=1 and892C1C=121016.
@@ -66,6 +70,7 @@ void* ProfileManager::queryInterface(unsigned int iid) const
     return nullptr;
 }
 
+// BF2.exe 0x004A4A70.
 bool ProfileManager::selectProfile(const std::string& name)
 {
     if (!m_currentProfile) return false; // PE4A4A70
@@ -73,6 +78,7 @@ bool ProfileManager::selectProfile(const std::string& name)
     return login(name, password); // virtual+14; temporary survives the call
 }
 
+// BF2.exe 0x004A65B0.
 void ProfileManager::logout()
 {
     // PE4A65B0: destroy current record before GP disconnect/destroy, then look
@@ -91,6 +97,7 @@ void ProfileManager::logout()
 
 OnlineProfile* ProfileManager::getCurrentProfile() { return m_currentProfile; }
 
+// BF2.exe 0x004A4A20.
 bool ProfileManager::getProfileId(int& output)
 {
     if (!m_currentProfile) return false; // PE4A4A20 leaves output untouched
@@ -98,6 +105,7 @@ bool ProfileManager::getProfileId(int& output)
     return true;
 }
 
+// BF2.exe 0x004A4A40.
 bool ProfileManager::getUniqueNick(std::string& output)
 {
     if (!m_currentProfile) return false; // PE4A4A40 leaves output untouched
@@ -105,6 +113,7 @@ bool ProfileManager::getUniqueNick(std::string& output)
     return true;
 }
 
+// BF2.exe 0x004A4B90.
 bool ProfileManager::isLoggedIn()
 {
     if (!m_currentProfile) return false; // PE4A4B90 guards the record before GP
@@ -113,18 +122,21 @@ bool ProfileManager::isLoggedIn()
     return connected != 0;
 }
 
+// BF2.exe 0x004A4BC0.
 bool ProfileManager::update()
 {
     if (!isLoggedIn()) return false; // PE4A4BC0 retains the virtual+44 call
     return gpProcess(&m_connection) == GP_NO_ERROR;
 }
 
+// BF2.exe 0x004A5C60.
 bool ProfileManager::getNickSuggestions(std::vector<std::string>& output)
 {
     output = m_nickSuggestions; // PE4A5C60, vector<string> assignment47F260
     return true;
 }
 
+// BF2.exe 0x004A7D50.
 bool ProfileManager::validateProfileName(const std::string& name, std::string& error)
 {
     // PE4A7D50, shared with LocalProfileManager+BC.
@@ -133,6 +145,7 @@ bool ProfileManager::validateProfileName(const std::string& name, std::string& e
     return static_cast<ui::ISwiffHost*>(host)->validateProfileName(name, error);
 }
 
+// BF2.exe 0x004A4C80.
 bool ProfileManager::hasPendingTransition(std::string& output)
 {
     if (!m_pendingTransition) return false; // PE4A4C80 leaves output untouched
@@ -140,6 +153,7 @@ bool ProfileManager::hasPendingTransition(std::string& output)
     return true; // The flag is not cleared by a successful read.
 }
 
+// BF2.exe 0x004A4CB0.
 void ProfileManager::setPendingTransition(bool pending, const std::string& value)
 {
     m_pendingTransition = pending; // PE4A4CB0 stores the flag before string assignment
@@ -157,6 +171,7 @@ namespace {
 
 // Marks a pending transition for a logged-in profile on fatal or disconnected presence errors.
 // The SwiffHost lookup remains observable; LocalProfileManager is required.
+// BF2.exe 0x004A4860.
 void profileManagerGPError(GPConnection* /*connection*/, void* arg, void* param)
 {
     const GPErrorArg* error = static_cast<const GPErrorArg*>(arg);
@@ -177,6 +192,7 @@ void profileManagerGPError(GPConnection* /*connection*/, void* arg, void* param)
 // the response callback shared by gpConnectUniqueNick and gpCheckUser, whose argument
 // records have the same {result, profile} prefix. `param` is an int: the profile id, or zero when
 // the request failed.
+// BF2.exe 0x004A49F0.
 void profileManagerGPProfileId(GPConnection* /*connection*/, void* arg, void* param)
 {
     const GPConnectResponseArg* response = static_cast<const GPConnectResponseArg*>(arg);
@@ -189,6 +205,7 @@ void profileManagerGPProfileId(GPConnection* /*connection*/, void* arg, void* pa
 // the gpGetInfo callback. `param` is a std::string that receives the account's E-mail
 // (GPGetInfoResponseArg +0x3C, which is where nick[31] and uniquenick[21] place it), or the empty
 // string when the request failed.
+// BF2.exe 0x004A49C0.
 void profileManagerGPEmail(GPConnection* /*connection*/, void* arg, void* param)
 {
     const GPGetInfoResponseArg* response = static_cast<const GPGetInfoResponseArg*>(arg);
@@ -201,6 +218,7 @@ void profileManagerGPEmail(GPConnection* /*connection*/, void* arg, void* param)
 // the gpGetInfo callback getProfileInformation installs. `param` is the caller's
 // ProfileInformation: the profile id, the six strings, the sex and the three birthday parts are
 // copied out of the SDK record; nothing is checked, the result included.
+// BF2.exe 0x004A4920.
 void profileManagerGPProfileInfo(GPConnection* /*connection*/, void* arg, void* param)
 {
     const GPGetInfoResponseArg* response = static_cast<const GPGetInfoResponseArg*>(arg);
@@ -222,6 +240,7 @@ void profileManagerGPProfileInfo(GPConnection* /*connection*/, void* arg, void* 
 // than cleared (the shipped body destroys the elements and releases the buffer), then refilled with
 // one entry per returned nick. An entry whose uniquenick is empty is skipped, and every entry's
 // profile id starts at zero: the caller resolves them one at a time afterwards.
+// BF2.exe 0x004A5D60.
 void profileManagerGPUserNicks(GPConnection* /*connection*/, void* arg, void* param)
 {
     const GPGetUserNicksResponseArg* response = static_cast<const GPGetUserNicksResponseArg*>(arg);
@@ -245,6 +264,7 @@ void profileManagerGPUserNicks(GPConnection* /*connection*/, void* arg, void* pa
 // body with the opposite filter. It keeps the nicks whose unique nick is empty - the account's
 // pre-unique-nick GameSpy profiles - which is how the shipped body tells "this e-mail already owns
 // a registered account" from "this e-mail owns an old profile the requested nick can take over".
+// BF2.exe 0x004A5E30.
 void profileManagerGPLegacyNicks(GPConnection* /*connection*/, void* arg, void* param)
 {
     const GPGetUserNicksResponseArg* response = static_cast<const GPGetUserNicksResponseArg*>(arg);
@@ -273,6 +293,7 @@ void profileManagerGPIgnore(GPConnection* /*connection*/, void* /*arg*/, void* /
 // 0x4A5B80 - the gpSuggestUniqueNick callback requestNickSuggestions installs. `param` is the
 // owner's suggestion vector; one entry is appended per suggested nick (push_back 0x450C10). The
 // result field is not read: a failed request answers zero suggestions.
+// BF2.exe 0x004A5B80.
 void profileManagerGPSuggestions(GPConnection* /*connection*/, void* arg, void* param)
 {
     const GPSuggestUniqueNickResponseArg* response = static_cast<const GPSuggestUniqueNickResponseArg*>(arg);
@@ -287,6 +308,7 @@ void profileManagerGPSuggestions(GPConnection* /*connection*/, void* arg, void* 
 // The 256-byte buffer is NOT initialised before the call and gpGetErrorString leaves it untouched
 // when the connection is null, so the `buffer[0]` test reads indeterminate bytes on that path. That
 // is the shipped body; every caller here reaches it with an initialised connection.
+// BF2.exe 0x004A4BE0.
 std::string ProfileManager::lastErrorString()
 {
     char buffer[GP_ERROR_STRING_LEN];
@@ -303,6 +325,7 @@ std::string ProfileManager::lastErrorString()
 // With asLocalizationId the message is posted verbatim as a type-3 (localisation id) message. Without
 // it the message is an SDK error string, and three of them are translated to localisation ids;
 // anything else is posted as a type-1 message, which is the front end's "show this text" kind.
+// BF2.exe 0x004A4EF0.
 void ProfileManager::reportError(const std::string& message, bool asLocalizationId)
 {
     IBase* host = classManager->getSingleton(std::string("SwiffHost"));
@@ -326,6 +349,7 @@ void ProfileManager::reportError(const std::string& message, bool asLocalization
 
 // Replaces the account record and updates the anti-cheat nickname hash and available login ticket.
 // Deletes the old record before allocation and does not handle allocation failure.
+// BF2.exe 0x004A64C0.
 void ProfileManager::setCurrentProfile(const std::string& email, const std::string& password,
                                        int profileId, const std::string& uniqueNick)
 {
@@ -346,6 +370,7 @@ void ProfileManager::setCurrentProfile(const std::string& email, const std::stri
 
 // Fetches account nicknames, then resolves each profile ID synchronously.
 // Callbacks may reallocate entries; SDK failure leaves the successfully resolved prefix in place.
+// BF2.exe 0x004A63A0.
 void ProfileManager::fetchProfileList(std::vector<OnlineProfileEntry>& entries)
 {
     if (!m_currentProfile)
@@ -374,6 +399,7 @@ void ProfileManager::fetchProfileList(std::vector<OnlineProfileEntry>& entries)
 // Logs in synchronously by unique nickname after ending the previous session.
 // Reports validation/backend failures to the UI. Success replaces account metadata
 // and requires the front-end host to publish the selected player id.
+// BF2.exe 0x004A6BD0.
 bool ProfileManager::login(const std::string& uniqueNick, const std::string& password)
 {
     if (password == "")
@@ -436,6 +462,7 @@ bool ProfileManager::login(const std::string& uniqueNick, const std::string& pas
 
 // Posts the new player's identity to the stats backend synchronously.
 // The response is ignored and this always returns true.
+// BF2.exe 0x004A4DA0.
 bool ProfileManager::createStatsPlayer(int profileId, const std::string& country, const std::string& nick)
 {
     HTTPRequest request;
@@ -453,6 +480,7 @@ bool ProfileManager::createStatsPlayer(int profileId, const std::string& country
 // Creates or claims an online account synchronously. Refuses while a profile is
 // current and reports validation/backend failures to the UI. Success selects the
 // new profile and fills its sibling list. Nick-query failures leave the backend initialized.
+// BF2.exe 0x004A6630.
 bool ProfileManager::createOnlineAccount(const std::string& nick, const std::string& email,
                                          const std::string& password, const std::string& country)
 {
@@ -563,6 +591,7 @@ bool ProfileManager::createOnlineAccount(const std::string& nick, const std::str
 
 // Updates editable fields for the connected profile, discards SDK results, and pumps the connection once.
 // Requires a logged-in session; account identifiers in value are ignored.
+// BF2.exe 0x004A4AD0.
 bool ProfileManager::setProfileInformation(const ProfileInformation& value)
 {
     if (!isLoggedIn())                                                     // virtual +0x44
@@ -579,6 +608,7 @@ bool ProfileManager::setProfileInformation(const ProfileInformation& value)
 // Logs in by email after resolving its unique nicknames. Uses the requested nickname
 // when present, otherwise the first available one. Validation/backend failures are
 // reported to the UI; successful lookup logs out before the final nickname login.
+// BF2.exe 0x004A5F60.
 bool ProfileManager::loginAccount(const std::string& email, const std::string& password,
                                   const std::string& selectedUniqueNick)
 {
@@ -652,6 +682,7 @@ bool ProfileManager::loginAccount(const std::string& email, const std::string& p
 
 // Logs in by nickname after validating credentials and backend availability.
 // Reports missing credentials to the movie host when available.
+// BF2.exe 0x004A50B0.
 bool ProfileManager::loginAlternate(const std::string& nick, const std::string& password)
 {
     if (password == "")
@@ -693,6 +724,7 @@ bool ProfileManager::loginAlternate(const std::string& nick, const std::string& 
 
 // Fetches profile information synchronously without the SDK cache. Requires a logged-in session.
 // SDK errors are reported and return false.
+// BF2.exe 0x004A52C0.
 bool ProfileManager::getProfileInformation(int profileId, ProfileInformation& out)
 {
     if (!isLoggedIn())                                                     // virtual +0x44

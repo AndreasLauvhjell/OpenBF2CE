@@ -21,7 +21,7 @@ struct BspBuilderFace
     const CollisionFace* face;                  // x86 +00, borrowed
     AABB bounds;                                // +04
     unsigned int index;                         // +1C, original face index
-    AABB clippedBounds;                         // +20, used by the unneeded build2 arm
+    AABB clippedBounds;                         // +20, triangle clipped to the current node
     bool clippedAway;                           // +38, build2 stores a byte; ctor leaves it unset
     Vec3 normal;                                // +3C
     BspBuilderFace() : normal{0.0f, 0.0f, 0.0f} {}
@@ -29,13 +29,23 @@ struct BspBuilderFace
 
 struct BspBuilderNode
 {
-    AABB bounds;
-    std::vector<BspBuilderFace*> faces;
-    BspBuilderNode* children[2];
-    int axis;
-    float split;
+    AABB bounds;                                // ELF +00
+    std::vector<BspBuilderFace*> faces;          // ELF +18
+    BspBuilderNode* children[2];                 // ELF +24
+    int axis;                                   // ELF +2C
+    float split;                                // ELF +30; ELF node size 0x34
     BspBuilderNode() : children{0, 0}, axis(-1), split(0.0f) {}
 };
+
+// Clips a polygon against one axis plane. Null output counts vertices only; count may be null.
+// The output needs room for the input vertices plus its plane crossings.
+bool clipPolyToPlane(Vec3* output, unsigned int* count, const Vec3* input,
+                     unsigned int inputCount, float plane, int axis, bool positiveSide);
+// Clips a triangle to six box planes; output needs nine vertices and count must be non-null.
+bool clipTriToAABB(Vec3* output, unsigned int* count, const Vec3* triangle,
+                   const Vec3& minimum, const Vec3& maximum);
+// Fits the clipped triangle, leaving output unchanged when the intersection is empty.
+bool getMinimalTriAABBInAABB(AABB* output, const Vec3* triangle, const AABB& bounds);
 
 struct BspSimpleNode
 {
@@ -58,6 +68,9 @@ public:
 
 private:
     void build(BspBuilderNode& node, unsigned int depth);
+    void build2(BspBuilderNode& node, unsigned int depth);
+    unsigned int classifyFace(const BspBuilderFace& face, const BspBuilderNode& node,
+                              float split, int axis);
     unsigned int buildSimpleNode(BspBuilderNode& node);
     void partition(const std::vector<BspBuilderFace*>& faces, const AABB& parent,
                    const AABB& left, std::vector<BspBuilderFace*>& leftFaces,
@@ -67,24 +80,24 @@ private:
     void createLeaf(const BspBuilderNode& node, unsigned int depth);
     void deleteNode(BspBuilderNode* node);
 
-    const std::vector<Vec3>& m_vertices;
-    BspBuilderFace* m_faces;
-    BspBuilderNode* m_root;
-    std::vector<BspSimpleNode> m_nodes;
-    std::vector<unsigned int> m_faceReferences;
-    unsigned int m_maxDepth;
-    float m_minImprovement;
-    unsigned int m_maxLeafSize;
-    unsigned int m_smallNodeSize;
-    unsigned int m_leafThreshold;
-    float m_epsilon;
-    float m_coplanarEpsilon;
+    const std::vector<Vec3>& m_vertices;         // ELF +00
+    BspBuilderFace* m_faces;                     // +04
+    BspBuilderNode* m_root;                      // +08
+    std::vector<BspSimpleNode> m_nodes;           // +0C
+    std::vector<unsigned int> m_faceReferences; // +18
+    unsigned int m_maxDepth;                     // +24
+    float m_minImprovement;                      // +28
+    unsigned int m_maxLeafSize;                  // +2C
+    unsigned int m_smallNodeSize;                // +30
+    unsigned int m_leafThreshold;                // +34
+    float m_epsilon;                             // +38
+    float m_coplanarEpsilon;                     // +3C
     // Two four-word statistics blocks: minimum, maximum, sum, sample count.
-    unsigned int m_minFaces, m_maxFaces, m_totalFaces, m_nonemptyLeaves;
-    unsigned int m_minDepth, m_deepestDepth, m_totalDepth, m_depthSamples;
-    unsigned int m_leafCount, m_emptyLeaves, m_numFaceReferences;
+    unsigned int m_minFaces, m_maxFaces, m_totalFaces, m_nonemptyLeaves; // +40/+44/+48/+4C
+    unsigned int m_minDepth, m_deepestDepth, m_totalDepth, m_depthSamples; // +50/+54/+58/+5C
+    unsigned int m_leafCount, m_emptyLeaves, m_numFaceReferences; // +60/+64/+68
     // Original member extent: ELF 0x6C, PE 0x74 due to vector-layout differences.
-    // [FRONTIER] build2/classification/clipping helpers remain outside the constructor path.
+    // The constructor selects build; build2 has only recursive callers in the ELF.
 };
 } } }
 #endif

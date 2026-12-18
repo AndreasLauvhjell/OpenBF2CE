@@ -33,12 +33,21 @@ namespace dice { namespace hfe {
 Registry::Registry() {}
 Registry::~Registry() {}
 
+#if DEDICATED && !defined(_WIN32)
+// ELF 0x083CB720: no registry access and no modification of the output string.
+bool Registry::getStringErrorCheck(RegKeyCategory, const std::string&, std::string*) const
+{
+    return false;
+}
+#endif
+
 namespace {
 Registry rinstance;
 
 #ifdef _WIN32
 // Reads a registry string using the default-valued subkey fallback. [INFERRED] Helper name.
 // String length excludes the final byte; zero-length REG_SZ data is not guarded.
+// BF2.exe 0x00450E00.
 bool readRegistryString(RegKeyCategory category, const std::string& name,
                         const std::string& defaultValue, std::string& output,
                         const std::string& modName)

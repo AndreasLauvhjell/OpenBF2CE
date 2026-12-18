@@ -26,6 +26,8 @@ Hash<std::string, std::string, StringHashFunc>* debugModules = _debugModules;
 
 // 0x83BFD60 (C2, 0 refs) / 0x83BFED0 (C1, 212 B - the ctor all 593 call sites use). C2 is the
 // base-object clone with the stream construction inlined; one source constructor.
+// BF2VoipServer.dll 0x1000B940
+// BF2VoipServer.exe 0x00408860
 Debug::Debug(DebugType type, const std::string& file, int line, const std::string& func)
     : m_type(type)     // [this+0]
     , m_file(file)     // [this+4]
@@ -38,6 +40,8 @@ Debug::Debug(DebugType type, const std::string& file, int line, const std::strin
 
 // Dispatches the accumulated message through the registered callback after filtering.
 // Emitted types other than Log and Info terminate the process after the callback returns.
+// BF2VoipServer.dll 0x1000BD00; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00408C20; identity only, this voice copy differs from the current implementation
 Debug::~Debug()
 {
     // Fold alias types before filtering so they share their base type's settings and callback.
@@ -137,6 +141,8 @@ void turnOffDebug(int type, const std::string& module)
 
 // Fallback callback for types without a registered handler. It formats but does not emit the message.
 // file and data are unused; formatting uses the module path. Fatal types can therefore abort silently.
+// BF2VoipServer.dll 0x1000B9D0; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x004088F0; identity only, this voice copy differs from the current implementation
 void internal_debugCallback(DebugType type, const std::string& module, const std::string& file,
                             int line, const std::string& func, const std::string& text,
                             const std::string& fullFileName, void* data)

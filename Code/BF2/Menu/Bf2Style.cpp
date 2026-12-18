@@ -16,6 +16,9 @@ const float highlightRed = 0.82744142f;
 const float highlightGreen = 0.81960791f;
 const float highlightBlue = 0.70196080f;
 const int sectionSign = 0xA7;
+// BF2.exe 7C16D0/7C1931, 7D1E78 and 7C276E also accept a sign-extended byte.
+bool isSectionSign(int character)
+{ return character == sectionSign || character == -89; }
 
 // Every body reads the effect's colour field at +4 directly instead of
 // calling getColor(); an effect that is not colour-shaped yields whatever sits
@@ -34,14 +37,17 @@ float escapeDigit(int value)
 { return static_cast<float>(static_cast<unsigned int>(value)); }
 }
 
+// BF2.exe 0x007C1400
 Bf2Style::Bf2Style(const char* name, FontHandle font)
     : Style(name, font), m_wordWrap(true), m_shadowFont(0), m_texture(0),
       m_shadowOffsetX(0.0f), m_shadowOffsetY(0.0f)
 {
     m_padding19[0] = m_padding19[1] = m_padding19[2] = 0;
 }
+// BF2.exe 0x007C1470
 Bf2Style::~Bf2Style() { setName(nullptr); }                  // 7C15B0, then ~Style
 
+// BF2.exe 0x007C1B20
 TypeDescriptor* Bf2Style::getClassType()
 {
     // Complete eight-slot metadata935E90; independent counter A22184.
@@ -54,24 +60,27 @@ namespace {
 TypeDescriptor* const registeredBf2StyleType = Bf2Style::getClassType();
 }
 
+// BF2.exe 0x007C1490
 bool Bf2Style::setShadowFont(FontHandle font)
 {
     if (!font) return false;
     m_shadowFont = font;
     return true;
 }
+// BF2.exe 0x007C1450
 bool Bf2Style::setShadowOffset(float x, float y)
 { m_shadowOffsetX = x; m_shadowOffsetY = y; return true; }
+// BF2.exe 0x00772020
 bool Bf2Style::setTexture(TextureHandle texture)
 { m_texture = texture; return true; }
 
 // The shadow pass then the glyph pass, exactly as all three bodies inline them.
 // Returns false when either draw refuses, which makes the caller stop at once.
 bool Bf2Style::paintGlyph(System* system, int character, int position,
-                         Quad& glyphQuad, RenderContext* context, bool highlight)
+                         Quad& glyphQuad, RenderContext* context, bool highlight, bool shadow)
 {
     if (m_texture) glyphQuad.texture2 = m_texture;
-    if (m_shadowFont || m_shadowOffsetX != 0.0f || m_shadowOffsetY != 0.0f) {
+    if (shadow) {
         Effect* const effect = context->effect;
         Color saved = {1.0f, 1.0f, 1.0f, 1.0f};
         if (effect) saved = readEffectColorField(effect);
@@ -106,6 +115,7 @@ bool Bf2Style::paintGlyph(System* system, int character, int position,
 
 // Left-aligned layout: one forward pass with optional word wrap, a
 // carriage-return/newline/section-sign dispatch and a per-glyph advance.
+// BF2.exe 0x007C15F0
 void Bf2Style::drawText(System* system, Data* data, int elementIndex,
                        const Rect* bounds, const Rect* clip, RenderContext* context)
 {
@@ -132,7 +142,8 @@ void Bf2Style::drawText(System* system, Data* data, int elementIndex,
             bool wrapped = false;
             int probeChar = data->getCharacterElement(system, elementIndex, probe);
             while (probeChar) {
-                if (probeChar == sectionSign) {
+                // BF2.exe 0x007C16D0: only the sign-extended byte skips a wrap-probe escape.
+                if (probeChar == -89) {
                     const int code = data->getCharacterElement(system, elementIndex, probe + 1);
                     if (code == 'C' || code == 'c') {
                         probe += 6;
@@ -142,12 +153,13 @@ void Bf2Style::drawText(System* system, Data* data, int elementIndex,
                 }
                 GlyphMetrics probeMetrics;
                 system->getGlyphMetrics(probeChar, m_font, &probeMetrics);
-                probeX += probeMetrics.leftBearing + probeMetrics.rightBearing
-                        + probeMetrics.width;
-                if (!(probeX < right)) {
+                // BF2.exe 0x007C170E..0x007C172E: retain addition order and ordered >=.
+                probeX = ((probeMetrics.leftBearing + probeX) + probeMetrics.rightBearing)
+                    + probeMetrics.width;
+                if (probeX >= right) {
                     penY += lineHeight;
                     penX = bounds->x;
-                    if (!(penY < bottom)) return;
+                    if (penY >= bottom) return; // BF2.exe 0x007C18DB..0x007C18E3; NaN continues.
                     position = probeStart;
                     wrapped = true;
                     break;
@@ -162,8 +174,8 @@ void Bf2Style::drawText(System* system, Data* data, int elementIndex,
             penX = bounds->x;
         } else if (character == '\n') {
             penY += lineHeight;
-            if (!(penY < bottom)) return;
-        } else if (character == sectionSign) {
+            if (penY >= bottom) return; // Same retail height test on the newline arm.
+        } else if (isSectionSign(character)) {
             position += 1;
             const int code = data->getCharacterElement(system, elementIndex, position);
             if (code == 'C' || code == 'c') {
@@ -190,13 +202,15 @@ void Bf2Style::drawText(System* system, Data* data, int elementIndex,
             glyphRect.width = metrics.width;
             positionGlyph(&glyphRect, &metrics, &penX, &penY);
             Quad glyphQuad(&glyphRect, clip);
-            if (!paintGlyph(system, character, position, glyphQuad, context, highlight))
+            // BF2.exe 7C17C3..7C17EF: without a shadow font, both offsets must be nonzero.
+            const bool shadow = m_shadowFont || (m_shadowOffsetX != 0.0f && m_shadowOffsetY != 0.0f);
+            if (!paintGlyph(system, character, position, glyphQuad, context, highlight, shadow))
                 return;
             penX += metrics.rightBearing + metrics.width;
-            if (!(penX < right)) {
+            if (penX >= right) { // BF2.exe 0x007C1A90..0x007C1A98; unordered stays on the line.
                 penX = bounds->x;
                 penY += lineHeight;
-                if (!(penY < bottom)) return;
+                if (penY >= bottom) return; // BF2.exe 0x007C1917..0x007C191F.
             }
         }
         if (advance) position += 1;
@@ -206,9 +220,11 @@ void Bf2Style::drawText(System* system, Data* data, int elementIndex,
 }
 
 // right aligned
+// BF2.exe 0x007D1CE0
 Bf2RightAlignedStyle::Bf2RightAlignedStyle(const char* name, FontHandle font)
     : Bf2Style(name, font) {}
 Bf2RightAlignedStyle::~Bf2RightAlignedStyle() {}              // 7C26A0, shared body
+// BF2.exe 0x007D21B0
 TypeDescriptor* Bf2RightAlignedStyle::getClassType()
 {
     static ClassTypeDescriptor<Bf2RightAlignedStyle, Bf2Style>
@@ -226,6 +242,7 @@ TypeDescriptor* const registeredBf2RightAlignedStyleType =
 // wrap; a line breaks only when the pen crosses the left edge. The escape
 // parser still reads forward, so a section-sign escape consumes characters in
 // the opposite direction from the glyph walk. That is the shipped body.
+// BF2.exe 0x007D1DA0
 void Bf2RightAlignedStyle::drawText(System* system, Data* data, int elementIndex,
                                    const Rect* bounds, const Rect* clip,
                                    RenderContext* context)
@@ -250,7 +267,7 @@ void Bf2RightAlignedStyle::drawText(System* system, Data* data, int elementIndex
         } else if (character == '\n') {
             penY += lineHeight;
             if (!(penY < bottom)) return;
-        } else if (character == sectionSign) {
+        } else if (isSectionSign(character)) {
             index += 1; // the escape payload is read forward
             const int code = data->getCharacterElement(system, elementIndex, index);
             if (code == 'C' || code == 'c') {
@@ -273,7 +290,9 @@ void Bf2RightAlignedStyle::drawText(System* system, Data* data, int elementIndex
             penX -= metrics.rightBearing + metrics.width;
             positionGlyph(&glyphRect, &metrics, &penX, &penY);
             Quad glyphQuad(&glyphRect, clip);
-            if (!paintGlyph(system, character, index, glyphQuad, context, highlight))
+            // BF2.exe 7D1EE0..7D1F0C: either zero offset skips the shadow without a shadow font.
+            const bool shadow = m_shadowFont || (m_shadowOffsetX != 0.0f && m_shadowOffsetY != 0.0f);
+            if (!paintGlyph(system, character, index, glyphQuad, context, highlight, shadow))
                 return;
             penX -= metrics.leftBearing;
             // The edge test truncates the pen to an integer first.
@@ -288,9 +307,11 @@ void Bf2RightAlignedStyle::drawText(System* system, Data* data, int elementIndex
 }
 
 // centre aligned
+// BF2.exe 0x007C2600
 Bf2CenterAlignedStyle::Bf2CenterAlignedStyle(const char* name, FontHandle font)
     : Bf2Style(name, font) {}
 Bf2CenterAlignedStyle::~Bf2CenterAlignedStyle() {}            // 7C26A0, shared body
+// BF2.exe 0x007C2B10
 TypeDescriptor* Bf2CenterAlignedStyle::getClassType()
 {
     static ClassTypeDescriptor<Bf2CenterAlignedStyle, Bf2Style>
@@ -309,6 +330,7 @@ TypeDescriptor* const registeredBf2CenterAlignedStyleType =
 // line; the draw pass has no escape handling at all and paints the section sign
 // and its payload as ordinary glyphs; and nothing tests the pen against the
 // bottom of the bounds, so the text is not clipped vertically.
+// BF2.exe 0x007C26D0
 void Bf2CenterAlignedStyle::drawText(System* system, Data* data, int elementIndex,
                                     const Rect* bounds, const Rect* clip,
                                     RenderContext* context)
@@ -328,7 +350,7 @@ void Bf2CenterAlignedStyle::drawText(System* system, Data* data, int elementInde
             character = data->getCharacterElement(system, elementIndex, scan);
             if (!character || character == '\n') break;
             if (character == '\r') { scan += 1; continue; }
-            if (character == sectionSign) {
+            if (isSectionSign(character)) {
                 scan += 1;
                 const int code = data->getCharacterElement(system, elementIndex, scan);
                 if (code == 'C' || code == 'c') {
@@ -358,7 +380,9 @@ void Bf2CenterAlignedStyle::drawText(System* system, Data* data, int elementInde
             glyphRect.width = metrics.width;
             positionGlyph(&glyphRect, &metrics, &penX, &penY);
             Quad glyphQuad(&glyphRect, clip);
-            if (!paintGlyph(system, glyph, index, glyphQuad, context, highlight))
+            // BF2.exe 7C28C7..7C28F3: both offsets are required without a shadow font.
+            const bool shadow = m_shadowFont || (m_shadowOffsetX != 0.0f && m_shadowOffsetY != 0.0f);
+            if (!paintGlyph(system, glyph, index, glyphQuad, context, highlight, shadow))
                 return;
             penX += metrics.rightBearing + metrics.width;
         }

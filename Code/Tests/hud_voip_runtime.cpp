@@ -161,14 +161,14 @@ struct VoipSquads : ISquadManager {
     void inviteToSquad(int, int, int, bool, bool) override { fixtureUnsupported("inviteToSquad"); }
     bool addToSquad(int, int, int) override { fixtureUnsupported("addToSquad"); }
     void removeFromSquad(int, int, int, bool) override { fixtureUnsupported("removeFromSquad"); }
-    void setSquadLeader(int, int, int, bool) override { fixtureUnsupported("setSquadLeader"); }
+    bool setSquadLeader(int, int, int, bool) override { fixtureUnsupported("setSquadLeader"); }
     int getSquadLeader(int, int) override { fixtureUnsupported("getSquadLeader"); }
     int getFirstUnusedSquad(int) const override { fixtureUnsupported("getFirstUnusedSquad"); }
     void issueSquadOrder(int, int, SquadOrder&, bool) override { fixtureUnsupported("issueSquadOrder"); }
     void issueCommanderOrder(int, int, SquadOrder&, bool) override { fixtureUnsupported("issueCommanderOrder"); }
     void issueRequest(int, int, SquadOrder&, bool) override { fixtureUnsupported("issueRequest"); }
     void resetSquad(int, int) override { fixtureUnsupported("resetSquad"); }
-    void findNewSquadLeader(int, int, int) override { fixtureUnsupported("findNewSquadLeader"); }
+    bool findNewSquadLeader(int, int, int) override { fixtureUnsupported("findNewSquadLeader"); }
     void applyForCommander(int, int) override { fixtureUnsupported("applyForCommander"); }
     int popNextCommanderApplicant(int) override { fixtureUnsupported("popNextCommanderApplicant"); }
     void acceptCommander(int, int) override { fixtureUnsupported("acceptCommander"); }

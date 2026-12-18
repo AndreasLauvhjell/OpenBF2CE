@@ -16,6 +16,7 @@ TypeDescriptor* getEventClassType() { return Event::getClassType(); }
 TypeDescriptor* getActionClassType() { return Action::getClassType(); }
 TypeDescriptor* getFunctionClassType() { return Function::getClassType(); }
 bool Stream::isPassive() { return false; }
+// BF2.exe 0x00837D10
 bool Stream::streamUByte(unsigned char*, const char*) { return isPassive(); }
 bool Stream::streamByte(char*, const char*) { return isPassive(); }
 bool Stream::streamUShort(unsigned short*, const char*) { return isPassive(); }
@@ -28,39 +29,52 @@ bool Stream::streamInt(int*, const char*) { return isPassive(); }
 bool Stream::streamString(char**, const char*) { return isPassive(); }
 bool Stream::streamWideString(wchar_t**, const char*) { return isPassive(); }
 bool Stream::streamCharacter(wchar_t*, const char*) { return isPassive(); }
+// BF2.exe 0x00837D20
 bool Stream::streamTexture(System*, TextureHandle*, const char*) { return isPassive(); }
 bool Stream::streamFont(System*, FontHandle*, const char*) { return isPassive(); }
 bool Stream::streamSound(System*, int*, const char*) { return isPassive(); }
 bool Stream::streamCollection(System*, ObjectCollection*, const char*) { return isPassive(); }
+// BF2.exe 0x00837D30
 bool Stream::streamEnum(int*, EnumNext, EnumName, const char*) { return isPassive(); }
 bool Stream::streamObject(System*, Object*&, const char*, TypeDescriptor*) { return isPassive(); }
 
+// BF2.exe 0x00837D40
 bool Stream::streamEvent(System* system, Event*& value, const char* name, TypeDescriptor* type)
 { return streamObject(system, reinterpret_cast<Object*&>(value), name, type ? type : getEventClassType()); }
+// BF2.exe 0x00837D90
 bool Stream::streamAction(System* system, Action*& value, const char* name, TypeDescriptor* type)
 { return streamObject(system, reinterpret_cast<Object*&>(value), name, type ? type : getActionClassType()); }
+// BF2.exe 0x00837DE0
 bool Stream::streamData(System* system, Data*& value, const char* name, TypeDescriptor* type)
 { return streamObject(system, reinterpret_cast<Object*&>(value), name, type ? type : Data::getClassType()); }
+// BF2.exe 0x00837E30
 bool Stream::streamEffect(System* system, Effect*& value, const char* name, TypeDescriptor* type)
 { return streamObject(system, reinterpret_cast<Object*&>(value), name, type ? type : getEffectClassType()); }
+// BF2.exe 0x00837E80
 bool Stream::streamFunction(System* system, Function*& value, const char* name, TypeDescriptor* type)
 { return streamObject(system, reinterpret_cast<Object*&>(value), name, type ? type : getFunctionClassType()); }
+// BF2.exe 0x00837ED0
 bool Stream::streamNode(System* system, Node*& value, const char* name, TypeDescriptor* type)
 { return streamObject(system, reinterpret_cast<Object*&>(value), name, type ? type : getNodeClassType()); }
+// BF2.exe 0x00837F20
 bool Stream::streamStyle(System* system, Style*& value, const char* name, TypeDescriptor* type)
 { return streamObject(system, reinterpret_cast<Object*&>(value), name, type ? type : Style::getClassType()); }
+// BF2.exe 0x00837F70
 bool Stream::streamTree(System* system, Tree*& value, const char* name, TypeDescriptor* type)
 { return streamObject(system, reinterpret_cast<Object*&>(value), name, type ? type : getTreeClassType()); }
 // Source identities of the two Node wrapper flavors remain inferred. Both
 // are the same837FC0 tail dispatch, preserving the supplied type argument.
+// BF2.exe 0x00837FC0
 bool Stream::streamNode0x84(System* system, Node*& value, const char* name, TypeDescriptor* type)
 { return streamNode(system, value, name, type); }
 bool Stream::streamNode0x88(System* system, Node*& value, const char* name, TypeDescriptor* type)
 { return streamNode(system, value, name, type); }
 
 bool DeletionStream::isPassive() { return true; }
+// BF2.exe 0x0083BC90
 bool DeletionStream::streamCollection(System* system, ObjectCollection* collection, const char*)
 { return collection->clear(system); } // 83BC90, no null check
+// BF2.exe 0x0083BCB0
 bool DeletionStream::streamObject(System* system, Object*& value, const char*, TypeDescriptor*)
 {
     if (!value) return true;
@@ -83,13 +97,17 @@ bool DeletionStream::streamObject(System* system, Object*& value, const char*, T
     if (!saved->visit0x2c(system, this)) return false;
     return destroyObject(saved);
 }
+// BF2.exe 0x0083BD70
 bool DeletionStream::destroyObject(Object*& value)
 { return destroyRuntimeObject(reinterpret_cast<RuntimeObject*&>(value)); }
+// BF2.exe 0x0082AD20
+// BF2.exe 0x00828D60
 bool deleteObject(System* system, Object*& value)
 {
     DeletionStream deletion(false);
     return deletion.streamObject(system, value, "Object", nullptr);
 }
+// BF2.exe 0x0082AE60
 bool createObject(System* system, Object*& value, TypeDescriptor* type)
 {
     if (!createRuntimeObject(reinterpret_cast<RuntimeObject*&>(value), type)) return false;

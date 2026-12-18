@@ -8,6 +8,7 @@
 #include <algorithm>
 namespace dice { namespace hfe { extern hud::BF2HudManager* hudManager; } }
 namespace dice { namespace meme {
+// BF2.exe 0x007C8E10
 BfOccupiedVehicleData::BfOccupiedVehicleData(const char* name)
     : Data(name), m_occupantIcons(), m_textures{}
 {
@@ -25,6 +26,7 @@ BfOccupiedVehicleData::BfOccupiedVehicleData(const char* name)
     }
 }
 BfOccupiedVehicleData::~BfOccupiedVehicleData() = default;
+// BF2.exe 0x007C8C10
 TypeDescriptor* BfOccupiedVehicleData::getClassType()
 {
     static ClassTypeDescriptor<BfOccupiedVehicleData, Data> type("dice::meme::BfOccupiedVehicleData");
@@ -32,8 +34,10 @@ TypeDescriptor* BfOccupiedVehicleData::getClassType()
 }
 TypeDescriptor* BfOccupiedVehicleData::getType() { return getClassType(); }
 unsigned int BfOccupiedVehicleData::getObjectSize() { return sizeof(BfOccupiedVehicleData); }
+// BF2.exe 0x007C8AC0
 bool BfOccupiedVehicleData::streamProperties(System* system, Stream* stream)
 { return Data::streamProperties(system, stream) != false; }
+// BF2.exe 0x007C8DB0
 bool BfOccupiedVehicleData::setOccupantIcon(int position, int icon)
 {
     auto found = m_occupantIcons.find(position);
@@ -41,6 +45,7 @@ bool BfOccupiedVehicleData::setOccupantIcon(int position, int icon)
     else found->second = icon;
     return true;
 }
+// BF2.exe 0x007C8CC0
 TextureHandle BfOccupiedVehicleData::getOccupantTexture(System*, int position)
 {
     auto found = m_occupantIcons.find(position);

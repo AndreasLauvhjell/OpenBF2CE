@@ -34,6 +34,7 @@ public:
     // tell the Sound this sample is gone (Sound::detachSample) and forget it.
     void       detachFromSound();
     // Reports missing ownership and the owner's 3D setting.
+    // BF2Audio.dll 0x10015600.
     bool       hasNoSound() const { return m_sound == 0; }
     bool       is3D() const;
     // Returns the selected file and its length through the owning template.

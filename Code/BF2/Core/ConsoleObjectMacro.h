@@ -110,6 +110,12 @@ struct ConsoleArgumentSlot<float, true>
 // The executor's read of argument slot i (zero-based). For std::string this is exactly the raw
 // pointer execute() planted; for a converting type the slot holds the typed static's address that
 // BF2_CC_CONVERT planted - 559's executor reads both through the same slots.
+// Macros copy supplied argument slots in declaration order before writing the result flag,
+// then evaluate defaults and the target expression. GET and zero-argument arms write the flag
+// before evaluating their target. Proxy forms snapshot the pointer stored in the proxy.
+// ELF 0x08679000/0x08686900 (values), 0x0851D7B0/0x0851EB70 (optional inputs),
+// 0x08803AF0/0x0880FA10 (proxies); BF2.exe 0x00555018 / dedicated PE 0x004E7980.
+// Keep aggregate and string locals alive through the call; a slot reference loses that snapshot.
 #define BF2_CC_ARG(T, zeroBasedIndex)  (*reinterpret_cast<T*>(m_args[(zeroBasedIndex)]))
 
 // Constructor helpers. Fill m_argTypes between the head and tail so the conversion loop
@@ -166,8 +172,8 @@ struct ConsoleArgumentSlot<float, true>
         { return std::pair<std::string, std::string>(); }                                          \
     virtual void checkObjectRange(bool) { }
 
-// Publishes mutable enum bounds and their addresses. Values clamp only when requested;
-// execute() validates without clamping, preserving acceptance of upper sentinel values.
+// Publishes numeric enum bounds and their addresses. execute() requests clamping; upper
+// sentinel values are included. ELF 0x85CADD0/0x85CAE10/0x85CB0F0 use 0 through 64.
 #define BF2_CC_RANGED_HOOKS(T, minValue, maxValue)                                                 \
     virtual bool objectHasRange() const { return true; }                                           \
     virtual std::pair<const void*, const void*> getObjectRange() const                             \
@@ -190,14 +196,12 @@ struct ConsoleArgumentSlot<float, true>
     {                                                                                              \
         if (m_argCount < 1)                                                                        \
             return;                                                                                \
-        m_rangeMin = (minValue);                                                                   \
-        m_rangeMax = (maxValue);                                                                   \
         T& value = BF2_CC_ARG(T, 0);                                                               \
         const int numeric = static_cast<int>(value);                                               \
-        if (clamp && numeric < m_rangeMin)                                                         \
-            value = static_cast<T>(m_rangeMin);                                                    \
-        else if (clamp && numeric > m_rangeMax)                                                    \
-            value = static_cast<T>(m_rangeMax);                                                    \
+        if (clamp && numeric < (minValue))                                                         \
+            value = static_cast<T>(minValue);                                                      \
+        else if (clamp && numeric > (maxValue))                                                    \
+            value = static_cast<T>(maxValue);                                                      \
     }
 
 // The formatting override for a binding that returns a value - 127's 474-byte shape: empty string
@@ -219,21 +223,27 @@ struct ConsoleArgumentSlot<float, true>
 #define BF2_CC_NO_RETURN_AS_STRING                                                                 \
     virtual std::string getReturnValueAsString() const { return std::string(); }
 
+// isDynamic is stored metadata, independent of activity and receiver availability. These void
+// method constructors store false at +0xA1 (ELF sound.removeAllTriggers 0x83D9060,
+// controlMap.create 0x8506D67, Vars.set 0x85713EA). Console.isDynamic reads it via
+// ConsoleObjectBaseImpl::isDynamic (0x83BE9A0) and publishes "0" or "1" (0x84FEAE0).
+// Returning methods choose their flag separately; it does not describe result publication.
 // Registers a fixed-arity void command that is always active.
 // Bindings whose receiver may be absent must use an activeExpr variant.
 #define BF2_CONSOLE_METHOD_1(fnName, target, A0, listTag)                                          \
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 1, 1, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 1, 1, "void", false)                                                     \
             m_argTypes[0] = #A0;                                                                   \
     BF2_CC_TAIL(1, listTag)                                                                        \
     virtual bool isObjectActive() const { return true; }                                           \
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 1) return;      /* outside the range: nothing, no diagnostic */          \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
         m_hasReturnValue = false;                                                                  \
-        target(BF2_CC_ARG(A0, 0));                                                                 \
+        target(argument0);                                                                        \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -249,7 +259,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 2, 2, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 2, 2, "void", false)                                                     \
             m_argTypes[0] = #A0;                                                                   \
             m_argTypes[1] = #A1;                                                                   \
     BF2_CC_TAIL(2, listTag)                                                                        \
@@ -257,8 +267,10 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 2) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
         m_hasReturnValue = false;                                                                  \
-        target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1));                                              \
+        target(argument0, argument1);                                              \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -276,7 +288,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 0, 0, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 0, 0, "void", false)                                                     \
     BF2_CC_TAIL(0, listTag)                                                                        \
     virtual bool isObjectActive() const { return (activeExpr); }                                   \
     virtual void executeObjectMethod()                                                             \
@@ -360,7 +372,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE; \
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 2, 2, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 2, 2, "void", false)                                                     \
             m_argTypes[0] = #A0;                                                                   \
             m_argTypes[1] = #A1;                                                                   \
     BF2_CC_TAIL(2, listTag)                                                                        \
@@ -368,8 +380,10 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 2) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
         m_hasReturnValue = false;                                                                  \
-        target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1));                                              \
+        target(argument0, argument1);                                              \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -387,15 +401,16 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 1, 1, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 1, 1, "void", false)                                                     \
             m_argTypes[0] = #A0;                                                                   \
     BF2_CC_TAIL(1, listTag)                                                                        \
     virtual bool isObjectActive() const { return (activeExpr); }                                   \
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 1) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
         m_hasReturnValue = false;                                                                  \
-        target(BF2_CC_ARG(A0, 0));                                                                 \
+        target(argument0);                                                                        \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -405,6 +420,232 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     BF2_CC_COMMON_HOOKS                                                                            \
 };                                                                                                 \
 static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+}
+
+// Captures the argument before publishing the result flag or evaluating the target expression.
+#define BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(fnName, target, activeExpr, A0, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 0, 1, 1, "void", false) \
+        m_argTypes[0] = #A0; \
+    BF2_CC_TAIL(1, listTag) \
+    virtual bool isObjectActive() const { return (activeExpr); } \
+    virtual void executeObjectMethod() \
+    { \
+        if (m_argCount != 1) return; \
+        const A0 argument = BF2_CC_ARG(A0, 0); \
+        m_hasReturnValue = false; \
+        target(argument); \
+    } \
+    virtual void setArgFromString(int index, const std::string& value) \
+    { BF2_CC_CONVERT(A0, 1) } \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// Captures both arguments in their declared order before evaluating the target expression.
+#define BF2_CONSOLE_METHOD_2_VALUE_ACTIVE(fnName, target, activeExpr, A0, A1, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 0, 2, 2, "void", false) \
+        m_argTypes[0] = #A0; m_argTypes[1] = #A1; \
+    BF2_CC_TAIL(2, listTag) \
+    virtual bool isObjectActive() const { return (activeExpr); } \
+    virtual void executeObjectMethod() \
+    { \
+        if (m_argCount != 2) return; \
+        const A0 argument0 = BF2_CC_ARG(A0, 0); \
+        const A1 argument1 = BF2_CC_ARG(A1, 1); \
+        m_hasReturnValue = false; \
+        target(argument0, argument1); \
+    } \
+    virtual void setArgFromString(int index, const std::string& value) \
+    { BF2_CC_CONVERT(A0, 1) BF2_CC_CONVERT(A1, 2) } \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// Captures one input before publishing a result or evaluating the target expression.
+#define BF2_CONSOLE_METHOD_1_VALUE_RET_ACTIVE(fnName, target, RET, activeExpr, A0, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 0, 1, 1, #RET, true) \
+        m_argTypes[0] = #A0; \
+    BF2_CC_TAIL(1, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() \
+    { \
+        if (m_argCount != 1) return; \
+        const A0 argument = BF2_CC_ARG(A0, 0); \
+        m_hasReturnValue = true; \
+        m_returnValue = target(argument); \
+    } \
+    void setArgFromString(int index, const std::string& value) \
+    { BF2_CC_CONVERT(A0, 1) } \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: \
+    RET m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// Captures both inputs before publishing a result or evaluating the target expression.
+#define BF2_CC_METHOD_2_VALUE_RET(fnName, target, RET, activeExpr, dynamicFlag, A0, A1, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 0, 2, 2, #RET, dynamicFlag) \
+        m_argTypes[0] = #A0; m_argTypes[1] = #A1; \
+    BF2_CC_TAIL(2, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() \
+    { \
+        if (m_argCount != 2) return; \
+        const A0 argument0 = BF2_CC_ARG(A0, 0); \
+        const A1 argument1 = BF2_CC_ARG(A1, 1); \
+        m_hasReturnValue = true; \
+        m_returnValue = target(argument0, argument1); \
+    } \
+    void setArgFromString(int index, const std::string& value) \
+    { BF2_CC_CONVERT(A0, 1) BF2_CC_CONVERT(A1, 2) } \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: \
+    RET m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+#define BF2_CONSOLE_METHOD_2_VALUE_RET_ACTIVE(fnName, target, RET, activeExpr, A0, A1, listTag) \
+    BF2_CC_METHOD_2_VALUE_RET(fnName, target, RET, activeExpr, true, A0, A1, listTag)
+
+#define BF2_CONSOLE_METHOD_2_VALUE_RET(fnName, target, RET, A0, A1, listTag) \
+    BF2_CC_METHOD_2_VALUE_RET(fnName, target, RET, true, false, A0, A1, listTag)
+
+// Captures three inputs in declaration order before selecting a receiver.
+#define BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(fnName, target, activeExpr, A0, A1, A2, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 0, 3, 3, "void", false) \
+        m_argTypes[0] = #A0; m_argTypes[1] = #A1; m_argTypes[2] = #A2; \
+    BF2_CC_TAIL(3, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() \
+    { \
+        if (m_argCount != 3) return; \
+        const A0 argument0 = BF2_CC_ARG(A0, 0); \
+        const A1 argument1 = BF2_CC_ARG(A1, 1); \
+        const A2 argument2 = BF2_CC_ARG(A2, 2); \
+        m_hasReturnValue = false; \
+        target(argument0, argument1, argument2); \
+    } \
+    void setArgFromString(int index, const std::string& value) \
+    { BF2_CC_CONVERT(A0, 1) BF2_CC_CONVERT(A1, 2) BF2_CC_CONVERT(A2, 3) } \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// Captures four inputs in declaration order before selecting a receiver.
+#define BF2_CONSOLE_METHOD_4_VALUE_ACTIVE(fnName, target, activeExpr, A0, A1, A2, A3, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 0, 4, 4, "void", false) \
+        m_argTypes[0] = #A0; m_argTypes[1] = #A1; m_argTypes[2] = #A2; m_argTypes[3] = #A3; \
+    BF2_CC_TAIL(4, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() \
+    { \
+        if (m_argCount != 4) return; \
+        const A0 argument0 = BF2_CC_ARG(A0, 0); \
+        const A1 argument1 = BF2_CC_ARG(A1, 1); \
+        const A2 argument2 = BF2_CC_ARG(A2, 2); \
+        const A3 argument3 = BF2_CC_ARG(A3, 3); \
+        m_hasReturnValue = false; \
+        target(argument0, argument1, argument2, argument3); \
+    } \
+    void setArgFromString(int index, const std::string& value) \
+    { BF2_CC_CONVERT(A0, 1) BF2_CC_CONVERT(A1, 2) BF2_CC_CONVERT(A2, 3) BF2_CC_CONVERT(A3, 4) } \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// The optional third input is captured only when supplied; the target owns its default.
+#define BF2_CONSOLE_METHOD_2_3_VALUE_ACTIVE(fnName, target, activeExpr, A0, A1, A2, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 0, 2, 3, "void", false) \
+        m_argTypes[0] = #A0; m_argTypes[1] = #A1; m_argTypes[2] = #A2; \
+    BF2_CC_TAIL(3, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() \
+    { \
+        const int argumentCount = m_argCount; \
+        if (argumentCount != 2 && argumentCount != 3) return; \
+        const A0 argument0 = BF2_CC_ARG(A0, 0); \
+        const A1 argument1 = BF2_CC_ARG(A1, 1); \
+        if (argumentCount == 2) \
+        { \
+            m_hasReturnValue = false; \
+            target(argument0, argument1); \
+        } \
+        else \
+        { \
+            const A2 argument2 = BF2_CC_ARG(A2, 2); \
+            m_hasReturnValue = false; \
+            target(argument0, argument1, argument2); \
+        } \
+    } \
+    void setArgFromString(int index, const std::string& value) \
+    { BF2_CC_CONVERT(A0, 1) BF2_CC_CONVERT(A1, 2) BF2_CC_CONVERT(A2, 3) } \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// Captures five arguments in declaration order before publishing the result flag.
+#define BF2_CONSOLE_METHOD_5_VALUE_ACTIVE(fnName, target, activeExpr, A0, A1, A2, A3, A4, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 0, 5, 5, "void", false) \
+        m_argTypes[0] = #A0; m_argTypes[1] = #A1; m_argTypes[2] = #A2; \
+        m_argTypes[3] = #A3; m_argTypes[4] = #A4; \
+    BF2_CC_TAIL(5, listTag) \
+    virtual bool isObjectActive() const { return (activeExpr); } \
+    virtual void executeObjectMethod() \
+    { \
+        if (m_argCount != 5) return; \
+        const A0 argument0 = BF2_CC_ARG(A0, 0); \
+        const A1 argument1 = BF2_CC_ARG(A1, 1); \
+        const A2 argument2 = BF2_CC_ARG(A2, 2); \
+        const A3 argument3 = BF2_CC_ARG(A3, 3); \
+        const A4 argument4 = BF2_CC_ARG(A4, 4); \
+        m_hasReturnValue = false; \
+        target(argument0, argument1, argument2, argument3, argument4); \
+    } \
+    virtual void setArgFromString(int index, const std::string& value) \
+    { BF2_CC_CONVERT(A0, 1) BF2_CC_CONVERT(A1, 2) BF2_CC_CONVERT(A2, 3) \
+      BF2_CC_CONVERT(A3, 4) BF2_CC_CONVERT(A4, 5) } \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
 }
 
 // File-static generated methods use the same executors as the active fixed-arity families, but
@@ -420,8 +661,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 1) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
         m_hasReturnValue = false;                                                                  \
-        target(BF2_CC_ARG(A0, 0));                                                                 \
+        target(argument0);                                                                        \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -445,8 +687,10 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 2) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
         m_hasReturnValue = false;                                                                  \
-        target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1));                                              \
+        target(argument0, argument1);                                              \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -472,8 +716,11 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 3) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
+        const A2 argument2 = BF2_CC_ARG(A2, 2);                                                   \
         m_hasReturnValue = false;                                                                  \
-        target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2));                           \
+        target(argument0, argument1, argument2);                           \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -501,8 +748,12 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 4) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
+        const A2 argument2 = BF2_CC_ARG(A2, 2);                                                   \
+        const A3 argument3 = BF2_CC_ARG(A3, 3);                                                   \
         m_hasReturnValue = false;                                                                  \
-        target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2), BF2_CC_ARG(A3, 3));        \
+        target(argument0, argument1, argument2, argument3);        \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -531,13 +782,16 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)                                                                       \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);                                               \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0));                                                             \
+            target(argument0);                                                                    \
         }                                                                                          \
         else if (m_argCount == 2)                                                                  \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);                                               \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);                                               \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1));                                          \
+            target(argument0, argument1);                                                         \
         }                                                                                          \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
@@ -551,13 +805,13 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
 static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
 }
 
-// Registers a dynamic void command accepting one or two arguments. The one-argument arm uses the
+// Registers a static void command accepting one or two arguments. The one-argument arm uses the
 // target's C++ default argument; both arms gate on activeExpr.
 #define BF2_CONSOLE_METHOD_1_2_ACTIVE(fnName, target, activeExpr, A0, A1, listTag)                  \
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 1, 2, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 1, 2, "void", false)                                                     \
             m_argTypes[0] = #A0;                                                                   \
             m_argTypes[1] = #A1;                                                                   \
     BF2_CC_TAIL(2, listTag)                                                                        \
@@ -566,13 +820,53 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)                                                                       \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0));                                                             \
+            target(argument0);                                                                    \
         }                                                                                          \
         else if (m_argCount == 2)                                                                  \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);        \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1));                                          \
+            target(argument0, argument1);                                          \
+        }                                                                                          \
+    }                                                                                              \
+    virtual void setArgFromString(int index, const std::string& value)                             \
+    {                                                                                              \
+        BF2_CC_CONVERT(A0, 1)                                                                      \
+        BF2_CC_CONVERT(A1, 2)                                                                      \
+    }                                                                                              \
+    BF2_CC_NO_RETURN_AS_STRING                                                                     \
+    BF2_CC_COMMON_HOOKS                                                                            \
+};                                                                                                 \
+static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+}
+
+// Advertises a return type while discarding the result (ELF hostServer 0x8576B10).
+#define BF2_CONSOLE_METHOD_1_2_DISCARD_ACTIVE(fnName, target, RET, activeExpr, A0, A1, listTag)                  \
+namespace {                                                                                        \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
+{                                                                                                  \
+    BF2_CC_HEAD(fnName, 0, 1, 2, #RET, false)                                                     \
+            m_argTypes[0] = #A0;                                                                   \
+            m_argTypes[1] = #A1;                                                                   \
+    BF2_CC_TAIL(2, listTag)                                                                        \
+    virtual bool isObjectActive() const { return (activeExpr); }                                   \
+    virtual void executeObjectMethod()                                                             \
+    {                                                                                              \
+        if (m_argCount == 1)                                                                       \
+        {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
+            m_hasReturnValue = false;                                                              \
+            target(argument0);                                                                    \
+        }                                                                                          \
+        else if (m_argCount == 2)                                                                  \
+        {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);        \
+            m_hasReturnValue = false;                                                              \
+            target(argument0, argument1);                                          \
         }                                                                                          \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
@@ -591,7 +885,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 2, 3, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 2, 3, "void", false)                                                     \
             m_argTypes[0] = #A0;                                                                   \
             m_argTypes[1] = #A1;                                                                   \
             m_argTypes[2] = #A2;                                                                   \
@@ -601,13 +895,18 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 2)              /* 0x8523EC5: the two-arg arm, default fills arg 3 */    \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);                                               \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);                                               \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1));                                          \
+            target(argument0, argument1);                                                         \
         }                                                                                          \
-        else if (m_argCount == 3)         /* 0x8523F35: the parsed third argument */               \
+        else if (m_argCount == 3)         /* 0x8523F35: the parsed third argument */              \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);                                               \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);                                               \
+            const A2 argument2 = BF2_CC_ARG(A2, 2);                                               \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2));                       \
+            target(argument0, argument1, argument2);                                              \
         }                                                                                          \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
@@ -628,7 +927,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 2, 3, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 2, 3, "void", false)                                                     \
             m_argTypes[0] = #A0;                                                                   \
             m_argTypes[1] = #A1;                                                                   \
             m_argTypes[2] = #A2;                                                                   \
@@ -638,13 +937,18 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 2)                                                                       \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);        \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1));                                          \
+            target(argument0, argument1);                                          \
         }                                                                                          \
         else if (m_argCount == 3)                                                                  \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);        \
+            const A2 argument2 = BF2_CC_ARG(A2, 2);        \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2));                       \
+            target(argument0, argument1, argument2);                       \
         }                                                                                          \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
@@ -662,14 +966,46 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 // Gated method with two or three arguments and a return value on both arms.
 // A2DEFAULT supplies the missing third argument. Upstream lookup must honor activeExpr because
 // the executor trusts its receiver without another null check.
-#define BF2_CONSOLE_METHOD_2_3_RET_ACTIVE(fnName, target, RET, activeExpr, A0, A1, A2, A2DEFAULT, listTag) namespace {                                                                                        class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      {                                                                                                      BF2_CC_HEAD(fnName, 0, 2, 3, #RET, true)                                                                   m_argTypes[0] = #A0;                                                                               m_argTypes[1] = #A1;                                                                               m_argTypes[2] = #A2;                                                                       BF2_CC_TAIL(3, listTag)                                                                            virtual bool isObjectActive() const { return (activeExpr); }                                       virtual void executeObjectMethod()                                                                 {                                                                                                      if (m_argCount == 2)              /* 0x87DA1F0: the third argument is defaulted */                 {                                                                                                      m_hasReturnValue = true;                                                                           m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), (A2DEFAULT));                     }                                                                                                  else if (m_argCount == 3)         /* 0x87DA26C: the parsed third argument */                       {                                                                                                      m_hasReturnValue = true;                                                                           m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2));               }                                                                                              }                                                                                                  virtual void setArgFromString(int index, const std::string& value)                                 {                                                                                                      BF2_CC_CONVERT(A0, 1)                                                                              BF2_CC_CONVERT(A1, 2)                                                                              BF2_CC_CONVERT(A2, 3)                                                                          }                                                                                                  BF2_CC_RETURN_AS_STRING                                                                            BF2_CC_COMMON_HOOKS                                                                            private:                                                                                               RET m_returnValue;                                                                             };                                                                                                 static BF2_CC_NAME BF2_CC_INSTANCE;                                                                }
+#define BF2_CONSOLE_METHOD_2_3_RET_ACTIVE(fnName, target, RET, activeExpr, A0, A1, A2, A2DEFAULT, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl { \
+    BF2_CC_HEAD(fnName, 0, 2, 3, #RET, true) \
+        m_argTypes[0] = #A0; \
+        m_argTypes[1] = #A1; \
+        m_argTypes[2] = #A2; \
+    BF2_CC_TAIL(3, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() { \
+        if (m_argCount != 2 && m_argCount != 3) return; \
+        const A0 argument0 = BF2_CC_ARG(A0, 0); \
+        const A1 argument1 = BF2_CC_ARG(A1, 1); \
+        if (m_argCount == 3) { \
+            const A2 argument2 = BF2_CC_ARG(A2, 2); \
+            m_hasReturnValue = true; \
+            m_returnValue = target(argument0, argument1, argument2); \
+        } else { \
+            m_hasReturnValue = true; \
+            m_returnValue = target(argument0, argument1, (A2DEFAULT)); \
+        } \
+    } \
+    void setArgFromString(int index, const std::string& value) { \
+        BF2_CC_CONVERT(A0, 1) \
+        BF2_CC_CONVERT(A1, 2) \
+        BF2_CC_CONVERT(A2, 3) \
+    } \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: RET m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
 
 // Registers a three-argument void command with a receiver-availability check.
 #define BF2_CONSOLE_METHOD_3(fnName, target, activeExpr, A0, A1, A2, listTag)                      \
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 3, 3, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 3, 3, "void", false)                                                     \
             m_argTypes[0] = #A0;                                                                   \
             m_argTypes[1] = #A1;                                                                   \
             m_argTypes[2] = #A2;                                                                   \
@@ -678,8 +1014,11 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 3) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
+        const A2 argument2 = BF2_CC_ARG(A2, 2);                                                   \
         m_hasReturnValue = false;                                                                  \
-        target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2));                           \
+        target(argument0, argument1, argument2);                           \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -697,44 +1036,40 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 // availability check. A3DEFAULT supplies the missing fourth argument; other argument counts do
 // not invoke the target.
 #define BF2_CONSOLE_METHOD_3_4_RET_ACTIVE(fnName, target, RET, activeExpr, A0, A1, A2, A3, A3DEFAULT, listTag) \
-namespace {                                                                                        \
-class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
-{                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 3, 4, #RET, true)                                                       \
-            m_argTypes[0] = #A0;                                                                   \
-            m_argTypes[1] = #A1;                                                                   \
-            m_argTypes[2] = #A2;                                                                   \
-            m_argTypes[3] = #A3;                                                                   \
-    BF2_CC_TAIL(4, listTag)                                                                        \
-    virtual bool isObjectActive() const { return (activeExpr); }                                   \
-    virtual void executeObjectMethod()                                                             \
-    {                                                                                              \
-        if (m_argCount == 3)              /* the fourth argument is defaulted */                   \
-        {                                                                                          \
-            m_hasReturnValue = true;                                                               \
-            m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2),        \
-                                   (A3DEFAULT));                                                   \
-        }                                                                                          \
-        else if (m_argCount == 4)         /* the parsed fourth argument */                         \
-        {                                                                                          \
-            m_hasReturnValue = true;                                                               \
-            m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2),        \
-                                   BF2_CC_ARG(A3, 3));                                             \
-        }                                                                                          \
-    }                                                                                              \
-    virtual void setArgFromString(int index, const std::string& value)                             \
-    {                                                                                              \
-        BF2_CC_CONVERT(A0, 1)                                                                      \
-        BF2_CC_CONVERT(A1, 2)                                                                      \
-        BF2_CC_CONVERT(A2, 3)                                                                      \
-        BF2_CC_CONVERT(A3, 4)                                                                      \
-    }                                                                                              \
-    BF2_CC_RETURN_AS_STRING                                                                        \
-    BF2_CC_COMMON_HOOKS                                                                            \
-private:                                                                                           \
-    RET m_returnValue;                                                                             \
-};                                                                                                 \
-static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl { \
+    BF2_CC_HEAD(fnName, 0, 3, 4, #RET, true) \
+        m_argTypes[0] = #A0; \
+        m_argTypes[1] = #A1; \
+        m_argTypes[2] = #A2; \
+        m_argTypes[3] = #A3; \
+    BF2_CC_TAIL(4, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() { \
+        if (m_argCount != 3 && m_argCount != 4) return; \
+        const A0 argument0 = BF2_CC_ARG(A0, 0); \
+        const A1 argument1 = BF2_CC_ARG(A1, 1); \
+        const A2 argument2 = BF2_CC_ARG(A2, 2); \
+        if (m_argCount == 4) { \
+            const A3 argument3 = BF2_CC_ARG(A3, 3); \
+            m_hasReturnValue = true; \
+            m_returnValue = target(argument0, argument1, argument2, argument3); \
+        } else { \
+            m_hasReturnValue = true; \
+            m_returnValue = target(argument0, argument1, argument2, (A3DEFAULT)); \
+        } \
+    } \
+    void setArgFromString(int index, const std::string& value) { \
+        BF2_CC_CONVERT(A0, 1) \
+        BF2_CC_CONVERT(A1, 2) \
+        BF2_CC_CONVERT(A2, 3) \
+        BF2_CC_CONVERT(A3, 4) \
+    } \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: RET m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
 }
 
 // Registers a four-argument void command with a receiver-availability check.
@@ -743,7 +1078,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                  \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                \
 {                                                                                            \
-    BF2_CC_HEAD(fnName, 0, 4, 4, "void", true)                                               \
+    BF2_CC_HEAD(fnName, 0, 4, 4, "void", false)                                               \
             m_argTypes[0] = #A0;                                                             \
             m_argTypes[1] = #A1;                                                             \
             m_argTypes[2] = #A2;                                                             \
@@ -753,8 +1088,12 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                       \
     {                                                                                        \
         if (m_argCount != 4) return;                                                         \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
+        const A2 argument2 = BF2_CC_ARG(A2, 2);                                                   \
+        const A3 argument3 = BF2_CC_ARG(A3, 3);                                                   \
         m_hasReturnValue = false;                                                            \
-        target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2), BF2_CC_ARG(A3, 3));  \
+        target(argument0, argument1, argument2, argument3);  \
     }                                                                                        \
     virtual void setArgFromString(int index, const std::string& value)                       \
     {                                                                                        \
@@ -774,7 +1113,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                  \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                \
 {                                                                                            \
-    BF2_CC_HEAD(fnName, 0, 5, 5, "void", true)                                               \
+    BF2_CC_HEAD(fnName, 0, 5, 5, "void", false)                                               \
             m_argTypes[0] = #A0;                                                             \
             m_argTypes[1] = #A1;                                                             \
             m_argTypes[2] = #A2;                                                             \
@@ -785,9 +1124,14 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                       \
     {                                                                                        \
         if (m_argCount != 5) return;                                                         \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
+        const A2 argument2 = BF2_CC_ARG(A2, 2);                                                   \
+        const A3 argument3 = BF2_CC_ARG(A3, 3);                                                   \
+        const A4 argument4 = BF2_CC_ARG(A4, 4);                                                   \
         m_hasReturnValue = false;                                                            \
-        target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2), BF2_CC_ARG(A3, 3),   \
-               BF2_CC_ARG(A4, 4));                                                           \
+        target(argument0, argument1, argument2, argument3,   \
+               argument4);                                                                        \
     }                                                                                        \
     virtual void setArgFromString(int index, const std::string& value)                       \
     {                                                                                        \
@@ -809,7 +1153,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 2, 2, #RET, true)                                                       \
+    BF2_CC_HEAD(fnName, 0, 2, 2, #RET, false)                                                       \
             m_argTypes[0] = #A0;                                                                   \
             m_argTypes[1] = #A1;                                                                   \
     BF2_CC_TAIL(2, listTag)                                                                        \
@@ -817,8 +1161,10 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 2) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
         m_hasReturnValue = true;                                                                   \
-        m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1));                              \
+        m_returnValue = target(argument0, argument1);                              \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -845,8 +1191,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 1) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
         m_hasReturnValue = true;                                                                   \
-        m_returnValue = target(BF2_CC_ARG(A0, 0));                                                 \
+        m_returnValue = target(argument0);                                                        \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -883,8 +1230,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
         }                                                                                          \
         else if (m_argCount == 1)                                                                  \
         {                                                                                          \
+            auto* argument0 = BF2_CC_ARG(A0, 0).ptr;                                              \
             m_hasReturnValue = true;                                                               \
-            m_returnValue = target(BF2_CC_ARG(A0, 0).ptr);                                         \
+            m_returnValue = target(argument0);                                                    \
         }                                                                                          \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
@@ -897,6 +1245,177 @@ private:                                                                        
     RET m_returnValue;                                                                             \
 };                                                                                                 \
 static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+}
+
+// File-static commands with discarded results retain their advertised return type.
+// ELF Object.deleteAll 0x088040F0 and Editor.saveTemplateToFile 0x08812E60 publish no value.
+#define BF2_CONSOLE_METHOD_0_DISCARD_STATIC_ACTIVE(fnName, target, RET, activeExpr, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl { \
+    BF2_CC_HEAD(fnName, 0, 0, 0, #RET, false) \
+    BF2_CC_TAIL(0, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() { \
+        if (m_argCount != 0) return; \
+        m_hasReturnValue = false; target(); \
+    } \
+    void setArgFromString(int, const std::string&) {} \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+#define BF2_CONSOLE_METHOD_2_DISCARD_STATIC_ACTIVE(fnName, target, RET, activeExpr, A0, A1, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl { \
+    BF2_CC_HEAD(fnName, 0, 2, 2, #RET, false) \
+            m_argTypes[0] = #A0; m_argTypes[1] = #A1; \
+    BF2_CC_TAIL(2, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() { \
+        if (m_argCount != 2) return; \
+        const A0 argument0 = BF2_CC_ARG(A0, 0); \
+        const A1 argument1 = BF2_CC_ARG(A1, 1); \
+        m_hasReturnValue = false; target(argument0, argument1); \
+    } \
+    void setArgFromString(int index, const std::string& value) { \
+        BF2_CC_CONVERT(A0, 1) BF2_CC_CONVERT(A1, 2) \
+    } \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// Optional object/template proxies select the active cursor when omitted (ELF 0x08809200).
+// Editor.setActiveObject 0x0880FA10 advertises a proxy but discards its receiver's result.
+#define BF2_CONSOLE_METHOD_0_1_DISCARD_STATIC_ACTIVE(fnName, target, RET, activeExpr, A0, argZeroExpr, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl { \
+    BF2_CC_HEAD(fnName, 0, 0, 1, #RET, false) \
+            m_argTypes[0] = #A0; \
+    BF2_CC_TAIL(1, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() { \
+        if (m_argCount == 0) { m_hasReturnValue = false; target(argZeroExpr); } \
+        else if (m_argCount == 1) { \
+            auto* argument0 = BF2_CC_ARG(A0, 0).ptr; \
+            m_hasReturnValue = false; target(argument0); \
+        } \
+    } \
+    void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(A0, 1) } \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// File-static optional value command; ELF Editor.setActiveLayer 0x08816080 defaults to main.
+#define BF2_CONSOLE_METHOD_0_1_STATIC_VALUE(fnName, target, activeExpr, A0, defaultExpr, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl { \
+    BF2_CC_HEAD(fnName, 0, 0, 1, "void", false) \
+            m_argTypes[0] = #A0; \
+    BF2_CC_TAIL(1, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() { \
+        if (m_argCount == 0) { m_hasReturnValue = false; target(defaultExpr); } \
+        else if (m_argCount == 1) { \
+            const A0 argument = BF2_CC_ARG(A0, 0); \
+            m_hasReturnValue = false; target(argument); \
+        } \
+    } \
+    void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(A0, 1) } \
+    BF2_CC_NO_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// File-static one-argument result, including the copied Vec3 of ELF 0x088078D0.
+#define BF2_CONSOLE_METHOD_1_RET_STATIC_ACTIVE(fnName, target, RET, activeExpr, A0, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl { \
+    BF2_CC_HEAD(fnName, 0, 1, 1, #RET, false) \
+            m_argTypes[0] = #A0; \
+    BF2_CC_TAIL(1, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() { \
+        if (m_argCount != 1) return; \
+        const A0 argument = BF2_CC_ARG(A0, 0); \
+        m_hasReturnValue = true; m_returnValue = target(argument); \
+    } \
+    void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(A0, 1) } \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: RET m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// Returning dynamic command with an optional value argument. The target provides both overloads.
+#define BF2_CONSOLE_METHOD_0_1_RET_ACTIVE(fnName, target, RET, activeExpr, A0, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 0, 0, 1, #RET, true) \
+            m_argTypes[0] = #A0; \
+    BF2_CC_TAIL(1, listTag) \
+    virtual bool isObjectActive() const { return (activeExpr); } \
+    virtual void executeObjectMethod() \
+    { \
+        if (m_argCount == 0) \
+        { \
+            m_hasReturnValue = true; \
+            m_returnValue = target(); \
+        } \
+        else if (m_argCount == 1) \
+        { \
+            const A0 argument = BF2_CC_ARG(A0, 0); \
+            m_hasReturnValue = true; \
+            m_returnValue = target(argument); \
+        } \
+    } \
+    virtual void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(A0, 1) } \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: \
+    RET m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// Static set/get property; unlike instance properties it is not marked dynamic.
+#define BF2_CONSOLE_PROPERTY_STATIC(fnName, T, getExpr, setCall, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 1, 0, 1, #T, false) \
+            m_argTypes[0] = #T; \
+    BF2_CC_TAIL(1, listTag) \
+    virtual bool isObjectActive() const { return true; } \
+    virtual void executeObjectMethod() \
+    { \
+        if (m_argCount == 1) \
+        { \
+            const T argument = BF2_CC_ARG(T, 0); \
+            m_hasReturnValue = false; \
+            setCall(argument); \
+        } \
+        else if (m_argCount == 0) \
+        { \
+            m_hasReturnValue = true; \
+            m_returnValue = (getExpr); \
+        } \
+    } \
+    virtual void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(T, 1) } \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: \
+    T m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
 }
 
 // Registers a returning command accepting one or two arguments. The target supplies the status text.
@@ -913,13 +1432,16 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)                                                                       \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
             m_hasReturnValue = true;                                                               \
-            m_returnValue = target(BF2_CC_ARG(A0, 0));                                             \
+            m_returnValue = target(argument0);                                                    \
         }                                                                                          \
         else if (m_argCount == 2)                                                                  \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);        \
             m_hasReturnValue = true;                                                               \
-            m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1));                          \
+            m_returnValue = target(argument0, argument1);                          \
         }                                                                                          \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
@@ -947,8 +1469,10 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 2) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
         m_hasReturnValue = true;                                                                   \
-        m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1));                              \
+        m_returnValue = target(argument0, argument1);                              \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -981,21 +1505,33 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 3)              /* 0x853A1xx: both optional arguments defaulted */       \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);        \
+            const A2 argument2 = BF2_CC_ARG(A2, 2);        \
             m_hasReturnValue = true;                                                               \
-            m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2),        \
+            m_returnValue = target(argument0, argument1, argument2,        \
                                    (A3DEFAULT), (A4DEFAULT));                                      \
         }                                                                                          \
         else if (m_argCount == 4)         /* the fifth defaulted */                                \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);        \
+            const A2 argument2 = BF2_CC_ARG(A2, 2);        \
+            const A3 argument3 = BF2_CC_ARG(A3, 3);        \
             m_hasReturnValue = true;                                                               \
-            m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2),        \
-                                   BF2_CC_ARG(A3, 3), (A4DEFAULT));                                \
+            m_returnValue = target(argument0, argument1, argument2,        \
+                                   argument3, (A4DEFAULT));                                       \
         }                                                                                          \
         else if (m_argCount == 5)         /* everything parsed */                                  \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);        \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);        \
+            const A2 argument2 = BF2_CC_ARG(A2, 2);        \
+            const A3 argument3 = BF2_CC_ARG(A3, 3);        \
+            const A4 argument4 = BF2_CC_ARG(A4, 4);        \
             m_hasReturnValue = true;                                                               \
-            m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2),        \
-                                   BF2_CC_ARG(A3, 3), BF2_CC_ARG(A4, 4));                          \
+            m_returnValue = target(argument0, argument1, argument2,        \
+                                   argument3, argument4);                          \
         }                                                                                          \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
@@ -1014,6 +1550,111 @@ private:                                                                        
 static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
 }
 
+// Static optional value argument with a result (ELF ConsoleClass439 0x87F7D40).
+// The proxy variant above unwraps .ptr; this form passes the parsed value itself.
+#define BF2_CONSOLE_METHOD_0_1_RET_STATIC_VALUE(fnName, target, RET, activeExpr, A0, defaultExpr, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 0, 0, 1, #RET, false) \
+            m_argTypes[0] = #A0; \
+    BF2_CC_TAIL(1, listTag) \
+    virtual bool isObjectActive() const { return (activeExpr); } \
+    virtual void executeObjectMethod() \
+    { \
+        if (m_argCount == 0) \
+        { \
+            m_hasReturnValue = true; \
+            m_returnValue = target(defaultExpr); \
+        } \
+        else if (m_argCount == 1) \
+        { \
+            const A0 argument = BF2_CC_ARG(A0, 0); \
+            m_hasReturnValue = true; \
+            m_returnValue = target(argument); \
+        } \
+    } \
+    virtual void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(A0, 1) } \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: \
+    RET m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// Read-only dynamic property (ELF ConsoleClass442 0x87F8E70; BF2.exe 0x7153C1).
+// Unlike a zero-argument method, its console kind is 2.
+#define BF2_CONSOLE_PROPERTY_READONLY(fnName, T, activeExpr, getExpr, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 2, 0, 0, #T, true) \
+    BF2_CC_TAIL(0, listTag) \
+    virtual bool isObjectActive() const { return (activeExpr); } \
+    virtual void executeObjectMethod() \
+    { \
+        if (m_argCount != 0) return; \
+        m_hasReturnValue = true; \
+        m_returnValue = (getExpr); \
+    } \
+    virtual void setArgFromString(int, const std::string&) {} \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: \
+    T m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
+// Informational bounds with no clamping (ELF ConsoleClass248 0x87E80B0/0x87E85E0).
+// The bound and delta types match the property, including vector properties.
+#define BF2_CONSOLE_PROPERTY_RANGE_INFO(fnName, T, objExpr, setFn, getFn, minExpr, maxExpr, deltaExpr, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 1, 0, 1, #T, true) \
+            m_argTypes[0] = #T; \
+    BF2_CC_TAIL(1, listTag) \
+    virtual bool isObjectActive() const { return (objExpr) != 0; } \
+    virtual void executeObjectMethod() \
+    { \
+        if (m_argCount == 0) \
+        { \
+            m_hasReturnValue = true; \
+            m_returnValue = (objExpr)->getFn(); \
+        } \
+        else if (m_argCount == 1) \
+        { \
+            const T argument = BF2_CC_ARG(T, 0); \
+            m_hasReturnValue = false; \
+            (objExpr)->setFn(argument); \
+        } \
+    } \
+    virtual void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(T, 1) } \
+    BF2_CC_RETURN_AS_STRING \
+    virtual bool objectHasRange() const { return true; } \
+    virtual std::pair<const void*, const void*> getObjectRange() const \
+    { \
+        m_rangeMin = (minExpr); m_rangeMax = (maxExpr); \
+        return std::pair<const void*, const void*>(&m_rangeMin, &m_rangeMax); \
+    } \
+    virtual std::pair<std::string, std::string> getObjectRangeAsString() const \
+    { \
+        m_rangeMin = (minExpr); m_rangeMax = (maxExpr); \
+        std::ostringstream lo, hi; lo << m_rangeMin; hi << m_rangeMax; \
+        return std::make_pair(lo.str(), hi.str()); \
+    } \
+    virtual std::string getObjectDeltaAsString() const \
+    { std::ostringstream text; text << (deltaExpr); return text.str(); } \
+    virtual void checkObjectRange(bool) {} \
+private: \
+    T m_returnValue; \
+    mutable T m_rangeMin, m_rangeMax; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
+}
+
 // Set/get property: one argument calls the setter without a result; zero calls the getter.
 // objExpr selects the receiver. Upstream lookup checks availability; execution does not recheck it.
 #define BF2_CONSOLE_PROPERTY(fnName, T, objExpr, setFn, getFn, listTag)                            \
@@ -1028,8 +1669,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)              /* SET */                                                \
         {                                                                                          \
+            const T argument0 = BF2_CC_ARG(T, 0);                                                 \
             m_hasReturnValue = false;                                                              \
-            (objExpr)->setFn(BF2_CC_ARG(T, 0));                                                    \
+            (objExpr)->setFn(argument0);                                                          \
         }                                                                                          \
         else if (m_argCount == 0)         /* GET */                                                \
         {                                                                                          \
@@ -1062,8 +1704,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)              /* SET */                                                \
         {                                                                                          \
+            const T argument0 = BF2_CC_ARG(T, 0);                                                 \
             m_hasReturnValue = false;                                                              \
-            setCall(BF2_CC_ARG(T, 0));                                                             \
+            setCall(argument0);                                                                   \
         }                                                                                          \
         else if (m_argCount == 0)         /* GET */                                                \
         {                                                                                          \
@@ -1083,6 +1726,40 @@ private:                                                                        
 static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
 }
 
+// Copies the property argument before publishing SET state or selecting its receiver.
+// Use when the executor owns a snapshot across receiver queries and setter callbacks.
+#define BF2_CONSOLE_PROPERTY_FN_VALUE(fnName, T, activeExpr, getExpr, setCall, listTag)           \
+namespace {                                                                                     \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                     \
+{                                                                                               \
+    BF2_CC_HEAD(fnName, 1, 0, 1, #T, true)                                                      \
+            m_argTypes[0] = #T;                                                                 \
+    BF2_CC_TAIL(1, listTag)                                                                     \
+    virtual bool isObjectActive() const { return (activeExpr); }                                \
+    virtual void executeObjectMethod()                                                          \
+    {                                                                                           \
+        if (m_argCount == 1)                                                                    \
+        {                                                                                       \
+            const T argument = BF2_CC_ARG(T, 0);                                                \
+            m_hasReturnValue = false;                                                           \
+            setCall(argument);                                                                  \
+        }                                                                                       \
+        else if (m_argCount == 0)                                                               \
+        {                                                                                       \
+            m_hasReturnValue = true;                                                            \
+            m_returnValue = (getExpr);                                                          \
+        }                                                                                       \
+    }                                                                                           \
+    virtual void setArgFromString(int index, const std::string& value)                          \
+    { BF2_CC_CONVERT(T, 1) }                                                                    \
+    BF2_CC_RETURN_AS_STRING                                                                     \
+    BF2_CC_COMMON_HOOKS                                                                         \
+private:                                                                                        \
+    T m_returnValue;                                                                            \
+};                                                                                              \
+static BF2_CC_NAME BF2_CC_INSTANCE;                                                             \
+}
+
 // A property whose console spelling is not a legal C++ identifier. Its generated body is the
 // same as BF2_CONSOLE_PROPERTY_FN; only the constructor takes an explicit string literal.
 #define BF2_CONSOLE_PROPERTY_FN_NAMED(fnNameLiteral, T, activeExpr, getExpr, setCall, listTag)     \
@@ -1097,8 +1774,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)                                                                       \
         {                                                                                          \
+            const T argument0 = BF2_CC_ARG(T, 0);                                                 \
             m_hasReturnValue = false;                                                              \
-            setCall(BF2_CC_ARG(T, 0));                                                             \
+            setCall(argument0);                                                                   \
         }                                                                                          \
         else if (m_argCount == 0)                                                                  \
         {                                                                                          \
@@ -1132,8 +1810,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)                                                                       \
         {                                                                                          \
+            const T argument0 = BF2_CC_ARG(T, 0);                                                 \
             m_hasReturnValue = false;                                                              \
-            setCall(BF2_CC_ARG(T, 0));                                                             \
+            setCall(argument0);                                                                   \
         }                                                                                          \
         else if (m_argCount == 0)                                                                  \
         {                                                                                          \
@@ -1155,9 +1834,83 @@ private:                                                                        
 static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
 }
 
+// ELF 0x85BE430/0x85EAC50/0x8614A10 use ordered float comparisons: NaN is retained.
+#define BF2_CC_FLOAT_RANGED_HOOKS(T, minValue, maxValue)                                                 \
+    virtual bool objectHasRange() const { return true; }                                           \
+    virtual std::pair<const void*, const void*> getObjectRange() const                             \
+    {                                                                                              \
+        m_rangeMin = (minValue);                                                                   \
+        m_rangeMax = (maxValue);                                                                   \
+        return std::pair<const void*, const void*>(&m_rangeMin, &m_rangeMax);                      \
+    }                                                                                              \
+    virtual std::pair<std::string, std::string> getObjectRangeAsString() const                     \
+    {                                                                                              \
+        m_rangeMin = (minValue);                                                                   \
+        m_rangeMax = (maxValue);                                                                   \
+        std::ostringstream minText;                                                                \
+        std::ostringstream maxText;                                                                \
+        minText << m_rangeMin;                                                                     \
+        maxText << m_rangeMax;                                                                     \
+        return std::pair<std::string, std::string>(minText.str(), maxText.str());                  \
+    }                                                                                              \
+    virtual void checkObjectRange(bool clamp)                                                     \
+    {                                                                                              \
+        if (m_argCount < 1)                                                                        \
+            return;                                                                                \
+        T& value = BF2_CC_ARG(T, 0);                                                               \
+        const float numeric = value;                                               \
+        if (clamp && numeric < (minValue))                                                         \
+            value = static_cast<T>(minValue);                                                      \
+        else if (clamp && numeric > (maxValue))                                                    \
+            value = static_cast<T>(maxValue);                                                      \
+    }
+
+#define BF2_CONSOLE_PROPERTY_FN_RANGED_FLOAT(fnName, T, activeExpr, getExpr, setCall, minValue, maxValue, listTag) \
+namespace {                                                                                        \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
+{                                                                                                  \
+    BF2_CC_HEAD(fnName, 1, 0, 1, #T, true)                                                         \
+            m_argTypes[0] = #T;                                                                    \
+    BF2_CC_TAIL(1, listTag)                                                                        \
+    virtual bool isObjectActive() const { return (activeExpr); }                                   \
+    virtual void executeObjectMethod()                                                             \
+    {                                                                                              \
+        if (m_argCount == 1)                                                                       \
+        {                                                                                          \
+            const T argument0 = BF2_CC_ARG(T, 0);                                                 \
+            m_hasReturnValue = false;                                                              \
+            setCall(argument0);                                                                   \
+        }                                                                                          \
+        else if (m_argCount == 0)                                                                  \
+        {                                                                                          \
+            m_hasReturnValue = true;                                                               \
+            m_returnValue = (getExpr);                                                             \
+        }                                                                                          \
+    }                                                                                              \
+    virtual void setArgFromString(int index, const std::string& value)                             \
+    {                                                                                              \
+        BF2_CC_CONVERT(T, 1)                                                                       \
+    }                                                                                              \
+    BF2_CC_RETURN_AS_STRING                                                                        \
+    BF2_CC_FLOAT_RANGED_HOOKS(T, minValue, maxValue)                                                     \
+private:                                                                                           \
+    T m_returnValue;                                                                               \
+    mutable float m_rangeMin;                                                                        \
+    mutable float m_rangeMax;                                                                        \
+};                                                                                                 \
+static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+}
+
+// Ranges are numeric even when values use enum token formatters.
+#define BF2_CONSOLE_PROPERTY_RANGED(fnName, T, objExpr, setFn, getFn, minValue, maxValue, listTag) \
+    BF2_CONSOLE_PROPERTY_FN_RANGED(fnName, T, (objExpr) != 0, (objExpr)->getFn(), (objExpr)->setFn, minValue, maxValue, listTag)
+
+#define BF2_CONSOLE_FIELD_RANGED(fnName, T, objExpr, member, minValue, maxValue, listTag) \
+    BF2_CONSOLE_PROPERTY_FN_RANGED(fnName, T, (objExpr) != 0, (objExpr)->member, ([&](T value) { (objExpr)->member = value; }), minValue, maxValue, listTag)
+
 // Publishes bounds in the property's own type, preserving fractional limits.
 // Bounds clamp only when requested; delta is formatted in the property's own type.
-#define BF2_CC_RANGED_HOOKS_T(T, minValue, maxValue, deltaValue)                                   \
+#define BF2_CC_RANGED_HOOKS_IMPL_T(T, minValue, maxValue, deltaValue, preserveUnordered)             \
     virtual bool objectHasRange() const { return true; }                                           \
     virtual std::pair<const void*, const void*> getObjectRange() const                             \
     {                                                                                              \
@@ -1193,11 +1946,24 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
             if (value > m_rangeMax && clamp)                                                       \
                 value = m_rangeMax;                                                                \
         }                                                                                          \
-        else if (clamp)                                                                            \
+        else if (clamp && (!(preserveUnordered) || value < m_rangeMin))                             \
             value = m_rangeMin;                                                                    \
     }
 
+#define BF2_CC_RANGED_HOOKS_T(T, minValue, maxValue, deltaValue) \
+    BF2_CC_RANGED_HOOKS_IMPL_T(T, minValue, maxValue, deltaValue, false)
+
+// Unordered floating-point values satisfy neither out-of-range comparison.
+#define BF2_CC_RANGED_HOOKS_ORDERED_T(T, minValue, maxValue, deltaValue) \
+    BF2_CC_RANGED_HOOKS_IMPL_T(T, minValue, maxValue, deltaValue, true)
+
 #define BF2_CONSOLE_PROPERTY_FN_RANGED_T(fnName, T, activeExpr, getExpr, setCall, minValue, maxValue, deltaValue, listTag) \
+    BF2_CC_PROPERTY_FN_RANGED_IMPL_T(fnName, T, activeExpr, getExpr, setCall, minValue, maxValue, deltaValue, listTag, BF2_CC_RANGED_HOOKS_T)
+
+#define BF2_CONSOLE_PROPERTY_FN_RANGED_ORDERED_T(fnName, T, activeExpr, getExpr, setCall, minValue, maxValue, deltaValue, listTag) \
+    BF2_CC_PROPERTY_FN_RANGED_IMPL_T(fnName, T, activeExpr, getExpr, setCall, minValue, maxValue, deltaValue, listTag, BF2_CC_RANGED_HOOKS_ORDERED_T)
+
+#define BF2_CC_PROPERTY_FN_RANGED_IMPL_T(fnName, T, activeExpr, getExpr, setCall, minValue, maxValue, deltaValue, listTag, rangeHooks) \
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
@@ -1209,8 +1975,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)                                                                       \
         {                                                                                          \
+            const T argument0 = BF2_CC_ARG(T, 0);                                                 \
             m_hasReturnValue = false;                                                              \
-            setCall(BF2_CC_ARG(T, 0));                                                             \
+            setCall(argument0);                                                                   \
         }                                                                                          \
         else if (m_argCount == 0)                                                                  \
         {                                                                                          \
@@ -1223,7 +1990,7 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
         BF2_CC_CONVERT(T, 1)                                                                       \
     }                                                                                              \
     BF2_CC_RETURN_AS_STRING                                                                        \
-    BF2_CC_RANGED_HOOKS_T(T, minValue, maxValue, deltaValue)                                       \
+    rangeHooks(T, minValue, maxValue, deltaValue)                                                  \
 private:                                                                                           \
     T m_returnValue;                                                                               \
     mutable T m_rangeMin;                                                                          \
@@ -1245,8 +2012,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)              /* SET - the only arm, as shipped */                     \
         {                                                                                          \
+            const T argument0 = BF2_CC_ARG(T, 0);                                                 \
             m_hasReturnValue = false;                                                              \
-            setCall(BF2_CC_ARG(T, 0));                                                             \
+            setCall(argument0);                                                                   \
         }                                                                                          \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
@@ -1259,6 +2027,62 @@ private:                                                                        
     T m_returnValue;                                                                               \
 };                                                                                                 \
 static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+}
+
+// Registers a write-only property that requires exactly one argument (type 3).
+#define BF2_CONSOLE_PROPERTY_SETONLY_REQUIRED(fnName, T, activeExpr, setCall, listTag)             \
+namespace {                                                                                        \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
+{                                                                                                  \
+    BF2_CC_HEAD(fnName, 3, 1, 1, #T, true)                                                         \
+            m_argTypes[0] = #T;                                                                    \
+    BF2_CC_TAIL(1, listTag)                                                                        \
+    virtual bool isObjectActive() const { return (activeExpr); }                                   \
+    virtual void executeObjectMethod()                                                             \
+    {                                                                                              \
+        if (m_argCount == 1)                                                                       \
+        {                                                                                          \
+            const T argument0 = BF2_CC_ARG(T, 0);                                                 \
+            m_hasReturnValue = false;                                                              \
+            setCall(argument0);                                                                   \
+        }                                                                                          \
+    }                                                                                              \
+    virtual void setArgFromString(int index, const std::string& value)                             \
+    {                                                                                              \
+        BF2_CC_CONVERT(T, 1)                                                                      \
+    }                                                                                              \
+    BF2_CC_RETURN_AS_STRING                                                                        \
+    BF2_CC_COMMON_HOOKS                                                                            \
+private:                                                                                           \
+    T m_returnValue;                                                                               \
+};                                                                                                 \
+static BF2_CC_NAME BF2_CC_INSTANCE;                                                                \
+}
+
+// Captures a required write-only property's input before clearing its result flag.
+#define BF2_CONSOLE_PROPERTY_SETONLY_REQUIRED_VALUE(fnName, T, activeExpr, setCall, listTag) \
+namespace { \
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl \
+{ \
+    BF2_CC_HEAD(fnName, 3, 1, 1, #T, true) \
+        m_argTypes[0] = #T; \
+    BF2_CC_TAIL(1, listTag) \
+    bool isObjectActive() const { return (activeExpr); } \
+    void executeObjectMethod() \
+    { \
+        if (m_argCount != 1) return; \
+        const T argument = BF2_CC_ARG(T, 0); \
+        m_hasReturnValue = false; \
+        setCall(argument); \
+    } \
+    void setArgFromString(int index, const std::string& value) \
+    { BF2_CC_CONVERT(T, 1) } \
+    BF2_CC_RETURN_AS_STRING \
+    BF2_CC_COMMON_HOOKS \
+private: \
+    T m_returnValue; \
+}; \
+static BF2_CC_NAME BF2_CC_INSTANCE; \
 }
 
 // Registers a property backed directly by a member rather than accessor methods.
@@ -1274,8 +2098,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)              /* SET - the inlined field write */                      \
         {                                                                                          \
+            const T argument0 = BF2_CC_ARG(T, 0);                                                 \
             m_hasReturnValue = false;                                                              \
-            (objExpr)->member = BF2_CC_ARG(T, 0);                                                  \
+            (objExpr)->member = argument0;                                                        \
         }                                                                                          \
         else if (m_argCount == 0)         /* GET - the inlined field read */                       \
         {                                                                                          \
@@ -1310,8 +2135,9 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     {                                                                                              \
         if (m_argCount == 1)              /* SET - the status string is the reply */               \
         {                                                                                          \
+            const A0 argument = BF2_CC_ARG(A0, 0);                                            \
             m_hasReturnValue = true;                                                               \
-            m_returnValue = setCall(BF2_CC_ARG(A0, 0));                                            \
+            m_returnValue = setCall(argument);                                            \
         }                                                                                          \
         else if (m_argCount == 0)         /* GET - format the live value here */                   \
         {                                                                                          \
@@ -1342,7 +2168,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 3, 3, #RET, true)                                                       \
+    BF2_CC_HEAD(fnName, 0, 3, 3, #RET, false)                                                       \
             m_argTypes[0] = #A0;                                                                   \
             m_argTypes[1] = #A1;                                                                   \
             m_argTypes[2] = #A2;                                                                   \
@@ -1351,8 +2177,11 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
         if (m_argCount != 3) return;                                                               \
+        const A0 argument0 = BF2_CC_ARG(A0, 0);                                                   \
+        const A1 argument1 = BF2_CC_ARG(A1, 1);                                                   \
+        const A2 argument2 = BF2_CC_ARG(A2, 2);                                                   \
         m_hasReturnValue = true;                                                                   \
-        m_returnValue = target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2));           \
+        m_returnValue = target(argument0, argument1, argument2);           \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
     {                                                                                              \
@@ -1374,7 +2203,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 4, 5, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 4, 5, "void", false)                                                     \
             m_argTypes[0] = #A0;                                                                   \
             m_argTypes[1] = #A1;                                                                   \
             m_argTypes[2] = #A2;                                                                   \
@@ -1384,17 +2213,26 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual bool isObjectActive() const { return (activeExpr); }                                   \
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
-        if (m_argCount == 4)              /* the trailing argument is defaulted */                 \
+        if (m_argCount == 4)              /* the trailing argument is defaulted */                \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);                                               \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);                                               \
+            const A2 argument2 = BF2_CC_ARG(A2, 2);                                               \
+            const A3 argument3 = BF2_CC_ARG(A3, 3);                                               \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2), BF2_CC_ARG(A3, 3),     \
+            target(argument0, argument1, argument2, argument3,                                    \
                    (A4DEFAULT));                                                                   \
         }                                                                                          \
-        else if (m_argCount == 5)         /* the parsed trailing argument */                       \
+        else if (m_argCount == 5)         /* the parsed trailing argument */                      \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);                                               \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);                                               \
+            const A2 argument2 = BF2_CC_ARG(A2, 2);                                               \
+            const A3 argument3 = BF2_CC_ARG(A3, 3);                                               \
+            const A4 argument4 = BF2_CC_ARG(A4, 4);                                               \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2), BF2_CC_ARG(A3, 3),     \
-                   BF2_CC_ARG(A4, 4));                                                             \
+            target(argument0, argument1, argument2, argument3,                                    \
+                   argument4);                                                                    \
         }                                                                                          \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \
@@ -1415,7 +2253,7 @@ static BF2_CC_NAME BF2_CC_INSTANCE;                                             
 namespace {                                                                                        \
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                                      \
 {                                                                                                  \
-    BF2_CC_HEAD(fnName, 0, 5, 6, "void", true)                                                     \
+    BF2_CC_HEAD(fnName, 0, 5, 6, "void", false)                                                     \
             m_argTypes[0] = #A0;                                                                   \
             m_argTypes[1] = #A1;                                                                   \
             m_argTypes[2] = #A2;                                                                   \
@@ -1426,17 +2264,28 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl                   
     virtual bool isObjectActive() const { return (activeExpr); }                                   \
     virtual void executeObjectMethod()                                                             \
     {                                                                                              \
-        if (m_argCount == 5)              /* the trailing argument is defaulted */                 \
+        if (m_argCount == 5)              /* the trailing argument is defaulted */                \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);                                               \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);                                               \
+            const A2 argument2 = BF2_CC_ARG(A2, 2);                                               \
+            const A3 argument3 = BF2_CC_ARG(A3, 3);                                               \
+            const A4 argument4 = BF2_CC_ARG(A4, 4);                                               \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2), BF2_CC_ARG(A3, 3),     \
-                   BF2_CC_ARG(A4, 4), (A5DEFAULT));                                                \
+            target(argument0, argument1, argument2, argument3,                                    \
+                   argument4, (A5DEFAULT));                                                       \
         }                                                                                          \
-        else if (m_argCount == 6)         /* the parsed trailing argument */                       \
+        else if (m_argCount == 6)         /* the parsed trailing argument */                      \
         {                                                                                          \
+            const A0 argument0 = BF2_CC_ARG(A0, 0);                                               \
+            const A1 argument1 = BF2_CC_ARG(A1, 1);                                               \
+            const A2 argument2 = BF2_CC_ARG(A2, 2);                                               \
+            const A3 argument3 = BF2_CC_ARG(A3, 3);                                               \
+            const A4 argument4 = BF2_CC_ARG(A4, 4);                                               \
+            const A5 argument5 = BF2_CC_ARG(A5, 5);                                               \
             m_hasReturnValue = false;                                                              \
-            target(BF2_CC_ARG(A0, 0), BF2_CC_ARG(A1, 1), BF2_CC_ARG(A2, 2), BF2_CC_ARG(A3, 3),     \
-                   BF2_CC_ARG(A4, 4), BF2_CC_ARG(A5, 5));                                          \
+            target(argument0, argument1, argument2, argument3,                                    \
+                   argument4, argument5);                                                         \
         }                                                                                          \
     }                                                                                              \
     virtual void setArgFromString(int index, const std::string& value)                             \

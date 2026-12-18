@@ -18,6 +18,7 @@ class ActionNodeTypeDescriptor final : public TypeDescriptor
 public:
     ActionNodeTypeDescriptor() : TypeDescriptor("dice::meme::ActionNode") {}
     TypeDescriptor* getBaseType() override { return Node::getClassType(); }
+    // BF2.exe 0x00831050
     RuntimeObject* create() override
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -26,9 +27,13 @@ public:
         return allocation ? new(allocation) ActionNode : nullptr;
     }
     // Inherited destructor/description preserve the recovered no-unlink/null bodies.
+    // BF2.exe 0x00830E90
     void addInstance() override { ++actionNodeInstances; }
+    // BF2.exe 0x00830EA0
     void removeInstance() override { --actionNodeInstances; } // 830EA0, no zero guard
+    // BF2.exe 0x00830EB0
     int getInstanceCount() override { return actionNodeInstances; }
+    // BF2.exe 0x00834800
     unsigned int getInstanceSize() override { return sizeof(ActionNode); }
 };
 #if defined(_M_IX86)
@@ -36,9 +41,11 @@ static_assert(sizeof(ActionNodeTypeDescriptor) == 16, "ActionNode metadata stora
 #endif
 }
 
+// BF2.exe 0x00831010
 ActionNode::ActionNode() : m_action(nullptr) {}
 ActionNode::~ActionNode() {}
 unsigned int ActionNode::getObjectSize() { return sizeof(ActionNode); }
+// BF2.exe 0x00831210
 TypeDescriptor* ActionNode::getClassType()
 {
     static ActionNodeTypeDescriptor type;
@@ -51,12 +58,14 @@ namespace {
 TypeDescriptor* const registeredActionNodeType = ActionNode::getClassType();
 }
 
+// BF2.exe 0x00830780
 bool ActionNode::streamProperties(System* system, Stream* stream)
 {
     if (!Node::streamProperties(system, stream)) return false;
     return stream->streamAction(system, m_action, "Action", nullptr) != false;
 }
 
+// BF2.exe 0x008307C0
 bool ActionNode::dispatchEvent(System* system, const Rect* bounds,
                                const NodeState* state, const NodeInputEvent* event)
 {
@@ -64,6 +73,7 @@ bool ActionNode::dispatchEvent(System* system, const Rect* bounds,
     return m_action->execute(system, bounds, state, event);
 }
 
+// BF2.exe 0x008307E0
 bool ActionNode::updateSelf(System* system, const NodeState* state,
                             const Rect* bounds, float delta)
 {

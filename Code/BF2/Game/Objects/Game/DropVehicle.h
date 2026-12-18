@@ -13,8 +13,8 @@ class DropVehicleTemplate;
 
 // The controller object for a commander-dropped vehicle. It follows the vehicle while airborne,
 // removes the parachute when landing is detected, broadcasts ECGameLogic/23, and eventually
-// removes an unused landed PCO. The vehicle and stationary-time fields are deliberately not
-// initialized by either shipped constructor; setVehicle() supplies the former before updates run.
+// removes an unused landed PCO. setVehicle supplies the followed object. Tracking state starts
+// empty; see "Vehicle-drop controllers start with defined tracking state" in docs/retail-fixes.md.
 class DropVehicle : public SimpleObject
 {
 public:
@@ -30,7 +30,7 @@ private:
     friend class CommanderToolState;
 
     /* ELF +0x138 / PE +0x150 */ const DropVehicleTemplate* m_dropVehicleTemplate;
-    /* ELF +0x13C / PE +0x154 */ IObject* m_vehicle;       // ctor leaves uninitialized
+    /* ELF +0x13C / PE +0x154 */ IObject* m_vehicle;
     /* ELF +0x140 / PE +0x158 */ IObject* m_parachute;
     /* ELF +0x144 / PE +0x15C */ int m_onGroundCount;
     /* ELF +0x148 / PE +0x160 */ bool m_vehicleExpired;   // initialized but otherwise unused
@@ -41,7 +41,7 @@ private:
     /* ELF +0x155 / PE +0x16D */ bool m_landed;
     /* ELF +0x156 / PE +0x16E */ char m_padLanded[2];
     /* ELF +0x158 / PE +0x170 */ Vec3 m_previousPosition;
-    /* ELF +0x164 / PE +0x17C */ float m_stationaryTime;   // ctor leaves uninitialized
+    /* ELF +0x164 / PE +0x17C */ float m_stationaryTime;
 };
 
 } // namespace world

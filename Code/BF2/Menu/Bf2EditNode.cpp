@@ -9,6 +9,7 @@ namespace dice { namespace meme {
 namespace {
 // 737DC0/737EE0, the shared clone and release the other Bf2 node units each
 // spell locally.
+// BF2.exe 0x00737DC0
 char* cloneEditNodeName(const char* name)
 {
     if (!name) return nullptr;
@@ -17,6 +18,7 @@ char* cloneEditNodeName(const char* name)
     std::memcpy(copy, name, bytes);
     return copy;
 }
+// BF2.exe 0x00737EE0
 void releaseEditNodeName(char*& owned)
 {
     ::operator delete(owned);
@@ -25,6 +27,7 @@ void releaseEditNodeName(char*& owned)
 }
 
 // Initializes an owned name clone. The initial release receives null.
+// BF2.exe 0x007D0EE0
 Bf2EditNode::Bf2EditNode(const char* name) : BfEditNode()
 {
     m_name = nullptr;
@@ -35,6 +38,7 @@ Bf2EditNode::Bf2EditNode(const char* name) : BfEditNode()
 
 Bf2EditNode::~Bf2EditNode() { releaseEditNodeName(m_name); }
 
+// BF2.exe 0x007D1000
 TypeDescriptor* Bf2EditNode::getClassType()
 {
     static ClassTypeDescriptor<Bf2EditNode, BfEditNode> type("dice::meme::Bf2EditNode");
@@ -43,6 +47,7 @@ TypeDescriptor* Bf2EditNode::getClassType()
 TypeDescriptor* Bf2EditNode::getType() { return getClassType(); }
 unsigned int Bf2EditNode::getObjectSize() { return sizeof(Bf2EditNode); }
 const char* Bf2EditNode::getName() { return m_name; }
+// BF2.exe 0x007D0E80
 bool Bf2EditNode::setName(const char* name)
 {
     releaseEditNodeName(m_name);
@@ -57,15 +62,20 @@ TypeDescriptor* const registeredBf2EditNodeType = Bf2EditNode::getClassType();
 
 // The five added slots. Each is a single store answering a hard true; none has a
 // null test or a range test of its own - the console rows carry what guards exist.
+// BF2.exe 0x007CDFC0
 bool Bf2EditNode::setEditDataForHud(BfEditData* data)     // 7CDFC0, +C8
 { m_editData = data; return true; }
+// BF2.exe 0x007CE250
 bool Bf2EditNode::setStringForHud(Data* string)           // 7CE250, +CC
 { m_string = string; return true; }
 // Two members from one call, and the flag is the outline bit at +3D.
+// BF2.exe 0x007D0F20
 bool Bf2EditNode::setFontForHud(FontHandle font, bool outline)
 { m_font = font; m_outline = outline; return true; }
+// BF2.exe 0x007C21D0
 bool Bf2EditNode::setMaxLengthForHud(int characters)      // 7C21D0, +D4
 { m_maxCharacters = characters; return true; }
+// BF2.exe 0x007D0F40
 bool Bf2EditNode::setColorForHud(float r, float g, float b, float a) // 7D0F40, +D8
 {
     m_color.r = r;

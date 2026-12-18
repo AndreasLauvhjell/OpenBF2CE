@@ -779,6 +779,33 @@ std::istream& operator>>(std::istream& stream, TargetChannel& channel)
     return stream;
 }
 
+// ELF 0x0805C940. Unknown values use the global channel spelling.
+std::ostream& operator<<(std::ostream& stream, TargetChannel channel)
+{
+    switch (channel)
+    {
+    default: return stream << "TCGlobal";
+    case TCTeam: return stream << "TCTeam";
+    case TCCommander: return stream << "TCCommander";
+    case TCSquad: return stream << "TCSquad";
+    case TCSquadLeader: return stream << "TCSquadLeader";
+    case TCSquadId: return stream << "TCSquadId";
+    case TCLocalTeamMedic: return stream << "TCLocalTeamMedic";
+    case TCLocalGroundVehicle: return stream << "TCLocalGroundVehicle";
+    case TCLocalAirVehicle: return stream << "TCLocalAirVehicle";
+    case TCLocal: return stream << "TCLocal";
+    case TCLocalTeam: return stream << "TCLocalTeam";
+    case TCVehicle: return stream << "TCVehicle";
+    case TCServerMessage: return stream << "TCServerMessage";
+    case TCServerTeamMessage: return stream << "TCServerTeamMessage";
+    case TCPlayer: return stream << "TCPlayer";
+    case TCLocalRevive: return stream << "TCLocalRevive";
+    case TCAutoLocalRevive: return stream << "TCAutoLocalRevive";
+    case TCTeamAndLocalEnemies: return stream << "TCTeamAndLocalEnemies";
+    case TCSquadAndLocalEnemies: return stream << "TCSquadAndLocalEnemies";
+    }
+}
+
 void Game::outputChatString(TargetChannel channel, ChannelMessageType type,
                             int playerId, int value, const std::string& text)
 {
@@ -786,6 +813,7 @@ void Game::outputChatString(TargetChannel channel, ChannelMessageType type,
     outputChatString(channel, type, playerId, value, wide);
 }
 
+// BF2.exe 0x004424A0.
 void Game::outputChatString(TargetChannel channel, ChannelMessageType type,
                             int playerId, int, const std::wstring& text)
 {
@@ -838,6 +866,7 @@ void Game::outputChatString(ChannelMessageType, const std::string&,
 // Routes chat to the client HUD; dedicated mode is inert. Requires a HUD manager.
 // Squad messages can post a remote soldier marker before displaying nonempty text.
 // Unknown message types are fatal.
+// BF2.exe 0x00440C00.
 void Game::outputChatString(ChannelMessageType type, const std::wstring& text,
                             world::IPlayer* player, int team)
 {

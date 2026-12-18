@@ -67,7 +67,7 @@ struct QSquads : Squads {
     void issueSquadOrder(int team,int squad,SquadOrder& order,bool force) override {trace+='o';issued=&order;check(order.flag2C&&!force,"commander order accepted before issue");}
     void acceptCommander(int team,int id) override {trace+='A';application={team,id,1};}
     void declineCommander(int team,int id) override {trace+='d';application={team,id,0};}
-    void setSquadLeader(int team,int squad,int id,bool force) override {trace+='h';leadership={team,squad,id,force};}
+    bool setSquadLeader(int team,int squad,int id,bool force) override {trace+='h';leadership={team,squad,id,force};return true;}
 };
 struct QLogic : Logic {
     std::string teamName="uSMC";int command=-1;

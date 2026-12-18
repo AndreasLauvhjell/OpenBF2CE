@@ -20,6 +20,7 @@ namespace world {
 // (writer), ELF 0x8581100 / PE 0x4800A0 (reader).
 // Full instructions ConsoleClass663::setArgFromString (ELF 0x8608E80)
 // calls this enum reader for the +0x70 trigger type; stock MTYPco must not use integer extraction.
+// BF2.exe 0x00506A9D.
 std::ostream& operator<<(std::ostream& stream, RadiusTriggerType type)
 {
     switch (type)
@@ -158,9 +159,22 @@ Vec3 detonationEffectRotationGet()
     return value;
 }
 
-void detonationEffectRotationSet(const Vec3& value)
+// BF2.exe 0x0051F5FD / dedicated PE 0x004A4660 capture before selecting the component.
+void detonationEffectRotationSet(Vec3 value)
 {
     activeDetonation()->setEffectRotation(value.x, value.y, value.z);
+}
+
+// ELF 0x08608010/0x08608480, BF2.exe shared executor 0x0051EF0F:
+// both obsolete properties select the component but ignore writes and return false.
+bool detonationEndEffectFlagGet()
+{
+    activeDetonation();
+    return false;
+}
+void detonationEndEffectFlagSet(bool)
+{
+    activeDetonation();
 }
 
 // The replenishing leaf inherits the complete DefaultDetonation surface, so the base receiver above
@@ -259,7 +273,10 @@ BF2_CONSOLE_PROPERTY(tracerInterval, int, activeGenericProjectile(),
                      setTracerInterval, getTracerInterval, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(tracerTemplate, std::string, activeGenericProjectile(),
                      setTracerTemplateName, getTracerTemplateName, kProjectileCompConsoleTag)
-BF2_CONSOLE_FIELD(trailEffectTemplate, std::string, activeGenericProjectile(), m_string208, kProjectileCompConsoleTag)
+// ELF 0x085FCEB0, client 0x0051C1DA, dedicated 0x0049F630: copy before selection.
+BF2_CONSOLE_PROPERTY_FN_VALUE(trailEffectTemplate, std::string, activeGenericProjectile() != 0,
+    activeGenericProjectile()->m_string208,
+    ([](const std::string& value) { activeGenericProjectile()->m_string208 = value; }), kProjectileCompConsoleTag)
 
 // Projectile map-marker properties share their spelling with SupplyObject properties.
 // The active-template class gate selects the correct receiver; both bindings are required.
@@ -301,17 +318,20 @@ BF2_CONSOLE_PROPERTY(penetrate.allowLiquidPenetration, bool, activePenetrate(), 
 
 // FixedTarget ConsoleClass715/714 in retail. targetType writes +0x0C directly; trackingDelay calls
 // setTrackingDelay so the authored seconds and derived 30 Hz tick count change atomically.
-BF2_CONSOLE_PROPERTY(seek.targetType, TargetType, activeFixedTarget(), setTargetType, getTargetType, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_RANGED(seek.targetType, TargetType,
+    activeFixedTarget(), setTargetType, getTargetType, 0, 4, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(seek.trackingDelay, float, activeFixedTarget(), setTrackingDelay, getTrackingDelay, kProjectileCompConsoleTag)
 
 // SeekClosest has its own generated bindings for the two shared names plus four leaf properties.
 // The angle setter converts degrees to the stored radians; both time setters refresh 30 Hz caches.
-BF2_CONSOLE_PROPERTY(seek.targetType, TargetType, activeSeekClosestTarget(), setTargetType, getTargetType, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_RANGED(seek.targetType, TargetType,
+    activeSeekClosestTarget(), setTargetType, getTargetType, 0, 4, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(seek.trackingDelay, float, activeSeekClosestTarget(), setTrackingDelay, getTrackingDelay, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(seek.maxAngleLock, float, activeSeekClosestTarget(), setMaxAngleLock, getMaxAngleLock, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(seek.maxDistLock, float, activeSeekClosestTarget(), setMaxTargetDistance, getMaxTargetDistance, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(seek.reLockTime, float, activeSeekClosestTarget(), setReLockDelay, getReLockDelay, kProjectileCompConsoleTag)
-BF2_CONSOLE_PROPERTY(seek.directionBonus, float, activeSeekClosestTarget(), setDirectionBonus, getDirectionBonus, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_RANGED_FLOAT(seek.directionBonus, float,
+    activeSeekClosestTarget() != 0, activeSeekClosestTarget()->getDirectionBonus(), activeSeekClosestTarget()->setDirectionBonus, 0.0f, 1.0f, kProjectileCompConsoleTag)
 
 BF2_CONSOLE_PROPERTY(follow.maxYaw, float, activeDefaultFollow(), setMaxYaw, getMaxYaw, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(follow.maxPitch, float, activeDefaultFollow(), setMaxPitch, getMaxPitch, kProjectileCompConsoleTag)
@@ -334,10 +354,16 @@ BF2_CONSOLE_PROPERTY(detonation.detonateDistanceToTarget, float, activeDetonatio
 BF2_CONSOLE_PROPERTY(detonation.minDetonationSpeed, float, activeDetonation(), setMinDetonationSpeed, getMinDetonationSpeed, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.detonateOnWaterCollision, bool, activeDetonation(), setDetonateOnWaterCollision, getDetonateOnWaterCollision, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.useMMOnEndEffect, bool, activeDetonation(), setUseMMOnEndEffect, getUseMMOnEndEffect, kProjectileCompConsoleTag)
+// ConsoleClass660/661, ELF initializer 0x08582C10: dynamic, unranged bool properties.
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 20)
+BF2_CONSOLE_PROPERTY_FN(detonation.invisibleAtEndEffect, bool, activeDetonation() != 0,
+                        detonationEndEffectFlagGet(), detonationEndEffectFlagSet, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(detonation.stopAtEndEffect, bool, activeDetonation() != 0,
+                        detonationEndEffectFlagGet(), detonationEndEffectFlagSet, kProjectileCompConsoleTag)
+BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 0)
 BF2_CONSOLE_PROPERTY(detonation.triggerRadius, float, activeDetonation(), setTriggerRadius, getTriggerRadius, kProjectileCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(detonation.triggerType, RadiusTriggerType, activeDetonation() != 0,
-    static_cast<RadiusTriggerType>(activeDetonation()->getTriggerType()),
-    activeDetonation()->setTriggerType, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_RANGED(detonation.triggerType, RadiusTriggerType,
+    activeDetonation() != 0, static_cast<RadiusTriggerType>(activeDetonation()->getTriggerType()), activeDetonation()->setTriggerType, 0, 4, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.triggerVictimMinSpeed, float, activeDetonation(), setTriggerVictimMinSpeed, getTriggerVictimMinSpeed, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.radiusDetonateWithAirVehicles, bool, activeDetonation(), setRadiusDetonateWithAirVehicles, getRadiusDetonateWithAirVehicles, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(detonation.effectRotation, Vec3, activeDetonation() != 0, detonationEffectRotationGet(), detonationEffectRotationSet, kProjectileCompConsoleTag)
@@ -362,7 +388,11 @@ BF2_CONSOLE_PROPERTY(detonation.allowFriendlyFireDetonation, bool, activeDetonat
 // The registered effect-template name. Setting it clears its resolved-pointer cache, which the
 // component constructor refills lazily; without that a renamed effect would keep the old target.
 // waterEndEffectTemplate is makeScript-only in retail; see the shipped-asymmetry note above.
-BF2_CONSOLE_PROPERTY(detonation.endEffectTemplate, std::string, activeDetonation(), setEndEffectName, getEndEffectName, kProjectileCompConsoleTag)
+// ELF 0x086076C0, client 0x0051EC3A and dedicated PE 0x004A3740 snapshot the input
+// and assign only the name; the cached end-effect pointer is left intact.
+BF2_CONSOLE_PROPERTY_FN_VALUE(detonation.endEffectTemplate, std::string, activeDetonation() != 0,
+    activeDetonation()->getEndEffectName(),
+    activeDetonation()->setEndEffectName, kProjectileCompConsoleTag)
 
 // ReplenishDetonationCompTemplate's leaf fields. Type is the shared RTHeal/RTAmmo vocabulary used
 // by ReplenishingAmmoComp; makeScript emits replenishingType unconditionally and strength when nonzero.

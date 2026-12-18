@@ -44,7 +44,7 @@ namespace world {
 
 
 // Initializes spawn-slot bookkeeping and, on servers, effect lookup and countdown state.
-// Client construction leaves spawnDelay and effectOnSpawnTemplate uninitialized.
+// The effect cache is server-only. The countdown also has defined pre-activation storage.
 ObjectSpawner::ObjectSpawner(const ObjectSpawnerTemplate* objectTemplate)
     : SimpleObject(objectTemplate)
 {
@@ -58,6 +58,10 @@ ObjectSpawner::ObjectSpawner(const ObjectSpawnerTemplate* objectTemplate)
     m_controlPointId = objectTemplate->m_controlPointId;   // +0x15C <- template +0x1BC (its -1 default)
     // m_spawnedObjectIds (+0x160..+0x168): empty
     m_lastSpawnedId = -1;                            // +0x16C
+    // [CHOSEN, not recovered] "Inactive spawners compute their first spawn delay".
+    // ELF 0818F91F / client 5CFDF3 / dedicated 56F933 read this before deciding
+    // whether setActive calls calcSpawnDelay; inactive constructors do not write it.
+    m_spawnDelay = 0.0f;
     // m_timeToLive (+0x174..+0x17C): empty
     m_active = objectTemplate->m_activeOnStart;      // +0x180 <- template +0x1C4
     m_team = static_cast<int>(objectTemplate->m_team);          // +0x184 <- template +0x198

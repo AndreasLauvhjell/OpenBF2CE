@@ -17,8 +17,9 @@ python3 tools/tracks/rend_ledger.py --attribution \
   --ledger out/attrib/ledger.csv --summary out/attrib/ledger-summary.md
 ```
 
-`extract.py --help` documents path overrides. `REND_GAME_DIR` overrides the read-only
-retail installation. The evidence root supplies `out/rend-evidence/RendDX9.s` and
+`extract.py --help` documents path overrides. Set `BF2_RETAIL_GAME_DIR` to the read-only
+retail Windows 1.50 image folder, or supply `--image` to both attribution tools.
+No installation path is assumed. The evidence root supplies `out/rend-evidence/RendDX9.s` and
 `out/rend-ghidra/RendDX9/functions.tsv`. The local checkout supplies the ledger,
 debug-build matches and current sources. The archive snapshot must correspond to
 those sources; hashes and the source commit are recorded for review. No downloaded
@@ -130,3 +131,106 @@ refuses changed source/image/listing/map/ledger inputs. CSV/report publication i
 atomic, using scratch files under `out/attrib/`. The ledger command's output overrides
 above keep its regeneration out of the original documents; without `--attribution`,
 its status logic and columns are unchanged.
+
+## Per-entry helper classifications
+
+`reviewed.csv` holds explicit addresses, exported sizes, helper families, instruction
+ranges and SHA256s of the concatenated range bytes. `reviewed.py` binds the entire
+table to one original RendDX9.dll SHA256. Another image supplies no classifications;
+a changed size, range or byte digest is an error. These entries precede source
+pairing and supplement the existing structural rules: `library` becomes `stl`,
+`generated` becomes `compiler`. They apply only to renderer `todo` rows. The ledger
+keeps its source statuses; `progress.py` counts those attribution classes in its
+Library and Compiler-emitted columns. Neither tool infers source signatures.
+
+`import_bodies.py` checks proposed entries before publishing this table. Its TSV
+input requires `address`, `size`, `kind` and `class_and_member`; `written` rows are
+outside helper classification. Export `functions.tsv` with `ExportFunctions.java`
+and `instructions.tsv` plus `image.tsv` with `ExportPeEvidence.java` from the same
+private Ghidra program. The image attestation must be RendDX9.dll, x86 LE 32-bit,
+with the pinned SHA256. The importer reads the actual PE and freshly invokes
+`objdump -d --x86-asm-syntax=intel`. If linear disassembly misses an exported
+instruction, it restarts at that function's entry. Every exported instruction
+boundary and its bytes must decode, and their length sum must equal the recorded
+function size. Noncontiguous Ghidra ranges remain separate. Actual fallthroughs
+omitted by a noreturn guess are decoded before checking the shape, including stack
+cleanup; a path into another entry, padding or undecodable bytes fails. An exported
+continuation can be a checked dependency, but an unknown branch destination fails.
+
+All families share these constraints:
+
+- A finite opcode grammar permits scalar moves, integer arithmetic, comparisons,
+  ordinary branches, x87 data movement/arithmetic, string copies and stack operations.
+  Unknown opcodes, calls and indirect jumps fail. `OPS` in the importer is the exact
+  instruction allowlist; conditional branch/set/move opcodes are also permitted.
+- No reference to engine static storage or engine literals qualifies. The only
+  non-call image references permitted are IAT slots, attested C++ frame-handler
+  entries, the existing standard-container diagnostic set, standard exception
+  metadata, and exception vtables installed by checked standard-exception throw
+  kernels. Exception metadata must name a standard-library class through its
+  ThrowInfo/CatchableType RTTI. Exception-table stores target local objects.
+- Calls must resolve to the finite CRT/Memory allocation, deallocation, copy,
+  comparison and exception allowlist, decorated MSVCP71 standard-library imports,
+  checked helpers, or source-tied element constructors/destructors. A register-held
+  IAT value must have a dominating definition; writes, including partial-register
+  writes, invalidate it. Unknown virtual calls fail. An instruction's absence from
+  the export never hides its effects.
+- Full allocation-wrapper patterns, standard-exception throw kernels, pointer-only
+  tree navigation and small-string comparison patterns can supply support callees.
+  Their proposals still undergo the same complete-body and closed-call checks.
+  Rejecting a helper recursively rejects its dependent callers; mutually recursive
+  groups can pass together. No arbitrary callee acquires a classification.
+
+The exact additional family predicates below use the complete decoded body.
+`M` means at least one memory operand; `S` counts MOVs to memory; `C` counts calls;
+`B` counts conditional branches; `L` means a backward branch; `N` counts instructions.
+`F` means one call, no backward branch, at most two conditional branches and at
+most 40 instructions. Every accepted body has a return or tail jump. These are
+structural exclusion checks combined with per-entry classifications, rather than
+proof that a compiler emitted a particular C++ template or implicitly declared member.
+
+| Family | Required additional structure |
+| --- | --- |
+| Uninitialized copy/fill and adapters | `F`, or `M` and `B > 0` and (`L` or `C > 0`) |
+| Allocator construction/destruction | `C > 0` and `N <= 180`, or `M` and (`S > 0` or REP copy) and `N <= 80` |
+| Copy/fill and member copy | `M` and (`S > 0`, REP copy or `C > 0`); member copy additionally has no backward branch |
+| Range destruction and adapters | `F`, or `M` and `B > 0` and (`C > 0` or `L`) |
+| Tree/map/set helpers | `F`, or `M` and either (`B > 0` and (byte sentinel test or `C > 0`)) or (`S >= 3` and `N <= 100`) |
+| Vector helpers | `F`, or `M` and a +4/+8 container-field operand or IMUL/SAR element-size arithmetic |
+| List/deque helpers | `M` and (`B > 0` or `C > 0`) |
+| Sorting, heap and iterator algorithms | `F`, or `M` and (`B > 0` or `C > 0`) |
+| Stream/string and stream continuation | `M`, `C > 0`, `N <= 200` |
+| Standard exception members | `M`, `C > 0`, no backward branch, `N <= 60` |
+| Scalar deleting wrapper | One conditional branch, at least one call, at most eight MOV stores, `N <= 110`, TEST of bit 0 and RET 4 |
+| Member cleanup | No backward branch, at least one call, at most eight MOV stores and six conditional branches |
+| EH cleanup fragment | Enclosing EBP frame access, at most four calls and 36 instructions |
+| SEH epilogue | No calls, FS chain access, POP and RET, at most 16 instructions |
+| Vector deletion/destruction iterator | Calls, a backward branch and a conditional branch |
+
+Unsupported families or shapes stay unresolved. `reviewed-rejections.csv` lists
+each excluded address and its reason. A rejection describes insufficient evidence
+under these predicates, not proof that the proposed family is incorrect. Exact
+element types, constructors with engine state and unrecognized emission patterns
+need additional evidence before exclusion from the open count.
+
+To reproduce the candidate table and a 40-entry instruction sample:
+
+```sh
+python3 tools/tracks/attrib/import_bodies.py \
+  --decisions out/attrib/proposals.tsv \
+  --functions out/attrib/exports/functions.tsv \
+  --instructions out/attrib/exports/instructions.tsv \
+  --image "$BF2_RETAIL_GAME_DIR/RendDX9.dll" \
+  --ledger docs/tracks/rend/ledger.csv \
+  --listing out/attrib/import.s --table out/attrib/reviewed.csv \
+  --audit out/attrib/import-audit.json --sample out/attrib/sample.s
+```
+
+The sample uses seed `0xBF2150`, covers every available kind/family, then spreads
+remaining selections across address-order quartiles. Inspect every sampled body
+against its named operation before replacing the published table. More than two
+incorrect entries invalidate the import. The audit retains input hashes and all
+rejected addresses, with no source literals published in the tool's table. The
+importer also writes `<table-stem>-rejections.csv`. After publishing the checked
+table, rerun extraction/classification and the ledger as above, then
+`python3 tools/tracks/progress.py` and `python3 tools/tracks/progress.py --check`.

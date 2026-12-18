@@ -2,6 +2,7 @@
 
 #include "BoneAnimation.h"
 #include "AnimationManager.h"
+#include "Skeleton.h"
 #include <sstream>
 
 #include "../../Core/Debug.h"
@@ -15,6 +16,7 @@
 #include "../../Math/Quat.h"          // Quat::slerp
 #include "../../Math/Vec3.h"
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#include "../../Platform/X87Compat.h"
 
 
 namespace dice {
@@ -222,6 +224,104 @@ bool BoneAnimation::reload(const std::string& path)
 // seven bytes - empty on this build. The per-bone form below it is the real work.
 void BoneAnimation::applyOnSkeleton(Skeleton& /*skeleton*/, float, float, int) { }
 
+// ELF 0x08338E30: absent bones leave the skeleton untouched; the final integer is unused.
+void BoneAnimation::applyOnSkeletonBone(Skeleton& skeleton, int bone,
+                                       float time, float weight, int)
+{
+    if (!m_loaded)
+        return;
+#if !defined(_MSC_VER)
+    // ELF compares the unspilled normalized time before narrowing the argument to modff.
+    if (time != m_lastTime)
+    {
+        m_lastTime = time;
+        const auto normalized = bf2x87::mul(bf2x87::wide(time), bf2x87::wide(m_invLength));
+        const int frameCount = m_compressed.frameCount;
+        int span = frameCount;
+        m_frameA = -1;
+        if (!looping)
+        {
+            span = frameCount - 1;
+            if (!(normalized >= bf2x87::wide(1.0f)))
+            {
+                if (normalized <= bf2x87::wide(0.0f))
+                {
+                    m_frameFraction = 0.0f;
+                    m_frameA = 0;
+                    m_frameB = 1;
+                }
+            }
+            else
+            {
+                m_frameFraction = 1.0f;
+                m_frameA = frameCount - 2;
+                m_frameB = frameCount - 1;
+            }
+        }
+        if (m_frameA == -1)
+        {
+            float integral;
+            auto fraction = bf2x87::wide(modff(bf2x87::store(normalized), &integral));
+            if (fraction < bf2x87::wide(0.0f))
+                fraction = bf2x87::add(fraction, bf2x87::wide(1.0f));
+            const float scaled = bf2x87::store(bf2x87::mul(
+                fraction, bf2x87::wide(static_cast<float>(span))));
+            m_frameFraction = modff(scaled, &integral);
+            m_frameA = bf2x87::toIntTruncate(bf2x87::wide(integral));
+            if (m_frameA >= frameCount) m_frameA = 0;
+            m_frameB = m_frameA + 1;
+            if (m_frameB >= frameCount) m_frameB = 0;
+        }
+    }
+#else
+    // [CHOSEN, not recovered] MSVC uses the existing native frame-cache evaluation.
+    updateFrameCache(time);
+#endif
+    if (bone > m_maxBoneId || m_boneIdToIndex[bone] == 0xFFFF)
+        return;
+
+    const int index = m_boneIdToIndex[bone];
+    hfe::Quat a = {0.0f, 0.0f, 0.0f, 1.0f};
+    hfe::Quat b = {0.0f, 0.0f, 0.0f, 1.0f};
+    m_compressed.GetQuat(index, m_frameA, a);
+    m_compressed.GetQuat(index, m_frameB, b);
+    hfe::Quat rotation = {0.0f, 0.0f, 0.0f, 1.0f};
+    rotation.slerp(a, b, m_frameFraction);
+
+    hfe::Vec3 ta = {0.0f, 0.0f, 0.0f};
+    hfe::Vec3 tb = {0.0f, 0.0f, 0.0f};
+    m_compressed.GetTrans(index, m_frameA, ta);
+    m_compressed.GetTrans(index, m_frameB, tb);
+#if !defined(_MSC_VER)
+    // Only the X epsilon difference spills to float (0x08338FD4); interpolation stays wide.
+    const float xDifference = bf2x87::store(bf2x87::sub(bf2x87::wide(ta.x), bf2x87::wide(tb.x)));
+    const bool same = std::fabs(xDifference) <= FLT_EPSILON
+        && bf2x87::abs(bf2x87::sub(bf2x87::wide(ta.y), bf2x87::wide(tb.y))) <= FLT_EPSILON
+        && bf2x87::abs(bf2x87::sub(bf2x87::wide(ta.z), bf2x87::wide(tb.z))) <= FLT_EPSILON;
+#else
+    const bool same = fabsf(ta.x - tb.x) <= FLT_EPSILON
+                   && fabsf(ta.y - tb.y) <= FLT_EPSILON
+                   && fabsf(ta.z - tb.z) <= FLT_EPSILON;
+#endif
+    if (same)
+        skeleton.setRelativeBoneTransform(bone, rotation, &ta, weight);
+    else
+    {
+        const float fraction = m_frameFraction;
+#if !defined(_MSC_VER)
+        const hfe::Vec3 position = {
+            bf2x87::store(bf2x87::add(bf2x87::wide(ta.x), bf2x87::mul(bf2x87::sub(bf2x87::wide(tb.x), bf2x87::wide(ta.x)), bf2x87::wide(fraction)))),
+            bf2x87::store(bf2x87::add(bf2x87::wide(ta.y), bf2x87::mul(bf2x87::sub(bf2x87::wide(tb.y), bf2x87::wide(ta.y)), bf2x87::wide(fraction)))),
+            bf2x87::store(bf2x87::add(bf2x87::wide(ta.z), bf2x87::mul(bf2x87::sub(bf2x87::wide(tb.z), bf2x87::wide(ta.z)), bf2x87::wide(fraction))))};
+#else
+        const hfe::Vec3 position = {ta.x + (tb.x - ta.x) * fraction,
+                                    ta.y + (tb.y - ta.y) * fraction,
+                                    ta.z + (tb.z - ta.z) * fraction};
+#endif
+        skeleton.setRelativeBoneTransform(bone, rotation, &position, weight);
+    }
+}
+
 
 // Updates the shared frame cache for the requested sample time.
 
@@ -272,6 +372,34 @@ void BoneAnimation::updateFrameCache(float time)
     }
 }
 
+
+// ELF 0x083391C0 shares the frame-cache calculation with getValue and always interpolates translation.
+bool BoneAnimation::getBonePose(int bone, float time, hfe::Quat& rotation, hfe::Vec3& position)
+{
+    if (!m_loaded)
+        return false;
+    updateFrameCache(time);
+    if (bone > m_maxBoneId || m_boneIdToIndex[bone] == 0xFFFF)
+        return false;
+
+    const int index = m_boneIdToIndex[bone];
+    hfe::Quat a = {0.0f, 0.0f, 0.0f, 1.0f};
+    hfe::Quat b = {0.0f, 0.0f, 0.0f, 1.0f};
+    m_compressed.GetQuat(index, m_frameA, a);
+    m_compressed.GetQuat(index, m_frameB, b);
+    rotation.slerp(a, b, m_frameFraction);
+
+    hfe::Vec3 ta = {0.0f, 0.0f, 0.0f};
+    hfe::Vec3 tb = {0.0f, 0.0f, 0.0f};
+    m_compressed.GetTrans(index, m_frameA, ta);
+    m_compressed.GetTrans(index, m_frameB, tb);
+    const float fraction = m_frameFraction;
+    position = ta;
+    position.x = ta.x + (tb.x - ta.x) * fraction;
+    position.y = position.y + (tb.y - ta.y) * fraction;
+    position.z = position.z + (tb.z - ta.z) * fraction;
+    return true;
+}
 
 // Samples a bone's rotation and translation at time.
 // A bone absent from the animation yields identity rotation and zero translation.

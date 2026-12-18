@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // The renderer's lightmap generator (LightmapGeneration.h), recovered from RendDX9.dll 1.50,
 // with both traces (intensity and colour).
 //
@@ -549,11 +553,12 @@ bool cornersInsideFrustum(const float* corners, const Frustum& frustum)
 // callers clamp it with an fcom pair (1.0f, then 0.0f, a NaN passes), scale it where they scale, and
 // narrow only at the store.
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-// [CHOSEN, not recovered] Apple arm: the result stays bf2x87::Real until the caller's store.
-// Apple silicon has no x87 _CIpow; it uses binary64 libm, the presentation-transcendental policy.
+// [CHOSEN, not recovered] Follow the selected numeric arm through the caller's store.
+// Binary32 clients and ARM64 use binary64 libm, the presentation-transcendental policy.
+// Other extended builds keep their existing long-double libm path, including the software test arm.
 inline bf2x87::Real responsePow(float value, double exponent)
 {
-#if defined(__aarch64__)
+#if defined(BF2X87_CLIENT_FLOAT) || defined(__aarch64__)
     return bf2x87::Real(std::pow(static_cast<double>(value), exponent));
 #else
     return std::pow(static_cast<long double>(value), static_cast<long double>(exponent));
@@ -858,6 +863,7 @@ LightInfo::LightInfo()
 }
 
 // Memberwise; the render view pointer is copied without a reference.
+// PE 0x100AFB40.
 LightInfo::LightInfo(const LightInfo& other)
     : position(other.position),
       radius(other.radius),

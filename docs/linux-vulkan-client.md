@@ -39,6 +39,42 @@ work. Existing recovery
 frontiers are unchanged. No IDA/Ghidra session was accessible during this work; any new
 recovery or unknown ABI contract still needs direct original-image evidence.
 
+### Full-screen activation and device reset
+
+The native forwarding device reproduces D3D9's full-screen focus-loss contract
+(`[CHOSEN, not recovered]`). DXVK itself does not lose the device on deactivation.
+The wrapper records `ClientHost::deactivationCount()` at creation and after each
+successful Reset. A changed count latches loss only while `Windowed == FALSE`.
+Both device and swap-chain Present return `D3DERR_DEVICELOST` until Reset succeeds;
+TestCooperativeLevel returns `D3DERR_DEVICELOST` while inactive and
+`D3DERR_DEVICENOTRESET` after activation. A Reset of that latched device while
+inactive returns `D3DERR_DEVICELOST` without calling DXVK. Failed resets retain
+the latch and the old presentation mode. Successful resets update both mode and
+count, so a consumed deactivation cannot request another reset.
+
+Initial inactivity alone does not latch loss: a client created behind a launcher
+can reset before it gains focus. A focused/lost/gained flicker after creation
+requests one additional successful reset; activation does not increment the host
+count. Windowed devices continue forwarding without synthetic focus loss.
+
+This also applies to the main menu. `QuadDrawer::handleECCoreEvent` suspends the
+HUD/menu batcher on deactivation; only its reset listener clears suspension
+(RendDX9 PE `0x1008B0B0` and `0x1008AF60`). The engine already skips ordinary menu
+and world drawing while inactive. On return, swap-chain Present enters
+`rendererPresent -> handleLostDevice -> resetDevice`, whose listener broadcasts
+restore the batcher. The latch adds no menu pause state; the first recovery frame
+can fail presentation before the next frame draws normally.
+
+`bf2_linux_focus_loss_check` uses the generator's `--fixture-dir` SDK and synthetic
+host/device objects, without linking DXVK or opening a display. It covers both
+Present paths, activation, successful and failed resets, startup flicker, delayed
+initial focus, mode changes, backend HRESULT forwarding and reference balancing.
+CTest registers it as `linux_focus_loss`, and `bf2_linux_client_checks` builds it.
+Standalone graphics checks provide activation queries through a test-only host
+fixture; the production client continues to use `SDLHost.cpp`. Compilation and
+the check pass. A production focus-loss run on the Deck panel showed one device
+reset after an in-game focus loss, with the HUD restored.
+
 ## Local review scope
 
 The Linux port starts with five commits on `linux/vulkan-client`, based on
@@ -106,6 +142,12 @@ and OpenAL libraries use the desktop PulseAudio service, as described below. Nat
 and Gaming Mode behavior remain unvalidated.
 
 ## Native effects
+
+At device loss, the port's D3DX effect releases and clears its default-pool texture
+parameters, as Microsoft's d3dx9_25.dll does in `ID3DXEffect::OnLostDevice`.
+`OnResetDevice` restores nothing; the engine sets those parameters again before
+use. Previously the port kept the references, so a device reset failed while such
+a texture was set.
 
 Linux reuses `Platform/Gfx/Effect` and the D3DX facade in `Platform/Gfx/Metal/Effect.cpp`;
 the latter's directory name is historical. vkd3d compiles HLSL to D3D9 bytecode, and
@@ -441,9 +483,16 @@ x86-64 and must not be reused on ARM64. For a source build, the pinned DXVK rele
 [build definition](https://github.com/doitsujin/dxvk/blob/v3.1.1/meson.build) and
 [options](https://github.com/doitsujin/dxvk/blob/v3.1.1/meson_options.txt).
 
-Linux client images select the existing numeric adapters with `BF2_NATIVE_X87`. Linux ARM64's
-binary128 `long double` selects software 80-bit arithmetic, as Apple ARM64's binary64 does;
-using the host type directly would change intermediate rounding. Native/software x87
+Linux client images select the numeric adapters with `BF2_NATIVE_X87`.
+`[CHOSEN, not recovered]` All clients except MSVC x86 (`DEDICATED=0`), including Linux x86-64,
+use binary32 (`BF2X87_CLIENT_FLOAT`) to follow retail's 24-bit x87 client precision after
+D3D9 device creation. Dedicated/AI (`DEDICATED=1`) retain extended arithmetic: native x87
+long double where `LDBL_MANT_DIG == 64`, software 80-bit otherwise. Linux ARM64's binary128
+and Apple ARM64's binary64 therefore select software extended for those images and for
+`BF2X87_CLIENT_EXACT_EXTENDED` opt-in clients. `BF2_TEST_SOFT_EXTENDED` forces software
+extended; `BF2_TEST_CLIENT_FLOAT` forces binary32. MSVC x64 clients follow the same binary32
+policy; MSVC x86 and MSVC dedicated/AI retain their binary64 long-double selection.
+See [numeric policy and retail replay evidence](macos-port.md#port-rules). Native/software x87
 differential and BitStream boundary checks pass on x86-64, including format-selection checks
 for both binary64 and binary128. The binary128 constructor now converts directly into software
 x87 precision instead of first narrowing to `double`. GCC 14 AArch64 binaries running under

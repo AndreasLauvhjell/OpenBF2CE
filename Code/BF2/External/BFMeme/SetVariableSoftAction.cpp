@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // [INFERRED] path. Complete table94CF98, metadata94CD4C and every differing
 // body/factory/eager instruction read.
 #include "SetVariableSoftAction.h"
@@ -17,7 +21,7 @@ namespace {
 // Equal/unordered initial samples perform no write; unordered candidates survive.
 bool chooseSoftValue(float current, float target, float delta, float speed, float& value)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     float rounded;
     bool changed = false;
 #if defined(_M_IX86)
@@ -63,7 +67,7 @@ bool chooseSoftValue(float current, float target, float delta, float speed, floa
     done:
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // An ordered current below the target moves up, above it moves down; equal or unordered
     // samples write nothing. Only an ordered overshoot of the unrounded candidate clamps.
     if (current < target) {
@@ -79,7 +83,7 @@ bool chooseSoftValue(float current, float target, float delta, float speed, floa
     if (changed) value = rounded;
     return changed;
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float rounded;
     bool changed = false;
     // [CHOSEN, not recovered] Preserve x87 ordered movement and retained candidate comparison.
@@ -90,6 +94,7 @@ bool chooseSoftValue(float current, float target, float delta, float speed, floa
 }
 }
 SetVariableSoftAction::SetVariableSoftAction() : m_speed(100.0f) {} // 8331A0..AC
+// BF2.exe 0x00833050
 TypeDescriptor* SetVariableSoftAction::getClassType()
 {
     static ClassTypeDescriptor<SetVariableSoftAction, SetVariableAction>
@@ -102,11 +107,13 @@ namespace {
 // CRT96E17C ->870F70; same descriptorA39DA4, independent counterA39D44.
 TypeDescriptor* const registeredSetVariableSoftActionType = SetVariableSoftAction::getClassType();
 }
+// BF2.exe 0x008329F0
 bool SetVariableSoftAction::streamProperties(System* system, Stream* stream)
 {
     if (!SetVariableAction::streamProperties(system, stream)) return false;
     return stream->streamFloat(&m_speed, "Speed") != false;
 }
+// BF2.exe 0x00832A30
 bool SetVariableSoftAction::execute(System* system, const Rect*, const NodeState*,
                                     const NodeInputEvent* event)
 {

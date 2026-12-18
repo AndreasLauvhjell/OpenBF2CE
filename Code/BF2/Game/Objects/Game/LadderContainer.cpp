@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Ladder-container occupancy and animation.
 
 #include "LadderContainer.h"
@@ -6,6 +10,7 @@
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"
 #include "../../../Game/IGameLogic.h"
 #include "../../../Math/Mat4.h"
+#include "../../../Math/PortableX87.h"
 #include "../../../Physics/IPhysicsNode.h"
 #include "../../../Physics/IResponsePhysics.h"
 #include "../../../Scene/Object/ObjectManager.h"
@@ -480,8 +485,11 @@ void LadderContainer::handleVisualUpdate(float deltaTime, float interpolation)
     SimpleObject::handleVisualUpdate(deltaTime, interpolation);
 }
 
-// . Trigger-message bits 1/2 select climbing/get-off. The climb phase wraps
-// only when strictly greater than one; a value exactly one is preserved.
+// BF2.exe 0x5C3250; dedicated PE 0x59DBC0; ELF 0x0818BDE0.
+// Trigger-message bits 1/2 select climbing/get-off. One cycle spans two rungs;
+// wrapping occurs only above one, preserving a phase of exactly one.
+// The result selects a pose: ELF BundlePlayer::applyAnimationOnSkeleton 0x0833DAD5
+// multiplies force time by animation length. No hand/bone offset is written here.
 void LadderContainer::updateClimbAnimation(float)
 {
     if (!m_activeAnimationSystem)
@@ -492,17 +500,32 @@ void LadderContainer::updateClimbAnimation(float)
     {
         m_activeAnimationSystem->clearTriggerMessage(1);
         m_activeAnimationSystem->setTriggerMessage(2);
-        phase = 1.0f - (m_ladder->getAbsoluteTop() - getAbsolutePosition().y)
-            / *ladder_detail::ladderSoldierStartGetoff;
+        const float top = m_ladder->getAbsoluteTop();
+        phase = bf2x87::store(bf2x87::sub(1.0f,
+            bf2x87::div(bf2x87::sub(top, getAbsolutePosition().y),
+                *ladder_detail::ladderSoldierStartGetoff)));
     }
     else
     {
         m_activeAnimationSystem->clearTriggerMessage(2);
         m_activeAnimationSystem->setTriggerMessage(1);
-        phase = (getAbsolutePosition().y - m_ladder->getAbsoluteBottomReal())
-            / (*ladder_detail::ladderStepSize * *ladder_detail::ladderStepSize);
-        if (phase > 1.0f)
-            phase -= static_cast<float>(std::floor(phase));
+        const Vec3& position = getAbsolutePosition();
+        const float bottom = m_ladder->getAbsoluteBottomReal();
+        const float step = *ladder_detail::ladderStepSize;
+        // BF2.exe 0x5C331B; dedicated PE 0x59DC8B; ELF 0x0818BEF2: step + step.
+        const bf2x87::Real climbPhase = bf2x87::div(bf2x87::sub(position.y, bottom),
+            bf2x87::add(step, step));
+        phase = bf2x87::store(climbPhase);
+        if (climbPhase > bf2x87::wide(1.0f))
+        {
+#if !DEDICATED || defined(_WIN32)
+            // PE reloads the float spill for floor; ELF passes the unstored quotient as double.
+            const double whole = std::floor(static_cast<double>(phase));
+#else
+            const double whole = std::floor(bf2x87::storeDouble(climbPhase));
+#endif
+            phase = bf2x87::store(bf2x87::sub(phase, static_cast<float>(whole)));
+        }
     }
     m_activeAnimationSystem->setForceTime(phase);
 }

@@ -14,31 +14,20 @@ void psmType4EmissionDirection(float* output, void* descriptor, void* self)
 // PE 0x1017EB70: five draws even when all dimensions are zero.
 float* psmType4EmissionSphere(float* output, void* descriptor, void* self, float* particle)
 {
-    const float phi = static_cast<float>(psmEmissionRandomInteger() * static_cast<double>(3.7450703871400037e-7f));
-    const double theta = psmEmissionRandomInteger() * static_cast<double>(1.8725351935700019e-7f);
-    const float savedTheta = static_cast<float>(theta);
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    const float sineTheta = bf2x87::store(bf2x87::sinValue(bf2x87::wide(theta)));
-#else
-    const float sineTheta = static_cast<float>(::sin(theta));
-#endif
+    using namespace bf2x87;
+    const float phi = store(mul(wideExact(psmEmissionRandomInteger()), 3.7450703871400037e-7f));
+    const Real theta = mul(wideExact(psmEmissionRandomInteger()), 1.8725351935700019e-7f);
+    const float savedTheta = store(theta);
+    const float sineTheta = store(sineOperand(theta));
     const float yRandom = static_cast<float>(psmEmissionUnit());
     const float xRandom = static_cast<float>(psmEmissionUnit());
-    const double zRadius = psmEmissionRandomInteger() * static_cast<double>(psmDescriptor4<float>(descriptor,0x20))
-        * 0.000000059604644775390625;
-    const double xRadius = static_cast<double>(xRandom) * psmDescriptor4<float>(descriptor,0x18);
-    const double yRadius = static_cast<double>(yRandom) * psmDescriptor4<float>(descriptor,0x1C);
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Retain FSIN/FCOS products until the output stores.
-    using bf2x87::wide;
-    particle[1]=bf2x87::store(bf2x87::cosValue(wide(phi))*wide(xRadius)*wide(sineTheta));
-    particle[2]=bf2x87::store(bf2x87::sinValue(wide(phi))*wide(yRadius)*wide(sineTheta));
-    particle[3]=bf2x87::store(bf2x87::cosValue(wide(savedTheta))*wide(zRadius));
-#else
-    particle[1]=static_cast<float>(::cos(phi)*xRadius*sineTheta);
-    particle[2]=static_cast<float>(::sin(phi)*yRadius*sineTheta);
-    particle[3]=static_cast<float>(::cos(savedTheta)*zRadius);
-#endif
+    const Real zRadius = mul(mul(wideExact(psmEmissionRandomInteger()),
+        psmDescriptor4<float>(descriptor,0x20)), 0.000000059604644775390625f);
+    const Real xRadius = mul(xRandom, psmDescriptor4<float>(descriptor,0x18));
+    const Real yRadius = mul(yRandom, psmDescriptor4<float>(descriptor,0x1C));
+    particle[1] = store(mul(mul(cosineOperand(wide(phi)), xRadius), sineTheta));
+    particle[2] = sineProduct(wide(phi), yRadius, sineTheta);
+    particle[3] = store(mul(cosineOperand(wide(savedTheta)), zRadius));
     psmType4EmissionDirection(output,descriptor,self);
     return output;
 }
@@ -46,9 +35,12 @@ float* psmType4EmissionSphere(float* output, void* descriptor, void* self, float
 // select the first component. The distributions are sampled Z,Y,X, not X,Y,Z.
 void psmType4EmissionCylinder(float* output, void* descriptor, void* self, float* particle)
 {
-    const double angle=(psmEmissionSymmetric()*psmDescriptor4<float>(descriptor,0x60)
-        +psmDescriptor4<float>(descriptor,0x64))*0.01745329238474369f;
-    const float sine=static_cast<float>(::sin(angle)), cosine=static_cast<float>(::cos(angle));
+    using namespace bf2x87;
+    const Real angle = mul(add(mul(wideExact(psmEmissionSymmetric()),
+        psmDescriptor4<float>(descriptor,0x60)), psmDescriptor4<float>(descriptor,0x64)),
+        0.01745329238474369f);
+    const float cosine = store(cosineOperand(angle));
+    const float sine = store(sineOperand(angle));
     unsigned int axis=0;
     if(psmDescriptor4<float>(descriptor,0x1C)>psmDescriptor4<float>(descriptor,0x18))axis=1;
     if(psmDescriptor4<float>(descriptor,0x20)>psmDescriptor4<float>(descriptor,0x18+4*axis))axis=2;

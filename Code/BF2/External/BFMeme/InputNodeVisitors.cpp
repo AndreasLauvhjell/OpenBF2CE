@@ -1,6 +1,7 @@
 #include "InputNodeVisitors.h"
 #if !DEDICATED
 namespace dice { namespace meme {
+// BF2.exe 0x0083AE50
 bool dispatchNodeEvent(System* system, Node* node, const Rect* rect,
                        const NodeState* state, const NodeInputEvent* event)
 {
@@ -18,6 +19,7 @@ Event5NodeVisitor::Event5NodeVisitor(int first)
 PressStateNodeVisitor::PressStateNodeVisitor() : NodeVisitor(0) {}
 ReleaseStateNodeVisitor::ReleaseStateNodeVisitor() : NodeVisitor(0) {}
 
+// BF2.exe 0x0083B570
 void Event1NodeVisitor::visit(System* system, Node*& node, const Rect* rect, NodeState* state)
 {
     if (node && state->current < 0.0f) {
@@ -29,6 +31,7 @@ void Event1NodeVisitor::visit(System* system, Node*& node, const Rect* rect, Nod
         }
     }
 }
+// BF2.exe 0x0083B5F0
 void Event2NodeVisitor::visit(System* system, Node*& node, const Rect* rect, NodeState* state)
 {
     if (node && state->current < 0.0f) {
@@ -38,6 +41,7 @@ void Event2NodeVisitor::visit(System* system, Node*& node, const Rect* rect, Nod
         dispatchNodeEvent(system, node, rect, state, &event);
     }
 }
+// BF2.exe 0x0083B6A0
 void Event4NodeVisitor::visit(System* system, Node*& node, const Rect* rect, NodeState* state)
 {
     if (node && state->current < 0.0f) {
@@ -47,6 +51,7 @@ void Event4NodeVisitor::visit(System* system, Node*& node, const Rect* rect, Nod
         dispatchNodeEvent(system, node, rect, state, &event);
     }
 }
+// BF2.exe 0x0083B720
 void Event5NodeVisitor::visit(System* system, Node*& node, const Rect* rect, NodeState* state)
 {
     if (node && state->current < 0.0f) {
@@ -56,6 +61,7 @@ void Event5NodeVisitor::visit(System* system, Node*& node, const Rect* rect, Nod
         dispatchNodeEvent(system, node, rect, state, &event);
     }
 }
+// BF2.exe 0x0083B460
 void PressStateNodeVisitor::visit(System* system, Node*& node, const Rect* rect, NodeState* state)
 {
     if (node) {
@@ -70,6 +76,7 @@ void PressStateNodeVisitor::visit(System* system, Node*& node, const Rect* rect,
         node->visitChildren(system, state, rect, this);
     }
 }
+// BF2.exe 0x0083B500
 void ReleaseStateNodeVisitor::visit(System* system, Node*& node, const Rect* rect, NodeState* state)
 {
     if (node) {

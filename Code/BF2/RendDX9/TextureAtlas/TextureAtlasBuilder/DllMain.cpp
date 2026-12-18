@@ -6,6 +6,7 @@
 #endif
 #include <windows.h>
 
+// TextureAtlasBuilder.dll 0x10007450.
 BOOL APIENTRY DllMain(HMODULE /*module*/, DWORD /*reason*/, LPVOID /*reserved*/)
 {
     return TRUE;

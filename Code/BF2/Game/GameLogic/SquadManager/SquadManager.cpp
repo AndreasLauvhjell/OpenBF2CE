@@ -437,11 +437,12 @@ void SquadManager::setIsPrivate(int teamId, int squadId, bool isPrivate, bool su
 // pointers are captured before Squad resets its order state and installs the leader; HUD 24 is then
 // sent to every member; Python event 13 receives (squadId, oldLeader, newLeader), then its PyRef
 // is released before the guarded AI courier notification.
-void SquadManager::setSquadLeader(int teamId, int squadId, int playerId, bool suppressEvent)
+// BF2.exe 0x4E8F10 agrees: false for a missing squad, true after the notifications.
+bool SquadManager::setSquadLeader(int teamId, int squadId, int playerId, bool suppressEvent)
 {
     Squad* const squad = getSquad(teamId, squadId);
     if (!squad)
-        return;
+        return false;
 
     if (!suppressEvent && game)
         game->sendGameEventToAllConnected(new SetSquadLeaderEvent(teamId, playerId, squadId));
@@ -474,6 +475,7 @@ void SquadManager::setSquadLeader(int teamId, int squadId, int playerId, bool su
         //  / PE 0x460334: courier +0x88 / +0x84 (teamId, squadId).
         ai::BFSingletonServer::m_iaiEventCourier->eventNewSquadLeader(teamId, squadId);
     }
+    return true;
 }
 
 // getSquadLeader - ELF 0x811D310, 157 B / PE 0x45E160. Server state owns the authoritative id;
@@ -721,11 +723,12 @@ bool SquadManager::setIsAccepted(int teamId, int squadId, bool accepted,
 
 // findNewSquadLeader - ELF 0x811EF60, 317 B / PE 0x45F100. Prefer the first non-AI member other
 // than the excluded player; if none exists, restart at begin and accept the first remaining AI.
-void SquadManager::findNewSquadLeader(int teamId, int squadId, int excludedPlayerId)
+// BF2.exe 0x4E6AC0 agrees: true when a candidate is found, independently of setSquadLeader's result.
+bool SquadManager::findNewSquadLeader(int teamId, int squadId, int excludedPlayerId)
 {
     Squad* const squad = getSquad(teamId, squadId);
     if (!squad)
-        return;
+        return false;
 
     for (std::set<int>::iterator it = squad->m_members.begin();
          it != squad->m_members.end(); ++it)
@@ -734,7 +737,7 @@ void SquadManager::findNewSquadLeader(int teamId, int squadId, int excludedPlaye
         if (player && !player->getIsAIPlayer() && player->getId() != excludedPlayerId)
         {
             setSquadLeader(teamId, squadId, *it, false);
-            return;
+            return true;
         }
     }
 
@@ -745,9 +748,10 @@ void SquadManager::findNewSquadLeader(int teamId, int squadId, int excludedPlaye
         if (player && player->getId() != excludedPlayerId)
         {
             setSquadLeader(teamId, squadId, *it, false);
-            return;
+            return true;
         }
     }
+    return false;
 }
 
 // Team's commander facade - ELF 0x811E3D0 / 0x811E410 / 0x811E710..0x811E7C0. Missing teams

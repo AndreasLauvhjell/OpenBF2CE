@@ -88,6 +88,14 @@ ID3DXBuffer* textBlob(const std::string& text)
 // every effect created with the same pool. The pool stores each shared parameter's type and
 // current value. An effect writes a changed shared value through to the pool, and reads the pool's
 // values back before it next uses its parameters (version counts the pool's changes).
+// Texture writes propagate to participants; device loss clears only its receiver.
+// [CHOSEN, not recovered] D3DX9_25 shares texture writes but clears each effect's
+// own texture values independently on device loss.
+struct PoolTextureClient {
+    virtual ~PoolTextureClient() = default;
+    virtual bool poolTexture(const std::string& name, unsigned element, std::shared_ptr<void>& out) const = 0;
+    virtual void poolTexture(const std::string& name, unsigned element, const std::shared_ptr<void>& value) = 0;
+};
 struct PoolStore {
     struct Shared {
         bf2fx::Type type;                            // the type every sharing effect declares
@@ -96,6 +104,22 @@ struct PoolStore {
     };
     std::map<std::string, Shared> parameters;
     std::uint64_t version = 1;
+    std::vector<PoolTextureClient*> clients; // Borrowed, in registration order.
+    void refreshTextures() {
+        // A lost participant must not read an old DEFAULT texture back from the pool.
+        // Object indices in Microsoft's pool map into each effect's own object table.
+        for (auto& parameter : parameters) {
+            auto& value = parameter.second;
+            if (value.type.type < bf2fx::Texture || value.type.type >= bf2fx::Sampler) continue;
+            for (unsigned e = 0; e < value.textures.size(); ++e) {
+                std::shared_ptr<void> current;
+                for (const auto* client : clients)
+                    if (client->poolTexture(parameter.first, e, current)) {
+                        value.textures[e] = std::move(current); break;
+                    }
+            }
+        }
+    }
 };
 const GUID kIidEffectPool = {0x9537ab04, 0x3250, 0x412e, {0x82, 0x13, 0xfc, 0xd2, 0xf8, 0x67, 0x79, 0x33}};
 class Pool final : public ID3DXEffectPool {
@@ -429,7 +453,7 @@ struct HandleInfo {
 };
 struct Annotated { std::uint32_t first = 0, count = 0; };
 
-template<class I> class EffectBase : public I {
+template<class I> class EffectBase : public I, public PoolTextureClient {
 public:
     ULONG refs = 1;
     bf2fx::Runtime runtime;
@@ -504,7 +528,13 @@ public:
         block.reset(new char[std::max<std::size_t>(1, infos.size())]);
         arrayRange.resize(d.parameters.size());
     }
-    virtual ~EffectBase() = default;
+    virtual ~EffectBase() {
+        if (pool) {
+            auto& clients = pool->clients;
+            clients.erase(std::remove(clients.begin(), clients.end(), this), clients.end());
+            pool->refreshTextures();
+        }
+    }
     D3DXHANDLE handle(std::uint32_t index) const { return block.get() + index; }
     const HandleInfo* info(D3DXHANDLE h) const {
         if (!h || h < block.get() || h >= block.get() + infos.size()) return nullptr;
@@ -522,6 +552,31 @@ public:
     static constexpr std::uint32_t kParameterShared = 1; // D3DX_PARAMETER_SHARED
     static bf2fx::Handle whole(std::uint32_t i) { return bf2fx::Handle{i, UINT32_MAX, UINT32_MAX, UINT32_MAX}; }
     static bool textureType(const bf2fx::Type& t) { return t.type >= bf2fx::Texture && t.type < bf2fx::Sampler; }
+    bool poolTexture(const std::string& name, unsigned element, std::shared_ptr<void>& out) const override {
+        for (auto i : sharedParameters) {
+            const auto& t = runtime.description().parameters[i].value.type;
+            if (t.name != name || !textureType(t)) continue;
+            bf2fx::Handle h = whole(i); if (t.elements) h.element = element;
+            return runtime.getTexture(h, out);
+        }
+        return false;
+    }
+    void poolTexture(const std::string& name, unsigned element, const std::shared_ptr<void>& value) override {
+        for (auto i : sharedParameters) {
+            const auto& t = runtime.description().parameters[i].value.type;
+            if (t.name != name || !textureType(t)) continue;
+            bf2fx::Handle h = whole(i); if (t.elements) h.element = element;
+            runtime.setTexture(h, value); touch();
+        }
+    }
+    void publishTexture(bf2fx::Handle h, const std::shared_ptr<void>& value) {
+        if (!pool || std::find(sharedParameters.begin(), sharedParameters.end(), h.parameter) == sharedParameters.end()) return;
+        const auto& name = runtime.description().parameters[h.parameter].value.type.name;
+        const unsigned e = h.element == UINT32_MAX ? 0 : h.element;
+        pool->parameters.at(name).textures[e] = value;
+        for (auto* client : pool->clients)
+            client->poolTexture(name, e, value);
+    }
     bool readShared(std::uint32_t i, PoolStore::Shared& s) const {
         const auto& t = runtime.description().parameters[i].value.type;
         if (textureType(t)) {
@@ -576,6 +631,7 @@ public:
             }
             sharedParameters.push_back(i);
         }
+        pool->clients.push_back(this);
         poolSeen = 0;
         pullShared();
         return D3D_OK;
@@ -583,7 +639,12 @@ public:
     // Brings this effect's shared parameters up to the pool's current values.
     void pullShared() {
         if (!pool || poolSeen == pool->version) return;
-        for (auto i : sharedParameters) writeShared(i, pool->parameters.at(parameterName(i)));
+        for (auto i : sharedParameters) {
+            // Shared texture setters update local object tables immediately. Loss must
+            // not be undone by an unrelated numeric pool write or OnResetDevice.
+            if (!poolSeen || !textureType(runtime.description().parameters[i].value.type))
+                writeShared(i, pool->parameters.at(parameterName(i)));
+        }
         poolSeen = pool->version;
         touch();
     }
@@ -591,6 +652,7 @@ public:
     void pushShared() {
         if (!pool) return;
         for (auto i : sharedParameters) {
+            if (textureType(runtime.description().parameters[i].value.type)) continue;
             PoolStore::Shared now;
             if (!readShared(i, now)) continue;
             auto& s = pool->parameters.at(parameterName(i));
@@ -927,9 +989,14 @@ public:
     }
     HRESULT STDMETHODCALLTYPE SetTexture(D3DXHANDLE h, IDirect3DBaseTexture9* t) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetTexture")) return D3DERR_INVALIDCALL;
+        const auto p = parameter(h);
+        std::shared_ptr<void> previous;
+        if (!runtime.getTexture(p, previous)) return D3DERR_INVALIDCALL;
         std::shared_ptr<void> owner;
         if (t) { t->AddRef(); owner = std::shared_ptr<void>(t, [](void* p) { static_cast<IDirect3DBaseTexture9*>(p)->Release(); }); }
-        return result(runtime.setTexture(parameter(h), std::move(owner)), true);
+        if (!runtime.setTexture(p, owner)) return D3DERR_INVALIDCALL;
+        if (previous.get() != t) publishTexture(p, owner);
+        return result(true, true);
     }
     HRESULT STDMETHODCALLTYPE GetTexture(D3DXHANDLE h, IDirect3DBaseTexture9** out) override {
         if (!out) return D3DERR_INVALIDCALL;
@@ -1488,9 +1555,43 @@ public:
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override {
         if (!out) return D3DERR_INVALIDCALL; *out = device; device->AddRef(); return D3D_OK;
     }
-    // [CHOSEN, not recovered] This effect owns no D3DPOOL_DEFAULT resources or state blocks:
-    // the native device keeps every resource across Reset, so there is nothing to release.
-    HRESULT STDMETHODCALLTYPE OnLostDevice() override { return D3D_OK; }
+    // [CHOSEN, not recovered] Match d3dx9_25.dll's device-loss contract:
+    // release saved device state and clear DEFAULT texture values, including shared
+    // parameters, without propagating the clear into another effect's object table.
+    // d3dx9_25.dll OnLostDevice 0x0050B527 releases these references before Reset.
+    HRESULT STDMETHODCALLTYPE OnLostDevice() override {
+        saved.reset(); recording.reset();
+        const auto& parameters = runtime.description().parameters;
+        for (std::uint32_t i = 0; i < parameters.size(); ++i) {
+            const auto& t = parameters[i].value.type;
+            if (!textureType(t)) continue;
+            for (unsigned e = 0; e < std::max(1u, t.elements); ++e) {
+                bf2fx::Handle h = whole(i); if (t.elements) h.element = e;
+                std::shared_ptr<void> owner;
+                if (!runtime.getTexture(h, owner) || !owner) continue;
+                auto* texture = static_cast<IDirect3DBaseTexture9*>(owner.get());
+                D3DPOOL poolType = D3DPOOL_MANAGED;
+                HRESULT hr = D3DERR_INVALIDCALL;
+                if (texture->GetType() == D3DRTYPE_TEXTURE) {
+                    D3DSURFACE_DESC desc{};
+                    hr = static_cast<IDirect3DTexture9*>(texture)->GetLevelDesc(0, &desc); poolType = desc.Pool;
+                } else if (texture->GetType() == D3DRTYPE_CUBETEXTURE) {
+                    D3DSURFACE_DESC desc{};
+                    hr = static_cast<IDirect3DCubeTexture9*>(texture)->GetLevelDesc(0, &desc); poolType = desc.Pool;
+                } else if (texture->GetType() == D3DRTYPE_VOLUMETEXTURE) {
+                    D3DVOLUME_DESC desc{};
+                    hr = static_cast<IDirect3DVolumeTexture9*>(texture)->GetLevelDesc(0, &desc); poolType = desc.Pool;
+                }
+                // Invalid foreign resource descriptors retain ownership; valid textures
+                // supply Pool at the same offset for surface and volume descriptions.
+                if (SUCCEEDED(hr) && poolType == D3DPOOL_DEFAULT) runtime.setTexture(h, {});
+            }
+        }
+        if (pool) pool->refreshTextures();
+        touch();
+        return D3D_OK;
+    }
+    // [CHOSEN, not recovered] d3dx9_25.dll 0x00543CCE returns S_OK; it restores no values.
     HRESULT STDMETHODCALLTYPE OnResetDevice() override { return D3D_OK; }
     HRESULT STDMETHODCALLTYPE SetStateManager(ID3DXEffectStateManager* m) override {
         if (m) m->AddRef();

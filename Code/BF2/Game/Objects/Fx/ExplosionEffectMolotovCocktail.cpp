@@ -2,6 +2,7 @@
 #include "ExplosionEffectMolotovCocktail.h"
 namespace dice { namespace hfe { namespace world {
 // ELF 812CE90 / PE 621200: installs the vptr; neither argument is used.
+// BF2.exe 0x0067CBF0 likewise only installs table 0x00908B38.
 CExplosionEffectMolotovCocktail::CExplosionEffectMolotovCocktail(const Vec3&, const IProjectileObject*) {}
 // ELF destructor pair / PE shared deleting destructor 620750: base destruction only.
 CExplosionEffectMolotovCocktail::~CExplosionEffectMolotovCocktail() {}

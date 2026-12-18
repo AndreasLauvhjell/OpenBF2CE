@@ -39,8 +39,12 @@ OverheadCamera::OverheadCamera(const OverheadCameraTemplate* objectTemplate)
     : Bundle(objectTemplate)
 {
     m_refCount = 1;                              // +0x140
-    m_isActive = false;                          // +0x15C
-    m_cameraId = 0;                              // +0x160
+    // ELF C2 0x81E7DB6/0x81E7DBF; BF2.exe 0x626A28/0x626A22;
+    // dedicated PE 0x5F69E8/0x5F69E2: distinct active byte and camera-id word.
+    m_isActive = false;                          // +0x164
+    m_cameraId = 0;                              // +0x15C
+    // [CHOSEN, not recovered] Deterministic unread storage; docs/tracks/README.md.
+    for (unsigned int i = 0; i < sizeof(m_unaccessed160); ++i) m_unaccessed160[i] = 0;
     _float184 = -1.0f;                           // +0x184
     _bool188 = true;                             // +0x188
     _dword18C = 0;

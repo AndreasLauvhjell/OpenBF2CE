@@ -1,7 +1,7 @@
 // Collision-mesh acceleration structures. Header path [INFERRED]; shared declarations are chosen.
 // BspV8 uses a k-d tree of 16-byte nodes and 24-byte face records. A leaf holds at most 255 faces.
 // Per-query stamps prevent reporting a face twice when it belongs to several leaves.
-// Loaded and built trees use V8; legacy query arms remain [FRONTIER] where marked.
+// Loaded and built trees use V8; legacy walkers share the context set by Bsp's queries.
 // SearchContext carries query inputs and result storage through the traversal.
 
 #ifndef PHYSICS_BSP_H     // [INFERRED] guard style
@@ -21,6 +21,11 @@ namespace world {
 
 struct CollisionFace;                            // Physics/CollisionGeometry.h - 8-byte face
 class  BspV8;
+struct Bsp;
+
+// Segment/box slab test. The second vector contains reciprocal direction components.
+bool rayIntersectsBoundingBox(const Vec3& origin, const Vec3& inverseDirection,
+                               const LocalBoundingBox& bounds);
 
 // Legacy 40-byte BSP node, also defining the face record used by BspV8.
 // Stores a plane point at +0x08 and normal at +0x14.
@@ -32,6 +37,27 @@ struct BspNode
         Vec3           normal;                   // +0x04
         unsigned short material;                 // +0x10
         unsigned short v0, v1, v2;               // +0x12 / +0x14 / +0x16
+    };
+
+    struct SplitPlane
+    {
+        Vec3 point;                              // +0x00
+        Vec3 normal;                             // +0x0C; size 0x18
+    };
+
+    struct Context
+    {
+        const std::vector<Vec3>* vertices;        // ELF +0x00
+        Vec3 origin;                             // +0x04
+        Vec3 end;                                // +0x10
+        Vec3 inverseDirection;                   // +0x1C
+        unsigned char unused28[4];                // +0x28 [UNRESOLVED] untouched bytes
+        bool backFaces;                          // +0x2C
+        bool noFacingFilter;                     // +0x2D
+        bool firstHit;                           // +0x2E
+        Vec3 closestPoint;                       // +0x30
+        float closestAlong;                      // +0x3C
+        float closestPlaneDistance;              // +0x40; ELF size 0x44
     };
 
     int      faceCount;                          // +0x00
@@ -49,11 +75,21 @@ struct BspNode
     bool getCollidingFaces(bool frontFaces) const;   // (an empty tree finds
                                                      //   nothing - the only case a server sees)
     bool getCollidingFacesInsideCapsule() const;
-    bool getCollidingFacesInsideSphere() const;      // [FRONTIER]
-    bool getAllFaces(bool) const;                    // [FRONTIER]
+    bool getCollidingFacesInsideSphere() const;
+    bool getAllFaces(bool frontFaces) const;
     void printInfo(int depth);                       // ELF 0x838E820 / PE 0x6C0FA0; non-const
-    // [FRONTIER] Legacy closest-face traversal requires its shared Context.
-    // [FRONTIER] Legacy tree building and persistence remain unimplemented.
+    // Reads face references and nodes from caller-owned pools, advancing their cursors.
+    // The face-record base is borrowed and is not advanced. Short reads are ignored in retail.
+    bool load(io::IStream* stream, Face**& faceLists, Face*& faceRecords, BspNode*& nodes);
+    bool save(io::IStream* stream, const Bsp& bsp) const;
+    void autoSplit(const LocalBoundingBox& bounds, Bsp& bsp);
+    bool findSplitPlane(const LocalBoundingBox& bounds, Bsp& bsp);
+    void createChildNodesFromSplitPlane(Bsp& bsp);
+    static void splitBoundingBox(LocalBoundingBox* left, LocalBoundingBox* right,
+                                 const LocalBoundingBox& bounds, const SplitPlane& plane);
+    void autoAddSplitPlane(const std::vector<Vec3>& vertices, const Vec3& minimum,
+                           const Vec3& maximum, const Vec3& normal, float step, Bsp& bsp);
+    const Face* getClosestFace(Context& context, const LocalBoundingBox& bounds) const;
 };
 
 // LOD-owned BSP wrapper holding the V8 tree, legacy root, and bookkeeping.
@@ -69,7 +105,9 @@ struct Bsp
     void*    m_pool34;                           // +0x34 ctor 0 [UNRESOLVED] delete[]'d by destroy
     void*    m_pool38;                           // +0x38 ctor 0 [UNRESOLVED] delete[]'d by destroy
     int      m_faceListSlots;                    // +0x3C ctor 0 - allocateNewFaceList +=
-    int      _unresolved40[3];                   // +0x40..+0x4B - not written by the ctor
+    float    m_minSplitSize;                     // +0x40, findSplitPlane; ctor leaves unset
+    int      m_minSplitFaces;                    // +0x44, findSplitPlane; ctor leaves unset
+    const std::vector<Vec3>* m_buildVertices;    // +0x48, borrowed; ctor leaves unset
     int      m_totalFaceRefs;                    // +0x4C ctor 0 - allocateNewBspNode +=
     BspV8*   bspV8;                              // +0x50 ctor 0 - load()/build() new it
 
@@ -84,7 +122,7 @@ struct Bsp
     // if no V8 yet, new one and BspV8::build; else return true. Only the tool
     // path (CollisionMeshTemplate::save) calls it. BspV8 packs the typed BspBuilder output.
     bool build(const std::vector<Vec3>* vertices, const std::vector<CollisionFace>* faces, int a4);
-    bool save(io::IStream* stream) const;        // [FRONTIER] tool path
+    bool save(io::IStream* stream) const;        // Returns false without a V8 tree.
 
     // The queries the CollisionMeshTemplate distance family calls
     // V8: BspV8::getCollidingFaces(out, p0, p1, radius 0, backFaces = !front).
@@ -177,7 +215,7 @@ public:
     // builder nodes into the 16-byte Nodes above and u16 leaf indices. Rebuild appends to
     // m_faceIndices without clearing it, as shipped. Tool path (CollisionMeshTemplate::save).
     bool build(const std::vector<Vec3>* vertices, const std::vector<CollisionFace>* faces, int a4);
-    bool save(io::IStream* stream) const;        // [FRONTIER] tool path
+    bool save(io::IStream* stream) const;        // Writes bounds, nodes and face-index pool.
 
     // one Face per CollisionFace: indices + material copied, normal =
     // normalize(cross(v2 - v1, v1 - v0)) - renormalised only if |len^2 - 1| >= FLT_EPSILON, zeroed

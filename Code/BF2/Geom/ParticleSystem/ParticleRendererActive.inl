@@ -5,7 +5,7 @@
 // PE 1016F580 uses the current x87 rounding mode, not C++ truncation.
 static int psmParticleRound(float value)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     int rounded;
     __asm {
@@ -15,12 +15,12 @@ static int psmParticleRound(float value)
     }
     return rounded;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates). cvtss2si rounds in the
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in). cvtss2si rounds in the
     // current (nearest-even) mode and yields 0x80000000 for NaN or out of range, like fistp.
     return _mm_cvtss_si32(_mm_set_ss(value));
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     int rounded;
     // [CHOSEN, not recovered] Preserve x87 current-mode FRNDINT and integer indefinite.
     rounded = bf2x87::integer<int>(bf2x87::wide(value), false);
@@ -40,7 +40,7 @@ static float psmParticleClamp(float value, float low, float high)
 // PE 0x100A6050
 static double psmParticleAcos(float value)
 {
-    return std::acos(psmParticleClamp(value, -1.0f, 1.0f));
+    return static_cast<double>(bf2x87::runtimeArcCosine(psmParticleClamp(value, -1.0f, 1.0f)));
 }
 
 // Four stable byte-radix passes on the nonnegative squared-distance bits.
@@ -101,8 +101,7 @@ static void psmUpdateParticleDrawState(unsigned char* renderer, unsigned char* p
 #endif
     float& rotation = psmDrawField<float>(particle, 0x80);
     if (!descriptor[0x21C])
-        rotation = static_cast<float>(std::fmod(static_cast<double>(dt)
-            * psmDrawField<float>(particle, 0x7C) + rotation, 6.283185482025146));
+        rotation = bf2x87::advancePhase(dt, psmDrawField<float>(particle, 0x7C), rotation);
     else
     {
         const float* position = reinterpret_cast<float*>(particle + 0x18);

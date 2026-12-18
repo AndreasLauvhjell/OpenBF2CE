@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Object lifetime, identity, component routing, hierarchy, and dirty-state propagation.
 
 #include "../../Game/Objects/Object.h"
@@ -28,7 +32,7 @@
 #include <cstdlib>
 #include <sstream>
 #include <vector>
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2_NATIVE_X87)
 #include "../../Platform/X87Compat.h"
 #endif
 
@@ -312,7 +316,7 @@ bool checkIfObjectIntersects(ICollisionMesh* mesh, const Mat4& transform, IObjec
     // writes the face index at +2. [UNRESOLVED] source-level field names; retain
     // the attested carrier until Physics publishes CollisionFaceInfo's declaration.
     // [RETIRE-WHEN: scene-collision-face-info] Use that verified type, then rerun
-    // client/server builds and the spawn-collision checks with the coordinator.
+    // client/server builds and the spawn-collision checks.
     unsigned int faceInfoStorage = 0;
     for (int i = 0; i < vertexCount; ++i)
     {

@@ -8,13 +8,21 @@
 #include "RotationalBundleTemplate.h"
 #include "../../Core/OverTimeDistribution.h"
 #include "../../Sound/EngineSoundTemplate.h"
+#include "EngineValue.h"
 #include <string>
+#include <iosfwd>
 
 namespace dice {
 namespace hfe {
 class EngineSound;
 class EngineNetworkable;                    // the wire reads the gear/newCar2 fields typed
 namespace world {
+
+enum EngineType : int {};
+std::ostream& operator<<(std::ostream&, EngineType);
+enum heatBarType : int {};
+std::ostream& operator<<(std::ostream&, heatBarType);
+std::istream& operator>>(std::istream&, heatBarType&);
 
 // The RTTI-attested second base at +0x214. Its surface is the seven accessor pairs the primary
 // table carries at +0x140..+0x174 [slot order attested; the interface's OWN table is not dumped].
@@ -35,8 +43,9 @@ class EngineTemplate : public RotationalBundleTemplate  /* , public IEngineTempl
 public:
     // The two curve samplers - non-virtual, 0x82A5EB0 (154 B) / 0x82A5F50 (142 B),
     // both map their argument onto the 0..100 sample axis and lerp between the two nearest samples.
-    float getGearRatio(int gear) const;           // curveB at 100 * min(clamp(gear,0,n)/n, 1)
-    float getTorque(float rpm) const;             // curveA at 100 * min(|rpm|, 1), times m_torque
+    // [CHOSEN, not recovered] Dedicated return carriers retain ST0; clients return float.
+    bf2x87::EngineValue getGearRatio(int gear) const;
+    bf2x87::EngineValue getTorque(float rpm) const;
     void setGearRatios(float, float, float, float, float);
     EngineTemplate();                             // read in full
 
@@ -72,6 +81,8 @@ public:
     virtual float getHorizontalSpeedMagnifier() const;
 
 protected:
+    // Shared console flag, ELF .bss 0x08AB081C; Sound.startEngines reads/writes it.
+    static bool m_alwaysPlaySound;
     /* 0x218 */ int  m_refCount;                  // addRef / getRef - past the +0x214 interface
                                                   // vptr, which is why it is not at the base size
 
@@ -92,7 +103,7 @@ protected:
                                                         // 60.0f, 0.7f, 0.3f, 1.0f and an int 1)
 
     // named from accessors
-    /* 0x58C */ float m_noPropellerEffectAtSpeed; // ctor 500.0
+    /* 0x58C */ float m_noPropellerEffectAtSpeed; // ctor 100.0
     /* 0x590 */ int  m_engineType;                // get/setEngineType; .con property `engineType`
     /* 0x594 */ float m_heatIncrement;            // ctor -1.0
     /* 0x598 */ float m_coolingFactor;            // ctor 0.0

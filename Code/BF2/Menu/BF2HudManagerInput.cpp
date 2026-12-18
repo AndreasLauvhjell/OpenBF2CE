@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // [INFERRED] split in the attested BF2HudManager.cpp family. Complete653-byte
 // PE752B00 and its helpers read. Filters stay separate.
 #include "BF2HudManager.h"
@@ -15,7 +19,7 @@ namespace dice { namespace hfe { namespace hud {
 namespace {
 float centeredInputOrigin(float origin, float dimension)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float half = 0.5f;
 #if defined(_M_IX86)
     float result;
@@ -27,11 +31,11 @@ float centeredInputOrigin(float origin, float dimension)
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     return static_cast<float>(origin - static_cast<double>(dimension) * half);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float half = 0.5f;
     float result;
     // [CHOSEN, not recovered] Preserve x87 extended centering before float store.
@@ -43,7 +47,7 @@ float centeredInputOrigin(float origin, float dimension)
 void moveInputPointer(float* position, float x, float y, int sensitivity,
                       bool absolute, float width, float height)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float half = 0.5f;
     if (absolute) {
 #if defined(_M_IX86)
@@ -59,7 +63,7 @@ void moveInputPointer(float* position, float x, float y, int sensitivity,
             fstp dword ptr [eax+4]
         }
 #else
-        // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+        // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
         position[0] = static_cast<float>(static_cast<double>(x) * width * half);
         position[1] = static_cast<float>(static_cast<double>(y) * height * half);
 #endif
@@ -78,7 +82,7 @@ void moveInputPointer(float* position, float x, float y, int sensitivity,
             fstp dword ptr [eax+4]
         }
 #else
-        // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates); the int is
+        // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in); the int is
         // exact in double, its product with a float is rounded to 53 bits.
         const double scale = sensitivity;
         position[0] = static_cast<float>(x * scale + position[0]);
@@ -86,7 +90,7 @@ void moveInputPointer(float* position, float x, float y, int sensitivity,
 #endif
     }
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float half = 0.5f;
     if (absolute) {
         // [CHOSEN, not recovered] Preserve x87 absolute scaled float stores.
@@ -101,7 +105,7 @@ void moveInputPointer(float* position, float x, float y, int sensitivity,
 
 void clampInputCoordinate(float& value, float origin, float extent)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     // Keep the unrounded upper-bound sum and the shipped unordered comparisons.
 #if defined(_M_IX86)
     __asm {
@@ -128,7 +132,7 @@ void clampInputCoordinate(float& value, float origin, float extent)
     clamp_done:
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // Only an ordered value below the origin is raised (raw copy); otherwise only an ordered
     // unrounded upper bound below the value lowers it. Unordered compares change nothing.
     if (value < origin) {
@@ -139,7 +143,7 @@ void clampInputCoordinate(float& value, float origin, float extent)
     }
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     // Keep the unrounded upper-bound sum and the shipped unordered comparisons.
     // [CHOSEN, not recovered] Preserve x87 ordered clamps with retained upper sum.
     bf2x87::clampCoordinate(value, origin, extent);
@@ -147,6 +151,7 @@ void clampInputCoordinate(float& value, float origin, float extent)
 }
 }
 
+// BF2.exe 0x00752B00
 void BF2HudManager::handleGameInput(float /*delta*/, io::GameInput& input)
 {
     if (!ref2System) return;

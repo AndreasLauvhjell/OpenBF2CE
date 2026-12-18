@@ -26,6 +26,7 @@ void releaseSliderName(char*& owned)
 // Bf2NewListBoxNode's, Bf2EditNode's and Bf2TransformListNode's.
 // The four floats land on the inherited BfFixedSliderNode block, overwriting
 // its 0/1.0/1.0/1.0 defaults at +34..+40.
+// BF2.exe 0x007CDC10
 Bf2FixedSliderNode::Bf2FixedSliderNode(const char* name, float minimum, float maximum,
                                        float thumbSpan, float step)
     : BfFixedSliderNode(), m_name(nullptr)
@@ -38,6 +39,7 @@ Bf2FixedSliderNode::Bf2FixedSliderNode(const char* name, float minimum, float ma
     m_name = cloneSliderName(name);
 }
 
+// BF2.exe 0x007CDBD0
 TypeDescriptor* Bf2FixedSliderNode::getClassType()        // 7CDBD0, singletonA233BC
 {
     static ClassTypeDescriptor<Bf2FixedSliderNode, BfFixedSliderNode>
@@ -45,9 +47,11 @@ TypeDescriptor* Bf2FixedSliderNode::getClassType()        // 7CDBD0, singletonA2
     return &type;
 }
 TypeDescriptor* Bf2FixedSliderNode::getType() { return getClassType(); }
+// BF2.exe 0x007CDC60
 unsigned int Bf2FixedSliderNode::getObjectSize() { return sizeof(Bf2FixedSliderNode); }
 const char* Bf2FixedSliderNode::getName() { return m_name; }
 
+// BF2.exe 0x007CDAF0
 bool Bf2FixedSliderNode::setName(const char* name)
 {
     releaseSliderName(m_name);
@@ -58,6 +62,7 @@ bool Bf2FixedSliderNode::setName(const char* name)
 bool Bf2FixedSliderNode::slot_0x24() { return true; }
 
 // 7CDC70, slot +C8. Fifteen bytes: store and report success. No null test.
+// BF2.exe 0x007CDC70
 bool Bf2FixedSliderNode::setDataForHud(Data* data)
 {
     m_data = data;                                         // the inherited +44

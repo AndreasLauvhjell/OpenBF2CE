@@ -20,6 +20,7 @@ public:
     bool load(const char* name);                    // false = not found / too big
     void setRoomLevel(float volume);                // listener reverb 0..1 into lRoom
     void apply(ISoundProvider* provider);           // EAXSet when dirty
+    // BF2Audio.dll 0x100154D0.
     void markDirty() { m_dirty = true; }
 
     EAXLISTENERPROPERTIES m_preset;                 // +0x00

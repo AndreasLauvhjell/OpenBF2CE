@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Vegetation resource loading, atlas adoption and editor export.
 // preLoad loads only the atlas; resource pre/post-load performs level initialization.
 #ifdef BF2_IMAGE_RENDDX9

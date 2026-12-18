@@ -25,6 +25,7 @@
 namespace dice { namespace hfe { namespace io { extern IBase* inputManager; } } }
 namespace dice { namespace hfe { namespace hud {
 
+// BF2.exe 0x00756980
 BF2HudManager::~BF2HudManager() // 756980, deleting thunk758400
 {
     delete m_field2dc;

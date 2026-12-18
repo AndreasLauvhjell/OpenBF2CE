@@ -59,6 +59,12 @@ PFN_EAXSet                 eax_Set = 0;
 PFN_EAXGet                 eax_Get = 0;
 bool                       g_eaxAvailable = false;
 
+// BF2Audio.dll 0x10002FC0. [INFERRED] Name and source placement; the tail target is alGetError.
+ALenum getOpenALError()
+{
+    return al_GetError();
+}
+
 const EAXGUID g_eaxListenerGuid = { 0xA8FA6882, 0xB476, 0x11D3, { 0xBD, 0xB9, 0x00, 0xC0, 0xF0, 0x2D, 0xDF, 0x87 } };
 const EAXGUID g_eaxBufferGuid   = { 0xA8FA6881, 0xB476, 0x11D3, { 0xBD, 0xB9, 0x00, 0xC0, 0xF0, 0x2D, 0xDF, 0x87 } };
 
@@ -86,7 +92,9 @@ void genBuffersAccessible(int n, ALuint* out)
     eax_SetBufferMode(n, out, eax_StorageAccessible);
 }
 
+// BF2Audio.dll 0x10002F40.
 int getOpenALFlags()          { return g_openALFlags; }
+// BF2Audio.dll 0x10002F50.
 int setOpenALFlags(int flags) { g_openALFlags = flags; return flags; }
 
 // Returns true when OpenAL reports no error; a null context is treated as an empty string.
@@ -125,6 +133,7 @@ bool detectEax5()
 
 // FreeLibrary and forget every pointer. Returns 0 (its only caller uses it as
 // the failure value of loadOpenAL).
+// BF2Audio.dll 0x100030A0.
 int unloadOpenAL()
 {
     win32::freeLibrary(s_openALModule);

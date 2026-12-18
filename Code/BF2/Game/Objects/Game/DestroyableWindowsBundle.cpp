@@ -62,6 +62,7 @@ void setPartTransformation(void* geometry, const Mat4& matrix, int part)
 #endif
 }
 
+// BF2.exe 0x005F2170.
 DestroyableWindowsBundle::DestroyableWindowsBundle(const DestroyableWindowsBundleTemplate* objectTemplate)
     : Bundle(objectTemplate), m_refCount(1), m_states(~0u), m_previousStates(0)
 {

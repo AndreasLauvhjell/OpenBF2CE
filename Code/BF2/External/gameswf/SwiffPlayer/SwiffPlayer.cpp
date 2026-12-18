@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../../Platform/NumericPolicyCheck.h"
+#endif
+
 // SwiffPlayer lifecycle, movie pipeline, renderer adapter, and ActionScript bindings.
 // [CHOSEN, not recovered] Rebuilt client/plugin ABI only: https://github.com/B2BF/OpenBF2/issues/7.
 // Internal records use native std containers; unresolved host frontiers remain in place.

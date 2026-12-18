@@ -18,8 +18,8 @@ public:
 
     virtual void  handleUpdate(float, unsigned int);
     virtual void  reset();
-    virtual float getGearRatio(int gear) const;
-    virtual float getCurrentTorque() const;
+    virtual bf2x87::EngineValue getGearRatio(int gear) const;
+    virtual bf2x87::EngineValue getCurrentTorque() const;
     virtual int   getGearChange() const;
     virtual void  setGearChange(int change);
 

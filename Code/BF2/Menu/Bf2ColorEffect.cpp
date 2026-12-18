@@ -6,6 +6,7 @@
 #include <new>
 namespace dice { namespace meme {
 
+// BF2.exe 0x007C2110
 Bf2ColorEffect::Bf2ColorEffect(float red, float green, float blue, float alpha)
     : ColorEffect(1.0f, 1.0f, 1.0f, 1.0f),
       m_alphaBinding(&m_disabledBinding), m_redBinding(&m_disabledBinding),
@@ -16,8 +17,10 @@ Bf2ColorEffect::Bf2ColorEffect(float red, float green, float blue, float alpha)
     // afterwards, exactly as the shipped body does. m_owner is left alone.
     setColor(red, green, blue, alpha);
 }
+// BF2.exe 0x007C21E0
 Bf2ColorEffect::~Bf2ColorEffect() {}                       // 7C2410, nothing owned
 
+// BF2.exe 0x007C2440
 TypeDescriptor* Bf2ColorEffect::getClassType()
 {
     // Complete eight-slot metadata936080; independent counter A221D8.
@@ -30,6 +33,7 @@ namespace {
 TypeDescriptor* const registeredBf2ColorEffectType = Bf2ColorEffect::getClassType();
 }
 
+// BF2.exe 0x007C2190
 bool Bf2ColorEffect::setColor(float r, float g, float b, float a)
 {
     Color* const target = getColor();
@@ -42,6 +46,7 @@ bool Bf2ColorEffect::setColor(float r, float g, float b, float a)
 bool Bf2ColorEffect::setOwnerNode(void* owner) { m_owner = owner; return true; }
 bool Bf2ColorEffect::setAlphaBinding(const float* alpha)
 { m_alphaBinding = alpha; return true; }
+// BF2.exe 0x007C2380
 bool Bf2ColorEffect::setRgbBindings(const float* red, const float* green, const float* blue)
 { m_redBinding = red; m_greenBinding = green; m_blueBinding = blue; return true; }
 
@@ -61,6 +66,7 @@ Color sampleBoundColor(const Color& base, const float* alpha, const float* red,
 }
 }
 
+// BF2.exe 0x007C21F0
 bool Bf2ColorEffect::drawCharacter(System* system, int character, FontHandle font,
                                   int elementIndex, Quad* quad, RenderContext* context)
 {
@@ -69,6 +75,7 @@ bool Bf2ColorEffect::drawCharacter(System* system, int character, FontHandle fon
     colorQuad(quad, &color);
     return Effect::drawCharacter(system, character, font, elementIndex, quad, context);
 }
+// BF2.exe 0x007C22C0
 bool Bf2ColorEffect::drawTexture(System* system, TextureHandle texture, Quad* quad,
                                 RenderContext* context)
 {

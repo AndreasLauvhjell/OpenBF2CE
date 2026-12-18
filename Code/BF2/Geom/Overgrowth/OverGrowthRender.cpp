@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Draws nearby vegetation instances and gathers shadow casters.
 // Distant vegetation is rendered through batched cell streams.
 #ifdef BF2_IMAGE_RENDDX9

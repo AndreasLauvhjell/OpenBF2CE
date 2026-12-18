@@ -16,10 +16,14 @@
 namespace dice {
 namespace hfe {
 
+// BF2VoipServer.dll 0x10009710
+// BF2VoipServer.exe 0x0040F140; identity only, comparison limits recorded in the voice review
 PerformanceCounter::PerformanceCounter()
 {
 }
 
+// BF2VoipServer.dll 0x10009740
+// BF2VoipServer.exe 0x0040F170; identity only, comparison limits recorded in the voice review
 long long PerformanceCounter::getFrequency()
 {
 #if defined(_WIN32)
@@ -31,6 +35,8 @@ long long PerformanceCounter::getFrequency()
 #endif
 }
 
+// BF2VoipServer.dll 0x10009750
+// BF2VoipServer.exe 0x0040F180
 long long PerformanceCounter::getCount()
 {
 #if defined(_WIN32)
@@ -46,6 +52,8 @@ long long PerformanceCounter::getCount()
 #endif
 }
 
+// BF2VoipServer.dll 0x10009670; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00408770; identity only, this voice copy differs from the current implementation
 Timer::Timer()
     : m_lastCount(0)
     , m_accumCount(0)
@@ -57,6 +65,8 @@ Timer::Timer()
     reset(0.0);
 }
 
+// BF2VoipServer.dll 0x10009610; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00408710; identity only, this voice copy differs from the current implementation
 void Timer::reset(double seconds)
 {
     m_lastCount = getCount();
@@ -64,6 +74,8 @@ void Timer::reset(double seconds)
     update();
 }
 
+// BF2VoipServer.dll 0x100095B0; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x004086B0; identity only, this voice copy differs from the current implementation
 void Timer::update()
 {
     long long count = getCount();
@@ -80,6 +92,8 @@ double Timer::getDeltaTime() const
     return m_deltaTime;
 }
 
+// BF2VoipServer.dll 0x10009600
+// BF2VoipServer.exe 0x00408700
 double Timer::getTime() const
 {
     return m_time;

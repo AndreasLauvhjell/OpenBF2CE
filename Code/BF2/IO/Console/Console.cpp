@@ -7,9 +7,12 @@
 #include "../File/File.h"                    // io::File - the raii handle run() loads a script with
 #include "../../Core/StringUtil.h"
 #include "../../Core/ConsoleObjects.h"    // the binding registry handleCommand dispatches through
+#include "Manager.h"
+#include "Object.h"
 #include "../../Core/ConsoleObject.h"           // compareIgnoreCase(const char*, const char*, int)
                                              // the 3-arg overload addConstantToAllConsoles uses
 #include "../../Core/EventManager.h"         // eventManager - executeLine's "rcon " post
+#include "../../Core/Debug.h"
 
 #include <cstring>
 #include <cstdio>                            // sprintf - autoCompletion pastes the argument match
@@ -91,6 +94,8 @@ std::string Console::ignoredString_;
 // Equality compares strings; ordering uses atof; boolean operations use atoi.
 // Unary negation arrives as lhs="!" or "not", op=operand and an empty rhs.
 // There is no nested-expression parser; false can mean either a false condition or an error.
+// BF2VoipServer.dll 0x1001EC40
+// BF2VoipServer.exe 0x0041E310
 bool console_expr(const std::string& lhs, const std::string& op, const std::string& rhs,
                   std::string& error)
 {
@@ -101,7 +106,7 @@ bool console_expr(const std::string& lhs, const std::string& op, const std::stri
     {
         if (op != "=" && op != "==" && op != "equals")
         {
-            error = "Error: Syntax error in expression!";
+            error = "Condition has incomplete operands";
             return false;
         }
         return lhs == rhs;
@@ -121,7 +126,7 @@ bool console_expr(const std::string& lhs, const std::string& op, const std::stri
     // An operator with no right operand (or vice versa) is a syntax error.
     if ((!op.empty() && rhs.empty()) || (op.empty() && !rhs.empty()))
     {
-        error = "Error: Syntax error in expression!";
+        error = "Condition has incomplete operands";
         return false;
     }
 
@@ -137,10 +142,12 @@ bool console_expr(const std::string& lhs, const std::string& op, const std::stri
     if (op == "&"  || op == "&&" || op == "and")               return lhsBool && rhsBool;
     if (op == "|"  || op == "||" || op == "or")                return lhsBool || rhsBool;
 
-    error = "Error: Unknown operand in expression \"" + op + "\"!";
+    error = "Condition operator is unrecognized: " + op;
     return false;
 }
 
+// BF2VoipServer.dll 0x10015220
+// BF2VoipServer.exe 0x0040F7A0
 bool OldConsole::calcBooleanExpr(const std::string& lhs, const std::string& op,
                                  const std::string& rhs, bool& result, std::string& error)
 {
@@ -150,7 +157,51 @@ bool OldConsole::calcBooleanExpr(const std::string& lhs, const std::string& op,
     return error.empty();
 }
 
+// ELF 0x0844D870.
+void OldConsole::setPrompt(const std::string& prompt)
+{
+    m_prompt.assign(prompt + " ");
+}
+
+// ELF 0x0844FD80. The diagnostic can terminate before alias validation;
+// when filtered, insertion and the shipped reserved-name diagnostics remain reachable.
+int OldConsole::addAlias(std::string& name, std::string& command, std::string& result)
+{
+    Debug(DebugTypeError, "IO/Console/Console.cpp", 0x811, "")
+        << "Console aliases are no longer available";
+    setLowerCase(name);
+    if (compareIgnoreCase(name, std::string("exit")) == 0 ||
+        compareIgnoreCase(name, std::string("quit")) == 0)
+        result = "Alias name is reserved: exit";
+    else if (compareIgnoreCase(name, std::string("run")) == 0)
+        result = "Alias name is reserved: run";
+    else if (compareIgnoreCase(name, std::string("include")) == 0)
+        result = "Alias name is reserved: include";
+    else if (compareIgnoreCase(name, std::string("alias")) == 0)
+        result = "Alias name is reserved: alias";
+    else if (compareIgnoreCase(name, std::string("unalias")) == 0 ||
+             compareIgnoreCase(name, std::string("listalias")) == 0)
+        result = "Alias name is reserved: unalias";
+    else
+    {
+        for (std::string::size_type i = 0; i < name.size(); ++i)
+        {
+            if ((name[i] < 'a' || name[i] > 'z') &&
+                (name[i] < '0' || name[i] > '9') && name[i] != '_')
+            {
+                result = "Alias name is reserved: " + name;
+                return 2;
+            }
+        }
+        m_aliases.insert(std::make_pair(name, command));
+        return 1;
+    }
+    return 2;
+}
+
 // Tokenizes console arguments. Quoting and variable expansion begin at expandFrom; earlier arguments stay literal.
+// BF2VoipServer.dll 0x10016AC0; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00410CF0; identity only, this voice copy differs from the current implementation
 int OldConsole::getArgs(std::istringstream& in, std::string* out, std::string* raw,
                         int maxArgs, std::string& error, int expandFrom)
 {
@@ -187,7 +238,7 @@ int OldConsole::getArgs(std::istringstream& in, std::string* out, std::string* r
 
         if (in.eof() && inQuotes)
         {
-            error = "no closing '\"'!";
+            error = "Quoted argument is unfinished";
             return -1;
         }
 
@@ -203,7 +254,7 @@ int OldConsole::getArgs(std::istringstream& in, std::string* out, std::string* r
         else if (inQuotes)
         {
             std::ostringstream os;
-            os << "'\"' not allowed in arg " << count << "!";
+            os << "Argument " << count << " must be unquoted";
             error = os.str();
             return -1;
         }
@@ -216,6 +267,8 @@ int OldConsole::getArgs(std::istringstream& in, std::string* out, std::string* r
 
 // Expands a whole variable or constant token, leaving other text unchanged.
 // Reference prefixes are case-insensitive; embedded string interpolation is unsupported.
+// BF2VoipServer.dll 0x10016940
+// BF2VoipServer.exe 0x00410B70
 bool OldConsole::exchangeVarsAndConsts(const std::string& token, std::string& out,
                                        std::string& error)
 {
@@ -223,7 +276,7 @@ bool OldConsole::exchangeVarsAndConsts(const std::string& token, std::string& ou
     {
         if (exchangeVariable(token, out))
             return true;
-        error = "Unknown variable " + token + "!";
+        error = "Variable is undeclared: " + token;
         return false;
     }
 
@@ -235,7 +288,7 @@ bool OldConsole::exchangeVarsAndConsts(const std::string& token, std::string& ou
 
     if (exchangeConstant(token, out))
         return true;
-    error = "Unknown constant " + token + "!";
+    error = "Constant is undeclared: " + token;
     return false;
 }
 
@@ -243,6 +296,8 @@ bool OldConsole::exchangeVarsAndConsts(const std::string& token, std::string& ou
 
 // Takes a whole buffer, not one line: it splits on '\n' internally, so a single call can carry an
 // entire file. Per-line buffer is 1023 bytes.
+// BF2VoipServer.dll 0x1001A200; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x004141A0; identity only, this voice copy differs from the current implementation
 void OldConsole::executeLine(const std::string& command, std::string& out,
                              bool outputToConsole, bool outputError,
                              bool addToHistory, bool suppressEcho, bool fullAccess)
@@ -304,7 +359,7 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
             else
             {
                 // Redirect to a file instead of the console. Append mode from the flag at 1112.
-                // A failure here emits "Failed to open file for writing: " + name.
+                // An open failure reports the destination filename.
             }
             break;
 
@@ -336,6 +391,8 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
 // Looks up a case-insensitive name from the current scope outward.
 // Returns true and replaces out on the first match; negative depth or a missing name returns false.
 
+// BF2VoipServer.dll 0x10016580
+// BF2VoipServer.exe 0x004107B0
 bool OldConsole::exchangeVariable(const std::string& name, std::string& out)
 {
     for (int i = m_depth; i >= 0; --i)           // innermost first — see the shadowing note
@@ -352,6 +409,8 @@ bool OldConsole::exchangeVariable(const std::string& name, std::string& out)
 }
 
 // Identical, over the constants map at Level + 12 instead of Level + 0.
+// BF2VoipServer.dll 0x10016520
+// BF2VoipServer.exe 0x00410750
 bool OldConsole::exchangeConstant(const std::string& name, std::string& out)
 {
     for (int i = m_depth; i >= 0; --i)
@@ -368,6 +427,8 @@ bool OldConsole::exchangeConstant(const std::string& name, std::string& out)
 }
 
 // Assigns the innermost existing variable. Returns false when no declaration exists; never creates one.
+// BF2VoipServer.dll 0x10016A60
+// BF2VoipServer.exe 0x00410C90
 bool OldConsole::setVariable(const std::string& name, const std::string& value)
 {
     for (int i = m_depth; i >= 0; --i)               // innermost first, exactly as the lookups walk
@@ -386,6 +447,8 @@ bool OldConsole::setVariable(const std::string& name, const std::string& value)
 
 // Adds a nonempty command to history.
 // [CHOSEN, not fully recovered] Evicts the oldest command when the configured limit is reached.
+// BF2VoipServer.dll 0x10017B50; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00411DE0; identity only, this voice copy differs from the current implementation
 void OldConsole::addToCommandHistory(const std::string& command)
 {
     if (command.empty())            // read: the first test in the function
@@ -405,6 +468,8 @@ void OldConsole::addToCommandHistory(const std::string& command)
 // An installed hook runs before parsing; output redirection is then separated from the command.
 // The dispatcher remains partial: some paths are [CHOSEN, not recovered]. Verify each binding's
 // field or method semantics before extending dispatch.
+// BF2VoipServer.dll 0x100180E0; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00412080; identity only, this voice copy differs from the current implementation
 int OldConsole::handleCommand(const std::string& cmd, std::string& result, AccessType access)
 {
     // read: the hook is consulted first, before anything is parsed.
@@ -417,7 +482,10 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
     // read: the command is searched for '>' — output redirection.
     std::string line = cmd;
     const std::string::size_type redirect = line.find('>');
-    if (redirect != std::string::npos)
+    // BF2.exe 0x69ECF7..0x69ED1C; ELF 0x0844A277..0x0844A299: only a leading or
+    // whitespace-preceded '>' redirects. In particular the '>' in '->' does not.
+    if (redirect != std::string::npos &&
+        (redirect == 0 || std::isspace(static_cast<unsigned char>(line[redirect - 1]))))
     {
         // [CHOSEN] the split. The binary parses a filename and an append flag into
         // m_outputRedirectFile / m_outputRedirectAppend; the exact tokenisation was not read.
@@ -438,134 +506,123 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
     if (line.find("rem ", 0) == 0 || line == "rem")
         return 1;
 
-    // Handles conditional branches and script execution. Skipped branches only process nesting keywords.
-    // [CHOSEN interim] Branch state is stored by parser depth; move it into Level when its [UNRESOLVED] tail fields are identified.
+    // BF2.exe 0x69EEA5..0x69EEB5; ELF 0x0843EFA8: return lasts until Level::reset.
+    if (m_currentLevel->m_returning)
+        return 1;
+
+    // BF2.exe 0x69FBB0..0x69FC46; ELF 0x08440DA1 / 0x08444C4D..0x08444CCB.
+    // Capture uses the raw destination name, after ordinary argument expansion. The
+    // original accepts one extra token after the destination and discards it too.
+    const auto captureResult = [&](int& count, const std::string* raw, std::string& destination) {
+        for (int i = 0; i < count; ++i)
+        {
+            if (raw[i] != "->")
+                continue;
+            if (count < i + 2)
+            {
+                result = "Result capture needs a destination";
+                return false;
+            }
+            if (count > i + 3)
+            {
+                result = "Too many tokens after result capture";
+                return false;
+            }
+            if (compareIgnoreCase(raw[i + 1].c_str(), "v_", 2) != 0)
+            {
+                result = "Result destination must begin with v_";
+                return false;
+            }
+            destination = raw[i + 1];
+            count = i;
+            break;
+        }
+        return true;
+    };
+    const auto storeResult = [&](const std::string& destination) {
+        // ELF 0x08441573..0x08441732: update the nearest declaration or insert in this scope.
+        if (!destination.empty() && !setVariable(destination, result))
+            addVariable(destination, result);
+    };
+
+    std::istringstream kin(line);
+    std::string kw;
+    kin >> kw;
+    std::string args[13], raw[13];
+    int count = 0;
+    bool extracted = false;
+    // ELF 0x08440CA9: one extraction precedes declarations, condition evaluation and dispatch.
+    // Block directives and return are handled before reaching this extraction.
+    const auto extractArguments = [&]() {
+        if (!extracted)
+        {
+            const bool declaration = compareIgnoreCase(kw, "var") == 0 ||
+                compareIgnoreCase(kw, "const") == 0;
+            count = getArgs(kin, args, raw, 13, result,
+                (declaration ? 1 : 0) + (m_currentLevel->m_unknown18 ? 10 : 0));
+            extracted = true;
+        }
+        return count >= 0;
+    };
+
+    // ELF 843F00A..8440387: block directives precede the dead-branch filter.
     {
-        struct BranchState { bool executing; bool branchTaken; int skipNesting; };
-        static std::vector<BranchState> s_branch[10 + 1];
-        std::vector<BranchState>& stack = s_branch[(m_depth >= 0 && m_depth <= 10) ? m_depth : 0];
-
-        // Comment and no-execution blocks skip statements and support nested begin/end pairs.
-        // [CHOSEN interim] Their counters are stored by parser depth until the Level fields are identified.
-        static int s_remDepth[10 + 1];
-        static int s_noExecDepth[10 + 1];
-        const int levelIdx = (m_depth >= 0 && m_depth <= 10) ? m_depth : 0;
-        int& remDepth    = s_remDepth[levelIdx];
-        int& noExecDepth = s_noExecDepth[levelIdx];
-
-        std::istringstream kin(line);
-        std::string kw;
-        kin >> kw;
-
-        // An active block comment swallows everything except its own nesting tokens
-        if (remDepth > 0)
-        {
-            if (compareIgnoreCase(kw, "beginRem") == 0)
-            {
-                if (remDepth > 9) { result = "\"beginRem\" max depth has been reached!"; return 2; }
-                ++remDepth;
-                return 1;
-            }
-            if (compareIgnoreCase(kw, "endRem") == 0)
-            {
-                --remDepth;
-                return 1;
-            }
-            return 1;                                    // inside the block: skipped
-        }
-        if (noExecDepth > 0)
-        {
-            if (compareIgnoreCase(kw, "beginNoExecution") == 0)
-            {
-                if (noExecDepth > 9) { result = "\"beginNoExecution\" max depth has been reached!"; return 2; }
-                ++noExecDepth;
-                return 1;
-            }
-            if (compareIgnoreCase(kw, "endNoExecution") == 0)
-            {
-                --noExecDepth;
-                return 1;
-            }
-            return 1;
-        }
-
-        const bool skipping = !stack.empty() && !stack.back().executing;
-
-        if (compareIgnoreCase(kw, "if") == 0)
-        {
-            if (skipping)
-            {
-                ++stack.back().skipNesting;              // nested if in a dead branch: count only
-                return 1;
-            }
-            std::string lhs, op, rhs, value;
-            kin >> lhs; kin >> op; kin >> rhs;
-            if (exchangeVariable(lhs, value) || exchangeConstant(lhs, value)) lhs = value;
-            if (exchangeVariable(rhs, value) || exchangeConstant(rhs, value)) rhs = value;
-            std::string error;
-            const bool cond = console_expr(lhs, op, rhs, error);
-            BranchState next;
-            next.executing = cond;
-            next.branchTaken = cond;
-            next.skipNesting = 0;
-            stack.push_back(next);
-            return 1;
-        }
-        if (compareIgnoreCase(kw, "elseIf") == 0)
-        {
-            if (skipping && stack.back().skipNesting > 0) return 1;
-            if (stack.empty()) { result = "Can not have an \"elseIf\" without an \"if\"!"; return 2; }
-            if (stack.back().branchTaken) { stack.back().executing = false; return 1; }
-            std::string lhs, op, rhs, value;
-            kin >> lhs; kin >> op; kin >> rhs;
-            if (exchangeVariable(lhs, value) || exchangeConstant(lhs, value)) lhs = value;
-            if (exchangeVariable(rhs, value) || exchangeConstant(rhs, value)) rhs = value;
-            std::string error;
-            const bool cond = console_expr(lhs, op, rhs, error);
-            stack.back().executing = cond;
-            stack.back().branchTaken = cond;
-            return 1;
-        }
-        if (compareIgnoreCase(kw, "else") == 0)
-        {
-            if (skipping && stack.back().skipNesting > 0) return 1;
-            if (stack.empty()) { result = "Can not have an \"else\" without an \"if\"!"; return 2; }
-            stack.back().executing = !stack.back().branchTaken;
-            stack.back().branchTaken = true;
-            return 1;
-        }
-        if (compareIgnoreCase(kw, "endIf") == 0)
-        {
-            if (skipping && stack.back().skipNesting > 0) { --stack.back().skipNesting; return 1; }
-            if (stack.empty()) { result = "Can not have an \"endIf\" without an \"if\"!"; return 2; }
-            stack.pop_back();
-            return 1;
-        }
-
-        if (skipping)
-            return 1;                                    // a dead branch swallows every other line
-                                                         // Block-comment directives are handled only on an executing branch.
+        int& remDepth = m_currentLevel->m_beginRemDepth;
+        int& noExecDepth = m_currentLevel->m_beginNoExecutionDepth;
         if (compareIgnoreCase(kw, "beginRem") == 0)
         {
-            if (m_depth == 0) { result = "\"beginRem\" not allowed on the highest level!"; return 2; }
+            if (m_depth == 0) { result = "beginRem needs a script scope"; return 2; }
+            if (remDepth > 9) { result = "beginRem nesting limit exceeded"; return 2; }
             ++remDepth;
             return 1;
         }
         if (compareIgnoreCase(kw, "endRem") == 0)
         {
-            result = "Can not have a \"endRem\" without a \"beginRem\"!";
+            if (remDepth > 0) { --remDepth; return 1; }
+            result = "endRem has no matching beginRem";
             return 2;
         }
+        if (remDepth > 0)
+            return 1;
         if (compareIgnoreCase(kw, "beginNoExecution") == 0)
         {
-            if (m_depth == 0) { result = "\"beginNoExecution\" not allowed on the highest level!"; return 2; }
+            if (m_depth == 0) { result = "beginNoExecution needs a script scope"; return 2; }
+            if (noExecDepth > 9) { result = "beginNoExecution nesting limit exceeded"; return 2; }
             ++noExecDepth;
             return 1;
         }
         if (compareIgnoreCase(kw, "endNoExecution") == 0)
         {
-            result = "Can not have a \"endNoExecution\" without a \"beginNoExecution\"!";
+            if (noExecDepth > 0) { --noExecDepth; return 1; }
+            result = "endNoExecution has no matching beginNoExecution";
             return 2;
+        }
+
+        // ELF 8449DD4..8449F6B: every branch delimiter consumes one dead nested
+        // level, including elseIf and else, before ordinary argument extraction.
+        if (m_currentLevel->m_ifOpen && !m_currentLevel->m_executing)
+        {
+            if (compareIgnoreCase(kw, "if") == 0)
+            { ++m_currentLevel->m_unknown38; return 1; }
+            if (compareIgnoreCase(kw, "elseIf") != 0 && compareIgnoreCase(kw, "else") != 0 &&
+                compareIgnoreCase(kw, "endIf") != 0)
+                return 1;
+            if (m_currentLevel->m_unknown38 > 0)
+            { --m_currentLevel->m_unknown38; return 1; }
+        }
+
+        // ELF 8440391..844055C inserts before the list sentinel (allocated at
+        // 843B161..843B175), preserving the raw line. This handler consumes recorded
+        // lines; console::Parser has separate while setup and execution bodies.
+        if (m_currentLevel->m_unknown18)
+        {
+            m_currentLevel->m_lines1C.push_back(cmd);
+            if (compareIgnoreCase(kw, "while") == 0)
+            { ++m_currentLevel->m_whileDepth; return 1; }
+            if (compareIgnoreCase(kw, "endWhile") != 0)
+                return 1;
+            if (m_currentLevel->m_whileDepth > 0)
+            { --m_currentLevel->m_whileDepth; return 1; }
         }
 
         // quit and exit invoke the optional exit callback, then report the same message unconditionally.
@@ -574,53 +631,152 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
         {
             if (m_exitCallBack != 0)                       // +0x158
                 m_exitCallBack(m_exitCallBackData);        // +0x15C
-            result = "*** Game will exit! **";
+            result = "Game exit requested";
             return 0;
         }
 
-        // Parses the filename and up to eight script arguments, stripping quotes and expanding variables and constants.
-        if (compareIgnoreCase(kw, "run") == 0)
+        // BF2.exe 0x69F26B..0x69F2A0; ELF 0x084406A0: arguments are not parsed.
+        if (compareIgnoreCase(kw, "return") == 0)
         {
-            std::string tokens[9], raw[9], argError;
-            const int expandFrom = (m_currentLevel && m_currentLevel->m_unknown18) ? 11 : 1;
-            if (getArgs(kin, tokens, raw, 9, argError, expandFrom - 1) < 0)
+            if (m_depth == 0)
             {
-                result = argError;
-                return 0;
+                result = "return requires a script scope";
+                return 2;
             }
-            std::string out;
-            run(tokens[0], tokens[1], tokens[2], tokens[3], tokens[4], tokens[5], tokens[6],
-                tokens[7], tokens[8], out);                                    // virtual, as the
-            return 1;                                                          //   ELF dispatches
-        }
-
-        // Includes a script using the same argument parsing as run.
-        if (compareIgnoreCase(kw, "include") == 0)
-        {
-            // Same tokenisation as `run` above: the stock content never quotes an
-            // include argument (0 of 1,968 in Objects_*.zip), so this one was latent, not measured.
-            std::string tokens[9], raw[9], argError;
-            const int expandFrom = (m_currentLevel && m_currentLevel->m_unknown18) ? 11 : 1;
-            if (getArgs(kin, tokens, raw, 9, argError, expandFrom - 1) < 0)
-            {
-                result = argError;
-                return 0;
-            }
-            std::string out;
-            include(tokens[0], tokens[1], tokens[2], tokens[3], tokens[4], tokens[5], tokens[6],
-                    tokens[7], tokens[8], out);                                // virtual +0x30
+            m_currentLevel->m_returning = true;
             return 1;
         }
-    }
 
-    // The two exchange functions above are the real scope-stack lookups, used as the original
-    // does: innermost level outward, first hit wins.
-    {
-        std::string value;
-        if (exchangeVariable(line, value) || exchangeConstant(line, value))
+        if (!extractArguments())
+            return 2;
+
+        // ELF 844692A..84489FC: each if owns a Level. incDepth's result is
+        // deliberately ignored by the image, including at its depth limit.
+        if (compareIgnoreCase(kw, "if") == 0)
         {
-            result = value;
+            if (m_depth == 0) { result = "if needs a script scope"; return 2; }
+            if (count == 0) { result = "if needs a condition"; return 2; }
+            if (count > 3) { result = "Condition has too many operands"; return 2; }
+            bool cond;
+            if (!calcBooleanExpr(args[0], args[1], args[2], cond, result)) return 2;
+            incDepth();
+            m_currentLevel->m_executing = cond;
+            m_currentLevel->m_ifOpen = true;
+            m_currentLevel->m_branchTaken = cond;
             return 1;
+        }
+        if (compareIgnoreCase(kw, "endIf") == 0)
+        {
+            if (count > 0) { result = "endIf rejects arguments"; return 2; }
+            if (!m_currentLevel->m_ifOpen)
+            { result = "endIf has no matching if"; return 2; }
+            decDepth();
+            return 1;
+        }
+        if (compareIgnoreCase(kw, "else") == 0)
+        {
+            if (count > 0) { result = "else rejects arguments"; return 2; }
+            if (!m_currentLevel->m_ifOpen)
+            { result = "else has no matching if"; return 2; }
+            if (m_currentLevel->m_elseSeen)
+            { result = "else was already selected in this branch"; return 2; }
+            m_currentLevel->m_executing = !m_currentLevel->m_branchTaken;
+            m_currentLevel->m_elseSeen = true;
+            return 1;
+        }
+        if (compareIgnoreCase(kw, "elseIf") == 0)
+        {
+            if (!m_currentLevel->m_ifOpen)
+            { result = "elseIf has no matching if"; return 2; }
+            if (m_currentLevel->m_elseSeen)
+            { result = "elseIf follows an else branch"; return 2; }
+            if (count == 0) { result = "elseIf needs a condition"; return 2; }
+            if (count > 3) { result = "Condition has too many operands"; return 2; }
+            if (m_currentLevel->m_branchTaken)
+            { m_currentLevel->m_executing = false; return 1; }
+            bool cond;
+            if (!calcBooleanExpr(args[0], args[1], args[2], cond, result)) return 2;
+            m_currentLevel->m_executing = cond;
+            m_currentLevel->m_branchTaken = cond;
+            return 1;
+        }
+
+        // BF2.exe 0x69F382..0x69F606; ELF 0x08445501 / 0x08445F5E.
+        // Names remain literal; only the initializer is expanded. Redeclaring a variable
+        // replaces its value before reporting the duplicate, whereas a constant is preserved.
+        const bool variableDeclaration = compareIgnoreCase(kw, "var") == 0;
+        if (variableDeclaration || compareIgnoreCase(kw, "const") == 0)
+        {
+            const bool initialized = count == 3 && raw[1] == "=";
+            if (!(initialized || (variableDeclaration && count == 1)))
+            {
+                result = variableDeclaration ? "Invalid variable declaration syntax" : "Invalid constant declaration syntax";
+                return 2;
+            }
+            if (compareIgnoreCase(raw[0].c_str(), variableDeclaration ? "v_" : "c_", 2) != 0)
+            {
+                result = variableDeclaration ? "Variable name must begin with v_" : "Constant name must begin with c_";
+                return 2;
+            }
+            const bool added = variableDeclaration ? addVariable(raw[0], args[2])
+                                                   : addConstant(raw[0], args[2]);
+            if (added)
+                return 1;
+            result = (variableDeclaration ? "Variable already declared: " : "Constant already declared: ") + raw[0];
+            return 2;
+        }
+
+        if (compareIgnoreCase(kw, "echo") == 0)
+        {
+            std::string destination;
+            if (!captureResult(count, raw, destination))
+                return 2;
+            if (m_currentLevel->m_beginNoExecutionDepth > 0)
+                return 1;
+            // BF2.exe 0x6A0B8E; ELF 0x0844173A..0x08441796: concatenate without separators.
+            result.clear();
+            for (int i = 0; i < count; ++i)
+                result += args[i];
+            storeResult(destination);
+            return destination.empty() ? 3 : 0;
+        }
+
+        if (compareIgnoreCase(kw, "run") == 0 || compareIgnoreCase(kw, "include") == 0)
+        {
+            // ELF 0x0844993C -> 0x0843ED91; BF2.exe 0x69FAC8 -> 0x69F9C7:
+            // run without caller access bit 2 is silently accepted without execution.
+            if (compareIgnoreCase(kw, "run") == 0 && !(static_cast<int>(access) & 2))
+            {
+                return 1;
+            }
+            std::string destination;
+            if (!captureResult(count, raw, destination)) return 2;
+            if (m_currentLevel->m_beginNoExecutionDepth > 0) return 1;
+            // ELF 8441986: the excessive-arity exit leaves result untouched.
+            if (count > 9)
+                return 2;
+            if (count < 1)
+            {
+                result = "Script execution needs a filename and at most eight arguments";
+                return 2;
+            }
+            // BF2.exe 0x6A0070..0x6A0B86; ELF 0x0844132D..0x08442993.
+            // The arity switch inserts result after at least four script arguments.
+            // Until all eight are supplied, that is an input slot and the script's
+            // v_result goes to ignoredString_. Preserve this shipped argument placement.
+            std::string scriptArgs[8];
+            for (int i = 1; i < count; ++i) scriptArgs[i - 1] = args[i];
+            std::string* scriptResult = &ignoredString_;
+            if (count == 9) scriptResult = &result;
+            else scriptArgs[count <= 5 ? 4 : count - 1] = result;
+            const bool ok = compareIgnoreCase(kw, "run") == 0
+                ? run(args[0], scriptArgs[0], scriptArgs[1], scriptArgs[2], scriptArgs[3],
+                    scriptArgs[4], scriptArgs[5], scriptArgs[6], scriptArgs[7], *scriptResult)
+                : include(args[0], scriptArgs[0], scriptArgs[1], scriptArgs[2], scriptArgs[3],
+                    scriptArgs[4], scriptArgs[5], scriptArgs[6], scriptArgs[7], *scriptResult);
+            if (!ok) return 2;
+            storeResult(destination);
+            return 0;
         }
     }
 
@@ -632,36 +788,32 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
         if ((in >> token) && !token.empty())
         {
             const std::string::size_type dot = token.find('.');
-            if (dot != std::string::npos && dot > 0 && dot + 1 < token.size())
+            // BF2.exe 0x69FB79 / ELF 0x08440D61 test only for a separator.
+            if (dot != std::string::npos)
             {
                 const std::string objectName = token.substr(0, dot);
                 const std::string methodName = token.substr(dot + 1);
+
+                int argc = count;
+                std::string destination;
+                if (!captureResult(argc, raw, destination))
+                    return 2;
 
                 ConsoleObject* binding = mainConsoleObjects
                     ? mainConsoleObjects->getConsoleObject(objectName, methodName) : 0;
 
                 if (!binding)
                 {
-                    result = "Unknown object or method!";          // 0x8440E79's null path
-                    return 0;
+                    result = "No binding matches the object and method"; // 0x8440E79's null path
+                    return 2;
                 }
 
-                // Parses up to twelve method arguments. Expansion starts at expandFrom; an unknown variable or constant fails the line.
-                std::string args[12];
-                std::string rawArgs[12];
-                const int expandFrom = (m_currentLevel && m_currentLevel->m_unknown18) ? 11 : 1;
-                std::string argError;
-                const int argc = getArgs(in, args, rawArgs, 12, argError, expandFrom - 1);
-                if (argc < 0)
-                {
-                    result = argError;
-                    return 0;
-                }
-
+                // ELF 0x8440E8D rechecks the binding after lookup's activity filter
+                // (0x83BF238). Only a change since that query reaches this refusal.
                 if (!binding->isActive())                          // vtbl +0x30
                 {
-                    result = "Method is not active!";
-                    return 0;
+                    result = "Binding is currently inactive";
+                    return 2;
                 }
 
                 // Bindings carrying access bit 4 use the archive-specific policy; others require an intersecting caller access mask.
@@ -674,32 +826,33 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
                 {
                     // The privileged policy: the script must have come from an archive and the
                     // caller must hold bit 2.
-                    if (!m_fromArchive)             { result = "Unauthorised method!"; return 0; }
-                    if (!(access & 2))              { result = "Unauthorised method!"; return 0; }
+                    if (!m_fromArchive)             { result = "Binding access denied"; return 2; }
+                    if (!(access & 2))              { result = "Binding access denied"; return 2; }
                 }
                 else if (!(static_cast<int>(access) & methodAccess))
                 {
-                    result = "Unauthorised method!";
-                    return 0;
+                    result = "Binding access denied";
+                    return 2;
                 }
 
                 // getType() is called four times in the original; once into a local is behaviourally
                 // identical because the binding cannot change underneath it.
                 const int type = binding->getType();               // vtbl +0x14
-                if (type == 2 && argc != 0) { result = "Property is only readable!"; return 0; }
-                if (type == 3 && argc == 0) { result = "Property is only setable!";  return 0; }
+                if (type == 2 && argc != 0) { result = "Property rejects writes"; return 2; }
+                if (type == 3 && argc == 0) { result = "Property rejects reads";  return 2; }
                 // Properties accept zero arguments for a read or one for a write.
-                if (type == 1 && argc > 1)  { result = "Properties only takes one argument!"; return 0; }
+                if ((type == 1 || type == 3) && argc > 1)
+                { result = "Property accepts at most one value"; return 2; }
 
                 if (argc < binding->getMinNoArgs())                // vtbl +0x28
                 {
-                    result = "Too few arguments, " + token;
-                    return 0;
+                    result = "Binding needs more arguments: " + token;
+                    return 2;
                 }
                 if (argc > binding->getMaxNoArgs())                // vtbl +0x2C
                 {
-                    result = "Too many arguments, " + token;
-                    return 0;
+                    result = "Binding received excess arguments: " + token;
+                    return 2;
                 }
 
                 // the noExecution gate, 0x8440F2F-0x8440F40. Every check above still runs and can
@@ -707,29 +860,50 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
                 if (m_currentLevel && m_currentLevel->m_beginNoExecutionDepth > 0)
                     return 1;
 
-                // Publish the executing console before invoking the binding.
-                g_executingConsole = this;
-
-                result = binding->execute(args, argc);             // vtbl +0x58, returns by value
+                // ELF 0x08440F41..0x0844116E: Wrapper exposes its console::Object here.
+                console::Object* object = static_cast<console::Object*>(binding->getObject());
+                if (!object)
+                {
+                    g_executingConsole = this;
+                    result = binding->execute(args, argc);
+                }
+                else if (!(object->getFlags() & 1))
+                    result = object->execute(args, argc, nullptr);
+                else
+                {
+                    console::Object* property = console::manager->getObjectProperty(object->m_type);
+                    if (!property) { result = "Binding has no active object property"; return 2; }
+                    if (property->getFlags() & 1)
+                    { result = "Nested method object properties are unavailable"; return 2; }
+                    void* receiver = property->getReturnObjectPtr(nullptr);
+                    void* converted = object->applyConverter(receiver);
+                    if (!converted && !receiver) { result = "Binding has no active receiver"; return 2; }
+                    result = object->execute(args, argc, receiver);
+                }
 
                 // Status 0 exposes the binding's result to output or redirection; status 1 would suppress it.
                 // An empty result remains silent through output().
+                storeResult(destination);
                 return 0;
             }
         }
     }
 
-    // [CHOSEN] the failure report. The original produces specific messages per failure mode.
-    result = "unknown command: " + line;
-    return 0;
+    // ELF 84452FA -> 843F3F8 / BF2.exe 6A0064: missing separator returns status 2.
+    result = "Command needs an object and method separated by a dot";
+    return 2;
 }
 
 
+// BF2VoipServer.dll 0x10015180
+// BF2VoipServer.exe 0x0040F700
 void Console::setConsoleActive(bool active)
 {
     m_consoleActive = active;
 }
 
+// BF2VoipServer.dll 0x10015190
+// BF2VoipServer.exe 0x0040F710
 bool Console::getConsoleActive()
 {
     return m_consoleActive;
@@ -744,12 +918,16 @@ void Console::saveCommandHistory(const std::string&)
 }
 
 // Initializes parser containers and resets the level. m_unknown14 remains uninitialized.
+// BF2VoipServer.dll 0x1001C110
+// BF2VoipServer.exe 0x00415FF0
 OldConsole::Level::Level()
 {
     reset();
 }
 
 // Clears the parser level, including its scoped variables and constants.
+// BF2VoipServer.dll 0x10017F80
+// BF2VoipServer.exe 0x00411F20
 void OldConsole::Level::reset()
 {
     m_variables.clear();
@@ -772,12 +950,14 @@ void OldConsole::Level::reset()
     m_ifOpen      = false;
     m_elseSeen    = false;
 
-    m_unknown40 = false;
+    m_returning = false;
 }
 
 // Constructs the console at full access with empty global scope and enabled echo/error output.
 // History and completion containers use the rebuilt STL layout; this is not a retail object overlay.
 // Chosen initialization of fields the retail constructor leaves unwritten is marked at each member.
+// BF2VoipServer.dll 0x1001C580; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00416460; identity only, this voice copy differs from the current implementation
 OldConsole::OldConsole()
     : m_consoleCompiler(0)
     , m_maxHistorySize(1024)
@@ -813,6 +993,8 @@ OldConsole::OldConsole()
 }
 
 // Destroys member containers. Does not invoke the exit callback or free the console compiler.
+// BF2VoipServer.dll 0x1001C310
+// BF2VoipServer.exe 0x004161F0
 OldConsole::~OldConsole()
 {
 }
@@ -821,6 +1003,8 @@ OldConsole::~OldConsole()
 // Drops empty lines, wraps after maxLineSize + 1 characters and prefixes continuations with one
 // space. History eviction removes the oldest entry. [CHOSEN, not recovered] std::string accumulation
 // replaces the retail fixed stack buffer, whose exact capacity remains [UNRESOLVED].
+// BF2VoipServer.dll 0x10017700; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00411990; identity only, this voice copy differs from the current implementation
 void OldConsole::output(const std::string& text)
 {
     std::string line;
@@ -864,6 +1048,8 @@ void OldConsole::pushOutputLine(const std::string& line)
 
 // Returns matching names and values, listed from outermost to innermost scope.
 // The filter is a case-insensitive prefix; an empty filter matches everything.
+// BF2VoipServer.dll 0x100165E0
+// BF2VoipServer.exe 0x00410810
 std::string OldConsole::listVariables(const std::string& filter)
 {
     std::string out;
@@ -895,6 +1081,8 @@ std::string OldConsole::listVariables(const std::string& filter)
 }
 
 // Identical, over the constants map at Level + 12 instead of Level + 0.
+// BF2VoipServer.dll 0x10016790
+// BF2VoipServer.exe 0x004109C0
 std::string OldConsole::listConstants(const std::string& filter)
 {
     std::string out;
@@ -928,6 +1116,8 @@ std::string OldConsole::listConstants(const std::string& filter)
 // Enter and Tab use the local testing access policy, or end-user access on mainConsole
 // when that policy is disabled. Delete clears the whole line.
 // [UNRESOLVED] Return contract beyond the current void declaration.
+// BF2VoipServer.dll 0x1001BCE0; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00415BC0; identity only, this voice copy differs from the current implementation
 void OldConsole::updateAsciiKey(char key)
 {
     switch (key)
@@ -1037,6 +1227,8 @@ void OldConsole::updateAsciiKey(char key)
 // Preserve access filtering, registration order and the asymmetric command/argument behavior.
 // Retail buffer bounds and the argument-prefix off-by-one are recorded defects, not repaired here.
 // Argument-registration methods are empty in the dedicated image.
+// BF2VoipServer.dll 0x1001AF90; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00414E70; identity only, this voice copy differs from the current implementation
 void OldConsole::autoCompletion()
 {
     char* const line = m_currentLineBuffer;
@@ -1329,6 +1521,8 @@ void OldConsole::autoCompletion()
 
 // Processes one key, writes the current edit line and appends newly emitted output to newLines.
 // An extended-key prefix is retained for the next call and returns without updating outputs.
+// BF2VoipServer.dll 0x1001C060
+// BF2VoipServer.exe 0x00415F40
 void OldConsole::update(char key, std::string& currentLine, std::vector<std::string>& newLines)
 {
     char translated = key;
@@ -1362,6 +1556,8 @@ void OldConsole::update(char key, std::string& currentLine, std::vector<std::str
 }
 
 // Applies the first active mapped navigation input; each axis must exceed 0.5.
+// BF2VoipServer.dll 0x10015A40
+// BF2VoipServer.exe 0x0040FD90
 void OldConsole::updateGameInput(const GameInput& input)
 {
     const int savedAccess = mainConsole->getAccess();
@@ -1380,6 +1576,8 @@ void OldConsole::updateGameInput(const GameInput& input)
 }
 
 // Stores the borrowed compiler pointer without destroying any previous compiler.
+// BF2VoipServer.dll 0x10015210
+// BF2VoipServer.exe 0x0040F790
 void OldConsole::setConsoleCompiler(ConsoleCompiler* compiler)
 {
     m_consoleCompiler = compiler;
@@ -1388,9 +1586,13 @@ void OldConsole::setConsoleCompiler(ConsoleCompiler* compiler)
 // No per-frame key-macro update is required.
 // The fifth member of this class in that state, after the loadCommandHistory quartet. Five bytes
 // is a push/pop/ret: there is no body to write, and inventing one would be fiction.
+// BF2VoipServer.dll 0x100151A0
+// BF2VoipServer.exe 0x0040F720
 void OldConsole::updateKeyMacros(const GameInput&) { }
 
 // Binds script to key 1 through 12. Returns false for other keys; an empty script is a valid replacement.
+// BF2VoipServer.dll 0x10015300
+// BF2VoipServer.exe 0x0040F880
 bool OldConsole::bindKeyToConsoleScript(int key, const std::string& script)
 {
     if (static_cast<unsigned int>(key - 1) > 11u)
@@ -1401,6 +1603,8 @@ bool OldConsole::bindKeyToConsoleScript(int key, const std::string& script)
 }
 
 // Returns the working file and line formatted as file(line).
+// BF2VoipServer.dll 0x10015340
+// BF2VoipServer.exe 0x0040F8C0
 std::string OldConsole::getWorkingFileAndLine() const
 {
     return formatString("%s(%d)", getWorkingFile().c_str(), m_currentScriptLine);
@@ -1408,6 +1612,8 @@ std::string OldConsole::getWorkingFileAndLine() const
 
 // Replaces the edited line. The fixed 256-byte copy exceeds the declared 132-byte buffer;
 // callers must account for this existing overflow behavior.
+// BF2VoipServer.dll 0x10015250
+// BF2VoipServer.exe 0x0040F7D0
 void OldConsole::setCurrentLine(std::string& line)
 {
     std::strncpy(m_currentLineBuffer, line.c_str(), 256);   // 256 into 132 - see above
@@ -1416,6 +1622,8 @@ void OldConsole::setCurrentLine(std::string& line)
 
 // Stores the history limit and trims oldest entries.
 // The command-history setter trims against the output-history limit, preserving the existing behavior.
+// BF2VoipServer.dll 0x10017370; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x004115A0; identity only, this voice copy differs from the current implementation
 void OldConsole::setMaxHistorySize(int size)
 {
     m_maxHistorySize = size;
@@ -1424,6 +1632,8 @@ void OldConsole::setMaxHistorySize(int size)
         m_lines.pop_front();
 }
 
+// BF2VoipServer.dll 0x100173C0; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x004115F0; identity only, this voice copy differs from the current implementation
 void OldConsole::setMaxCommandHistorySize(int size)
 {
     m_maxCommandHistorySize = size;
@@ -1436,6 +1646,8 @@ void OldConsole::setMaxCommandHistorySize(int size)
 // Appends the visible history window and current prompt to out without clearing it.
 // rows reserves space for the prompt and, when scrolled back, a 60-character '+' marker.
 // The current input line is always appended, even when no history fits.
+// BF2VoipServer.dll 0x1001BF70
+// BF2VoipServer.exe 0x00415E50
 void OldConsole::getLines(int rows, std::vector<std::string>& out) const
 {
     const int total = static_cast<int>(m_lines.size());
@@ -1476,6 +1688,8 @@ void OldConsole::getLines(int rows, std::vector<std::string>& out) const
 // updates the nearest existing declaration without creating one. Level zero persists across scripts.
 
 // Sets a variable in the current scope. Returns true for a new name, false when replacing an existing value.
+// BF2VoipServer.dll 0x10017A00
+// BF2VoipServer.exe 0x00411C90
 bool OldConsole::addVariable(const std::string& name, const std::string& value)
 {
     Level& level = m_levels[m_depth];
@@ -1494,6 +1708,8 @@ bool OldConsole::addVariable(const std::string& name, const std::string& value)
 }
 
 // Adds a constant to the current scope. Returns false and keeps the old value when already declared.
+// BF2VoipServer.dll 0x10017AB0
+// BF2VoipServer.exe 0x00411D40
 bool OldConsole::addConstant(const std::string& name, const std::string& value)
 {
     Level& level = m_levels[m_depth];
@@ -1506,31 +1722,67 @@ bool OldConsole::addConstant(const std::string& name, const std::string& value)
 }
 
 
+// BF2VoipServer.dll 0x1001C470
+// BF2VoipServer.exe 0x00416350
 void OldConsole::setEchoErrors(bool v)            { m_echoErrors = v; }             // +0x16D
+// BF2VoipServer.dll 0x1001C480
+// BF2VoipServer.exe 0x00416360
 bool OldConsole::getEchoErrors() const            { return m_echoErrors; }
+// BF2VoipServer.dll 0x1001C490
+// BF2VoipServer.exe 0x00416370
 void OldConsole::setEcho(bool v)                  { m_echo = v; }                   // +0x16E
+// BF2VoipServer.dll 0x1001C4A0
+// BF2VoipServer.exe 0x00416380
 bool OldConsole::getEcho() const                  { return m_echo; }
 
+// BF2VoipServer.dll 0x1001C4B0
+// BF2VoipServer.exe 0x00416390
 void OldConsole::setMaxLineSize(int v)            { m_maxLineSize = v; }            // +0xF8
+// BF2VoipServer.dll 0x1001C4C0
+// BF2VoipServer.exe 0x004163A0
 int  OldConsole::getMaxLineSize() const           { return m_maxLineSize; }
+// BF2VoipServer.dll 0x1001C4D0
+// BF2VoipServer.exe 0x004163B0
 int  OldConsole::getMaxHistorySize() const        { return m_maxHistorySize; }      // +0x40
+// BF2VoipServer.dll 0x1001C4E0
+// BF2VoipServer.exe 0x004163C0
 int  OldConsole::getMaxCommandHistorySize() const { return m_maxCommandHistorySize; } // +0x70
 
+// BF2VoipServer.dll 0x1001C4F0
+// BF2VoipServer.exe 0x004163D0
 void OldConsole::setUseRelativePaths(bool v)      { m_useRelativePaths = v; }       // +0x114
+// BF2VoipServer.dll 0x1001C500
+// BF2VoipServer.exe 0x004163E0
 bool OldConsole::getUseRelativePaths() const      { return m_useRelativePaths; }
+// BF2VoipServer.dll 0x1001C510
+// BF2VoipServer.exe 0x004163F0
 void OldConsole::setAllowMultipleFileLoad(bool v) { m_allowMultipleFileLoad = v; }  // +0x120
+// BF2VoipServer.dll 0x1001C520
+// BF2VoipServer.exe 0x00416400
 bool OldConsole::getAllowMultipleFileLoad() const { return m_allowMultipleFileLoad; }
 
 // getWorkingPath/getWorkingFile are `add eax, 118h` / `add eax, 11Ch` - they hand back the member
 // itself, not a copy. setWorkingPath is a tail call into std::string::assign on the same address.
+// BF2VoipServer.dll 0x1001C530
+// BF2VoipServer.exe 0x00416410
 const std::string& OldConsole::getWorkingPath() const   { return m_workingPath; }   // +0x118
+// BF2VoipServer.dll 0x1001C540
+// BF2VoipServer.exe 0x00416420
 void OldConsole::setWorkingPath(const std::string& p)   { m_workingPath.assign(p); }
+// BF2VoipServer.dll 0x1001C550
+// BF2VoipServer.exe 0x00416430
 const std::string& OldConsole::getWorkingFile() const   { return m_workingFile; }   // +0x11C
 
+// BF2VoipServer.dll 0x100152A0
+// BF2VoipServer.exe 0x0040F820
 void OldConsole::setAccess(int v)                 { m_access = v; }                 // +0x124
+// BF2VoipServer.dll 0x1001C560
+// BF2VoipServer.exe 0x00416440
 int  OldConsole::getAccess() const                { return m_access; }
 
 // Stores the exit callback and its user data for console-driven shutdown.
+// BF2VoipServer.dll 0x1001C450
+// BF2VoipServer.exe 0x00416330
 void OldConsole::setExitCallBack(void (*fn)(void*), void* userData)
 {
     m_exitCallBack     = fn;        // +0x158
@@ -1538,6 +1790,8 @@ void OldConsole::setExitCallBack(void (*fn)(void*), void* userData)
 }
 
 // Installs the hook consulted before normal command handling.
+// BF2VoipServer.dll 0x1001C570
+// BF2VoipServer.exe 0x00416450
 void OldConsole::setHandleCommandHook(bool (*hook)(const char*, int))
 {
     m_handleCommandHook = hook;     // +0x45C
@@ -1554,6 +1808,8 @@ void OldConsole::removeAutoComplArgument(const std::string&) { }
 // Pushes or pops a script scope and updates m_currentLevel.
 // Push returns false at depth 9; pop returns false at depth 0. Entry resets the new scope and
 // exit resets the departing scope. Neither operation clears the persistent global scope.
+// BF2VoipServer.dll 0x10018040
+// BF2VoipServer.exe 0x00411FE0
 bool OldConsole::incDepth()
 {
     if (m_depth > 8)
@@ -1565,6 +1821,8 @@ bool OldConsole::incDepth()
     return true;
 }
 
+// BF2VoipServer.dll 0x10018090
+// BF2VoipServer.exe 0x00412030
 bool OldConsole::decDepth()
 {
     if (m_depth <= 0)
@@ -1578,6 +1836,8 @@ bool OldConsole::decDepth()
 
 // Runs a script with full access and clears the flag afterward.
 // Nested calls do not restore the outer flag's prior value.
+// BF2VoipServer.dll 0x100152B0
+// BF2VoipServer.exe 0x0040F830
 bool OldConsole::runFullAccess(const std::string& file,
                                const std::string& a1, const std::string& a2,
                                const std::string& a3, const std::string& a4,
@@ -1597,6 +1857,8 @@ bool OldConsole::runFullAccess(const std::string& file,
 // An input path without any dot receives .con; relative resolution uses m_workingPath when enabled.
 // Arguments become v_arg1..v_arg8 and v_noArg; the script's v_result is copied to result.
 // Returns false on file open/read failure. A true return does not report individual command success.
+// BF2VoipServer.dll 0x1001A6A0; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00414640; identity only, this voice copy differs from the current implementation
 bool OldConsole::run(const std::string& filePath,
                      const std::string& arg1, const std::string& arg2,
                      const std::string& arg3, const std::string& arg4,
@@ -1627,7 +1889,7 @@ bool OldConsole::run(const std::string& filePath,
     if (!file.open(fileName, static_cast<IFileSystem::FileMode>(2),
                    static_cast<IFileSystem::FileAccess>(0), 2))
     {
-        result = "Could not open file: " + fileName + "!";
+        result = "Script could not be opened: " + fileName;
         return false;
     }
 
@@ -1652,7 +1914,7 @@ bool OldConsole::run(const std::string& filePath,
         const unsigned int bytesRead = file.read(text, fileSize);
         if (bytesRead != static_cast<unsigned int>(fileSize))
         {
-            result = "Could not read file: " + fileName + "!";
+            result = "Script could not be read: " + fileName;
             mainConsole->setAccess(savedAccess);
             delete[] text;                     // see the leak note at the end of this function
             return false;
@@ -1749,6 +2011,8 @@ bool OldConsole::run(const std::string& filePath,
 // Relative resolution uses m_workingPath; names without any dot receive .inc. Working-file state
 // is restored afterward and v_result is copied to result. Returns false on open/read failure,
 // except that a missing file explicitly requested with the .tweak extension succeeds.
+// BF2VoipServer.dll 0x10016CE0; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x00410F10; identity only, this voice copy differs from the current implementation
 bool OldConsole::include(const std::string& file,
                          const std::string& arg1, const std::string& arg2,
                          const std::string& arg3, const std::string& arg4,
@@ -1786,7 +2050,7 @@ bool OldConsole::include(const std::string& file,
         if (compareIgnoreCase(extractFileExt(file).c_str(), "tweak") == 0)
             return true;
 
-        result = "Could not open file: " + fileName + "!";
+        result = "Script could not be opened: " + fileName;
         return false;
     }
 
@@ -1798,7 +2062,7 @@ bool OldConsole::include(const std::string& file,
         const unsigned int bytesRead = f.read(text, fileSize);
         if (bytesRead != static_cast<unsigned int>(fileSize))
         {
-            result = "Could not read file: " + fileName + "!";
+            result = "Script could not be read: " + fileName;
             delete[] text;                          // see the leak note at the end of run()
             return false;
         }
@@ -1906,6 +2170,8 @@ OldConsole* mainConsole = &g_mainConsole;      // ds:0x898CBE4, .data relocation
 
 // Executes each input line with an appended newline and appends one result per line.
 // The output list is not cleared. The three flags are forwarded to executeLine.
+// BF2VoipServer.dll 0x1001C1A0
+// BF2VoipServer.exe 0x00416080
 void OldConsole::executeLines(const std::list<std::string>& lines, std::list<std::string>& results,
                               bool outputToConsole, bool outputError, bool addToHistory)
 {

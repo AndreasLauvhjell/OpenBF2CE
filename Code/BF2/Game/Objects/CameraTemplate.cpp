@@ -29,6 +29,10 @@ CameraTemplate::CameraTemplate()
     , m_chaseDistance(-1.0f)         // +572
     , m_chaseAngle(0.30000001f)      // +576
     , m_chaseOffset{0.0f, 0.0f, 0.0f} // +580
+    // ELF 0x81DE1A2..0x81DE2D8; BF2.exe 0x5A32C3..0x5A34B0;
+    // dedicated PE 0x5F1053..0x5F1240. Five records, each ending with 1.0f.
+    , m_unresolved270{0, 0, 1, 1, 0, 0, -1, 1, 0, 1, 0, 1,
+                      1, 0, 0, 1, -1, 0, 0, 1}
     // ELF C1/C2 0x81DE2F0 / 0x81DE0C0 write 1.2 literally at +0x2DC/+0x2E0; PE ctor
     // BF2.exe 0x5A3210 writes the same values at +0x38C/+0x390 (0x5A33B7/0x5A33C1). These defaults
     // matter even before content overrides them; stock SoldierCamera authors both as 1.1.

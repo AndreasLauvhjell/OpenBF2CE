@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Diagnostic geometry pooling, sorting and frustum submission.
 // Source placement is attested by the PE's DebugRenderer.cpp diagnostic path.
 #ifdef BF2_IMAGE_RENDDX9
@@ -410,7 +414,7 @@ void debugRendererQueueBounds(const float* bounds)
     transform.m[10] = bounds[5] - bounds[2];
     // PE 0x1016EBC0 stores the z sum before multiplying each component by one half.
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-    // [CHOSEN, not recovered] Native extended expression/store policy.
+    // [CHOSEN, not recovered] Shared native numeric arm and explicit store policy.
     using namespace bf2x87;
     const float z = store(add(wide(bounds[5]),wide(bounds[2])));
     transform.m[12] = store(mul(add(wide(bounds[3]),wide(bounds[0])),wide(0.5f)));

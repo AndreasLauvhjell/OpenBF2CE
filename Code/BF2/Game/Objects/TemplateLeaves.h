@@ -67,6 +67,21 @@ class EmitterTemplate : public SimpleObjectTemplate
 
           void setStartProbability(float);
           void updateNumAlternateTemplates();
+          // Distribution edits preserve the embedded random-generator state.
+          void setIntensity(ContRandDist distribution, float value, float variation, bool relative);
+          void setDelay(ContRandDist distribution, float value, float variation, bool relative);
+          void setTimeToLive(ContRandDist distribution, float value, float variation, bool relative);
+          void setRelativePositionInDof(ContRandDist distribution, float value, float variation, bool relative);
+          void setRelativePositionInUp(ContRandDist distribution, float value, float variation, bool relative);
+          void setRelativePositionInRight(ContRandDist distribution, float value, float variation, bool relative);
+          void setPositionalSpeedInDof(ContRandDist distribution, float value, float variation, bool relative);
+          void setPositionalSpeedInUp(ContRandDist distribution, float value, float variation, bool relative);
+          void setPositionalSpeedInRight(ContRandDist distribution, float value, float variation, bool relative);
+          void setRotationalSpeedInDof(ContRandDist distribution, float value, float variation, bool relative);
+          void setRotationalSpeedInUp(ContRandDist distribution, float value, float variation, bool relative);
+          void setRotationalSpeedInRight(ContRandDist distribution, float value, float variation, bool relative);
+          void setIntensityOverTime(int index, float value);
+          void clearIntensityOverTime(int first, int last);
 
           // Names from the retail script writer; offsets here refer to the ELF. PE strings
           // have a different size, so callers must use these members rather than raw offsets.
@@ -119,6 +134,10 @@ class EnvMapTemplate : public SimpleObjectTemplate
           virtual bool writeBinary(io::IStream*) const;              // +0x20  -  returns false
           virtual bool readBinary(io::IStream*);                     // +0x24  -  returns false
           virtual bool makeScript(io::IStream*);
+          void setSize(float size);
+          float getSize();
+          void setIsStatic(bool isStatic);
+          bool getIsStatic() const;
           void* m_envMap; };                                        // ELF+168 / clientPE+214, borrowed renderer template
 
 // createObject returns null on dedicated builds and a GroundEffectBundle on the client.
@@ -231,7 +250,7 @@ class AreaObjectTemplate : public BundleTemplate
           void setTriggerRadius(float);
           float getTriggerRadius();
           std::vector<Vec2> m_linePoints;       // ELF +0x17C / PE +0x230
-          float m_triggerRadius;               // ELF +0x188 / PE +0x23C; ctor leaves unwritten
+          float m_triggerRadius;               // ELF +0x188 / PE +0x23C; retail skips, defined zero here
           LocalBoundingBox m_areaBounds;        // ELF +0x18C / PE +0x240
 };
 
@@ -278,7 +297,9 @@ class SpringTemplate : public BundleTemplate
           float getStrength() const { return m_strength; }           // (+0x198)
           float getDamping() const { return m_damping; }             // (+0x194)
           // Non-virtual console setters for spring strength and damping.
+          // BF2.exe 0x006529D0
           void  setStrength(float v) { m_strength = v; }             // (+0x198)
+          // BF2.exe 0x006529E0
           void  setDamping(float v)  { m_damping = v; }              // (+0x194)
           // Spring fixation and response; rotateUV scrolls texture instead of rotating the mesh.
           /* 0x17C */ Vec3  m_positionalFixation;                    // ctor 0

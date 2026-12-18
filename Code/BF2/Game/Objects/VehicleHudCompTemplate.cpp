@@ -37,6 +37,7 @@ namespace world {
 namespace {
 
 // The handle is std::intptr_t: int on x86, the full texture address on native x64.
+// BF2.exe 0x0065A2F0
 std::intptr_t resolveVehicleHudIcon(std::string name)
 {
 #if !DEDICATED
@@ -76,6 +77,7 @@ IPostProcessComp* cachedPostProcess(IObject* object)
 
 class VehicleHudComp : public IVehicleHudComp
 {
+// BF2.exe 0x0068A270.
 public:
     explicit VehicleHudComp(VehicleHudCompTemplate* componentTemplate)
         : m_refCount(1), m_template(componentTemplate), m_isPlayingPantingSound(false)
@@ -98,6 +100,7 @@ public:
             return const_cast<VehicleHudComp*>(this);
         return 0;
     }
+// BF2.exe 0x00689F00.
     virtual unsigned int getInterfaceID() const { return IID_IVehicleHudComp; }
     virtual void init(IObject* object) { m_object = object; }
     virtual void setObject(IObject* object) { m_object = object; }
@@ -247,6 +250,7 @@ public:
         return 0;
     }
 
+// BF2.exe 0x00689FE0.
     virtual bool getShowOnCamMode(int mode) { return m_template->getShowOnCamMode(mode); }
 
     virtual void playingPantingSound(bool)
@@ -262,7 +266,9 @@ public:
         g_bfSound->playSound(m_template->m_vehicleHudInfo.injurySound);    // ds:A23DC0 +2C
     }
 
+// BF2.exe 0x00689F10.
     virtual VehicleHudIcons* getHudIcons() { return &m_template->m_vehicleHudIcons; }
+// BF2.exe 0x0068ABD0.
     virtual VehicleHudInfo* getHudInfo() { return &m_template->m_vehicleHudInfo; }
     virtual ~VehicleHudComp() {}
 
@@ -280,6 +286,7 @@ private:
     bool m_isPlayingPantingSound;
 };
 
+// BF2.exe 0x0065B650
 VehicleHudCompTemplate::VehicleHudCompTemplate()
     : m_refCount(1), m_needsBuild(true), m_unknownString10(), m_unknownString14(),
       m_vehicleHudIcons()
@@ -340,8 +347,11 @@ void* VehicleHudCompTemplate::queryInterface(unsigned int iid) const
         return static_cast<io::IConsoleSaveable*>(const_cast<VehicleHudCompTemplate*>(this));
     return 0;
 }
+// BF2.exe 0x0065B140
 unsigned int VehicleHudCompTemplate::getClassID() const { return CID_VehicleHudCompTemplate; }
+// BF2.exe 0x0065B150
 unsigned int VehicleHudCompTemplate::getInterfaceID() { return IID_IVehicleHudCompTemplate; }
+// BF2.exe 0x0065A350
 IObjectComponent* VehicleHudCompTemplate::createComponent()
 {
     if (m_needsBuild)
@@ -358,15 +368,19 @@ void* VehicleHudCompTemplate::queryImplementation(unsigned int cid)
 
 void VehicleHudCompTemplate::setGuiIndex(int value) { m_vehicleHudInfo.guiIndex = value; }
 int VehicleHudCompTemplate::getGuiIndex() { return m_vehicleHudInfo.guiIndex; }
+// BF2.exe 0x0065B160
 void VehicleHudCompTemplate::setHudName(std::string value)
 {
     m_vehicleHudInfo.hudName = value;
     m_vehicleHudInfo.hudSid = value;
 }
+// BF2.exe 0x0065B1E0
 void VehicleHudCompTemplate::setHudSid(std::string value) { setHudName(value); }
+// BF2.exe 0x0065B1A0
 std::string VehicleHudCompTemplate::getHudName() { return m_vehicleHudInfo.hudName; }
 std::string VehicleHudCompTemplate::getHudSid() { return m_vehicleHudInfo.hudSid; }
 
+// BF2.exe 0x0065B930
 void VehicleHudCompTemplate::setVehicleIcon(const std::string& value)
 {
     m_vehicleHudIcons.vehicleIcons.clear();
@@ -374,6 +388,7 @@ void VehicleHudCompTemplate::setVehicleIcon(const std::string& value)
     m_vehicleHudIcons.vehicleIconPtrs.clear();
     m_vehicleHudIcons.vehicleIconPtrs.push_back(resolveVehicleHudIcon(value));
 }
+// BF2.exe 0x0065A590
 void* VehicleHudCompTemplate::getVehicleIcon(int index)
 {
     std::vector<std::string>::iterator icon = m_vehicleHudIcons.vehicleIcons.begin();
@@ -381,16 +396,19 @@ void* VehicleHudCompTemplate::getVehicleIcon(int index)
         icon += index;
     return &*icon;
 }
+// BF2.exe 0x0065B530
 void VehicleHudCompTemplate::addVehicleIcon(const std::string& value)
 {
     m_vehicleHudIcons.vehicleIcons.push_back(value);
     m_vehicleHudIcons.vehicleIconPtrs.push_back(resolveVehicleHudIcon(value));
 }
+// BF2.exe 0x0065B480
 int VehicleHudCompTemplate::getVehicleIconNumber() const
 {
     return static_cast<int>(m_vehicleHudIcons.vehicleIcons.size());
 }
 
+// BF2.exe 0x0065B9D0
 void VehicleHudCompTemplate::setAbilityIcon(const std::string& value)
 {
     m_vehicleHudIcons.abilityIcons.clear();
@@ -398,6 +416,7 @@ void VehicleHudCompTemplate::setAbilityIcon(const std::string& value)
     m_vehicleHudIcons.abilityIconPtrs.clear();
     m_vehicleHudIcons.abilityIconPtrs.push_back(resolveVehicleHudIcon(value));
 }
+// BF2.exe 0x0065A5C0
 void* VehicleHudCompTemplate::getAbilityIcon(int index)
 {
     std::vector<std::string>::iterator icon = m_vehicleHudIcons.abilityIcons.begin();
@@ -405,41 +424,65 @@ void* VehicleHudCompTemplate::getAbilityIcon(int index)
         icon += index;
     return &*icon;
 }
+// BF2.exe 0x0065B5C0
 void VehicleHudCompTemplate::addAbilityIcon(const std::string& value)
 {
     m_vehicleHudIcons.abilityIcons.push_back(value);
     m_vehicleHudIcons.abilityIconPtrs.push_back(resolveVehicleHudIcon(value));
 }
+// BF2.exe 0x0065B4B0
 int VehicleHudCompTemplate::getAbilityIconNumber() const
 {
     return static_cast<int>(m_vehicleHudIcons.abilityIcons.size());
 }
 
+// BF2.exe 0x0065B210
 void VehicleHudCompTemplate::setShowCrossHair(bool value) { m_vehicleHudInfo.showCrossHair = value; }
+// BF2.exe 0x0065B220
 bool VehicleHudCompTemplate::getShowCrossHair() { return m_vehicleHudInfo.showCrossHair; }
+// BF2.exe 0x0065B230
 void VehicleHudCompTemplate::setUsePlayerIcon(bool value) { m_vehicleHudInfo.usePlayerIcon = value; }
+// BF2.exe 0x0065B240
 bool VehicleHudCompTemplate::getUsePlayerIcon() { return m_vehicleHudInfo.usePlayerIcon; }
+// BF2.exe 0x0065B2D0
 void VehicleHudCompTemplate::setDisableOnSprint(bool value) { m_vehicleHudInfo.disableOnSprint = value; }
+// BF2.exe 0x0065B2E0
 bool VehicleHudCompTemplate::getDisableOnSprint() { return m_vehicleHudInfo.disableOnSprint; }
+// BF2.exe 0x0065B250
 void VehicleHudCompTemplate::setUseChildHud(bool value) { m_vehicleHudInfo.useChildHud = value; }
+// BF2.exe 0x0065B260
 bool VehicleHudCompTemplate::getUseChildHud() { return m_vehicleHudInfo.useChildHud; }
+// BF2.exe 0x0065B270
 void VehicleHudCompTemplate::setStandardHelpEnabled(bool value) { m_vehicleHudInfo.standardHelpEnabled = value; }
+// BF2.exe 0x0065B280
 bool VehicleHudCompTemplate::getStandardHelpEnabled() { return m_vehicleHudInfo.standardHelpEnabled; }
+// BF2.exe 0x0065B4E0
 void VehicleHudCompTemplate::setVehicleIconPos(const Vec2& value) { m_vehicleHudInfo.vehicleIconPos = value; }
-const Vec2& VehicleHudCompTemplate::getVehicleIconPos() { return m_vehicleHudInfo.vehicleIconPos; }
+// BF2.exe 0x0065B500
+// ELF 0x0822D2D0 also copies both words to the caller's hidden result buffer.
+Vec2 VehicleHudCompTemplate::getVehicleIconPos() { return m_vehicleHudInfo.vehicleIconPos; }
+// BF2.exe 0x0065B290
 void VehicleHudCompTemplate::setHasTurretIcon(bool value) { m_vehicleHudInfo.hasTurretIcon = value; }
+// BF2.exe 0x0065B2A0
 bool VehicleHudCompTemplate::getHasTurretIcon() { return m_vehicleHudInfo.hasTurretIcon; }
+// BF2.exe 0x0065B2B0
 void VehicleHudCompTemplate::setShowInfo(bool value) { m_vehicleHudInfo.showInfo = value; }
+// BF2.exe 0x0065B2C0
 bool VehicleHudCompTemplate::getShowInfo() { return m_vehicleHudInfo.showInfo; }
+// BF2.exe 0x0065B2F0
 void VehicleHudCompTemplate::setIsCoDriver(bool value) { m_vehicleHudInfo.isCoDriver = value; }
+// BF2.exe 0x0065B300
 bool VehicleHudCompTemplate::getIsCoDriver() { return m_vehicleHudInfo.isCoDriver; }
 
+// BF2.exe 0x0065AF50
 void VehicleHudCompTemplate::setShowOnCamMode(int mode)
 {
     m_vehicleHudInfo.showOnCamModes.clear();
     m_vehicleHudInfo.showOnCamModes.push_back(mode);
 }
+// BF2.exe 0x0065AFC0
 void VehicleHudCompTemplate::addShowOnCamMode(int mode) { m_vehicleHudInfo.showOnCamModes.push_back(mode); }
+// BF2.exe 0x0065A5F0
 bool VehicleHudCompTemplate::getShowOnCamMode(int mode)
 {
     for (std::vector<int>::const_iterator it = m_vehicleHudInfo.showOnCamModes.begin();
@@ -451,17 +494,21 @@ bool VehicleHudCompTemplate::getShowOnCamMode(int mode)
     return false;
 }
 
+// BF2.exe 0x0065A3D0
 void VehicleHudCompTemplate::setMiniMapIcon(std::string value)
 {
     m_vehicleHudIcons.miniMapIcon = value;
     m_vehicleHudIcons.miniMapIconPtr = resolveVehicleHudIcon(value);
 }
+// BF2.exe 0x0065B330
 std::string VehicleHudCompTemplate::getMiniMapIcon() { return m_vehicleHudIcons.miniMapIcon; }
+// BF2.exe 0x0065A380
 void VehicleHudCompTemplate::setTypeIcon(std::string value)
 {
     m_vehicleHudIcons.typeIcon = value;
     m_vehicleHudIcons.typeIconPtr = resolveVehicleHudIcon(value);
 }
+// BF2.exe 0x0065B310
 std::string VehicleHudCompTemplate::getTypeIcon() { return m_vehicleHudIcons.typeIcon; }
 void VehicleHudCompTemplate::setMiniMapIconSize(int value) { m_vehicleHudInfo.miniMapIconSize = value; }
 int VehicleHudCompTemplate::getMiniMapIconSize() { return m_vehicleHudInfo.miniMapIconSize; }
@@ -475,15 +522,18 @@ void VehicleHudCompTemplate::setMiniMapIconLeaderSize(std::string value)
     else if (getLowerCase(value) == "large")
         m_vehicleHudInfo.miniMapIconLeaderSizeValue = 2;
 }
+// BF2.exe 0x0065B350
 std::string VehicleHudCompTemplate::getMiniMapIconLeaderSize()
 {
     return m_vehicleHudInfo.miniMapIconLeaderSize;
 }
+// BF2.exe 0x0065A540
 void VehicleHudCompTemplate::setSpottedIcon(const std::string& value)
 {
     m_vehicleHudIcons.spottedIcon = value;
     m_vehicleHudIcons.spottedIconPtr = resolveVehicleHudIcon(value);
 }
+// BF2.exe 0x0065B370
 std::string VehicleHudCompTemplate::getSpottedIcon() { return m_vehicleHudIcons.spottedIcon; }
 void VehicleHudCompTemplate::setSpottedIconSize(int value) { m_vehicleHudInfo.spottedIconSize = value; }
 int VehicleHudCompTemplate::getSpottedIconSize() { return m_vehicleHudInfo.spottedIconSize; }
@@ -499,7 +549,9 @@ int VehicleHudCompTemplate::getEnablePostProcessingOnGuiIndex()
 }
 void VehicleHudCompTemplate::setVehicleType(int value) { m_vehicleHudInfo.vehicleType = value; }
 int VehicleHudCompTemplate::getVehicleType() { return m_vehicleHudInfo.vehicleType; }
+// BF2.exe 0x0065B390
 void VehicleHudCompTemplate::setUseSelectionIcons(bool value) { m_vehicleHudInfo.useSelectionIcons = value; }
+// BF2.exe 0x0065B3A0
 bool VehicleHudCompTemplate::getUseSelectionIcons() { return m_vehicleHudInfo.useSelectionIcons; }
 void VehicleHudCompTemplate::setDisplaySelectionOnEnter(bool value)
 {
@@ -514,9 +566,13 @@ void VehicleHudCompTemplate::setUseVehicleCommRose(bool value)
     m_vehicleHudInfo.useVehicleCommRose = value;
 }
 bool VehicleHudCompTemplate::getUseVehicleCommRose() { return m_vehicleHudInfo.useVehicleCommRose; }
+// BF2.exe 0x0065B3D0
 void VehicleHudCompTemplate::setPantingSound(std::string value) { m_vehicleHudInfo.pantingSound = value; }
+// BF2.exe 0x0065B3F0
 std::string VehicleHudCompTemplate::getPantingSound() { return m_vehicleHudInfo.pantingSound; }
+// BF2.exe 0x0065B410
 void VehicleHudCompTemplate::setInjurySound(std::string value) { m_vehicleHudInfo.injurySound = value; }
+// BF2.exe 0x0065B430
 std::string VehicleHudCompTemplate::getInjurySound() { return m_vehicleHudInfo.injurySound; }
 
 bool VehicleHudCompTemplate::makeScript(io::IStream* stream)

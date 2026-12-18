@@ -16,6 +16,8 @@ namespace dice {
 namespace hfe {
 
 // Allocates and initializes the platform mutex payload.
+// BF2VoipServer.dll 0x10009550; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x0040EAD0; identity only, this voice copy differs from the current implementation
 Mutex::Mutex()
 {
 #if defined(_WIN32)
@@ -54,6 +56,8 @@ Mutex::Mutex()
 
 
 // Destroys the owned platform mutex when present.
+// BF2VoipServer.dll 0x10009590; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x0040ECC0; identity only, this voice copy differs from the current implementation
 Mutex::~Mutex()
 {
     if (m_mutex == 0)               // the null check is in the binary, not defensive padding
@@ -72,6 +76,8 @@ Mutex::~Mutex()
 }
 
 // Acquires the platform mutex. Lock errors are not reported to the caller.
+// BF2VoipServer.dll 0x10009570
+// BF2VoipServer.exe 0x0040EAF0
 void Mutex::lock()
 {
 #if defined(_WIN32)
@@ -82,6 +88,8 @@ void Mutex::lock()
 }
 
 // The same shape.
+// BF2VoipServer.dll 0x10009580
+// BF2VoipServer.exe 0x0040EB00
 void Mutex::unlock()
 {
 #if defined(_WIN32)

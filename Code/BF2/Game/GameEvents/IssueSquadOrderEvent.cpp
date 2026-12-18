@@ -61,6 +61,9 @@ int IssueSquadOrderEvent::getType() const
     return GEIssueSquadOrder;
 }
 
+// ELF 0x08074570: the dedicated event logger is empty.
+void IssueSquadOrderEvent::logInfo(bool, int) {}
+
 namespace {
 // Both execute arms rebuild a SquadOrder from the event's fields before dispatching - the same six
 // copies in the same order. Written once here; the ELF has it twice, inlined.

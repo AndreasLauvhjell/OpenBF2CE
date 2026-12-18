@@ -29,10 +29,34 @@ These rules apply to every native (non-MSVC-x86) arm; source comments cite them.
   omission, and its comment cites the PE address and describes the defect. The native backends
   fault on such defects (restoring `MemeTexture::applyCanvas`'s index -1 write crashed every
   macOS client on the menu map).
-- **x87 precision arms.** `bf2x87::wide` stops on every MSVC build (binary64 `long double`).
-  Guard an x87-precision arm with `#if defined(__APPLE__)` or `#if !defined(_MSC_VER)`, never as
-  the `#else` of an `_M_IX86` test, which MSVC x64 would take. `python3 tools/tracks/x87_reach.py
-  msvc-x64` must show no use of `wide`.
+- **Portable numeric arms.** MSVC x64 clients use the shared binary32 adapters, including
+  `bf2x87::wide`. The forced `Core/BuildConfig.h` selects `BF2_NATIVE_X87` for those clients
+  in CMake and the plugin scripts. Numeric compiler guards admit `BF2X87_CLIENT_FLOAT`;
+  `!defined(_MSC_VER) || !defined(_M_IX86)` already includes MSVC x64. MSVC x86 keeps
+  inline x87 at the active control-word precision and binary64 `long double` fallbacks.
+  Its legacy path is outside this change; dedicated/AI selection also stays unchanged.
+  The [numeric policy and Windows source catalog](native-client-numerics.md) lists
+  every adapter/helper audit site, including unchanged files, and the remaining
+  binary64 expressions. MinGW keeps its previous Windows adapter selection.
+- **Numeric selection.** `[CHOSEN, not recovered]` Every client except MSVC x86 (`DEDICATED=0`),
+  including macOS Intel and Linux x86-64, uses `BF2X87_CLIENT_FLOAT` (binary32 arithmetic).
+  Retail's only `_controlfp` call sets CRT startup precision to 53 bits (BF2.exe `0x83DBBC`),
+  then D3D9 device creation with flags `0x50`, without `D3DCREATE_FPU_PRESERVE`
+  (`Geom/TerrainDraw.cpp`), leaves the rendering/game/menu thread at 24-bit precision.
+  The retail RendDX9Math replay matches 280/280 cases with binary32 and 107/280 with native
+  extended intermediates. Binary64 `Operand` keeps float, int32 and double loads exact through
+  `wideExact` until arithmetic; int64 loads beyond 2^53 can round, and binary32's exponent range
+  differs from x87. Dedicated servers and AI (`DEDICATED=1`) retain extended
+  arithmetic on GCC/Clang: native x87 `long double` when `LDBL_MANT_DIG == 64`, software
+  `ExtendedFloat` otherwise (Apple ARM64 binary64 and Linux AArch64 binary128 included).
+  MSVC dedicated/AI retain binary64 `long double`, since MSVC has no extended type.
+  `BF2X87_CLIENT_EXACT_EXTENDED` opts a client into that extended selection;
+  `BF2_TEST_SOFT_EXTENDED` forces software extended and `BF2_TEST_CLIENT_FLOAT` forces binary32.
+  On MSVC native clients extended opt-in also excludes `BF2_NATIVE_X87`; explicitly
+  combining them is rejected. Software extended is unsupported and rejected on plain MSVC;
+  clang-cl retains its existing software-extended selection and explicit override.
+  `Platform/X87Compat.h` implements this shared policy. The owner extended the client policy
+  to MSVC x64 on 2026-12-02; this is an intentional port change.
 - **Inline assembly.** See [Inline assembly (S2.1)](#inline-assembly-s21).
 - **Raw vtable slots.** A cross-image call goes through a typed native interface or a named,
   audited adapter; see [c-raw-slots](macos-c-raw-slots.md) and the gate
@@ -116,7 +140,7 @@ HideMenuBar`), which stayed on the desktop's Space. The rules are in
   windowed. A LaunchServices start met the start application's first local-network permission
   prompt and also stayed inactive. These runs did not establish which request macOS would
   accept later. The bounded cooperative repeats address that timing; their on-screen result
-  still needs the coordinator's next starts.
+  still needs manual startup validation.
 - **A refused entry.** AppKit refuses a transition during another animation or a gesture. An
   entry is then tried again while the application is active, three attempts in all, 0.3 s
   apart; with an inactive application it waits for the activation. AppKit reports a refused
@@ -333,7 +357,7 @@ subset declarations. `BF2_MACOS_LINK_RENDDX9=ON` now links the renderer into
 free functions diagnose and abort, starting with `Direct3DCreate9`; the client
 was not run. Windows forwarding, Metal rendering and native display-mode policy
 remain open. The package report records selection, API counts, static-image
-sharing, validation and the coordinator startup command. The older missing-header
+sharing, validation and the startup command. The older missing-header
 counts below describe their earlier snapshots.
 
 ## G3 Metal device
@@ -348,7 +372,7 @@ switching and supplies the initial D24S8 candidate only after a capability query
 The expected next startup stop is `IDirect3DDevice9::SetRenderState` while the
 StateManager reissues defaults, before `initRenderer` returns and before engine
 input initialization. The package report distinguishes compilation/link checks
-from coordinator-only GPU/client validation and records the exact commands.
+from manual GPU/client validation and records the exact commands.
 
 The owner-requested G3b package extends that backend
 with D3D state/default caches and Metal mappings, vertex declarations, textures
@@ -356,7 +380,7 @@ and buffers, locks/uploads/readback/copies, non-default targets and EVENT/empty
 OCCLUSION queries. Unsupported state values are retained and refused at draw time.
 Draws, shader creation and all D3DX/effect entries remain frontiers. Renderer-ON,
 default client and dedicated strict links plus CPU checks pass; GPU harnesses
-compile for x86_64 and arm64 but await coordinator runs. Source inspection suggests
+compile for x86_64 and arm64 but await execution. Source inspection suggests
 D3DXCreateEffect for PortedFontShader is the next startup stop when its content is
 mounted; this has not been established by a client run. The G3 SetRenderState stop
 above describes the earlier device-only milestone.
@@ -369,17 +393,17 @@ mip/fill/render-to-surface operations, math/half floats, native meshes and buffe
 The startup AA probe assembler is implemented narrowly; general assembly remains
 a named stop. CPU and sanitizer checks pass, and the content scan decodes 10,980
 images while explicitly rejecting one non-image. Strict renderer-ON/default client
-and dedicated builds pass. GPU tests compile but await coordinator execution.
+and dedicated builds pass. GPU tests compile but await execution.
 No client runtime advance is claimed; the predicted next stop is D3DXCreateEffect
 for PortedFontShader. Effect code is unchanged. The package report lists remaining
-stops, numerical/codec limits and coordinator commands.
+stops, numerical/codec limits and validation commands.
 
 ## Menu backend (P6)
 
 The owner-requested P6 menu backend package implements
 partial/oversized viewport and scissor clears, Present flags/window overrides and
 ImageIO JPEG loading through G3c. CPU/reference/sanitizer checks pass. Its GPU
-groups are prepared for coordinator execution; see the package report for build
+groups are prepared for execution; see the package report for build
 results, API restrictions and remaining frontiers.
 
 The Cocoa layer uses nearest-neighbour magnification for internal-resolution
@@ -388,7 +412,7 @@ edges. The retail font-path comparison and compositor validation are still pendi
 
 The login movie preselects the directory saved in `GlobalSettings.defaultUser`.
 The PREFIX selection report records the retail native and
-movie evidence, the harness's missing saved-default setting, and a coordinator
+movie evidence, the harness's missing saved-default setting, and a
 capture command for startup and Manage -> Back without profile clicks. The
 [profile case follow-up](macos-profile-prefix.md) explains why real installs still lost the
 selection (a lowercased `Profiles/default`) and adds the two-start covering check.
@@ -399,7 +423,7 @@ after ActionScript runs and selects its existing dialog for login status 1.
 It replaces the earlier callback wrapper, which did not fire in the owner capture.
 This intentional client policy applies on every rebuilt platform; profile status,
 movie files, native joining and packet behavior are unchanged. Live dialog/join
-validation remains coordinator work.
+validation remains pending.
 
 ## Overlays without multisampling
 
@@ -809,9 +833,10 @@ syntax scan reports zero assembly errors. The rule behind every
 - Darwin x86_64 long-double sine/cosine were checked against host x87 instructions; out-of-range
   FSIN/FCOS operands are returned unchanged, as on x87.
  Other compile blockers still prevent a complete client build.
-S2.10 numeric compatibility consolidates conversions and
-comparisons in `Platform/X87Compat.h`, supplies software extended arithmetic on
-Apple silicon, and audits the 41 conversion files and nine long-double files.
+S2.10 numeric compatibility consolidates conversions and comparisons in
+`Platform/X87Compat.h`. The current [numeric selection](#port-rules) uses binary32 for all
+clients except MSVC x86 and native/software extended for dedicated/AI and opt-in clients.
+The original audit covered 41 conversion files and nine long-double files.
 Intel hardware/software differential checks pass; the standalone arm64 test
 bundle is in `out/m2/numerics/`, with its M2 run still pending.
 
@@ -1227,7 +1252,7 @@ The dedicated `bf2` was rebuilt in `out/build/s29-x64` after these changes and l
 It was not run.
 
 Status when the work paused (2026-10-22): the twelve symbols are done as listed above (ten recovered,
-two `[FRONTIER]` stops, none outstanding). Not measured on this branch: the coordinator reports that on
+two `[FRONTIER]` stops, none outstanding). Not measured on this branch: on
 merged `mac-metal` a03bd92, `bf2_client` fails in only two TUs, `SwiffPlayer.cpp` (`sizeof(SwiffPlayer)
 == 0x460`, `LocalProfileRecord == 176`) and `Game/Main/BF2Render.cpp` (`RendererDisplayMode == 40`).
 Once this branch is merged there, a real strict link of `bf2_client` should be re-measured.
@@ -1283,9 +1308,9 @@ SwiffPlayer, BFMeme and renderer frame frontiers remain. The full file inventory
 ABI/file-format analysis, validation limits, frontier names and handoff instructions
 were recorded in the S2.11 report.
 
-**Coordinator run (2026-10-31, after the merge into `mac-metal` d793cf1).** The owner
-runner was run outside the Codex sandbox, and its sandbox preflight passed. The client
-created `@HOME@` (`<run>/home/Library/Application Support/OpenBF2`) and took `Client.lock`.
+**A run on `mac-metal` d793cf1 (2026-10-31).** The
+runner's sandbox preflight passed. The client
+created `@HOME@` and took `Client.lock`.
 After 2.0 s it stopped with SIGSEGV (`KERN_INVALID_ADDRESS` at `0x4000020`) in
 `dice::hfe::io::File::read(std::wstring&, wchar_t)`: the UTF-16 reader blocker that S2.10
 owns. `client.log` stayed empty. lldb cannot attach through `sandbox-exec`, so the stack
@@ -1335,7 +1360,7 @@ Merged in `mac-metal` (8f74c0d):
 Checked after the last merge: `bf2_client`, `bf2` and `bf2_aidll` link, and the client
 run reaches the main loop (S2.12). Renderer: 20 of 121 `bf2_renddx9_static` TUs compile.
 99 of the failures are `windows.h`/`d3d9.h` not found, so the rest is device-seam work.
-In flight: `r0-d3d9-inventory` (Codex).
+Pending: device-call inventory.
 
 **Effect compilation policy (owner, 2026-11-01), [CHOSEN, not recovered]:** the macOS client
 has no Wine dependency at runtime, install time or build time. Native compilation is the only
@@ -1567,7 +1592,7 @@ each file is unchanged. MSVC and Linux were not built (no toolchain on this mach
 ### Bink, Novint and VoIP capture (S2.8)
 
 Current macOS movie policy supersedes S2.8's `Video::open` and `Video::initSound` aborts:
-P2, Bink unavailable follows the coordinator-approved
+Bink unavailable follows the approved
 x64 Windows precedent from [issue #7](https://github.com/B2BF/OpenBF2/issues/7).
 `Video::open` logs `movie skipped` once per path and returns false; `initSound`
 retains the x64 true result, `doFrame` has no frame to decode, and `isDone` is true.

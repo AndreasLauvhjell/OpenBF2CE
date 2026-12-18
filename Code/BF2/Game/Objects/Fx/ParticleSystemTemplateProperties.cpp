@@ -520,6 +520,7 @@ void SpriteParticleSystemTemplateBase::setRandomIntensity(float value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064F890
 float SpriteParticleSystemTemplateBase::getRandomIntensity() const
 {
     return static_cast<IParticleSpriteSystemTemplate*>(m_impl)->getRandomIntensity();
@@ -633,6 +634,7 @@ bool SpriteParticleSystemTemplate::getAnimationEnable() const
 }
 
 
+// BF2.exe 0x0064BF60
 void SpriteParticleSystemTemplate::setAnimationPlayOnce(bool value)
 {
     if (m_impl)
@@ -708,6 +710,39 @@ unsigned int SpriteParticleSystemTemplate::getAnimationFrameCountX() const
 }
 
 
+// ELF 0x08213620/0x08213670, BF2.exe 0x0064C020/0x0064D360: descriptor
+// ELF +0x234/+0x238 (PE +0x230/+0x234), followed by a fresh
+// descriptor lookup and conditional refresh on writes. Reads require a descriptor.
+void SpriteParticleSystemTemplate::setAnimationFrameWidth(unsigned int value)
+{
+    if (m_impl)
+    {
+        static_cast<IParticleSystemTemplateType0*>(m_impl)->setAnimationFrameWidth(value);
+        if (m_impl)
+            m_impl->refreshDerivedState();
+    }
+}
+unsigned int SpriteParticleSystemTemplate::getAnimationFrameWidth() const
+{
+    return static_cast<IParticleSystemTemplateType0*>(m_impl)->getAnimationFrameWidth();
+}
+
+// ELF 0x08213690/0x08213780, BF2.exe 0x0064C060/0x0064D3B0:
+// descriptor ELF +0x23C/+0x240 (PE +0x238/+0x23C); same refresh ordering.
+void SpriteParticleSystemTemplate::setAnimationFrameHeight(unsigned int value)
+{
+    if (m_impl)
+    {
+        static_cast<IParticleSystemTemplateType0*>(m_impl)->setAnimationFrameHeight(value);
+        if (m_impl)
+            m_impl->refreshDerivedState();
+    }
+}
+unsigned int SpriteParticleSystemTemplate::getAnimationFrameHeight() const
+{
+    return static_cast<IParticleSystemTemplateType0*>(m_impl)->getAnimationFrameHeight();
+}
+
 void SpriteParticleSystemTemplate::setAnimationFrameWidthRelative(float value)
 {
     if (m_impl)
@@ -719,6 +754,7 @@ void SpriteParticleSystemTemplate::setAnimationFrameWidthRelative(float value)
 }
 
 
+// BF2.exe 0x0064C0E0
 void SpriteParticleSystemTemplate::setAnimationFrameHeightRelative(float value)
 {
     if (m_impl)
@@ -758,12 +794,14 @@ void NonScreenAlignedParticleSystemTemplate::setRotationSpeed(float value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064DF80
 float NonScreenAlignedParticleSystemTemplate::getRotationSpeed() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getRotationSpeed();
 }
 
 
+// BF2.exe 0x0064D3C0
 void NonScreenAlignedParticleSystemTemplate::setRandomRotationSpeed(float value)
 {
     if (m_impl)
@@ -773,12 +811,14 @@ void NonScreenAlignedParticleSystemTemplate::setRandomRotationSpeed(float value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064DF90
 float NonScreenAlignedParticleSystemTemplate::getRandomRotationSpeed() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getRandomRotationSpeed();
 }
 
 
+// BF2.exe 0x0064D210
 void NonScreenAlignedParticleSystemTemplate::setRandomRotation(float value)
 {
     if (m_impl)
@@ -788,12 +828,14 @@ void NonScreenAlignedParticleSystemTemplate::setRandomRotation(float value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064DFA0
 float NonScreenAlignedParticleSystemTemplate::getRandomRotation() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getRandomRotation();
 }
 
 
+// BF2.exe 0x0064D250
 void NonScreenAlignedParticleSystemTemplate::setPivotOffset(const Vec2& value)
 {
     if (m_impl)
@@ -803,12 +845,14 @@ void NonScreenAlignedParticleSystemTemplate::setPivotOffset(const Vec2& value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064D290
 Vec2 NonScreenAlignedParticleSystemTemplate::getPivotOffset() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getPivotOffset();
 }
 
 
+// BF2.exe 0x0064D2A0
 void NonScreenAlignedParticleSystemTemplate::setSelfShadowIntensity(float value)
 {
     if (m_impl)
@@ -818,12 +862,14 @@ void NonScreenAlignedParticleSystemTemplate::setSelfShadowIntensity(float value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064E030
 float NonScreenAlignedParticleSystemTemplate::getSelfShadowIntensity() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getSelfShadowIntensity();
 }
 
 
+// BF2.exe 0x0064D370
 void NonScreenAlignedParticleSystemTemplate::setAnimationEnable(bool value)
 {
     if (m_impl)
@@ -833,12 +879,14 @@ void NonScreenAlignedParticleSystemTemplate::setAnimationEnable(bool value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064DFD0
 bool NonScreenAlignedParticleSystemTemplate::getAnimationEnable() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getAnimationEnable();
 }
 
 
+// BF2.exe 0x0064D2E0
 void NonScreenAlignedParticleSystemTemplate::setAnimationPlayOnce(bool value)
 {
     if (m_impl)
@@ -848,6 +896,7 @@ void NonScreenAlignedParticleSystemTemplate::setAnimationPlayOnce(bool value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064DFC0
 bool NonScreenAlignedParticleSystemTemplate::getAnimationPlayOnce() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getAnimationPlayOnce();
@@ -863,6 +912,7 @@ void NonScreenAlignedParticleSystemTemplate::setAnimationRandomizedStartFrame(bo
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064DFB0
 bool NonScreenAlignedParticleSystemTemplate::getAnimationRandomizedStartFrame() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getAnimationRandomizedStartFrame();
@@ -878,6 +928,7 @@ void NonScreenAlignedParticleSystemTemplate::setAnimationSpeed(float value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064DFE0
 float NonScreenAlignedParticleSystemTemplate::getAnimationSpeed() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getAnimationSpeed();
@@ -893,6 +944,7 @@ void NonScreenAlignedParticleSystemTemplate::setAnimationFrameCount(unsigned int
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064E010
 unsigned int NonScreenAlignedParticleSystemTemplate::getAnimationFrameCount() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getAnimationFrameCount();
@@ -908,11 +960,47 @@ void NonScreenAlignedParticleSystemTemplate::setAnimationFrameCountX(unsigned in
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064E020
 unsigned int NonScreenAlignedParticleSystemTemplate::getAnimationFrameCountX() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getAnimationFrameCountX();
 }
 
+
+// ELF 0x08205B60/0x08205BB0, BF2.exe 0x0064BFA0/0x0064DFF0:
+// descriptor ELF +0x224/+0x228 (PE +0x220/+0x224). The second m_impl
+// test is after the descriptor write, and reads retain the shipped null precondition.
+void NonScreenAlignedParticleSystemTemplate::setAnimationFrameWidth(unsigned int value)
+{
+    if (m_impl)
+    {
+        static_cast<IParticleSystemTemplateType4*>(m_impl)->setAnimationFrameWidth(value);
+        if (m_impl)
+            m_impl->refreshDerivedState();
+    }
+}
+// BF2.exe 0x0064DFF0
+unsigned int NonScreenAlignedParticleSystemTemplate::getAnimationFrameWidth() const
+{
+    return static_cast<IParticleSystemTemplateType4*>(m_impl)->getAnimationFrameWidth();
+}
+
+// ELF 0x08205BD0/0x08205CC0, BF2.exe 0x0064BFE0/0x0064E000:
+// descriptor ELF +0x22C/+0x230 (PE +0x228/+0x22C); same refresh ordering.
+void NonScreenAlignedParticleSystemTemplate::setAnimationFrameHeight(unsigned int value)
+{
+    if (m_impl)
+    {
+        static_cast<IParticleSystemTemplateType4*>(m_impl)->setAnimationFrameHeight(value);
+        if (m_impl)
+            m_impl->refreshDerivedState();
+    }
+}
+// BF2.exe 0x0064E000
+unsigned int NonScreenAlignedParticleSystemTemplate::getAnimationFrameHeight() const
+{
+    return static_cast<IParticleSystemTemplateType4*>(m_impl)->getAnimationFrameHeight();
+}
 
 void NonScreenAlignedParticleSystemTemplate::setAnimationFrameWidthRelative(float value)
 {
@@ -947,6 +1035,7 @@ void NonScreenAlignedParticleSystemTemplate::setTextureName(const std::string& v
 }
 
 
+// BF2.exe 0x0064DF70
 const std::string& NonScreenAlignedParticleSystemTemplate::getTextureName() const
 {
     return static_cast<IParticleSystemTemplateType4*>(m_impl)->getTextureName();
@@ -1128,6 +1217,8 @@ void TrailSystemTemplate::setTextureOffsetVelocity(float value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064D360 also serves SpriteParticleSystemTemplate::getAnimationFrameWidth.
+// The same +0x234 tail dispatch returns float for this descriptor and unsigned int for sprites.
 float TrailSystemTemplate::getTextureOffsetVelocity() const
 {
     return static_cast<IParticleSystemTemplateType2*>(m_impl)->getTextureOffsetVelocity();
@@ -1142,6 +1233,7 @@ void TrailSystemTemplate::setNumPlanes(unsigned int value)
             m_impl->refreshDerivedState();
     }
 }
+// BF2.exe 0x0064D3B0 also serves SpriteParticleSystemTemplate::getAnimationFrameHeight.
 unsigned int TrailSystemTemplate::getNumPlanes() const
 {
     return static_cast<IParticleSystemTemplateType2*>(m_impl)->getNumPlanes();
@@ -1268,5 +1360,16 @@ float ParticleSystemTemplateBase::getGasCloudDamage() const
 {
     return m_impl->getGasCloudDamage();
 }
+
+// ELF 0x08205010/0x08205020, 0x0820E280/0x0820E290,
+// 0x08210750/0x08210760 and 0x08212730/0x08212740.
+bool NonScreenAlignedParticleSystemTemplate::writeBinary(io::IStream*) const { return false; }
+bool NonScreenAlignedParticleSystemTemplate::readBinary(io::IStream*) { return false; }
+bool ParticleSystemTemplateBase::writeBinary(io::IStream*) const { return false; }
+bool ParticleSystemTemplateBase::readBinary(io::IStream*) { return false; }
+bool SpriteParticleSystemTemplateBase::writeBinary(io::IStream*) const { return false; }
+bool SpriteParticleSystemTemplateBase::readBinary(io::IStream*) { return false; }
+bool SpriteParticleSystemTemplate::writeBinary(io::IStream*) const { return false; }
+bool SpriteParticleSystemTemplate::readBinary(io::IStream*) { return false; }
 
 } } } // namespace dice::hfe::world

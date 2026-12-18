@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Full operational instructions read from BF2.exe, including construction and the descriptor.
 // No raw Node suffix dispatch is introduced.
 #include "MovePointer.h"
@@ -16,7 +20,7 @@ namespace {
 // bits when the caller selects extended precision (82B302..82B384).
 float moveOffset(float value, float start, float origin)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     float result;
     __asm {
@@ -27,11 +31,11 @@ float moveOffset(float value, float start, float origin)
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     return static_cast<float>(static_cast<double>(value) - start + origin);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float result;
     // [CHOSEN, not recovered] Preserve x87 extended subtract/add.
     result = bf2x87::offset(value, start, origin);
@@ -40,7 +44,7 @@ float moveOffset(float value, float start, float origin)
 }
 float outlineThickness(float dimension) // 82B6D9..82B6EF and three repeated arms
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     float result;
     __asm {
@@ -51,17 +55,18 @@ float outlineThickness(float dimension) // 82B6D9..82B6EF and three repeated arm
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     return static_cast<float>(1.0 - dimension + dimension);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float result;
     // [CHOSEN, not recovered] Preserve x87 extended cancellation.
     result = bf2x87::offset(1.0f, dimension, dimension);
     return result;
 #endif
 }
+// BF2.exe 0x0082B560
 TransformNode* asTransform(Node* node)
 {
     if (!node) return nullptr;
@@ -78,6 +83,7 @@ class SelectTransformVisitor : public NodeVisitor
 public:
     SelectTransformVisitor(TransformNode** selected, float* position)
         : NodeVisitor(0), m_selected(selected), m_position(position) {}
+    // BF2.exe 0x0082B5A0
     void visit(System* system, Node*& node, const Rect* bounds, NodeState* state) override
     {
         if (!node || !(state->target < 0.0f)) return;
@@ -103,6 +109,7 @@ class PaintTransformVisitor : public NodeVisitor
 public:
     PaintTransformVisitor(TransformNode** selected, bool* next)
         : NodeVisitor(0), m_selected(selected), m_next(next) {}
+    // BF2.exe 0x0082B660
     void visit(System* system, Node*& node, const Rect* bounds, NodeState* state) override
     {
         if (*m_next) {
@@ -166,6 +173,7 @@ MovePointer::MovePointer()
 MovePointer::~MovePointer() {} // 82B8D0, inherited Pointer owns no graphic
 // 82B900: guarded "dice::meme::MovePointer" descriptor (table 94A04C). Its table 949FF0 overrides
 // exactly the slots declared in MovePointer.h; the rest are Pointer's.
+// BF2.exe 0x0082B900
 TypeDescriptor* MovePointer::getClassType()
 {
     static ClassTypeDescriptor<MovePointer, Pointer> type("dice::meme::MovePointer");
@@ -173,6 +181,7 @@ TypeDescriptor* MovePointer::getClassType()
 }
 TypeDescriptor* MovePointer::getType() { return getClassType(); }
 unsigned int MovePointer::getObjectSize() { return sizeof(MovePointer); }
+// BF2.exe 0x0082B240
 bool MovePointer::paint(System* system)
 {
     if (!Pointer::paint(system)) return false;
@@ -185,6 +194,7 @@ bool MovePointer::paint(System* system)
     }
     return true;
 }
+// BF2.exe 0x0082B2C0
 bool MovePointer::setPosition(System* system, float x, float y)
 {
     if (!Pointer::setPosition(system, x, y)) return false;
@@ -219,6 +229,7 @@ bool MovePointer::setPosition(System* system, float x, float y)
     }
     return true;
 }
+// BF2.exe 0x0082B3F0
 bool MovePointer::event1(System* system, int first, int, int) // 82B3F0; no enabled guard
 {
     system->lockPointer();
@@ -248,6 +259,7 @@ bool MovePointer::event1(System* system, int first, int, int) // 82B3F0; no enab
     m_resizing = first == 4;
     return true;
 }
+// BF2.exe 0x0082B940
 bool MovePointer::event2(System* system, int, int) // 82B940; no enabled guard
 {
     system->unlockPointer();

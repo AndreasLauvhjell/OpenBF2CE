@@ -21,6 +21,7 @@ DIDEVICEOBJECTDATA mouseEvents[128];
 const char mouseSource[] = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\IO\\Input\\MouseDevice.cpp";
 }
 
+// BF2.exe 0x006D8160
 MouseDevice::MouseDevice()
     : m_refCount(1), m_buttons(0), m_previousButtons(0), m_active(false),
       m_pollTime(0), m_device(0), m_samples(), m_peakSamples(),
@@ -36,6 +37,7 @@ MouseDevice::MouseDevice()
     // DirectInput pointer. In particular, destruction before init is not safe.
 }
 
+// BF2.exe 0x006D80E0
 MouseDevice::~MouseDevice()
 {
     if (m_device) {
@@ -52,6 +54,7 @@ MouseDevice::~MouseDevice()
 
 void MouseDevice::addRef() { ++m_refCount; }
 int MouseDevice::getRef() { return m_refCount; }
+// BF2.exe 0x006D86F0
 int MouseDevice::release()
 {
     const int count = --m_refCount;
@@ -59,6 +62,7 @@ int MouseDevice::release()
         delete this;
     return count;
 }
+// BF2.exe 0x006D6A40
 void* MouseDevice::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IInputDevice || iid == IID_IAdvancedInputDevice)
@@ -68,6 +72,7 @@ void* MouseDevice::queryInterface(unsigned int iid) const
 InputDeviceTypes MouseDevice::getType() const { return static_cast<InputDeviceTypes>(1); }
 InputDeviceMode MouseDevice::getCooperativeMode() const { return m_mode; }
 
+// BF2.exe 0x006D78C0
 bool MouseDevice::setCooperativeMode(InputDeviceMode mode)
 {
     const DWORD flags = mode ? DISCL_NONEXCLUSIVE | DISCL_BACKGROUND
@@ -78,6 +83,7 @@ bool MouseDevice::setCooperativeMode(InputDeviceMode mode)
     return true;
 }
 
+// BF2.exe 0x006D7940
 bool MouseDevice::setCooperativeModeForWindow(HWND window, InputDeviceMode mode)
 {
     const DWORD flags = mode ? DISCL_NONEXCLUSIVE | DISCL_FOREGROUND
@@ -88,6 +94,7 @@ bool MouseDevice::setCooperativeModeForWindow(HWND window, InputDeviceMode mode)
     return true;
 }
 
+// BF2.exe 0x006D7980
 bool MouseDevice::activate()
 {
     if (!m_device)
@@ -104,6 +111,7 @@ bool MouseDevice::activate()
     return true;                                        // also when Acquire fails
 }
 
+// BF2.exe 0x006D8090
 bool MouseDevice::deActivate()
 {
     if (!m_device)
@@ -118,25 +126,31 @@ bool MouseDevice::deActivate()
     return true;
 }
 
+// BF2.exe 0x006D8140
 bool MouseDevice::isActive() const { return m_device && m_active; }
 int MouseDevice::getNumAxes() const { return m_numAxes; }
 int MouseDevice::getNumButtons() const { return m_numButtons; }
+// BF2.exe 0x006D7A90
 float MouseDevice::readAxis(InputDeviceAxes axis, bool) const
 {
     return m_invertAxis[axis] ? -m_axes[axis] : m_axes[axis];
 }
+// BF2.exe 0x006D7A10
 void MouseDevice::setInvertAxis(InputDeviceAxes axis, bool invert)
 {
     if (axis <= m_numAxes) m_invertAxis[axis] = invert;
 }
+// BF2.exe 0x006D7A30
 bool MouseDevice::getInvertAxis(InputDeviceAxes axis) const
 {
     return axis <= m_numAxes ? m_invertAxis[axis] : false;
 }
+// BF2.exe 0x006D7A50
 void MouseDevice::setAxisScale(InputDeviceAxes axis, float scale)
 {
     if (axis <= m_numAxes) m_axisScale[axis] = scale;
 }
+// BF2.exe 0x006D7A70
 float MouseDevice::getAxisScale(InputDeviceAxes axis) const
 {
     return axis <= m_numAxes ? m_axisScale[axis] : 0.0f;
@@ -145,18 +159,22 @@ float MouseDevice::getAxisScale(InputDeviceAxes axis) const
 void MouseDevice::setAxisAdd(InputDeviceAxes, float) {}
 float MouseDevice::getAxisAdd(InputDeviceAxes) const { return 0.0f; }
 
+// BF2.exe 0x006D79B0
 bool MouseDevice::buttonDown(InputDeviceButtons button) const
 {
     return (m_buttons & button) != 0;
 }
+// BF2.exe 0x006D6B60
 bool MouseDevice::buttonPressed(InputDeviceButtons button) const
 {
     return (m_previousButtons & button) == 0 && (m_buttons & button) != 0;
 }
+// BF2.exe 0x006D6B80
 bool MouseDevice::buttonReleased(InputDeviceButtons button) const
 {
     return (m_previousButtons & button) != 0 && (m_buttons & button) == 0;
 }
+// BF2.exe 0x006D79D0
 float MouseDevice::buttonPressedSampleLatency(InputDeviceButtons button) const
 {
     for (unsigned int i = 0; i < 32; ++i)
@@ -165,6 +183,7 @@ float MouseDevice::buttonPressedSampleLatency(InputDeviceButtons button) const
     return 0.0f;
 }
 
+// BF2.exe 0x006D7AB0
 bool MouseDevice::getNextInput(InputDeviceAxes& axis, InputDeviceButtons& button,
                                InputDeviceKeys& key, bool& negative)
 {
@@ -193,6 +212,7 @@ bool MouseDevice::getNextInput(InputDeviceAxes& axis, InputDeviceButtons& button
     return false;
 }
 
+// BF2.exe 0x006D8200
 void MouseDevice::peakXYAxis(float& x, float& y)
 {
     y = 0.0f;
@@ -216,6 +236,7 @@ void MouseDevice::peakXYAxis(float& x, float& y)
         y = -y;
 }
 
+// BF2.exe 0x006D8300
 void MouseDevice::updateSamples(float deltaTime)
 {
     IControlMap* map = static_cast<IControlMapManager*>(controlMapManager)->getActive();
@@ -257,6 +278,7 @@ void MouseDevice::updateSamples(float deltaTime)
         m_axes[i] = map->getAxisScale(static_cast<InputDeviceAxes>(i)) * m_axes[i];
 }
 
+// BF2.exe 0x006D8570
 void MouseDevice::update(float deltaTime)
 {
     if (!m_active || !m_device)
@@ -306,6 +328,7 @@ void MouseDevice::update(float deltaTime)
     }
 }
 
+// BF2.exe 0x006D7BA0
 bool MouseDevice::initDirectInput()
 {
     const HRESULT result = DirectInput8Create(GetModuleHandleA(0), 0x800,
@@ -332,6 +355,7 @@ bool MouseDevice::initDirectInput()
     return false;
 }
 
+// BF2.exe 0x006D7EE0
 bool MouseDevice::init()
 {
     if (!inputDeviceManager)

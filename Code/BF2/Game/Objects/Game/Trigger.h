@@ -5,6 +5,7 @@
 #define GAME_OBJECTS_GAME_TRIGGER_H
 
 #include <vector>
+#include <iosfwd>
 
 #include "../Base/Bundle.h"
 #include "../Base/BundleTemplate.h"
@@ -27,6 +28,9 @@ enum TriggerType
     TriggerType_Object       = 8,
     TriggerType_ControlPoint = 16
 };
+
+std::ostream& operator<<(std::ostream&, TriggerType);
+std::istream& operator>>(std::istream&, TriggerType&);
 
 // Configures trigger id, event mask, probability, timing and per-player activation.
 // [UNRESOLVED] Radius has no identified console binding in this property group.

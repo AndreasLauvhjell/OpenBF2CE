@@ -41,6 +41,7 @@ const std::vector<world::IObject*>& weaponList(world::IPlayerControlObject* cont
 }
 }
 char HudMessages::s_emptyIcon = 0;
+// BF2.exe 0x0079E0E0
 HudMessages::HudMessages()
     : m_enabled(true), m_visible(false), m_selectedItem(-1), m_field010(0),
       m_itemCount(0), m_duration(10), m_remainingTime(10), m_field020(0.3), m_field028(0)
@@ -53,6 +54,7 @@ HudMessages::HudMessages()
         item.active = false;
     }
 }
+// BF2.exe 0x0079DDA0
 HudMessages::~HudMessages()
 {
     eventManager->unregisterEventHandler(ECGame, this);
@@ -62,6 +64,7 @@ HudMessages::~HudMessages()
 void HudMessages::handleEvent(EventCategory, unsigned int, EventNode*, void*) {} // RET16
 void HudMessages::init() {} // RET
 bool HudMessages::slot_0x0c() { return false; } // XOR AL,AL; RET
+// BF2.exe 0x0079DE60
 bool HudMessages::registerData()
 {
     static_cast<HudInformationLayer*>(g_hudInformationLayer)->registerBool("ShowItemSelect", &m_visible);
@@ -86,16 +89,19 @@ bool HudMessages::registerData()
     }
     return true;
 }
+// BF2.exe 0x0079E160
 bool HudMessages::update(float delta)
 {
     if (m_visible && m_remainingTime >= 0) m_remainingTime -= delta;
     else m_visible = false;
     return m_visible;
 }
+// BF2.exe 0x0079DFA0
 int HudMessages::getSelectedItem() { return m_items[m_selectedItem].id; }
 // 79E610 (66 B). The mouse wheel's next step: the following slot when it exists and is active,
 // otherwise a wrap to slot [0] - but only when [0] is active. Both select with the sound.
 // No lower bound on m_selectedItem, as shipped (-1, the constructor's value, steps to [0]).
+// BF2.exe 0x0079E610
 void HudMessages::selectNext(int)
 {
     if (!m_itemCount)
@@ -111,6 +117,7 @@ void HudMessages::selectNext(int)
 // the last slot when it is active, otherwise slot [0].
 // Unlike selectNext's wrap, that final fallback does not test [0]'s active byte - it selects
 // [0] regardless, as shipped.
+// BF2.exe 0x0079E660
 void HudMessages::selectPrevious(int)
 {
     if (!m_itemCount)
@@ -124,17 +131,20 @@ void HudMessages::selectPrevious(int)
     else
         selectItem(m_items[0].id, true);
 }
+// BF2.exe 0x0079DFB0
 int HudMessages::findItem(int item)
 {
     for (int i = 0; i < m_itemCount; ++i) if (m_items[i].id == item) return i;
     return 0;
 }
+// BF2.exe 0x0079E1A0
 int HudMessages::confirmSelection()
 {
     const int selected = m_selectedItem;
     m_visible = false;
     return m_items[selected].id;
 }
+// BF2.exe 0x0079DDF0
 void HudMessages::assignIcon(const char*& destination, const char* source)
 {
     if (!source) return;
@@ -149,6 +159,7 @@ void HudMessages::assignIcon(const char*& destination, const char* source)
         destination = copy;
     }
 }
+// BF2.exe 0x0079DFE0
 void HudMessages::compactItems()
 {
     for (int index = 0; index < 10; ++index) {
@@ -165,6 +176,7 @@ void HudMessages::compactItems()
         }
     }
 }
+// BF2.exe 0x0079E1B0
 void HudMessages::populateItems(std::vector<world::IObject*> objects)
 {
     for (world::IObject* object : objects) {
@@ -187,6 +199,7 @@ void HudMessages::populateItems(std::vector<world::IObject*> objects)
         ++m_itemCount;
     }
 }
+// BF2.exe 0x0079E2B0
 void HudMessages::selectItem(int item, bool playSound)
 {
     m_selectedItem = findItem(item);
@@ -224,6 +237,7 @@ void HudMessages::selectItem(int item, bool playSound)
 }
 // Refreshes the item list, selects the held item and updates visibility from the item count.
 // A failed prerequisite leaves the previous selection intact. An unknown item id selects the first entry.
+// BF2.exe 0x0079E6B0
 bool HudMessages::showItems()
 {
     if (world::IPlayer* const player = world::playerManager->getLocalHumanPlayer())
@@ -247,6 +261,7 @@ bool HudMessages::showItems()
     return m_visible;
 }
 
+// BF2.exe 0x0079E450
 bool HudMessages::refreshItems()
 {
     m_itemCount = 0;

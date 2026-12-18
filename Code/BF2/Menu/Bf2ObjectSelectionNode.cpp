@@ -24,16 +24,22 @@ class Bf2ObjectSelectionNodeTypeDescriptor final : public TypeDescriptor
 public:
     Bf2ObjectSelectionNodeTypeDescriptor()
         : TypeDescriptor("dice::meme::Bf2ObjectSelectionNode") {}
+    // BF2.exe 0x007CBD50
     TypeDescriptor* getBaseType() override { return Bf2TransformNode::getClassType(); }
+    // BF2.exe 0x007CBF30
     RuntimeObject* create() override // operator new(0x48), then a null name
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
         void* allocation = ::operator new(sizeof(Bf2ObjectSelectionNode));
         return allocation ? new(allocation) Bf2ObjectSelectionNode(nullptr) : nullptr;
     }
+    // BF2.exe 0x007CBD60
     void addInstance() override { ++bf2ObjectSelectionNodeInstances; }
+    // BF2.exe 0x007CBD70
     void removeInstance() override { --bf2ObjectSelectionNodeInstances; } // 7CBD70, no zero guard
+    // BF2.exe 0x007CBD80
     int getInstanceCount() override { return bf2ObjectSelectionNodeInstances; }
+    // BF2.exe 0x007CBD90
     unsigned int getInstanceSize() override { return sizeof(Bf2ObjectSelectionNode); }
 };
 }
@@ -41,6 +47,7 @@ public:
 // The base is built with five zeros - including a null name - and the
 // real name then goes through Bf2TransformNode::setName, which frees the clone
 // the base constructor just made. The pointer size starts at 32x32.
+// BF2.exe 0x007CBDC0
 Bf2ObjectSelectionNode::Bf2ObjectSelectionNode(const char* name)
     : Bf2TransformNode(nullptr, 0, 0, 0, 0),
       m_pointerWidth(32.0f), m_pointerHeight(32.0f), m_field044(0)
@@ -54,6 +61,7 @@ Bf2ObjectSelectionNode::~Bf2ObjectSelectionNode() {}
 unsigned int Bf2ObjectSelectionNode::getObjectSize()
 { return sizeof(Bf2ObjectSelectionNode); }
 
+// BF2.exe 0x007CBDA0
 bool Bf2ObjectSelectionNode::setPointerSizeForHud(float width, float height) // 7CBDA0, +D8
 {
     m_pointerWidth = width;
@@ -62,6 +70,7 @@ bool Bf2ObjectSelectionNode::setPointerSizeForHud(float width, float height) // 
 }
 
 // Updates the target-selection box for a TV-guided weapon.
+// BF2.exe 0x007CBC40
 bool Bf2ObjectSelectionNode::updateSelf(System* system, const NodeState*, const Rect* bounds, float)
 {
     if (hfe::hudManager->getMode() != 0 && hfe::hudManager->getMode() != 10)   // +0x1E0
@@ -98,6 +107,7 @@ bool Bf2ObjectSelectionNode::updateSelf(System* system, const NodeState*, const 
 
 // Designates the world point under the pointer on a press inside the selection box.
 // Requires an active weapon and camera. Always returns false, so the click remains unconsumed.
+// BF2.exe 0x007CBE30
 bool Bf2ObjectSelectionNode::onEvent1(System* system, const Rect*, const NodeState*, int first, int, int)
 {
     if (hfe::hudManager->getMode() != 0)                                // +0x1E0
@@ -134,6 +144,7 @@ bool Bf2ObjectSelectionNode::onEvent1(System* system, const Rect*, const NodeSta
     return false;
 }
 
+// BF2.exe 0x007CBF80
 TypeDescriptor* Bf2ObjectSelectionNode::getClassType()
 {
     static Bf2ObjectSelectionNodeTypeDescriptor type;

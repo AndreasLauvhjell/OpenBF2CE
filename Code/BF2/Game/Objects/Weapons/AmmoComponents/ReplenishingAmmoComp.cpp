@@ -593,7 +593,9 @@ ReplenishingAmmoCompTemplate::ReplenishingAmmoCompTemplate()
     : AmmoCompTemplate()
     , m_refCount(1)
     , m_abilityDrain(-1.0f)
-    // m_abilityDrainPerTick is intentionally untouched by the retail constructor.
+    // [CHOSEN, not recovered] See "Unset replenishing ability drain is zero"
+    // in docs/retail-fixes.md. Retail leaves this cache to the allocator.
+    , m_abilityDrainPerTick(0.0f)
     , m_abilityStrength(1.0f)
     // Retail does not run the setter here: its cached default is zero, not 1/30.
     , m_abilityStrengthPerTick(0.0f)

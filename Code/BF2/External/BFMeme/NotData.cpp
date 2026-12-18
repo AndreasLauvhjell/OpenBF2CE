@@ -6,7 +6,9 @@
 #include "TypeDescriptor.h"
 namespace dice { namespace meme {
 
+// BF2.exe 0x00794E00
 NotData::NotData(const char* name) : LogicalData(name) {}   // 794E00, both operands start null
+// BF2.exe 0x0082F000
 TypeDescriptor* NotData::getClassType()
 {
     // Full metadata, independent static counterA399B8; factory passes null name.
@@ -19,12 +21,14 @@ namespace {
 TypeDescriptor* const registeredNotDataType = NotData::getClassType();
 }
 
+// BF2.exe 0x0082E950
 bool NotData::streamProperties(System* system, Stream* stream)
 {
     // The actual base call is Data, not the two-operand LogicalData visitor.
     if (!Data::streamProperties(system, stream)) return false;
     return stream->streamData(system, m_first, "Data", nullptr) != false;
 }
+// BF2.exe 0x0082E990
 float NotData::getFloat(System* system)
 {
     if (!m_first) return 0.0f;

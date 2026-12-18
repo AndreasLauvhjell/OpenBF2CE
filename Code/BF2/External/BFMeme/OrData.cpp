@@ -5,7 +5,9 @@
 #include "TypeDescriptor.h"
 namespace dice { namespace meme {
 
+// BF2.exe 0x00794DA0
 OrData::OrData(const char* name) : LogicalData(name) {}       // Both operands null.
+// BF2.exe 0x0082EF40
 TypeDescriptor* OrData::getClassType()
 {
     // Complete eight-slot descriptor; independent counterA399AC.
@@ -18,6 +20,7 @@ namespace {
 TypeDescriptor* const registeredOrDataType = OrData::getClassType();
 }
 
+// BF2.exe 0x0082E7F0
 float OrData::getFloat(System* system)
 {
     // Both guards precede the first callback, even if it would return true.

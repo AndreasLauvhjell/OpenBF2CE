@@ -41,6 +41,8 @@ Status rules (first that applies):
   todo    everything else.
 
 Matching: every .cpp/.h/.inl/.mm under Code/BF2 except External, Platform/Gfx and AI is parsed.
+  Local function-body macros and explicitly defaulted special members use the
+  same source view as bf2_ledger. Deleted or declaration-only members stay open.
   A. An address in the definition's comment that is a ledger row with the same function and class
      name (addresses tagged PE, vtable, .rodata, ds:, .data, .bss are ignored).
   B. Else the qualified name (class chain + function), split by parameter count/types/const; an
@@ -121,8 +123,11 @@ def stem(name):
     return os.path.splitext(os.path.basename(name))[0].lower()
 
 
-def load_symbols(binary):
-    """FUNC symbols of .text with the FILE ordinal of local symbols; and the FILE list."""
+def load_symbols(binary, all_functions=False, counts=None):
+    """FUNC symbols with local FILE ordinals; default to the srv .text contract.
+
+    all_functions includes every defined FUNC section for whole-image inventories.
+    """
     out = subprocess.run(["objdump", "-t", binary], check=True, capture_output=True, text=True).stdout
     files, syms = [], []
     for line in out.splitlines():
@@ -133,7 +138,10 @@ def load_symbols(binary):
         if section == "*ABS*" and "df" in flags:
             files.append(name.strip())
             continue
-        if "F" not in flags or section != ".text":
+        if counts is not None and "F" in flags:
+            key = "undefined" if section == "*UND*" else "defined"
+            counts[key] = counts.get(key, 0) + 1
+        if "F" not in flags or section == "*UND*" or (not all_functions and section != ".text"):
             continue
         local = flags[0] == "l"
         syms.append({"addr": int(addr, 16), "size": int(size, 16), "mangled": name.strip(),
@@ -194,23 +202,14 @@ def namespaces_ok(d, info, namespaces):
     return dns <= set(lead)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--binary", default=DEFAULT_BINARY, required=DEFAULT_BINARY is None,
-                    help="ia-32 bf2 server image (default: $BF2_LINUX_SERVER_DIR/bin/ia-32/bf2)")
-    ap.add_argument("--ledger", default=LEDGER)
-    ap.add_argument("--summary", default=SUMMARY)
-    args = ap.parse_args()
+def analyse(files, syms, paths=None, whole=False, parser=None):
+    """Match bodies and infer original TUs, optionally retaining the entire image.
 
-    head = subprocess.run(["git", "-C", REPO, "rev-parse", "--short", "HEAD"], capture_output=True,
-                          text=True).stdout.strip()
-    previous = {}
-    if os.path.exists(args.ledger):
-        with open(args.ledger, newline="") as f:
-            for r in csv.DictReader(f):
-                previous[r["address"]] = r
-
-    files, syms = load_symbols(args.binary)
+    The default preserves the srv candidate pool and file preference. Whole-image callers
+    supply their source paths; unresolved layout candidates remain attached to each row.
+    """
+    paths = source_files() if paths is None else paths
+    parser = bl.parse_file if parser is None else parser
     owner = span_owner(files)
 
     # one row per address
@@ -222,6 +221,7 @@ def main():
         s0 = ss[0]
         rows.append({"addr": addr, "size": max(s["size"] for s in ss),
                      "symbol": " | ".join(s["demangled"] for s in ss),
+                     "mangled": " | ".join(s["mangled"] for s in ss),
                      "info": bl.parse_demangled(s0["demangled"]), "weak": all(s["weak"] for s in ss),
                      "fileno": next((s["fileno"] for s in ss if s["fileno"] is not None), None),
                      "cands": None, "tu": None, "file": "", "inferred": 1, "status": None, "why": ""})
@@ -250,8 +250,8 @@ def main():
 
     # source side
     defs, decls, classes = [], [], []
-    for rel in source_files():
-        d, dc, cl = bl.parse_file(rel)
+    for rel in paths:
+        d, dc, cl = parser(rel)
         defs += d
         decls += dc
         classes += cl
@@ -280,7 +280,7 @@ def main():
     def candidate(r):
         if r["info"]["thunk"] or is_lib(r):
             return False
-        return bool(maybe_owned(r) or r["weak"])
+        return bool(whole or maybe_owned(r) or r["weak"])
 
     pool = [r for r in rows if candidate(r)]
     row_at = {r["addr"]: r for r in pool}
@@ -348,6 +348,8 @@ def main():
             r["file"], r["inferred"] = pick[0], 0
             r["status"] = "stop" if stop else ("chosen" if chosen else "done")
             r["why"] = "%s %s:%d" % (best[0][1], best[0][0]["file"], best[0][0]["line"])
+            if best[0][0].get("defaulted"):
+                r["evidence"] = "defaulted-member"
 
     # resolve TU candidates
     def tu_by_evidence(r):
@@ -415,7 +417,7 @@ def main():
 
     # unique repo basenames for TU -> file inference
     basename_files = collections.defaultdict(list)
-    for rel in source_files():
+    for rel in paths:
         if rel.endswith((".cpp", ".mm")):
             basename_files[os.path.basename(rel)].append(rel)
     class_defs = collections.defaultdict(list)
@@ -439,7 +441,7 @@ def main():
         files defining other members of the same namespaced class, then the class declaration when
         its unqualified name is unique in the binary."""
         if r["tu"] is not None:
-            fs = [f for f in basename_files.get(files[r["tu"]], []) if owned_path(f)]
+            fs = [f for f in basename_files.get(files[r["tu"]], []) if whole or owned_path(f)]
             if len(fs) == 1:   # another library's file of the same name is not this TU
                 return fs[0]
         ck = class_key(r)
@@ -455,14 +457,14 @@ def main():
 
     ledger, ambiguous_tu, excluded_partial = [], [], 0
     for r in rows:
-        if is_lib(r):
+        if is_lib(r) and not whole:
             continue
         if r["cands"]:
             tus = [r["tu"]] if r["tu"] is not None else r["cands"]
             groups_of = {owner.get(c) for c in tus}
-            if groups_of == {None}:
+            if groups_of == {None} and not whole:
                 continue
-            if None in groups_of:
+            if None in groups_of and not whole:
                 # still mixed: owned only when a matched body lives under the srv paths
                 if not (r["file"] and not r["inferred"] and owned_path(r["file"])):
                     excluded_partial += 1
@@ -470,8 +472,8 @@ def main():
             if r["tu"] is None:
                 ambiguous_tu.append(r)
             r["tuname"] = "|".join(files[c] for c in tus)
-        elif r["weak"]:
-            if r["info"]["thunk"] or not class_key(r) or not weak_owned(r):
+        elif r["weak"] or whole:
+            if not whole and (r["info"]["thunk"] or not class_key(r) or not weak_owned(r)):
                 continue
             r["tuname"] = ""
         else:
@@ -487,9 +489,41 @@ def main():
                 r["status"] = "todo"
         ledger.append(r)
 
+    # Exact supplementary identities use the same source pool in each image
+    # inventory; they only fill unmatched rows, preserving existing decisions.
+    import bf2_identity
+    bf2_identity.match(ledger, defs, paths, REPO)
     listed = {r["info"]["sig"] for r in ledger}
-    ambiguous = [text for cands, text in ambiguous if cands & listed and owned_path(text)]
+    ambiguous = [text for cands, text in ambiguous if cands & listed and (whole or owned_path(text))]
     conflicts = [text for sig, text in conflicts if sig in listed]
+
+    return ledger, owner, ambiguous, conflicts, ambiguous_tu, excluded_partial
+
+
+def main():
+    # Share the content-addressed parser with the whole-image inventory. In
+    # particular, '= default' definitions must not disappear in the srv pool.
+    import bf2_ledger as bf
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--binary", default=DEFAULT_BINARY, required=DEFAULT_BINARY is None,
+                    help="ia-32 bf2 server image (default: $BF2_LINUX_SERVER_DIR/bin/ia-32/bf2)")
+    ap.add_argument("--ledger", default=LEDGER)
+    ap.add_argument("--summary", default=SUMMARY)
+    ap.add_argument("--cache", default=os.path.join(REPO, "out/ledger-round2"))
+    args = ap.parse_args()
+
+    head = subprocess.run(["git", "-C", REPO, "rev-parse", "--short", "HEAD"], capture_output=True,
+                          text=True).stdout.strip()
+    previous = {}
+    if os.path.exists(args.ledger):
+        with open(args.ledger, newline="") as f:
+            for r in csv.DictReader(f):
+                previous[r["address"]] = r
+
+    files, syms = load_symbols(args.binary)
+    parser = bf.cached_parser(args.cache)
+    ledger, owner, ambiguous, conflicts, ambiguous_tu, excluded_partial = analyse(
+        files, syms, parser=lambda rel: bf.parse_source(rel, parser))
 
     os.makedirs(os.path.dirname(args.ledger), exist_ok=True)
     with open(args.ledger, "w", newline="") as f:

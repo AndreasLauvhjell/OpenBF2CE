@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Path: attested by RendDX9.dll __FILE__ at 0x1021C2B8.
 // Static mesh loading, properties and lifetime, recovered from RendDX9.dll 1.50 (PE only).
 // Material merging and vertex-buffer construction live in StaticMeshMaterial.cpp;

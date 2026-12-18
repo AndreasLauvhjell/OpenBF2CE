@@ -34,9 +34,9 @@ protected:
     /* 0x158 */ Vec3  m_targetDirection;
     /* 0x164 */ Vec3  m_initialHostForward;
     /* 0x170 */ int   m_turnDirection;                                      // initMission; ctor untouched
-    /* 0x174 */ int   m_projectionAxis;                                     // initMission; ctor untouched
-    /* 0x178 */ int   m_rotationAxis;                                       // initMission; ctor untouched
-    /* 0x17C */ int   m_fixedAxis;                                          // initMission; ctor untouched
+    /* 0x174 */ int   m_projectionAxis;                                     // initMission for rcType 4/5; defined zero otherwise
+    /* 0x178 */ int   m_rotationAxis;
+    /* 0x17C */ int   m_fixedAxis;
     /* 0x180 */ float m_targetAngle;                                        // initMission; ctor untouched
     /* 0x184 */ float m_previousAngle;                                      // ctor -1.0
     /* 0x188 */ Vec3  m_lastRotation;                                       // ctor zero

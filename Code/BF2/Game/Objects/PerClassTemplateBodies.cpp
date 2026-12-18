@@ -647,7 +647,7 @@ bool OverheadCameraTemplate::makeScript(io::IStream* stream)
 // GrapplingHookRopeTemplate - CID 40013. SimpleObjectTemplate base (so the flat three-cid
 // queryImplementation and the refcount at +0x164, not +0x17C). Ctor 350 B - the largest of the
 // four. The ELF/PE factories allocate one final float at +0x1D0/+0x294 which the constructors do
-// not write; live-rope initialize reads it, so that shipped uninitialized tail remains untouched.
+// not write; live-rope initialize reads it.
 GrapplingHookRopeTemplate::GrapplingHookRopeTemplate()
 {
     m_refCount2 = 1;                             // +0x164
@@ -656,8 +656,8 @@ GrapplingHookRopeTemplate::GrapplingHookRopeTemplate()
     // _S_empty_rep_storage construction does. This is the slot the compact pass called "1".
     m_player = 0;                                // +0x170
 
-    _float174 = 14.0f;                           // +0x174
-    _dword178 = 28;                              // +0x178 (0x1C)
+    m_maxRopeLength = 14.0f;                     // +0x174
+    m_numberOfLinks = 28;                        // +0x178
 
     m_ropeUnusedLifetime = 40.0f;                // +0x17C (no console property)
     m_throwStrength = 0.00125f;                  // +0x180
@@ -680,6 +680,8 @@ GrapplingHookRopeTemplate::GrapplingHookRopeTemplate()
     m_climbableAngle = 0.5f;                     // +0x1C4
     m_dismountAngle = 0.75f;                     // +0x1C8
     m_climbersAttachForce = 0.14f;               // +0x1CC
+    // [CHOSEN, not recovered] See "Unset rope awake time is zero" in docs/retail-fixes.md.
+    m_awakeTime = 0.0f;
 
     updateFlags(0x40, 0);
 }

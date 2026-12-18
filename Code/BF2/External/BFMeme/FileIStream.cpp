@@ -7,6 +7,7 @@
 #include "../../IO/Stream/MemStream.h"
 namespace dice { namespace hfe { extern ClassManager* classManager; } }
 namespace dice { namespace meme {
+// BF2.exe 0x007D3540
 FileIStream::FileIStream(const char* path) : IStream(nullptr), m_memory(nullptr)
 {
     hfe::io::File file;
@@ -21,13 +22,19 @@ FileIStream::FileIStream(const char* path) : IStream(nullptr), m_memory(nullptr)
         file.close();
     }
 }
+// BF2.exe 0x007D3610
 FileIStream::~FileIStream() { if (m_memory) m_memory->release(); }
+// BF2.exe 0x007D3630
 int FileIStream::getAvailableBytes() { return m_memory ? m_memory->getAvailableBytes() : 0; }
+// BF2.exe 0x007D3640
 int FileIStream::skip(int bytes)
 { return static_cast<unsigned char>(m_memory->skip(bytes)); }
+// BF2.exe 0x007D3660
 int FileIStream::read(void* buffer, int bytes)
 { return static_cast<int>(m_memory->read(buffer, bytes)); }
+// BF2.exe 0x007D3670
 int FileIStream::getPosition() { return m_memory->getPosition(); }
+// BF2.exe 0x007D3680
 bool FileIStream::setPosition(int position)
 { return static_cast<unsigned char>(m_memory->seek(hfe::io::SEEKORIGIN_BEGIN, position)) != 0; }
 #if defined(_M_IX86)

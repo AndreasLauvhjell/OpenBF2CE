@@ -7,6 +7,7 @@
 #include <cstdlib>                     // rand - initChallengeString
 #include "IStreamManager.h"
 #include "PlayerActionManager.h"
+#include "../GameLogic/ActionBuffer.h"
 #include "GameEventManager.h"                    // ditto
 
 #include <cmath>                                 // the ping guard - see bf2IsFinite below
@@ -18,7 +19,6 @@
 #include "../../Core/System.h"                   // getExactTime
 #include "../../IO/BitStream.h"
 #include "../Objects/IPlayer.h"
-#include "../GameLogic/ActionBuffer.h"           // the auto-adjust arm's action-buffer depth
 #include "GameEvent.h"                          // the events the packet loop drains
 #include "GhostManager.h"                       // the constructor is written now
 #include "../../IO/Network/NetworkManager.h"    // io::networkManager - transmitMsgs' local-latency arm
@@ -87,8 +87,8 @@ const int g_connectionTypes[6][6] =
 const int* connectionTypeRow(int type) { return g_connectionTypes[type]; }
 
 
-// Enables handlePacketStatusNotification's local interpolation auto-adjust. Retail initializes it
-// true and never writes it, so the arm always runs on a client connection.
+// BF2.exe 0x00973504 is initialized to 1 in .data and has only a read reference, so the local
+// interpolation auto-adjust always runs on a client connection.
 bool ClientConnection::m_useAutoPingAdjust = true;
 
 // Creates connection-owned streams and managers according to live, recording or playback mode.
@@ -114,7 +114,7 @@ ClientConnection::ClientConnection(ConnectionDemoMode demoMode)
     , m_connectionId(0)                                  // +0x088  setConnectionId overwrites it
     , m_byte8C(false)                                    // +0x08C
     , m_curPingIndex(0)                                  // +0x110
-    , m_pingPassCount(0)                                 // +0x114
+    , m_pingPassCount(0)                                      // +0x114
     , m_pingValue(0.0)                                   // +0x118
     , m_connectionType(static_cast<ConnectionType>(0))   // +0x120  setConnectionType(0) at the tail
     , m_byte146(false)                                   // +0x146
@@ -126,8 +126,8 @@ ClientConnection::ClientConnection(ConnectionDemoMode demoMode)
     , m_dword15C(-1)                                     // +0x15C
     , m_nbConnections(0)                                 // +0x160
     , m_byte164(false)                                   // +0x164
-    , m_actionBufferSizeSum(0.0f)                        // +0x168
-    , m_actionBufferSamples(0)                           // +0x16C
+    , m_actionBufferSizeSum(0.0f)                                   // +0x168
+    , m_actionBufferSamples(0)                                      // +0x16C
     , m_executeServer(false)                             // +0x170  ServerConnection: true
     , m_demoMode(static_cast<int>(demoMode))             // +0x174
     , m_contentValid(false)                              // +0x178
@@ -146,9 +146,7 @@ ClientConnection::ClientConnection(ConnectionDemoMode demoMode)
     // 3. the GhostManager, and the recording arm is where demoQuality lands.
     if (m_demoMode == 1)
     {
-        // [FRONTIER] ds:0x8AAB7A0's demoQuality. The three derived values are recorded in the
-        // block above; the two dead intermediate products are not reproduced.
-        const int quality = demoQualityFromSettings() - 1;                   // [FRONTIER]
+        const int quality = demoQualityFromSettings() - 1;
         m_dword14            = quality + 4;
         m_packetSizeOverride = quality + 260;
         m_ghostManager = new GhostManager(static_cast<GhostManagerMode>(1),
@@ -288,7 +286,6 @@ void ClientConnection::debugShowActiveGhosts()
 {
     if (m_ghostManager)
         m_ghostManager->debugShowActiveGhosts();         //  tail-jump -> 0x8099030
-                                                         // [FRONTIER] - the body is unwritten
 }
 
 // Stores the connection ID and forwards it to every stream manager for packet generation.
@@ -451,13 +448,10 @@ bool ClientConnection::processReceivedPacket(io::BitStream* stream)
 
 
 // Retire the oldest packet status after notifying its selected stream managers.
-// Delivered packets contribute ping samples in seconds. Every 32 samples, the samples below
-// 1.5 s are averaged into the smoothed ping, and a remote player's ping is published in ms.
-// For a local player, every eighth smoothing pass sets the NetworkManager interpolation and
-// extrapolation times to the mean interval between received packets plus the mean
-// action-buffer depth at 30 Hz.
-// Returns false for an empty status queue or a non-finite smoothed ping. It also returns false,
-// without retiring the status, when the adjust arm finds a negative smoothed ping.
+// Return false for an empty status queue, a non-finite smoothed ping, or a
+// negative ping during local automatic latency adjustment.
+// Delivered packets contribute samples in seconds; smoothing averages the samples below 1.5 s
+// and publishes the remote player's ping in milliseconds.
 bool ClientConnection::handlePacketStatusNotification(bool& delivered)
 {
     if (m_packetStatuses.empty())
@@ -484,9 +478,8 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
 
         if (m_curPingIndex > 31)
         {
-            // Samples of 1.5 s or more are outliers and are left out of the average.
-            // [PLATFORM] The PE also tracks the minimum and maximum kept sample and discards
-            // both; the ELF does not compute them. Neither affects a result, so they are omitted.
+            // Samples of 1.5 s or more are outliers and are left out of the average (BF2.exe 0x005B1F10).
+            // [PLATFORM] The PE also tracks the minimum and maximum kept sample; neither affects the result.
             float sum = 0.0f;
             int   n   = 0;
             for (int i = 0; i < 32; ++i)
@@ -508,7 +501,8 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
             ++m_pingPassCount;
             m_curPingIndex = 0;
 
-            // A local player samples its action-buffer depth once per pass.
+            // Sample the local queue even when automatic adjustment is disabled.
+            // ELF 0x08085075..0x080850D2; BF2.exe 0x005B222F..0x005B2261.
             if (m_player && !m_player->getIsRemote())
             {
                 m_actionBufferSizeSum += static_cast<float>(m_player->getActionBuffer()->m_entries.size());
@@ -520,26 +514,35 @@ bool ClientConnection::handlePacketStatusNotification(bool& delivered)
                 if (m_player && !m_player->getIsRemote() && m_useAutoPingAdjust)
                 {
                     const double now = g_system->getExactTime();
-                    const double previous = m_lastUpdateTime;
+                    const double elapsed = now - m_lastUpdateTime;
                     m_lastUpdateTime = now;
-                    // Mean milliseconds per received packet since the last adjustment.
-                    const int packetInterval =
-                        static_cast<int>((now - previous) / m_nbProcessedPackets * 1000.0);
+                    const unsigned int packetTimeMs = static_cast<unsigned int>(
+                        elapsed / m_nbProcessedPackets * 1000.0);
                     m_nbProcessedPackets = 0;
-                    // Mean action-buffer depth, in 30 Hz ticks converted to milliseconds.
-                    // [PLATFORM] The PE multiplies by the folded float 33.333332f; the ELF
-                    // multiplies by 1000.0 and divides by 30.0. The PE form is kept.
-                    const int bufferDelay = static_cast<int>(
-                        m_actionBufferSizeSum / m_actionBufferSamples * tickrate::tickMilliseconds());
+                    // Mean action-buffer depth, in ticks converted to milliseconds.
+                    // [PLATFORM] ELF truncates through 64 bits and takes the low word;
+                    // PE truncates this queue term directly to a signed 32-bit int.
+                    // [CHOSEN, not recovered] Native POSIX builds select the ELF conversion. Away from
+                    // 30 Hz one tick is tickrate::tickMilliseconds() long.
+                    const float depth = m_actionBufferSizeSum / static_cast<float>(m_actionBufferSamples);
+                    const float queueMs = tickrate::isRetailRate()
+                        ? depth * 1000.0f / 30.0f : depth * tickrate::tickMilliseconds();
+#if defined(_MSC_VER)
+                    const unsigned int queueTimeMs = static_cast<int>(queueMs);
+#else
+                    const unsigned int queueTimeMs = static_cast<unsigned int>(queueMs);
+#endif
                     m_actionBufferSamples = 0;
                     m_actionBufferSizeSum = 0.0f;
+
+                    // Counters clear before this failure; the status stays queued.
+                    // ELF 0x08084F8A..0x0808506D; BF2.exe 0x005B2298..0x005B2348.
                     if (m_pingValue < 0.0)
                         return false;                        // the status stays queued, as shipped
-                    int interpolationTime = packetInterval + bufferDelay;
                     // The retail sum is used at every rate. Remote objects interpolate inside their
                     // record ring, which holds 4 x rate / 30 records (tickrate::netRecordRingDepth),
                     // so it spans the same time as the retail 4-record ring at 30 Hz.
-                    io::networkManager->setInterpolationTime(interpolationTime);
+                    io::networkManager->setInterpolationTime(static_cast<int>(packetTimeMs + queueTimeMs));
                     io::networkManager->setExtrapolationTime(
                         io::networkManager->getInterpolationTime());
                 }

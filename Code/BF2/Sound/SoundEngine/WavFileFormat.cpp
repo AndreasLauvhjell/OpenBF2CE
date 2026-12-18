@@ -25,6 +25,7 @@ inline unsigned int fourcc(const char* s)
 }
 
 // cue point + playlist segment -> [offset, offset + length + 1).
+// BF2Audio.dll 0x1001CA00.
 bool loopFromPlaylist(const unsigned int* cuePoint, const unsigned int* segment, int* loopStart, int* loopEnd)
 {
     if (!cuePoint || !segment || segment[0] != cuePoint[0])
@@ -36,6 +37,7 @@ bool loopFromPlaylist(const unsigned int* cuePoint, const unsigned int* segment,
 }
 
 // cue point + ltxt -> [offset, offset + sampleLength).
+// BF2Audio.dll 0x1001CA30.
 bool loopFromLtxt(const unsigned int* cuePoint, const unsigned int* ltxt, int* loopStart, int* loopEnd)
 {
     if (!cuePoint || !ltxt || ltxt[2] != cuePoint[0])

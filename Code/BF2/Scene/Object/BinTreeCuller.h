@@ -5,10 +5,14 @@
 
 #include "ICuller.h"
 #include "../../Math/Frustum.h"   // the frustum query copies its argument into the instance
+#include <string>
 
 namespace dice {
 namespace hfe {
+namespace io { class INonlinearStream; }
 namespace world {
+
+class IObjectTemplate;
 
 class BinTreeCuller : public ICuller
 {
@@ -58,6 +62,11 @@ public:
                                   ObjectPredicator* predicator);
     virtual ~BinTreeCuller();
 
+    // The dedicated ELF acknowledges these operations without reading or writing a file.
+    // [INFERRED] int return type: only constant eax=1 is observable; no callers in the ELF.
+    int save(const std::string& filename);
+    int load(const std::string& filename);
+
 private:
     // Exact 0x28-byte x86 layout.  Internal nodes reuse the leaf object word for two 16-bit
     // balancing metrics, exactly as calcWeightsAndMaxDepths does in the retail implementation.
@@ -91,6 +100,8 @@ private:
     void updateNodePosAndRadius(Node* node);
     void clear(Node* node);
     void getAllObjects(Node* node);
+    // Uses the original fixed traversal scratch; depth must leave room for all descendants.
+    void getAllObjects(Node* node, int depth);
     void getObjectsByOriginAndRadius(Node* node);
     void getObjectsInBoxByStartAndEndPos(Node* node);
     void getDirectionObjects(Node* node);
@@ -104,17 +115,26 @@ private:
     void calcWeightsAndMaxDepths(Node* node);
     void balanceTree(Node* node, int depth);
 
+    void saveObject(io::INonlinearStream* stream, IObject* object);
+    void saveTree(io::INonlinearStream* stream, Node* node, int& index);
+    // [UNRESOLVED] Source-level result type: the ELF only materializes eax=0 and has no callers.
+    unsigned int loadObject(io::INonlinearStream* stream, const IObjectTemplate* objectTemplate);
+    void loadTree(io::INonlinearStream* stream, Node* node, std::vector<IObject*>* objects,
+                  std::vector<Node*>* nodes);
+
+    friend struct CullerTraversalFixture; // [TEMP] Content-free access to the unused walk.
+
     static unsigned short nodeWeight(const Node* node);
     static unsigned short nodeMaxDepth(const Node* node);
 
-    int   m_refCount;
-    Node* m_root;
-    bool  m_locked;
+    int   m_refCount;                         // ELF +0x04
+    Node* m_root;                             // ELF +0x08
+    bool  m_locked;                           // ELF +0xA44
 
     // Retail stores traversal state in the culler object as well.  Names are inferred; the
     // set-before-walk and recursive-use sequence is exact.
     std::vector<IObject*>* m_queryOut;          // PE/ELF +0x238, all object-vector queries
-    ObjectPredicator*      m_queryPredicator;
+    ObjectPredicator*      m_queryPredicator;  // ELF +0x0C
     // PE/ELF +0x10: sphere/frustum centre and line midpoint share storage.
     union
     {
@@ -125,8 +145,8 @@ private:
 
     // Instance scratch for frustum traversal; recursive walkers only take Node pointers.
     // This compact native layout does not reproduce original embedded-frustum offsets.
-    Frustum                m_queryFrustum;      // retail +0x50 - a copy, not the caller's object
-    std::vector<IObject*>* m_queryAllVisible;   // retail +0x23C - objects straddling the boundary
+    Frustum                m_queryFrustum;      // ELF +0x50 - a copy, not the caller's object
+    std::vector<IObject*>* m_queryAllVisible;   // ELF +0x23C - objects straddling the boundary
     // [INFERRED] Instance scratch for direction traversal. Queries share the existing output
     // pointer, so the recursive walker only needs a Node argument and is not reentrant.
     // PE/ELF +0x1C: line start and box minimum share storage.
@@ -141,9 +161,16 @@ private:
         Vec3 m_directionEnd;
         Vec3 m_boxMaximum;
     };
-    Vec3 m_direction;
-    Vec3 m_directionOverLengthSquared;
-    std::vector<std::pair<float, IObject*> >* m_directionOut;
+    Vec3 m_direction;                        // ELF +0x34
+    Vec3 m_directionOverLengthSquared;       // ELF +0x40
+    // The line query reuses the traversal word; native fields keep separate storage.
+    std::vector<std::pair<float, IObject*> >* m_directionOut; // ELF +0x240
+
+    // [INFERRED] Names. The walk's index zero is retail +0x244; on its final ascent it
+    // increments the preceding +0x240 word before testing the depth. Keep that word in
+    // the same array so starting at depth zero retains the store without an underflow.
+    int m_traversalChild[257];                  // ELF +0x240..+0x640, index is depth + 1
+    Node* m_traversalNode[256];                // ELF +0x644..+0xA40; lock is at +0xA44
 };
 
 } // namespace world

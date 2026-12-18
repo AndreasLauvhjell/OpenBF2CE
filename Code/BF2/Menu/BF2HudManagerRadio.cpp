@@ -29,6 +29,7 @@ world::IPlayerControlObject* findParentControlObject(world::IObject* object)
 // PE758430; this is unused in every instruction, so this split uses a local
 // helper. The order classification and its name are inferred; the integer
 // values and repeated team reads are direct evidence.
+// BF2.exe 0x00758430
 int classifyRadioTarget(world::IObject* object)
 {
     int order = 4;
@@ -53,6 +54,7 @@ int classifyRadioTarget(world::IObject* object)
 }
 }
 
+// BF2.exe 0x00755570
 void BF2HudManager::openRadio(bool alternate)
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
@@ -100,6 +102,7 @@ void BF2HudManager::openRadio(bool alternate)
     enableVOHelpMessage(50);
 }
 
+// BF2.exe 0x00758540
 void BF2HudManager::openSquadRadio(bool alternate)
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();

@@ -6,13 +6,16 @@
 namespace dice { namespace meme {
 TeeIStream::TeeIStream(IStream* input, OStream* output)
     : ForwardingIStream(input, true), m_output(output) {}
+// BF2.exe 0x0083B320
 TeeIStream::~TeeIStream() {} // base owns input; cache output remains borrowed.
+// BF2.exe 0x0083B330
 int TeeIStream::read(void* bytes, int count)
 {
     const int transferred = ForwardingIStream::read(bytes, count);
     m_output->write(bytes, transferred); // Called even for zero; result ignored.
     return transferred;
 }
+// BF2.exe 0x0083B360
 RelativeIStream::RelativeIStream(IStream* input)
     : ForwardingIStream(input, false)
 {
@@ -20,6 +23,7 @@ RelativeIStream::RelativeIStream(IStream* input)
     m_skippedBytes = 0;
 }
 RelativeIStream::~RelativeIStream() {} // only the forwarding base destructor.
+// BF2.exe 0x0083B3A0
 int RelativeIStream::skip(int bytes)
 {
     m_input->m_source = this;
@@ -27,11 +31,13 @@ int RelativeIStream::skip(int bytes)
         + static_cast<unsigned int>(bytes));
     return bytes; // Does not call the underlying skip.
 }
+// BF2.exe 0x0083B3C0
 int RelativeIStream::read(void* bytes, int count)
 {
     m_input->m_source = this;
     return m_input->read(bytes, count);
 }
+// BF2.exe 0x0083B3E0
 int RelativeIStream::getPosition()
 {
     m_input->m_source = this;

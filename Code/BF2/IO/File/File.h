@@ -39,6 +39,8 @@ public:
 
     // The raw pair everything else is built on
     unsigned int read(void* buffer, unsigned int size);         // > IStream +0x10
+// BF2VoipServer.dll 0x1001EBA0
+// BF2VoipServer.exe 0x0041E810
     unsigned int write(const void* buffer, unsigned int size);  // > IStream +0x14
 
     int  seek(SeekOrigin origin, int offset);                   // > INonlinearStream +0x30

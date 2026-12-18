@@ -59,8 +59,8 @@ int main()
     check(call<float>(t,8)==-3.25f&&!call<bool>(t,0x10),"template setters preserve unclamped values");
     alignas(EnvMapObject) unsigned char objectBytes[sizeof(EnvMapObject)];
     std::memset(objectBytes,0xA5,sizeof(objectBytes));
-    active=new(objectBytes) EnvMapObject(t);
-    check(active->m_template==t&&active->m_entry==0&&active->m_value10==1&&active->m_count==0&&active->m_limit==20,"object constructor fields");
+    active=new(objectBytes) EnvMapObject(0);
+    check(active->m_owner==0&&active->m_entry==0&&active->m_value10==1&&active->m_count==0&&active->m_limit==20,"object constructor fields");
     check(call<bool>(active,4)&&objectBytes[5]==0xA5&&objectBytes[7]==0xA5,"enabled default and untouched padding");
     call<void>(active,0,false);check(!call<bool>(active,4),"enabled setter/getter slots");
     Mat4 transform={};transform.m[12]=-1.2f;transform.m[13]=2.9f;transform.m[14]=7.1f;

@@ -16,6 +16,7 @@ from unittest import mock
 
 import client_ledger as client
 import progress
+import client_bodies
 
 
 def row(address="0x00401000", status="present", kind="diff", **changes):
@@ -126,9 +127,24 @@ class Progress(unittest.TestCase):
                     fields.remove("image")
                     rows = [{k: v for k, v in r.items() if k != "image"} for r in rows]
                 if index == 1:
-                    rows.append({**rows[0], "image": "BF2.exe"})  # same address in a different image is valid
+                    rows.append({**rows[0], "image": "BF2.exe", "address": "0x004003E8"})
             self.data.append(rows)
             write_csv(self.root / "docs" / directory / "ledger.csv", fields, rows)
+        write_csv(self.root / "docs/tracks/bf2/ledger.csv", progress.CONTRACT, self.data[3])
+        inventory = []
+        for _, directory, image, _ in progress.PARTS:
+            key = "ai" if directory == "ai-reconstruct" else directory.split("/")[-1]
+            if key == "srv":
+                key = "bf2"
+            included = self.data[3] if key == "bf2" else self.data[len(inventory)]
+            inventory.append(dict(zip(progress.BINARY_FIELDS,
+                (image, "fixture", "ledger", key, str(sum(r.get("image", image) == image for r in included)), "", ""))))
+        inventory.append(dict(zip(progress.BINARY_FIELDS,
+            ("BF2Editor.exe", "fixture", "ledger", "", "", "", "function lists not made yet"))))
+        write_csv(self.root / "docs/tracks/binaries.csv", progress.BINARY_FIELDS, inventory)
+        write_csv(self.root / "docs/tracks/client/bodies.csv", client_bodies.FIELDS, [
+            {k: r[k] if k in ("image", "address", "size", "symbol") else "" for k in client_bodies.FIELDS}
+            for r in self.data[4]])
         write_csv(self.root / "docs/tracks/rend/attribution.csv", ["address", "class"],
                   [{"address": self.data[1][4]["address"], "class": "compiler"}])
         write_csv(self.root / "docs/tracks/markers.csv", ["kind", "file", "line", "function", "note"],
@@ -140,6 +156,12 @@ class Progress(unittest.TestCase):
 
     def test_totals_equal_rows_and_bytes(self):
         page = progress.build_page(self.root)
+        universe = markdown_rows(page, "Original binary inventory")
+        for cells in universe[2:]:
+            self.assertEqual(sum(int(cells[j]) for j in range(3, 10)), int(cells[2]))
+        client_image = next(c for c in universe[2:] if c[0] == "BF2.exe")
+        self.assertEqual(client_image[10], "0 / 8")
+        self.assertIn("present: 1", client_image[11])
         table = markdown_rows(page, "Ledger summary")
         for i, cells in enumerate(table[2:]):
             name, directory, image, _ = progress.PARTS[i]
@@ -172,6 +194,30 @@ class Progress(unittest.TestCase):
         self.assertEqual((self.root / "docs/progress.md").read_bytes(), page_before)
         self.assertEqual(self.cli().returncode, 0)
         self.assertEqual(self.cli("--check").returncode, 0)
+
+    def test_renderer_inventory_uses_attribution_only_for_open_renderer_rows(self):
+        path = self.root / "docs/tracks/rend/ledger.csv"
+        rows, fields = client.read_table(path, progress.CONTRACT)
+        extras = [dict(rows[4], address=f"0x1000{2000 + i:04X}") for i in range(3)]
+        write_csv(path, fields, rows + extras)
+        inventory_path = self.root / "docs/tracks/binaries.csv"
+        inventory, columns = client.read_table(inventory_path, progress.BINARY_FIELDS)
+        inventory[1]["functions"] = "9"
+        write_csv(inventory_path, columns, inventory)
+        write_csv(self.root / "docs/tracks/rend/attribution.csv", ["address", "class"], [
+            {"address": rows[4]["address"], "class": "compiler"},
+            {"address": extras[0]["address"], "class": "stl"},
+            {"address": extras[1]["address"], "class": "crt"},
+            {"address": extras[2]["address"], "class": "missing"},
+            {"address": rows[0]["address"], "class": "compiler"},
+            {"address": rows[-1]["address"], "class": "compiler"}])
+        before = path.read_bytes()
+        page = progress.build_page(self.root)
+        renderer = next(r for r in markdown_rows(page, "Original binary inventory") if r[0] == "RendDX9.dll")
+        self.assertEqual(renderer[2:10], ["9", "1", "1", "1", "2", "1", "1", "2"])
+        self.assertEqual(path.read_bytes(), before)
+        self.assertIn("top table also counts", page)
+        self.assertIn("renderer ledger itself is unchanged", page)
 
     def test_summary_totals_are_never_used(self):
         path = self.root / "docs/tracks/rend/ledger-summary.md"
@@ -220,6 +266,124 @@ class Progress(unittest.TestCase):
         self.assertEqual(saved, "kind,file,line,function,note\npartial,Code/BF2/Menu/G.cpp,7,g,\n")
         self.assertFalse(any(line != line.rstrip() for line in saved.splitlines()))
         self.assertIn("| partial | 1 |", (self.root / "docs/progress.md").read_text(encoding="utf-8"))
+
+    def assert_check_rejects(self, message):
+        result = self.cli("--check")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(message, result.stderr)
+
+    def test_missing_ledger_and_wrong_image_count(self):
+        self.assertEqual(self.cli().returncode, 0)
+        path = self.root / "docs/tracks/bf2/ledger.csv"
+        before = path.read_bytes()
+        path.unlink()
+        self.assert_check_rejects("No such file")
+        path.write_bytes(before)
+        rows, fields = client.read_table(path, progress.CONTRACT)
+        write_csv(path, fields, rows[:-1])
+        self.assert_check_rejects("expected 2")
+
+    def test_missing_inventory_ledger_key(self):
+        path = self.root / "docs/tracks/binaries.csv"
+        rows, fields = client.read_table(path, progress.BINARY_FIELDS)
+        rows[0]["ledger"] = ""
+        write_csv(path, fields, rows)
+        self.assert_check_rejects("has no ledger")
+
+    def test_duplicate_within_and_across_ledgers(self):
+        path = self.root / "docs/tracks/bf2/ledger.csv"
+        rows, fields = client.read_table(path, progress.CONTRACT)
+        write_csv(path, fields, rows + rows[:1])
+        self.assert_check_rejects("duplicate image+address")
+        write_csv(path, fields, rows)
+        write_csv(self.root / "docs/tracks/other/ledger.csv", fields, rows[:1])
+        inventory_path = self.root / "docs/tracks/binaries.csv"
+        inventory, columns = client.read_table(inventory_path, progress.BINARY_FIELDS)
+        inventory.append({**inventory[3], "platform": "other", "ledger": "other", "functions": "1"})
+        write_csv(inventory_path, columns, inventory)
+        self.assert_check_rejects("duplicate image+address in")
+
+    def test_subset_rows_must_exist_in_superset(self):
+        for key in ("srv", "rend"):
+            path = self.root / f"docs/tracks/{key}/ledger.csv"
+            before = path.read_bytes()
+            rows, fields = client.read_table(path, progress.CONTRACT)
+            rows[-1]["address"] = "0x00999999"
+            write_csv(path, fields, rows)
+            self.assert_check_rejects("subset rows absent")
+            path.write_bytes(before)
+
+    def test_unknown_status_in_new_ledger_and_client_bodies(self):
+        path = self.root / "docs/tracks/bf2/ledger.csv"
+        rows, fields = client.read_table(path, progress.CONTRACT)
+        rows[0]["status"] = "new-unmapped-status"
+        write_csv(path, fields, rows)
+        self.assert_check_rejects("unknown status")
+        rows[0]["status"] = "generated"
+        rows[0]["evidence"] = "compiler"
+        write_csv(path, [*fields, "evidence"], [{**r, "evidence": r.get("evidence", "")} for r in rows])
+        page = progress.build_page(self.root)
+        self.assertIn("Compiler-emitted (generated)", page)
+        path = self.root / "docs/tracks/client/bodies.csv"
+        rows, fields = client.read_table(path, client_bodies.FIELDS)
+        rows[0].update(body="unknown", evidence="server-symbol")
+        write_csv(path, fields, rows)
+        self.assert_check_rejects("unknown status")
+
+    def test_body_table_must_cover_client_exactly(self):
+        path = self.root / "docs/tracks/client/bodies.csv"
+        rows, fields = client.read_table(path, client_bodies.FIELDS)
+        for changed in (rows[:-1], [*rows, rows[0]], [{**rows[0], "size": "123"}, *rows[1:]]):
+            write_csv(path, fields, changed)
+            self.assert_check_rejects("client bodies:")
+
+    def test_client_recovered_total_splits_direct_reviews_and_server_twins(self):
+        ledger = self.root / "docs/tracks/client/ledger.csv"
+        rows, fields = client.read_table(ledger, client.FIELDS)
+        rows[3].update(kind="same", server="0x00501000")
+        write_csv(ledger, fields, rows)
+        path = self.root / "docs/tracks/client/bodies.csv"
+        bodies, fields = client.read_table(path, client_bodies.FIELDS)
+        for r, evidence in zip(bodies[1:4], ("pe-citation", "review", "server-twin")):
+            r.update(body="done", evidence=evidence)
+        bodies[3]["via"] = "0x00501000"
+        bodies[4].update(body="chosen", evidence="review")
+        write_csv(path, fields, bodies)
+        page = progress.build_page(self.root)
+        image = next(r for r in markdown_rows(page, "Original binary inventory") if r[0] == "BF2.exe")
+        self.assertEqual(image[3], "3")
+        self.assertEqual(image[10], "4 / 4")
+        self.assertIn("| Direct source ties | 1 | 10 |", page)
+        self.assertIn("| Recorded source reviews (review) | 1 | 10 |", page)
+        self.assertIn("| server-twin | 1 | 10 |", page)
+        self.assertIn("| Recovered total | 3 | 30 |", page)
+        self.assertIn("a particular Linux function is not established per row", page)
+
+    def test_client_server_twin_requires_same_kind_exact_server_and_done(self):
+        path = self.root / "docs/tracks/client/bodies.csv"
+        bodies, fields = client.read_table(path, client_bodies.FIELDS)
+        original = bodies[0]
+        for mutation in (dict(body="done", evidence="server-twin", via="0x00501000"),
+                         dict(body="done", evidence="pe-citation", via="0x00501000")):
+            bodies[0] = dict(original, **mutation)
+            write_csv(path, fields, bodies)
+            self.assert_check_rejects("client bodies:")
+        ledger = self.root / "docs/tracks/client/ledger.csv"
+        rows, columns = client.read_table(ledger, client.FIELDS)
+        rows[0].update(kind="same", server="0x00501000")
+        write_csv(ledger, columns, rows)
+        for mutation in (dict(body="stop"), dict(via=""), dict(via="0x00502000"),
+                         dict(file="Code/BF2/F.cpp"), dict(near="Code/BF2/F.cpp")):
+            bodies[0] = dict(original, body="done", evidence="server-twin", via="0x00501000")
+            bodies[0].update(mutation)
+            write_csv(path, fields, bodies)
+            self.assert_check_rejects("invalid server-twin")
+
+    def test_editor_is_printed_as_not_measured(self):
+        self.assertEqual(self.cli().returncode, 0)
+        result = self.cli("--check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("not measured: BF2Editor.exe", result.stdout)
 
 
 if __name__ == "__main__":

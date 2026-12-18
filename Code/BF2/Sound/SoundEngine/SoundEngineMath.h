@@ -14,6 +14,16 @@ namespace dice {
 namespace hfe {
 namespace sndmath {
 
+// BF2Audio.dll 0x1000D6A0. [INFERRED] Name; unordered input selects -1 before asin.
+inline float asinClamped(float value)
+{
+    if (value >= 1.0f)
+        value = 1.0f;
+    if (!(value >= -1.0f))
+        value = -1.0f;
+    return std::asin(value);
+}
+
 // sub_100040A0, 63 B: out = a x b.
 inline Vec3& cross(Vec3& out, const Vec3& a, const Vec3& b)
 {
@@ -52,6 +62,8 @@ inline void snapToZero(Vec3& v, float eps)
 
 // Builds an orthonormal basis, writing the third axis to third.
 // Failed second normalization of up zeroes it and continues.
+// BF2Audio.dll 0x1001C8B0.
+// BF2Audio.dll 0x1000D830 forwards its arguments to 0x1001C8B0.
 inline int makeOrthonormalBasis(Vec3& third, Vec3& forward, Vec3& up)
 {
     if (normalizeIfNeeded(forward)) return -20003;

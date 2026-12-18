@@ -36,6 +36,7 @@ WingTemplate::WingTemplate()
 WingTemplate::~WingTemplate() {}
 
 // enabling regulation is a SET side effect, even for zero.
+// BF2.exe 0x00652E10
 void WingTemplate::setRegulateToLift(float value)
 {
     m_liftRegulated = true;
@@ -43,6 +44,7 @@ void WingTemplate::setRegulateToLift(float value)
 }
 
 // unlike setRegulateToLift, this does not enable regulation.
+// BF2.exe 0x00652E30
 void WingTemplate::setWingToRegulatorRatio(float value)
 {
     m_wingToRegulatorRatio = value;

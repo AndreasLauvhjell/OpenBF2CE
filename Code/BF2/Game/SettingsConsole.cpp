@@ -25,19 +25,19 @@ namespace {
 const char* const kSettingsConsoleTag = "game.settings";
 
 // The five receivers, re-read on every use as each executor re-reads its global. The singleton
-// slots hold the object's IBase*, which for these single-inheritance owners IS the interface
-// pointer and the final owner; a null slot casts to null (the active tests below rely on it).
-AudioSettings* audioSettings()                                          // ds:0x987384
+// slots hold the object's IBase*. Keep the interface receiver used by the original virtual calls;
+// a null slot casts to null (the active tests below rely on it).
+IAudioSettings* audioSettings()                                         // ds:0x987384
 {
-    return static_cast<AudioSettings*>(static_cast<IAudioSettings*>(g_audioSettings));
+    return static_cast<IAudioSettings*>(g_audioSettings);
 }
 IVideoSettings* videoSettings()                                         // ds:0x987388
 {
     return static_cast<IVideoSettings*>(g_videoSettings);
 }
-GeneralSettings* generalSettings()                                      // ds:0x987390
+IGeneralSettings* generalSettings()                                     // ds:0x987390
 {
-    return static_cast<GeneralSettings*>(static_cast<IGeneralSettings*>(g_generalSettings));
+    return static_cast<IGeneralSettings*>(g_generalSettings);
 }
 IHapticSettings* hapticSettings()                                       // ds:0x987394
 {
@@ -73,9 +73,11 @@ BF2_CONSOLE_PROPERTY(voipBoostEnabled, bool, audioSettings(), setVoipBoostEnable
 BF2_CONSOLE_PROPERTY(voipUsePushToTalk, bool, audioSettings(), setVoipUsePushToTalk, getVoipUsePushToTalk, kSettingsConsoleTag)
 // provider: ctor 4132CD (constructs the +0xA4 string first), exec 41334A (+0x68 sret copy into +0xA4 /
 // +0x6C by value), conv 4133D1 (dead string branch), ret 7709E2
-BF2_CONSOLE_PROPERTY(provider, std::string, audioSettings(), setProvider, getProvider, kSettingsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(provider, std::string, audioSettings() != 0,
+    audioSettings()->getProvider(), audioSettings()->setProvider, kSettingsConsoleTag)
 // soundQuality: ctor 413446, exec 4134C3 (+0x70 / +0x74), conv 41354A, ret 7709E2
-BF2_CONSOLE_PROPERTY(soundQuality, std::string, audioSettings(), setSoundQuality, getSoundQuality, kSettingsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(soundQuality, std::string, audioSettings() != 0,
+    audioSettings()->getSoundQuality(), audioSettings()->setSoundQuality, kSettingsConsoleTag)
 // effectsVolume: ctor 4135BF, exec 41367D (+0x78 / +0x7C), conv 413630, ret 51343E
 BF2_CONSOLE_PROPERTY(effectsVolume, float, audioSettings(), setEffectsVolume, getEffectsVolume, kSettingsConsoleTag)
 // musicVolume: ctor 4136C6, exec 413784 (+0x80 / +0x84), conv 413737, ret 51343E
@@ -111,9 +113,9 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setTextureQuality, videoSettings()->setTextur
 // setTextureFilteringQuality: ctor 414342, exec 414400 -> +0x7C, conv 4143B3
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setTextureFilteringQuality, videoSettings()->setTextureFilteringQuality, ::dice::hfe::g_videoSettings != 0, int, kSettingsConsoleTag)
 // setResolution: ctor 414421, exec 41449E -> +0x84 (by value), conv 4144F0 (dead string branch)
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setResolution, videoSettings()->setResolution, ::dice::hfe::g_videoSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setResolution, videoSettings()->setResolution, ::dice::hfe::g_videoSettings != 0, std::string, kSettingsConsoleTag)
 // setAntialiasing: ctor 414565, exec 4145D6 -> +0x8C (by value), conv 414628
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setAntialiasing, videoSettings()->setAntialiasing, ::dice::hfe::g_videoSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setAntialiasing, videoSettings()->setAntialiasing, ::dice::hfe::g_videoSettings != 0, std::string, kSettingsConsoleTag)
 // setViewDistanceScale: ctor 41469D, exec 41475B -> +0x94, conv 41470E (>> float)
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setViewDistanceScale, videoSettings()->setViewDistanceScale, ::dice::hfe::g_videoSettings != 0, float, kSettingsConsoleTag)
 // setVideoOptionScheme: ctor 414782, exec 414840 -> +0xDC, conv 4147F3
@@ -124,20 +126,21 @@ BF2_CONSOLE_OBJECT("GeneralSettings", 2, 0)
 
 // Adds a new favourite, optionally queries it through the movie host, and removes it from history.
 // Existing favourites are ignored.
-BF2_CONSOLE_METHOD_3_STATIC_ACTIVE(addFavouriteServer, generalSettings()->addFavouriteServer, ::dice::hfe::g_generalSettings != 0, std::string, int, std::string, kSettingsConsoleTag)
+// PE 414913: copy address and name around the port read before publishing the void result.
+BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(addFavouriteServer, generalSettings()->addFavouriteServer, ::dice::hfe::g_generalSettings != 0, std::string, int, std::string, kSettingsConsoleTag)
 // Restores a saved history row using its persisted play count, then queries the browser history list.
-BF2_CONSOLE_METHOD_4_STATIC_ACTIVE(addServerHistory, generalSettings()->addServerHistory, ::dice::hfe::g_generalSettings != 0, std::string, int, std::string, int, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_4_VALUE_ACTIVE(addServerHistory, generalSettings()->addServerHistory, ::dice::hfe::g_generalSettings != 0, std::string, int, std::string, int, kSettingsConsoleTag)
 // setPlayedVOHelp "<name>" - ctor 414CFC, exec 414D6D -> +0x114(const std::string&) (the ONE string row
 // here passing a reference to its temporary, not a by-value copy), conv 414DAF.
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setPlayedVOHelp, generalSettings()->setPlayedVOHelp, ::dice::hfe::g_generalSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setPlayedVOHelp, generalSettings()->setPlayedVOHelp, ::dice::hfe::g_generalSettings != 0, std::string, kSettingsConsoleTag)
 // setSortKey: ctor 414E24, exec 414E95 -> +0x2C (by value), conv 414EE4
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setSortKey, generalSettings()->setSortKey, ::dice::hfe::g_generalSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setSortKey, generalSettings()->setSortKey, ::dice::hfe::g_generalSettings != 0, std::string, kSettingsConsoleTag)
 // setSortOrder: ctor 414F59, exec 415017 -> +0x34, conv 414FCA (>> int)
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setSortOrder, generalSettings()->setSortOrder, ::dice::hfe::g_generalSettings != 0, int, kSettingsConsoleTag)
 // setNumRoundsPlayed: ctor 415038, exec 4150F6 -> +0x3C, conv 4150A9
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setNumRoundsPlayed, generalSettings()->setNumRoundsPlayed, ::dice::hfe::g_generalSettings != 0, int, kSettingsConsoleTag)
 // setServerFilter: ctor 415117, exec 415188 -> +0x44 (by value), conv 4151D7
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setServerFilter, generalSettings()->setServerFilter, ::dice::hfe::g_generalSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setServerFilter, generalSettings()->setServerFilter, ::dice::hfe::g_generalSettings != 0, std::string, kSettingsConsoleTag)
 // setHUDTransparency: ctor 41524C, exec 41530A -> +0x4C, conv 4152BD (>> float)
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setHUDTransparency, generalSettings()->setHUDTransparency, ::dice::hfe::g_generalSettings != 0, float, kSettingsConsoleTag)
 // setCrosshairColor r g b a - ctor 41532E (min 4 / max 4, four ints), exec 4154E9 -> +0x54(r, g, b, a),
@@ -156,7 +159,7 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setViewIntroMovie, generalSettings()->setView
 // setOutOfVoting: ctor 415B12, exec 415BD0 -> +0x84, conv 415B83
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setOutOfVoting, generalSettings()->setOutOfVoting, ::dice::hfe::g_generalSettings != 0, bool, kSettingsConsoleTag)
 // setBFTVSaveDirectory: ctor 415BFE, exec 415C6F -> +0x8C (by value), conv 415CC1
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setBFTVSaveDirectory, generalSettings()->setBFTVSaveDirectory, ::dice::hfe::g_generalSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setBFTVSaveDirectory, generalSettings()->setBFTVSaveDirectory, ::dice::hfe::g_generalSettings != 0, std::string, kSettingsConsoleTag)
 // setConfirmQuit: ctor 415D36, exec 415DF4 -> +0x94, conv 415DA7
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setConfirmQuit, generalSettings()->setConfirmQuit, ::dice::hfe::g_generalSettings != 0, bool, kSettingsConsoleTag)
 // setMapIconAlphaTransparency: ctor 415E22, exec 415EE0 -> +0x9C, conv 415E93
@@ -190,8 +193,8 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setLCDDisplayModes, generalSettings()->setLCD
 // [CHOSEN, not recovered] Owner's tutorial option, saved with the general settings.
 // Only these new commands are available at end-user access; retail bindings keep access 2.
 BF2_CONSOLE_OBJECT("GeneralSettings", 1, 0)
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setShowTutorialMessages, generalSettings()->setShowTutorialMessages, ::dice::hfe::g_generalSettings != 0, bool, kSettingsConsoleTag)
-BF2_CONSOLE_METHOD_0_RET_ACTIVE(getShowTutorialMessages, generalSettings()->getShowTutorialMessages, bool, ::dice::hfe::g_generalSettings != 0, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setShowTutorialMessages, static_cast<GeneralSettings*>(generalSettings())->setShowTutorialMessages, ::dice::hfe::g_generalSettings != 0, bool, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_0_RET_ACTIVE(getShowTutorialMessages, static_cast<GeneralSettings*>(generalSettings())->getShowTutorialMessages, bool, ::dice::hfe::g_generalSettings != 0, kSettingsConsoleTag)
 
 // Haptic settings use console access level 1. The load binding reloads the current
 // profile file and returns its Boolean result.
@@ -644,7 +647,7 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setExplosionShakeScale, hapticSettings()->set
 // setSpeedShakeScale: ctor 42498F, exec 424A4D -> +0x7E8, conv 424A00
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setSpeedShakeScale, hapticSettings()->setSpeedShakeScale, ::dice::hfe::g_hapticSettings != 0, float, kSettingsConsoleTag)
 // addWeaponClassMap: ctor 424A74, exec 424B05 -> +0x7F0, conv 424B4D
-BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(addWeaponClassMap, hapticSettings()->addWeaponClassMap, ::dice::hfe::g_hapticSettings != 0, std::string, int, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_2_VALUE_ACTIVE(addWeaponClassMap, hapticSettings()->addWeaponClassMap, ::dice::hfe::g_hapticSettings != 0, std::string, int, kSettingsConsoleTag)
 
 // Client mirror of server settings. Preserve the console spelling setAllowNATNegotation;
 // setCommunityLogoURL addresses the field currently named setField1D8. setNoVehicles
@@ -652,15 +655,15 @@ BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(addWeaponClassMap, hapticSettings()->addWeapo
 BF2_CONSOLE_OBJECT("GameServerSettings", 2, 0)
 
 // setServerName: ctor 425472, exec 4254EF -> +0x24, conv 42553E
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setServerName, gameServerSettings()->setServerName, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setServerName, gameServerSettings()->setServerName, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setPassword: ctor 4255B3, exec 425624 -> +0x2C, conv 425673
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setPassword, gameServerSettings()->setPassword, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setPassword, gameServerSettings()->setPassword, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setInternet: ctor 4256E8, exec 4257A6 -> +0x34, conv 425759
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setInternet, gameServerSettings()->setInternet, ::dice::hfe::g_gameServerSettings != 0, bool, kSettingsConsoleTag)
 // setMaxPlayers: ctor 4257D1, exec 42588F -> +0x44, conv 425842
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setMaxPlayers, gameServerSettings()->setMaxPlayers, ::dice::hfe::g_gameServerSettings != 0, int, kSettingsConsoleTag)
 // setGameMode: ctor 4258B0, exec 425921 -> +0x4C, conv 425970
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setGameMode, gameServerSettings()->setGameMode, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setGameMode, gameServerSettings()->setGameMode, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setStartDelay: ctor 4259E5, exec 425AA3 -> +0x54, conv 425A56
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setStartDelay, gameServerSettings()->setStartDelay, ::dice::hfe::g_gameServerSettings != 0, int, kSettingsConsoleTag)
 // setEndDelay: ctor 425AC4, exec 425B82 -> +0x5C, conv 425B35
@@ -700,7 +703,7 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setVoipQuality, gameServerSettings()->setVoip
 // setVoipServerRemote: ctor 4269DB, exec 426A99 -> +0xE4, conv 426A4C
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setVoipServerRemote, gameServerSettings()->setVoipServerRemote, ::dice::hfe::g_gameServerSettings != 0, bool, kSettingsConsoleTag)
 // setVoipServerRemoteIP: ctor 426AC7, exec 426B38 -> +0xEC, conv 426B8A
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setVoipServerRemoteIP, gameServerSettings()->setVoipServerRemoteIP, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setVoipServerRemoteIP, gameServerSettings()->setVoipServerRemoteIP, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setVoipServerPort: ctor 426BFF, exec 426CBD -> +0xF4, conv 426C70
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setVoipServerPort, gameServerSettings()->setVoipServerPort, ::dice::hfe::g_gameServerSettings != 0, int, kSettingsConsoleTag)
 // setVoipBFClientPort: ctor 426CE1, exec 426D9F -> +0xFC, conv 426D52
@@ -708,31 +711,31 @@ BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setVoipBFClientPort, gameServerSettings()->se
 // setVoipBFServerPort: ctor 426DC3, exec 426E81 -> +0x104, conv 426E34
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setVoipBFServerPort, gameServerSettings()->setVoipBFServerPort, ::dice::hfe::g_gameServerSettings != 0, int, kSettingsConsoleTag)
 // setVoipSharedPassword: ctor 426EA5, exec 426F16 -> +0x10C, conv 426F68
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setVoipSharedPassword, gameServerSettings()->setVoipSharedPassword, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setVoipSharedPassword, gameServerSettings()->setVoipSharedPassword, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setGameSpyPort: ctor 426FDD, exec 42709B -> +0x114, conv 42704E
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setGameSpyPort, gameServerSettings()->setGameSpyPort, ::dice::hfe::g_gameServerSettings != 0, int, kSettingsConsoleTag)
 // setAllowNATNegotation: ctor 4270BF, exec 42717D -> +0x11C, conv 427130; tree method setAllowNATNegotiation
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setAllowNATNegotation, gameServerSettings()->setAllowNATNegotiation, ::dice::hfe::g_gameServerSettings != 0, bool, kSettingsConsoleTag)
 // setInterfaceIP: ctor 4271AB, exec 42721C -> +0x124, conv 42726E
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setInterfaceIP, gameServerSettings()->setInterfaceIP, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setInterfaceIP, gameServerSettings()->setInterfaceIP, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setAutoRecord: ctor 4272E3, exec 4273A1 -> +0x12C, conv 427354
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setAutoRecord, gameServerSettings()->setAutoRecord, ::dice::hfe::g_gameServerSettings != 0, bool, kSettingsConsoleTag)
 // setTimeBeforeRestartMap: ctor 4273CF, exec 42748D -> +0x154, conv 427440
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setTimeBeforeRestartMap, gameServerSettings()->setTimeBeforeRestartMap, ::dice::hfe::g_gameServerSettings != 0, float, kSettingsConsoleTag)
 // setDemoIndexURL: ctor 4274B4, exec 427525 -> +0x134, conv 427577
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setDemoIndexURL, gameServerSettings()->setDemoIndexURL, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setDemoIndexURL, gameServerSettings()->setDemoIndexURL, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setDemoDownloadURL: ctor 4275EC, exec 42765D -> +0x13C, conv 4276AF
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setDemoDownloadURL, gameServerSettings()->setDemoDownloadURL, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setDemoDownloadURL, gameServerSettings()->setDemoDownloadURL, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setDemoHook: ctor 427724, exec 427795 -> +0x144, conv 4277E7
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setDemoHook, gameServerSettings()->setDemoHook, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setDemoHook, gameServerSettings()->setDemoHook, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setAdminScript: ctor 42785C, exec 4278CD -> +0x14C, conv 42791F
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setAdminScript, gameServerSettings()->setAdminScript, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setAdminScript, gameServerSettings()->setAdminScript, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setSponsorText: ctor 427994, exec 427A05 -> +0x15C, conv 427A57
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setSponsorText, gameServerSettings()->setSponsorText, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setSponsorText, gameServerSettings()->setSponsorText, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setSponsorLogoURL: ctor 427ACC, exec 427B3D -> +0x164, conv 427B8F
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setSponsorLogoURL, gameServerSettings()->setSponsorLogoURL, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setSponsorLogoURL, gameServerSettings()->setSponsorLogoURL, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setCommunityLogoURL: ctor 427C04, exec 427C75 -> +0x18C, conv 427CC7; tree method setField1D8
-BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setCommunityLogoURL, gameServerSettings()->setField1D8, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setCommunityLogoURL, gameServerSettings()->setField1D8, ::dice::hfe::g_gameServerSettings != 0, std::string, kSettingsConsoleTag)
 // setSvPunkBuster: ctor 427D3C, exec 427DFA -> +0x184, conv 427DAD
 BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(setSvPunkBuster, gameServerSettings()->setSvPunkBuster, ::dice::hfe::g_gameServerSettings != 0, bool, kSettingsConsoleTag)
 // setAutoBalanceTeam: ctor 427E28, exec 427EE6 -> +0x16C, conv 427E99

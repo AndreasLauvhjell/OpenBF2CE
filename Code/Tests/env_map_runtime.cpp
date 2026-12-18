@@ -155,7 +155,7 @@ int main()
     EnvMapObjectTemplate* t=m.getTemplate(std::string("Vehicle"));
     CHECK(t && m.getTemplate(std::string("vehicle"))==t && m.m_templateCount==1);
     CHECK(t->getSize()==1 && t->getIsStatic());
-    EnvMapObject* object=m.createObject(t);CHECK(object && m.m_objects.size()==1);
+    EnvMapObject* object=m.createObject(0);CHECK(object && m.m_objects.size()==1);
     m.queueRemoval(object);m.update(4);CHECK(m.m_objects.empty() && m.m_pendingRemoval.empty());
     m.clear();CHECK(m.m_templates.empty() && !m.m_templateCount && textures.empty());
     // The capture cubes are not cache textures; this fixture leaves the manager undestroyed.
@@ -163,8 +163,8 @@ int main()
         EnvMapManager* const c=new EnvMapManager;g_EnvMapManager=c;
         CHECK(!c->generateEnvMaps() && !c->save() && !fileOpens && faceCalls.empty() && cubes.empty());
         EnvMapObjectTemplate* const probe=c->getTemplate(std::string("Probe"));
-        EnvMapObject* const first=c->createObject(probe);
-        EnvMapObject* const second=c->createObject(probe);
+        EnvMapObject* const first=c->createObject(0);
+        EnvMapObject* const second=c->createObject(0);
         Mat4 transform;std::memset(&transform,0,sizeof(transform));
         transform.m[12]=10.75f;transform.m[13]=-2.25f;transform.m[14]=3.5f;
         CHECK(first->update(transform,probe,0));
@@ -207,7 +207,7 @@ int main()
         refuseOpen=1;CHECK(!c->save() && fileOpens==2 && streamReleases==1 && savedTextures.size()==2);
         refuseOpen=0;
         const std::string text=written;
-        c->createObject(probe);                    // no entry: the first such object ends the save
+        c->createObject(0);                        // no entry: the first such object ends the save
         CHECK(!c->save() && fileOpens==3 && streamReleases==2 && written==text && savedTextures.size()==4);
     }
     g_EnvMapManager=0;

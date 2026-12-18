@@ -14,6 +14,7 @@ class ShowEffectNodeTypeDescriptor final : public TypeDescriptor
 public:
     ShowEffectNodeTypeDescriptor() : TypeDescriptor("dice::meme::ShowEffectNode") {}
     TypeDescriptor* getBaseType() override { return EffectNode::getClassType(); }
+    // BF2.exe 0x0082CDA0
     RuntimeObject* create() override
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -21,13 +22,18 @@ public:
         void* allocation = ::operator new(sizeof(ShowEffectNode));
         return allocation ? new(allocation) ShowEffectNode : nullptr;
     }
+    // BF2.exe 0x0082CBA0
     void addInstance() override { ++showEffectNodeInstances; }
+    // BF2.exe 0x0082CBB0
     void removeInstance() override { --showEffectNodeInstances; }
+    // BF2.exe 0x0082CBC0
     int getInstanceCount() override { return showEffectNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(ShowEffectNode); }
 };
 }
+// BF2.exe 0x0082CD80
 ShowEffectNode::ShowEffectNode(Effect* effect) : EffectNode(effect) {}
+// BF2.exe 0x0082CFE0
 TypeDescriptor* ShowEffectNode::getClassType()
 {
     static ShowEffectNodeTypeDescriptor type;
@@ -38,14 +44,17 @@ namespace {
 // CRT96E0A4 ->86FFC0 guards the shared descriptorA397DC and storesA398C4.
 TypeDescriptor* const registeredShowEffectNodeType = ShowEffectNode::getClassType();
 }
+// BF2.exe 0x0082C4A0
 bool ShowEffectNode::onCreate(System* system)
 {
     return EffectNode::onCreate(system) != false;
 }
+// BF2.exe 0x0082C4C0
 bool ShowEffectNode::visit0x34(System* system, Stream* stream)
 {
     return EffectNode::visit0x34(system, stream) != false;
 }
+// BF2.exe 0x0082C4E0
 void ShowEffectNode::paint(System* system, const NodeState* state,
                            const Rect* bounds, const Rect* clip,
                            RenderContext* context)

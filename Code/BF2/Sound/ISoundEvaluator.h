@@ -32,6 +32,7 @@ public:
 class FixedVolumeEvaluator : public ISoundEvaluator
 {
 public:
+    // BF2.exe 0x004F7680; VoiceMessages installs table 0x008ABFE8.
     virtual float getValue(float value, int) { return value; }
 };
 

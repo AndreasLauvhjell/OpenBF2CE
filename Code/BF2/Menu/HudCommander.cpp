@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Commander HUD controls. [INFERRED] Owner, name and source placement.
 #include "HudCommander.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
@@ -30,6 +34,7 @@
 namespace dice { namespace hfe {
 extern IBase* squadManager;                             // ds:99EF84
 namespace hud {
+// BF2.exe 0x00792A30
 void HudCommander::setArtilleryReloading(bool active)
 {
     if (active) {
@@ -43,6 +48,7 @@ void HudCommander::setArtilleryReloading(bool active)
         m_artilleryRemaining = 0;
     }
 }
+// BF2.exe 0x00792AB0
 void HudCommander::setSuppliesReloading(bool active)
 {
     if (active) {
@@ -56,6 +62,7 @@ void HudCommander::setSuppliesReloading(bool active)
         m_supplyRemaining = 0;
     }
 }
+// BF2.exe 0x00792A70
 void HudCommander::setVehicleDropReloading(bool active)
 {
     if (active) {
@@ -74,7 +81,7 @@ namespace {
 // subtraction before its separate float store, not the rounded remaining field.
 void updateCooldown(float deadline, double now, float duration, float& remaining, float& fraction)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     float* remainingValue = &remaining;
     float* fractionValue = &fraction;
@@ -88,14 +95,14 @@ void updateCooldown(float deadline, double now, float duration, float& remaining
         fstp dword ptr [eax]
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     // The fraction divides the unrounded difference, not the stored remaining value.
     const double left = static_cast<double>(deadline) - now;
     remaining = static_cast<float>(left);
     fraction = static_cast<float>(left / duration);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float* remainingValue = &remaining;
     float* fractionValue = &fraction;
     // [CHOSEN, not recovered] Preserve x87 retained remaining value for fraction.
@@ -103,6 +110,7 @@ void updateCooldown(float deadline, double now, float duration, float& remaining
 #endif
 }
 }
+// BF2.exe 0x00794700
 HudCommander::HudCommander(meme::System* system)
     : m_system(system), m_artilleryState(false), m_noArtillery(false),
       m_noSatellite(false), m_noVehicleDrop(false), m_noUAV(false),
@@ -141,8 +149,10 @@ HudCommander::HudCommander(meme::System* system)
         for (int i = 0; i < 14; ++i) m_textures[slots[i]] = 0;
     }
 }
+// BF2.exe 0x00794500
 HudCommander::~HudCommander() { eventManager->unregisterEventHandler(ECHud, this); }
 void HudCommander::setSystem(meme::System* system) { m_system = system; }
+// BF2.exe 0x00792210
 bool HudCommander::registerData()
 {
     static_cast<HudInformationLayer*>(g_hudInformationLayer)->registerBool("ArtilleryState", &m_artilleryState);
@@ -194,8 +204,10 @@ bool HudCommander::registerData()
     return true;
 }
 bool HudCommander::registerFunctions() { return true; }
+// BF2.exe 0x00794C80
 void HudCommander::handleEvent(EventCategory category, unsigned int id, EventNode* node, void* data)
 { if (category == ECHud) handleHudEvent(id, node, data); }
+// BF2.exe 0x00794B10
 void HudCommander::handleHudEvent(unsigned int id, EventNode*, void* data)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -224,6 +236,7 @@ void HudCommander::handleHudEvent(unsigned int id, EventNode*, void* data)
         }
     }
 }
+// BF2.exe 0x00794BF0
 void HudCommander::update(bool refreshRows)
 {
     if (refreshRows) {
@@ -241,6 +254,7 @@ void HudCommander::update(bool refreshRows)
 }
 // Rebuilds commander squad rows for squads one through nine, sorted by score or rank.
 // Uses the player manager's borrowed scratch list.
+// BF2.exe 0x00794AA0
 void HudCommander::rebuildSquadRows(int team)
 {
     m_data->clearRows();                                                          // 7C89B0, no null test
@@ -254,6 +268,7 @@ void HudCommander::rebuildSquadRows(int team)
 }
 
 // Appends a squad row. The row entries must be non-null.
+// BF2.exe 0x00794560
 void HudCommander::appendSquadRow(const std::list<world::IPlayer*>& players, int team,
                                   int squad)
 {
@@ -279,6 +294,7 @@ void HudCommander::appendSquadRow(const std::list<world::IPlayer*>& players, int
 }
 
 // Appends the squad member cells.
+// BF2.exe 0x00793200
 void HudCommander::appendMemberCells(world::IPlayer* player, int slot, int squad)
 {
     const int sel = isSquadSelected(squad);                                       // +0x30
@@ -352,6 +368,7 @@ void HudCommander::appendMemberCells(world::IPlayer* player, int slot, int squad
 }
 
 // Appends the squad leader's voice-chat indicators.
+// BF2.exe 0x00793F10
 void HudCommander::appendLeaderVoipCells(int squad)
 {
     const int sel = isSquadSelected(squad);                                       // +0x30
@@ -406,6 +423,7 @@ void HudCommander::appendLeaderVoipCells(int squad)
 }
 
 // Appends the pending request indicators.
+// BF2.exe 0x00792C30
 void HudCommander::appendRequestCells(int squad)
 {
     meme::TextureHandle icon = m_textures[8];                                     // +110 empty.tga
@@ -447,6 +465,7 @@ void HudCommander::appendRequestCells(int squad)
 // The highlight is stamped before columns 42, 0 and 43 exist for this row, so those three cells
 //   are never highlighted.
 // An unselected row's highlight is commanderHighlightColors[0], which is all zero.
+// BF2.exe 0x00792E90
 void HudCommander::appendSquadNumberCells(int squad)
 {
     const int sel = isSquadSelected(squad);
@@ -473,6 +492,7 @@ void HudCommander::appendSquadNumberCells(int squad)
 // A populated squad gets squadFrame.tga (239x23). An empty squad gets squadEmptyBox.tga (23x23,
 // white), and its caption is rewritten into the row's existing column-1 cell through 7C8640.
 // isSquadSelected is asked at each use, not cached.
+// BF2.exe 0x00793090
 void HudCommander::appendSquadFrameCells(int squad)
 {
     m_data->appendCell(42, formatString("%i", squad), 1.0f, 1.0f, 1.0f, 1.0f, 0);
@@ -490,8 +510,10 @@ void HudCommander::appendSquadFrameCells(int squad)
         -static_cast<float>(m_columnPositions[0]), m_field0c0,                   // fild +C4, fchs
         number.r, number.g, number.b, number.a, 1, 0);
 }
+// BF2.exe 0x00793D20
 void HudCommander::refreshAbilities() // 793D20, exact order
 { refreshArtillery(); refreshSupplies(); refreshUAV(); refreshSatellite(); refreshVehicleDrop(); }
+// BF2.exe 0x00793B20
 void HudCommander::refreshArtillery()
 {
     m_artilleryState = hudManager->getMode() == 22;
@@ -531,6 +553,7 @@ void HudCommander::refreshArtillery()
         m_noArtillery = true;
     }
 }
+// BF2.exe 0x00792AF0
 void HudCommander::refreshSupplies()
 {
     m_supplyState = hudManager->getMode() == 24;
@@ -543,6 +566,7 @@ void HudCommander::refreshSupplies()
         m_supplyFraction = 0;
     }
 }
+// BF2.exe 0x00792910
 void HudCommander::refreshSatellite()
 {
     if (hudManager->getSatelliteEnabled()) {
@@ -554,6 +578,7 @@ void HudCommander::refreshSatellite()
     if (hudManager->getMap()) hudManager->getMap()->resetSatelliteReload();
     m_noSatellite = true;
 }
+// BF2.exe 0x007929A0
 void HudCommander::refreshUAV()
 {
     if (hudManager->getUAVEnabled()) {
@@ -568,6 +593,7 @@ void HudCommander::refreshUAV()
         }
     }
 }
+// BF2.exe 0x00792B50
 void HudCommander::refreshVehicleDrop()
 {
     m_vehicleDropState = hudManager->getMode() == 25;
@@ -593,15 +619,18 @@ void HudCommander::refreshVehicleDrop()
         m_vehicleDropFraction = 0;
     }
 }
+// BF2.exe 0x00793840
 int HudCommander::getSelectedRowFlag()
 {
     return std::atoi(m_data->getSelectedString(43).c_str());
 }
+// BF2.exe 0x007938C0
 int HudCommander::getSelectedSquad()
 {
     if (std::atoi(m_data->getSelectedString(43).c_str())) return -1;
     return std::atoi(m_data->getSelectedString(42).c_str());
 }
+// BF2.exe 0x00793A00
 void HudCommander::selectRadioSquad(int squad)
 {
     if (!isSquadSelected(squad)) {
@@ -611,6 +640,7 @@ void HudCommander::selectRadioSquad(int squad)
     hudManager->setMode(16, true);
     m_radioSquad = squad;
 }
+// BF2.exe 0x007942A0
 void HudCommander::singleClick()
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
@@ -659,6 +689,7 @@ void HudCommander::singleClick()
     else selectSingleSquad(squad);
     hudManager->disableVOHelpMessage(25);
 }
+// BF2.exe 0x00793CA0
 void HudCommander::rightClick()
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
@@ -672,10 +703,12 @@ void HudCommander::rightClick()
     }
 }
 void HudCommander::doubleClick() {} // 83D270, actual shared RET-only body
+// BF2.exe 0x007939D0
 void HudCommander::deselect()
 {
     if (hudManager->getMode() == 16) hudManager->setMode(15, true);
 }
+// BF2.exe 0x00793A50
 void HudCommander::sendRadioMessage(std::string message, TargetChannel channel)
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
@@ -690,6 +723,7 @@ void HudCommander::sendRadioMessage(std::string message, TargetChannel channel)
     m_radioSquad = -1;
     if (hudManager->getMode() == 16) hudManager->setMode(15, true);
 }
+// BF2.exe 0x007941D0
 void HudCommander::selectSingleSquad(unsigned int squad)
 {
     if (world::playerManager->getNrOfPlayersInSquad(m_team, squad)) {
@@ -700,15 +734,19 @@ void HudCommander::selectSingleSquad(unsigned int squad)
         m_lastSelectedSquad = isSquadSelected(squad) ? squad : -1;
     }
 }
+// BF2.exe 0x00793D50
 void HudCommander::toggleSquad(unsigned int squad)
 {
     setSquadSelected(squad, !m_selectedSquads.test(squad));
     m_lastSelectedSquad = isSquadSelected(squad) ? squad : -1;
 }
+// BF2.exe 0x00793890
 void HudCommander::toggleExpandedSquad(int squad)
 { m_expandedSquad = m_expandedSquad == squad ? -1 : squad; }
+// BF2.exe 0x00794270
 void HudCommander::selectAllSquads(bool selected)
 { if (selected) m_selectedSquads.set(); else m_selectedSquads.reset(); }
+// BF2.exe 0x00793DC0
 void HudCommander::setSquadSelected(int squad, bool selected)
 {
     squad = squad < 0 ? 0 : squad > 9 ? 9 : squad;
@@ -722,6 +760,7 @@ void HudCommander::setSquadSelected(int squad, bool selected)
         if (m_selectedSquads.count() > 1) m_selectedSquads.reset(squad);
     }
 }
+// BF2.exe 0x00793950
 void HudCommander::selectSquadRange(int first, int last)
 {
     if (last == -1) last = m_lastSelectedSquad;
@@ -734,6 +773,7 @@ void HudCommander::selectSquadRange(int first, int last)
     }
     m_lastSelectedSquad = isSquadSelected(last) ? last : -1;
 }
+// BF2.exe 0x00793EC0
 bool HudCommander::isSquadSelected(int squad)
 {
     if (squad == 0) return false;

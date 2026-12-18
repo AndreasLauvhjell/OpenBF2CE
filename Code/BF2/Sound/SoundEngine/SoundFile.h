@@ -33,6 +33,7 @@ public:
                                                     // the second-to-last clears the usage count
     virtual ~SoundFile();                           // +0x08
 
+    // BF2Audio.dll 0x1001A420.
     void  setIsUsed()   { ++m_usageCount; }
     void  clearUsage()  { m_usageCount = 0; }
     bool  isUsed() const;

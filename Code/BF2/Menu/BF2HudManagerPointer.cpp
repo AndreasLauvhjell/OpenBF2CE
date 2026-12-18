@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // HUD pointer positioning and routing. [INFERRED] Source split.
 #include "BF2HudManager.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
@@ -14,7 +18,7 @@ namespace dice { namespace hfe { namespace hud {
 namespace {
 float centerPointer(float center, float dimension)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float half=0.5f;
 #if defined(_M_IX86)
     float result;
@@ -26,11 +30,11 @@ float centerPointer(float center, float dimension)
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     return static_cast<float>(center - static_cast<double>(dimension) * half);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float half=0.5f;
     float result;
     // [CHOSEN, not recovered] Preserve x87 extended centering before float store.
@@ -40,7 +44,7 @@ float centerPointer(float center, float dimension)
 }
 float pointerDimension(int dimension) // 751200 fild and two equal float stores
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     float result;
     __asm {
@@ -53,7 +57,7 @@ float pointerDimension(int dimension) // 751200 fild and two equal float stores
     return static_cast<float>(static_cast<double>(dimension));
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     float result;
     // [CHOSEN, not recovered] Preserve x87 signed FILD and float store.
     result = bf2x87::store(bf2x87::wide(dimension));
@@ -61,6 +65,7 @@ float pointerDimension(int dimension) // 751200 fild and two equal float stores
 #endif
 }
 }
+// BF2.exe 0x007510C0
 void BF2HudManager::enablePointer(std::intptr_t texture, int mode)
 {
     menu::Ref2System* initialSystem=ref2System;

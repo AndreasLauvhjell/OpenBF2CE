@@ -74,6 +74,10 @@ public:
     // RendDX9.dll copy PE 0x1007B840 (`retn 8`: functor reference, maxSize; it stores the functor
     // address at +0x08, which this rebuild keeps null).
     // The default 3011 is [CHOSEN, not recovered] syntax for the observed standard bucket count.
+// BF2VoipServer.dll 0x1000BF66
+// BF2VoipServer.exe 0x00404689
+// BF2VoipServer.dll 0x100154F0
+// BF2VoipServer.exe 0x0040F9A0
     explicit Hash(unsigned int maxSize = 3011)
     {
         m_maxSize = maxSize;
@@ -87,6 +91,8 @@ public:
     }
 
     // Deletes all nodes and the owned bucket array.
+// BF2VoipServer.dll 0x1000C288
+// BF2VoipServer.exe 0x00404963
     ~Hash()
     {
         clear();
@@ -95,6 +101,10 @@ public:
 
     // Returns whether key exists in the specified bucket. The caller must supply a valid reduced bucket index.
     // RendDX9.dll copy (StringHashFunc) PE 0x100748F0.
+// BF2VoipServer.dll 0x1000B980
+// BF2VoipServer.exe 0x004088A0
+// BF2VoipServer.dll 0x10015540
+// BF2VoipServer.exe 0x0040F9F0
     bool exists(const K& key, unsigned int bucket) const
     {
         for (Node* n = m_buckets[bucket]; n != 0; n = n->next)
@@ -118,6 +128,10 @@ public:
 
     // Copies the matching value to value and returns true. A miss leaves value unchanged and returns false.
     // RendDX9.dll copy (StringHashFunc, string value) PE 0x1007BA20, unreached there.
+// BF2VoipServer.dll 0x1000CDE0
+// BF2VoipServer.exe 0x0040E070
+// BF2VoipServer.dll 0x100159C0
+// BF2VoipServer.exe 0x0040FD10
     bool get(const K& key, V& value) const
     {
         for (Node* n = m_buckets[bucketOf(key)]; n != 0; n = n->next)
@@ -133,6 +147,11 @@ public:
 
     // Deletes every node while retaining the bucket array and capacity for reuse.
     // RendDX9.dll copy (StringHashFunc) PE 0x10074A50.
+// BF2VoipServer.exe 0x00404932
+// BF2VoipServer.dll 0x10015F30
+// BF2VoipServer.dll 0x10015F90
+// BF2VoipServer.exe 0x004101E0
+// BF2VoipServer.exe 0x00410240
     void clear()
     {
         for (unsigned int i = 0; i < m_maxSize; ++i)
@@ -182,6 +201,8 @@ public:
     // and that arm stores the null as the bucket head (dropping the chain) and still answers true;
     // operator new here throws instead, so the arm cannot occur.
     // [INFERRED] name; the member is unreached in RendDX9 (only the dead wrapper PE 0x1007B310).
+// BF2VoipServer.dll 0x10015940
+// BF2VoipServer.exe 0x0040FC90
     bool insertUnique(const K& key, const V& value)
     {
         const unsigned int bucket = bucketOf(key);

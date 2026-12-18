@@ -32,6 +32,9 @@ struct Quat
     // Interpolates rotations a and b using spherical interpolation at t.
 
     void slerp(const Quat& a, const Quat& b, float t);
+
+    // Linearly interpolates without normalization; only x/y/z select b's sign.
+    void lerp(const Quat& a, const Quat& b, float t);
 };
 
 } // namespace hfe

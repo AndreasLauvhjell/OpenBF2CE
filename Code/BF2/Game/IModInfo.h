@@ -40,6 +40,7 @@ public:
     // parseMapDesc fills metadata after directory discovery.
     struct Map
     {
+        // RendDX9.dll 0x10043C70.
         Map() : gameSpyId(0), plasma(false) {}      // matches init's inline zeroing at 0x82FA1xx.
                                                     // isNightMap remains uninitialized until parseMapDesc.
 

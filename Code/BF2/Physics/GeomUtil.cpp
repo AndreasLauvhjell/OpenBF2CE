@@ -7,6 +7,7 @@
 
 #include "CollisionStats.h"
 #include "../Math/Mat4.h"
+#include "../Math/Polynom.h"
 
 namespace dice {
 namespace hfe {
@@ -30,6 +31,88 @@ float getClosestDistanceToLine(const Vec3& point, const Vec3* start, const Vec3*
                       point.y - (direction.y * along * inverseLength + start->y),
                       point.z - (direction.z * along * inverseLength + start->z)};
     return sqrtf(offset.z * offset.z + offset.y * offset.y + offset.x * offset.x);
+}
+
+// ELF 0x083A99F0. The output is a direction, not the distance returned by the other overloads.
+void getClosestDistanceToLine(const Vec3& point, const Vec3* start, const Vec3* end, Vec3& direction)
+{
+    const Vec3 delta = {end->x - start->x, end->y - start->y, end->z - start->z};
+    const Vec3 offset = {point.x - start->x, point.y - start->y, point.z - start->z};
+    const float length = sqrtf(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+    const float inverse = 1.0f / length;
+    const float along = (offset.z * delta.z + offset.x * delta.x + offset.y * delta.y) * inverse;
+    if (along < 0.0f)
+        direction = Vec3{-offset.x, -offset.y, -offset.z};
+    else if (along > length)
+        direction = Vec3{end->x - point.x, end->y - point.y, end->z - point.z};
+    else
+        direction = Vec3{(start->x + delta.x * along * inverse) - point.x,
+                         (start->y + delta.y * along * inverse) - point.y,
+                         (start->z + delta.z * along * inverse) - point.z};
+    const float scale = 1.0f / sqrtf(direction.x * direction.x + direction.y * direction.y
+                                    + direction.z * direction.z);
+    direction.x *= scale;
+    direction.y *= scale;
+    direction.z *= scale;
+}
+
+// ELF 0x083AA450. The missing second length division in the interior arm is shipped behavior.
+float getClosestDistanceToLine(const Vec3& point, const Vec3& start, const Vec3& end, float& along)
+{
+    const Vec3 delta = {end.x - start.x, end.y - start.y, end.z - start.z};
+    const Vec3 offset = {point.x - start.x, point.y - start.y, point.z - start.z};
+    const float length = sqrtf(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
+    const float projected = (offset.z * delta.z + delta.x * offset.x + offset.y * delta.y) / length;
+    along = projected;
+    Vec3 difference = offset;
+    if (!(projected <= 0.0f))
+    {
+        if (!(projected >= length))
+            difference = Vec3{point.x - (delta.x * projected + start.x),
+                              point.y - (delta.y * projected + start.y),
+                              point.z - (projected * delta.z + start.z)};
+        else
+            difference = Vec3{point.x - end.x, point.y - end.y, point.z - end.z};
+    }
+    return sqrtf(difference.x * difference.x + difference.y * difference.y + difference.z * difference.z);
+}
+
+// ELF 0x083AA210. The quadratic uses (end-start)-centre rather than end-start.
+void checkSphereAndEdgeCollision(const Vec3& centre, float radius, const Vec3& start,
+                                 const Vec3& end, std::vector<float>& intersections)
+{
+    ++collisionStatsData->sphereChecks;
+    const Vec3 delta = {end.x - start.x, end.y - start.y, end.z - start.z};
+    const Vec3 offset = {start.x - centre.x, start.y - centre.y, start.z - centre.z};
+    const Vec3 direction = {delta.x - centre.x, delta.y - centre.y, delta.z - centre.z};
+    const float product = offset.x * direction.x + offset.y * direction.y + offset.z * direction.z;
+    Polynom polynomial(3);
+    polynomial[0] = offset.x * offset.x + offset.y * offset.y + offset.z * offset.z - radius * radius;
+    polynomial[1] = product + product;
+    polynomial[2] = direction.x * direction.x + direction.y * direction.y + direction.z * direction.z;
+    std::vector<float> roots;
+    polynomial.findRoots(roots);
+    for (unsigned int i = 0; i < roots.size(); ++i)
+        if (!(roots[i] > 0.0f) && !(roots[i] > 1.0f))
+            intersections.push_back(roots[i]);
+}
+
+// ELF 0x083AAE50. Outputs the two segment parameters and their distance before testing radii.
+bool checkSweptSphereToSweptSphereCollision(const Vec3& p0, const Vec3& p1,
+    const Vec3& q0, const Vec3& q1, float radius0, float radius1,
+    float& along0, float& along1, float& distance)
+{
+    const float closest = getClosestDistanceBetweenLines(p0, p1, q0, q1, along0, along1);
+    distance = closest;
+    return closest <= radius0 + radius1;
+}
+
+// ELF 0x083AAEA0. Retail reports an error and returns false if that diagnostic is filtered.
+bool checkFaceAndSphereCollision(const Vec3*, const Vec3*, const Vec3*, const Vec3&, const Vec3&,
+                                 float, Vec3&, float&, float&, bool)
+{
+    Debug(DebugTypeError, "Physics/GeomUtil.cpp", 0x2F2, "") << "not impleneted yet";
+    return false;
 }
 
 // checkFaceAndEdgeCollision - 0x83A9C40, 1,364 B.

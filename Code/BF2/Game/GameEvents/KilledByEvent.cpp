@@ -64,8 +64,7 @@ void KilledByEvent::executeClient()
     if (vehicle->getTemplate()->getClassID() != world::CID_SoldierTemplate)
         return;
 
-    // NOT a [FRONTIER] shim pair: both slots are already declared, at these exact offsets, in
-    // Game/Objects/GameLogicComp/IArmorGLComp.h (slots 45 and 47 of ArmorGLComp's own table).
+    // The armor interface declares both operations in their original virtual order.
     world::IArmorGLComp* armor = static_cast<world::IArmorGLComp*>(
         world::object_detail::LayoutAccess::armorComponent(vehicle));             // +0x3C
 

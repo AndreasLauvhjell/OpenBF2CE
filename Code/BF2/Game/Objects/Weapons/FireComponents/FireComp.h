@@ -331,9 +331,10 @@ protected:
     unsigned int m_sequenceNumber;
     int m_maxShots;
 
-    // [UNRESOLVED source type].  No constructor/destructor work touches this 44-byte POD region in
-    // either port.  Preserve the observed extent until its users identify the original aggregate.
-    unsigned char m_fireData[44];
+    // setMaxShots' signed second argument; ExplosivesFireComp tests this count.
+    /* ELF +0x34 / PE +0x3C */ int m_cachedMagazineCount; // [INFERRED] name
+    // [UNRESOLVED source type]. No constructor/destructor or mapped consumer touches these bytes.
+    /* ELF +0x38 */ unsigned char m_fireData[40];
 
     unsigned int m_fireCompletionState;
     int m_lastFiredProjectileId;

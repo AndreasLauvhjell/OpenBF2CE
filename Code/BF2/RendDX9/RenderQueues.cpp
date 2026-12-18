@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Named mesh render queues and shared per-frame draw statistics.
 
 #ifdef BF2_IMAGE_RENDDX9
@@ -1018,12 +1022,12 @@ void raShaderConstantsCreateLookupTextures(RaShaderConstants* c, IDirect3DDevice
         for (int j = 0; j < 0x200; ++j)
         {
             // _CIpow on the exact j / 512, the result stored as the float argument of the clamp;
-            // the product with 255 is exact in double, then truncated (_ftol2).
+            // FMUL rounds the product with 255 before _ftol2 truncates it.
             const float power = static_cast<float>(
                 std::pow(static_cast<double>(j) * (1.0 / 512.0), static_cast<double>(exponent)));
             const float clamped = raConstantsClamp(power, 0.0f, 1.0f);
             const unsigned int level = static_cast<unsigned int>(
-                static_cast<int>(static_cast<double>(clamped) * 255.0)) & 0xFFu;
+                bf2x87::lowUInt32(bf2x87::mul(clamped, 255.0f))) & 0xFFu;
             texels[j] = level * 0x01010101u;
         }
         (*slot)->UnlockRect(0);
@@ -1263,7 +1267,7 @@ std::string queueProfilersFrameReport()
         for (unsigned int i = 0; i != 16; ++i)
         {
             // fild (unsigned), fmul by the float, fistp under a chop control word.
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2X87_CLIENT_FLOAT)
             // [CHOSEN, not recovered] Keep the x87 extended product ahead of the truncation.
             const int perSecond = bf2x87::toIntTruncate(bf2x87::mul(
                 bf2x87::wide(profiler->untouched20[i]), bf2x87::wide(profiler->framesPerSecond)));

@@ -43,6 +43,7 @@ int snapLength(float span, float value, int snap, bool towardsEnd)
 }
 }
 
+// BF2.exe 0x007D1040
 Bf2BarNode::Bf2BarNode(const char* name, int direction)
     : Bf2PictureNode(nullptr), m_fillTexture(0), m_fillTop(0), m_fillBottom(0),
       m_fillLeft(0), m_fillRight(0), m_snap(1), m_snapTowardsEnd(false),
@@ -54,6 +55,7 @@ Bf2BarNode::Bf2BarNode(const char* name, int direction)
     setName(name); // the base already cloned a null name; retail repeats it
 }
 
+// BF2.exe 0x007D10C0
 Bf2BarNode::~Bf2BarNode()
 {
     // Only the requested fill name is released. The previously loaded one at
@@ -62,6 +64,7 @@ Bf2BarNode::~Bf2BarNode()
         ::operator delete(m_fillRequestedTextureName);
 }
 
+// BF2.exe 0x007D1800
 TypeDescriptor* Bf2BarNode::getClassType()
 {
     // Complete eight-slot metadata939078; independent counter A23C70.
@@ -69,12 +72,14 @@ TypeDescriptor* Bf2BarNode::getClassType()
     return &type;
 }
 TypeDescriptor* Bf2BarNode::getType() { return getClassType(); }
+// BF2.exe 0x007D10B0
 unsigned int Bf2BarNode::getObjectSize() { return sizeof(Bf2BarNode); }
 namespace {
 TypeDescriptor* const registeredBf2BarNodeType = Bf2BarNode::getClassType();
 }
 
 // native +EC..+104 accessors
+// BF2.exe 0x007D10F0
 bool Bf2BarNode::setIndexedTextureNameForHud(int index, const char* name)
 {
     // Index 1 is the picture's own name, anything else the fill name. The
@@ -85,6 +90,7 @@ bool Bf2BarNode::setIndexedTextureNameForHud(int index, const char* name)
     *target = cloneBarName(name);
     return true;
 }
+// BF2.exe 0x007D1140
 bool Bf2BarNode::setIndexedTextureBindingForHud(int index, const char** binding)
 {
     if (!*binding) return false;
@@ -92,6 +98,7 @@ bool Bf2BarNode::setIndexedTextureBindingForHud(int index, const char** binding)
     else m_fillTextureBinding = binding;
     return true;
 }
+// BF2.exe 0x007D1380
 bool Bf2BarNode::setValueBindingForHud(float* value)
 {
     // The binding is stored first and only then range-checked; an out-of-range
@@ -103,6 +110,7 @@ bool Bf2BarNode::setValueBindingForHud(float* value)
 }
 void Bf2BarNode::setDirectionForHud(int direction)          // 4B3A40, returns nothing
 { m_direction = direction; }
+// BF2.exe 0x007D0070
 bool Bf2BarNode::setFillBorderForHud(int top, int bottom, int left, int right)
 {
     m_fillTop = top;
@@ -111,7 +119,9 @@ bool Bf2BarNode::setFillBorderForHud(int top, int bottom, int left, int right)
     m_fillRight = right;
     return true;
 }
+// BF2.exe 0x007D00A0
 bool Bf2BarNode::setSnapForHud(int snap) { m_snap = snap; return true; }
+// BF2.exe 0x007D00B0
 bool Bf2BarNode::setSnapDirectionForHud(bool towardsEnd)
 { m_snapTowardsEnd = towardsEnd; return true; }
 
@@ -119,6 +129,7 @@ bool Bf2BarNode::setSnapDirectionForHud(bool towardsEnd)
 // whole body: when its name has not changed the call returns true without
 // looking at the fill pair and without reaching Node::updateSelf. Also unlike
 // Bf2PictureNode, the first pair's load has no empty-name or marker guard.
+// BF2.exe 0x007D1170
 bool Bf2BarNode::updateSelf(System* system, const NodeState* state,
                            const Rect* bounds, float delta)
 {
@@ -149,6 +160,7 @@ bool Bf2BarNode::updateSelf(System* system, const NodeState* state,
 // The background is the picture painted with the fill texture (or with
 // a fully transparent effect colour when there is none), and the bar itself is
 // one quad over the whole bounds clipped to the filled sub-rectangle.
+// BF2.exe 0x007D1450
 void Bf2BarNode::paintSelf(System* system, const NodeState* state,
                           const Rect* bounds, const Rect* clip,
                           RenderContext* context)

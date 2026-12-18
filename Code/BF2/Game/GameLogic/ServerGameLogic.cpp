@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Server rules: round state, tickets, spawning and authoritative gameplay events.
 // Path attested by __FILE__; recovery uses the symbolized dedicated ELF.
 // Keep the retail event order and unchecked assumptions at each call site.
@@ -43,6 +47,7 @@
 #include "../../Scene/Object/PlayerScoreData.h"   // addBulletsGivingDamage - the projectile hit credit
 #include "../Objects/Projectiles/GenericProjectile.h"  // the sole IProjectileObject implementor
 #include "../Objects/IPlayer.h"                   // setSpawnAtTick (+0xF0)
+#include "../Objects/ICameraObject.h"
 #include "../Objects/ISoldier.h"                  // resurrect-projectile victim lookup
 #include "../../AI/AIInterface/IAIPlayerCourier.h" // typed AI resurrect-target slot
 #include "../../AI/AIInterface/BFKnowledge/IAIObjectPlugIn.h"
@@ -188,6 +193,45 @@ void ServerGameLogic::suicide()
         killPlayer(player, true, true);
 }
 
+// ELF 0x08104940 / BF2.exe 0x4DBF10. Camera QI precedes the vehicle lookup;
+// the camera object's transform is read only when the vehicle exists.
+void ServerGameLogic::moveLocalHumanPlayerToCamera()
+{
+    world::IPlayer* const player = world::playerManager->getLocalHumanPlayer();
+    if (!player)
+        return;
+    world::ICameraObject* const camera = player->getCamera();
+    if (!camera)
+        return;
+    world::IObject* const cameraObject = static_cast<world::IObject*>(camera->queryInterface(world::IID_IObject));
+    world::IObject* const vehicle = player->getVehicle();
+    if (vehicle)
+    {
+        vehicle->setAbsoluteTransformation(cameraObject->getAbsoluteTransformation());
+        world::IPhysicsNode* const physics = static_cast<world::IPhysicsNode*>(
+            world::object_detail::LayoutAccess::physicsNode(vehicle));
+        if (physics)
+            physics->reset(true);
+    }
+}
+
+// ELF 0x08104310 / BF2.exe 0x4DC7D0. Despite the name, both images discard the
+// extracted rotation and emit no console output.
+void ServerGameLogic::printCameraCoordToConsole() const
+{
+    world::IPlayer* const player = world::playerManager->getLocalHumanPlayer();
+    if (player)
+    {
+        world::IObject* const camera = player->getFreeCamera();
+        if (camera)
+        {
+            const Mat4 transform = camera->getAbsoluteTransformation();
+            float z, x, y;
+            getRotationZXY(transform, z, x, y);
+        }
+    }
+}
+
 // BF2.exe 0x4DBF80 / dedicated PE 0x455140 / ELF 0x81049E0. The cached physics node is read after
 // moving the vehicle; reset(true) is conditional, and does not query another interface.
 void ServerGameLogic::moveLocalHumanPlayerToPoint(const Vec3& position)
@@ -303,7 +347,7 @@ ServerGameLogic::ServerGameLogic()
     m_tickCount             = 0;                     // +0x1F8
     m_startDelay            = 0.0f;                  // +0x1FC
     m_dword204              = 0;                     // +0x204
-    m_dword20C              = 0;                     // +0x20C
+    m_timeToNextAIWave      = 0.0f;                  // +0x20C
     m_roundsPlayed          = 0;                     // +0x210
     m_defaultTimeToNextAIWave = 8.0f;                // +0x208
     m_roundGoing            = false;                 // +0x214
@@ -313,7 +357,7 @@ ServerGameLogic::ServerGameLogic()
     m_byte268               = true;                  // +0x268
     m_hitIndicationThreshold = 0.02f;                // +0x264
     m_nextLevel             = -1;                    // +0x27C
-    m_dword274              = 0;                     // +0x274
+    m_spawnObjectSpeed      = 0.0f;                  // +0x274
     // +0x280..+0x288: the ticket-history vector zeroed - m_ticketHistory is empty.
     m_currentLevel          = 0;                     // +0x278
     m_byte269               = false;                 // +0x269
@@ -443,6 +487,39 @@ void ServerGameLogic::update(float deltaTime)
 
 
 // Advances round announcement, player waiting, countdown and active-play states each fixed tick.
+// ELF 0x080FC200: the shipped handler returns zero without inspecting either argument.
+int ServerGameLogic::handleGameEventManagerEvent(world::IPlayer*, GameEvent*)
+{
+    return 0;
+}
+
+// ELF 0x080FF7D0: retain the repeated score queries before choosing the winner.
+void ServerGameLogic::uPlayingWinner()
+{
+    const auto scores = []() { return static_cast<world::IScoreManager*>(world::scoreManager); };
+    if ((scores()->getTeamScore(1)->m_tickets > 0
+         || scores()->getTeamScore(2)->m_tickets > 0)
+        && scores()->getTeamScore(1)->m_tickets > 0)
+    {
+        scores()->getTeamScore(2);
+    }
+    const int first = scores()->getTeamScore(1)->m_tickets;
+    const int second = scores()->getTeamScore(2)->m_tickets;
+    unsigned char winner;
+    if (first > second)
+        winner = 1;
+    else if (first < second)
+        winner = 2;
+    else
+        winner = 0;
+    scores()->setWinner(winner);
+    setGameStatus(static_cast<GameStatus>(2), false, 0.0f);
+    if (static_cast<unsigned char>(scores()->getWinner()))
+        scores()->setVictoryType(3);
+    else
+        scores()->setVictoryType(0);
+}
+
 // Runs first-playing setup on entry, then always updates players, spawns, explosions and combat areas.
 // Ticket updates require active play and their enable flag. Delays use 30 Hz tick conversions;
 // the player threshold counts connected humans rather than living soldiers.
@@ -882,7 +959,7 @@ void ServerGameLogic::restartMap()
     if (game)
         gameServer = static_cast<IGameServer*>(game->queryInterface(IID_IGameServer));   // IBase +0x0C
     if (gameServer && gameServer->getAutoRecorder())                                     // +0xB8
-        gameServer->getAutoRecorder()->roundFinished();                                  // [FRONTIER] 0x80A05C0
+        gameServer->getAutoRecorder()->roundFinished();                                  // ELF 0x080A05C0
     m_roundStartTick = static_cast<unsigned int>(-1);                                    // +0x1F4
     setBeginRoundState(static_cast<BeginRoundState>(0));                                 // vt +0x160
     reset();                                                                             // vt +0x24
@@ -1075,7 +1152,7 @@ void ServerGameLogic::createObject(std::string name)
 
     // Debug scale, 0 unless a script sets it. When positive it launches the new object by
     // scaling its transform's third row into the physics node's positional speed.
-    const float spawnScale = *reinterpret_cast<const float*>(&m_dword274);
+    const float spawnScale = m_spawnObjectSpeed;
     if (spawnScale > 0.0f)
     {
         if (void* const physics = world::object_detail::LayoutAccess::physicsNode(object))
@@ -1865,7 +1942,7 @@ void ServerGameLogic::toggleEntryPoint(world::IPlayer* playerArg, bool enter)
                 world::objectTemplateManager->getTemplate(std::string("Zipline"));         // +0x24
             if (ziplineTemplate)
                 static_cast<const world::ZiplineTemplate*>(ziplineTemplate)
-                    ->checkForEntry(player);                       // [FRONTIER] - 0x81D2509
+                    ->checkForEntry(player);                       // ELF 0x081D2110
         }
         if (!world::object_detail::LayoutAccess::parent(player->getDefaultVehicle()))      // +0x28
         {
@@ -2518,6 +2595,22 @@ void ServerGameLogic::setUnlocks(world::IPlayer* player, std::map<int, int>* unl
     player->setUnlocks(unlocks);
     game->sendGameEventIfConnected(static_cast<unsigned int>(player->getId()),
         new UnlockEvent(static_cast<UnlockEvent::UnlockEventTypes>(1), player->getId(), unlocks));
+}
+
+// ELF 0x08103BA0: a fresh pair of empty maps is passed to setUnlocks for each player.
+void ServerGameLogic::setUnlockAll(bool enabled)
+{
+    m_unlockAll = enabled;
+    if (enabled)
+    {
+        const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+        for (std::list<world::IPlayer*>::const_iterator it = players.begin();
+             it != players.end(); ++it)
+        {
+            std::map<int, int> unlocks[2];
+            setUnlocks(*it, unlocks);
+        }
+    }
 }
 
 namespace python {

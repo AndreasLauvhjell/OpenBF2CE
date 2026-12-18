@@ -76,6 +76,8 @@ public:
     virtual StatsMonitor* getStatsMonitor() const;            // +0x2C
     virtual int getCurrentInputIndex();                        // +0x6C
     virtual bool destroyObject(world::IObject*);               // +0xA0
+    bool destroyObject(int networkId);
+    void removeGhostRecursive(world::IObject* object);
     virtual std::string listPlayers() const;                   // +0xAC
     // Ticks simulation and services; negative dt runs networking only. Always returns true.
     virtual bool update(int steps, float dt);                 // +0x30
@@ -233,6 +235,8 @@ public:
     // Recovered handshake payoff. onNewConnection calls it directly for the demo
     // pseudo-connection; a real client reaches it through challengeResponse.
     void authOk(int connectionId);
+    void authDrm(int connectionId);
+    void authXPack(int connectionId);
     void authFailed(int connectionId, unsigned int reason);    // queues a DisconnectType
     void handleClientInfo(int, ClientInfo*);
                                                               //   (the join orchestrator; several

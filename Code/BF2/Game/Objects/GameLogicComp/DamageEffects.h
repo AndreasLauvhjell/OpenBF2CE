@@ -33,10 +33,12 @@ public:
     {
         return (spectacular && !m_spectacularEffects.empty()) ? m_spectacularEffects : m_effects;
     }
+// BF2.exe 0x00685B60.
     const std::list<Vec3>& getPositions(bool spectacular) const
     {
         return (spectacular && !m_spectacularPositions.empty()) ? m_spectacularPositions : m_positions;
     }
+// BF2.exe 0x00685B80.
     const std::list<Vec3>& getDirections(bool spectacular) const
     {
         return (spectacular && !m_spectacularDirections.empty()) ? m_spectacularDirections : m_directions;

@@ -12,4 +12,15 @@
 #  error "DEDICATED must be 1 (the dedicated server image) or 0 (the client image)."
 #endif
 
+// [CHOSEN, not recovered] The owner's native client precision policy also applies to
+// MSVC x64. Select the existing portable numeric adapters, including in plugin scripts
+// that do not use CMake. Dedicated/AI and MSVC x86 keep their existing paths.
+// Explicit extended opt-in keeps the legacy MSVC adapters as well as its numeric type.
+#if defined(_MSC_VER) && !defined(_M_IX86) && !DEDICATED \
+    && !defined(BF2X87_CLIENT_EXACT_EXTENDED) && !defined(BF2_TEST_SOFT_EXTENDED)
+#ifndef BF2_NATIVE_X87
+#define BF2_NATIVE_X87 1
+#endif
+#endif
+
 #endif // CORE_BUILDCONFIG_H

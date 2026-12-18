@@ -20,7 +20,8 @@ public:
     explicit GameSpyBackend(MatchMakingServer::Server* mmServer);
     virtual ~GameSpyBackend();
 
-    virtual bool isInitialized();
+    virtual bool isInitialized() const;
+    virtual const char* getName() const;
     virtual GameSpyCDKeyAuthenticator* getAuthenticator();         // returns &m_cdkAuth
     virtual void update();                                         // qr2_think when up
     virtual void shutdown();                                       // gcd_shutdown + qr2_shutdown

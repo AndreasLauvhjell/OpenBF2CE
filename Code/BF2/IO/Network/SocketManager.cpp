@@ -32,6 +32,7 @@ namespace io {
 SocketManager* socketManager = 0;
 
 // C1 0x847D410, 14 bytes: install the vptr, nothing else. There are no members to initialise.
+// BF2VoipServer.dll 0x1000A250
 SocketManager::SocketManager()
 {
 }
@@ -45,6 +46,7 @@ SocketManager::~SocketManager()
 // Initializes the socket subsystem. POSIX returns true without work.
 // [PLATFORM] Windows startup is a substitution that requests Winsock 2.2 and reports failure.
 // Calls are not deduplicated; close() does not balance WSAStartup with WSACleanup.
+// BF2VoipServer.dll 0x1000A090; identity only, this voice copy differs from the current implementation
 bool SocketManager::init()                             // 0x847D490, read: `mov eax, 1`
 {
 #if defined(_WIN32)
@@ -65,6 +67,7 @@ bool SocketManager::isLinkActive()  { return true; }   // 0x847D7F0, read: `mov 
 
 // Creates a UDP socket and connects to address. Returns null for an empty name or failed resolution/connect.
 // The socket is allocated before validation; blocking is forwarded to the socket implementation.
+// BF2VoipServer.dll 0x1000A140
 ISocket* SocketManager::connect(const std::string& address, bool blocking)
 {
     UDPSocket* socket = new UDPSocket();
@@ -80,6 +83,7 @@ ISocket* SocketManager::connect(const std::string& address, bool blocking)
 }
 
 // ELF 0x847D600 / PE 0x672400. An unconnected, nonblocking socket bound to an ephemeral port.
+// BF2VoipServer.dll 0x1000A1C0
 ISocket* SocketManager::createSocket()
 {
     UDPSocket* socket = new UDPSocket();
@@ -93,6 +97,7 @@ ISocket* SocketManager::createSocket()
 
 // ELF 0x847D650 / PE 0x672440. Both ignore gethostname's result and construct from the uninitialised
 // 256-byte buffer directly: no failure guard, forced terminator, or fallback string is shipped.
+// BF2VoipServer.dll 0x1000A200
 std::string SocketManager::getHostName()
 {
     char name[256];
@@ -123,6 +128,7 @@ void shutdownSocketManager()
 
 // Allocates and binds a UDP socket to addressAndPort; returns ownership to the caller on success.
 // On failure, deletes the socket and returns null. The address string is passed by value to listen.
+// BF2VoipServer.dll 0x1000A0E0
 ISocket* SocketManager::listen(const std::string& addressAndPort, bool b)
 {
     UDPSocket* socket = new UDPSocket();                    // operator new(0x34), 0x847D4BE
@@ -138,6 +144,7 @@ ISocket* SocketManager::listen(const std::string& addressAndPort, bool b)
 // Waits for socket readability. Timeout truncates to whole seconds, so subsecond values poll.
 // Callers must fit FD_SETSIZE. [PLATFORM] Native descriptor-set representation is used;
 // [CHOSEN, not recovered] Windows x64 passes zero for select's ignored first argument.
+// BF2VoipServer.dll 0x1000A290; identity only, this voice copy differs from the current implementation
 void SocketManager::sleep(std::vector<ISocket*>& sockets, float seconds)
 {
     struct timeval timeout;

@@ -42,7 +42,7 @@ public:
     void registerAtIncLoadCallback(void (*fn)());
     void registerLoadCallback(void (*fn)());
     void unregisterLoadCallback();
-    void report();
+    std::string report();
 
 private:
     // Load-progress state shared with loadCallback and GameLogic.

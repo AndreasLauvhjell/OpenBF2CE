@@ -41,14 +41,21 @@ public:
     io::PlayerInputMap getInputToYaw() const   { return m_inputToYaw; }
     io::PlayerInputMap getInputToPitch() const { return m_inputToPitch; }
     io::PlayerInputMap getInputToRoll() const  { return m_inputToRoll; }
+    void setInputToYaw(io::PlayerInputMap input);
+    void setInputToPitch(io::PlayerInputMap input);
+    void setInputToRoll(io::PlayerInputMap input);
+    void setAcceleration(const Vec3& acceleration);
+    bool getPotentiallyMouseControlled();
 
     bool getRememberExcessInput() const        { return m_rememberExcessInput; }
 
     // Console properties routed through typed accessors.
+    // BF2.exe 0x0063CB70
     void setRememberExcessInput(bool value)    { m_rememberExcessInput = value; }
     // getLesserYawAtSpeed - 0x81EE0F0, a plain read.
     float getLesserYawAtSpeed() const          { return m_lesserYawAtSpeed; }
     // Sets the value and authored flag only for positive inputs; other inputs leave both unchanged.
+    // BF2.exe 0x0063CB40
     void setLesserYawAtSpeed(float value)
     {
         if (value > 0.0f)

@@ -566,6 +566,7 @@ void updateDamageForce(world::IPlayer* victim, world::IPlayer* localPlayer, cons
 
 // PE 0x6A52A0. Consumes the samples update(0) queued that are older than the advanced sample
 // clock: smoothed position deltas, the mouse or control-box mode, then the button state.
+// BF2.exe 0x006A52A0.
 void FalconDevice::updateCurrentState(float dt)
 {
 #if !BF2_FALCON_SDK
@@ -674,6 +675,7 @@ FalconInputFormat inputBuffer[1]; // PE 0xA03918, static polling buffer
 const float lowerTravel[3] = { -0.0025f, -0.0025f, -0.001f };
 const float upperTravel[3] = { 0.0025f, 0.0025f, 0.001f };
 }
+// BF2.exe 0x006A51D0.
 FalconDevice::FalconDevice()
     : m_refCount(1), m_active(false), m_pollTime(0),
 #if BF2_FALCON_SDK
@@ -702,6 +704,7 @@ FalconDevice::FalconDevice()
     m_field0f4 = 0;
     m_field0f8 = 0;
 }
+// BF2.exe 0x006A50D0.
 FalconDevice::~FalconDevice()
 {
 #if BF2_FALCON_SDK
@@ -715,6 +718,7 @@ FalconDevice::~FalconDevice()
 }
 void FalconDevice::addRef() { ++m_refCount; }
 int FalconDevice::getRef() { return m_refCount; }
+// BF2.exe 0x006A5270.
 int FalconDevice::release()
 {
     const int refs = --m_refCount;
@@ -729,37 +733,45 @@ void* FalconDevice::queryInterface(unsigned int iid) const
 InputDeviceTypes FalconDevice::getType() const { return IDTFalcon; }
 bool FalconDevice::setCooperativeMode(InputDeviceMode mode) { m_mode = mode; return true; }
 InputDeviceMode FalconDevice::getCooperativeMode() const { return m_mode; }
+// BF2.exe 0x006A4B70.
 bool FalconDevice::activate()
 {
     if (!m_device) return false;
     if (!m_active) m_active = true;
     return true;
 }
+// BF2.exe 0x006A4B90.
 bool FalconDevice::deActivate()
 {
     // Retail intentionally does not clear m_active or stop the device here.
     return m_device != 0;
 }
+// BF2.exe 0x006A5130.
 bool FalconDevice::isActive() const { return m_device && m_active; }
 int FalconDevice::getNumAxes() const { return m_numAxes; }
 int FalconDevice::getNumButtons() const { return m_numButtons; }
+// BF2.exe 0x006A4CC0.
 float FalconDevice::readAxis(InputDeviceAxes axis, bool) const
 {
     // The scaling argument and configured scale are ignored by this body.
     return static_cast<float>(m_invertAxis[axis] ? -m_axes[axis] : m_axes[axis]);
 }
+// BF2.exe 0x006A4C40.
 void FalconDevice::setInvertAxis(InputDeviceAxes axis, bool invert)
 {
     if (axis <= m_numAxes) m_invertAxis[axis] = invert;
 }
+// BF2.exe 0x006A4C60.
 bool FalconDevice::getInvertAxis(InputDeviceAxes axis) const
 {
     return axis <= m_numAxes ? m_invertAxis[axis] : false;
 }
+// BF2.exe 0x006A4C80.
 void FalconDevice::setAxisScale(InputDeviceAxes axis, float scale)
 {
     if (axis <= m_numAxes) m_axisScale[axis] = scale;
 }
+// BF2.exe 0x006A4CA0.
 float FalconDevice::getAxisScale(InputDeviceAxes axis) const
 {
     return axis <= m_numAxes ? m_axisScale[axis] : 0.0f;
@@ -767,21 +779,26 @@ float FalconDevice::getAxisScale(InputDeviceAxes axis) const
 // These no-op/zero bodies are present in both binaries, not frontier substitutes.
 void FalconDevice::setAxisAdd(InputDeviceAxes, float) {}
 float FalconDevice::getAxisAdd(InputDeviceAxes) const { return 0.0f; }
+// BF2.exe 0x006A4BA0.
 bool FalconDevice::buttonDown(InputDeviceButtons button) const { return (m_buttons & button) != 0; }
+// BF2.exe 0x006A4BC0.
 bool FalconDevice::buttonPressed(InputDeviceButtons button) const
 {
     return !(m_previousButtons & button) && (m_buttons & button);
 }
+// BF2.exe 0x006A4C20.
 bool FalconDevice::buttonReleased(InputDeviceButtons button) const
 {
     return (m_previousButtons & button) && !(m_buttons & button);
 }
+// BF2.exe 0x006A4BE0.
 float FalconDevice::buttonPressedSampleLatency(InputDeviceButtons button) const
 {
     for (unsigned int i = 0; i < 32; ++i)
         if (static_cast<unsigned int>(button) & (1u << i)) return m_buttonLatency[i];
     return 0.0f;
 }
+// BF2.exe 0x006A4EF0.
 bool FalconDevice::init()
 {
     if (!inputDeviceManager) return false;
@@ -809,6 +826,7 @@ bool FalconDevice::init()
     return true;
 #endif
 }
+// BF2.exe 0x006A4CE0.
 bool FalconDevice::getNextInput(InputDeviceAxes& axis, InputDeviceButtons& button,
                                InputDeviceKeys& key, bool& negative)
 {
@@ -850,6 +868,7 @@ bool FalconDevice::getNextInput(InputDeviceAxes& axis, InputDeviceButtons& butto
 #endif
     return false;
 }
+// BF2.exe 0x006A5C90.
 void FalconDevice::update(float dt)
 {
     if (!m_active || !m_device) return;

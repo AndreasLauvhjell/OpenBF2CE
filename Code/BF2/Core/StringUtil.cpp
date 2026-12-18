@@ -26,6 +26,8 @@ namespace {
 // ELF 0x48BE30 (string), 0x48C420 (wstring); engine ELF 0x83D1510/0x83D1A40.
 // PE 0x100757A0, 0x10075580: the wstring and string instantiations.
 template <typename String>
+// BF2VoipServer.dll 0x10009E10
+// BF2VoipServer.exe 0x0040EEF0
 String extractFileExt_internal(const String& path)
 {
     typedef typename String::value_type Char;
@@ -61,6 +63,7 @@ String extractFilePath_internal(const String& path, Char delimiter)
 
 // ELF 0x48C0A0 (string), 0x48C690 (wstring); engine ELF 0x83D1740/0x83D1C70; RendDX9.dll PE 0x10075970 (string).
 // PE 0x100759E0: wstring.
+// BF2.exe 0x00431BF0: string; basename helper 0x00431610, result wrapper 0x00431C60.
 template <typename String>
 String extractFileNameWithoutExt_internal(const String& path)
 {
@@ -96,6 +99,8 @@ void fixPath_internal(String& path, Char delimiter)
 // ELF 0x48C2D0 (string), 0x48C8A0 (wstring); engine ELF 0x83D1920/0x83D1E50.
 // PE 0x10075910: wstring.
 template <typename String, typename Char>
+// BF2VoipServer.dll 0x10009E90
+// BF2VoipServer.exe 0x0040EF70
 void fixPathDelimiters_internal(String& path, Char delimiter)
 {
     const typename String::size_type length = path.length();
@@ -180,6 +185,8 @@ float stringToFloat(const std::string& s)
 // ELF 0x48A990; RendDX9.dll PE 0x10074AB0 (the same body over .data 0x10244AF8). Formats into a shared 4-KB buffer and returns a string copy; not reentrant or thread-safe.
 // A negative vsnprintf result replaces the message with a warning. Successful formatting writes
 // the terminator at the reported length. Preserve the original runtime-dependent overflow behavior.
+// BF2VoipServer.dll 0x10009C50
+// BF2VoipServer.exe 0x0040ED30
 std::string formatString(const char* fmt, ...)
 {
     // ds:0x8ABBD20. 4096 bytes - vsnprintf is given 4095 and byte [n] is written explicitly.
@@ -239,6 +246,8 @@ std::wstring formatString(const wchar_t* fmt, ...)
 #endif
 
 // ELF 0x48AB30. Compares null-terminated strings without case. String overloads delegate through c_str().
+// BF2VoipServer.dll 0x10009CB0
+// BF2VoipServer.exe 0x0040ED90
 int compareIgnoreCase(const char* a, const char* b)
 {
     return strcasecmp(a, b);
@@ -246,6 +255,8 @@ int compareIgnoreCase(const char* a, const char* b)
 
 // ELF 0x48ABD0.
 // PE 0x10074B80
+// BF2VoipServer.dll 0x10009CC0
+// BF2VoipServer.exe 0x0040EDA0
 int compareIgnoreCase(const char* a, const char* b, int n)
 {
     if (n == 0)
@@ -261,12 +272,16 @@ int compareIgnoreCase(const std::string& a, const std::string& b)
 
 // ELF 0x48AB60.
 // PE 0x10075040
+// BF2VoipServer.dll 0x10009F00
+// BF2VoipServer.exe 0x0040EFE0
 int compareIgnoreCase(const std::string& a, const std::string& b, int n)
 {
     return compareIgnoreCase(a.c_str(), b.c_str(), n);
 }
 
 // ELF 0x48AC10; RendDX9.dll PE 0x10075080 (the compare inlined: `_stricmp` on the two c_str()s).
+// BF2VoipServer.dll 0x10009F40
+// BF2VoipServer.exe 0x0040F020
 bool equalsIgnoreCase(const std::string& a, const std::string& b)
 {
     return compareIgnoreCase(a, b) == 0;
@@ -280,6 +295,8 @@ bool equalsIgnoreCase(const std::string& a, const std::string& b, int n)
 }
 
 // ELF 0x48AC90; engine ELF 0x83D0600. amd-64 preserves the full size_type return.
+// BF2VoipServer.dll 0x10009F80
+// BF2VoipServer.exe 0x0040F060
 std::string::size_type lowerCaseFind(const std::string& text, const std::string& pattern)
 {
     std::string loweredText(text);
@@ -313,6 +330,8 @@ std::string* replaceAll(std::string* text, const std::string& pattern, const std
 
 // ELF 0x487AF0. Returns the engine's case-insensitive hash using ASCII-only uppercase folding.
 // Preserve its constants and shifts because bucket order affects duplicate selection.
+// BF2VoipServer.dll 0x1000B8A0; identity only, this voice copy differs from the current implementation
+// BF2VoipServer.exe 0x004087C0; identity only, this voice copy differs from the current implementation
 unsigned int calcStringHashValueNoCase(const std::string& s)
 {
     unsigned int a    = 39842;
@@ -451,6 +470,8 @@ void setUpperCase(std::string& s)
 }
 
 // ELF 0x48AFF0. The exact mirror - same five pairs, tested upper-first.
+// BF2VoipServer.dll 0x10009CE0
+// BF2VoipServer.exe 0x0040EDC0
 void setLowerCase(std::string& s)
 {
     for (std::string::size_type i = 0; i < s.size(); ++i)
@@ -506,6 +527,8 @@ std::string extractFilePath(const std::string& path, char delimiter)
 // after the last dot, or empty for no dot/trailing dot.
 // A preceding dot suppresses extensions only when the last dot is at index 2 or later:
 // ..x yields x, while a..x yields empty.
+// BF2VoipServer.dll 0x10009FF0
+// BF2VoipServer.exe 0x0040F0D0
 std::string extractFileExt(const std::string& path)
 {
     return extractFileExt_internal(path);

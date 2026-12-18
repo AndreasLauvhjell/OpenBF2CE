@@ -30,6 +30,7 @@ bool isInvalidOrderPosition(const Vec3& position)
 }
 
 // Announces the selected squad order.
+// BF2.exe 0x007AF960
 void BF2HudManager::announceSquadOrder(SquadOrder* order, int squad)
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();   // +0x30
@@ -88,6 +89,7 @@ void BF2HudManager::announceSquadOrder(SquadOrder* order, int squad)
     game->radioMessage(channel, message, local, receiver, true, false);                        // +0x50
 }
 
+// BF2.exe 0x007AFAE0
 void BF2HudManager::sendSquadReply(int squad, std::string message, bool announce)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -100,6 +102,7 @@ void BF2HudManager::sendSquadReply(int squad, std::string message, bool announce
 
 // Returns whether the commander asset for type is available. Invalid types return false.
 // The HUD map and commander module must exist; artillery is unavailable when vehicles are disabled.
+// BF2.exe 0x007AFB50
 bool BF2HudManager::isRequestAvailable(int type)
 {
     switch (static_cast<unsigned int>(type))
@@ -123,6 +126,7 @@ bool BF2HudManager::isRequestAvailable(int type)
 // request's localized display name, through the virtual getLocalizedString (+0x38) with a
 // std::string key; any other type answers L"" (8A3024, an empty wide literal). Jump table 7AFC58,
 // the same unsigned range test.
+// BF2.exe 0x007AFBE0
 std::wstring BF2HudManager::getRequestName(int type)
 {
     switch (static_cast<unsigned int>(type))
@@ -140,6 +144,7 @@ std::wstring BF2HudManager::getRequestName(int type)
     }
 }
 
+// BF2.exe 0x007B2360
 void BF2HudManager::accept(bool accepted)
 {
     if (hudMap && world::playerManager->getLocalHumanPlayer()) {
@@ -149,6 +154,7 @@ void BF2HudManager::accept(bool accepted)
     }
 }
 
+// BF2.exe 0x007AFFE0
 void BF2HudManager::respondToRequest(bool accepted, int /*squad*/, int orderType, int requestType)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -218,6 +224,7 @@ void BF2HudManager::respondToRequest(bool accepted, int /*squad*/, int orderType
 }
 
 // Queues a reloading-asset request for four seconds before replying that the asset is in use. [INFERRED] Name.
+// BF2.exe 0x007B0C90
 void BF2HudManager::deferSquadRequest(int squad, int type)
 {
     HudPendingRequest request;
@@ -228,6 +235,7 @@ void BF2HudManager::deferSquadRequest(int squad, int type)
 }
 
 // Announces a squad's request to the commander.
+// BF2.exe 0x007B0D40
 void BF2HudManager::announceSquadRequest(int squad, int type)
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();   // +0x30
@@ -257,6 +265,7 @@ void BF2HudManager::announceSquadRequest(int squad, int type)
     }
 }
 
+// BF2.exe 0x007B1790
 void BF2HudManager::sendOrder(int type, bool useMap)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -299,6 +308,7 @@ void BF2HudManager::sendOrder(int type, bool useMap)
     }
 }
 
+// BF2.exe 0x007B19D0
 void BF2HudManager::sendRequest(int type, bool useMap)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();

@@ -16,6 +16,28 @@ namespace dice {
 namespace hfe {
 namespace ai {
 
+// ELF 0x08415FB0/0x08415FF0 (base/complete constructors).
+AITemplateCover::AITemplateCover(float coverValue)
+    : m_polygon(0), m_coverValue(coverValue), m_height(0.0f), m_initialized(false),
+      m_transparency(0.0f), m_portals(0), m_pathfindingPlaneCount(0), m_pathfindingPlaneCorners(0)
+{
+}
+
+// ELF 0x08416030/0x08416070.
+AITemplateCover::AITemplateCover(float coverValue, IPlanePolygon* polygon)
+    : m_polygon(polygon), m_coverValue(coverValue), m_height(0.0f), m_initialized(false),
+      m_transparency(0.0f), m_portals(0), m_pathfindingPlaneCount(0), m_pathfindingPlaneCorners(0)
+{
+}
+
+// ELF 0x084160B0/0x08416220: zero the owned storage before allocating the polygon.
+AITemplateCover::AITemplateCover(float coverValue, BoundingBox* box, Mat4& transformation)
+    : m_polygon(0), m_coverValue(coverValue), m_height(0.0f), m_initialized(false),
+      m_transparency(0.0f), m_portals(0), m_pathfindingPlaneCount(0), m_pathfindingPlaneCorners(0)
+{
+    m_polygon = checkPointer(new PlanePolygon(box, transformation));
+}
+
 // : 1.0f at +8, zero everywhere else (+0x10 as a byte).
 AITemplateCover::AITemplateCover()
     : m_polygon(0), m_coverValue(1.0f), m_height(0.0f), m_initialized(false), m_transparency(0.0f),

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Reads/writes grass density data and builds mesh/atlas resources.
 // [CHOSEN, not recovered] split from UndergrowthSystem.cpp; method names are [INFERRED].
 // [CHOSEN, not recovered] diagnostics use the renderer log without bridging the debug dispatcher.

@@ -25,17 +25,24 @@ namespace win32 {
 
 void* g_dllInstance = 0;        // ds:10048E68
 
+// BF2Audio.dll 0x1001CFA0.
 void* loadLibrary(const char* fileName)              { return (void*) ::LoadLibraryA(fileName); }
+// BF2Audio.dll 0x1001CFB0.
 void  freeLibrary(void* module)                       { if (module) ::FreeLibrary((HMODULE) module); }
+// BF2Audio.dll 0x1001CFD0.
 void* getProcAddress(void* module, const char* name) { return module ? (void*) ::GetProcAddress((HMODULE) module, name) : 0; }
 
+// BF2Audio.dll 0x1001CF90.
 void  outputDebugString(const char* text)             { ::OutputDebugStringA(text); }
 
+// BF2Audio.dll 0x1001D0C0.
 void  sleep(unsigned int milliseconds)                { ::Sleep(milliseconds); }
+// BF2Audio.dll 0x1001D0D0.
 long  exchange(volatile long* target, long value)     { return ::InterlockedExchange(target, value); }
 
 namespace {
 
+// BF2Audio.dll 0x1001D010.
 DWORD WINAPI threadStart(LPVOID parameter)
 {
     ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
@@ -48,6 +55,7 @@ DWORD WINAPI threadStart(LPVOID parameter)
 
 // The handle CreateThread returns is stored after the object is fully written,
 // but the thread may already be running `entry` by then - the entry must not touch `handle`.
+// BF2Audio.dll 0x1001D040.
 Thread* createThread(void (__cdecl* entry)(Thread*), void* argument)
 {
     Thread* t = new Thread;
@@ -59,6 +67,7 @@ Thread* createThread(void (__cdecl* entry)(Thread*), void* argument)
 }
 
 // Raise the stop flag, wait forever for the thread, close, delete.
+// BF2Audio.dll 0x1001D080.
 void joinAndDeleteThread(Thread* t)
 {
     if (t)
@@ -70,12 +79,15 @@ void joinAndDeleteThread(Thread* t)
     }
 }
 
+// BF2Audio.dll 0x1001D000.
 bool  threadShouldStop(const Thread* t) { return t->stopRequested != 0; }
+// BF2Audio.dll 0x1001CFF0.
 void* threadArgument(const Thread* t)   { return t->argument; }
 
 namespace {
 
 // Ignores the primary-device entry with null GUID; logs and marks named devices.
+// BF2Audio.dll 0x1001D0F0.
 BOOL CALLBACK enumCallback(LPGUID guid, LPCSTR description, LPCSTR module, LPVOID context)
 {
     if (!guid)
@@ -90,6 +102,7 @@ BOOL CALLBACK enumCallback(LPGUID guid, LPCSTR description, LPCSTR module, LPVOI
 
 } // namespace
 
+// BF2Audio.dll 0x1001D160.
 bool hasSoundDevice()
 {
     unsigned int context = 0;
@@ -106,6 +119,7 @@ bool hasSoundDevice()
 } // namespace hfe
 }
 // Records the DLL instance.
+// BF2Audio.dll 0x1001CF60; the retired memory-name registration is omitted here.
 BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
 {
     (void) reason; (void) reserved;

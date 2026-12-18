@@ -65,6 +65,7 @@ struct TextureInfo
 
 struct Group
 {
+    // TextureAtlasBuilder.dll 0x10006A20.
     Group(std::string name_, int width_, int height_, std::string format_, int miplevels_, int border_)
         : name(name_), format(format_), x(0), y(0), width(width_), height(height_),
           miplevels(miplevels_), border(border_), index(-1)

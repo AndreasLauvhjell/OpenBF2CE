@@ -1,6 +1,6 @@
-// Client frame interpolation owned and driven by BF2Engine. Stores simulation
+// Frame interpolation owned and driven by BF2Engine on the client. Stores simulation
 // transforms, temporarily interpolates them for rendering, then restores them.
-// [INFERRED] Class name; implementation is client-only.
+// The dedicated image retains the helpers but has no production callers.
 
 #ifndef GAME_MAIN_BF2FRAMEINTERPOLATOR_H       // [INFERRED] guard style
 #define GAME_MAIN_BF2FRAMEINTERPOLATOR_H
@@ -14,7 +14,7 @@ namespace hfe {
 
 namespace world { class IObject; }
 
-// sizeof == 0x2C (44) in BF2.exe: one bool plus padding, an int, a float, and two 16-byte VC7.1 vectors.
+// Retail size is 0x2C in BF2.exe and 0x24 in the ia-32 ELF: bool, int, float and two vectors.
 // The constructor (0x45BF10) writes only the enabled byte and zeroes everything except the two
 // allocator words. This source keeps the STL operations rather than forcing VC7.1 vector layout
 // onto the native compiler; only the retail offsets below are evidence about the shipped image.
@@ -32,6 +32,12 @@ public:
     // at 30 Hz they are narrowed exactly as retail does, at other rates the fraction is computed in
     // double (see the definition).
     void interpolate(double exactTime, double prevTickTime);  // BF2.exe 0x45C190     recovered, [INFERRED] name
+
+#if DEDICATED
+    // Both entry points are empty in the original dedicated ELF.
+    void setExtrapolateFrame(bool);
+    void interpolateObjectStates(float, float);
+#endif
 
     // mainLoop, after BF2Render's frame: walks the 68-byte entries (an object pointer followed by a
     // Mat4) calling setRelativeTransformation or setAbsoluteTransformation on each object depending
@@ -66,7 +72,7 @@ private:
     /* +0x08 */ float                          m_fraction;     // the clamped tick fraction; read by mainLoop
     /* +0x0C */ std::vector<world::IObject*>   m_objects;      // the visible set; refilled every update and
                                                                //   every interpolate (4-byte elements)
-    /* +0x1C */ std::vector<Entry>             m_entries;      // walked and emptied by 0x45C4B0
+    /* PE +0x1C / ELF +0x18 */ std::vector<Entry> m_entries;  // walked and emptied by postRender
 };
 
 } // namespace hfe

@@ -53,7 +53,8 @@ BF2_CONSOLE_PROPERTY_FN(globalPredictionMode, PredictionMode, networkManager != 
 BF2_CONSOLE_OBJECT("NetworkableInfo", 2, 0)
 BF2_CONSOLE_METHOD_1_ACTIVE(createNewInfo, consoleCreateNewInfo, networkableInfoManager != 0,
                             std::string, kNetworkConsoleTag)
-BF2_CONSOLE_METHOD_1_ACTIVE(deleteInfo, consoleDeleteInfo, networkableInfoManager != 0,
+// ELF 0x084FC2E0; BF2.exe 0x006AC80C; dedicated PE 0x0065FA0E.
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(deleteInfo, consoleDeleteInfo, networkableInfoManager != 0,
                             std::string, kNetworkConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(setPredictionMode, consoleSetPredictionMode, getActiveNetworkableInfo() != 0,
                             PredictionMode, kNetworkConsoleTag)

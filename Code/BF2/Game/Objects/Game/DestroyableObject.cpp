@@ -22,6 +22,7 @@ namespace world {
 // walks this->parent chain looking for the first object with an armor component (+0x3C) and
 // discards the result: no store, no call, no branch on it. Compiler residue of an inlined lookup
 // whose value the source never used (or a debug-only use compiled out). Nothing to reproduce.
+// BF2.exe 0x005F2D70.
 DestroyableObject::DestroyableObject(const DestroyableObjectTemplate* objectTemplate)
     : Bundle(objectTemplate)
 {
@@ -42,6 +43,7 @@ int  DestroyableObject::release()
 }
 
 // , three cases: IBase / IObject -> this; IConsoleSaveable -> the +0x80 sub-object; else 0.
+// BF2.exe 0x005F2480.
 void* DestroyableObject::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase)   return const_cast<DestroyableObject*>(this);

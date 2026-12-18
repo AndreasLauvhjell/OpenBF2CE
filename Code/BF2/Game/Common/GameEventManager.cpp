@@ -525,7 +525,7 @@ bool GameEventManager::processReceivedPacket(io::BitStream* stream)
 
         for (unsigned int i = 0; i < count; ++i)
         {
-            GameEvent* const event = readGameEvent(stream);          // [FRONTIER]
+            GameEvent* const event = readGameEvent(stream);
             if (!event)
             {
                 m_error = 2;
@@ -555,7 +555,7 @@ bool GameEventManager::processReceivedPacket(io::BitStream* stream)
                 break;
 
             std::list<SmartPtr<GameEvent> >* const ready = it->second;
-            insertEvents(ready);                                     // [FRONTIER]
+            insertEvents(ready);
             m_pendingRecvBlocks.erase(it);
             delete ready;
             ++m_nextRecvBlockIndex;

@@ -33,6 +33,22 @@ public:
     unsigned int m_flags;                                           // +0x04
 };
 
+// Root exclusion with an optional soldier-template exclusion, then a required flag mask.
+// ELF table 0x088C98B8 keeps the ObjectPredicator slot order and no virtual destructor.
+// Callers initialize the three filter fields before use; their names are [INFERRED].
+class IgnorePredicator : public ObjectPredicator
+{
+public:
+    virtual bool predicate(IObject* object);
+    // ELF 0x0830D480 / 0x0830D490.
+    virtual unsigned int getFlags() const { return m_flags; }
+    virtual bool performCulling(IObject*) { return true; }
+
+    IObject* m_ignoredRoot;       // ELF +0x04
+    unsigned int m_flags;        // ELF +0x08
+    bool m_ignoreSoldiers;       // ELF +0x0C
+};
+
 // Filters combine required/forbidden flags, object/root exclusion or interface membership.
 // No virtual destructor is added. ObjectInterfacePredicator's unused word remains [UNRESOLVED role].
 class ObjectFlagPredicatorEx : public ObjectPredicator
@@ -58,6 +74,12 @@ public:
     virtual bool predicate(IObject* object);
 
     IObject* m_ignored;                                             // +0x08
+};
+
+class PCOIgnorePredicator : public IgnorePredicator
+{
+public:
+    virtual bool predicate(IObject* object);
 };
 
 class RootObjectIgnorePredicator : public ObjectFlagPredicator

@@ -30,6 +30,7 @@ std::istream& operator>>(std::istream& in, ConnectionType& type)
     return in;
 }
 
+// BF2.exe 0x00434651.
 std::ostream& operator<<(std::ostream& out, ConnectionType type)
 {
     switch (type)
@@ -52,6 +53,7 @@ const char* const kSvConsoleTag = "hfe.sv";
 
 // Resolves server settings before a game exists or for a server game. A game
 // exposing IGameClient makes these bindings inactive by returning null.
+// BF2.exe 0x00429DDF.
 ServerSettings* svReceiver()
 {
     if (game != 0 && game->queryInterface(IID_IGameClient) != 0)

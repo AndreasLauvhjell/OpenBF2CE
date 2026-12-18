@@ -10,6 +10,7 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "../../IO/File/IFileSystem.h"     // hfe::NoCaseStringCompare - the map's comparator
 
@@ -65,6 +66,8 @@ public:
     void addEvent(const std::string& name);
 
     void makeScript(hfe::io::IStream* stream);
+    void readBinary(hfe::io::IStream* stream);
+    void writeBinary(hfe::io::IStream* stream) const;
     std::string listAnimations() const;
     std::string listEvents() const;
     void getAnimations(std::map<std::string, BoneAnimation*,
@@ -121,7 +124,8 @@ public:
 
     void makeScript(hfe::io::IStream* stream);
     std::string listBundles() const;
-    // [UNRESOLVED] getBundles takes its vector by value; no guessed output-reference API is exposed.
+    // Appends registered names to a local copy; the caller's vector is unchanged.
+    void getBundles(std::vector<std::string> names) const;
 
 private:
     // Byte offsets for the x86 layout.

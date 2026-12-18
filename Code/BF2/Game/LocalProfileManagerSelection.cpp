@@ -37,6 +37,7 @@ void resetSwiffServerLists(ui::ISwiffHost* host)
 }
 
 // PE+30 4A7690.
+// BF2.exe 0x004A7690.
 bool LocalProfileManager::hasCurrentProfile(int)
 {
     return m_currentProfile != 0;
@@ -48,6 +49,7 @@ bool LocalProfileManager::slot34(int, int)
     return true;
 }
 
+// BF2.exe 0x004AB110.
 bool LocalProfileManager::hasProfile(const std::string& profileName)
 {
     std::vector<LocalProfile> profiles;
@@ -66,6 +68,7 @@ LocalProfile* LocalProfileManager::getCurrentProfile()
 }
 
 // Sets mapList.con under the current profile directory; returns false without a profile. [INFERRED name].
+// BF2.exe 0x004A84D0.
 bool LocalProfileManager::setMapListPath()
 {
     if (!m_currentProfile)
@@ -79,6 +82,7 @@ bool LocalProfileManager::setMapListPath()
 // Loads global settings followed by the selected profile's settings and controls.
 // A missing Profile.con destroys the selected record and fails. Named profiles
 // also refresh bookmarks, map-list state, player identity, and login count.
+// BF2.exe 0x004AB1D0.
 bool LocalProfileManager::loadCurrentProfile()
 {
     if (!m_currentProfile)
@@ -191,6 +195,7 @@ bool LocalProfileManager::loadCurrentProfile()
 }
 
 // Writes relative to the profile root through the required file manager. Discards write failure and returns true.
+// BF2.exe 0x004A82F0.
 bool LocalProfileManager::writeProfileFile(const std::string& path, const std::string& contents)
 {
     std::string fileName = getProfilesPath() + path;
@@ -201,6 +206,7 @@ bool LocalProfileManager::writeProfileFile(const std::string& path, const std::s
 
 // Writes profile and global settings. Default saves only Audio and Video; named profiles save all settings,
 // bookmarks, and map rotation. Returns true regardless of individual write results.
+// BF2.exe 0x004A8A30.
 bool LocalProfileManager::saveCurrentProfile()
 {
     if (!m_currentProfile)

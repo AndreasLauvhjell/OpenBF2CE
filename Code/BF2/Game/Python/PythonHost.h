@@ -49,13 +49,14 @@ public:
     // first byte: `return *(bool*)m_data;`. PythonHostData +0x00 is the initialised flag.
     bool isInitialized() const;
     // Initializes the embedded interpreter and host module; GameServer requests the full, non-minimal path.
-    bool initialize(bool);                               //   [CHOSEN] return
+    bool initialize(bool minimal);
     // THE only Py_Finalize IN THE image IS here (0x815F928), guarded by Py_IsInitialized. The
     // destructor does NOT call it — so teardown is shutdown() first, then the atexit destructor.
     // shutdown clears most of the pimpl's PyObject handles first, but NOT +0x10 and NOT +0x48, which
     // the destructor then decrefs after the interpreter is gone. Shipped, and preserved.
-    void shutdown();                                     // (the clean-exit path)
-    void reinitialize();
+    bool shutdown();                                    // returns true after finalization (ELF 0x0815F7B0)
+    // Resets game logic, restarts Python with its saved mode, then imports the current mode and admin module.
+    bool reinitialize();
 
     // Initializes a game mode after lowercasing and validating its name against
     // alphanumerics and underscore before generating Python source. Preserve this
@@ -125,6 +126,7 @@ PyRef buildArgs(const int& a0, const int& a1);               // buildArgs<int,in
 PyRef buildArgs(world::IObject* const& a0, const int& a1);   // buildArgs<IObject*, int>  0x81719B0
 PyRef buildArgs(world::IPlayer* const& a0, world::IObject* const& a1);                // enterVehicle's event 23
 PyRef buildArgs(world::IPlayer* const& a0, world::IObject* const& a1, const bool& a2); // enterVehicle's event 21
+PyRef buildArgs(world::IPlayer* const& a0, world::IObject* const& a1, world::IObject* const& a2); // buildArgs<IPlayer*, IObject*, IObject*> 0x81B0F60 / BF2.exe 0x5A62D0 - Soldier's event 6
 PyRef buildArgs(world::IPlayer* const& a0);                  // buildArgs<IPlayer*>       0x80A4860, 138 B
 PyRef buildArgs(world::IPlayer* const& a0, const int& a1);   // buildArgs<IPlayer*, int>  0x815BAB0, 178 B
 PyRef buildArgs(world::IPlayer* const& a0, const bool& a1);  // buildArgs<IPlayer*, bool> 0x8105350, 189 B - selectTeam's event 7

@@ -195,6 +195,13 @@ public:
     int getColumnRightEdge(int column);
     int getAvailableWidth(int alignment);             // 7C4EB0, active column
     int getAvailableWidth(int column, int alignment);
+    // Unsigned indices; absent cells leave color outputs untouched and use the scalar defaults.
+    // Names [INFERRED] from the cell fields read by these nonvirtual accessors.
+    void getCellColor(unsigned int column, unsigned int row, float* r, float* g, float* b, float* a);
+    bool isImageCell(unsigned int column, unsigned int row);
+    float getCellImageX(unsigned int column, unsigned int row);
+    int getCellField064(unsigned int column, unsigned int row);
+    int getCellField068(unsigned int column, unsigned int row);
     int measureText(System*, std::wstring, int column, int row, int* fontMode);
     bool insertCell(int column, int row, std::string, float, float, float, float);
     bool insertWideCell(int column, int row, std::wstring, float, float, float, float);

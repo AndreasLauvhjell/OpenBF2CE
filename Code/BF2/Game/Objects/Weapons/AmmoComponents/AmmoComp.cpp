@@ -19,6 +19,7 @@
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Scene/Object/ObjectUtil.h"
 #include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
+#include "../../../../Platform/X87Compat.h"
 
 namespace dice {
 namespace hfe {
@@ -742,11 +743,12 @@ bool AmmoComp::busy()
 }
 
 // The reload-progress pair - 0x8257C30 / 0x8257C80. Both feed the HUD bar.
-// neither clamps. getReloadTimeLeftInPercent goes negative once the done tick has passed but the
+// getReloadTimeLeftInPercent goes negative once the done tick has passed but the
 // state has not yet been cleared, and its denominator is reloadTimeTimes30 even for a shell reload
 // whose real duration is the extra-first/extra-last time. Shipped as-is.
 // getTotalReloadTimeLeftInPercent is the auto-reload variant and measures against the whole
-// gate-plus-reload window; a manual weapon falls straight through to the other one.
+// gate-plus-reload window. The ELF computes the quotient before the mode test; manual
+// weapons delegate to the other method, while automatic weapons select zero past the end tick.
 float AmmoComp::getReloadTimeLeftInPercent() const
 {
     if (!getIsReloading())
@@ -759,17 +761,50 @@ float AmmoComp::getReloadTimeLeftInPercent() const
 
 float AmmoComp::getTotalReloadTimeLeftInPercent() const
 {
+#if DEDICATED && !defined(_MSC_VER)
+    // ELF 0x08257C80: unsigned wrap, binary32 numerator store, extended denominator sum.
+    const unsigned int endTick = m_autoReloadStartTick
+        + static_cast<unsigned int>(m_template->getReloadTimeTimes30());
+    const unsigned int tick = static_cast<unsigned int>(WorldPref::getTickCount());
+    const float left = bf2x87::store(bf2x87::wide(endTick - tick));
+    const bf2x87::Real denominator = bf2x87::add(
+        bf2x87::wide(static_cast<unsigned int>(m_template->getReloadTimeTimes30())),
+        bf2x87::wide(static_cast<unsigned int>(m_template->getMinimumTimeToReloadTimes30())));
+    const float percent = bf2x87::store(bf2x87::div(bf2x87::wide(left), denominator));
     if (!m_template->getAutoReload())
         return getReloadTimeLeftInPercent();
 
-    const int endTick =
-        static_cast<int>(m_autoReloadStartTick) + m_template->getReloadTimeTimes30();
-    if (endTick < WorldPref::getTickCount())
-        return 0.0f;
+    const unsigned int currentEndTick = m_autoReloadStartTick
+        + static_cast<unsigned int>(m_template->getReloadTimeTimes30());
+    const unsigned int currentTick = static_cast<unsigned int>(WorldPref::getTickCount());
+    return currentEndTick >= currentTick ? percent : 0.0f;
+#else
+    // BF2.exe 0x00622200 / dedicated PE 0x005C1690: keep unsigned loads live.
+    const AmmoCompTemplate* const times = m_template;
+    const unsigned int tick = static_cast<unsigned int>(WorldPref::getTickCount());
+    const unsigned int left = static_cast<unsigned int>(m_template->getReloadTimeTimes30())
+        - tick + m_autoReloadStartTick;
+    const auto unsignedLoad = [](unsigned int value) -> bf2x87::Operand {
+        const int signedValue = bf2x87::lowWord(value);
+        const bf2x87::Operand loaded = bf2x87::wideExact(signedValue);
+        return signedValue < 0 ? bf2x87::add(loaded, bf2x87::wideExact(4294967296.0f)) : loaded;
+    };
+    const bf2x87::Operand numerator = unsignedLoad(left);
+    const bf2x87::Operand minimum = unsignedLoad(
+        static_cast<unsigned int>(times->getMinimumTimeToReloadTimes30()));
+    const bf2x87::Operand reload = unsignedLoad(
+        static_cast<unsigned int>(times->getReloadTimeTimes30()));
+    const bool automatic = times->getAutoReload();
+    const bf2x87::Real denominator = bf2x87::add(minimum, reload);
+    const volatile float percent = bf2x87::store(bf2x87::div(numerator, denominator));
+    if (!automatic)
+        return getReloadTimeLeftInPercent();
 
-    return static_cast<float>(endTick - WorldPref::getTickCount()) /
-           static_cast<float>(m_template->getReloadTimeTimes30() +
-                              m_template->getMinimumTimeToReloadTimes30());
+    const unsigned int currentTick = static_cast<unsigned int>(WorldPref::getTickCount());
+    const unsigned int endTick = static_cast<unsigned int>(m_template->getReloadTimeTimes30())
+        + m_autoReloadStartTick;
+    return endTick >= currentTick ? percent : 0.0f;
+#endif
 }
 
 // the plain accessors

@@ -15,6 +15,7 @@ namespace world {
 
 // .  The template is borrowed and m_object is
 // deliberately untouched until init() or setObject().
+// BF2.exe 0x0068AF30.
 HelpHudComp::HelpHudComp(HelpHudCompTemplate* componentTemplate)
     : m_refCount(1)
     , m_componentTemplate(componentTemplate)
@@ -50,6 +51,7 @@ void* HelpHudComp::queryInterface(unsigned int iid) const
     return 0;
 }
 
+// BF2.exe 0x0068AD40.
 unsigned int HelpHudComp::getInterfaceID() const
 {
     return IID_IHelpHudComp;
@@ -79,26 +81,31 @@ void HelpHudComp::handleUpdate(float)
 {
 }
 
+// BF2.exe 0x0068AD60.
 HelpHudInfo* HelpHudComp::getHudInfo()
 {
     return &m_componentTemplate->m_helpHudInfo;
 }
 
+// BF2.exe 0x0068AD70.
 void HelpHudComp::setIsActive(bool active)
 {
     m_componentTemplate->m_isActive = active;
 }
 
+// BF2.exe 0x0068AD90.
 void HelpHudComp::setAltIsActive(bool active)
 {
     m_componentTemplate->m_altIsActive = active;
 }
 
+// BF2.exe 0x0068ADB0.
 void HelpHudComp::setLowArmorIsActive(bool active)
 {
     m_componentTemplate->m_lowArmorIsActive = active;
 }
 
+// BF2.exe 0x0068ADD0.
 void HelpHudComp::setLowAmmoIsActive(bool active)
 {
     m_componentTemplate->m_lowAmmoIsActive = active;
@@ -106,6 +113,7 @@ void HelpHudComp::setLowAmmoIsActive(bool active)
 
 // .  The second id selects neutral when zero,
 // friendly when it equals the first id, and enemy otherwise.
+// BF2.exe 0x0068ADF0.
 void HelpHudComp::setCloseToIsActive(int referenceTeam, int otherTeam, bool active)
 {
     if (otherTeam == 0)
@@ -116,6 +124,7 @@ void HelpHudComp::setCloseToIsActive(int referenceTeam, int otherTeam, bool acti
         m_componentTemplate->m_closeToEnemyIsActive = active;
 }
 
+// BF2.exe 0x0068AE30.
 bool HelpHudComp::getIsCloseToActive(int referenceTeam, int otherTeam)
 {
     if (otherTeam == 0)
@@ -125,6 +134,7 @@ bool HelpHudComp::getIsCloseToActive(int referenceTeam, int otherTeam)
     return m_componentTemplate->m_closeToEnemyIsActive;
 }
 
+// BF2.exe 0x0068AEA0.
 const std::string& HelpHudComp::getCloseToHelpStringKey(int referenceTeam, int otherTeam)
 {
     if (otherTeam == 0)
@@ -134,6 +144,7 @@ const std::string& HelpHudComp::getCloseToHelpStringKey(int referenceTeam, int o
     return m_componentTemplate->m_helpHudInfo.closeToHelpStringKeyEnemy;
 }
 
+// BF2.exe 0x0068AE70.
 const std::string& HelpHudComp::getCloseToHelpSoundKey(int referenceTeam, int otherTeam)
 {
     if (otherTeam == 0)
@@ -147,6 +158,7 @@ const std::string& HelpHudComp::getCloseToHelpSoundKey(int referenceTeam, int ot
 // before the body.  Retail then assigns empty to the fourteen named strings in
 // this exact order, clears the seven active bytes and distance, and does not touch
 // the alignment byte at +0x4F (ELF).
+// BF2.exe 0x0065DBF0
 HelpHudCompTemplate::HelpHudCompTemplate()
     : m_refCount(1)
     , m_firstComponentPending(true)
@@ -211,16 +223,19 @@ void* HelpHudCompTemplate::queryInterface(unsigned int iid) const
     return 0;
 }
 
+// BF2.exe 0x0065D380
 unsigned int HelpHudCompTemplate::getClassID() const
 {
     return CID_HelpHudCompTemplate;
 }
 
+// BF2.exe 0x0065D390
 unsigned int HelpHudCompTemplate::getInterfaceID()
 {
     return IID_IHelpHudCompTemplate;
 }
 
+// BF2.exe 0x0065D1D0
 IObjectComponent* HelpHudCompTemplate::createComponent()
 {
     if (m_firstComponentPending)
@@ -245,6 +260,7 @@ void* HelpHudCompTemplate::queryImplementation(unsigned int classId)
     return classId == getClassID() ? this : 0;
 }
 
+// BF2.exe 0x0065D3A0
 void HelpHudCompTemplate::setHelpStringKey(std::string key)
 {
     m_helpHudInfo.helpStringKey = key;
@@ -256,6 +272,7 @@ std::string HelpHudCompTemplate::getHelpStringKey()
     return m_helpHudInfo.helpStringKey;
 }
 
+// BF2.exe 0x0065D3F0
 void HelpHudCompTemplate::setHelpSoundKey(std::string key)
 {
     m_helpHudInfo.helpSoundKey = key;
@@ -267,6 +284,7 @@ std::string HelpHudCompTemplate::getHelpSoundKey()
     return m_helpHudInfo.helpSoundKey;
 }
 
+// BF2.exe 0x0065D440
 void HelpHudCompTemplate::setAltHelpStringKey(std::string key)
 {
     m_helpHudInfo.altHelpStringKey = key;
@@ -278,6 +296,7 @@ std::string HelpHudCompTemplate::getAltHelpStringKey()
     return m_helpHudInfo.altHelpStringKey;
 }
 
+// BF2.exe 0x0065D490
 void HelpHudCompTemplate::setAltHelpSoundKey(std::string key)
 {
     m_helpHudInfo.altHelpSoundKey = key;
@@ -289,50 +308,59 @@ std::string HelpHudCompTemplate::getAltHelpSoundKey()
     return m_helpHudInfo.altHelpSoundKey;
 }
 
+// BF2.exe 0x0065D690
 void HelpHudCompTemplate::setLowArmorHelpSoundKey(std::string key)
 {
     m_helpHudInfo.lowArmorHelpSoundKey = key;
     m_lowArmorIsActive = true;
 }
 
+// BF2.exe 0x0065C520
 std::string HelpHudCompTemplate::getLowArmorHelpSoundKey()
 {
     return m_helpHudInfo.lowArmorHelpSoundKey;
 }
 
+// BF2.exe 0x0065D660
 void HelpHudCompTemplate::setLowArmorHelpStringKey(std::string key)
 {
     m_helpHudInfo.lowArmorHelpStringKey = key;
     m_lowArmorIsActive = true;
 }
 
+// BF2.exe 0x0065C4A0
 std::string HelpHudCompTemplate::getLowArmorHelpStringKey()
 {
     return m_helpHudInfo.lowArmorHelpStringKey;
 }
 
+// BF2.exe 0x0065D6F0
 void HelpHudCompTemplate::setLowAmmoHelpSoundKey(std::string key)
 {
     m_helpHudInfo.lowAmmoHelpSoundKey = key;
     m_lowAmmoIsActive = true;
 }
 
+// BF2.exe 0x0065C560
 std::string HelpHudCompTemplate::getLowAmmoHelpSoundKey()
 {
     return m_helpHudInfo.lowAmmoHelpSoundKey;
 }
 
+// BF2.exe 0x0065D6C0
 void HelpHudCompTemplate::setLowAmmoHelpStringKey(std::string key)
 {
     m_helpHudInfo.lowAmmoHelpStringKey = key;
     m_lowAmmoIsActive = true;
 }
 
+// BF2.exe 0x0065C4E0
 std::string HelpHudCompTemplate::getLowAmmoHelpStringKey()
 {
     return m_helpHudInfo.lowAmmoHelpStringKey;
 }
 
+// BF2.exe 0x0065D4E0
 void HelpHudCompTemplate::setCloseToHelpStringKeyNeutral(std::string key)
 {
     m_helpHudInfo.closeToHelpStringKeyNeutral = key;
@@ -344,66 +372,78 @@ std::string HelpHudCompTemplate::getCloseToHelpStringKeyNeutral()
     return m_helpHudInfo.closeToHelpStringKeyNeutral;
 }
 
+// BF2.exe 0x0065D510
 void HelpHudCompTemplate::setCloseToHelpSoundKeyNeutral(std::string key)
 {
     m_helpHudInfo.closeToHelpSoundKeyNeutral = key;
     m_closeToNeutralIsActive = true;
 }
 
+// BF2.exe 0x0065D540
 std::string HelpHudCompTemplate::getCloseToHelpSoundKeyNeutral()
 {
     return m_helpHudInfo.closeToHelpSoundKeyNeutral;
 }
 
+// BF2.exe 0x0065D560
 void HelpHudCompTemplate::setCloseToHelpStringKeyFriendly(std::string key)
 {
     m_helpHudInfo.closeToHelpStringKeyFriendly = key;
     m_closeToFriendlyIsActive = true;
 }
 
+// BF2.exe 0x0065C7D0
 std::string HelpHudCompTemplate::getCloseToHelpStringKeyFriendly()
 {
     return m_helpHudInfo.closeToHelpStringKeyFriendly;
 }
 
+// BF2.exe 0x0065D590
 void HelpHudCompTemplate::setCloseToHelpSoundKeyFriendly(std::string key)
 {
     m_helpHudInfo.closeToHelpSoundKeyFriendly = key;
     m_closeToFriendlyIsActive = true;
 }
 
+// BF2.exe 0x0065D5C0
 std::string HelpHudCompTemplate::getCloseToHelpSoundKeyFriendly()
 {
     return m_helpHudInfo.closeToHelpSoundKeyFriendly;
 }
 
+// BF2.exe 0x0065D5E0
 void HelpHudCompTemplate::setCloseToHelpStringKeyEnemy(std::string key)
 {
     m_helpHudInfo.closeToHelpStringKeyEnemy = key;
     m_closeToEnemyIsActive = true;
 }
 
+// BF2.exe 0x0065C810
 std::string HelpHudCompTemplate::getCloseToHelpStringKeyEnemy()
 {
     return m_helpHudInfo.closeToHelpStringKeyEnemy;
 }
 
+// BF2.exe 0x0065D610
 void HelpHudCompTemplate::setCloseToHelpSoundKeyEnemy(std::string key)
 {
     m_helpHudInfo.closeToHelpSoundKeyEnemy = key;
     m_closeToEnemyIsActive = true;
 }
 
+// BF2.exe 0x0065C460
 std::string HelpHudCompTemplate::getCloseToHelpSoundKeyEnemy()
 {
     return m_helpHudInfo.closeToHelpSoundKeyEnemy;
 }
 
+// BF2.exe 0x0065D640
 void HelpHudCompTemplate::setCloseToDistance(int distance)
 {
     m_closeToDistance = distance;
 }
 
+// BF2.exe 0x0065D650
 int HelpHudCompTemplate::getCloseToDistance()
 {
     return m_closeToDistance;

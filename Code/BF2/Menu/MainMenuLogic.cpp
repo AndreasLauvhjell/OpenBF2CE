@@ -49,6 +49,7 @@ namespace {
 bool s_firstInitDone = false;                          // byte_9A6B78: the profile check and precache.con run once
 
 // the next queued menu character, or 0 when the ring is empty.
+// BF2.exe 0x004A2B40.
 char popMenuKey()
 {
     int index = menuKeyRead;
@@ -73,6 +74,7 @@ void runMenuScript(const char* file)
 
 } // namespace
 
+// BF2.exe 0x004A36E0.
 MainMenuLogic::MainMenuLogic()
     : m_refCount(1), m_swiffActive(false), m_frameActive(false), m_player(0), m_host(0), m_render(0),
       m_console(0), m_mouseX(0), m_mouseY(0), m_scaleX(0.0f), m_scaleY(0.0f), m_mouseButtonState(0),
@@ -86,6 +88,7 @@ MainMenuLogic::~MainMenuLogic()
     deactivate();
 }
 
+// BF2.exe 0x00410286.
 IBase* MainMenuLogic::create(unsigned int iid, IBase* outer)
 {
     if (outer)
@@ -106,16 +109,19 @@ int   MainMenuLogic::release()
         delete this;                                   // slot +0x5C(1)
     return left;
 }
+// BF2.exe 0x004A4550.
 void* MainMenuLogic::queryInterface(unsigned int iid) const
 {
     if (iid == 1 || iid == IID_IMenuLogic)
         return const_cast<MainMenuLogic*>(this);
     return 0;
 }
+// BF2.exe 0x004A2FA0.
 unsigned int MainMenuLogic::getClassId() const { return CID_MainMenuLogic; }
 
 // Initializes the menu movie, input map, renderer and host services in startup order.
 // Loads global profile settings and precache commands once, then resets haptic feedback.
+// BF2.exe 0x004A2FB0.
 bool MainMenuLogic::init()
 {
     if (!s_firstInitDone)
@@ -189,6 +195,7 @@ bool MainMenuLogic::init()
 
 // 0x4A2B90 (98 B): the mouse device back on, the control-map backups dropped, the (10, 2)
 // Disable event and the SwiffPlayer.dll unload when the menu had been enabled, the cursor hidden.
+// BF2.exe 0x004A2B90.
 void MainMenuLogic::deactivate()
 {
     io::IInputDevice* mouse = static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse);
@@ -215,6 +222,7 @@ ui::ISwiffHost*   MainMenuLogic::getSwiffHost() const   { return m_host; }
 ui::ISwiffRender* MainMenuLogic::getSwiffRender() const { return m_render; }
 
 // the frame's wall-clock delta, narrowed to the player's float.
+// BF2.exe 0x004A4050.
 void MainMenuLogic::update(double wallDelta)
 {
     m_player->update(static_cast<float>(wallDelta));                          // +0x18
@@ -222,6 +230,7 @@ void MainMenuLogic::update(double wallDelta)
 
 // the cursor follows the host's busy state; a frame is active only when the renderer
 // and the loaded movie both agree.
+// BF2.exe 0x004A2C00.
 bool MainMenuLogic::beginFrame()
 {
     ui::ISwiffHost* host = m_host;
@@ -236,7 +245,9 @@ bool MainMenuLogic::beginFrame()
     m_frameActive = true;
     return true;
 }
+// BF2.exe 0x004A2C50.
 void MainMenuLogic::display() { m_player->display(); }                        // +0x1C
+// BF2.exe 0x004A4530.
 void MainMenuLogic::endFrame()
 {
     m_render->endFrame();                                                     // +0xD0
@@ -297,6 +308,7 @@ void MainMenuLogic::handleInput(io::GameInput&)
 // shortcut policy (Command also counts on macOS); the clipboard text is
 // Windows-1252, the CF_TEXT counterpart. A clipboard the host cannot open or read is skipped, as
 // a failed OpenClipboard or an absent CF_TEXT is.
+// BF2.exe 0x004A2E10.
 bool MainMenuLogic::handleClipboardShortcut(char character)
 {
     host::ClientHost& host = host::ClientHost::instance();
@@ -324,6 +336,7 @@ bool MainMenuLogic::handleClipboardShortcut(char character)
     return true;
 }
 #else
+// BF2.exe 0x004A2E10.
 bool MainMenuLogic::handleClipboardShortcut(char character)
 {
     if (!GetAsyncKeyState(VK_CONTROL) || (GetAsyncKeyState(VK_CONTROL) && GetAsyncKeyState(VK_MENU)))
@@ -377,6 +390,7 @@ bool MainMenuLogic::handleClipboardShortcut(char character)
 #endif
 
 // the console pointer, and the console taken inactive when one is given.
+// BF2.exe 0x004A2C60.
 void MainMenuLogic::setConsole(BF2Console* console)
 {
     m_console = console;
@@ -399,6 +413,7 @@ void MainMenuLogic::scaleMovie(unsigned int width, unsigned int height)
     m_scaleY = float(movieHeight) / viewport.height;
 }
 
+// BF2.exe 0x004A2C80.
 void MainMenuLogic::onResize(unsigned int width, unsigned int height)
 {
     scaleMovie(width, height);
@@ -407,6 +422,7 @@ void MainMenuLogic::onResize(unsigned int width, unsigned int height)
 
 // Closes the menu when a game is active, loading is not being aborted, and the menu has been open
 // for more than three seconds. Does nothing while capturing a key binding.
+// BF2.exe 0x004A3720.
 void MainMenuLogic::onEscape()
 {
     time_t now;
@@ -425,6 +441,7 @@ void MainMenuLogic::onEscape()
 }
 
 // 0x4A2D30..0x4A2DD0: moves always reach the player; presses only while the host is not busy.
+// BF2.exe 0x004A2D30.
 void MainMenuLogic::onMouseMove(int x, int y)
 {
     m_mouseX = x;
@@ -432,6 +449,7 @@ void MainMenuLogic::onMouseMove(int x, int y)
     if (m_player)
         m_player->queueMouseState(x, y, m_mouseButtonState);                  // +0x30
 }
+// BF2.exe 0x004A2D60.
 void MainMenuLogic::onMouseButtonDown()
 {
     if (m_host->getBusy())
@@ -440,12 +458,14 @@ void MainMenuLogic::onMouseButtonDown()
         m_player->queueMouseState(m_mouseX, m_mouseY, 1);
     m_mouseButtonState = 1;
 }
+// BF2.exe 0x004A2DA0.
 void MainMenuLogic::onMouseButtonUp()
 {
     if (m_player)
         m_player->queueMouseState(m_mouseX, m_mouseY, 0);
     m_mouseButtonState = 0;
 }
+// BF2.exe 0x004A2DD0.
 void MainMenuLogic::onMouseDoubleClick()
 {
     if (m_host->getBusy())

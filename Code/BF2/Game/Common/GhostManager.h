@@ -21,6 +21,7 @@ namespace hfe {
 // Match the struct declarations in NetworkManager.h; MSVC mangles class and struct differently.
 namespace io { struct NetworkableDescriptor; }
 namespace io { struct NetworkableStateMask; }   // attested name (`NS1_20NetworkableStateMaskE`); tag is struct
+void printStateMask(io::NetworkableStateMask& mask);
 namespace world { class IPlayer; }
 // GhostObject IS modelled - Game/Common/GhostObject.h, 84 bytes attested
 // from `operator new(0x54)` at 0x8095669. Still forward-declared here: this header only

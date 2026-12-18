@@ -6,6 +6,7 @@
 namespace dice { namespace meme {
 namespace { TypeDescriptor* firstType = nullptr; }
 
+// BF2.exe 0x0082BB60
 TypeDescriptor::TypeDescriptor(const char* name)
     : m_next(nullptr), m_name(name), m_shortNameOffset(0)
 {
@@ -40,6 +41,7 @@ void TypeDescriptor::removeInstance() {}
 int TypeDescriptor::getInstanceCount() { return 0; }
 unsigned int TypeDescriptor::getInstanceSize() { return 0; }
 
+// BF2.exe 0x0082BAC0
 TypeDescriptor* TypeDescriptor::find(const char* name)
 {
     for (TypeDescriptor* type = firstType; type; type = type->m_next)
@@ -48,6 +50,7 @@ TypeDescriptor* TypeDescriptor::find(const char* name)
         if (!std::strcmp(type->getShortName(), name)) return type;
     return nullptr;
 }
+// BF2.exe 0x0082B9A0
 bool TypeDescriptor::isDerivedFrom(TypeDescriptor* base)
 {
     if (base)

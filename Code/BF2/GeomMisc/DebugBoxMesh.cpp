@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Box geometry used by the renderer's diagnostic overlays.
 // Source placement is attested by the PE's DebugBoxMesh.cpp diagnostic path.
 #ifdef BF2_IMAGE_RENDDX9

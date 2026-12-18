@@ -3,13 +3,15 @@
 #ifndef IO_NETWORK_PROTOCOLLAYER_PRESULT_H           // [INFERRED] guard style
 #define IO_NETWORK_PROTOCOLLAYER_PRESULT_H
 
+#include <iosfwd>
+
 namespace dice {
 namespace hfe {
 namespace io {
 
 // Results include data (0), completed handshake (1), drained queue (8), empty payload (9), timeout (10) and refusal (13).
 // Reasons 28 and 29 identify invalid delivery notifications and payloads.
-enum PResult
+enum PResult : int
 {
     PResult_0  = 0,            // [UNRESOLVED name] - a data packet. was misnamed
     PResult_1  = 1,            // [UNRESOLVED name] - a NEW connection completed its handshake
@@ -24,6 +26,8 @@ enum PResult
     PResult_14 = 14            // [UNRESOLVED name] - recv ring full: the packet was dropped behind a
                                //   full 256-slot receive queue (handleDataPacket's backpressure arm)
 };
+
+std::ostream& operator<<(std::ostream&, PResult);
 
 } // namespace io
 } // namespace hfe

@@ -21,6 +21,7 @@ void releaseTextNodeName(char*& owned)
 }
 }
 
+// BF2.exe 0x007C24E0
 Bf2TextNode::Bf2TextNode(const char* name) : m_name(nullptr)
 {
     // The base has already cleared these three and built the shadow effect;
@@ -31,8 +32,10 @@ Bf2TextNode::Bf2TextNode(const char* name) : m_name(nullptr)
     releaseTextNodeName(m_name);
     m_name = cloneTextNodeName(name);
 }
+// BF2.exe 0x007C2480
 Bf2TextNode::~Bf2TextNode() { releaseTextNodeName(m_name); }
 
+// BF2.exe 0x007C25C0
 TypeDescriptor* Bf2TextNode::getClassType()
 {
     // Complete eight-slot metadata93619C; independent counter.

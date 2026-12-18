@@ -12,11 +12,13 @@
 #include "../Scene/Object/PlayerManager.h"
 #include "../Core/EventManager.h"
 namespace dice { namespace hfe { namespace hud {
+// BF2.exe 0x007A1DE0
 HudKitSelection::HudKitSelection()
     : m_pendingTeam(-1), m_teamChangePending(false), m_field005(false),
       m_selectedTeam(2), m_selectedKit{2, 2, 2}, m_selectedSpawnGroup{0, 0, 0}
 {}
 HudKitSelection::~HudKitSelection() {} // Real empty destruction; no virtual table.
+// BF2.exe 0x007A1E10
 void HudKitSelection::reset() // 7A1E10; selected team/kit and pending id are retained.
 {
     m_teamChangePending = false;
@@ -24,6 +26,7 @@ void HudKitSelection::reset() // 7A1E10; selected team/kit and pending id are re
     m_selectedSpawnGroup[1] = -1;
     m_selectedSpawnGroup[2] = -1;
 }
+// BF2.exe 0x007A1E30
 void HudKitSelection::suicide()
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -33,6 +36,7 @@ void HudKitSelection::suicide()
     gameLogic->suicide();
     eventManager->postEvent(ECHud, 2, nullptr, 0.0f);
 }
+// BF2.exe 0x007A1EF0
 void HudKitSelection::selectKit(int kit)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -46,6 +50,7 @@ void HudKitSelection::selectKit(int kit)
     m_selectedKit[1] = kit;
     m_selectedKit[2] = kit;
 }
+// BF2.exe 0x007A1F90
 void HudKitSelection::showSpawnMenu(bool show) // 7A1F90, CMP byte [arg],0
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -54,6 +59,7 @@ void HudKitSelection::showSpawnMenu(bool show) // 7A1F90, CMP byte [arg],0
     else if (player->getIsSquadLeader()) hudManager->setMode(17, true);
     else hudManager->setMode(18, true);
 }
+// BF2.exe 0x007A20B0
 void HudKitSelection::cycleUnlock(int kit)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
@@ -69,6 +75,7 @@ void HudKitSelection::cycleUnlock(int kit)
         hudManager->disableVOHelpMessage(61);
     }
 }
+// BF2.exe 0x007A2180
 void HudKitSelection::selectTeam(int team)
 {
     if (m_teamChangePending) return;
@@ -91,12 +98,14 @@ void HudKitSelection::selectTeam(int team)
     }
     setDisplayedTeam(team);
 }
+// BF2.exe 0x007A1EB0
 void HudKitSelection::setSpawnGroup(int group)
 {
     if (!world::playerManager->getLocalHumanPlayer()) return;
     m_selectedSpawnGroup[m_selectedTeam] = group;
     hudManager->getMap()->m_spawnGroup = group;
 }
+// BF2.exe 0x007A2000
 void HudKitSelection::setDisplayedTeam(int team)
 {
     m_selectedTeam = team;

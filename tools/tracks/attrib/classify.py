@@ -4,7 +4,9 @@
 Usage: python3 tools/tracks/attrib/classify.py --features out/attrib/features.json
   --csv docs/tracks/rend/attribution.csv --report docs/tracks/rend/attribution.md
 Never changes the input ledger or source. Ambiguous candidates stay missing, with
-their evidence available for review. The feature cache pins the archive and sources.
+their evidence retained. The feature cache pins the archive and sources.
+--image overrides BF2_RETAIL_GAME_DIR/RendDX9.dll; an explicit image or that
+environment directory is required. REND_EVIDENCE_ROOT selects the evidence checkout.
 """
 import argparse
 import collections
@@ -17,6 +19,7 @@ from pathlib import Path
 import re
 
 from extract import REPO, digest, norm_name, source_digest, source_paths
+from input_paths import require_input
 
 
 def rows(path):
@@ -196,7 +199,7 @@ class Matcher:
             d = self.sources[g["source"]]
             if "[CHOSEN, not recovered]" in d["comment"]:
                 continue
-            cites = rl.addresses(d["comment"], image_functions)
+            cites = rl.addresses(d["comment"], image_functions, d["file"])
             if cites:
                 self.vote(cites[0][1], b, "address:source", "definition's own attached PE citation " +
                           hx(cites[0][1]))
@@ -442,10 +445,9 @@ def main():
     ap.add_argument("--report", type=Path, default=REPO / "docs/tracks/rend/attribution.md")
     ap.add_argument("--evidence-root", type=Path,
                     default=Path(os.environ.get("REND_EVIDENCE_ROOT", REPO)))
-    ap.add_argument("--image", type=Path, default=Path(os.environ.get("REND_GAME_DIR", str(Path.home() /
-                    "Applications/Battlefield 2.app/Contents/SharedSupport/prefix/drive_c/Battlefield 2"))) /
-                    "RendDX9.dll")
+    ap.add_argument("--image", type=Path, help="retail renderer; defaults to $BF2_RETAIL_GAME_DIR/RendDX9.dll")
     a = ap.parse_args()
+    require_input(ap, a, "--image", "BF2_RETAIL_GAME_DIR", "RendDX9.dll")
     data = json.loads(a.features.read_text())
     if hashlib.sha256(a.ledger.read_bytes()).hexdigest() != data["inputs"]["ledger_sha256"]:
         ap.error("ledger changed since feature extraction; regenerate features")
@@ -464,6 +466,8 @@ def main():
     from report import records, write_csv, write_report
     runtime = RuntimeRules(data, matcher.ledger, a.image, a.evidence_root / "out/rend-evidence/RendDX9.s")
     runtime.run()
+    from reviewed import TABLE
+    data["inputs"]["classification_table_sha256"] = digest(TABLE)
     console, tables = console_bindings(data, matcher, runtime)
     print("console classes: %d tied tables, %d body attributions" % (len(tables), len(console)), flush=True)
     for address, result in console.items():

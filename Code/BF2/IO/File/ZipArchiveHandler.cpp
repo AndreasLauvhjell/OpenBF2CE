@@ -21,13 +21,14 @@ int ZipArchiveHandler::getRef()
 
 int ZipArchiveHandler::release()
 {
-    const bool last = (m_refCount == 1);
-    --m_refCount;
+    // BF2.exe 0x006ABFD0 (esi) and ELF 0x0848CE40 (ebx) keep the decremented count in a register
+    // across the free (operator delete: PE 0x00402D10, ELF _ZdlPv) and return that register.
+    const int remaining = --m_refCount;
 
-    if (last)
+    if (remaining == 0)
         ::operator delete(this);        // no destructor exists - see above
 
-    return m_refCount;
+    return remaining;
 }
 
 void* ZipArchiveHandler::queryInterface(unsigned int iid) const

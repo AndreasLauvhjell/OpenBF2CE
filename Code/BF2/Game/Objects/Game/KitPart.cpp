@@ -24,6 +24,7 @@ const std::string& KitPartTemplate::getBoneName()
     return anim::BoneManager::getInstance().getBoneName(m_boneNameIndex);
 }
 short KitPartTemplate::getBoneNameIndex() { return m_boneNameIndex; }
+// BF2.exe 0x005FDEB0; KitPartTemplate table 0x008F2FA8 +0x10C.
 void KitPartTemplate::setCopyLinksCount(int count) { m_copyLinksCount = count; }
 int KitPartTemplate::getCopyLinksCount() { return m_copyLinksCount; }
 

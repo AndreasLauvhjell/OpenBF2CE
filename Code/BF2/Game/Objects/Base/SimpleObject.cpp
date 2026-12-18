@@ -4,6 +4,7 @@
 #include "SimpleObject.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "SimpleObjectTemplate.h"
+#include "../../../Math/PortableX87.h"
 
 #include "../../../AI/AIInterface/AIInstance.h"
 #include "../../../AI/AIInterface/BFKnowledge/AITemplate.h"           // ...and its hit arm's createObject
@@ -481,10 +482,20 @@ void SimpleObject::handleVisualUpdate(float, float)
 
         const float phase = animated->m_rotation;
         Mat4 rotation = Mat4::getIdentity();
+#if !DEDICATED
+        // BF2.exe 0x00627A4D..0x00627A8A: FCOS/FSIN stay unstored through each multiply.
+        const bf2x87::Operand cosine = bf2x87::cosineOperand(bf2x87::wide(phase));
+        const bf2x87::Operand sine = bf2x87::sineOperand(bf2x87::wide(phase));
+        rotation.m[0] = bf2x87::store(bf2x87::mul(cosine, objectTemplate->m_animatedUVRotationScale.x));
+        rotation.m[1] = -bf2x87::store(bf2x87::mul(sine, objectTemplate->m_animatedUVRotationScale.y));
+        rotation.m[4] = bf2x87::store(bf2x87::mul(sine, objectTemplate->m_animatedUVRotationScale.x));
+        rotation.m[5] = bf2x87::store(bf2x87::mul(cosine, objectTemplate->m_animatedUVRotationScale.y));
+#else
         rotation.m[0] = std::cos(phase) * objectTemplate->m_animatedUVRotationScale.x;
         rotation.m[1] = -std::sin(phase) * objectTemplate->m_animatedUVRotationScale.y;
         rotation.m[4] = std::sin(phase) * objectTemplate->m_animatedUVRotationScale.x;
         rotation.m[5] = std::cos(phase) * objectTemplate->m_animatedUVRotationScale.y;
+#endif
 
         setGeometryAnimatedUVRotation(geometry, objectTemplate->m_animatedUVRotationIndex,
                                       rotation);

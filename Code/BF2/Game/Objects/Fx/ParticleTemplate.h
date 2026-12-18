@@ -37,7 +37,7 @@ public:
 };
 
 // Legacy particle physics and appearance. The constructor's gravity sample is retained;
-// changing the distribution does not resample it, while runtime particles sample separately.
+// setGravityModifier resamples the cached physics value; runtime particles sample separately.
 class ParticleTemplate : public ObjectTemplate, public IParticleTemplate
 {
 public:
@@ -89,6 +89,19 @@ public:
     // it after their store. The first set flag names the type - point (1), rotational point (2),
     // response (3) - and with none set the type is left alone.
     void checkPhysicsTypes();
+
+    // Lifetime and size normalize their endpoints and force relative=false.
+    void setTimeToLive(ContRandDist distribution, float value, float variation, bool relative);
+    void setSize(ContRandDist distribution, float value, float variation, bool relative);
+    void setGravityModifier(ContRandDist distribution, float value, float variation, bool relative);
+    void setDrag(ContRandDist distribution, float value, float variation, bool relative);
+    // Keys outside 0..101 are ignored. Clearing regenerates after each removed key.
+    void setSizeOverTime(int index, float value);
+    void setGravityModifierOverTime(int index, float value);
+    void setDragOverTime(int index, float value);
+    void clearSizeOverTime(int first, int last);
+    void clearGravityModifierOverTime(int first, int last);
+    void clearDragOverTime(int first, int last);
 
     // Non-virtual, ELF 0x820C2D0 (77 B); BF2.exe inlines it into Particle::handleCollision
     // (0x64B5C0). The template named by collisionEffectName, resolved once and cached (a null

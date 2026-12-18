@@ -59,6 +59,7 @@ PostRemoteEvent::PostRemoteEvent(EventCategory category, unsigned int eventId, i
     m_field4C        = f;                          // +0x4C
     m_eventId        = eventId;                    // +0x10
     m_payloadBitSize = (unsigned char)payloadBitSize;   // +0x48 - stored as a byte, as shipped
+    m_unknown50      = 0;                          // +0x50 [CHOSEN, not recovered] see header
 
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();   // vtable +0x30
     bool isLocal = false;
@@ -75,6 +76,7 @@ PostRemoteEvent::PostRemoteEvent(EventCategory category, unsigned int eventId, b
     m_field4C        = f;                          // +0x4C
     m_eventId        = eventId;                    // +0x10
     m_payloadBitSize = (unsigned char)payloadBitSize;   // +0x48
+    m_unknown50      = 0;                          // +0x50 [CHOSEN, not recovered] see header
     ConstructorHelper(category, eventId, isLocal, payload, payloadBitSize);
 }
 
@@ -116,6 +118,7 @@ PostRemoteEvent::PostRemoteEvent()
     , m_eventId(0)
     , m_payloadBitSize(0)
     , m_field4C(0.0f)
+    , m_unknown50(0)                               // [CHOSEN, not recovered] see header
 {
     std::memset(m_payload, 0, sizeof(m_payload));
 }

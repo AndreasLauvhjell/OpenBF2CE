@@ -58,7 +58,8 @@ Aimer::Aimer()
     m_grenade = false;
     m_angle = 666.0f;
     m_flag69 = false;
-    m_angleStep = 0.0174533f;
+    // AIDLL.dll 0x1011E36E stores 0x3C8EFA35; ELF 0x1C71BC loads the same word at 0x49D568.
+    m_angleStep = 0.01745329238474369049072265625f;
     // +0x04 and +0x58 are not written.
 }
 

@@ -85,13 +85,15 @@ SoldierBasedRecoilComp::SoldierBasedRecoilComp(
     SoldierBasedRecoilCompTemplate* objectTemplate)
     : RecoilComp(objectTemplate)
     , m_soldierRefCount(1)
+    // [CHOSEN, not recovered] Retail fix "New recoil history starts at zero".
+    , m_recoilTicks{}
     , m_currentRecoilIndex(-1)
     , m_zoomed(false)
     , m_pitchRecoil(0.0f)
     , m_yawRecoil(0.0f)
     , m_soldierTemplate(objectTemplate)
 {
-    // m_recoilTicks and the three alignment bytes are deliberately untouched, as shipped.
+    // The three alignment bytes are untouched, as shipped.
 }
 
 SoldierBasedRecoilComp::~SoldierBasedRecoilComp()
@@ -272,6 +274,7 @@ float SoldierBasedRecoilComp::getRecoil(float recoil)
 
 // .  The ancestor walk starts at the weapon's parent (not the weapon),
 // and the freshly calculated sample precedes both the ring advance and its tick write.
+// BF2.exe 0x006092B0.
 void SoldierBasedRecoilComp::postFire(WeaponFireEvent& event)
 {
     IObject* soldierObject = 0;

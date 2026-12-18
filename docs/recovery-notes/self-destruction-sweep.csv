@@ -1,0 +1,222 @@
+function,source,line,result,reason
+SAI::handleDeadBot,Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp,659,clean,BotInfo helpers receive SAI as assignment context; they do not delete that SAI
+SAI::removeBot,Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp,713,clean,BotInfo helpers receive SAI as assignment context; they do not delete that SAI
+SAI::handleChangingBot,Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp,780,clean,BotInfo helpers receive SAI as assignment context; they do not delete that SAI
+SAI::prepareUpdate,Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp,1611,clean,BotInfo helpers receive SAI as assignment context; they do not delete that SAI
+AIObjectSecondaryReal::~AIObjectSecondaryReal,Code/BF2/AI/AIInterface/BFKnowledge/AIObjectSecondaryReal.cpp,50,clean,removes non-owning registry/list entry; receiver storage remains live
+AIObjectSecondaryShared::~AIObjectSecondaryShared,Code/BF2/AI/AIInterface/BFKnowledge/AIObjectSecondaryShared.cpp,47,clean,removes non-owning registry/list entry; receiver storage remains live
+AIPlayer::setPlayer,Code/BF2/AI/AIInterface/BFKnowledge/AIPlayer.cpp,119,clean,AIPlayerFactory::removeIdToPlayerMapping only clears a raw pointer slot
+AIEventListener::~AIEventListener,Code/BF2/AI/AIInterface/Main/AIEventListener.cpp,43,clean,removes non-owning registry/list entry; receiver storage remains live
+AnimationManager::~AnimationManager,Code/BF2/Animation/BoneAnimation/AnimationManager.cpp,34,source-clean; ownership-sensitive,FileChangeManager releases counted references; checked owner reference/destructor ordering retained; arbitrary last-owner reentrancy unverified
+AnimationSystemTemplateManager::~AnimationSystemTemplateManager,Code/BF2/Animation/BoneAnimation/AnimationSystem.cpp,233,clean,removes non-owning registry/list entry; receiver storage remains live
+RagDoll::~RagDoll,Code/BF2/Animation/BoneAnimation/RagDoll.cpp,209,clean,removes non-owning registry/list entry; receiver storage remains live
+DebugCounterManager::~DebugCounterManager,Code/BF2/Core/DebugCounterManager.cpp,110,clean,removes non-owning registry/list entry; receiver storage remains live
+ModuleGame::close,Code/BF2/Core/ModuleRegistry.cpp,1157,clean,removes non-owning registry/list entry; receiver storage remains live
+AnimModule::close,Code/BF2/Core/ModuleRegistry.cpp,1513,clean,removes non-owning registry/list entry; receiver storage remains live
+RuntimeObject::destroy,Code/BF2/External/BFMeme/Object.cpp,29,clean,delete this is the final action
+System::assignObjectPath,Code/BF2/External/BFMeme/System.cpp,338,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+Tree::visit0x2c,Code/BF2/External/BFMeme/Tree.cpp,214,clean,"destroyNodes deletes TreeNode storage, not the Tree receiver"
+SwiffBitmapPixels::~SwiffBitmapPixels,Code/BF2/External/gameswf/SwiffPlayer/SwiffBitmapCache.h,96,clean,removes non-owning registry/list entry; receiver storage remains live
+SwiffModule::close,Code/BF2/External/gameswf/SwiffPlayer/SwiffPlayerModule.cpp,123,clean,removes non-owning registry/list entry; receiver storage remains live
+GameClient::shutdown,Code/BF2/Game/GameClient/GameClient.cpp,248,clean,removes non-owning registry/list entry; receiver storage remains live
+GameLogic::~GameLogic,Code/BF2/Game/GameLogic/GameLogic.cpp,2307,clean,removes non-owning registry/list entry; receiver storage remains live
+Player::_setVehicle,Code/BF2/Game/GameLogic/Player.cpp,5167,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+AutoRecorder::~AutoRecorder,Code/BF2/Game/GameServer/AutoRecorder.cpp,176,clean,removes non-owning registry/list entry; receiver storage remains live
+GameServer::shutdown,Code/BF2/Game/GameServer/GameServer.cpp,1947,clean,removes non-owning registry/list entry; receiver storage remains live
+HudInformationLayer::~HudInformationLayer,Code/BF2/Game/HudInformationLayer.cpp,1458,clean,removes non-owning registry/list entry; receiver storage remains live
+LocalProfileManager::shutdown,Code/BF2/Game/LocalProfileManager.cpp,64,clean,removes non-owning registry/list entry; receiver storage remains live
+BF2Engine::shutdown,Code/BF2/Game/Main/BF2Engine.cpp,961,clean,removes non-owning registry/list entry; receiver storage remains live
+Bundle::handleMessage,Code/BF2/Game/Objects/Base/Bundle.cpp,209,clean,removes non-owning registry/list entry; receiver storage remains live
+FreeCamera::destroy,Code/BF2/Game/Objects/Base/FreeCamera.cpp,165,clean,removes non-owning registry/list entry; receiver storage remains live
+SimpleObject::~SimpleObject,Code/BF2/Game/Objects/Base/SimpleObject.cpp,313,clean,removes non-owning registry/list entry; receiver storage remains live
+DestroyableObjectTemplate::createObject,Code/BF2/Game/Objects/DestroyableObjectTemplate.cpp,78,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+Particle::~Particle,Code/BF2/Game/Objects/Fx/Particle.cpp,243,clean,removes non-owning registry/list entry; receiver storage remains live
+<site>,Code/BF2/Game/Objects/Fx/ParticleSystemTemplates.cpp,372,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+AmbientEffectArea::~AmbientEffectArea,Code/BF2/Game/Objects/Game/AmbientEffectArea.cpp,275,clean,removes non-owning registry/list entry; receiver storage remains live
+CommanderToolsManager::~CommanderToolsManager,Code/BF2/Game/Objects/Game/CommanderToolsManager.cpp,387,clean,removes non-owning registry/list entry; receiver storage remains live
+ControlPoint::destroy,Code/BF2/Game/Objects/Game/ControlPoint.cpp,241,clean,removes non-owning registry/list entry; receiver storage remains live
+DestroyableWindowTemplate::createObject,Code/BF2/Game/Objects/Game/DestroyableWindow.cpp,115,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+DestroyableWindowsBundleTemplate::createObject,Code/BF2/Game/Objects/Game/DestroyableWindowsBundle.cpp,184,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+DropVehicle::handleUpdate,Code/BF2/Game/Objects/Game/DropVehicle.cpp,67,clean,"world destruction is deferred to ObjectManager destruction-queue drain, or method immediately finishes"
+GrapplingHookRope::destroyGrapplingHook,Code/BF2/Game/Objects/Game/GrapplingHookRope.cpp,151,clean,"world destruction is deferred to ObjectManager destruction-queue drain, or method immediately finishes"
+GrapplingHookRope::handleTimers,Code/BF2/Game/Objects/Game/GrapplingHookRope.cpp,1072,clean,"world destruction is deferred to ObjectManager destruction-queue drain, or method immediately finishes"
+GrapplingHookRopeContainer::~GrapplingHookRopeContainer,Code/BF2/Game/Objects/Game/GrapplingHookRopeContainer.cpp,100,clean,removes non-owning registry/list entry; receiver storage remains live
+Kit::updateUnlockStatus,Code/BF2/Game/Objects/Game/Kit.cpp,307,clean,removes non-owning registry/list entry; receiver storage remains live
+Kit::handleDrop,Code/BF2/Game/Objects/Game/Kit.cpp,435,clean,removes non-owning registry/list entry; receiver storage remains live
+Kit::disableItem,Code/BF2/Game/Objects/Game/Kit.cpp,475,clean,removes non-owning registry/list entry; receiver storage remains live
+Kit::handleMessage,Code/BF2/Game/Objects/Game/Kit.cpp,484,clean,"world destruction is deferred to ObjectManager destruction-queue drain, or method immediately finishes"
+ObjectSpawner::destroy,Code/BF2/Game/Objects/Game/ObjectSpawner.cpp,146,clean,removes non-owning registry/list entry; receiver storage remains live
+Parachute::handleMessage,Code/BF2/Game/Objects/Game/Parachute.cpp,280,clean,"world destruction is deferred to ObjectManager destruction-queue drain, or method immediately finishes"
+PlayerControlObject::reset,Code/BF2/Game/Objects/Game/PlayerControlObject.cpp,414,clean,removes non-owning registry/list entry; receiver storage remains live
+RemoteControlledObject::removeFromGameLogic,Code/BF2/Game/Objects/Game/RemoteControlledObject.cpp,123,clean,removes non-owning registry/list entry; receiver storage remains live
+Soldier::resetInstance,Code/BF2/Game/Objects/Game/Soldier.cpp,1702,clean,removes non-owning registry/list entry; receiver storage remains live
+SupplyDepot::destroy,Code/BF2/Game/Objects/Game/SupplyDepot.cpp,141,clean,removes non-owning registry/list entry; receiver storage remains live
+SupplyObject::disableCachedObject,Code/BF2/Game/Objects/Game/SupplyObject.cpp,78,clean,removes non-owning registry/list entry; receiver storage remains live
+SupplyObject::destroy,Code/BF2/Game/Objects/Game/SupplyObject.cpp,103,clean,removes non-owning registry/list entry; receiver storage remains live
+SupplyObject::update,Code/BF2/Game/Objects/Game/SupplyObject.cpp,141,clean,"world destruction is deferred to ObjectManager destruction-queue drain, or method immediately finishes"
+TargetObject::destroy,Code/BF2/Game/Objects/Game/TargetObject.cpp,57,clean,removes non-owning registry/list entry; receiver storage remains live
+TargetObject::setTargetActive,Code/BF2/Game/Objects/Game/TargetObject.cpp,222,clean,removes non-owning registry/list entry; receiver storage remains live
+Trigger::~Trigger,Code/BF2/Game/Objects/Game/Trigger.cpp,119,clean,removes non-owning registry/list entry; receiver storage remains live
+TriggerManager::~TriggerManager,Code/BF2/Game/Objects/Game/TriggerManager.cpp,18,clean,removes non-owning registry/list entry; receiver storage remains live
+Triggerable::~Triggerable,Code/BF2/Game/Objects/Game/Triggerable.cpp,44,clean,removes non-owning registry/list entry; receiver storage remains live
+UAVVehicle::destroy,Code/BF2/Game/Objects/Game/UAVVehicle.cpp,44,clean,removes non-owning registry/list entry; receiver storage remains live
+UAVVehicle::destroyUAVVehicle,Code/BF2/Game/Objects/Game/UAVVehicle.cpp,111,clean,removes non-owning registry/list entry; receiver storage remains live
+UAVVehicleManager::~UAVVehicleManager,Code/BF2/Game/Objects/Game/UAVVehicleManager.cpp,58,clean,removes non-owning registry/list entry; receiver storage remains live
+Zipline::destroyZipline,Code/BF2/Game/Objects/Game/Zipline.cpp,531,clean,"world destruction is deferred to ObjectManager destruction-queue drain, or method immediately finishes"
+ZiplineContainer::~ZiplineContainer,Code/BF2/Game/Objects/Game/ZiplineContainer.cpp,202,clean,removes non-owning registry/list entry; receiver storage remains live
+IObject::internal_assignNewObjectID,Code/BF2/Game/Objects/IObject.cpp,90,clean,removes non-owning registry/list entry; receiver storage remains live
+IObject::destroyObject,Code/BF2/Game/Objects/IObject.cpp,110,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+GenericProjectile::resetProjectile,Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,459,clean,removes non-owning registry/list entry; receiver storage remains live
+GenericProjectile::handleMessage,Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp,780,clean,"world destruction is deferred to ObjectManager destruction-queue drain, or method immediately finishes"
+SpawnPoint::destroy,Code/BF2/Game/Objects/SpawnPoint.cpp,137,clean,removes non-owning registry/list entry; receiver storage remains live
+<site>,Code/BF2/Game/Objects/TemplateLeaves.cpp,99,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+LightSource::destroy,Code/BF2/Game/Objects/Visual/LightSource.cpp,161,clean,removes non-owning registry/list entry; receiver storage remains live
+WindAffector::destroy,Code/BF2/Game/Objects/WindAffector.cpp,156,clean,removes non-owning registry/list entry; receiver storage remains live
+WindAffector::update,Code/BF2/Game/Objects/WindAffector.cpp,166,clean,removes non-owning registry/list entry; receiver storage remains live
+PlayerUnlocks::getUnlocks,Code/BF2/Game/Persistence/PlayerUnlocks.cpp,56,clean,asynchronous null-profile deletion immediately returns false
+PythonHost::shutdown,Code/BF2/Game/Python/PythonHost.cpp,2258,clean,removes non-owning registry/list entry; receiver storage remains live
+BundledMesh::~BundledMesh,Code/BF2/Geom/BundledMesh.cpp,138,clean,removes non-owning registry/list entry; receiver storage remains live
+destroyedMaterialDestroy,Code/BF2/Geom/BundledMeshMaterial.cpp,33,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+BundledMeshMaterial::destroy,Code/BF2/Geom/BundledMeshMaterial.cpp,98,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+BundledMeshState::~BundledMeshState,Code/BF2/Geom/BundledMeshStateManager.cpp,56,clean,removes non-owning registry/list entry; receiver storage remains live
+BundledMeshState::destroy,Code/BF2/Geom/BundledMeshStateManager.cpp,87,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+BundledMeshTemplate::destroy,Code/BF2/Geom/BundledMeshTemplate.cpp,125,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+DecalObject::~DecalObject,Code/BF2/Geom/DecalSystem/DecalObject.cpp,509,clean,removes non-owning registry/list entry; receiver storage remains live
+DecalObject::update,Code/BF2/Geom/DecalSystem/DecalObject.cpp,657,clean,removes non-owning registry/list entry; receiver storage remains live
+setOpacity,Code/BF2/Geom/GeometryInstanceData.h,40,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+MeshTemplate::destroy,Code/BF2/Geom/MeshTemplate.cpp,296,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+ModuleGeom::close,Code/BF2/Geom/ModuleGeom.cpp,654,clean,removes non-owning registry/list entry; receiver storage remains live
+NameTagRenderer::~NameTagRenderer,Code/BF2/Geom/NameTagRenderer.cpp,188,clean,removes non-owning registry/list entry; receiver storage remains live
+NametagManager::~NametagManager,Code/BF2/Geom/NametagManager.cpp,773,clean,removes non-owning registry/list entry; receiver storage remains live
+ObjectDrawer::~ObjectDrawer,Code/BF2/Geom/ObjectDrawer.cpp,584,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+clearBase,Code/BF2/Geom/Overgrowth/OverGrowth.cpp,222,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+OverGrowth::~OverGrowth,Code/BF2/Geom/Overgrowth/OverGrowth.cpp,321,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+OverGrowthCellMesh::destroy,Code/BF2/Geom/Overgrowth/OverGrowthCells.cpp,461,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+OverGrowthCell::destroy,Code/BF2/Geom/Overgrowth/OverGrowthCells.cpp,601,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+MeshParticleMesh::~MeshParticleMesh,Code/BF2/Geom/ParticleSystem/MeshParticleMesh/MeshParticleMesh.cpp,143,clean,removes non-owning registry/list entry; receiver storage remains live
+MeshParticleMesh::setGeometryTransformation,Code/BF2/Geom/ParticleSystem/MeshParticleMesh/MeshParticleMesh.cpp,290,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+MeshParticleMeshTemplate::destroy,Code/BF2/Geom/ParticleSystem/MeshParticleMesh/MeshParticleMeshTemplate.cpp,212,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+n4_dtor,Code/BF2/Geom/ParticleSystem/NSAParticleSystemTemplate.cpp,563,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+delete,Code/BF2/Geom/ParticleSystem/ParticleInstanceType0.inl,113,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+delete,Code/BF2/Geom/ParticleSystem/ParticleInstanceType1.inl,123,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+delete,Code/BF2/Geom/ParticleSystem/ParticleInstanceType2.inl,104,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+delete,Code/BF2/Geom/ParticleSystem/ParticleInstanceType3.inl,106,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+delete,Code/BF2/Geom/ParticleSystem/ParticleInstanceType4.inl,102,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+particleSystemManagerUnloadLevel,Code/BF2/Geom/ParticleSystem/ParticleSystemManager.cpp,1553,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+ParticleSystemManager::deletingDestructor,Code/BF2/Geom/ParticleSystem/ParticleSystemManager.cpp,1675,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+destroy,Code/BF2/Geom/ParticleSystem/ParticleSystemManager.h,102,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+destroy,Code/BF2/Geom/ParticleSystem/ParticleSystemManager.h,206,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+pt_dtor,Code/BF2/Geom/ParticleSystem/ParticleSystemTemplate.cpp,602,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+n1_dtor,Code/BF2/Geom/ParticleSystem/ParticleSystemTemplateType1.cpp,401,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+n3_dtor,Code/BF2/Geom/ParticleSystem/ParticleSystemTemplateType3.cpp,269,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+n2_dtor,Code/BF2/Geom/ParticleSystem/TrailSystemTemplate.cpp,543,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+adapterDestroy,Code/BF2/Geom/RaQuadPatchAdapter.cpp,155,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+RoadCompiled::destroy,Code/BF2/Geom/RoadCompiled.cpp,525,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+RoadCompiled::addToRenderQueue,Code/BF2/Geom/RoadCompiled.cpp,598,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+RoadEditable::~RoadEditable,Code/BF2/Geom/RoadEditable.cpp,245,clean,removes non-owning registry/list entry; receiver storage remains live
+SkinnedMesh::setLodIndex,Code/BF2/Geom/SkinnedMesh.cpp,966,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+SkinnedMesh::drawShadowMap,Code/BF2/Geom/SkinnedMesh.cpp,1258,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+SkinnedMesh::updateHeightOverTerrain,Code/BF2/Geom/SkinnedMesh.cpp,1524,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+SkinnedMesh::~SkinnedMesh,Code/BF2/Geom/SkinnedMesh.cpp,2015,clean,removes non-owning registry/list entry; receiver storage remains live
+SkinnedMeshTemplate::destroy,Code/BF2/Geom/SkinnedMeshTemplate.cpp,149,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+SkyDome::~SkyDome,Code/BF2/Geom/SkyDome.cpp,486,clean,removes non-owning registry/list entry; receiver storage remains live
+sm_deletingDestructor,Code/BF2/Geom/StaticMesh.cpp,128,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+StaticMesh::~StaticMesh,Code/BF2/Geom/StaticMesh.cpp,1013,clean,removes non-owning registry/list entry; receiver storage remains live
+StaticMesh::setOwnerObject,Code/BF2/Geom/StaticMesh.cpp,1206,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+StaticMesh::getFlagBit1,Code/BF2/Geom/StaticMesh.cpp,1324,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+StaticMesh::materialShaderBits,Code/BF2/Geom/StaticMesh.cpp,1726,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+StaticMesh::updateObjectParameters,Code/BF2/Geom/StaticMesh.cpp,1798,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+StaticMesh::loadLightmap,Code/BF2/Geom/StaticMesh.cpp,1857,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+StaticMesh::loadVertexLightLists,Code/BF2/Geom/StaticMesh.cpp,1928,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+StaticMesh::drawVanilla,Code/BF2/Geom/StaticMesh.cpp,2038,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+StaticMesh::drawShadowMap,Code/BF2/Geom/StaticMesh.cpp,3349,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+StaticMeshMaterial::destroy,Code/BF2/Geom/StaticMeshMaterial.cpp,657,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+shaderMaterial_destroy,Code/BF2/Geom/StaticMeshStateManager.cpp,148,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+StaticMeshTemplate::destroy,Code/BF2/Geom/StaticMeshTemplate.cpp,657,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+Terrain::deletingDestructor,Code/BF2/Geom/Terrain.cpp,2323,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+Terrain::~Terrain,Code/BF2/Geom/Terrain.cpp,2339,clean,removes non-owning registry/list entry; receiver storage remains live
+TerrainEditable::~TerrainEditable,Code/BF2/Geom/TerrainEditable.cpp,338,clean,removes non-owning registry/list entry; receiver storage remains live
+TerrainEditable::deletingDestructor,Code/BF2/Geom/TerrainEditable.cpp,372,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+LightManager::removeLight,Code/BF2/Geom/XpLightManager.cpp,7395,clean,removes non-owning registry/list entry; receiver storage remains live
+DebugBoxMeshTemplate::createInstance,Code/BF2/GeomMisc/DebugBoxMesh.cpp,354,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+DebugCircleDrawer::destroy,Code/BF2/GeomMisc/DebugCircleDrawer.cpp,162,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+DebugCylinderMeshTemplate::createInstance,Code/BF2/GeomMisc/DebugCylinderMesh.cpp,320,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+DebugLineDrawer::~DebugLineDrawer,Code/BF2/GeomMisc/DebugLineDrawer.cpp,204,clean,removes non-owning registry/list entry; receiver storage remains live
+DebugLineDrawer::destroy,Code/BF2/GeomMisc/DebugLineDrawer.cpp,223,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+DebugLineGraphD3D::destroy,Code/BF2/GeomMisc/DebugLineGraphD3d.cpp,354,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+DebugLineGraphD3D::initializeHistory,Code/BF2/GeomMisc/DebugLineGraphD3d.cpp,381,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+DebugPlaneMeshTemplate::createInstance,Code/BF2/GeomMisc/DebugPlaneMesh.cpp,306,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+DebugPolygonMeshTemplate::createInstance,Code/BF2/GeomMisc/DebugPolygonMesh.cpp,289,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+DebugRenderer::destroy,Code/BF2/GeomMisc/DebugRenderer.cpp,170,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+DebugSphereMeshTemplate::createInstance,Code/BF2/GeomMisc/DebugSphereMesh.cpp,303,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+drawer_destroy,Code/BF2/GeomMisc/DebugTextDrawer.cpp,61,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+DebugTextWriter::~DebugTextWriter,Code/BF2/GeomMisc/DebugTextWriter.cpp,165,clean,removes non-owning registry/list entry; receiver storage remains live
+DebugTorusMeshTemplate::createInstance,Code/BF2/GeomMisc/DebugTorusMesh.cpp,299,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+DebugXMeshTemplate::createInstance,Code/BF2/GeomMisc/DebugXMesh.cpp,428,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+EditorSpline::destroy,Code/BF2/GeomMisc/EditorSpline.cpp,397,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+FSQuadDrawer::~FSQuadDrawer,Code/BF2/GeomMisc/FSQuadDrawer.cpp,464,clean,removes non-owning registry/list entry; receiver storage remains live
+EditorFont::~EditorFont,Code/BF2/GeomMisc/FontSystem/FontSystem.cpp,668,clean,removes non-owning registry/list entry; receiver storage remains live
+DifFont::detachDevice,Code/BF2/GeomMisc/FontSystem/SwiffFont.cpp,535,clean,native pending-font/device-listener registries do not delete receiver
+DifFont::hidpiUpgrade,Code/BF2/GeomMisc/FontSystem/SwiffFont.cpp,1148,clean,native pending-font/device-listener registries do not delete receiver
+FontRenderer::destroy,Code/BF2/GeomMisc/FontSystem/SwiffFont.cpp,1644,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+SwiffFontObject::destroy,Code/BF2/GeomMisc/FontSystem/SwiffFont.cpp,2989,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+LoadingScreen::destroy,Code/BF2/GeomMisc/LoadingScreen/LoadingScreen.cpp,200,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+FSMoviePlayer::dtor,Code/BF2/GeomMisc/MenuRend/FSMoviePlayer.cpp,329,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+MemeTexture::refreshHiDpiFont,Code/BF2/GeomMisc/MenuRend/MemeTexture.cpp,551,clean,native pending-font/device-listener registries do not delete receiver
+MemeTexture::clearHiDpiFont,Code/BF2/GeomMisc/MenuRend/MemeTexture.cpp,580,clean,native pending-font/device-listener registries do not delete receiver
+VideoTarget::dtor,Code/BF2/GeomMisc/MenuRend/Video.cpp,238,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+Video::dtor,Code/BF2/GeomMisc/MenuRend/Video.cpp,656,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+OverlayTexture::~OverlayTexture,Code/BF2/GeomMisc/OverlayTexture.cpp,183,clean,removes non-owning registry/list entry; receiver storage remains live
+FileChangeManager::removeListener,Code/BF2/IO/File/FileChangeManager.cpp,205,source-clean; ownership-sensitive,FileChangeManager releases counted references; checked owner reference/destructor ordering retained; arbitrary last-owner reentrancy unverified
+NativeKeyboardDevice::~NativeKeyboardDevice,Code/BF2/IO/Input/NativeKeyboardDevice.cpp,29,source-clean; ownership-sensitive,FileChangeManager releases counted references; checked owner reference/destructor ordering retained; arbitrary last-owner reentrancy unverified
+NativeMouseDevice::~NativeMouseDevice,Code/BF2/IO/Input/NativeMouseDevice.cpp,42,source-clean; ownership-sensitive,FileChangeManager releases counted references; checked owner reference/destructor ordering retained; arbitrary last-owner reentrancy unverified
+NetworkManager::~NetworkManager,Code/BF2/IO/Network/NetworkManager.cpp,69,clean,removes non-owning registry/list entry; receiver storage remains live
+BF2HudManager::~BF2HudManager,Code/BF2/Menu/BF2HudManagerLifecycle.cpp,29,clean,removes non-owning registry/list entry; receiver storage remains live
+HudAmmo::~HudAmmo,Code/BF2/Menu/HudAmmo.cpp,1316,clean,removes non-owning registry/list entry; receiver storage remains live
+HudCommander::~HudCommander,Code/BF2/Menu/HudCommander.cpp,149,clean,removes non-owning registry/list entry; receiver storage remains live
+HudInformationAdapter::~HudInformationAdapter,Code/BF2/Menu/HudInformationAdapter.cpp,111,clean,removes non-owning registry/list entry; receiver storage remains live
+HudMessages::~HudMessages,Code/BF2/Menu/HudMessages.cpp,58,clean,removes non-owning registry/list entry; receiver storage remains live
+HudScoreboard::~HudScoreboard,Code/BF2/Menu/HudScoreboard.cpp,86,clean,removes non-owning registry/list entry; receiver storage remains live
+HudSquad::~HudSquad,Code/BF2/Menu/HudSquad.cpp,202,clean,removes non-owning registry/list entry; receiver storage remains live
+HudVehicleInformation::~HudVehicleInformation,Code/BF2/Menu/HudVehicleInformation.cpp,875,clean,removes non-owning registry/list entry; receiver storage remains live
+HudVoteMap::~HudVoteMap,Code/BF2/Menu/HudVoteMap.cpp,26,clean,removes non-owning registry/list entry; receiver storage remains live
+CollisionManager::~CollisionManager,Code/BF2/Physics/CollisionManager.cpp,125,clean,removes non-owning registry/list entry; receiver storage remains live
+HeightmapCluster::cleanup,Code/BF2/Physics/HeightmapCluster.cpp,144,clean,removes non-owning registry/list entry; receiver storage remains live
+~EffectBase,Code/BF2/Platform/Gfx/Metal/Effect.cpp,531,clean,removes non-owning registry/list entry; receiver storage remains live
+ensureShaders,Code/BF2/Platform/Gfx/Metal/Effect.cpp,1135,clean,removes non-owning registry/list entry; receiver storage remains live
+~Effect,Code/BF2/Platform/Gfx/Metal/Effect.cpp,1154,clean,removes non-owning registry/list entry; receiver storage remains live
+Renderer::slot_0x68,Code/BF2/RendDX9/BF2Render.cpp,6231,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+Renderer::destroy,Code/BF2/RendDX9/BF2Render.cpp,6396,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+destroy,Code/BF2/RendDX9/MovieRenderer.cpp,87,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+pp_baseDtor,Code/BF2/RendDX9/PostProductionFrameWork.cpp,484,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+QueryManager::~QueryManager,Code/BF2/RendDX9/QueryManager.cpp,247,clean,removes non-owning registry/list entry; receiver storage remains live
+Query::destroy,Code/BF2/RendDX9/QueryManager.cpp,435,clean,removes non-owning registry/list entry; receiver storage remains live
+em_destroy,Code/BF2/RendDX9/Ra/EffectManager.cpp,375,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+EffectManager::~EffectManager,Code/BF2/RendDX9/Ra/EffectManager.cpp,711,source-clean; ownership-sensitive,FileChangeManager releases counted references; checked owner reference/destructor ordering retained; arbitrary last-owner reentrancy unverified
+EffectManager::resetEffects,Code/BF2/RendDX9/Ra/EffectManager.cpp,738,source-clean; ownership-sensitive,FileChangeManager releases counted references; checked owner reference/destructor ordering retained; arbitrary last-owner reentrancy unverified
+raLightingScalarDeletingDtor,Code/BF2/RendDX9/Ra/RaShader.cpp,81,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+RaShader::slot04,Code/BF2/RendDX9/Ra/RaShader.cpp,1383,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+<site>,Code/BF2/RendDX9/Ra/RaShader.cpp,400,clean,Ra deleting-destructor macro frees storage then returns the saved self pointer
+<site>,Code/BF2/RendDX9/Ra/RaShader.cpp,433,clean,Ra deleting-destructor macro frees storage then returns the saved self pointer
+MetaFx::~MetaFx,Code/BF2/RendDX9/Ra/RaShaderPermutator.cpp,438,source-clean; ownership-sensitive,FileChangeManager releases counted references; checked owner reference/destructor ordering retained; arbitrary last-owner reentrancy unverified
+RaStreamDataEditable::destroy,Code/BF2/RendDX9/Ra/RaStreamDataEditable.cpp,107,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+deleteRaRecord,Code/BF2/RendDX9/RenderQueues.cpp,364,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+RenderQueue::flushWithArg,Code/BF2/RendDX9/RenderQueues.cpp,1535,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+rq_slot00,Code/BF2/RendDX9/RenderQueues.cpp,1805,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+rqt_destroy,Code/BF2/RendDX9/RenderQueues.cpp,1897,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+ResourceManager::~ResourceManager,Code/BF2/RendDX9/ResourceManager.cpp,140,clean,removes non-owning registry/list entry; receiver storage remains live
+tm_slot14,Code/BF2/RendDX9/TextureManager.cpp,377,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+TextureManager::~TextureManager,Code/BF2/RendDX9/TextureManager.cpp,427,source-clean; ownership-sensitive,FileChangeManager releases counted references; checked owner reference/destructor ordering retained; arbitrary last-owner reentrancy unverified
+TextureManager::deleteThroughPrimary,Code/BF2/RendDX9/TextureManager.cpp,447,clean,"ordinary dispatch, construction argument or member cleanup; no receiver storage freed"
+destroyObject,Code/BF2/Scene/Object/ICuller.h,96,clean,"world destruction is deferred to ObjectManager destruction-queue drain, or method immediately finishes"
+Object::~Object,Code/BF2/Scene/Object/Object.cpp,588,clean,removes non-owning registry/list entry; receiver storage remains live
+Object::destroy,Code/BF2/Scene/Object/Object.cpp,766,clean,removes non-owning registry/list entry; receiver storage remains live
+Object::updateFlags,Code/BF2/Scene/Object/Object.cpp,800,clean,removes non-owning registry/list entry; receiver storage remains live
+Object::setParent,Code/BF2/Scene/Object/Object.cpp,1607,clean,removes non-owning registry/list entry; receiver storage remains live
+ObjectTemplateManager::~ObjectTemplateManager,Code/BF2/Scene/Object/ObjectTypes/Base/ObjectTemplateManager.cpp,60,clean,removes non-owning registry/list entry; receiver storage remains live
+MusicPlayer::~MusicPlayer,Code/BF2/Sound/BfSound/MusicPlayer.cpp,30,clean,removes non-owning registry/list entry; receiver storage remains live
+BfSound::~BfSound,Code/BF2/Sound/BfSound.cpp,250,clean,removes non-owning registry/list entry; receiver storage remains live
+Sound::detachSample,Code/BF2/Sound/SoundEngine/Sound.cpp,647,clean,delete this is the final statement
+<site>,Code/RendDX9Abi/ModuleCommon.h,36,clean,cleanup precedes storage deallocation; afterward only returns saved scalar/address or finishes
+<site>,Code/Tools/BF2Editor/App/EditSession.cpp,243,false positive,"brush-radius constructor initializer, not a lifetime operation"
+SceneOverlay::detach,Code/Tools/BF2Editor/App/SceneOverlay.cpp,53,clean,removes non-owning registry/list entry; receiver storage remains live

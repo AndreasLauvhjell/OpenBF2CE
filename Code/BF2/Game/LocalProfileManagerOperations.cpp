@@ -32,6 +32,7 @@ extern ClassManager* classManager;
 
 // Loads and applies a profile; the middle argument is unused.
 // Online profiles must pass presence login. Requires current-profile, ProfileManager, and DemoLibrary objects.
+// BF2.exe 0x004AA370.
 bool LocalProfileManager::login(int profileIndex, const std::string&, const std::string& password)
 {
     if (m_currentProfile) return false;
@@ -65,6 +66,7 @@ bool LocalProfileManager::login(int profileIndex, const std::string&, const std:
 // Refuses while a profile is selected or the name is invalid. Resets settings and control maps,
 // updates configuration paths, applies/saves settings and leaves the new profile logged in.
 // The apply/save results are discarded.
+// BF2.exe 0x004AA980.
 bool LocalProfileManager::createProfile(const std::string& profileName, const std::string& nick)
 {
     if (m_currentProfile) return false;
@@ -131,6 +133,7 @@ bool LocalProfileManager::createProfile(const std::string& profileName, const st
 }
 
 // Posts a profile error when the movie host exists; without it, does nothing.
+// BF2.exe 0x004B11A0.
 void LocalProfileManager::reportProfileError(const std::string& message)
 {
     IBase* host = classManager->getSingleton(std::string("SwiffHost"));
@@ -166,6 +169,7 @@ bool LocalProfileManager::deleteProfile(int profileIndex)
 
 // Creates an online account only for a current profile without a GameSpy nickname.
 // On success, stores nickname, password, and email, then saves the profile.
+// BF2.exe 0x004A7600.
 bool LocalProfileManager::createOnlineAccount(const std::string& nick, const std::string& email,
                                               const std::string& password, const std::string& country)
 {

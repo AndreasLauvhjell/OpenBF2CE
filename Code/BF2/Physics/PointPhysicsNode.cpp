@@ -168,14 +168,19 @@ void PointPhysicsNode::updatePhysics(float dt)
                                + m_positionalAcceleration.y;
 }
 
+// BF2.exe 0x00682AE0.
 void  PointPhysicsNode::setDrag(float v)              { m_drag = v; }
 float PointPhysicsNode::getDrag() const               { return m_drag; }
+// BF2.exe 0x00682B00.
 void  PointPhysicsNode::setMass(float v)              { m_mass = v; }
 float PointPhysicsNode::getMass() const               { return m_mass; }
+// BF2.exe 0x006E9FC0
 void  PointPhysicsNode::setGravityModifier(float v)   { m_gravityModifier = v; }
+// BF2.exe 0x00682B30.
 float PointPhysicsNode::getGravityModifier() const    { return m_gravityModifier; }
 void  PointPhysicsNode::setHasSeparatePhysicsUpdate(bool v) { m_hasSeparatePhysicsUpdate = v; }
 bool  PointPhysicsNode::getHasSeparatePhysicsUpdate() const { return m_hasSeparatePhysicsUpdate; }
+// BF2.exe 0x00682B50.
 void  PointPhysicsNode::setUnderWater(float v)        { m_underWater = v; }
 float PointPhysicsNode::getUnderWater() const         { return m_underWater; }
 
@@ -308,6 +313,7 @@ void  PointPhysicsNode::setLocalLinearSpeed(const Vec3& v)   { m_localLinearSpee
 const Vec3& PointPhysicsNode::getLocalLinearSpeed() const    { return m_localLinearSpeed; }
 void  PointPhysicsNode::setOtherCollisionLod(int v)          { m_otherCollisionLod = v; }
 int   PointPhysicsNode::getOtherCollisionLod() const         { return m_otherCollisionLod; }
+// BF2.exe 0x00682BD0.
 void  PointPhysicsNode::setSleepTimeout(int v)               { m_sleepTimeout = v; }
 
 // quadratic drag against the wind, as an acceleration through the virtual

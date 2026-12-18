@@ -10,6 +10,7 @@ namespace dice { namespace meme {
 
 BoolData::BoolData() : Data(nullptr), m_value(false), m_field09(0) {}
 BoolData::~BoolData() {}
+// BF2.exe 0x0082DF80
 TypeDescriptor* BoolData::getClassType()
 {
     // Independent counterA39928; descriptorA3992C has the complete eight slots.
@@ -23,26 +24,31 @@ namespace {
 TypeDescriptor* const registeredBoolDataType = BoolData::getClassType();
 }
 
+// BF2.exe 0x0082DDB0
 bool BoolData::streamProperties(System* system, Stream* stream)
 {
     if (!Data::streamProperties(system, stream)) return false;
     return stream->streamBool(&m_value, "Value <do not edit>") != false;
 }
+// BF2.exe 0x0082DCE0
 bool BoolData::setFloat(System*, float value)
 {
     m_value = value == 1.0f;
     return true;
 }
+// BF2.exe 0x0082DC90
 bool BoolData::setString(System*, const char* value)
 {
     m_value = _stricmp(value, "true") == 0 || std::strcmp(value, "1") == 0;
     return true;
 }
+// BF2.exe 0x0082DD10
 float BoolData::getFloat(System*)
 {
     // Retail tests the stored byte for exactly1; text tests nonzero instead.
     return *reinterpret_cast<const unsigned char*>(&m_value) == 1 ? 1.0f : 0.0f;
 }
+// BF2.exe 0x0082DF60
 int BoolData::getCharacter(System*, int character)
 {
     const bool value = *reinterpret_cast<const unsigned char*>(&m_value) != 0;

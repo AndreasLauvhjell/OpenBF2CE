@@ -15,6 +15,10 @@ class Registry
 public:
     Registry();
     ~Registry();
+#if DEDICATED && !defined(_WIN32)
+    bool getStringErrorCheck(RegKeyCategory category, const std::string& name,
+                             std::string* value) const;
+#endif
     std::string getString(RegKeyCategory category, const std::string& name,
                           const std::string& defaultValue, const std::string& modName) const;
 };

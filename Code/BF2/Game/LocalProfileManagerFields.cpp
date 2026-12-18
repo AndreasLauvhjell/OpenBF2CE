@@ -10,24 +10,28 @@
 
 namespace dice { namespace hfe {
 
+// BF2.exe 0x004A7860.
 void LocalProfileManager::setName(const std::string& value) // PE4A7860
 {
     if (m_currentProfile)
         m_currentProfile->profileName = value;
 }
 
+// BF2.exe 0x004A7880.
 void LocalProfileManager::setGamespyNick(const std::string& value) // PE4A7880
 {
     if (m_currentProfile)
         m_currentProfile->gamespyNick = value;
 }
 
+// BF2.exe 0x004A78A0.
 void LocalProfileManager::setEmail(const std::string& value) // PE4A78A0
 {
     if (m_currentProfile)
         m_currentProfile->email = value;
 }
 
+// BF2.exe 0x004A78C0.
 void LocalProfileManager::setPassword(const std::string& value, bool encoded) // PE4A78C0
 {
     if (!m_currentProfile)
@@ -44,18 +48,21 @@ void LocalProfileManager::setPassword(const std::string& value, bool encoded) //
     m_currentProfile->password = text;
 }
 
+// BF2.exe 0x004A7A40.
 void LocalProfileManager::setNick(const std::string& value) // PE4A7A40
 {
     if (m_currentProfile)
         m_currentProfile->nick = value;
 }
 
+// BF2.exe 0x004A7AA0.
 void LocalProfileManager::setNumTimesLoggedIn(int value) // PE4A7AA0
 {
     if (m_currentProfile)
         m_currentProfile->numTimesLoggedIn = value;
 }
 
+// BF2.exe 0x004A7940.
 std::string LocalProfileManager::getName() // PE4A7940
 {
     if (!m_currentProfile)
@@ -63,6 +70,7 @@ std::string LocalProfileManager::getName() // PE4A7940
     return m_currentProfile->profileName;
 }
 
+// BF2.exe 0x004A7980.
 std::string LocalProfileManager::getGamespyNick() // PE4A7980
 {
     if (!m_currentProfile)
@@ -70,6 +78,7 @@ std::string LocalProfileManager::getGamespyNick() // PE4A7980
     return m_currentProfile->gamespyNick;
 }
 
+// BF2.exe 0x004A79C0.
 std::string LocalProfileManager::getEmail() // PE4A79C0
 {
     if (!m_currentProfile)
@@ -77,6 +86,7 @@ std::string LocalProfileManager::getEmail() // PE4A79C0
     return m_currentProfile->email;
 }
 
+// BF2.exe 0x004A7A00.
 std::string LocalProfileManager::getPassword() // PE4A7A00
 {
     if (!m_currentProfile)
@@ -84,6 +94,7 @@ std::string LocalProfileManager::getPassword() // PE4A7A00
     return m_currentProfile->password;
 }
 
+// BF2.exe 0x004A7A60.
 std::string LocalProfileManager::getNick() // PE4A7A60
 {
     if (!m_currentProfile)
@@ -91,6 +102,7 @@ std::string LocalProfileManager::getNick() // PE4A7A60
     return m_currentProfile->nick;
 }
 
+// BF2.exe 0x004A7AC0.
 int LocalProfileManager::getNumTimesLoggedIn() // PE4A7AC0
 {
     if (!m_currentProfile)
@@ -98,6 +110,7 @@ int LocalProfileManager::getNumTimesLoggedIn() // PE4A7AC0
     return m_currentProfile->numTimesLoggedIn;
 }
 
+// BF2.exe 0x004AC030.
 void LocalProfileManager::addDemoBookmark(const std::string& field00,
     const std::string& field1c, const std::string& field38,
     const std::string& field54) // PE4AC030
@@ -112,6 +125,7 @@ void LocalProfileManager::addDemoBookmark(const std::string& field00,
     m_demoBookmarks.push_back(bookmark); // complete4ABA60: append one native record
 }
 
+// BF2.exe 0x004A7D10.
 float LocalProfileManager::getTotalPlayedTime() // PE4A7D10
 {
     if (!m_currentProfile)
@@ -119,6 +133,7 @@ float LocalProfileManager::getTotalPlayedTime() // PE4A7D10
     return m_currentProfile->totalPlayedTime;
 }
 
+// BF2.exe 0x004A7D30.
 void LocalProfileManager::setTotalPlayedTime(float value) // PE4A7D30
 {
     if (m_currentProfile) {

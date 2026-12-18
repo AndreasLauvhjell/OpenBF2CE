@@ -164,7 +164,7 @@ public:
     virtual void  getSize(int& x, int& z) const;
     virtual void  setPos(int x, int z);              // +0x10/+0x14 - the tile's world offset
     virtual void  getPos(int& x, int& z) const;
-    virtual float getLowBoundaryX() const;           // (pos - half) * scale, per axis
+    virtual float getLowBoundaryX() const;           // pos - half * scale, per axis
     virtual float getHighBoundaryX() const;
     virtual float getLowBoundaryZ() const;
     virtual float getHighBoundaryZ() const;

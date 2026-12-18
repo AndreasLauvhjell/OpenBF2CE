@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // D3D device/subsystem initialization, swap chains, reset handling and display-mode probes.
 
 #ifdef BF2_IMAGE_RENDDX9

@@ -15,6 +15,7 @@ namespace world {
 
 // .  The template is borrowed.  m_object is
 // deliberately untouched until init() or setObject(), as in both shipped constructors.
+// BF2.exe 0x0068ACE0.
 WarningHudComp::WarningHudComp(WarningHudCompTemplate* componentTemplate)
     : m_refCount(1)
     , m_componentTemplate(componentTemplate)
@@ -51,6 +52,7 @@ void* WarningHudComp::queryInterface(unsigned int iid) const
     return 0;
 }
 
+// BF2.exe 0x0068ABB0.
 unsigned int WarningHudComp::getInterfaceID() const
 {
     return IID_IWarningHudComp;
@@ -81,6 +83,7 @@ void WarningHudComp::handleUpdate(float)
 }
 
 // Preserves warning transition order, including repeated sound stops before the state update.
+// BF2.exe 0x0068ABF0.
 void WarningHudComp::setWarningState(WarningState state)
 {
     const int next = static_cast<int>(state);
@@ -110,11 +113,13 @@ WarningState WarningHudComp::getWarningState()
     return m_warningState;
 }
 
+// BF2.exe 0x0068ABD0.
 WarningHudInfo* WarningHudComp::getHudInfo()
 {
     return &m_componentTemplate->m_hudInfo;
 }
 
+// BF2.exe 0x0068ABE0.
 std::string* WarningHudComp::getHudIcons()
 {
     return &m_componentTemplate->m_warningIcon;
@@ -123,6 +128,7 @@ std::string* WarningHudComp::getHudIcons()
 // .  All five strings are default-constructed before
 // this body.  Retail then assigns empty only to the three authored strings and leaves
 // the trailing dword untouched.
+// BF2.exe 0x0065D140
 WarningHudCompTemplate::WarningHudCompTemplate()
     : m_refCount(1)
     , m_firstComponentPending(true)

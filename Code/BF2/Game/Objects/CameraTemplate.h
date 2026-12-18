@@ -121,10 +121,9 @@ protected:
     /* 612 */ float m_cameraSwayRightMin;                 // type read (fstp)
     /* 616 */ float m_cameraSwaySpringStrength;
     /* 620 */ float m_cameraSwaySpringDamping;
-    // [INFERRED] float on the four without an fstp - every named neighbour is a float and all eight
-    // are one parameter group. [UNRESOLVED] 624..703 - no console property writes that range, so
-    // this route cannot see it.
-    /* 624 */ char  _pad270[80];                          // [UNRESOLVED] 624..703
+    // [UNRESOLVED] Purpose of the five four-component records; constructor stores prove
+    // the floating representation, including x87 stores of -1.0f in the ELF.
+    /* 624 */ float m_unresolved270[20];
 
     // shake and bounce
     /* 704 */ float m_cameraShakeSensitivity;

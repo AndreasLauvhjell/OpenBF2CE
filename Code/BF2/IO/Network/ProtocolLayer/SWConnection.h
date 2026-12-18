@@ -85,6 +85,7 @@ public:
     // telemetry, called by send() when the ring drains. because send() reaches it.
     // getConnectionStats now averages that ring for NetServer's status query.
     void updateStats();
+    void outputStats() const;
     bool getConnectionStats(CONNSTATSENTRY*);
 
 public:

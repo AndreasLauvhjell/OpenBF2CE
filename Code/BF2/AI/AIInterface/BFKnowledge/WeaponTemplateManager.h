@@ -50,8 +50,12 @@ public:
     // not const (`_ZN`, not `_ZNK`) even though it only reads.
     WeaponTemplate* getTemplate(const std::string& name);
 
-    // not declared: getAllUsedTemplates , getWorkingFileAndPath and
-    // getAllUsedTemplateFiles - no caller in either image.
+    // Appends templates with recorded defining files, in pointer-map order.
+    void getAllUsedTemplates(std::list<WeaponTemplate*>& out) const;
+    // Requires a template with a recorded defining file.
+    std::string getWorkingFileAndPath(WeaponTemplate* object) const;
+    // Appends distinct defining files in case-sensitive lexical order.
+    void getAllUsedTemplateFiles(std::list<std::string>& out) const;
 
     static WeaponTemplateManager* m_instance;      // ds:
 

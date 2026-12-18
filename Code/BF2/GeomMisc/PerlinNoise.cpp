@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Procedural noise generation. Arithmetic order is significant for floating-point results;
 // Native transcendental calls retain the port's libm policy.
 
@@ -14,7 +18,7 @@
 #include "../../RendDX9Abi/Frontier.h"          // renddx9abi::logf - dice's debug stream
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "Debug.h"
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2_NATIVE_X87)
 #include "../Platform/X87Compat.h"
 #endif
 
@@ -163,7 +167,7 @@ static void unknownNoiseParameter(int line)
         line, "") << "Unknown param";
 }
 
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2X87_CLIENT_FLOAT)
 // [CHOSEN, not recovered] Native internal calls carry ST0 in Real rather than
 // narrowing at the C++ float return boundary. Public signatures stay unchanged.
 static int noiseOffset(int n, int delta)
@@ -279,7 +283,7 @@ int PerlinNoise::nextRandom()
 // Mode 0 draws once; mode 1 weights neighboring samples 1/4, 1/2, 1/4. Unknown modes report an error and return zero.
 float PerlinNoise::baseNoise(int n)
 {
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2X87_CLIENT_FLOAT)
     return bf2x87::store(baseNoiseValue(this, n));
 #else
     const int seed = m_seed + n;
@@ -321,7 +325,7 @@ float PerlinNoise::baseNoise(int n)
 // Preserve repeated cubic samples and their order because each call changes generator state.
 float PerlinNoise::interpolatedNoise(int n, float t)
 {
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2X87_CLIENT_FLOAT)
     return bf2x87::store(interpolatedNoiseValue(this, n, t));
 #else
     switch (m_interpolation)
@@ -371,7 +375,7 @@ float PerlinNoise::octaveSum(float x)
     for (int i = 0; i < m_octaves; ++i)
     {
         const float persistence = m_persistence;
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(BF2X87_CLIENT_FLOAT)
         // [CHOSEN, not recovered] The scaled coordinate stays in ST0 through FISTP
         // and fractional subtraction; neither the interpolation nor its product is spilled.
         const unsigned int frequencyBits = 1u << (i & 31);

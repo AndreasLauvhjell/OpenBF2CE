@@ -14,6 +14,7 @@ namespace {
 // Orders sounds by decreasing minimum distance.
 struct GreaterMinDistance
 {
+    // BF2Audio.dll 0x1001AFE0; retail evaluates a's distance before b's.
     bool operator()(Sound* a, Sound* b) const
     {
         return b->getTemplateImpl()->getMinDistance() < a->getTemplateImpl()->getMinDistance();
@@ -21,17 +22,20 @@ struct GreaterMinDistance
 };
 }
 
+// BF2Audio.dll 0x1001B2B0.
 SoundTriggerManager::SoundTriggerManager()
     : m_current(0), m_changed(false)
 {
 }
 
+// BF2Audio.dll 0x1001B380.
 SoundTriggerManager::~SoundTriggerManager()
 {
     removeAll();
 }
 
 // The template is made 2D and dry before its Sound is created.
+// BF2Audio.dll 0x1001B3B0.
 void SoundTriggerManager::addTrigger(ISoundTemplate* t)
 {
     if (t)
@@ -43,6 +47,7 @@ void SoundTriggerManager::addTrigger(ISoundTemplate* t)
     }
 }
 
+// BF2Audio.dll 0x1001B030.
 void SoundTriggerManager::setTrigger(Sound* s)
 {
     if (s != m_current)
@@ -61,6 +66,7 @@ void SoundTriggerManager::setTrigger(Sound* s)
 }
 
 // the first trigger made from `t`.
+// BF2Audio.dll 0x1001B2D0.
 void SoundTriggerManager::removeTrigger(ISoundTemplate* t)
 {
     for (std::vector<Sound*>::iterator it = m_triggers.begin(); it != m_triggers.end(); ++it)
@@ -74,6 +80,7 @@ void SoundTriggerManager::removeTrigger(ISoundTemplate* t)
     }
 }
 
+// BF2Audio.dll 0x1001B330.
 void SoundTriggerManager::removeAll()
 {
     for (unsigned int i = 0; i < m_triggers.size(); ++i)
@@ -86,6 +93,7 @@ void SoundTriggerManager::removeAll()
     }
 }
 
+// BF2Audio.dll 0x1001B3F0.
 void SoundTriggerManager::sort()
 {
     std::sort(m_triggers.begin(), m_triggers.end(), GreaterMinDistance());
@@ -97,6 +105,7 @@ void SoundTriggerManager::sort()
 // also bubbles a zone up past a smaller neighbour so the order survives template edits. The
 // result - the explicit trigger, the zone, or null - goes to the ambient player with the normal
 // fade, or the forced fade right after an explicit trigger was cleared.
+// BF2Audio.dll 0x1001B0A0; this body caches template getters that retail repeats.
 void SoundTriggerManager::update(const Vec3* listenerPosition)
 {
     Sound* found = m_current;

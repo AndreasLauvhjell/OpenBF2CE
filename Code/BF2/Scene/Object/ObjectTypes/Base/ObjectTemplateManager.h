@@ -19,6 +19,7 @@
 
 namespace dice {
 namespace hfe {
+namespace tool { class ObjectTemplateAdm; }
 namespace world {
 
 class IObjectTemplate;
@@ -112,6 +113,9 @@ public:
                              EventNode* node, void* data);           // +0x90
 
 private:
+    // Tool deletion clears only the list and name index (ELF 0x0832AEB0).
+    friend class tool::ObjectTemplateAdm;
+
     // Offsets describe the original 84-byte ELF object. Two interface bases supply its
     // vptrs; native map/list layouts determine this build's size.
     /* 0x08 */ int   m_refCount;                              // ctor sets 1 - the one-reference rule

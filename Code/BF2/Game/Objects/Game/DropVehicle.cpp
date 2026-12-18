@@ -27,11 +27,14 @@ namespace dice {
 namespace hfe {
 namespace world {
 
-// . m_vehicle and m_stationaryTime are the two holes in both
-// constructors and intentionally retain operator-new residue until their normal writers run.
 DropVehicle::DropVehicle(const DropVehicleTemplate* objectTemplate)
     : SimpleObject(objectTemplate)
 {
+    // [CHOSEN, not recovered] "Vehicle-drop controllers start with defined tracking state".
+    // ELF 08176940 / client 5E9EB0 / dedicated 58B310 leave these unwritten.
+    // handleUpdate reads the vehicle first and can accumulate time before a movement reset.
+    m_vehicle = 0;
+    m_stationaryTime = 0.0f;
     m_parachute = 0;
     m_onGroundCount = 0;
     m_vehicleExpired = false;

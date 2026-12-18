@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Terrain editing, rendering, saving and heightmap-modified event handling.
 // [CHOSEN, not recovered] BF2_IMAGE_EDITOR initializes the legacy grid and skips water drawing
 // without a culler; game images retain their existing behavior.

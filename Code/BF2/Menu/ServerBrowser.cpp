@@ -43,6 +43,7 @@ namespace {
 ui::ServerBrowserRecord s_record;
 
 // the buffer is freed (not merely emptied) and the revision bumped.
+// BF2.exe 0x00485190.
 void clearRecords(ui::ServerBrowserRecordList& list)
 {
     std::vector<ui::ServerBrowserRecord>().swap(list.records);
@@ -50,6 +51,7 @@ void clearRecords(ui::ServerBrowserRecordList& list)
 }
 
 // the first record filled from `server`, or null.
+// BF2.exe 0x00482BF0.
 ui::ServerBrowserRecord* findRecord(ui::ServerBrowserRecordList& list, SBServer server)
 {
     for (size_t i = 0; i < list.records.size(); ++i)
@@ -63,6 +65,7 @@ ui::ServerBrowserRecord* findRecord(ui::ServerBrowserRecordList& list, SBServer 
 // a record over the list's ping limit is dropped (and reported as added); one for a
 // server already listed replaces that record; anything else is appended. The revision moves in
 // every accepted case.
+// BF2.exe 0x00485800.
 bool addRecord(ui::ServerBrowserRecordList& list, const ui::ServerBrowserRecord& record)
 {
     if (list.maxPing != -1 && record.entry.ping > list.maxPing)
@@ -76,6 +79,7 @@ bool addRecord(ui::ServerBrowserRecordList& list, const ui::ServerBrowserRecord&
 }
 
 // the record of `server` is erased (the tail moved down) and the revision bumped.
+// BF2.exe 0x004850F0.
 bool removeRecord(ui::ServerBrowserRecordList& list, SBServer server)
 {
     for (size_t i = 0; i < list.records.size(); ++i)
@@ -98,6 +102,7 @@ void browserCallback(::ServerBrowser browser, SBCallbackReason reason, SBServer 
 }
 
 // Returns the first address resolved for this host, or 127.0.0.1 if hostname lookup or resolution fails.
+// BF2.exe 0x004825E0.
 std::string localAddress()
 {
     char name[260];
@@ -165,6 +170,7 @@ void reportLanBroadcastFailure(int error)
 } // namespace
 
 // [CHOSEN] Initializes sort arguments to zero. They remain unused until the first sort supplies a key.
+// BF2.exe 0x004851E0.
 ServerBrowser::ServerBrowser()
     : m_refCount(1), m_browser(0), m_internet(false), m_suppressCallbacks(false), m_sortStringCompare(0),
       m_sortAscending(false), m_updateStarted(false), m_maxPing(-1), m_keepUnansweredServers(false)
@@ -175,6 +181,7 @@ ServerBrowser::ServerBrowser()
 
 // the GameSpy handle is freed first, then the members (filter, sort key, the pending
 // records, the results) in reverse declaration order - the implicit destruction.
+// BF2.exe 0x004852A0.
 ServerBrowser::~ServerBrowser()
 {
     if (m_browser)
@@ -184,6 +191,7 @@ ServerBrowser::~ServerBrowser()
     }
 }
 
+// BF2.exe 0x004101C3.
 IBase* ServerBrowser::create(unsigned int iid, IBase* outer)
 {
     if (outer)
@@ -204,6 +212,7 @@ int   ServerBrowser::release()
         delete this;
     return left;
 }
+// BF2.exe 0x00485270.
 void* ServerBrowser::queryInterface(unsigned int iid) const
 {
     if (iid == 1 || iid == IID_IServerBrowser)
@@ -213,6 +222,7 @@ void* ServerBrowser::queryInterface(unsigned int iid) const
 
 // Replaces the previous browser handle and creates an internet or LAN browser.
 // Blocks on the availability check and returns false if the service is unavailable.
+// BF2.exe 0x00485C90.
 bool ServerBrowser::init(bool internet)
 {
     shutdown();
@@ -230,6 +240,7 @@ bool ServerBrowser::init(bool internet)
     return m_browser != 0;
 }
 
+// BF2.exe 0x00482420.
 void ServerBrowser::shutdown()
 {
     if (m_browser)
@@ -241,6 +252,7 @@ void ServerBrowser::shutdown()
 
 // Advances an active browse, submitting at most 39 queued basic queries before processing SDK work.
 // Queued queries require the SwiffHost singleton.
+// BF2.exe 0x00485380.
 void ServerBrowser::update()
 {
     if (!isBrowsing())
@@ -260,6 +272,7 @@ void ServerBrowser::update()
     ServerBrowserThink(m_browser);
 }
 
+// BF2.exe 0x00482900.
 bool ServerBrowser::isBrowsing()
 {
     if (!m_browser)
@@ -275,6 +288,7 @@ ui::ServerBrowserRecordList* ServerBrowser::getRecords()
     return &m_results;
 }
 
+// BF2.exe 0x00485480.
 void ServerBrowser::reset()
 {
     if (!m_browser)
@@ -286,6 +300,7 @@ void ServerBrowser::reset()
 
 // Clears existing results and starts an update using the current internet filter or LAN query ports
 // 29900 through 29950. Returns false when the browser is unavailable or the SDK refuses the update.
+// BF2.exe 0x004854B0.
 bool ServerBrowser::startUpdate(bool async)
 {
     if (!m_browser)
@@ -324,6 +339,7 @@ bool ServerBrowser::startUpdate(bool async)
 
 // The listed servers become the pending queue (records, revision and ping limit), the results
 // are cleared; a browse in progress is halted first.
+// BF2.exe 0x00485E10.
 bool ServerBrowser::requeueRecords()
 {
     if (!m_browser)
@@ -339,6 +355,7 @@ bool ServerBrowser::requeueRecords()
 
 // The queue is dropped, a browse in progress halted, and the last sort - if there was one -
 // applied again (through the virtual slot).
+// BF2.exe 0x00485340.
 void ServerBrowser::stopUpdate()
 {
     if (!m_browser)
@@ -358,6 +375,7 @@ bool ServerBrowser::isInternet()
 
 // The results are rebuilt from the SDK's list after it is sorted on the key: every server with
 // basic keys is filled from its cached keys and added (the count is re-read each round).
+// BF2.exe 0x004858B0.
 void ServerBrowser::sort(const std::string& key, bool ascending, int stringCompare)
 {
     if (!m_browser)
@@ -382,6 +400,7 @@ void ServerBrowser::sort(const std::string& key, bool ascending, int stringCompa
 // The listed record of the server at address:port, refreshed through fillRecord; null when the
 // SDK does not know the address or the record is not listed. The suppression flag is raised
 // around the lookup (getServer lowers it itself) and lowered at the end.
+// BF2.exe 0x00482C60.
 ui::ServerBrowserRecord* ServerBrowser::getRecord(const std::string& address, int port, bool full, bool useCached)
 {
     if (!m_browser)
@@ -406,6 +425,7 @@ ui::ServerBrowserRecord* ServerBrowser::getRecord(const std::string& address, in
 
 // Fills out from a server query or cached SDK data. Returns false if a required query fails.
 // A full record queries missing full keys even when useCached is true.
+// BF2.exe 0x004840A0.
 bool ServerBrowser::fillRecord(SBServer server, ui::ServerBrowserRecord* out, bool full, bool useCached)
 {
     in_addr publicAddress;
@@ -532,6 +552,7 @@ bool ServerBrowser::fillRecord(SBServer server, ui::ServerBrowserRecord* out, bo
 // Fills the hosted-server record; returns false without writing if required game interfaces are missing.
 // Appends player rows without clearing previous rows and leaves server and reservedSlots unchanged.
 // The reported player count is zero; each row's team is stored as a single numeric character.
+// BF2.exe 0x00483A70.
 bool ServerBrowser::fillLocalRecord(ui::ServerBrowserRecord* out)
 {
     IBase* host = classManager->getSingleton(std::string("SwiffHost"));
@@ -644,6 +665,7 @@ bool ServerBrowser::fillLocalRecord(ui::ServerBrowserRecord* out)
 
 // Queries address:port synchronously, optionally through the master server.
 // Requires SwiffHost and returns true when the SDK reports no error.
+// BF2.exe 0x00482490.
 bool ServerBrowser::queryAddress(const std::string& address, int port, bool viaMaster)
 {
     if (!m_browser)
@@ -656,6 +678,7 @@ bool ServerBrowser::queryAddress(const std::string& address, int port, bool viaM
                                     viaMaster ? SBTrue : SBFalse, SBFalse, SBTrue) == sbe_noerror;
 }
 
+// BF2.exe 0x00482530.
 bool ServerBrowser::removeAddress(const std::string& address, int port)
 {
     if (!m_browser)
@@ -669,11 +692,13 @@ std::string& ServerBrowser::getFilter()
     return m_filter;
 }
 
+// BF2.exe 0x00482480.
 void ServerBrowser::setFilter(const std::string& filter)
 {
     m_filter = filter;
 }
 
+// BF2.exe 0x00482440.
 SBServer ServerBrowser::getServer(const std::string& address, int port)
 {
     if (!m_browser)
@@ -684,18 +709,21 @@ SBServer ServerBrowser::getServer(const std::string& address, int port)
     return server;
 }
 
+// BF2.exe 0x004825C0.
 void ServerBrowser::setMaxPing(int maxPing)
 {
     m_maxPing = maxPing;
     m_results.maxPing = maxPing;
 }
 
+// BF2.exe 0x00482410.
 void ServerBrowser::setKeepUnansweredServers(bool keep)
 {
     m_keepUnansweredServers = keep;
 }
 
 // Routes SDK callbacks to this list. A query error clears the started flag.
+// BF2.exe 0x00485BC0.
 void ServerBrowser::dispatchCallback(_ServerBrowser* browser, int reason, SBServer server, void* instance)
 {
     ServerBrowser* list = static_cast<ServerBrowser*>(instance);
@@ -735,6 +763,7 @@ void ServerBrowser::dispatchCallback(_ServerBrowser* browser, int reason, SBServ
 
 // a server with basic keys (or any server, for a list that keeps unanswered ones) is
 // filled from its cached keys and added.
+// BF2.exe 0x00485B30.
 void ServerBrowser::onServerAdded(SBServer server)
 {
     if (!SBServerHasBasicKeys(server) && !m_keepUnansweredServers)
@@ -747,6 +776,7 @@ void ServerBrowser::onServerAdded(SBServer server)
 // the revision moves on every update; a suppressed one moves it twice and does nothing
 // else. A LAN list only accepts servers whose "gamename" matches the settings' gameName. A listed
 // server's record is refilled in place, an unlisted one added.
+// BF2.exe 0x004859C0.
 void ServerBrowser::onServerUpdated(SBServer server)
 {
     ++m_results.revision;
@@ -778,6 +808,7 @@ void ServerBrowser::onServerUpdated(SBServer server)
     }
 }
 
+// BF2.exe 0x004855C0.
 void ServerBrowser::onServerDeleted(SBServer server)
 {
     if (!m_suppressCallbacks)
@@ -786,6 +817,7 @@ void ServerBrowser::onServerDeleted(SBServer server)
 
 // unless suppressed, the revision moves and the last sort is applied again; the
 // started flag falls either way.
+// BF2.exe 0x00482580.
 void ServerBrowser::onUpdateComplete()
 {
     if (!m_suppressCallbacks)

@@ -15,6 +15,11 @@ namespace dice {
 namespace hfe {
 namespace world {
 
+#if DEDICATED && !defined(_WIN32)
+// ELF 0x08185BE0: serialization terminates immediately through abort.
+bool KitTemplate::makeScript(io::IStream*) { std::abort(); }
+#endif
+
 // Initializes kit defaults, including an unassigned creation index and disabled ability meter.
 // The unidentified word before vehicle mods remains uninitialized.
 KitTemplate::KitTemplate()
@@ -34,10 +39,9 @@ KitTemplate::KitTemplate()
     , m_abilityInVehicleStrength(0)             // 468
     , m_abilityInVehicleRadius(0)               // 472
     // 476 (+0x1DC) - NOT BY THE ELF ctor. See the header.
-    , _list1E0(0)                               // 480  see below
+    , _list1E0()                                // 480  empty integer list
     , m_unlockItems()                          // native scratch vector, ELF484/clientPE2B8
 {
-    // [UNRESOLVED] List element type; storage remains null instead of constructing a guessed sentinel.
 }
 
 // . Vtable +0x10.

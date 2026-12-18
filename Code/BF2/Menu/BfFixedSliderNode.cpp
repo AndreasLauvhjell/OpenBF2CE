@@ -16,6 +16,7 @@ namespace dice { namespace meme {
 // SliderNode() first - the base's own nine words are constructed and
 // then never read again - followed by eleven own words. The vptr store sits
 // between the zeroed group and the 1.0 group exactly as in the base.
+// BF2.exe 0x007D4210
 BfFixedSliderNode::BfFixedSliderNode()
     : SliderNode(), m_grabOffset(0.0f), m_thumbOffset(0.0f), m_minimum(0.0f),
       m_maximum(1.0f), m_thumbSpan(1.0f), m_step(1.0f), m_data(nullptr),
@@ -25,6 +26,7 @@ BfFixedSliderNode::BfFixedSliderNode()
     m_state.current = 1.0f;  // +50
 }
 
+// BF2.exe 0x007D4850
 TypeDescriptor* BfFixedSliderNode::getClassType()         // 7D4850, singletonA23D84
 {
     static ClassTypeDescriptor<BfFixedSliderNode, SliderNode>
@@ -37,12 +39,14 @@ unsigned int BfFixedSliderNode::getObjectSize() { return sizeof(BfFixedSliderNod
 // Byte-for-byte the base's bodies against +48 instead of +20,
 // including the same asymmetry: the getter sends every index but 1 to Node's
 // +04 slot, while the setter accepts only 0 and 1 and silently drops the rest.
+// BF2.exe 0x007D3D00
 Node*& BfFixedSliderNode::getChild(int index)
 {
     if (index == 1) return m_child1;
     return m_next;
 }
 
+// BF2.exe 0x007D3D20
 void BfFixedSliderNode::setChild(int index, Node* child)
 {
     if (index == 0) { m_next = child; return; }
@@ -51,6 +55,7 @@ void BfFixedSliderNode::setChild(int index, Node* child)
 
 // The base's body at this class's own offsets; see SliderNode.cpp for
 // the ordered-difference reading of the single `fcomp`.
+// BF2.exe 0x007D4890
 void BfFixedSliderNode::visitChildren(System* system, NodeState* state, const Rect* bounds,
                                       NodeVisitor* visitor)
 {
@@ -69,12 +74,14 @@ void BfFixedSliderNode::visitChildren(System* system, NodeState* state, const Re
 using namespace slider;
 
 // 7D3E00: the thumb's width on a track of the given width (SliderNode's 833700 one level down).
+// BF2.exe 0x007D3E00
 float BfFixedSliderNode::thumbExtent(const float* width) const
 {
     return static_cast<float>(m_thumbSpan / orderedSpan(m_minimum, m_maximum) * *width);
 }
 
 // 7D3E40: places the thumb from the bound value (SliderNode's 833740 one level down).
+// BF2.exe 0x007D3E40
 void BfFixedSliderNode::syncFromData(System* system, const float* width)
 {
     if (!m_data) return;
@@ -86,6 +93,7 @@ void BfFixedSliderNode::syncFromData(System* system, const float* width)
 }
 
 // 7D3D50: the base's stream rows at this class's own offsets, then the step as "Interval".
+// BF2.exe 0x007D3D50
 bool BfFixedSliderNode::streamProperties(System* system, Stream* stream)
 {
     if (!Node::streamProperties(system, stream)) return false;
@@ -98,6 +106,7 @@ bool BfFixedSliderNode::streamProperties(System* system, Stream* stream)
 }
 
 // 7D4920: SliderNode::paint (833B80) at this class's offsets.
+// BF2.exe 0x007D4920
 void BfFixedSliderNode::paint(System* system, const NodeState* state, const Rect* bounds,
                               const Rect* clip, RenderContext* context)
 {
@@ -118,6 +127,7 @@ void BfFixedSliderNode::paint(System* system, const NodeState* state, const Rect
 }
 
 // 7D4A30: SliderNode::update (833C90) at this class's offsets.
+// BF2.exe 0x007D4A30
 bool BfFixedSliderNode::update(System* system, const NodeState* state, const Rect* bounds, float delta)
 {
     Rect thumb = *bounds;
@@ -140,6 +150,7 @@ bool BfFixedSliderNode::update(System* system, const NodeState* state, const Rec
 //   the pointer still locked, the release is synthesised through onEvent3 (+7C) - a missed
 //   button-up never leaves the pointer locked. The timer restarts after every check past 0.25 s.
 // Always true; nothing at all without a Data.
+// BF2.exe 0x007D4250
 bool BfFixedSliderNode::updateSelf(System* system, const NodeState* state, const Rect* rect, float delta)
 {
     if (!m_data) return true;
@@ -187,6 +198,7 @@ bool BfFixedSliderNode::updateSelf(System* system, const NodeState* state, const
 }
 
 // 7D40A0: SliderNode::onEvent1 (833900) at this class's offsets.
+// BF2.exe 0x007D40A0
 bool BfFixedSliderNode::onEvent1(System* system, const Rect* rect, const NodeState* state,
                                  int first, int, int second)
 {
@@ -231,6 +243,7 @@ bool BfFixedSliderNode::onEvent2(System* system, const Rect* rect, const NodeSta
     return false;
 }
 
+// BF2.exe 0x007D4430
 bool BfFixedSliderNode::onEvent3(System* system, const Rect* rect, const NodeState* state,
                                  int first, int index)
 {

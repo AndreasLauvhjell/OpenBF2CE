@@ -1,10 +1,14 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 
 // Terrain patch geometry, detail layers and the quadtree culler that indexes them.
 
 #ifdef BF2_IMAGE_RENDDX9
 
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-#include "../Platform/X87Compat.h" // [CHOSEN, not recovered] Retain x87 intermediates on native macOS.
+#include "../Platform/X87Compat.h" // [CHOSEN, not recovered] Shared native numeric policy.
 #endif
 
 #include "../../RendDX9Abi/PluginAbi.h"
@@ -19,6 +23,7 @@
 #include "RaQuadPatchAdapter.h"
 #include "MeshTemplate.h"
 #include "Terrain.h"
+#include "TerrainArithmetic.h"
 #include "XpLightManager.h"
 #include "UndergrowthSystem.h"
 #include "SkyDome.h"
@@ -100,16 +105,12 @@ inline dx9rend::ShaderParameter* param(void* handle)
 // (normal xyz, d), corners in the shipped order.
 inline int cornersInFront(const TerrainAabb& b, const float* p)
 {
-    const double nx = p[0], ny = p[1], nz = p[2], d = p[3];
     int n = 0;
-    n += (b.max.y * ny + b.min.x * nx + b.max.z * nz + d > 0.0);
-    n += (b.max.y * ny + b.min.x * nx + b.min.z * nz + d > 0.0);
-    n += (b.min.y * ny + b.min.x * nx + b.max.z * nz + d > 0.0);
-    n += (b.min.y * ny + b.min.x * nx + b.min.z * nz + d > 0.0);
-    n += (b.max.y * ny + b.max.x * nx + b.max.z * nz + d > 0.0);
-    n += (b.max.y * ny + b.max.x * nx + b.min.z * nz + d > 0.0);
-    n += (b.min.y * ny + b.max.x * nx + b.max.z * nz + d > 0.0);
-    n += (b.min.y * ny + b.max.x * nx + b.min.z * nz + d > 0.0);
+    for (int corner = 0; corner < 8; ++corner)
+        n += terrainarith::fp::greater(terrainarith::cornerPlane(
+            (corner & 4) ? b.max.x : b.min.x,
+            (corner & 2) ? b.max.y : b.min.y,
+            (corner & 1) ? b.max.z : b.min.z, p, corner), 0.0f);
     return n;
 }
 
@@ -125,14 +126,10 @@ inline unsigned int lodCount(const TerrainCullerNode* node)
 }
 
 // The (w - 1) / w, 1 / (2w) pair of a texture's width that colorlighttex takes (sub_10014940's
-// unsigned width, computed in double as shipped).
+// unsigned width, with the subtraction rounded before the division).
 inline void colorLightTexOf(void* texture, float out[2])
 {
-    const double w = static_cast<double>(static_cast<dx9rend::EngineTexture*>(texture)->width);
-    out[0] = 0.0f;
-    out[1] = 0.0f;
-    out[0] = static_cast<float>((w - 1.0) / w);
-    out[1] = static_cast<float>(1.0 / (w + w));
+    terrainarith::textureScaleOffset(static_cast<dx9rend::EngineTexture*>(texture)->width, out);
 }
 
 inline bool lod0(const TerrainCullerNode* n) { return n->visible && n->lod == 0; }
@@ -455,14 +452,14 @@ void QuadPatch::load(TerrainRawReader& reader)
     worldZ = gridZ * size;
     const float scaleX = t->m_primaryWorldScale.x;
     const float scaleZ = t->m_primaryWorldScale.z;
-    scaledX = static_cast<int>(static_cast<double>(worldX) * scaleX);
-    scaledZ = static_cast<int>(static_cast<double>(worldZ) * scaleZ);
+    scaledX = bf2x87::toIntTruncate(terrainarith::patchCoordinate(worldX, scaleX));
+    scaledZ = bf2x87::toIntTruncate(terrainarith::patchCoordinate(worldZ, scaleZ));
     zero8C = 0.0f;
     zero94 = 0.0f;
-    worldXf = static_cast<float>(static_cast<double>(worldX) * scaleX);
-    worldZf = static_cast<float>(static_cast<double>(worldZ) * scaleZ);
-    scaledXEnd = static_cast<int>(static_cast<double>(size) * scaleX) + scaledX;
-    scaledZEnd = static_cast<int>(static_cast<double>(size) * scaleZ) + scaledZ;
+    worldXf = terrainarith::fp::store(terrainarith::patchCoordinate(worldX, scaleX));
+    worldZf = terrainarith::fp::store(terrainarith::patchCoordinate(worldZ, scaleZ));
+    scaledXEnd = bf2x87::toIntTruncate(terrainarith::patchCoordinate(size, scaleX)) + scaledX;
+    scaledZEnd = bf2x87::toIntTruncate(terrainarith::patchCoordinate(size, scaleZ)) + scaledZ;
 
     // 0x1018A6ED: `lea ecx, [esi+88h]; call sub_100E11B0` - the centre starts as the world origin
     // (worldXf, 0, worldZf) and moves half a patch in x and z.
@@ -470,8 +467,8 @@ void QuadPatch::load(TerrainRawReader& reader)
     center.y = origin->y;
     center.x = origin->x;
     center.z = origin->z;
-    center.x = static_cast<float>(static_cast<double>(size) * scaleX * 0.5 + center.x);
-    center.z = static_cast<float>(static_cast<double>(size) * scaleZ * 0.5 + center.z);
+    center.x = terrainarith::patchCentre(size, scaleX, center.x);
+    center.z = terrainarith::patchCentre(size, scaleZ, center.z);
 
     const int vertexCount = (size + 1) * (size + 1);
     if (t->m_rawHasVersion && t->m_rawVersion >= 0x18u)
@@ -1254,40 +1251,40 @@ const float* TerrainAabb::corner(float out[3], int index) const
 
 void TerrainAabb::refresh()
 {
+    using namespace terrainarith::fp;
     float best = 0.0f;
     for (int i = 0; i < 8; ++i)
     {
         float c[3];
         corner(c, i);
-        const double d = static_cast<double>(c[0]) * c[0] + static_cast<double>(c[1]) * c[1]
-                       + static_cast<double>(c[2]) * c[2];
-        if (d > best)
-            best = static_cast<float>(d);
+        const Real d = terrainarith::boxCornerSquared(c[0], c[1], c[2], false);
+        if (greater(d, best))
+            best = store(d);
     }
-    cornerLength = static_cast<float>(std::sqrt(static_cast<double>(best)));
+    cornerLength = store(squareRoot(best));
     best = 0.0f;
-    const double sumX = static_cast<double>(max.x) + min.x;
-    float sumY = max.y + min.y;
-    float sumZ = max.z + min.z;
-    sumZ = sumZ * 0.5f;
+    const Real sumX = add(max.x, min.x);
+    const float sumY = store(add(max.y, min.y));
+    float sumZ = store(add(max.z, min.z));
+    sumZ = store(mul(sumZ, 0.5f));
     centre.z = sumZ;
-    centre.x = static_cast<float>(sumX * 0.5);
-    centre.y = sumY * 0.5f;
+    centre.x = store(mul(sumX, 0.5f));
+    centre.y = store(mul(sumY, 0.5f));
     for (int i = 0; i < 8; ++i)
     {
         float c[3];
         corner(c, i);
-        const double dy = static_cast<double>(c[1]) - centre.y;
-        const double dz = static_cast<double>(c[2]) - centre.z;
-        const double dx = static_cast<double>(c[0]) - centre.x;
-        const double d = dz * dz + dy * dy + dx * dx;
-        if (d > best)
-            best = static_cast<float>(d);
+        const Real dy = sub(c[1], centre.y);
+        const Real dz = sub(c[2], centre.z);
+        const Real dx = sub(c[0], centre.x);
+        const Real d = add(add(mul(dz, dz), mul(dy, dy)), mul(dx, dx));
+        if (greater(d, best))
+            best = store(d);
     }
-    radius = static_cast<float>(std::sqrt(static_cast<double>(best)));
-    const float ex = max.x - min.x;
-    const float ey = max.y - min.y;
-    const float ez = max.z - min.z;
+    radius = store(squareRoot(best));
+    const float ex = store(sub(max.x, min.x));
+    const float ey = store(sub(max.y, min.y));
+    const float ez = store(sub(max.z, min.z));
     extent.z = ez;
     extent.x = ex;
     extent.y = ey;
@@ -1305,8 +1302,7 @@ void TerrainCuller::update()
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();                   // base +0x48
     frustum = view->getFrustumPtr();                                              // +0x74
     cameraPosition = view->getViewMatrixPtr()->m + 12;                            // +0x64, row 3
-    int lod = static_cast<int>(static_cast<long long>(
-        view->getZoom() * static_cast<double>(param18) * 0.75));                  // +0x28
+    int lod = terrainarith::frameLodDistance(view->getZoom(), param18);           // +0x28
     if (param14 >= lod)
         lod = param14;
     lodDistance = lod;
@@ -1359,12 +1355,11 @@ int TerrainCuller::walkRoot(TerrainCullerNode* node)
             int n = 0;
             for (int corner = 0; corner < 8; ++corner)
             {
-                const CullerWalkReal x = (corner & 4) ? box.max.x : box.min.x;
-                const CullerWalkReal y = (corner & 2) ? box.max.y : box.min.y;
-                const CullerWalkReal z = (corner & 1) ? box.max.z : box.min.z;
-                const CullerWalkReal nx = plane.normal.x, ny = plane.normal.y, nz = plane.normal.z;
-                const CullerWalkReal dot = (y * ny + x * nx) + z * nz + CullerWalkReal(plane.d);
-                n += cullerWalkGreater(dot, CullerWalkReal(0));
+                // PE 0x100E6D50: every root corner adds y, x, z, d.
+                n += terrainarith::fp::greater(terrainarith::cornerPlane(
+                    (corner & 4) ? box.max.x : box.min.x,
+                    (corner & 2) ? box.max.y : box.min.y,
+                    (corner & 1) ? box.max.z : box.min.z, &plane.normal.x, 0), 0.0f);
             }
             if (n == 8)
             {
@@ -1476,28 +1471,12 @@ void TerrainCuller::walkMode3(TerrainCullerNode* parent)
 
         // The xz distance from the camera to the box (0 inside), plus the camera's height above
         // the terrain; the FPU C0|C2 test is "below min or unordered".
-        double dx;
-        if (!(cam[0] >= box.min.x))
-            dx = static_cast<double>(cam[0]) - box.min.x;
-        else if (cam[0] <= box.max.x)
-            dx = 0.0;
-        else
-            dx = static_cast<double>(box.max.x) - cam[0];
-        double dz;
-        if (!(cam[2] >= box.min.z))
-            dz = static_cast<double>(cam[2]) - box.min.z;
-        else if (cam[2] <= box.max.z)
-            dz = 0.0;
-        else
-            dz = static_cast<double>(box.max.z) - cam[2];
-        const double distance = std::sqrt(dz * dz + dx * dx) + terrain->m_cameraHeightAboveTerrain;
-        const double lodDist = static_cast<double>(lodDistance);
-        if (distance > lodDist)
+        const terrainarith::fp::Real distance = terrainarith::lodDistanceToBox(
+            cam, &box.min.x, &box.max.x, terrain->m_cameraHeightAboveTerrain);
+        const int lod = terrainarith::selectLod(distance, lodDistance, lodFactor30);
+        if (lod != 0)
         {
-            if (distance > lodDist * lodFactor30)
-                setLod(child, 2);
-            else
-                setLod(child, 1);
+            setLod(child, lod);
         }
         else
         {
@@ -2052,8 +2031,8 @@ void TerrainCuller::setLod(TerrainCullerNode* node, int lod)
 
 // the crack mask. Version 0x1A content: per visible node, the neighbours 1 (bit 1),
 // 6 (bit 2), 3 (bit 4) and 4 (bit 8) that sit one LOD finer decide the mask; a LOD-2 node with any
-// LOD-0 neighbour drops to LOD 1 first. Older content: a LOD-2 node with a null or LOD-0 neighbour
-// drops to LOD 1 and the mask stays 0.
+// LOD-0 neighbour drops to LOD 1 first. Older content: a LOD-2 node with a LOD-0 neighbour
+// drops to LOD 1 and the mask stays 0; null neighbours are skipped.
 void TerrainCuller::fixCracks()
 {
     TerrainCullerNode** const first = visible.data();
@@ -2323,7 +2302,7 @@ void TerrainCuller::assignLegacyGridIndices(TerrainCullerNode* node, int x, int 
 
 namespace {
 
-    // [CHOSEN, not recovered] Native extended expressions preserve the PE's explicit stores.
+    // [CHOSEN, not recovered] The shared numeric arm preserves the PE's explicit stores.
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 typedef bf2x87::Real LegacyTerrainReal;
 inline LegacyTerrainReal legacyWide(float value) { return bf2x87::wide(value); }
@@ -2333,7 +2312,9 @@ inline int legacyTruncate(LegacyTerrainReal value) { return bf2x87::toIntTruncat
 
 LegacyTerrainReal legacyRemainder(LegacyTerrainReal value, float divisor)
 {
-#if defined(__aarch64__) || defined(BF2_TEST_SOFT_EXTENDED)
+#if defined(BF2X87_CLIENT_FLOAT)
+    return std::fmod(value, divisor);
+#elif defined(BF2X87_SOFT_EXTENDED)
     // The denominator is the stored integer patch size. Binary long division keeps the
     // remainder exact without reducing an extended numerator to binary64 for libm.
     const LegacyTerrainReal zero = bf2x87::wide(0);
@@ -2727,12 +2708,12 @@ void beginPatchDraw(QuadPatch* patch)
 {
     Terrain* const t = patch->terrain;
     float scaleTrans[4];
-    scaleTrans[0] = static_cast<float>(t->m_primaryWorldScale.x * 255.0);
-    scaleTrans[1] = static_cast<float>(t->m_primaryWorldScale.z * 255.0);
+    scaleTrans[0] = terrainarith::unpackScale(t->m_primaryWorldScale.x);
+    scaleTrans[1] = terrainarith::unpackScale(t->m_primaryWorldScale.z);
     scaleTrans[2] = patch->worldXf;
     scaleTrans[3] = patch->worldZf;
     param(t->m_hScaleTransXZ)->setValue(scaleTrans, 0);
-    param(t->m_hScaleBaseUV)->setFloat(static_cast<float>(255.0 / static_cast<double>(t->m_patchSize)));
+    param(t->m_hScaleBaseUV)->setFloat(terrainarith::baseUvScale(t->m_patchSize));
     dx9rend::vertexBufferBindStream(patch->vertexBuffer, t->m_compactVertices ? 1u : 0u);
     float colorLightTex[2];
     colorLightTexOf(patch->lightmap, colorLightTex);
@@ -3359,7 +3340,7 @@ void QuadPatch::drawFinal(TerrainCullerNode**& it)
                         drawPatchRange(t, total / 3, s_vertexCount, start);
                         break;
                     }
-                    if (table[0] != start + count)
+                    if (table[0] != start + total)
                     {
                         if (nextCount + table[0] != start)
                         {

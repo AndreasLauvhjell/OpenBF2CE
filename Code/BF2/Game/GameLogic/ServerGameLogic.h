@@ -17,6 +17,7 @@ namespace dice {
 namespace hfe {
 
 namespace world { class IProjectileObject; }
+class GameEvent;
 
 class ServerGameLogic : public GameLogic
 {
@@ -58,6 +59,11 @@ public:
     // an empty stub. Looks the template up by name, spawns it at the local player's vehicle (or
     // free camera), activates a projectile result, then applies the debug +0x274 spawn scale.
     void createObject(std::string name);
+
+    // Moves the local vehicle to its current camera transform, then resets its physics node.
+    void moveLocalHumanPlayerToCamera();
+    // Queries the local free-camera transform and extracts its rotation; retail emits no text.
+    void printCameraCoordToConsole() const;
 
     // Processes player input actions each tick. PlayerInput is passed by value; the
     // trailing flag is forwarded only to weapon selection.
@@ -112,6 +118,10 @@ public:
     int   getTicketLimitReachedId(unsigned int teamIndex, int tickets);
     void  uPlayingTicketSystem(float deltaTime);
     void  uPlaying(float deltaTime);                  // Updates spawning, explosions, combat area, and tickets in order.
+    // Declares a winner by remaining tickets and ends the round immediately.
+    void uPlayingWinner();
+    // The shipped handler ignores both inputs and returns zero.
+    int handleGameEventManagerEvent(world::IPlayer* player, GameEvent* event);
     void  uFirstPlaying();                            // : m_firstPlaying = false
     void  uEndGame(float deltaTime);
     void  uFirstEndGame();
@@ -129,6 +139,8 @@ public:
     // StatusMonitor::update reads m_roundsPlayed (+0x210) directly to build the "Round: n/m" field,
     // exactly as the ELF does - there is no accessor for it in the binary.
     friend class StatusMonitor;
+    // Console properties address the same fields as the server update paths.
+    friend struct GameLogicConsoleAccess;
 
 
     // Server behavior overrides inherited IGameLogic slots; many base implementations
@@ -201,6 +213,8 @@ public:
     void setTicketLimit(unsigned int team, int id, int limit);
     void setTicketChangePerSecond(unsigned int team, float rate);
     void setUnlocks(world::IPlayer* player, std::map<int, int>* unlocks);
+    // Enabling reapplies unlocks to every player; disabling only clears the flag.
+    void setUnlockAll(bool enabled);
     // Non-virtual support-action helper. Signature attested by
     // _ZN4dice3hfe15ServerGameLogic9resurrectEPNS0_5world17IProjectileObjectEPNS2_7IObjectEfffPNS2_7IPlayerEii.
     bool resurrect(world::IProjectileObject* projectile, world::IObject* object,
@@ -234,7 +248,7 @@ protected:
                                                       //          uEndGame counts it down (unseeded by the ctor)
     int          m_dword204;                          // +0x204 = 0   [UNRESOLVED]
     float        m_defaultTimeToNextAIWave;           // +0x208 = 8.0 (set/getDefaultTimeToNextAIWave)
-    int          m_dword20C;                          // +0x20C = 0   [UNRESOLVED]
+    float        m_timeToNextAIWave;                  // ELF +0x20C / PE +0x2F4; ConsoleClass212; [INFERRED] member name
     int          m_roundsPlayed;                      // +0x210 = 0   [CHOSEN] - uEndGame ++s it against
     bool         m_roundGoing;                        // +0x214 = false  IDB "roundGoing"
     float        m_ticketChangeRemainder[2];          // +0x218 [team-1] fractional bleed carried
@@ -257,7 +271,7 @@ protected:
     bool         m_byte26B;                           // +0x26B = false  [UNRESOLVED]
     int          m_statusBeforePause;                 // ELF +0x26C / PE +0x354; [INFERRED] name, togglePause stores it
     bool         m_outputPlayerStats;                 // +0x270 = false (set/getOutputPlayerStats)
-    int          m_dword274;                          // +0x274 = 0   [UNRESOLVED]
+    float        m_spawnObjectSpeed;                 // ELF +0x274 / PE +0x35C; ConsoleClass221/createObject; [INFERRED] member name
     int          m_currentLevel;                      // +0x278 = 0   IDB "currentLevel" (getCurrentLevel)
     int          m_nextLevel;                         // +0x27C = -1  IDB "nextLevel" (set/getNextLevel)
     TicketHistory m_ticketHistory;                    // +0x280; completed-round history.

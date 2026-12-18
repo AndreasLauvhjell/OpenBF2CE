@@ -31,6 +31,8 @@ public:
     bool setFieldE8ForHud(Action* action);               // 7CDDD0, +E8 -> +54
     Action* getSelectActionForHud();                     // 658420, +EC -> +48
     Action* getFocusActionForHud();                      // 62E4B0, +F0 -> +50
+    Action* getFieldE0ForHud();                          // 5466C0, +F4 -> +4C
+    Action* getFieldE8ForHud();                          // 54B0F0, +F8 -> +54
     void setSound070ForHud(int sound);                   // 5C94F0, +FC -> +70
     void setWidthForHud(float width);
     void setSound068ForHud(int sound);
@@ -38,6 +40,7 @@ public:
     void setRowHeightForHud(float height);               // 61B420, +10C -> +18
     void setRowSpacingForHud(float spacing);             // 6CBA10, +110 -> +1C
     void setBorderEnabledForHud(bool enabled);
+    void setBorderSizeForHud(int value);                 // 7CDDF0, +118, all four sides
     void setBorderTopForHud(int value);                  // 5C9560, +11C -> +98
     void setBorderBottomForHud(int value);               // 4B3A90, +120 -> +9C
     void setBorderLeftForHud(int value);                 // 4B3AA0, +124 -> +A0

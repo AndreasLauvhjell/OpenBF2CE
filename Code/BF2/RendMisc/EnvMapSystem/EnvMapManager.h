@@ -3,7 +3,7 @@
 #ifndef BF2_REND_ENVMAPMANAGER_H
 #define BF2_REND_ENVMAPMANAGER_H
 #ifdef BF2_IMAGE_RENDDX9
-#include "../../Core/IBase.h"
+#include "IEnvMapManager.h"
 #include "../../Math/Vec3.h"
 #include <string>
 #include <cstddef>
@@ -33,7 +33,7 @@ struct EnvMapNameLessNoCase
     bool operator()(const std::string& a,const std::string& b) const
     { return ::_stricmp(a.c_str(),b.c_str())<0; }
 };
-class EnvMapManager : public IBase
+class EnvMapManager : public IEnvMapManager
 {
 public:
     EnvMapManager();
@@ -43,7 +43,7 @@ public:
     virtual int release();
     virtual void* queryInterface(unsigned int iid) const;
     virtual void reset();
-    virtual EnvMapObject* createObject(EnvMapObjectTemplate*);
+    virtual EnvMapObject* createObject(world::EditableEnvMapObject* owner) override;
     virtual void queueRemoval(EnvMapObject*);
     virtual EnvMapObjectTemplate* getTemplate(const std::string&); // +1C,101BFC60
     virtual void removeTemplate(EnvMapObjectTemplate*);         // +20,101BF0C0 retail empty

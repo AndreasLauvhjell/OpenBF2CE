@@ -284,7 +284,7 @@ public:
     virtual bool  getAirMouseInverted() = 0;                                    // +0x268
     virtual void  setAirMouseSensitivity(float) = 0;                            // +0x26C
     virtual float getAirMouseSensitivity() = 0;                                 // +0x270
-    virtual void  becomeSquadLeader(bool) = 0;                                  // +0x274
+    virtual bool  becomeSquadLeader(bool) = 0;                                  // +0x274; ELF 0x080D9470 returns the squad result
     // Return constness resolved by python::gl_sendEndOfRoundData: the shipped caller appends its
     // newly assembled Ticket directly through this reference. It is mutable, not const.
     virtual TicketHistory& getTicketHistory() = 0;                              // +0x278 [S]

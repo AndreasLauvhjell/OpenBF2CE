@@ -32,8 +32,8 @@ bool EnvMapObjectTemplate::getIsStatic() const { return m_isStatic; }
 EnvMapObjectTemplate::~EnvMapObjectTemplate() {}
 
 // PE 0x101C4150
-EnvMapObject::EnvMapObject(EnvMapObjectTemplate* objectTemplate)
-    : m_enabled(true),m_template(objectTemplate),m_entry(0),m_value10(1),m_count(0),m_limit(20)
+EnvMapObject::EnvMapObject(world::EditableEnvMapObject* owner)
+    : m_enabled(true),m_owner(owner),m_entry(0),m_value10(1),m_count(0),m_limit(20)
 {}
 // PE 0x101C40E0
 void EnvMapObject::setEnabled(bool enabled) { m_enabled=enabled; }
@@ -41,7 +41,7 @@ bool EnvMapObject::getEnabled() const { return m_enabled; }
 unsigned int EnvMapObject::getCount() const { return m_count; }
 EnvMapObject::~EnvMapObject() {} // Retail destructor does not clear/free the entry.
 
-bool EnvMapObject::update(const Mat4& transform,EnvMapObjectTemplate* objectTemplate,void*)
+bool EnvMapObject::update(const Mat4& transform,EnvMapObjectTemplate* objectTemplate,float)
 {
     // Shipped rounding order is Y, X, Z. The third transform argument is unused.
     const float y=static_cast<float>(std::floor(static_cast<double>(transform.m[13])));
@@ -89,5 +89,81 @@ void EnvMapObject::release()
     m_count=0;
     static_cast<EnvMapManager*>(g_EnvMapManager)->queueRemoval(this);
 }
+} } }
+#else
+// The ELF world TU attests the basename EnvMapObject.cpp. Sharing this directory
+// with the renderer implementation is [INFERRED] placement.
+#include "EnvMapObject.h"
+#include "IEnvMapManager.h"
+#include "../../Game/Objects/Fx/EditableEnvMapObject.h"
+#include "../../Game/Objects/TemplateLeaves.h"
+#include "../../Core/ClassManager.h"
+
+namespace dice { namespace hfe {
+extern ClassManager* classManager;
+namespace world {
+namespace {
+// ELF 0x082019BD / 0x08201A7D: manager +0x14 receives the world object itself.
+Rend::EnvMapObject* createWorldEnvMap(IBase* manager, EditableEnvMapObject* owner)
+{
+    return static_cast<Rend::IEnvMapManager*>(manager)->createObject(owner);
+}
+}
+
+// ELF 8201920 / 82019E0.
+EditableEnvMapObject::EditableEnvMapObject(const EnvMapTemplate* objectTemplate)
+    : SimpleObject(objectTemplate), m_envMapObject(0)
+{
+    Object::updateFlags(0x1802, 0);
+    IBase* manager = classManager->getSingleton(std::string("EnvMapManager"));
+    if (manager) m_envMapObject = createWorldEnvMap(manager, this);
+}
+
+// ELF 8201AA0 / 8201AD0 / deleting 8201B00.
+EditableEnvMapObject::~EditableEnvMapObject() {}
+
+// ELF 8201B40: deliberately bypass SimpleObject::init.
+void EditableEnvMapObject::init()
+{
+    Object::init();
+    if (m_envMapObject)
+    {
+        Rend::EnvMapObjectTemplate* objectTemplate = static_cast<Rend::EnvMapObjectTemplate*>(
+            static_cast<const EnvMapTemplate*>(m_template)->m_envMap);
+        const Mat4& transform = getAbsoluteTransformation();
+        m_envMapObject->update(transform, objectTemplate, 1.0f);
+    }
+}
+
+// ELF 8201BB0: keep the pointer after release and bypass SimpleObject::destroy.
+void EditableEnvMapObject::destroy(bool force)
+{
+    if (m_envMapObject) m_envMapObject->release();
+    Object::destroy(force);
+}
+
+// ELF 8201BF0.
+bool EditableEnvMapObject::makeScript(io::IStream* stream) { return Object::makeScript(stream); }
+
+// ELF 8201C20: refresh only while the renderer has entries.
+void EditableEnvMapObject::handleUpdate(float, unsigned int)
+{
+    if (m_envMapObject && m_envMapObject->getCount())
+    {
+        Rend::EnvMapObjectTemplate* objectTemplate = static_cast<Rend::EnvMapObjectTemplate*>(
+            static_cast<const EnvMapTemplate*>(m_template)->m_envMap);
+        const Mat4& transform = getAbsoluteTransformation();
+        m_envMapObject->update(transform, objectTemplate, 1.0f);
+    }
+}
+
+// ELF 8201C90.
+void EditableEnvMapObject::handleVisualUpdate(float, float)
+{
+    if (m_envMapObject) m_envMapObject->setEnabled(true);
+}
+
+// ELF 82027E0.
+Rend::EnvMapObject* EditableEnvMapObject::getEnvMapObject() const { return m_envMapObject; }
 } } }
 #endif

@@ -8,6 +8,7 @@
 #include "SoundTrace.h"
 #include "SoundEngineMath.h"
 #include "../../Platform/MsvcRand.h"   // [CHOSEN, not recovered] MSVCR71 rand range (RAND_MAX 0x7FFF)
+#include "../../Platform/X87Compat.h"
 
 #include <climits>
 #include <cmath>
@@ -24,6 +25,7 @@ const char* const kFile = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF
 
 int g_soundCount = 0;
 // Sound-node transform and velocity snapshot.
+// BF2Audio.dll 0x10017A30.
 SoundNodeSnapshot::SoundNodeSnapshot()
 {
     for (int i = 0; i < 16; ++i)
@@ -51,6 +53,7 @@ SoundTemplate::SoundTemplate()
 }
 
 // Releases the files, then the two evaluators.
+// BF2Audio.dll 0x10017610.
 SoundTemplate::~SoundTemplate()
 {
     clearFiles();
@@ -58,12 +61,17 @@ SoundTemplate::~SoundTemplate()
     deleteEvaluator(m_volumeEvaluator);
 }
 
-// Final release deletes the template.
-void SoundTemplate::addRef()  { ++m_refCount; }
-void SoundTemplate::release()
+// BF2Audio.dll 0x10015AF0 / 0x10015B00: final release deletes and returns zero.
+int SoundTemplate::addRef()  { return ++m_refCount; }
+int SoundTemplate::release()
 {
-    if (--m_refCount <= 0)
+    const int refs = --m_refCount;
+    if (refs <= 0)
+    {
         delete this;
+        return 0;
+    }
+    return refs;
 }
 
 // a single name goes through the array form; null clears.
@@ -275,20 +283,21 @@ void SoundTemplate::setMaxSamples(SoundQuality q, int n)
     m_maxSamples[q] = n < 0 ? INT_MAX : n;
 }
 
-// Outside interactive mode a template without flags just answers whether the
-// file exists; otherwise the file is loaded on demand. No null test on the file - an index past
+// Outside interactive mode a template without flags returns the selected file;
+// otherwise the file is loaded on demand. No null test on the file - an index past
 // the quality limit dereferences null, as shipped.
-bool SoundTemplate::checkSampleAvailable(int index) const
+// BF2Audio.dll 0x10016FB0: every successful arm ends at getSoundFile again.
+SoundFile* SoundTemplate::checkSampleAvailable(int index) const
 {
     if (!g_soundEngineInstance->getInteractiveMode() && !(getFlags() & 1))
-        return getSoundFile(index) != 0;
+        return getSoundFile(index);
     SoundFile* file = getSoundFile(index);
     if (file->m_loaded)
-        return getSoundFile(index) != 0;
+        return getSoundFile(index);
     file->load(g_soundEngineInstance->m_sampleRate, g_soundEngineInstance->m_bits);
     if (file->m_loaded)
-        return getSoundFile(index) != 0;
-    return false;
+        return getSoundFile(index);
+    return 0;
 }
 
 ISound* SoundTemplate::createSound()
@@ -298,6 +307,7 @@ ISound* SoundTemplate::createSound()
     return s;
 }
 
+// BF2Audio.dll 0x10016CE0.
 SoundFile* SoundTemplate::getSoundFile(int index) const
 {
     if (index < 0)
@@ -312,6 +322,7 @@ SoundFile* SoundTemplate::getSoundFile(int index) const
 }
 
 // Multiplies by the pitch rather than dividing - transcribed as shipped.
+// BF2Audio.dll 0x10016D40.
 int SoundTemplate::getLengthFrames(int index) const
 {
     SoundFile* file = m_files[index];
@@ -323,6 +334,7 @@ int SoundTemplate::getLengthFrames(int index) const
     return INT_MAX;
 }
 
+// BF2Audio.dll 0x10016550.
 int SoundTemplate::getSampleCount() const
 {
     const int count = (int) m_files.size();
@@ -332,6 +344,7 @@ int SoundTemplate::getSampleCount() const
 
 // an inner angle below 360 and a direction longer than the same 0.01 threshold
 // setDirection applies (a template with an angle but no direction has no cone).
+// BF2Audio.dll 0x10015F50.
 bool SoundTemplate::hasCone() const
 {
     if (!(m_coneInnerAngle < 360.0f))
@@ -343,11 +356,13 @@ bool SoundTemplate::hasCone() const
 // The rolloff is what makes the volume halve at the half-volume distance
 // (0.511872 = the inverse-distance-clamped model's constant); the cut-off is where the
 // "max-distance-cutoff" fraction of the volume remains.
+// BF2Audio.dll 0x10015FC0.
 void SoundTemplate::recomputeDistances()
 {
-    if (m_minDistance < 0.01f)
+    if (bf2x87::less(bf2x87::wide(m_minDistance), bf2x87::wide(0.01f)))
         m_minDistance = 0.01f;
-    if (m_minDistance + 0.01f >= m_halfVolumeDistance)
+    // 0x10015FE8: greater/equal or unordered selects the reset arm.
+    if (!bf2x87::less(bf2x87::wide(m_minDistance + 0.01f), bf2x87::wide(m_halfVolumeDistance)))
     {
         m_halfVolumeDistance = 0.0f;
         m_rolloff = 1.0f;
@@ -355,7 +370,7 @@ void SoundTemplate::recomputeDistances()
     else
     {
         const float v = m_volume * 0.51187199f;
-        if (v <= 1.1920929e-7f)
+        if (!bf2x87::greater(bf2x87::wide(v), bf2x87::wide(1.1920929e-7f)))
             m_rolloff = 1.0f;
         else
             m_rolloff = m_minDistance / (m_halfVolumeDistance - m_minDistance) * (1.0f / v - 1.0f);
@@ -364,6 +379,7 @@ void SoundTemplate::recomputeDistances()
                      - 1.0f / m_rolloff + 1.0f) * m_minDistance;
 }
 
+// BF2Audio.dll 0x100172F0.
 void SoundTemplate::clearFiles()
 {
     for (unsigned int i = 0; i < m_files.size(); ++i)
@@ -392,6 +408,7 @@ Sound::Sound(SoundTemplate* t)
 }
 
 // The snapshot is freed raw (no destructor in the image - it has none to run).
+// BF2Audio.dll 0x10016070.
 Sound::~Sound()
 {
     if (m_template)
@@ -504,6 +521,7 @@ int Sound::playSampleAt(const Vec3& pos, int index)
     return 1;
 }
 
+// BF2Audio.dll 0x10017290; duplicate body at 0x10016E10.
 int Sound::playSampleAt(const Vec3& pos, int index, int loops)
 {
     if (!g_soundEngineInstance->isInitialized())
@@ -568,6 +586,7 @@ void* Sound::getSampleInfo(int index) const
 }
 
 // Returns the parent's transform/velocity, or identity/zero defaults without a parent.
+// BF2Audio.dll 0x10015A10.
 const Mat4* Sound::getParentMatrix() const
 {
     if (!m_parent)
@@ -576,6 +595,7 @@ const Mat4* Sound::getParentMatrix() const
     return m ? m : &g_identityMatrix;
 }
 
+// BF2Audio.dll 0x10015A30.
 const Vec3* Sound::getParentVelocity() const
 {
     if (!m_parent)
@@ -586,6 +606,7 @@ const Vec3* Sound::getParentVelocity() const
 
 // The template volume, times the evaluator's answer for the value the
 // parameter pointer holds (or `x`), times the engine's group volume.
+// BF2Audio.dll 0x10016100.
 float Sound::computeVolume(float x, int sample)
 {
     float v = m_template->getVolume();
@@ -600,6 +621,7 @@ float Sound::computeVolume(float x, int sample)
 }
 
 // As above for the pitch, clamped to 0.3..2.0.
+// BF2Audio.dll 0x100161A0.
 float Sound::computePitch(float x, int sample)
 {
     float p = m_template->getPitch();
@@ -608,17 +630,21 @@ float Sound::computePitch(float x, int sample)
     {
         if (m_pitchParam)
             x = *m_pitchParam;
-        p = e->getValue(x, (int) std::floor(x) + sample) * p;
+        const int row = bf2x87::lowWord(static_cast<std::int64_t>(
+            bf2x87::toIntTruncate(bf2x87::wideExact(std::floor(x)))) + sample);
+        p = e->getValue(x, row) * p;
     }
-    if (p >= 2.0f)
+    if (bf2x87::greaterEqual(bf2x87::wide(p), bf2x87::wide(2.0f)))
         p = 2.0f;
-    if (p < 0.3f)
+    // 0x1001622F FCMOVB selects the lower bound for unordered too.
+    if (!bf2x87::greaterEqual(bf2x87::wide(p), bf2x87::wide(0.3f)))
         return 0.3f;
     return p;
 }
 
 // Forget the slot the sample held; and if that was the last live sample of a
 // sound already released, the sound dies here.
+// BF2Audio.dll 0x10016270.
 void Sound::detachSample(Sample* s)
 {
     int i = 0;
@@ -636,6 +662,7 @@ count:
 
 // The template position (plus the play*At offset) through the parent's
 // transform; a zero local position takes the translation row directly.
+// BF2Audio.dll 0x100162C0.
 Vec3* Sound::computePosition(Vec3* out, const Vec3* offset)
 {
     if (!m_parent)
@@ -663,6 +690,7 @@ Vec3* Sound::computePosition(Vec3* out, const Vec3* offset)
 // sound flags: 0 (or no position) = the round-robin slot; 1 = score the two slots against the new
 // sound's placement relative to the listener (front/back, left/right, age, distance) and take the
 // better one, if any beats the newcomer; anything else = refuse.
+// BF2Audio.dll 0x10016760.
 int Sound::chooseSlot(const Vec3* position)
 {
     int mode = (int) (unsigned char) m_soundFlags;
@@ -737,6 +765,7 @@ int Sound::chooseSlot(const Vec3* position)
 
 // A random file index that differs from the last one; 0 when there is at most
 // one. (The count is re-read on every retry, as shipped.)
+// BF2Audio.dll 0x10016A60.
 int Sound::randomIndex()
 {
     int n = m_template->getSampleCount();
@@ -755,6 +784,7 @@ int Sound::randomIndex()
 
 // Refuse for a released sound without a snapshot, and for a second attach in
 // the same engine update unless flag 0x100 allows it. A taken slot's sample is force-stopped.
+// BF2Audio.dll 0x10016B80.
 bool Sound::attachSample(Sample* s)
 {
     if ((m_refCount <= 0 && !m_snapshot)
@@ -775,6 +805,7 @@ bool Sound::attachSample(Sample* s)
 // Only a finite, evaluator-free sound can outlive its owner: its parent's
 // transform and velocity are frozen into a fresh snapshot node, the sound is re-parented to it,
 // and the obstruction evaluator's answer at the frozen position is frozen too.
+// BF2Audio.dll 0x10016620.
 bool Sound::detachToSnapshot()
 {
     if (!m_loopOverride)

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Source path attested by the renderer's DebugCircleDrawer.cpp diagnostic.
 #ifdef BF2_IMAGE_RENDDX9
 

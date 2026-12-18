@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // gameswf_xml.h      -- Rob Savoye <rob@welcomehome.org> 2005
 
 // This source code has been donated to the Public Domain.  Do

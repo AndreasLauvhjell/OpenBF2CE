@@ -15,6 +15,7 @@ class NameNodeTypeDescriptor final : public TypeDescriptor
 public:
     NameNodeTypeDescriptor() : TypeDescriptor("dice::meme::NameNode") {}
     TypeDescriptor* getBaseType() override { return Node::getClassType(); }
+    // BF2.exe 0x008376A0
     RuntimeObject* create() override
     {
         // PE8376A0. [RETIRE-WHEN: node-native-prefix-publication]
@@ -24,8 +25,11 @@ public:
         return allocation ? new(allocation) NameNode(nullptr) : nullptr;
     }
     // Inherited destructor/description are the recovered base no-unlink/null bodies.
+    // BF2.exe 0x008375F0
     void addInstance() override { ++nameNodeInstances; }
+    // BF2.exe 0x00837600
     void removeInstance() override { --nameNodeInstances; }
+    // BF2.exe 0x00837610
     int getInstanceCount() override { return nameNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(NameNode); }
 };
@@ -39,6 +43,7 @@ char* cloneNodeName(const char* name)
     return copy;
 }
 }
+// BF2.exe 0x008376F0
 TypeDescriptor* NameNode::getClassType()
 {
     static NameNodeTypeDescriptor type;
@@ -50,12 +55,14 @@ namespace {
 // Source spelling [INFERRED]; native C++ owns its static guard and teardown.
 TypeDescriptor* const registeredNameNodeType = NameNode::getClassType();
 }
+// BF2.exe 0x00837620
 NameNode::NameNode(const char* name) : m_name(nullptr)
 {
     ::operator delete(m_name); // 737EE0 clears the initially null name before cloning.
     m_name = nullptr;
     m_name = cloneNodeName(name);
 }
+// BF2.exe 0x008375A0
 NameNode::~NameNode()
 {
     ::operator delete(m_name);

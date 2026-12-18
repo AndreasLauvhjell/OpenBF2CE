@@ -23,6 +23,78 @@ static_assert(sizeof(BspSimpleNode) == 32, "retail x86 simple node size");
 #endif
 static_assert(sizeof(unsigned int) == 4, "BSP node and original face indices are u32");
 
+// ELF 0x0838F7E0. Boundary vertices are inside on both sides; emit the previous vertex first.
+bool clipPolyToPlane(Vec3* output, unsigned int* count, const Vec3* input,
+                     unsigned int inputCount, float plane, int axis, bool positiveSide)
+{
+    unsigned int size = 0;
+    const Vec3* previous = inputCount ? input + inputCount - 1 : input;
+    for (unsigned int i = 0; i < inputCount; ++i)
+    {
+        const Vec3* current = input + i;
+        const float a = (&previous->x)[axis] - plane;
+        const float b = (&current->x)[axis] - plane;
+        const bool previousInside = positiveSide ? a >= 0.0f : a <= 0.0f;
+        const bool currentInside = positiveSide ? b >= 0.0f : b <= 0.0f;
+        if (previousInside)
+        {
+            if (output) output[size] = *previous;
+            ++size;
+        }
+        if (currentInside != previousInside)
+        {
+            if (output)
+            {
+                const float fraction = a / (a - b);
+                output[size].x = (current->x - previous->x) * fraction + previous->x;
+                output[size].y = (current->y - previous->y) * fraction + previous->y;
+                output[size].z = (current->z - previous->z) * fraction + previous->z;
+                (&output[size].x)[axis] = plane;
+            }
+            ++size;
+        }
+        previous = current;
+    }
+    if (count) *count = size;
+    return size != 0;
+}
+
+// ELF 0x0838F970. Each axis clips its minimum before its maximum, even after an empty result.
+bool clipTriToAABB(Vec3* output, unsigned int* count, const Vec3* triangle,
+                   const Vec3& minimum, const Vec3& maximum)
+{
+    Vec3 temporary[9] = {};
+    unsigned int temporaryCount = 0;
+    unsigned int inputCount = 3;
+    const Vec3* input = triangle;
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        clipPolyToPlane(temporary, &temporaryCount, input, inputCount,
+                        (&minimum.x)[axis], axis, true);
+        clipPolyToPlane(output, count, temporary, temporaryCount, (&maximum.x)[axis], axis, false);
+        inputCount = *count;
+        input = output;
+    }
+    for (unsigned int i = 0; i < *count; ++i)
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            float& value = (&output[i].x)[axis];
+            if (value > (&maximum.x)[axis]) value = (&maximum.x)[axis];
+            if (value < (&minimum.x)[axis]) value = (&minimum.x)[axis];
+        }
+    return *count != 0;
+}
+
+// ELF 0x0838FAC0.
+bool getMinimalTriAABBInAABB(AABB* output, const Vec3* triangle, const AABB& bounds)
+{
+    Vec3 polygon[9] = {};
+    unsigned int count = 0;
+    const bool intersects = clipTriToAABB(polygon, &count, triangle, bounds.mins, bounds.maxs);
+    if (intersects) output->fitPointSet(polygon, count);
+    return intersects;
+}
+
 // ELF 83945E0 / PE 6C4450; empty sets retain the inverted FLT_MAX box.
 void AABB::fitPointSet(const Vec3* points, unsigned int count)
 {
@@ -275,6 +347,103 @@ void BspBuilder::build(BspBuilderNode& node, unsigned int depth)
     node.children[1]->bounds = bestRight;
     build(*node.children[0], depth + 1);
     build(*node.children[1], depth + 1);
+}
+
+// ELF 0x08391DF0. Recomputes each triangle's clipped bounds at every recursion level.
+void BspBuilder::build2(BspBuilderNode& node, unsigned int depth)
+{
+    const unsigned int count = static_cast<unsigned int>(node.faces.size());
+    if (count <= m_leafThreshold) { createLeaf(node, depth); return; }
+    if (depth >= m_maxDepth)
+    {
+        if (count <= m_maxLeafSize) { createLeaf(node, depth); return; }
+        std::cout << "Attempting to terminate recursion but leaf can't hold all the elements. "
+                  << "Recursing again, current depth: " << depth << std::endl;
+    }
+    int bestAxis = -1;
+    float bestCost = std::numeric_limits<float>::infinity();
+    float bestSplit = 0.0f;
+    AABB bestLeft, bestRight;
+    const float targetCost = (1.0f - m_minImprovement) * computeCost(node.bounds, count);
+    for (unsigned int i = 0; i < node.faces.size(); ++i)
+    {
+        BspBuilderFace& face = *node.faces[i];
+        const Vec3 triangle[3] = {m_vertices[static_cast<unsigned short>(face.face->v0)],
+            m_vertices[static_cast<unsigned short>(face.face->v1)],
+            m_vertices[static_cast<unsigned short>(face.face->v2)]};
+        face.clippedAway = !getMinimalTriAABBInAABB(&face.clippedBounds, triangle, node.bounds);
+    }
+    unsigned int bestLeftCount = count, bestRightCount = count;
+    for (int axis = 0; axis < 3; ++axis)
+        for (unsigned int i = 0; i < node.faces.size(); ++i)
+        {
+            const BspBuilderFace& candidate = *node.faces[i];
+            if (candidate.clippedAway) continue;
+            const float planes[2] = {(&candidate.clippedBounds.mins.x)[axis],
+                                      (&candidate.clippedBounds.maxs.x)[axis]};
+            for (unsigned int plane = 0; plane < 2; ++plane)
+            {
+                unsigned int leftCount = 0, rightCount = 0;
+                for (unsigned int j = 0; j < node.faces.size(); ++j)
+                {
+                    const unsigned int sides = classifyFace(*node.faces[j], node, planes[plane], axis);
+                    leftCount += sides & 1;
+                    if (sides & 2) ++rightCount;
+                }
+                AABB left = node.bounds, right = node.bounds;
+                (&left.maxs.x)[axis] = planes[plane];
+                (&right.mins.x)[axis] = planes[plane];
+                const float leftCost = computeCost(left, leftCount);
+                const float cost = leftCost + computeCost(right, rightCount);
+                if (cost < bestCost)
+                {
+                    bestCost = cost; bestAxis = axis; bestSplit = planes[plane];
+                    bestLeftCount = leftCount; bestRightCount = rightCount;
+                    bestLeft = left; bestRight = right;
+                }
+            }
+        }
+    const bool improved = targetCost > bestCost;
+    const bool bothReduced = bestLeftCount < count && bestRightCount < count;
+    // As in build, the image evaluates the axis access before checking the -1 sentinel.
+    const bool interior = bestSplit > (&node.bounds.mins.x)[bestAxis]
+                       && (&node.bounds.maxs.x)[bestAxis] > bestSplit;
+    if (count <= m_smallNodeSize && !improved) bestAxis = -1;
+    if (count <= m_maxLeafSize && !improved && !bothReduced && !interior) bestAxis = -1;
+    if (bestAxis == -1) { createLeaf(node, depth); return; }
+    node.axis = bestAxis;
+    node.split = bestSplit;
+    node.children[0] = new BspBuilderNode;
+    node.children[0]->faces.reserve(bestLeftCount);
+    node.children[0]->bounds = bestLeft;
+    node.children[1] = new BspBuilderNode;
+    node.children[1]->faces.reserve(bestRightCount);
+    node.children[1]->bounds = bestRight;
+    for (unsigned int i = 0; i < node.faces.size(); ++i)
+    {
+        const unsigned int sides = classifyFace(*node.faces[i], node, bestSplit, bestAxis);
+        if (sides & 1) node.children[0]->faces.push_back(node.faces[i]);
+        if (sides & 2) node.children[1]->faces.push_back(node.faces[i]);
+    }
+    build2(*node.children[0], depth + 1);
+    build2(*node.children[1], depth + 1);
+}
+
+// ELF 0x08392770. Coplanar faces go to the shorter child span; equal spans select the right.
+unsigned int BspBuilder::classifyFace(const BspBuilderFace& face, const BspBuilderNode& node,
+                                      float split, int axis)
+{
+    const float maximum = (&face.clippedBounds.maxs.x)[axis];
+    const float minimum = (&face.clippedBounds.mins.x)[axis];
+    unsigned int sides = split < maximum ? 2 : 0;
+    if (minimum < split) sides |= 1;
+    if (minimum == split && minimum == maximum)
+    {
+        if (!((&node.bounds.maxs.x)[axis] - split > split - (&node.bounds.mins.x)[axis]))
+            sides |= 2;
+        else sides |= 1;
+    }
+    return sides;
 }
 
 // ELF 8392810 / PE 6C5210. Parent is an actual, unused parameter in this version.

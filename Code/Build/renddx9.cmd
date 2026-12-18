@@ -152,6 +152,15 @@ rem edit here - which is the same discipline build.cmd's engine manifest enforce
 rem direction.
 rem ---------------------------------------------------------------------------
 echo [2/4] compiling
+rem [CHOSEN, not recovered] MSVC x64 has no inline x87; keep FPTAN's extended result
+rem through the retail projection reciprocal before rounding at single precision.
+if "%ARCH%"=="x64" (
+    ml64 /nologo /c /DDEDICATED=0 /Fo"%OUT%\X87Projection_x64.obj" "%BF2%\Platform\X87Projection_x64.asm" >"%OUT%\asm_projection.log" 2>&1
+    if errorlevel 1 (
+        type "%OUT%\asm_projection.log"
+        exit /b 1
+    )
+)
 set SOURCES=^
  "%ABI%\BfMemory.cpp" ^
  "%ABI%\Frontier.cpp" ^

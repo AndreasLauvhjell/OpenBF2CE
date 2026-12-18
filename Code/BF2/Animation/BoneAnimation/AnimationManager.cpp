@@ -172,6 +172,15 @@ const std::string& AnimationManager::getName(BoneAnimation* animation)
     return notFound;
 }
 
+// ELF 0x083343C0 uses caller-owned string return storage and two substring assignments.
+std::string AnimationManager::getShortName(BoneAnimation* animation)
+{
+    std::string name = getName(animation);
+    name = name.substr(name.rfind("/") + 1);
+    name = name.substr(0, name.find(".baf"));
+    return name;
+}
+
 
 // [TEMP] [CHOSEN, not recovered] Returns the registered key for animation, or null, for staging diagnostics.
 // [RETIRE-WHEN: bone-staging-index] Remove after resolving and validating animation registration during staging.
@@ -198,6 +207,13 @@ std::string AnimationManager::listAnimations() const
     for (AnimationMap::const_iterator it = m_animations.begin(); it != m_animations.end(); ++it)
         output << it->first << "\n";
     return output.str();
+}
+
+// ELF 0x08333ED0: the mangled parameter is a vector by value.
+void AnimationManager::getAnimations(std::vector<std::string> names) const
+{
+    for (AnimationMap::const_iterator it = m_animations.begin(); it != m_animations.end(); ++it)
+        names.push_back(it->first);
 }
 
 } // namespace anim

@@ -94,6 +94,7 @@ struct ServerBrowserDetails
     int         coopBotCount;       // +284  "bf2_coopbotcount"
     float       coopBotDifficulty;  // +288  "bf2_coopbotdiff"
     bool        noVehicles;         // +292  "bf2_novehicles" != 0.0
+    // BF2.exe 0x004835C0.
     ServerBrowserDetails()
         : friendlyFire(false), startDelay(0), spawnTime(0.0f), timeLimit(0), roundTime(0),
           autoBalanced(false), teamRatio(0.0f), ticketRatio(0), scoreLimit(0), globalUnlocks(false),

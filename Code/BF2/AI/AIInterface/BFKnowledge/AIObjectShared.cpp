@@ -320,6 +320,7 @@ int AIObjectShared::release()
 }
 
 // No IObjectComponent answer on the shared branch.
+// BF2.exe 0x00824E70
 void* AIObjectShared::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase)

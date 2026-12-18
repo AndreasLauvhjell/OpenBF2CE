@@ -100,6 +100,7 @@ void PlayerActionManager::handlePacketStatus(PacketStatus&, bool&)
 
 // Appends to the three-action resend window, sliding existing entries even before
 // the window fills. Always returns true; the Boolean return type is [CHOSEN].
+// BF2.exe 0x005BF8E0.
 bool PlayerActionManager::add(const PlayerAction& action)
 {
     if (++m_sendActionCount > 3)

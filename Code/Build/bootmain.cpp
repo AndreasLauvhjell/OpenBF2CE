@@ -243,7 +243,7 @@ public:
     virtual bool getAirMouseInverted() { return false; }
     virtual void setAirMouseSensitivity(float) {}
     virtual float getAirMouseSensitivity() { return 0; }
-    virtual void becomeSquadLeader(bool) {}
+    virtual bool becomeSquadLeader(bool) { return false; }
     // TicketHistory storage is also real on ServerGameLogic; do not replace it in the probe.
     virtual void setHitIndicationThreshold(float) {}
     virtual float getHitIndicationThreshold() { return 0; }
@@ -992,13 +992,13 @@ int main(int argc, const char** argv)
                 // Round-trip typed console arguments and property results, including optional mount arguments.
                 {
                     std::string r;
-                    io::mainConsole->executeLine("vars.lockFps 30",
+                    io::mainConsole->executeLine("game.lockFps 30",
                                                  r, false, true, false, false, false);
-                    printf("[probe] e1. vars.lockFps 30    reply = \"%s\"\n", r.c_str());
+                    printf("[probe] e1. game.lockFps 30    reply = \"%s\"\n", r.c_str());
                     r.clear();
-                    io::mainConsole->executeLine("vars.lockFps",
+                    io::mainConsole->executeLine("game.lockFps",
                                                  r, false, true, false, false, false);
-                    printf("[probe] e2. vars.lockFps       reply = \"%s\"   (expect 30)\n",
+                    printf("[probe] e2. game.lockFps       reply = \"%s\"   (expect 30)\n",
                            r.c_str());
                     r.clear();
                     io::fileManager->permitMountArchives(true);

@@ -10,6 +10,7 @@ namespace hfe {
 
 int g_sampleCount = 0;      // ds:10048DC4
 
+// BF2Audio.dll 0x10015590.
 Sample::Sample()
     : m_sound(0), m_startFrame(0), m_readyFrame(0), m_priority(0.0f),
       m_pitchSeed(0), m_volumeSeed(0), m_index(0), m_started(false), m_pending(false),
@@ -18,6 +19,7 @@ Sample::Sample()
     ++g_sampleCount;
 }
 
+// BF2Audio.dll 0x10015700.
 Sample::~Sample()
 {
     if (m_sound)
@@ -26,6 +28,7 @@ Sample::~Sample()
     --g_sampleCount;
 }
 
+// BF2Audio.dll 0x100155D0.
 void Sample::detachFromSound()
 {
     if (m_sound)
@@ -34,17 +37,20 @@ void Sample::detachFromSound()
 }
 
 // `m_sound->getTemplateImpl()->getIs3dSound()` - reads the sound without a null test.
+// BF2Audio.dll 0x10015610.
 bool Sample::is3D() const
 {
     return m_sound->getTemplateImpl()->getIs3dSound();
 }
 
 // Requires an owning Sound; forwards to its template.
+// BF2Audio.dll 0x10015620.
 int Sample::getLengthFrames() const
 {
     return m_sound->getTemplateImpl()->getLengthFrames(m_index);
 }
 
+// BF2Audio.dll 0x10015640.
 SoundFile* Sample::getSoundFile() const
 {
     return m_sound->getTemplateImpl()->getSoundFile(m_index);
@@ -57,6 +63,7 @@ SoundFile* Sample::getSoundFile() const
 // elapsed frames become samples through the engine's rate over its frames-per-second constant
 // (ds:1003F300 = 30) and wrap with a modulo. A wrap (the value falling below the remembered one)
 // ticks both loop counters.
+// BF2Audio.dll 0x10015660.
 float Sample::loopProgress(int blockStart, int elapsedFrames)
 {
     SoundFile* file = m_sound->getTemplateImpl()->getSoundFile(m_index);

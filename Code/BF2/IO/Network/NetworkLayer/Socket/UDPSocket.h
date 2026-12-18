@@ -68,7 +68,7 @@ public:
     static bool UDPaddressToString(const Address&, std::string*);
     float getPacketDropRatio() const;
     void  setPacketDropRatio(float);
-    void  getNonLocalInterfaceList(std::vector<Address>&);
+    bool  getNonLocalInterfaceList(std::vector<Address>&);
 
 public:
     /* +0x04 */ SocketHandle m_socket;        // = -1, the invalid handle; offset is x86 only

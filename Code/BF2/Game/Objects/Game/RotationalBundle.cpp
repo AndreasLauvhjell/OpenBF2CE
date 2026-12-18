@@ -58,7 +58,9 @@ RotationalBundle::RotationalBundle(const RotationalBundleTemplate* objectTemplat
     m_rotatesContinuously = false;                                                             // +0x196
     m_regulate.y = 0.0f;                                                                       // +0x1A8
     m_regulate.z = 0.0f;                                                                       // +0x1AC
-    m_inputOwner = 0;                                                                          // (untouched in the ELF)
+    // [CHOSEN, not recovered] See "New rotational bundles have no input owner"
+    // in docs/retail-fixes.md. No weapon owns the input of a newly allocated bundle.
+    m_inputOwner = 0;
     const Vec3& continuous = objectTemplate->m_continousRotationSpeed;                         // template +0x1D0
     if (continuous.x * continuous.x + continuous.y * continuous.y + continuous.z * continuous.z > 0.000099999997f
         || objectTemplate->m_startAutoRotateOnEnter)                                           // template +0x1F4
@@ -125,6 +127,7 @@ void RotationalBundle::disableCachedObject()
 }
 
 // Applies negative Z-X-Y rotation around the configured pivot, then updates the bundle transform.
+// BF2.exe 0x0066D930
 void RotationalBundle::applyRotation(const Vec3& rotation)
 {
     const RotationalBundleTemplate* t = static_cast<const RotationalBundleTemplate*>(m_template);

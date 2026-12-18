@@ -26,6 +26,7 @@ namespace hfe {
 // construction / destruction
 
 // Starts with one reference, event ID 1 and empty queues, handlers and category maps.
+// BF2VoipServer.exe 0x0040DE30
 EventManager::EventManager()
     : m_refCount(1),
       m_updateCount(0),
@@ -43,6 +44,7 @@ EventManager::EventManager()
 
 // Removes queued events. All handlers must be unregistered before destruction;
 // remaining listeners trigger a fatal diagnostic rather than being deleted here.
+// BF2VoipServer.exe 0x0040DBF0; identity only, this voice copy differs from the current implementation
 EventManager::~EventManager()
 {
     removePendingEvents();
@@ -100,6 +102,7 @@ int EventManager::getRef()
 
 
 // Releases one reference, deleting the manager at zero. Returns the remaining count.
+// BF2VoipServer.exe 0x0040DD40
 int EventManager::release()
 {
     int newCount = --m_refCount;
@@ -111,6 +114,7 @@ int EventManager::release()
 
 // Two ids, compared in this order against the dword globals: IID_IBase first, IID_IEventManager
 // second. The `const_cast` follows Core/System.cpp's precedent for the same const-method shape.
+// BF2VoipServer.exe 0x0040DD10
 void* EventManager::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase)
@@ -128,6 +132,7 @@ void* EventManager::queryInterface(unsigned int iid) const
 //     delay <= 0                    -> dispatch now, then release();
 //     delay >  0                    -> hand it to the queue, which releases it in popEvent().
 // The float test is `fldz / fucomip / jb`, i.e. the queued path is taken when delay > 0 strictly.
+// BF2VoipServer.exe 0x0040D390
 unsigned int EventManager::postEvent(EventCategory category, EventNode* node, float delay)
 {
     if (node == 0)
@@ -162,6 +167,7 @@ unsigned int EventManager::postEvent(EventCategory category, EventNode* node, fl
 
 // Posts a notification and returns its event ID. Positive delays or reentrant dispatch allocate a node
 // and use the virtual node overload; idle immediate notifications reuse the embedded node.
+// BF2VoipServer.exe 0x0040D200
 unsigned int EventManager::postEvent(EventCategory category, unsigned int id, void* data, float delay)
 {
 #if !DEDICATED
@@ -198,6 +204,7 @@ unsigned int EventManager::postEvent(EventCategory category, unsigned int id, vo
 
 // Identical to postEvent's queued path with delay 0. It lands at the front of the due window, and
 // processEvents' update-stamp guard is what holds it back to the next update - see processEvents.
+// BF2VoipServer.exe 0x0040D4D0
 unsigned int EventManager::postEventNextUpdate(EventCategory category, EventNode* node)
 {
     if (node == 0)
@@ -225,6 +232,7 @@ unsigned int EventManager::postEventNextUpdate(EventCategory category, EventNode
 
 // postEventNextUpdate(EventCategory, unsigned int, void*) -
 // Straight wrap-and-delegate through ELF +0x18 / PE +0x1C; no fast path or null test.
+// BF2VoipServer.exe 0x0040C9E0
 unsigned int EventManager::postEventNextUpdate(EventCategory category, unsigned int id, void* data)
 {
     NotificationEventNode* node = new NotificationEventNode(id, data);
@@ -237,6 +245,7 @@ unsigned int EventManager::postEventNextUpdate(EventCategory category, unsigned 
 // Stamps the node, gives it the next handle, and links it into the singly-linked queue in ascending
 // due-time order. Ties go after the existing entries (`>=` in the walk), so equal-time events keep
 // their posting order.
+// BF2VoipServer.exe 0x0040CB20
 unsigned int EventManager::insertEvent(EventNode* node, float delay)
 {
     double due = m_time + delay;
@@ -287,6 +296,7 @@ void EventManager::popEvent()
 
 // Advances the queue clock by deltaTime and dispatches due events.
 // Increment the update stamp first: posts made inside handlers wait until a later update.
+// BF2VoipServer.exe 0x0040CD20
 bool EventManager::processEvents(float deltaTime)
 {
     EventNode* node = m_pendingEvents;
@@ -316,6 +326,7 @@ bool EventManager::processEvents(float deltaTime)
 
 
 // Drains the queue without dispatching - each popEvent releases its node.
+// BF2VoipServer.exe 0x0040CCF0
 void EventManager::removePendingEvents()
 {
     while (m_pendingEvents != 0)
@@ -325,6 +336,7 @@ void EventManager::removePendingEvents()
 
 // Cancels a queued event by its nonzero handle. Returns false when no matching event exists.
 // Existing behavior when canceling the head drops the entire queue but releases only that node.
+// BF2VoipServer.exe 0x0040CAC0
 bool EventManager::removeEvent(unsigned int eventId)
 {
     if (eventId == 0)
@@ -359,6 +371,7 @@ bool EventManager::removeEvent(unsigned int eventId)
 // Delivers a node to category listeners in priority order while holding the dispatch-depth guard.
 // Notifications carry their own ID/data; typed nodes pass getType and themselves as payload.
 // Preserve the repeated getType call for typed nodes.
+// BF2VoipServer.exe 0x0040CA40
 void EventManager::dispatchEvent(EventNode* node)
 {
     ++m_dispatchDepth;
@@ -396,6 +409,7 @@ void EventManager::dispatchEvent(EventNode* node)
 
 // Registers by ascending priority, with newer equal-priority handlers first.
 // Requires category 0..11; the existing guard accepts out-of-range values that can corrupt state.
+// BF2VoipServer.exe 0x0040CBA0
 bool EventManager::registerEventHandler(EventCategory category, IEventListener* listener, int priority)
 {
     if (listener == 0 || category > 12)     // `> 12` on a 12-entry array. The bug. Kept.
@@ -437,6 +451,7 @@ bool EventManager::registerEventHandler(EventCategory category, IEventListener* 
 // Same `> 12` guard as above. Removes the first node whose listener matches; a listener registered
 // twice on one category needs two calls. Returns false when the category is empty or no node
 // matches.
+// BF2VoipServer.exe 0x0040CC20
 bool EventManager::unregisterEventHandler(EventCategory category, IEventListener* listener)
 {
     if (listener == 0 || category > 12)
@@ -491,6 +506,7 @@ void EventManager::unregisterAllHandlers()
 
 // no category bounds check at all here or in unregisterEvent - unlike the handler pair, which at
 // least checks `> 12`. The index goes straight into the twelve-map array.
+// BF2VoipServer.exe 0x0040D990
 bool EventManager::registerEvent(EventCategory category, unsigned int id, const std::string& name)
 {
     std::map<unsigned int, std::string>& names = m_eventNames[category];
@@ -512,6 +528,7 @@ bool EventManager::registerEvent(EventCategory category, unsigned int id, const 
 
 // find() then erase(key) - two lookups, as the binary does it. dice's spelling ("unregistred"),
 // frozen. Type 6 aborts, so this diagnostic is fatal in a ship build.
+// BF2VoipServer.exe 0x0040DD60
 bool EventManager::unregisterEvent(EventCategory category, unsigned int id)
 {
     std::map<unsigned int, std::string>& names = m_eventNames[category];

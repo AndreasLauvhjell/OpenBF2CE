@@ -8,6 +8,7 @@
 
 namespace dice { namespace meme {
 Effect::~Effect() {}                                  // 835660 -> Object destructor
+// BF2.exe 0x0082D860
 TypeDescriptor* Effect::getClassType()
 {
     static ClassTypeDescriptor<Effect, Object> type("dice::meme::Effect");
@@ -15,16 +16,19 @@ TypeDescriptor* Effect::getClassType()
 }
 TypeDescriptor* Effect::getType() { return getClassType(); }
 unsigned int Effect::getObjectSize() { return sizeof(Effect); }
+// BF2.exe 0x007960B0; inherited +0x40 in the effect tables, XOR AL,AL / RET 0x10.
 bool Effect::setColor(float, float, float, float) { return false; }
 Color* Effect::getColor() { return nullptr; }
 bool Effect::update(System*, float) { return true; }    // 4553F0, real default hook
 
+// BF2.exe 0x0082D710
 bool updateEffect(System* system, Effect* effect, float delta)
 {
     if (!effect) return true;
     return effect->update(system, delta);
 }
 
+// BF2.exe 0x0082D730
 bool drawContextCharacter(RenderContext* context, System* system, int character,
                           FontHandle font, int elementIndex, Quad* quad)
 {
@@ -32,6 +36,7 @@ bool drawContextCharacter(RenderContext* context, System* system, int character,
     if (!context) return system->drawCharacter(character, font, quad);
     return context->effect->drawCharacter(system, character, font, elementIndex, quad, context);
 }
+// BF2.exe 0x0082D790
 bool drawContextTexture(RenderContext* context, System* system, TextureHandle texture,
                         Quad* quad)
 {
@@ -39,12 +44,14 @@ bool drawContextTexture(RenderContext* context, System* system, TextureHandle te
     if (!context) return system->drawTexture(texture, quad);
     return context->effect->drawTexture(system, texture, quad, context);
 }
+// BF2.exe 0x0082D810
 bool Effect::drawCharacter(System* system, int character, FontHandle font, int elementIndex,
                            Quad* quad, RenderContext* context)
 {
     // Retail requires a context and dereferences it even when its parent is null.
     return drawContextCharacter(context->parent, system, character, font, elementIndex, quad);
 }
+// BF2.exe 0x0082D840
 bool Effect::drawTexture(System* system, TextureHandle texture, Quad* quad,
                          RenderContext* context)
 {

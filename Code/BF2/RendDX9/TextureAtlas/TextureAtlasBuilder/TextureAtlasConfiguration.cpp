@@ -250,6 +250,7 @@ TextureInfo* TextureAtlasConfiguration::addTexture(const char* path, bool border
 // the base constructor: two empty strings and an empty group list, no current
 // group, nullsub_2 as both sinks.
 
+// TextureAtlasBuilder.dll 0x10008030.
 TextureAtlasConfiguration::TextureAtlasConfiguration()
     : m_current(0),
       m_error(ignoreMessage),
@@ -257,6 +258,7 @@ TextureAtlasConfiguration::TextureAtlasConfiguration()
 {
 }
 
+// TextureAtlasBuilder.dll 0x10008070.
 // the members only (the groups, then the two paths). The D3D9 leaf adds nothing,
 // so its scalar deleting destructor and the base's are one ICF-folded body (0x10008310, slot +0x00 of
 // both vftables).
@@ -310,7 +312,8 @@ GroupIter TextureAtlasConfiguration::groupsEnd()
     return m_groups.end();
 }
 
-// vector::erase (0x100081C0). m_current is not updated: removing the
+// TextureAtlasBuilder.dll 0x100081A0; calls vector::erase at 0x100081C0.
+// m_current is not updated: removing the
 // current group (or any group before it) leaves it pointing at the wrong record or past the end.
 GroupIter TextureAtlasConfiguration::removeGroup(GroupIter group)
 {

@@ -1,0 +1,15 @@
+address,symbol,file,line,reason
+0x10013E80,dice::hfe::OpenALSample::releaseSource(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,387,non-unique OpenAL call sequence
+0x10013E80,dice::hfe::StaticSample::~StaticSample(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,735,non-unique OpenAL call sequence
+0x10013E80,dice::hfe::StreamingSample::~StreamingSample(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,843,non-unique OpenAL call sequence
+0x10013ED0,dice::hfe::OpenALSample::releaseSource(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,387,non-unique OpenAL call sequence
+0x10013ED0,dice::hfe::StaticSample::~StaticSample(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,735,non-unique OpenAL call sequence
+0x10013ED0,dice::hfe::StreamingSample::~StreamingSample(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,843,non-unique OpenAL call sequence
+0x10014FA0,dice::hfe::OpenALSample::releaseSource(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,387,non-unique OpenAL call sequence
+0x10014FA0,dice::hfe::StaticSample::~StaticSample(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,735,non-unique OpenAL call sequence
+0x10014FA0,dice::hfe::StreamingSample::~StreamingSample(),Code/BF2/Sound/SoundEngine/OpenALSample.cpp,843,non-unique OpenAL call sequence
+0x1001D0F0,dice::hfe::ovErrorString(int),Code/BF2/Sound/SoundEngine/SoundFile.cpp,36,non-unique literal reference or source use at 0x1003B37C; non-unique literal reference or source use at 0x1003BBFC; non-unique literal reference or source use at 0x1003BC04
+0x1001D0F0,dice::hfe::win32::hasSoundDevice(),Code/BF2/Sound/SoundEngine/Win32System.cpp,236,non-unique literal reference or source use at 0x1003B37C; non-unique literal reference or source use at 0x1003BBFC; non-unique literal reference or source use at 0x1003BC04; non-unique literal reference or source use at 0x1003BC0C
+0x1001D0F0,"dice::hfe::win32::{anon}::enumCallback(LPGUID, LPCSTR, LPCSTR, LPVOID)",Code/BF2/Sound/SoundEngine/Win32System.cpp,79,non-unique literal reference or source use at 0x1003B37C; non-unique literal reference or source use at 0x1003BBFC; non-unique literal reference or source use at 0x1003BC04; non-unique literal reference or source use at 0x1003BC0C
+0x1001D160,dice::hfe::win32::hasSoundDevice(),Code/BF2/Sound/SoundEngine/Win32System.cpp,93,non-unique literal reference or source use at 0x1003BC80
+0x1001D160,dice::hfe::win32::hasSoundDevice(),Code/BF2/Sound/SoundEngine/Win32System.cpp,236,non-unique literal reference or source use at 0x1003BC80

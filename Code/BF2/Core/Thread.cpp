@@ -31,6 +31,7 @@ namespace {
 // Dispatches the thread body through a typed virtual call so differing destructor-slot counts
 // on MSVC and Itanium do not change which function runs.
 #if defined(_WIN32)
+// BF2VoipServer.exe 0x0040EB10
 DWORD WINAPI threadTrampoline(LPVOID param)
 {
     static_cast<Thread*>(param)->run();
@@ -47,6 +48,7 @@ void* pthreads_thread_trampoline(void* param)
 } // anonymous namespace
 
 // Allocates platform state. [PLATFORM] Windows permits a null allocation; the POSIX arm dereferences it.
+// BF2VoipServer.exe 0x0040EB30
 Thread::Thread()
 {
 #if defined(_WIN32)
@@ -64,6 +66,7 @@ Thread::Thread()
 }
 
 // Frees the control block without stopping or joining the thread. Call stop before destruction to avoid use-after-free.
+// BF2VoipServer.exe 0x0040EB70
 Thread::~Thread()
 {
     delete m_impl;
@@ -73,6 +76,7 @@ Thread::~Thread()
 
 // `name` is ignored on both platforms. `priority` is ignored on linux. See Core/Thread.h; both
 // are preserved as written rather than "fixed".
+// BF2VoipServer.exe 0x0040EB90
 bool Thread::start(const char* /*name*/, Priority priority)
 {
 #if defined(_WIN32)
@@ -117,6 +121,7 @@ bool Thread::start(const char* /*name*/, Priority priority)
 // join failure. Windows busy-polls GetExitCodeThread, closes the handle and always returns true.
 // The Windows loop re-reads m_impl each iteration. Callers must signal the worker before joining.
 #if defined(_WIN32)
+// BF2VoipServer.exe 0x0040EC60
 bool Thread::stop()
 {
     if (m_impl->running)                             // impl+8

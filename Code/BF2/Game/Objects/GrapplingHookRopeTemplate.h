@@ -19,7 +19,7 @@ class IPlayer;
 class PlayerControlObject;
 struct GameTemplateConsoleAccess;                    // ModuleWorldObjTemplGame.cpp rope console bridge
 
-// The trailing template word is intentionally left uninitialized and copied into the live rope during initialization.
+// The awake interval is copied into each live rope during initialization.
 class GrapplingHookRopeTemplate : public SimpleObjectTemplate
 {
 public:
@@ -51,7 +51,7 @@ protected:
     friend struct GameTemplateConsoleAccess;      // recovered ObjectTemplate.* rope-console executors
 
     // layout, offsets 356..467. SimpleObjectTemplate occupies 0..355.
-    // Every default below is from the full ctor read.
+    // The constructor documents the original defaults and the chosen awake-time fix.
     /* 356 */ int   m_refCount2;                     // ctor 1 - and addRef/getRef both read it
     /* 360 */ anim::IAnimationSystemTemplate* m_seatAnimationSystem; // ctor 0; manager-owned ref
     /* 364 */ std::string m_animationName;           // retyped int -> std::string on the ctor's
@@ -64,8 +64,8 @@ protected:
     // Runtime state in a template - see the header block.
     /* 368 */ IPlayer* m_player;                     // createGrapplingHookObject's player; ctor 0
 
-    /* 372 */ float _float174;                       // MaxRopeLength, ctor 14.0f; PE +0x238, executor 0x52DA76
-    /* 376 */ int   _dword178;                       // NumberOfLinks, ctor 28; PE +0x23C, executor 0x52DB93
+    /* 372 */ float m_maxRopeLength;                 // MaxRopeLength, ctor 14.0f; PE +0x238, executor 0x52DA76
+    /* 376 */ int   m_numberOfLinks;                 // NumberOfLinks, ctor 28; PE +0x23C, executor 0x52DB93
 
     // 380..463: the rope simulation constants, in shipped order. The names are the retail
     // ObjectTemplate console properties, recovered from the dedicated PE: the template ctor
@@ -94,8 +94,8 @@ protected:
     /* 452 */ float m_climbableAngle;                // PE +0x288  ObjectTemplate.climbableAngle
     /* 456 */ float m_dismountAngle;                 // PE +0x28C  ObjectTemplate.dismountAngle
     /* 460 */ float m_climbersAttachForce;           // PE +0x290  ObjectTemplate.climbersAttachForce
-    /* 464 */ float m_awakeTime;                     // PE +0x294  ObjectTemplate.awakeTime; ctor leaves it unwritten
-                                                     // uninitialized; initialize reads it
+    /* 464 */ float m_awakeTime;                     // PE +0x294  ObjectTemplate.awakeTime
+                                                     // Retail leaves it unwritten; see docs/retail-fixes.md.
 };
 
 } // namespace world

@@ -144,6 +144,7 @@ std::list<std::string>& BF2Console::getVoidConsoleCommands(const std::string& co
 
 // Drains pending console characters into OldConsole each frame. The dedicated
 // image has no character producer.
+// BF2.exe 0x00446B20.
 void BF2Console::updateConsole()
 {
     if (!m_consoleActive)                                    //  cmp byte ptr [this], 0
@@ -189,6 +190,7 @@ void BF2Console::updateConsole()
 // Console::setConsoleActive slot (vptr+0xA4 at 0x812E5F5). Called by BF2Engine::filterGameInput
 // (0x81370BB, with !m_consoleActive - the toggle, which then flushes the key buffer) and
 // Demo::beginMainLoop (0x8141D29). void [CHOSEN].
+// BF2.exe 0x00446B90.
 void BF2Console::setConsoleActive(bool active)
 {
     m_consoleActive = active;                                //  byte store

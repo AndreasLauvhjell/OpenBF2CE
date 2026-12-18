@@ -40,6 +40,12 @@ public:
         return m_last->second;
     }
 
+// BF2VoipServer.exe 0x00406CE0
+// BF2VoipServer.exe 0x00406D90
+// BF2VoipServer.exe 0x00407070
+// BF2VoipServer.exe 0x004074A0
+// BF2VoipServer.exe 0x00407830
+// BF2VoipServer.exe 0x00407C80
     void set(const K& key, const V& value)
     {
         m_last = m_map.find(key);
@@ -81,44 +87,65 @@ public:
     // Get returns a const reference to the stored value or caller-supplied default; preserve its lifetime.
     // Exists returns bool. Set/Erase remain void because recovered callers do not establish a result.
     /* +0x10 */ virtual const int& intGet(const std::string&, const int&);
+// BF2VoipServer.exe 0x00406C10
     /* +0x14 */ virtual void intSet(const std::string&, const int&);
+// BF2VoipServer.exe 0x004067A0
     /* +0x18 */ virtual bool intExists(const std::string&);
+// BF2VoipServer.exe 0x004080B0
     /* +0x1C */ virtual void intErase(const std::string&);
 
     // Float, +0x20..+0x2C
     /* +0x20 */ virtual const float& floatGet(const std::string&, const float&);
+// BF2VoipServer.exe 0x00406CD0
     /* +0x24 */ virtual void floatSet(const std::string&, const float&);
+// BF2VoipServer.exe 0x00406850
     /* +0x28 */ virtual bool floatExists(const std::string&);
+// BF2VoipServer.exe 0x00408120
     /* +0x2C */ virtual void floatErase(const std::string&);
 
     // Unsigned int, +0x30..+0x3C
     /* +0x30 */ virtual const unsigned int& U32Get(const std::string&, const unsigned int&);
+// BF2VoipServer.exe 0x00406D80
     /* +0x34 */ virtual void U32Set(const std::string&, const unsigned int&);
+// BF2VoipServer.exe 0x004068B0
     /* +0x38 */ virtual bool U32Exists(const std::string&);
+// BF2VoipServer.exe 0x00408190
     /* +0x3C */ virtual void U32Erase(const std::string&);
 
     // String, +0x40..+0x4C
     /* +0x40 */ virtual const std::string& stringGet(const std::string&, const std::string&);
+// BF2VoipServer.exe 0x00407060
     /* +0x44 */ virtual void stringSet(const std::string&, const std::string&);
+// BF2VoipServer.exe 0x004069C0
     /* +0x48 */ virtual bool stringExists(const std::string&);
+// BF2VoipServer.exe 0x00408200
     /* +0x4C */ virtual void stringErase(const std::string&);
 
     // Bool, +0x50..+0x5C
     /* +0x50 */ virtual const bool& boolGet(const std::string&, const bool&);
+// BF2VoipServer.exe 0x00407490
     /* +0x54 */ virtual void boolSet(const std::string&, const bool&);
+// BF2VoipServer.exe 0x00406A20
     /* +0x58 */ virtual bool boolExists(const std::string&);
+// BF2VoipServer.exe 0x004082C0
     /* +0x5C */ virtual void boolErase(const std::string&);
 
     // Vec3, +0x60..+0x6C
     /* +0x60 */ virtual const Vec3& Vec3Get(const std::string&, const Vec3&);
+// BF2VoipServer.exe 0x00407820
     /* +0x64 */ virtual void Vec3Set(const std::string&, const Vec3&);
+// BF2VoipServer.exe 0x00406B30
     /* +0x68 */ virtual bool Vec3Exists(const std::string&);
+// BF2VoipServer.exe 0x00408330
     /* +0x6C */ virtual void Vec3Erase(const std::string&);
 
     // Vec4, +0x70..+0x7C
     /* +0x70 */ virtual const Vec4& Vec4Get(const std::string&, const Vec4&);
+// BF2VoipServer.exe 0x00407C70
     /* +0x74 */ virtual void Vec4Set(const std::string&, const Vec4&);
+// BF2VoipServer.exe 0x00406BE0
     /* +0x78 */ virtual bool Vec4Exists(const std::string&);
+// BF2VoipServer.exe 0x004083F0
     /* +0x7C */ virtual void Vec4Erase(const std::string&);
 
     // Keep the destructor after the settings interface methods; ELF uses two slots and MSVC one.

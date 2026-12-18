@@ -72,6 +72,7 @@ public:
 public:
     // C2 0x831FDD0 (416 B) / C1 0x831FF70 (248 B). recovered - see the .cpp.
     WindManager();
+    void init();
 
     // The factory ClassManager::createInstance calls. Signature is fixed by ClassRegInfo::create in
     // Core/ClassManager.h and by the mangled name

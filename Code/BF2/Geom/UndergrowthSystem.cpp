@@ -1,9 +1,14 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Owns undergrowth resources, settings, and wind state.
 // Loading and rendering are implemented in the companion translation units.
 
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "UndergrowthSystem.h"
+#include "../Math/PortableX87.h"
 
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../Platform/X87Compat.h"
@@ -388,14 +393,11 @@ void UndergrowthSystem::update(float time)
 {
     for (int i = 0; i < 16; ++i)
     {
-        const float phase = static_cast<float>(
-            std::fmod(static_cast<double>(time * m_windSpeed[i] + m_windPhase[i]),
-                      6.2831854820251465));
+        const float phase = bf2x87::advancePhase(time, m_windSpeed[i], m_windPhase[i]);
         m_windPhase[i] = phase;
         const float amplitude = m_windAmplitude[i];
         UndergrowthWindWave& wave = m_windWaves[i];
-        wave.x = std::sin(phase);                                            // fsincos
-        wave.y = std::cos(phase);
+        bf2x87::trig(phase, wave.x, wave.y);
         wave.x = amplitude * wave.x;
         wave.y = amplitude * wave.y;
         wave.z = amplitude * wave.z;

@@ -1,2 +1,4 @@
 # Unified diffs encode an empty context line with a single space.
 tools/macos/vkd3d-patches/*.patch whitespace=-blank-at-eol
+# Applied with git apply to an LF source tree: no line-ending conversion on Windows checkouts.
+Code/Build/openal-soft-patches/*.patch -text whitespace=-blank-at-eol

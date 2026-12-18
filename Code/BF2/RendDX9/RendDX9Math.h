@@ -9,8 +9,8 @@
 // points where the x87 value is stored to a float, and the element write order (which decides the
 // result when an output aliases an input).
 //
-// The MSVC x86 build evaluates in plain float. The Apple arms carry the PE's x87 values between
-// its float stores through bf2x87::Real.
+// Native clients apply the shared numeric policy. MSVC x86 keeps native x87 instructions for
+// the transcendental sequences; its other plain-float expressions retain their original arm.
 
 #ifndef RENDDX9_RENDDX9MATH_H
 #define RENDDX9_RENDDX9MATH_H
@@ -22,9 +22,7 @@
 #include "../Math/Frustum.h"
 #include "../Math/LocalBoundingBox.h"
 #include "../GeomMisc/Debug.h"
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../Math/PortableX87.h"     // bf2x87::Real, trig
-#endif
 
 #include <cmath>
 #include <cstring>
@@ -44,27 +42,23 @@ namespace rendmath {
 typedef bf2x87::Real Real;
 inline Real squareRootOf(Real value) { return bf2x87::squareRoot(value); }
 inline Real absOf(Real value) { return bf2x87::abs(value); }
-inline void sineCosine(float angle, float& sine, float& cosine)
-{
-    bf2x87::trig(angle, sine, cosine);
-}
 #else
 typedef float Real;
 inline Real squareRootOf(Real value) { return std::sqrt(value); }
 inline Real absOf(Real value) { return std::fabs(value); }
+#endif
+
 inline void sineCosine(float angle, float& sine, float& cosine)
 {
-    sine = std::sin(angle);
-    cosine = std::cos(angle);
+    bf2x87::trig(angle, sine, cosine);
 }
-#endif
 
 // A load of a float into the evaluation type, and a store back.
 inline Real ld(float value) { return static_cast<Real>(value); }
 inline float st(Real value) { return static_cast<float>(value); }
 
 // float 0x3C8EFA35 (.data 0x10238738), the degrees-to-radians factor the rotation copies load.
-const float kDegreesToRadians = 0.0174533f;
+const float kDegreesToRadians = 0.01745329238474369049072265625f;
 // float 0x34000000 (.rdata 0x10208958), FLT_EPSILON.
 const float kEpsilon = 1.1920929e-07f;
 
@@ -185,7 +179,7 @@ inline Mat4& mult(Mat4& out, const Mat4& lhs, const Mat4& rhs)
 }
 
 // PE 0x10077EC0 [INFERRED] setRotateZDeg copy: identity, then the z rotation from the float
-// radians (degrees * 0.0174533f): m[0] = cos, m[1] = -sin, m[4] = sin, m[5] = cos.
+// radians (degrees * kDegreesToRadians): m[0] = cos, m[1] = -sin, m[4] = sin, m[5] = cos.
 inline Mat4& setRotateZDeg(Mat4& m, float degrees)
 {
     const float radians = st(ld(kDegreesToRadians) * ld(degrees));
@@ -1048,10 +1042,10 @@ inline Real arcTangent(Real y, Real x) { return bf2x87::atanValue(y, x); }
 #else
 inline Real arcTangent(Real y, Real x) { return std::atan2(y, x); }
 #endif
-// MSVCR71 _CIasin on a float operand, answered at double precision.
-inline Real arcSine(float value)
+// MSVCR71 _CIasin on a float operand; keep FPATAN until the degree multiply.
+inline bf2x87::Operand arcSine(float value)
 {
-    return static_cast<Real>(std::asin(static_cast<double>(value)));
+    return bf2x87::runtimeArcSine(value);
 }
 
 // PE 0x10077F50 [INFERRED] getRotationZXY copy (matrix in ecx, z in edx, x and y on the stack,
@@ -1093,7 +1087,7 @@ inline void getRotationZXY(const Mat4& m, float& zDegrees, float& xDegrees, floa
         sine = 1.0f;
     if (!(sine >= -1.0f))
         sine = -1.0f;
-    xDegrees = st(arcSine(sine) * ld(kRadiansToDegrees));
+    xDegrees = bf2x87::store(bf2x87::mul(arcSine(sine), kRadiansToDegrees));
     if (std::fabs(m.m[8]) < kEpsilon && std::fabs(m.m[10]) < kEpsilon)
         yDegrees = 0.0f;
     else

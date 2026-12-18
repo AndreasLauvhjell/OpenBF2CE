@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Spectator and pre-spawn camera behavior.
 
 #include "FreeCamera.h"
@@ -27,6 +31,16 @@
 #if !DEDICATED
 #include "../../Main/Game.h"
 #include "../../../Platform/X87Compat.h"
+#if defined(_MSC_VER) && !defined(_M_IX86) \
+    && !defined(BF2_TEST_SOFT_EXTENDED) && !defined(BF2X87_CLIENT_EXACT_EXTENDED)
+// [CHOSEN, not recovered] Enforce the owner's native client precision policy in the client image.
+#ifndef BF2X87_CLIENT_FLOAT
+#error "MSVC x64 clients must select binary32 arithmetic"
+#else
+static_assert(BF2X87_CLIENT_FLOAT == 1 && sizeof(bf2x87::Real) == sizeof(float),
+              "MSVC x64 clients must select binary32 arithmetic");
+#endif
+#endif
 #endif
 
 namespace dice {

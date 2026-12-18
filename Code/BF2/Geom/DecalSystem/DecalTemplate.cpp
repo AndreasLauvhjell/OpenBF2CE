@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Decal appearance and texture-atlas coordinates. Texel getters truncate to signed integers.
 
 #ifdef BF2_IMAGE_RENDDX9

@@ -9,7 +9,7 @@ class Bf2CompassNode : public Bf2BarNode {
 public:
     // Defaults [INFERRED] from factory7D01D0, which supplies (null, 3, true, false).
     explicit Bf2CompassNode(const char* name = nullptr, int direction = 3,
-                            bool snap = true, bool wrap = false);
+                            bool wrap = true, bool snap = false);
     ~Bf2CompassNode() override;
     TypeDescriptor* getType() override;
     unsigned int getObjectSize() override;

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Weapon status and ammunition display.
 #include "HudAmmo.h"
 #include "HudWidescreen.h"
@@ -64,6 +68,7 @@ float projectileTimeToLive(void* projectile);
 namespace dice { namespace hfe { namespace hud {
 char HudAmmo::s_emptyString;
 wchar_t HudAmmo::s_emptyWideString;
+// BF2.exe 0x007A5B10
 HudAmmo::HudAmmo(meme::System* system) // 7A5B10, complete1428-byte body
 {
     m_system = system;
@@ -151,11 +156,13 @@ HudAmmo::HudAmmo(meme::System* system) // 7A5B10, complete1428-byte body
     m_field080 = m_field084 = m_field088 = m_field08c = 1.0f;
 }
 
+// BF2.exe 0x007A85B0
 void HudAmmo::handleEvent(EventCategory category, unsigned int id, EventNode* node, void* data)
 {
     if (category == ECGame) handleGameEvent(id, node, data);
     else if (category == ECHud) handleHudEvent(id, node, data);
 }
+// BF2.exe 0x007A83A0
 void HudAmmo::handleGameEvent(unsigned int id, EventNode*, void* data)
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
@@ -168,6 +175,7 @@ void HudAmmo::handleGameEvent(unsigned int id, EventNode*, void* data)
         hide(!local->getIsCommander());
     stopAbilitySounds(hudManager->getPlayerKit(local));
 }
+// BF2.exe 0x007A8460
 void HudAmmo::handleHudEvent(unsigned int id, EventNode*, void* data)
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
@@ -194,6 +202,7 @@ void HudAmmo::handleHudEvent(unsigned int id, EventNode*, void* data)
     default: break;
     }
 }
+// BF2.exe 0x007A82E0
 void HudAmmo::setHudMode(int mode)
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
@@ -221,6 +230,7 @@ void HudAmmo::setHudMode(int mode)
     }
 }
 // Refreshes the voice-chat indicators.
+// BF2.exe 0x007A59F0
 void HudAmmo::updateVoipIcons()
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
@@ -260,6 +270,7 @@ void HudAmmo::updateVoipIcons()
     m_field1bd = false;
 }
 
+// BF2.exe 0x007A7940
 void HudAmmo::updatePointer(bool enabled)
 {
     if (hudManager->isPointerEnabled() == enabled) return;
@@ -273,11 +284,13 @@ void HudAmmo::updatePointer(bool enabled)
         hudManager->disablePointer();
     }
 }
+// BF2.exe 0x007A59D0
 void HudAmmo::stopAbilitySounds(world::IObject* object)
 {
     if (object && object->m_abilityHudComponent)
         static_cast<world::IAbilityHudComp*>(object->m_abilityHudComponent)->forceStopAllSound();
 }
+// BF2.exe 0x007A5600
 void HudAmmo::updateCrosshair(world::IObject* object)
 {
     if (!m_field0e9) { m_field0e8 = false; return; }
@@ -289,6 +302,7 @@ void HudAmmo::updateCrosshair(world::IObject* object)
     m_field0eb = m_field0fc != 0.0f; // fucom parity: unordered is also shown.
 }
 // Republishes HUD mode when the tracked values differ, including unordered floating-point values.
+// BF2.exe 0x007A9090
 void HudAmmo::syncHudMode()
 {
     if (m_field02c != m_field020) {
@@ -298,6 +312,7 @@ void HudAmmo::syncHudMode()
 }
 
 // Updates the flare indicators across the three weapon channels.
+// BF2.exe 0x007A5470
 void HudAmmo::updateFlares(world::IObject* object)
 {
     m_field184 = false;
@@ -322,6 +337,7 @@ void HudAmmo::updateFlares(world::IObject* object)
 }
 
 // Updates HUD state for the active weapon.
+// BF2.exe 0x007A9980
 void HudAmmo::updateWeapon(world::IObject* vehicle)
 {
     const bool pointerWasEnabled = m_field0a4;   // captured before anything can move it
@@ -366,6 +382,7 @@ void HudAmmo::updateWeapon(world::IObject* vehicle)
 }
 
 // Returns the fire-rate icon path and updates its visibility flag. Negative rates select icon zero.
+// BF2.exe 0x007A5560
 std::string HudAmmo::getFireRateIconPath(int fireRate)
 {
     const std::string prefix("Ingame/Weapons/Icons/Hud/firerate_");
@@ -378,6 +395,7 @@ std::string HudAmmo::getFireRateIconPath(int fireRate)
 }
 
 // Positions the weapon crosshairs.
+// BF2.exe 0x007A5690
 void HudAmmo::updateCrosshairPositions(world::IWeaponObject* weapon)
 {
     if (!weapon) return;
@@ -408,6 +426,7 @@ void HudAmmo::updateCrosshairPositions(world::IWeaponObject* weapon)
 }
 
 // Updates primary magazine pips and count text. Zero magazines shows a digit but no pips.
+// BF2.exe 0x007A5800
 void HudAmmo::updatePrimaryClips(int clips)
 {
     m_field131 = clips > 0;
@@ -417,6 +436,7 @@ void HudAmmo::updatePrimaryClips(int clips)
     if (clips >= 0)
         updateString(&m_field148, formatString("%i", clips).c_str());
 }
+// BF2.exe 0x007A5880
 void HudAmmo::updateSecondaryClips(int clips)
 {
     m_field13b = clips > 0;
@@ -451,6 +471,7 @@ float rangeFinderDistance(const Vec3& from, const Vec3& to)
 }
 
 // Updates the bomb-fuel display.
+// BF2.exe 0x007A79D0
 void HudAmmo::updateBombFuel(world::IWeaponObject* weapon)
 {
     if (!weapon) return;
@@ -499,6 +520,7 @@ void HudAmmo::updateBombFuel(world::IWeaponObject* weapon)
 
 // Updates range and coordinates for weapons with a range finder; otherwise leaves them unchanged.
 // Display coordinates are world X, negative world Z, and world Y, truncated to integers.
+// BF2.exe 0x007A7B80
 void HudAmmo::updateRangeFinder(world::IObject* weaponObject, bool firing)
 {
     world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();   // PE +30
@@ -590,6 +612,7 @@ void HudAmmo::updateRangeFinder(world::IObject* weaponObject, bool firing)
 }
 
 // Updates the primary-weapon display. Returns true when a primary weapon is found.
+// BF2.exe 0x007A85F0
 bool HudAmmo::updatePrimaryWeapon(world::IObject* object)
 {
     using namespace world;
@@ -775,6 +798,7 @@ bool HudAmmo::updatePrimaryWeapon(world::IObject* object)
 }
 
 // Updates secondary-weapon HUD fields and bottom-right visibility from channel one.
+// BF2.exe 0x007A90C0
 void HudAmmo::updateSecondaryWeapon(world::IObject* object)
 {
     using namespace world;
@@ -930,6 +954,7 @@ latch:
     }
 }
 
+// BF2.exe 0x007AA400
 void HudAmmo::update(float delta)
 {
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
@@ -959,6 +984,7 @@ void HudAmmo::update(float delta)
     m_field1b0 = false;
     m_field1bc = m_field1bd = m_field1be = m_field1bf = m_field1c0 = false;
 }
+// BF2.exe 0x007A5400
 bool HudAmmo::canChangeWeapon(world::IObject* object) // 7A5400; ECX unused
 {
     world::IPlayerControlObject* control = nullptr;
@@ -983,6 +1009,7 @@ world::IPlayerControlObject* HudAmmo::findControlParent(world::IObject* object)
     }
     return nullptr;
 }
+// BF2.exe 0x007A5940
 world::IWeaponObject* HudAmmo::findAbilityWeapon(world::IPlayer* player)
 {
     auto* control = findControlParent(player->getVehicle());
@@ -999,6 +1026,7 @@ world::IWeaponObject* HudAmmo::findAbilityWeapon(world::IPlayer* player)
     }
     return static_cast<world::IWeaponObject*>(weapon->queryInterface(world::IID_IWeaponObject));
 }
+// BF2.exe 0x007A5900
 bool HudAmmo::isReplenishingWeapon(world::IWeaponObject* weapon)
 {
     if (!weapon) return false;
@@ -1022,7 +1050,7 @@ bool abilityFlag(world::IAbilityGLComp* ability, unsigned index)
 }
 float armorAbilityRatio(float hitPoints, float maximum, float previous, bool blend)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float half = 0.5f;
 #if defined(_M_IX86)
     float result;
@@ -1038,13 +1066,13 @@ float armorAbilityRatio(float hitPoints, float maximum, float previous, bool ble
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     double ratio = static_cast<double>(hitPoints) / maximum;
     if (blend) ratio = (ratio + previous) * half;
     return static_cast<float>(ratio);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float half = 0.5f;
     float result;
     // [CHOSEN, not recovered] Preserve x87 retained division and optional blend.
@@ -1054,7 +1082,7 @@ float armorAbilityRatio(float hitPoints, float maximum, float previous, bool ble
 }
 float ammoAbilityRatio(int status, float previous, bool blend)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     const float scale = 0.06666667014360428f; // PE934BB0, bits3D888889
     const float half = 0.5f;
 #if defined(_M_IX86)
@@ -1071,13 +1099,13 @@ float ammoAbilityRatio(int status, float previous, bool blend)
     }
     return result;
 #else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in).
     double ratio = static_cast<double>(status) * scale;
     if (blend) ratio = (ratio + previous) * half;
     return static_cast<float>(ratio);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     const float scale = 0.06666667014360428f; // PE934BB0, bits3D888889
     const float half = 0.5f;
     float result;
@@ -1090,6 +1118,7 @@ const char repairAbilityIcon[] = "Ingame/Player/Bars/abilitybar_smallRepairIcon.
 const char medicAbilityIcon[] = "Ingame/Player/Bars/abilitybar_smallMedicIcon.tga";
 const char ammoAbilityIcon[] = "Ingame/Player/Bars/abilitybar_smallAmmoIcon.tga";
 }
+// BF2.exe 0x007A9B00
 float HudAmmo::getRepairAbility(world::IPlayer* player, world::IAbilityGLComp* ability)
 {
     using namespace world;
@@ -1149,6 +1178,7 @@ float HudAmmo::getRepairAbility(world::IPlayer* player, world::IAbilityGLComp* a
         result = m_field1ac;
     return result;
 }
+// BF2.exe 0x007A9E70
 void HudAmmo::updateAbility(float) // 7A9E70; argument consumed, never read
 {
     using namespace world;
@@ -1287,6 +1317,7 @@ void HudAmmo::unknown0C() {} // 83D270 RET
 void HudAmmo::unknown10() {} // 83D270 RET
 void HudAmmo::unknown14() {} // 83D270 RET
 
+// BF2.exe 0x007A60B0
 HudAmmo::~HudAmmo()
 {
     eventManager->unregisterEventHandler(ECGame, this);
@@ -1314,6 +1345,7 @@ HudAmmo::~HudAmmo()
     if (m_field19c != &s_emptyString) delete[] m_field19c;
     // Retail does not release the AbilityIconPath string at +1B4.
 }
+// BF2.exe 0x007A8280
 void HudAmmo::hide(bool updatePointer)
 {
     m_field02c = m_field01c;
@@ -1326,6 +1358,7 @@ void HudAmmo::hide(bool updatePointer)
             hudManager->disablePointer();
     }
 }
+// BF2.exe 0x007A5340
 void HudAmmo::updateString(const char** destination, const char* source)
 {
     // The compare precedes the old-pointer guard; a null old value is unsafe.
@@ -1341,6 +1374,7 @@ void HudAmmo::updateString(const char** destination, const char* source)
     *destination = replacement;
 }
 // Publishes a wide-text HUD value.
+// BF2.exe 0x007A53B0
 void HudAmmo::updateString(const wchar_t** destination, const wchar_t* source)
 {
     if (!source || std::wcscmp(source, *destination) == 0) return;
@@ -1354,6 +1388,7 @@ void HudAmmo::updateString(const wchar_t** destination, const wchar_t* source)
     std::memcpy(replacement, source, bytes);
     *destination = replacement;
 }
+// BF2.exe 0x007A62C0
 bool HudAmmo::registerData() // 7A62C0; all return values ignored
 {
     {

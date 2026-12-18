@@ -120,20 +120,29 @@ public:
     // Console/UI accessors edit the pending record; apply promotes it to current state.
     // [INFERRED] Names follow console properties. String setters take their value by copy.
     bool  getVoipEnabled() const override                { return m_pending.voipEnabled; }             // +0x38
+// BF2.exe 0x004B18F0.
     void  setVoipEnabled(bool value) override            { m_pending.voipEnabled = value; }            // +0x3C
+// BF2.exe 0x004B1900.
     float getVoipPlaybackVolume() const override         { return m_pending.voipPlaybackVolume; }      // +0x40
+// BF2.exe 0x004B1910.
     void  setVoipPlaybackVolume(float value) override    { m_pending.voipPlaybackVolume = value; }     // +0x44
     float getVoipCaptureVolume() const override          { return m_pending.voipCaptureVolume; }       // +0x48
     void  setVoipCaptureVolume(float value) override     { m_pending.voipCaptureVolume = value; }      // +0x4C
+// BF2.exe 0x004B73B0.
     float getVoipCaptureThreshold() const override       { return m_pending.voipCaptureThreshold; }    // +0x50
+// BF2.exe 0x004B1930.
     void  setVoipCaptureThreshold(float value) override  { m_pending.voipCaptureThreshold = value; }   // +0x54
     bool  getVoipBoostEnabled() const override           { return m_pending.voipBoostEnabled; }        // +0x58
     void  setVoipBoostEnabled(bool value) override       { m_pending.voipBoostEnabled = value; }       // +0x5C
     bool  getVoipUsePushToTalk() const override          { return m_pending.voipUsePushToTalk; }       // +0x60
     void  setVoipUsePushToTalk(bool value) override      { m_pending.voipUsePushToTalk = value; }      // +0x64
+// BF2.exe 0x004B1960.
     std::string getProvider() const override             { return m_pending.provider; }                // +0x68
+// BF2.exe 0x004B1980.
     void  setProvider(std::string value) override        { m_pending.provider = value; }               // +0x6C
+// BF2.exe 0x004B19A0.
     std::string getSoundQuality() const override         { return m_pending.soundQuality; }            // +0x70
+// BF2.exe 0x004B0B60.
     void  setSoundQuality(std::string value) override    { m_pending.soundQuality = value; }           // +0x74
     float getEffectsVolume() const override              { return m_pending.effectsVolume; }           // +0x78
     void  setEffectsVolume(float value) override         { m_pending.effectsVolume = value; }          // +0x7C
@@ -144,10 +153,13 @@ public:
     bool  getEnglishOnlyVoices() const override          { return m_pending.englishOnlyVoices; }       // +0x90
     void  setEnglishOnlyVoices(bool value) override      { m_pending.englishOnlyVoices = value; }      // +0x94
     bool  getEnableEAX() const override                  { return m_pending.enableEAX; }               // +0x98
+// BF2.exe 0x004B1A00.
     void  setEnableEAX(bool value) override              { m_pending.enableEAX = value; }              // +0x9C
     std::vector<std::string> getProviderNames(int* count) override;       //+A0, out of line
     std::vector<std::string> getSoundQualityNames(int* count) override;   //+A4, out of line
+// BF2.exe 0x004B1A10.
     bool  getAlwaysAllowSystemOpenAL() const override    { return m_pending.alwaysAllowSystemOpenAL; } // +0xA8
+// BF2.exe 0x004B1A20.
     void  setAlwaysAllowSystemOpenAL(bool value) override{ m_pending.alwaysAllowSystemOpenAL = value; }// +0xAC
     int   getForceNumberOfVoices() const override        { return m_pending.forceNumberOfVoices; }     // +0xB0
     void  setForceNumberOfVoices(int value) override     { m_pending.forceNumberOfVoices = value; }    // +0xB4

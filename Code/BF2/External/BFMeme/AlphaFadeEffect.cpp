@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Path [INFERRED]. All primary/metadata targets, eager/factory and differing
 // bodies read from the client PE before implementation. See the status document.
 #include "AlphaFadeEffect.h"
@@ -22,13 +26,17 @@ class AlphaFadeEffectTypeDescriptor : public TypeDescriptor
 public:
     AlphaFadeEffectTypeDescriptor() : TypeDescriptor("dice::meme::AlphaFadeEffect") {}
     TypeDescriptor* getBaseType() override { return Effect::getClassType(); }
+    // BF2.exe 0x00835810
     RuntimeObject* create() override
     {
         void* allocation = ::operator new(sizeof(AlphaFadeEffect));
         return allocation ? new(allocation) AlphaFadeEffect : nullptr;
     }
+    // BF2.exe 0x008354C0
     void addInstance() override { ++alphaFadeEffectInstances; }
+    // BF2.exe 0x008354D0
     void removeInstance() override { --alphaFadeEffectInstances; }
+    // BF2.exe 0x008354E0
     int getInstanceCount() override { return alphaFadeEffectInstances; }
     unsigned int getInstanceSize() override { return sizeof(AlphaFadeEffect); }
 };
@@ -38,7 +46,7 @@ public:
 // native mulss does not reproduce that case. Both operands are loaded afresh.
 void multiplyAlpha(float* alpha, const float* factor)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
 #if defined(_M_IX86)
     __asm {
         mov edx, factor
@@ -48,7 +56,7 @@ void multiplyAlpha(float* alpha, const float* factor)
         fstp dword ptr [eax]
     }
 #else
-    // [PLATFORM] x64: SSE2 arithmetic. The product of two floats is exact in double, so the
+    // [CHOSEN, not recovered] Legacy Windows fallback (MinGW, and MSVC native clients with explicit extended opt-in). The product of two floats is exact in double, so the
     // single float rounding matches. The two-NaN case is selected explicitly: fld quiets the
     // factor, and a quiet alpha NaN with a larger significand wins over it, as in x87.
     const float first = *factor;
@@ -66,13 +74,14 @@ void multiplyAlpha(float* alpha, const float* factor)
     *alpha = static_cast<float>(static_cast<double>(first) * second);
 #endif
 #else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
+// [CHOSEN, not recovered] Apply the shared client numeric policy (docs/macos-port.md).
     // [CHOSEN, not recovered] Preserve x87 load, two-NaN payload selection and float store.
     *alpha = bf2x87::multiply(*factor, *alpha);
 #endif
 }
 }
 
+// BF2.exe 0x008355D0
 TypeDescriptor* AlphaFadeEffect::getClassType()
 {
     static AlphaFadeEffectTypeDescriptor type;
@@ -85,6 +94,7 @@ namespace {
 TypeDescriptor* const registeredAlphaFadeEffectType = AlphaFadeEffect::getClassType();
 }
 
+// BF2.exe 0x00834F10
 bool AlphaFadeEffect::drawCharacter(System* system, int character, FontHandle font,
                                     int elementIndex, Quad* quad, RenderContext* context)
 {
@@ -94,6 +104,7 @@ bool AlphaFadeEffect::drawCharacter(System* system, int character, FontHandle fo
         multiplyAlpha(&corner.color.a, &context->field18);
     return Effect::drawCharacter(system, character, font, elementIndex, quad, context);
 }
+// BF2.exe 0x00834F70
 bool AlphaFadeEffect::drawTexture(System* system, TextureHandle texture, Quad* quad,
                                   RenderContext* context)
 {

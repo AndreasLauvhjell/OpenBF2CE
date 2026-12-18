@@ -19,6 +19,7 @@
 #include "../GameLogicComp/IArmorGLComp.h"          // getStatus - wreck gate
 #include "../ObjectLayoutAccess.h"                 // +0x3C armorComponent
 #include "../TargetObjectTemplate.h"
+#include "../PlayerControlObjectTemplate.h"
 #include <map>
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
@@ -252,8 +253,38 @@ void TargetObject::setTargetActive(bool active, bool notify)
     m_targetActive = active;
 }
 
-// Still unwritten, sizes in the header: addToNametagManager (329 B), removeFromNametagManager
-// (238 B) - client-side nametags.
+#if DEDICATED
+// ELF 0x081C0BE0 / dedicated PE 0x0058A920 only emit the shipped error after the watch filter.
+// These unused dedicated helpers do not call the nametag interface.
+void TargetObject::addToNametagManager()
+{
+    IPlayer* player = playerManager->getLocalHumanPlayer();
+    if (player)
+    {
+        IObject* vehicle = player->getVehicle();
+        if (vehicle)
+        {
+            const IObjectTemplate* objectTemplate = object_detail::LayoutAccess::objectTemplate(vehicle);
+            if (objectTemplate->getClassID() == CID_PlayerControlObjectTemplate)
+            {
+                if (static_cast<const PlayerControlObjectTemplate*>(objectTemplate)
+                        ->watchesTargetObjectType(m_template->targetType))
+                {
+                    Debug(DebugTypeError, "Game/Objects/Game/TargetObject.cpp", 320, "")
+                        << "SingletonServer::getINametagManager()->addTouchItem(this);";
+                }
+            }
+        }
+    }
+}
+
+// ELF 0x081C0D30 / dedicated PE 0x0058A9F0 emit the error unconditionally.
+void TargetObject::removeFromNametagManager()
+{
+    Debug(DebugTypeError, "Game/Objects/Game/TargetObject.cpp", 331, "")
+        << "SingletonServer::getINametagManager()->removeItem(geom::TTTarget, this);";
+}
+#endif
 
 } // namespace world
 } // namespace hfe

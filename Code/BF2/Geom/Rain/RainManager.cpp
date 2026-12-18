@@ -1,9 +1,15 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // RainManager, recovered from RendDX9.dll 1.50 (0x10157B30..0x1015A580 and its factory 0x100B0C25).
 // Attested source path: RendDX9_r's __FILE__ for Geom/Rain/RainManager.cpp (docs/tracks/rend/
 // rdebug-findings.md). The vector operations 0x10159F90..0x1015A389 and 0x1015A4D0 are the
 // std::vector<RainParticle> instantiation behind m_particles.resize().
 
 #ifdef BF2_IMAGE_RENDDX9
+
+#include "../../Math/PortableX87.h"
 
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
 #include "../../RendDX9/RendDX9Math.h"   // rendmath::normalize (sub_100777A0)
@@ -429,12 +435,13 @@ void RainManager::updateDeviations()
     {
         RainDeviation& deviation = m_deviations[i];
         Vec4& offset = m_deviationOffsets[i];
-        const float angle0 = g_rainDegreesToRadians * deviation.angle[0];
-        const float angle1 = g_rainDegreesToRadians * deviation.angle[1];
+        const bf2x87::Real angle0 = bf2x87::mul(g_rainDegreesToRadians, deviation.angle[0]);
+        const float storedAngle0 = bf2x87::store(angle0);
+        const bf2x87::Real angle1 = bf2x87::mul(g_rainDegreesToRadians, deviation.angle[1]);
         offset.w = 0.0f;
-        offset.x = std::cos(angle0) * deviation.amplitude.x;
-        offset.y = std::sin(angle1) * deviation.amplitude.y;
-        offset.z = std::sin(angle0) * deviation.amplitude.z;
+        offset.x = bf2x87::store(bf2x87::mul(bf2x87::cosineOperand(bf2x87::wide(storedAngle0)), deviation.amplitude.x));
+        offset.y = bf2x87::store(bf2x87::mul(bf2x87::sineOperand(angle1), deviation.amplitude.y));
+        offset.z = bf2x87::store(bf2x87::mul(bf2x87::sineOperand(angle0), deviation.amplitude.z));
 
         const float next0 = static_cast<float>(m_frameTime * m_deviationSpeed.x + deviation.angle[0]);
         deviation.angle[0] = next0;

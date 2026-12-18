@@ -1,7 +1,10 @@
 // Client console bindings for renderer.listScreenModes and renderer.screenMode.
 // The renderer DLL registers additional commands under the same console object.
-// [CHOSEN] [PLATFORM] These bindings are client-only here; the dedicated ELF retains
-// inactive bindings, so its error text differs from this build's unknown-command response.
+// [CHOSEN] [PLATFORM] These bindings are client-only here. Both dedicated images keep them as
+// inactive bindings: isObjectActive returns false (ELF 0x87B7040 / 0x87B73B0, PE 0x72D320) and the
+// executors call through a null renderer (ELF 0x87B7150 / 0x87B7680, PE 0x4CD4B0 / 0x4CD620).
+// A dedicated build has no BF2Render to bind, and every lookup and listing skips inactive
+// bindings, so leaving them out answers exactly as the dedicated images do.
 
 #include "../../Core/BuildConfig.h"
 
@@ -21,7 +24,7 @@ namespace {
 // tree halves keep their own tags too). ModuleGame::init must register it - see the accessor below.
 const char* const kBF2RenderConsoleTag = "hfe.renderer";
 
-// ConsoleClass607's target, read from the PE executor 0x428CFB: `if (argCount == 0)
+// ConsoleClass607's target, read from the BF2.exe executor 0x428CFB: `if (argCount == 0)
 // { hasReturnValue = 0; g_bf2Render->+0x24(); }`. The receiver is NOT re-tested there - the
 // null case is isObjectActive's (0x428D87, `g_bf2Render != 0`), upstream, exactly as below.
 void rendererListScreenModes()
@@ -31,7 +34,7 @@ void rendererListScreenModes()
 
 } // namespace
 
-// SetConsoleClassDefaults("renderer", 2, 0) - PE 0x84381D, ELF 0x87B2573.
+// SetConsoleClassDefaults("renderer", 2, 0) - BF2.exe 0x84381D, ELF 0x87B2573.
 BF2_CONSOLE_OBJECT("renderer", 2, 0)
 
 // Builds the renderer's mode list when a renderer exists. The original listing

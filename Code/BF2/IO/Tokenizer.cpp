@@ -1,22 +1,30 @@
-// Tokenizer implementation. [CHOSEN, not recovered] Built only into the RendDX9 image.
-// File buffers use the engine array allocator and must be released through its matching free function.
-#ifdef BF2_IMAGE_RENDDX9
+// Tokenizer implementation: RendDX9 on Windows, also present in the Linux server.
+// A native client links the renderer statically and gets the renderer's copy, so the engine
+// objects carry one only in the dedicated image.
+#if defined(BF2_IMAGE_RENDDX9) || (!defined(_WIN32) && DEDICATED)
 
+#if defined(BF2_IMAGE_RENDDX9)
 #include "../../RendDX9Abi/PluginAbi.h"
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../../RendDX9Abi/HostFileAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
+#else
+#include "File/FileManager.h"
+#endif
 #include <string>
 #include "Tokenizer.h"
+#include "../Core/Debug.h"
 
 #include <cstddef>
 #include <cstdlib>
+#include <cstring>
 
 namespace dice {
 namespace hfe {
 
 namespace {
 
+#if defined(BF2_IMAGE_RENDDX9)
 // Select the file-info representation required by the host ABI.
 
 // The native host's own record - this image shares the host's STL and CRT.
@@ -26,7 +34,7 @@ inline ::dice::hfe::io::FileInfo& hostFileInfo(TokenizerFileInfo& info)
 {
     return info;
 }
-
+#endif
 
 // End-of-input token text: ASCII ETX followed by the string terminator.
 const char kEndTokenText[] = "\x03";
@@ -92,8 +100,8 @@ const Token& Token::operator[](unsigned int count) const
     return tokenizer->m_tokens[target];
 }
 
-// PE 0x100767C0 (the token in ECX, the result in EDX:EAX) / ELF 0x84398D0. getIntNumber's sign rule,
-// converted with _atoi64. Unreachable in 1.50: no code or data references.
+// PE 0x100767C0 (the token in ECX, the result in EDX:EAX) / ELF 0x84398D0. Uses getIntNumber's sign rule.
+// The renderer converts with _atoi64; the dedicated ELF reports missing conversion support.
 long long Tokenizer::getInt64Number(Token& token)
 {
     std::string number(token.text.c_str());
@@ -103,7 +111,45 @@ long long Tokenizer::getInt64Number(Token& token)
         number += token.text.c_str();
         ++token;
     }
+#if !DEDICATED || defined(_WIN32)
     return _atoi64(number.c_str());
+#else
+    // [PLATFORM] ELF 0x0843996F reports the unimplemented conversion after consuming tokens.
+    Debug(DebugTypeError, "IO/Tokenizer.cpp", 373, "") << "64-bit token conversion is unavailable in this image";
+    return 0;
+#endif
+}
+
+// ELF 0x084395F0: atof is narrowed to float before returning through st0.
+float Tokenizer::getNumber(Token& token)
+{
+    std::string number(token.text.c_str());
+    ++token;
+    if (number == "-" || number == "+")
+    {
+        number += token.text.c_str();
+        ++token;
+    }
+    if (std::strcmp(token.text.c_str(), ".") == 0)
+    {
+        ++token;
+        number += std::string(".") + token.text.c_str();
+        ++token;
+    }
+    return static_cast<float>(std::atof(number.c_str()));
+}
+
+// ELF 0x084397E0. Conversion consumes the token even when atoi cannot parse its text.
+int Tokenizer::getIntNumber(Token& token)
+{
+    std::string number(token.text.c_str());
+    ++token;
+    if (number == "-" || number == "+")
+    {
+        number += token.text.c_str();
+        ++token;
+    }
+    return std::atoi(number.c_str());
 }
 
 // ELF 0x8438C90 / sub_10076860, 27 B - see the header: the vector empty, the name empty, the count
@@ -130,6 +176,7 @@ void Tokenizer::clean()
 // Requires FileManager; records the name after successful file access even when scanning fails.
 bool Tokenizer::init(const char* fileName)
 {
+#if defined(BF2_IMAGE_RENDDX9)
     TokenizerFileInfo info;
     if (!::dice::hfe::fileManager->getFileInfo(::renddx9abi::HostString(fileName), hostFileInfo(info)))
         return false;
@@ -147,6 +194,23 @@ bool Tokenizer::init(const char* fileName)
     ::renddx9abi::engineFree(buffer);
     m_fileName = fileName;
     return ok;
+#else
+    // ELF 0x08438E70 uses the server FileManager and new[]/delete[].
+    io::FileInfo info;
+    if (!io::fileManager->getFileInfo(std::string(fileName), info))
+        return false;
+    char* const buffer = new char[info.size];
+    unsigned int bytesRead;
+    if (!io::fileManager->readFile(std::string(fileName), buffer, info.size, bytesRead))
+    {
+        delete[] buffer;
+        return false;
+    }
+    const bool ok = init(buffer, bytesRead);
+    delete[] buffer;
+    m_fileName = fileName;
+    return ok;
+#endif
 }
 
 // Scans text into tokens and an end sentinel, preserving the retail lexical rules.
@@ -354,4 +418,4 @@ bool Tokenizer::init(const char* data, unsigned int size)
 } // namespace hfe
 } // namespace dice
 
-#endif // BF2_IMAGE_RENDDX9
+#endif // RendDX9, or the dedicated image off Windows

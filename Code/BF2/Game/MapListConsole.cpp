@@ -72,7 +72,7 @@ bool mapListInsert(int idx, const std::string& name, const std::string& gameMode
 }
 
 // maplist.configFile - the rotation filename, read or replaced on the live list.
-std::string mapListGetConfigFile()
+const std::string& mapListGetConfigFile()
 {
     return MapList::consoleReadAccess()->m_configFile;
 }
@@ -106,8 +106,8 @@ BF2_CONSOLE_METHOD_0_RET_ACTIVE(load, mapListLoad, bool,
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(save, mapListSave, bool,
                                 MapList::consoleReadAccess() != 0, kMapListConsoleTag)
 
-// maplist.configFile - set or read the rotation filename.
-BF2_CONSOLE_PROPERTY_FN(configFile, std::string, MapList::consoleReadAccess() != 0,
+// ELF 0x087D83C0; BF2.exe 0x0042F339; dedicated PE 0x004D8170: own SET input, borrow GET.
+BF2_CONSOLE_PROPERTY_FN_VALUE(configFile, std::string, MapList::consoleReadAccess() != 0,
                         mapListGetConfigFile(), mapListSetConfigFile, kMapListConsoleTag)
 
 // maplist.mapCount - entry count, gated on the read receiver.

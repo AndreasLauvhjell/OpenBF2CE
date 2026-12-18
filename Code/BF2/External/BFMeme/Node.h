@@ -46,6 +46,8 @@ public:
     virtual void traverse(System*, Node*&, const Rect*, NodeState*);
     virtual void visit(System*, Node*&, const Rect*, NodeState*);
     virtual void traverse0x08(System*, Node*&, const Rect*, NodeState*);
+    // BF2.exe 0x0068AED0; nonvirtual accessor, name [INFERRED].
+    int getMode() const { return m_mode; }
 protected:
     int m_mode;                                           // +04, identity [INFERRED]
 };

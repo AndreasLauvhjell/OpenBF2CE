@@ -27,6 +27,7 @@ namespace {
 // [CHOSEN, not recovered] Retail fix "New profiles get the audio quality the memory check intended".
 // Read the full physical-memory size instead of overflowing the legacy DWORD.
 // Preserve the shipped rounding to four megabytes and exception fallback.
+// BF2.exe 0x004B0B80.
 int physicalMemoryMegabytes()
 {
     try {
@@ -70,6 +71,7 @@ const int engineQualityForQuality[4] = { 2, 1, 0, 0 };
 
 AudioSettingsData::AudioSettingsData() { reset(); }
 
+// BF2.exe 0x004B0C10.
 void AudioSettingsData::reset()
 {
     voipEnabled = true;
@@ -92,6 +94,7 @@ void AudioSettingsData::reset()
     enableEAX = true;
 }
 
+// BF2.exe 0x004B0C90.
 void AudioSettingsData::copyFrom(const AudioSettingsData& other)
 {
     voipEnabled = other.voipEnabled;
@@ -111,6 +114,7 @@ void AudioSettingsData::copyFrom(const AudioSettingsData& other)
     enableEAX = other.enableEAX;
 }
 
+// BF2.exe 0x004B0F90.
 bool AudioSettingsData::differsFrom(const AudioSettingsData& other) const
 {
     return voipEnabled != other.voipEnabled
@@ -133,6 +137,7 @@ bool AudioSettingsData::differsFrom(const AudioSettingsData& other) const
 // (93 B, retn 4), five comparisons against the other record, each
 // straight to `mov al, 1` when equal - the strings through std::operator==, then the three bytes and
 // the int. So the answer is true unless every one of the five differs. Kept as shipped.
+// BF2.exe 0x004B1090.
 bool AudioSettingsData::anyRestartFieldEqual(const AudioSettingsData& other) const
 {
     return provider == other.provider
@@ -142,6 +147,7 @@ bool AudioSettingsData::anyRestartFieldEqual(const AudioSettingsData& other) con
         || forceNumberOfVoices == other.forceNumberOfVoices;
 }
 
+// BF2.exe 0x004B0D10.
 void AudioSettingsData::write(std::ostream& out) const
 {
     out << "AudioSettings.setVoipEnabled " << voipEnabled << std::endl;
@@ -164,6 +170,7 @@ void AudioSettingsData::write(std::ostream& out) const
         out << "AudioSettings.setForceNumberOfVoices " << forceNumberOfVoices << std::endl;
 }
 
+// BF2.exe 0x004B17C0.
 void AudioSettingsEnum::add(const char* name, int value)
 {
     {
@@ -176,6 +183,7 @@ void AudioSettingsEnum::add(const char* name, int value)
 // (146 B): VC7.1 vector::size() null-begin tests and std::operator!=(string,
 // char*) are the source-level loop. The row is read from values after a names-size
 // test; an absent name returns -1 (or eax, -1).
+// BF2.exe 0x004B1240.
 int AudioSettingsEnum::getValue(const char* name) const
 {
     unsigned int i = 0;
@@ -185,6 +193,7 @@ int AudioSettingsEnum::getValue(const char* name) const
 }
 
 // (115 B): the mirror lookup over values returns the row's c_str(), or null.
+// BF2.exe 0x004B12E0.
 const char* AudioSettingsEnum::getName(int value) const
 {
     unsigned int i = 0;
@@ -193,6 +202,7 @@ const char* AudioSettingsEnum::getName(int value) const
     return 0;
 }
 
+// BF2.exe 0x004B1B20.
 AudioSettings::AudioSettings() : m_refCount(1)
 {
     // Each native data member has already reset itself, including its distinct
@@ -208,8 +218,10 @@ AudioSettings::AudioSettings() : m_refCount(1)
     m_status = 0;
 }
 
+// BF2.exe 0x004B1840.
 AudioSettings::~AudioSettings() = default; // pending, current, quality values/names, provider values/names
 
+// BF2.exe 0x004105B9.
 IBase* AudioSettings::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -228,13 +240,16 @@ int AudioSettings::release()
     if (!references) delete this;
     return references;
 }
+// BF2.exe 0x004B18C0.
 void* AudioSettings::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IAudioSettings)
         return const_cast<AudioSettings*>(this);
     return nullptr;
 }
+// BF2.exe 0x004B0B40.
 std::string AudioSettings::getFileName() { return std::string("Audio.con"); }
+// BF2.exe 0x004B10F0.
 std::string AudioSettings::getSettingsScript()
 {
     std::stringstream stream;
@@ -243,6 +258,7 @@ std::string AudioSettings::getSettingsScript()
 }
 
 //: comparison direction and early field comparisons remain observable.
+// BF2.exe 0x004B1140.
 bool AudioSettings::hasChanges()
 {
     return m_pending.differsFrom(m_current);
@@ -250,6 +266,7 @@ bool AudioSettings::hasChanges()
 
 // (20 B): the inlined self-assignment guard around the member copy; the
 // pending record takes the current one. Nothing is applied.
+// BF2.exe 0x004B1220.
 void AudioSettings::revertChanges()
 {
     m_pending.copyFrom(m_current);
@@ -258,6 +275,7 @@ void AudioSettings::revertChanges()
 // (18 B): status clears, then the pending record resets (tail call to 4B0C10,
 // including its own physical-memory query). createDefaultProfile calls this after
 // GameServerSettings' reset and before VideoSettings' defaults.
+// BF2.exe 0x004B1180.
 void AudioSettings::setDefaults()
 {
     m_status = 0;
@@ -268,6 +286,7 @@ void AudioSettings::setDefaults()
 // test comes first) and false without pending changes (+0x1C, through the table); otherwise the
 // pending record's 4B1090 comparison against the current one - with its shipped sense (see the
 // header): true unless all five restart-relevant fields changed. SwiffPlayer's needsRestart row.
+// BF2.exe 0x004B1150.
 bool AudioSettings::needsRestart()
 {
     if (!game)
@@ -292,6 +311,7 @@ int pendingProviderCode(const AudioSettingsEnum& providers, const AudioSettingsD
 
 // (82 B, virtual +0x2C), the pending provider offers EAX when its code
 // is 4 or 2 - hardware or creative with the EAX box ticked. SwiffPlayer's hasEax row.
+// BF2.exe 0x004B1360.
 bool AudioSettings::hasEax()
 {
     const int code = pendingProviderCode(m_providers, m_pending);
@@ -301,6 +321,7 @@ bool AudioSettings::hasEax()
 // (82 B, virtual +0x30), the same index, true for code 3 or 4 - the
 // creative provider, with or without EAX. It is what unlocks the UltraHigh quality: +0xA4 below counts
 // one quality fewer without it, and applyRecord downgrades UltraHigh on any other provider.
+// BF2.exe 0x004B13C0.
 bool AudioSettings::hasZenithBoard()
 {
     const int code = pendingProviderCode(m_providers, m_pending);
@@ -310,6 +331,7 @@ bool AudioSettings::hasZenithBoard()
 // (67 B, virtual +0xA0, sret), when the count pointer is given, the
 // provider name count (0 without storage) is written through it; the provider names are returned
 // as a copy (47EF90, the vector<string> copy constructor).
+// BF2.exe 0x004B1A60.
 std::vector<std::string> AudioSettings::getProviderNames(int* count)
 {
     if (count)
@@ -319,6 +341,7 @@ std::vector<std::string> AudioSettings::getProviderNames(int* count)
 
 // Returns quality names. Optional count excludes UltraHigh without a creative
 // provider, including a -1 result for an empty list.
+// BF2.exe 0x004B1AB0.
 std::vector<std::string> AudioSettings::getSoundQualityNames(int* count)
 {
     if (count)
@@ -335,6 +358,7 @@ std::vector<std::string> AudioSettings::getSoundQualityNames(int* count)
 // The retry result is ignored and the original pending result is returned.
 // After the retry the core engine restarts the music (4B17AF, ISoundEngine +C0):
 // the failed re-initialisation silenced it. That result is ignored too.
+// BF2.exe 0x004B1750.
 bool AudioSettings::apply(bool reportErrors)
 {
     bool result = true;
@@ -364,6 +388,7 @@ bool AudioSettings::apply(bool reportErrors)
 }
 
 // Posts an error message when SwiffHost exists; otherwise does nothing.
+// BF2.exe 0x004B11A0.
 void AudioSettings::reportError(const std::string& message)
 {
     IBase* host = classManager->getSingleton(std::string("SwiffHost"));
@@ -372,6 +397,7 @@ void AudioSettings::reportError(const std::string& message)
 
 // Applies volumes and downgrades UltraHigh in place unless the provider is creative.
 // Further device changes are deferred while a game exists.
+// BF2.exe 0x004B1420.
 bool AudioSettings::applyRecord(AudioSettingsData& data, bool reportErrors)
 {
     g_bfSound->engine()->setMasterVolume(1.0f);

@@ -54,7 +54,9 @@ public:
     void endPaint() override;                     // +B4 7AD3B0
     bool preUpdate(float delta) override;         // +B8 7AD8B0
     void sizeChanged(const float* oldSize, const float* newSize) override; // +C0 7AD410
+    // BF2.exe 0x007AD390
     IBase* getRenderView() { return m_renderView; } // nonvirtual7AD390, complete MOV EAX,[ECX+678];RET
+    // BF2.exe 0x007AD3A0
     IBase* getPreviousRenderView() { return m_previousRenderView; } // nonvirtual7AD3A0, complete MOV EAX,[ECX+67C];RET
     void setInput(const io::GameInput& input, int user); // nonvirtual7AD360, complete320-byte copy
     // [CHOSEN, not recovered] Issue #33: refresh optional HUD projection before input and animation.

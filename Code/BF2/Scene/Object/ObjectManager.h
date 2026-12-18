@@ -289,6 +289,10 @@ public:
     // block above, the body is not recovered.
     ObjectManager();
 
+    // Dedicated-server intensity is zero; sampling appends five rotated points.
+    float getObjectIntensity(IObject* object);
+    void getSamplePoints(Vec3& direction, Vec3& origin, float distance, std::vector<Vec3>& out);
+
     // The factory ClassManager::createInstance calls. Signature is fixed by ClassRegInfo::create in
     // Core/ClassManager.h and by the mangled name
     // _ZN4dice3hfe5world13ObjectManager6createEjPNS0_5IBaseE. Registered by world::ObjectModule as

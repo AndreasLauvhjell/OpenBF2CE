@@ -8,23 +8,25 @@ namespace dice {
 namespace hfe {
 
 // The null engine's zero vector backs all listener getters.
-NullSoundTemplate::NullSoundTemplate()  { m_refCount = 0; m_field08 = 0; m_field0C = 0; }
+// BF2Audio.dll 0x10009ED0.
+NullSoundTemplate::NullSoundTemplate()  { m_zeroVector.x = 0.0f; m_zeroVector.y = 0.0f; m_zeroVector.z = 0.0f; }
 #if !defined(BF2_IMAGE_BF2AUDIO)
 NullSoundEngine::NullSoundEngine()      { m_zeroVector.x = 0.0f; m_zeroVector.y = 0.0f; m_zeroVector.z = 0.0f; }
 #endif
 
-// 10-byte refcount pair on the shared singleton - release decrements and never deletes (10 bytes
-// holds no delete path; the object is the process-lifetime shared impl).
-void NullSoundTemplate::addRef()  { ++m_refCount; }
-void NullSoundTemplate::release() { --m_refCount; }
+// BF2Audio.dll 0x10009EF0 / 0x10009F00: constant result, no receiver access.
+int NullSoundTemplate::addRef()  { return 1; }
+int NullSoundTemplate::release() { return 1; }
 
 // The 10/20-byte string readers return empties.
+// BF2Audio.dll 0x10009F20.
 const char*  NullSoundTemplate::getFilename() const        { return ""; }
+// BF2Audio.dll 0x10009F40.
 const char** NullSoundTemplate::getFilenames(int* n) const { if (n) *n = 0; return 0; }
 
-// 11-byte statics: a zero vector each.
-const Vec3& NullSoundTemplate::getPosition() const  { static Vec3 z; return z; }
-const Vec3& NullSoundTemplate::getDirection() const { static Vec3 z; return z; }
+// BF2Audio.dll 0x1000A110 / 0x1000A130: both return the receiver's vector.
+const Vec3& NullSoundTemplate::getPosition() const  { return m_zeroVector; }
+const Vec3& NullSoundTemplate::getDirection() const { return m_zeroVector; }
 
 // 0x83DC3xx, 10 B: `mov eax, ds:8AC0DB0h; ret` - every caller shares the one null template.
 #if !defined(BF2_IMAGE_BF2AUDIO)
@@ -32,7 +34,9 @@ ISoundTemplate* NullSoundEngine::createTemplate() { return g_nullSoundTemplate; 
 #endif
 
 // Returns the owning image's shared null sound/template pair.
+// BF2Audio.dll 0x1000A240.
 ISound*         NullSoundTemplate::createSound() { return g_nullSound; }
+// BF2Audio.dll 0x10009EC0.
 ISoundTemplate* NullSound::getTemplate() const   { return g_nullSoundTemplate; }
 // Shared fallback instances for images without an audio implementation.
 #if !defined(BF2_IMAGE_BF2AUDIO)

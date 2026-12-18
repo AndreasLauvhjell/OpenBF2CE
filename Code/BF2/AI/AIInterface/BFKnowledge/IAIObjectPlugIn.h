@@ -26,6 +26,7 @@ class IWeapon;
 class IAIObjectPlugIn
 {
 public:
+    // BF2.exe 0x00828D10: base-table reset during concrete plug-in teardown.
     virtual ~IAIObjectPlugIn() {}                                                // +0x00/+0x04
     // The plug-in's index - AIObject::aiObjectAddPlugIn switches on it (IAIObjectFlags values).
     virtual int getId() const = 0;                                              // +0x08 / PE +0x04
@@ -40,6 +41,7 @@ public:
 class IAIObjectArmament : public IAIObjectPlugIn
 {
 public:
+    // BF2.exe 0x00828CD0.
     explicit IAIObjectArmament(IAIObject* object) : m_object(object) {}
     virtual ~IAIObjectArmament() = 0;
 
@@ -193,6 +195,7 @@ protected:
 class IAIObjectPhysical : public IAIObjectPlugIn
 {
 public:
+    // BF2.exe 0x00828CB0.
     explicit IAIObjectPhysical(IAIObject* object) : m_object(object) {}
     virtual ~IAIObjectPhysical() {}
 

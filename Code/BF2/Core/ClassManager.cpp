@@ -14,6 +14,7 @@ namespace dice {
 namespace hfe {
 
 // Starts with one reference and leaves singletons uninitialized.
+// BF2VoipServer.exe 0x0040C860
 ClassManager::ClassManager()
     : m_refCount(1)             // +0x04
     , m_singletonsInit(false)   // +0x38, 0x83B9F51 - latched true later by initSingletons()
@@ -23,9 +24,20 @@ ClassManager::ClassManager()
     // header nodes and one three-null vector, in declaration order.
 }
 
-// Destroys the registry containers. Registered singletons must be unregistered separately before destruction.
+// Reports remaining servers, then unregisters normal singletons in reverse name order.
+// Original: dedicated ELF 0x083BA540; BF2VoipServer.exe 0x0040C090.
+// BF2VoipServer.exe 0x0040C090.
 ClassManager::~ClassManager()
 {
+    if (!m_classServerTree.empty())
+    {
+        Debug(DebugTypeError, "Core/ClassManager.cpp", 32, "")
+            << m_classServerTree.size()
+            << " Server(s) not released, please run DEBUG build and check result again to find out location!";
+    }
+
+    while (!m_normalSingletons.empty())
+        unregisterSingleton((--m_normalSingletons.end())->first);
 }
 
 // registerServer - the central routine of the class system.
@@ -33,6 +45,7 @@ ClassManager::~ClassManager()
 // A module hands over two lists and ClassManager absorbs both: every class it can construct, and
 // every named singleton it wants created. Both lists are built by the module on demand rather than
 // held statically, which is why they are vectors passed by reference and destroyed on the way out.
+// BF2VoipServer.exe 0x0040C330
 void ClassManager::registerServer(IClassServer* server)
 {
     addServer(server);
@@ -81,6 +94,7 @@ void ClassManager::registerServer(IClassServer* server)
 // Walks the named-singleton map and instantiates everything that asked to be created at init time.
 // Note the bit: this tests flags & 1. registerSingleton tests flags & 2 to decide whether to create
 // immediately at registration instead. They are different bits and different moments.
+// BF2VoipServer.exe 0x0040AA30
 void ClassManager::initSingletons()
 {
     for (std::map<std::string, SingletonInfo>::iterator it = m_normalSingletons.begin();
@@ -97,6 +111,7 @@ void ClassManager::initSingletons()
 // Replaces whatever the global currently holds. Note the double indirection: SingletonInfo::instance
 // is the address of the global pointer variable, so this writes through it and every holder of that
 // global sees the new object.
+// BF2VoipServer.exe 0x00409400
 void ClassManager::createSingleton(const std::string& name, SingletonInfo& info)
 {
     IBase* previous = *info.instance;
@@ -114,6 +129,7 @@ void ClassManager::createSingleton(const std::string& name, SingletonInfo& info)
 
 // Creates class cid through its registered factory, requesting iid and passing outer for aggregation.
 // Returns null when the class is not registered; otherwise returns the factory result.
+// BF2VoipServer.exe 0x0040A940
 IBase* ClassManager::createInstance(unsigned int cid, unsigned int iid, IBase* outer)
 {
     ClassInfo info;
@@ -124,6 +140,7 @@ IBase* ClassManager::createInstance(unsigned int cid, unsigned int iid, IBase* o
 
 // Creates the default implementation of iid, returning null when no default class is registered.
 // The first argument is an interface ID, not a class ID.
+// BF2VoipServer.exe 0x00408E10
 IBase* ClassManager::createInstance(unsigned int iid, IBase* outer)
 {
     unsigned int cid;
@@ -134,6 +151,7 @@ IBase* ClassManager::createInstance(unsigned int iid, IBase* outer)
 
 // Creates an instance from a by-value class name by looking up ClassInfo and invoking its factory.
 // Does not delegate through getClassID; preserve the independent lookup and factory call.
+// BF2VoipServer.exe 0x0040A990
 IBase* ClassManager::createInstance(std::string name, unsigned int iid, IBase* outer)
 {
     ClassInfo info;
@@ -149,6 +167,7 @@ IBase* ClassManager::createInstance(std::string name, unsigned int iid, IBase* o
 // Flag 0x1 defers construction to initSingletons; flag 0x4 denotes an existing instance.
 // Unknown class IDs use an "Unknown ID" display name and still attempt construction.
 // This updates m_normalSingletons only; simple singletons use their separate API.
+// BF2VoipServer.exe 0x0040BED0
 void ClassManager::registerSingleton(const SingletonRegInfo& info)
 {
     // Built as a local first and copied into the map second - that is the order the binary uses
@@ -178,6 +197,7 @@ void ClassManager::registerSingleton(const SingletonRegInfo& info)
 // Finds the first matching class record by scanning registration order.
 // Names compare without case; IDs compare exactly. Earlier duplicate registrations shadow later ones.
 // On a match, copies the factory, class ID and name to the output record.
+// BF2VoipServer.exe 0x00409CE0
 bool ClassManager::getClassInfo(unsigned int classId, ClassInfo& out)
 {
     for (std::vector<ClassInfo>::iterator it = m_classInfos.begin(); it != m_classInfos.end(); ++it)
@@ -185,6 +205,7 @@ bool ClassManager::getClassInfo(unsigned int classId, ClassInfo& out)
     return false;
 }
 
+// BF2VoipServer.exe 0x00409D30
 bool ClassManager::getClassInfo(const std::string& name, ClassInfo& out)
 {
     for (std::vector<ClassInfo>::iterator it = m_classInfos.begin(); it != m_classInfos.end(); ++it)
@@ -193,6 +214,7 @@ bool ClassManager::getClassInfo(const std::string& name, ClassInfo& out)
 }
 
 // Looks up iid's default class; writes cid only on success and returns whether a mapping exists.
+// BF2VoipServer.exe 0x0040A850
 bool ClassManager::getDefaultClass(unsigned int iid, unsigned int& cid)
 {
     std::map<unsigned int, unsigned int>::iterator it = m_defaultClasses.find(iid);
@@ -204,17 +226,20 @@ bool ClassManager::getDefaultClass(unsigned int iid, unsigned int& cid)
 
 // IBase reference-count and interface operations precede the destructor slots.
 
+// BF2VoipServer.exe 0x0040C2F0
 void ClassManager::addRef()
 {
     ++m_refCount;
 }
 
+// BF2VoipServer.exe 0x0040C300
 int ClassManager::getRef()
 {
     return m_refCount;
 }
 
 // Releases one reference, deleting this object at zero. Returns the remaining count.
+// BF2VoipServer.exe 0x0040C310
 int ClassManager::release()
 {
     --m_refCount;
@@ -226,6 +251,7 @@ int ClassManager::release()
 
 // `cmovz` in the ELF; an if/else here. Both ids yield the same pointer, which is correct only
 // because the inheritance is single and non-virtual.
+// BF2VoipServer.exe 0x0040C2C0
 void* ClassManager::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase)
@@ -237,6 +263,7 @@ void* ClassManager::queryInterface(unsigned int iid) const
 
 // Registers a server with an empty mapped string and takes a reference.
 // [UNRESOLVED] The discarded findServer call and unused mapped string retain their observed behavior.
+// BF2VoipServer.exe 0x0040AFC0
 void ClassManager::addServer(IClassServer* server)
 {
     findServer(server);
@@ -263,6 +290,7 @@ void ClassManager::removeServer(IClassServer* server)
 // Unregisters singleton rows before class rows, both in reverse registration order.
 // Class removal uses case-sensitive equality although lookup is case-insensitive, and erases the
 // find result without an end check. [UNRESOLVED] purpose of the discarded findServer result.
+// BF2VoipServer.exe 0x0040C620
 void ClassManager::unregisterServer(IClassServer* server)
 {
     findServer(server);
@@ -291,6 +319,7 @@ void ClassManager::unregisterServer(IClassServer* server)
 }
 
 // Sets the default class used to satisfy the given interface ID.
+// BF2VoipServer.exe 0x0040BEB0
 void ClassManager::setDefaultClass(unsigned int iid, unsigned int classId)
 {
     m_defaultClasses[iid] = classId;
@@ -298,6 +327,7 @@ void ClassManager::setDefaultClass(unsigned int iid, unsigned int classId)
 
 // getClassName - 0x83BB8D0, 161 bytes. A getClassInfo wrapper. The 161 bytes are one ClassInfo
 // local whose std::string member has to be constructed and destroyed on both exit paths.
+// BF2VoipServer.exe 0x0040A890
 bool ClassManager::getClassName(unsigned int classId, std::string& name)
 {
     ClassInfo info;
@@ -309,6 +339,7 @@ bool ClassManager::getClassName(unsigned int classId, std::string& name)
 
 // getClassID - 0x83BB980, 153 bytes. The same wrapper the other way round, and note that it goes
 // through getClassInfo(const std::string&) - so the name lookup is case-insensitive here too.
+// BF2VoipServer.exe 0x0040A8F0
 bool ClassManager::getClassID(const std::string& name, unsigned int& classId)
 {
     ClassInfo info;
@@ -320,6 +351,7 @@ bool ClassManager::getClassID(const std::string& name, unsigned int& classId)
 
 // Changes a registered singleton's class, recreating the instance immediately after singleton initialization.
 // Returns false when name is not registered.
+// BF2VoipServer.exe 0x0040A9E0
 bool ClassManager::setSingletonClass(const std::string& name, unsigned int classId)
 {
     std::map<std::string, SingletonInfo>::iterator it = m_normalSingletons.find(name);
@@ -335,6 +367,7 @@ bool ClassManager::setSingletonClass(const std::string& name, unsigned int class
 }
 
 // Always returns false without modifying classId, matching the original implementation.
+// BF2VoipServer.exe 0x00408E50
 bool ClassManager::getSingletonClass(const std::string& name, unsigned int& classId)
 {
     return false;
@@ -342,6 +375,7 @@ bool ClassManager::getSingletonClass(const std::string& name, unsigned int& clas
 
 // Removes the named singleton. Flags 0x1/0x2 transfer ownership to ClassManager, so those
 // entries release their object and clear its global. Flag 0x4 entries only unregister.
+// BF2VoipServer.exe 0x0040B050
 void ClassManager::unregisterSingleton(const std::string& name)
 {
     std::map<std::string, SingletonInfo>::iterator it = m_normalSingletons.find(name);
@@ -362,6 +396,7 @@ void ClassManager::unregisterSingleton(const std::string& name)
 }
 
 // Returns the registered singleton instance, or null for an unknown name or an instance not yet created.
+// BF2VoipServer.exe 0x0040AAB0
 IBase* ClassManager::getSingleton(const std::string& name)
 {
     std::map<std::string, SingletonInfo>::iterator it = m_normalSingletons.find(name);
@@ -371,6 +406,7 @@ IBase* ClassManager::getSingleton(const std::string& name)
 }
 
 // Queries the named singleton for iid. A registered entry must already have a non-null instance.
+// BF2VoipServer.exe 0x0040AAE0
 void* ClassManager::getSingletonAs(const std::string& name, unsigned int iid)
 {
     std::map<std::string, SingletonInfo>::iterator it = m_normalSingletons.find(name);
@@ -382,18 +418,21 @@ void* ClassManager::getSingletonAs(const std::string& name, unsigned int iid)
 }
 
 // Registers a borrowed pointer by name. Re-registering an existing name keeps the first pointer.
+// BF2VoipServer.exe 0x0040B0B0
 void ClassManager::registerSimpleSingleton(const std::string& name, void* p)
 {
     m_simpleSingletons.insert(std::make_pair(name, p));
 }
 
 // Removes the name without releasing or deleting its borrowed pointer.
+// BF2VoipServer.exe 0x0040C790
 void ClassManager::unregisterSimpleSingleton(const std::string& name)
 {
     m_simpleSingletons.erase(name);
 }
 
 // getSimpleSingleton - 0x83BC4B0, 62 bytes. const, and the only const lookup in the class.
+// BF2VoipServer.exe 0x0040AB20
 void* ClassManager::getSimpleSingleton(const std::string& name) const
 {
     std::map<std::string, void*>::const_iterator it = m_simpleSingletons.find(name);
@@ -405,6 +444,7 @@ void* ClassManager::getSimpleSingleton(const std::string& name) const
 // diagnostics
 
 // Returns singleton names with simple entries before normal entries; preserve heading text and order.
+// BF2VoipServer.exe 0x00409D90
 std::string ClassManager::getPrintableSingletonList() const
 {
     std::stringstream ss;
@@ -423,6 +463,7 @@ std::string ClassManager::getPrintableSingletonList() const
 }
 
 // Appends registered class names containing sub. Matching is case-sensitive; out is not cleared.
+// BF2VoipServer.exe 0x0040C950
 void ClassManager::getAllClassIncludingSubstring(const std::string& sub,
                                                  std::vector<std::string>& out) const
 {

@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // gameswf_xml.h      -- Rob Savoye <rob@welcomehome.org> 2005
 
 // This source code has been donated to the Public Domain.  Do
@@ -55,7 +59,7 @@ namespace gameswf
          it != s_intervals.end(); ++it)
     {
       interval_record& record = it->second;
-      if ((long double)record.milliseconds * 0.001f < (long double)movie_time - record.last_fire
+      if ((bf2x87::Real)record.milliseconds * 0.001f < (bf2x87::Real)movie_time - record.last_fire
           || record.last_fire == 0.0f)
       {
         record.last_fire = movie_time;

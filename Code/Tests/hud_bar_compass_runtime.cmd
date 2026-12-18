@@ -1,8 +1,8 @@
 @echo off
 setlocal
 rem [TEMP] Native x86 fixture for Bf2BarNode, Bf2CompassNode, Bf2EffectNode,
-rem Bf2ColorEffect and their sixteen HUD builder rows. /FORCE:UNRESOLVED only
-rem covers the split node, map node and logical data classes these never call.
+rem Bf2ColorEffect and their sixteen HUD builder rows. Unused builder/node
+rem methods still need /FORCE:UNRESOLVED; every executed dependency must resolve.
 call "%~dp0..\Build\vsdevcmd.cmd" x86
 set "TASK_ROOT=%~dp0..\.."
 if not defined BF2_BUILD_OUT set "BF2_BUILD_OUT=%~dp0..\Build\obj_hud_bar_compass_20260914"
@@ -20,7 +20,8 @@ for %%S in (Debug StringUtil EventManager) do (
   if errorlevel 1 exit /b 1
   call set "TASK_OBJECTS=%%TASK_OBJECTS%% "%BF2_BUILD_OUT%\%%S.obj""
 )
-for %%S in (Bf2PictureNode Bf2BarNode Bf2CompassNode Bf2EffectNode Bf2ColorEffect Bf2TransformNode BfTransformNode HudBlinker HudColors) do (
+rem createPictureNode calls widescreen::enabled even for an unattached System.
+for %%S in (Bf2PictureNode Bf2BarNode Bf2CompassNode Bf2EffectNode Bf2ColorEffect Bf2TransformNode BfTransformNode HudBlinker HudColors HudWidescreen) do (
   cl %TASK_FLAGS% /FI"%TASK_ROOT%\Code\BF2\Core\BuildConfig.h" "%TASK_ROOT%\Code\BF2\Menu\%%S.cpp" /Fo"%BF2_BUILD_OUT%\%%S.obj"
   if errorlevel 1 exit /b 1
   call set "TASK_OBJECTS=%%TASK_OBJECTS%% "%BF2_BUILD_OUT%\%%S.obj""

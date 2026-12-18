@@ -49,7 +49,19 @@ namespace dice {
 namespace hfe {
 namespace io {
 
+#if !defined(_WIN32)
+// ELF 0x0847E520: the original reports Error, leaves the list untouched, and, if
+// the diagnostic is filtered, returns whether the existing list contains entries.
+bool UDPSocket::getNonLocalInterfaceList(std::vector<Address>& addresses)
+{
+    Debug(DebugTypeError, "IO/Network/NetworkLayer/Socket/UDPSocket.cpp", 623, "")
+        << "getNonLocalInterfaceList";
+    return !addresses.empty();
+}
+#endif
+
 // Starts with an invalid socket, empty addresses, nonblocking mode and no simulated packet loss.
+// BF2VoipServer.dll 0x1000A870
 UDPSocket::UDPSocket()
     : m_socket(-1)                                      // +0x04  invalid, not 0
     , m_useOwnAddress(false)                            // +0x19  send's selector
@@ -74,6 +86,7 @@ UDPSocket::~UDPSocket()
 }
 
 // Closes an open socket and resets its handle to -1. Safe when already closed.
+// BF2VoipServer.dll 0x1000A3A0
 void UDPSocket::close()
 {
     if (m_socket != -1)
@@ -85,6 +98,7 @@ void UDPSocket::close()
 
 // Sets the broadcast destination port; zero disables broadcast. Returns false if the socket option fails.
 // The option length remains one byte, including on systems that reject it.
+// BF2VoipServer.dll 0x1000A3C0
 bool UDPSocket::setBroadcast(unsigned short port)
 {
     m_useOwnAddress = port != 0;
@@ -122,6 +136,7 @@ void UDPSocket::showError()
 // receiveFrom remembers the sender. send targets either the configured address or that last peer,
 // depending on m_useOwnAddress, and increments m_packetsSent only after a successful sendto.
 // IPv4 address length remains 16. [PLATFORM] use each socket API's native buffer and length types.
+// BF2VoipServer.dll 0x1000AA10
 int UDPSocket::send(const unsigned char* buffer, int size)
 {
     // the selector - see the note above
@@ -139,6 +154,7 @@ int UDPSocket::send(const unsigned char* buffer, int size)
     return 1;                                           // 1, not the byte count
 }
 
+// BF2VoipServer.dll 0x1000AA90
 int UDPSocket::receiveFrom(unsigned char* buffer, int size)
 {
 #if defined(_WIN32)
@@ -159,6 +175,7 @@ int UDPSocket::receiveFrom(unsigned char* buffer, int size)
     return result;
 }
 
+// BF2VoipServer.dll 0x1000AA60
 int UDPSocket::receive(unsigned char* buffer, int size)
 {
     const int result = ::recv(static_cast<NativeSocket>(m_socket),
@@ -173,11 +190,13 @@ int UDPSocket::receive(unsigned char* buffer, int size)
 
 // Changes the socket's blocking mode. Returns false on OS failure and retains the previous cached value.
 // [PLATFORM] POSIX uses fcntl; Windows uses ioctlsocket.
+// BF2VoipServer.dll 0x1000A460
 bool UDPSocket::getBlockingMode() const
 {
     return m_blocking;                                  // +0x2B
 }
 
+// BF2VoipServer.dll 0x1000A470
 bool UDPSocket::setBlockingMode(bool blocking)
 {
 #if defined(_WIN32)
@@ -217,6 +236,7 @@ bool UDPSocket::equalAddress(const Address* a, const Address* b)
 }
 
 // Writes the IPv4 address as a.b.c.d:port and returns true.
+// BF2VoipServer.dll 0x1000A700
 bool UDPSocket::UDPaddressToString(const Address& address, std::string* out)
 {
     char s[32];
@@ -239,6 +259,7 @@ bool UDPSocket::UDPaddressToString(const Address& address, std::string* out)
 }
 
 // Copies a peer address, clamps its stored length to 16 bytes and selects it for subsequent sends.
+// BF2VoipServer.dll 0x1000A790
 void UDPSocket::setPeerAddress(const Address& address)
 {
     m_peerAddress.length = address.length;              // +0x2A <- +0x10
@@ -253,12 +274,14 @@ void UDPSocket::setPeerAddress(const Address& address)
 }
 
 // `add eax, 1Ah; retn` - the member itself, by reference. No copy.
+// BF2VoipServer.dll 0x1000A7F0
 const ISocket::Address& UDPSocket::getPeerAddress() const
 {
     return m_peerAddress;
 }
 
 // `mov eax, [eax+4]` - the raw sin_addr, network byte order, straight out of the caller's Address.
+// BF2VoipServer.dll 0x1000A7E0
 unsigned int UDPSocket::getChallengeIp(const Address& address) const
 {
     const struct sockaddr_in* const sa =
@@ -267,6 +290,7 @@ unsigned int UDPSocket::getChallengeIp(const Address& address) const
 }
 
 // Formats an IPv4 address and port through UDPaddressToString and returns its success result.
+// BF2VoipServer.dll 0x1000A8D0
 bool UDPSocket::addressToString(const Address& address, std::string* out)
 {
     return UDPaddressToString(address, out);
@@ -277,6 +301,7 @@ bool UDPSocket::addressToString(const Address& address, std::string* out)
 // longer than 15 characters, leaving out unchanged. The length test follows inet_addr.
 // The retail h_length/4 loop visits only one IPv4 address, so the additional-address list stays empty.
 // [PLATFORM] access hostent members by name; their widths and offsets differ between platforms.
+// BF2VoipServer.dll 0x1000ABE0; identity only, this voice copy differs from the current implementation
 int UDPSocket::nameToAddress(const std::string& addressAndPort, Address* out,
                              std::list<Address>* extraAddresses)
 {
@@ -354,6 +379,7 @@ int UDPSocket::nameToAddress(const std::string& addressAndPort, Address* out,
 
 // Splits at the last colon, defaulting port to zero when absent.
 // Port parsing uses atoi and truncates to unsigned short without range validation.
+// BF2VoipServer.dll 0x1000A5D0
 bool UDPSocket::stringToNameAndPort(const std::string& s, std::string* name, unsigned short* port)
 {
     *port = 0;                                          // 0x847DE94, before anything else
@@ -373,6 +399,7 @@ bool UDPSocket::stringToNameAndPort(const std::string& s, std::string* name, uns
 
 // Parses a numeric IPv4 address and port. An empty host means INADDR_ANY.
 // Does not resolve hostnames or reject inet_addr failures.
+// BF2VoipServer.dll 0x1000A680
 bool UDPSocket::stringToAddress(const std::string& s, struct sockaddr_in* addr)
 {
     memset(addr, 0, 16);                                // the four dword stores at 0x847DFC1
@@ -393,6 +420,7 @@ bool UDPSocket::stringToAddress(const std::string& s, struct sockaddr_in* addr)
 // Entry overwrites m_socket with zero. Failure closes the descriptor without resetting the member,
 // so destruction may attempt to close it again; preserve this retail behavior.
 // [PLATFORM] use native option constants rather than copied Linux numeric values.
+// BF2VoipServer.dll 0x1000A920; identity only, this voice copy differs from the current implementation
 bool UDPSocket::listen(std::string addressAndPort, bool blocking)
 {
     m_socket = 0;                                       // 0x847DDA9  see above
@@ -439,6 +467,7 @@ bool UDPSocket::listen(std::string addressAndPort, bool blocking)
 
 // Creates a UDP socket bound to any interface on an ephemeral port, with the requested blocking mode.
 // [PLATFORM] Windows reports wsaemfile through an error diagnostic.
+// BF2VoipServer.dll 0x1000A4B0
 bool UDPSocket::create(bool blocking)
 {
     struct sockaddr_in addr;
@@ -472,6 +501,7 @@ bool UDPSocket::create(bool blocking)
 
 // Creates a nonblocking socket and copies the peer address. Returns the create result; the Boolean argument is ignored.
 // No OS connect occurs, and copying leaves the length and broadcast selector unchanged.
+// BF2VoipServer.dll 0x1000A8F0
 bool UDPSocket::connect(const Address& address, bool)
 {
     const bool result = create(false);
@@ -481,6 +511,7 @@ bool UDPSocket::connect(const Address& address, bool)
 
 // ELF 0x847E4A0 / PE 0x6677A0. Fixed telemetry words, written in the observed order, no null guard.
 // [PLATFORM] The PE writes two additional words; the ELF leaves them untouched.
+// BF2VoipServer.dll 0x1000A800
 bool UDPSocket::getPacketInfo(PacketInfo* info)
 {
     info->value04 = 1448;

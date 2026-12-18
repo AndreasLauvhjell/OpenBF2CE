@@ -68,7 +68,7 @@ void* ObjectSpawnerTemplate::queryInterface(unsigned int iid) const
     if (iid == IID_ISimpleObjectTemplate)
         return static_cast<ISimpleObjectTemplate*>(const_cast<ObjectSpawnerTemplate*>(this));
     if (iid == IID_IObjectSpawnerTemplate)
-        return const_cast<void**>(&pVMT_IObjectSpawnerTemplate);         // this + 0x164
+        return static_cast<IObjectSpawnerTemplate*>(const_cast<ObjectSpawnerTemplate*>(this));
     if (iid == io::IID_IConsoleSaveable)
         return static_cast<io::IConsoleSaveable*>(const_cast<ObjectSpawnerTemplate*>(this));
     return 0;

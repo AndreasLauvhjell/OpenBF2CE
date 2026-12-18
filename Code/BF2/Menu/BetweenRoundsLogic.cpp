@@ -37,6 +37,7 @@ namespace io { extern IBase* inputDeviceManager; }    // Core/Globals.cpp; PE 0x
 // layout and the Shift/Caps Lock state, as ToAsciiEx translates with GetKeyboardState. Writes one
 // character and returns 1, or returns 0 when the key produces none or one outside the 8-bit range
 // the ANSI call answers in.
+// BF2.exe 0x006ADC30.
 int menuScanCodeToChar(unsigned int scanCode, unsigned short* character)
 {
     host::ClientHost& host = host::ClientHost::instance();
@@ -47,6 +48,7 @@ int menuScanCodeToChar(unsigned int scanCode, unsigned short* character)
     return 1;
 }
 #else
+// BF2.exe 0x006ADC30.
 int menuScanCodeToChar(unsigned int scanCode, unsigned short* character)
 {
     static const HKL layout = GetKeyboardLayout(0);
@@ -60,6 +62,7 @@ int menuScanCodeToChar(unsigned int scanCode, unsigned short* character)
 
 // The string is constructed between the console pointer and the mouse state, which is
 // where the member sits; the four tail stores follow it.
+// BF2.exe 0x004A3CF0.
 BetweenRoundsLogic::BetweenRoundsLogic()
     : m_refCount(1), m_swiffActive(false), m_frameActive(false), m_player(0), m_host(0), m_render(0),
       m_console(0), m_mouseDown(false), m_mouseX(0), m_mouseY(0), m_escapeHandled(false)
@@ -72,6 +75,7 @@ BetweenRoundsLogic::~BetweenRoundsLogic()
     deactivate();
 }
 
+// BF2.exe 0x004102C5.
 IBase* BetweenRoundsLogic::create(unsigned int iid, IBase* outer)
 {
     if (outer)
@@ -92,16 +96,19 @@ int   BetweenRoundsLogic::release()
         delete this;                                   // slot +0x5C(1)
     return left;
 }
+// BF2.exe 0x004A4550.
 void* BetweenRoundsLogic::queryInterface(unsigned int iid) const
 {
     if (iid == 1 || iid == IID_IMenuLogic)
         return const_cast<BetweenRoundsLogic*>(this);
     return 0;
 }
+// BF2.exe 0x004A3CB0.
 unsigned int BetweenRoundsLogic::getClassId() const { return CID_BetweenRoundsLogic; }
 
 // Initializes the loading-screen player, host and console.
 // Early failures leave the active flag set and require normal teardown of partial state.
+// BF2.exe 0x004A37E0.
 bool BetweenRoundsLogic::init()
 {
     bf2Engine->bf2EngineSetup->initSwiff();                                   // 0x446CB0, result dropped
@@ -155,6 +162,7 @@ bool BetweenRoundsLogic::init()
 // the mouse device back on, the control-map backups dropped, then - only when the menu
 // had been enabled - the renderer flag lowered, the (10, 2) Disable event and the SwiffPlayer.dll
 // unload. The m_host null test guards only the flag; MainMenuLogic has no equivalent call at all.
+// BF2.exe 0x004A3A60.
 void BetweenRoundsLogic::deactivate()
 {
     io::IInputDevice* mouse = static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse);
@@ -184,6 +192,7 @@ ui::ISwiffRender* BetweenRoundsLogic::getSwiffRender() const { return m_render; 
 
 // the movie, then the input devices, both with the same unclamped wall delta. The second
 // call is what MainMenuLogic::update does not do.
+// BF2.exe 0x004A44E0.
 void BetweenRoundsLogic::update(double wallDelta)
 {
     m_player->update(static_cast<float>(wallDelta));                          // +0x18
@@ -194,6 +203,7 @@ void BetweenRoundsLogic::update(double wallDelta)
 // the renderer's word alone - unlike MainMenuLogic, the loaded-movie test is absent, so a frame
 // begins here before endOfRound.swf has finished loading.
 // The host is re-fetched from the player for each of the two questions, as shipped.
+// BF2.exe 0x004A3AE0.
 bool BetweenRoundsLogic::beginFrame()
 {
     const bool pending = m_player->getSwiffHost()->getFlag7B8();              // +0x5C then +0xCC
@@ -213,7 +223,9 @@ bool BetweenRoundsLogic::beginFrame()
     return true;
 }
 
+// BF2.exe 0x004A2C50.
 void BetweenRoundsLogic::display() { m_player->display(); }                   // +0x1C
+// BF2.exe 0x004A4530.
 void BetweenRoundsLogic::endFrame()
 {
     m_render->endFrame();                                                     // +0xD0
@@ -221,6 +233,7 @@ void BetweenRoundsLogic::endFrame()
 }
 
 // Queries menu input without clipboard handling.
+// BF2.exe 0x004A3BB0.
 void BetweenRoundsLogic::handleInput(io::GameInput&)
 {
     m_player->queueMouseState(m_mouseX, m_mouseY, m_mouseDown);               // +0x30
@@ -270,6 +283,7 @@ void BetweenRoundsLogic::onResize(unsigned int width, unsigned int height)
 }
 
 // Handles Escape once for this menu instance; subsequent presses have no effect.
+// BF2.exe 0x004A3D30.
 void BetweenRoundsLogic::onEscape()
 {
     if (game && game->isPlayingDemo())                                        // PE +0xDC
@@ -305,6 +319,7 @@ void BetweenRoundsLogic::onMouseMove(int x, int y)
     m_mouseX = x;
     m_mouseY = y;
 }
+// BF2.exe 0x004A3B60.
 void BetweenRoundsLogic::onMouseButtonDown()
 {
     if (m_host->getBusy())                                                    // +0x2B8
@@ -312,10 +327,12 @@ void BetweenRoundsLogic::onMouseButtonDown()
     m_mouseDown = true;
     m_player->legacyModeOff();                                                // +0x74
 }
+// BF2.exe 0x004A40A0.
 void BetweenRoundsLogic::onMouseButtonUp()
 {
     m_mouseDown = false;
 }
+// BF2.exe 0x004A3B90.
 void BetweenRoundsLogic::onMouseDoubleClick()
 {
     if (m_host->getBusy())                                                    // +0x2B8

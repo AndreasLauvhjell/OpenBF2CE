@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../Platform/NumericPolicyCheck.h"
+#endif
+
 // Static-mesh instance rendering, visibility and shadow state.
 
 
@@ -1073,13 +1077,14 @@ int StaticMesh::getRef() const
 // convention, where 1 means "and free the storage".
 int StaticMesh::release()
 {
-    --m_refCount;
-    if (m_refCount == 0)
+    // PE 0x10103C20 keeps the decremented count in esi across the deleting destructor.
+    const int remaining = --m_refCount;
+    if (remaining == 0)
     {
         typedef void (__thiscall* DeletingDtorFn)(void*, int);
         reinterpret_cast<DeletingDtorFn>(m_vptr[0x34 / 4])(this, 1);
     }
-    return m_refCount;
+    return remaining;
 }
 
 // PE 0x10103A70, +0x0C.

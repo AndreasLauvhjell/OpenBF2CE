@@ -1,3 +1,6 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
 // Menu texture loading, transformed quad drawing and canvas editing.
 
 #ifdef BF2_IMAGE_RENDDX9
@@ -659,7 +662,7 @@ void MemeTexture::unsupportedOperation()
 // PE 0x100889D0
 bool MemeTexture::drawUV(void* request, float u0, float v0, float u1, float v1)
 {
-// MSVC x64 takes the float arm too: its long double is binary64, so bf2x87::wide stops there.
+// MSVC x64 evaluates these ordinary float expressions in binary32; x86 keeps its legacy path.
 #if defined(_MSC_VER)
     quadDrawerSubmit(g_QuadDrawer, this, request,
                      u0 * m_uvWidth + m_uOffset, v0 * m_uvHeight + m_vOffset,

@@ -1,6 +1,11 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Per-team UAV management.
 
 #include "UAVVehicleManager.h"
+#include "UAVVehicleMath.h"
 
 #include "CommanderToolsManager.h"
 #include "UAVVehicle.h"
@@ -197,8 +202,11 @@ void UAVVehicleManager::initUAVVehicle(int team)
         if (ratio > 1.0f)
             bankArgument = 1.0f;
     }
-    vehicle->m_turnRate =
-        static_cast<float>(std::asin(bankArgument) * 57.295776) / -1.9f;
+#if !DEDICATED || defined(_WIN32)
+    vehicle->m_turnRate = uavmath::turnRatePE(bankArgument);
+#else
+    vehicle->m_turnRate = uavmath::turnRateELF(bankArgument);
+#endif
 
     const float sampleRadius = radius + 5.0f;
     const float sampleRadiusSquared = sampleRadius * sampleRadius;

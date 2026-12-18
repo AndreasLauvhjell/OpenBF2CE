@@ -50,6 +50,34 @@ protected:
     ConnectionStatus m_connectionStatus;            // +4C / +5C; deliberately not initialized by ctor
 };
 
+class NetworkLineGraph;
+class NetworkBlockGraph;
+
+// Four lazily created graphs over the aggregate telemetry. Construction and
+// destruction do not register or unregister graphs with the renderer.
+class GraphicalNetworkStats : public BasicNetworkStats
+{
+public:
+    GraphicalNetworkStats();
+    virtual ~GraphicalNetworkStats();
+    virtual void update();
+    void initGraphs();
+    void updateGraphs();
+
+private:
+    friend struct NetworkStatsTestAccess;
+    // [INFERRED] member names; ELF constructor stores and graph calls prove order/types.
+    NetworkLineGraph* m_sentGraph;       // ELF +68
+    NetworkLineGraph* m_receivedGraph;   // ELF +6C
+    NetworkBlockGraph* m_streamGraph;    // ELF +70
+    NetworkBlockGraph* m_ghostGraph;     // ELF +74
+};
+
+// Map size and ARGB colours in registration-name order. The caller supplies
+// space for getStatsSize() colours; components truncate and wrap to eight bits.
+unsigned int getStatsSize();
+bool getNetworkableColors(unsigned int* colors);
+
 class RegistredNetworkStats
 {
 public:

@@ -26,6 +26,7 @@ PasswordCodec::PasswordCodec() // PE66E7D0
 {
 }
 
+// BF2.exe 0x005B0190.
 PasswordCodec::~PasswordCodec() // PE5B0190
 {
     if (m_blob) {
@@ -39,6 +40,7 @@ PasswordCodec::~PasswordCodec() // PE5B0190
     }
 }
 
+// BF2.exe 0x005B01C0.
 bool PasswordCodec::encode(const std::string& plain) // PE5B01C0
 {
     // The input blob is filled (terminator included) before the empty test, as shipped.
@@ -73,6 +75,7 @@ bool PasswordCodec::encode(const std::string& plain) // PE5B01C0
 #endif
 }
 
+// BF2.exe 0x005B0400.
 void PasswordCodec::write(std::ostream& stream) // PE5B0400
 {
     for (unsigned int i = 0; i < m_blob->cbData; ++i)
@@ -80,6 +83,7 @@ void PasswordCodec::write(std::ostream& stream) // PE5B0400
                << (unsigned int)m_blob->pbData[i];
 }
 
+// BF2.exe 0x005B0260.
 void PasswordCodec::readHexPairs(const std::string& text, unsigned char* out) // PE5B0260
 {
     const unsigned int count = static_cast<unsigned int>(text.size() >> 1);   // a 32-bit count, as in the image
@@ -94,6 +98,7 @@ void PasswordCodec::readHexPairs(const std::string& text, unsigned char* out) //
     }
 }
 
+// BF2.exe 0x005B0320.
 bool PasswordCodec::decode(std::string& text) // PE5B0320
 {
     const unsigned int count = static_cast<unsigned int>(text.size() >> 1);   // a 32-bit count, as in the image

@@ -90,28 +90,32 @@ void psmEmissionDirection(float* output, void* descriptor, void* self)
 // PE 0x10181100: five draws even when all dimensions are zero.
 void psmEmissionSphere(float* output, void* descriptor, void* self, float* particle)
 {
-    const float phi = static_cast<float>(psmEmissionRandomInteger() * static_cast<double>(3.7450703871400037e-7f));
-    const double theta = psmEmissionRandomInteger() * static_cast<double>(1.8725351935700019e-7f);
-    const float savedTheta = static_cast<float>(theta);
-    const float sineTheta = static_cast<float>(::sin(theta));
+    using namespace bf2x87;
+    const float phi = store(mul(wideExact(psmEmissionRandomInteger()), 3.7450703871400037e-7f));
+    const Real theta = mul(wideExact(psmEmissionRandomInteger()), 1.8725351935700019e-7f);
+    const float savedTheta = store(theta);
+    const float sineTheta = store(sineOperand(theta));
     const float yRandom = static_cast<float>(psmEmissionUnit());
     const float xRandom = static_cast<float>(psmEmissionUnit());
-    const double zRadius = psmEmissionRandomInteger() * static_cast<double>(psmDescriptor0<float>(descriptor,0x20))
-        * 0.000000059604644775390625;
-    const double xRadius = static_cast<double>(xRandom) * psmDescriptor0<float>(descriptor,0x18);
-    const double yRadius = static_cast<double>(yRandom) * psmDescriptor0<float>(descriptor,0x1C);
-    particle[18]=static_cast<float>(::cos(phi)*xRadius*sineTheta);
-    particle[19]=static_cast<float>(::sin(phi)*yRadius*sineTheta);
-    particle[20]=static_cast<float>(::cos(savedTheta)*zRadius);
+    const Real zRadius = mul(mul(wideExact(psmEmissionRandomInteger()),
+        psmDescriptor0<float>(descriptor,0x20)), 0.000000059604644775390625f);
+    const Real xRadius = mul(xRandom, psmDescriptor0<float>(descriptor,0x18));
+    const Real yRadius = mul(yRandom, psmDescriptor0<float>(descriptor,0x1C));
+    particle[18] = cosineProduct(wide(phi), xRadius, sineTheta);
+    particle[19] = sineProduct(wide(phi), yRadius, sineTheta);
+    particle[20] = cosineProduct(wide(savedTheta), zRadius);
     psmEmissionDirection(output,descriptor,self);
 }
 // PE 0x10181230. Shape1 emits radially; shape2 uses the configured direction. Largest-axis ties
 // select the first component. The distributions are sampled Z,Y,X, not X,Y,Z.
 void psmEmissionCylinder(float* output, void* descriptor, void* self, float* particle)
 {
-    const double angle=(psmEmissionSymmetric()*psmDescriptor0<float>(descriptor,0x70)
-        +psmDescriptor0<float>(descriptor,0x74))*0.01745329238474369f;
-    const float sine=static_cast<float>(::sin(angle)), cosine=static_cast<float>(::cos(angle));
+    using namespace bf2x87;
+    const Real angle = mul(add(mul(wideExact(psmEmissionSymmetric()),
+        psmDescriptor0<float>(descriptor,0x70)), psmDescriptor0<float>(descriptor,0x74)),
+        0.01745329238474369f);
+    const float cosine = store(cosineOperand(angle));
+    const float sine = store(sineOperand(angle));
     unsigned int axis=0;
     if(psmDescriptor0<float>(descriptor,0x1C)>psmDescriptor0<float>(descriptor,0x18))axis=1;
     if(psmDescriptor0<float>(descriptor,0x20)>psmDescriptor0<float>(descriptor,0x18+4*axis))axis=2;
@@ -144,37 +148,9 @@ void psmEmissionBox(float* output, void* descriptor, void* self, float* particle
 // PE10077DA0/E30/EC0 use the x87 fsincos on an explicitly rounded float angle.
 void psmEmissionRotation(Mat4& matrix, float degrees, unsigned int axis)
 {
-#if defined(_WIN32)
-    const float radians=degrees*0.01745329238474369f;
-    float sine,cosine;
-#if defined(_M_IX86)
-    __asm
-    {
-        fld radians
-        fsincos
-        fstp cosine
-        fstp sine
-    }
-#else
-    // [PLATFORM] x64: SSE2 arithmetic (x87 keeps 80-bit intermediates).
-    cosine=static_cast<float>(::cos(static_cast<double>(radians)));
-    sine=static_cast<float>(::sin(static_cast<double>(radians)));
-#endif
-    matrix=Mat4::getIdentity();
-    if(axis==0){matrix.m[5]=cosine;matrix.m[6]=sine;matrix.m[9]=-sine;matrix.m[10]=cosine;}
-    else if(axis==1){matrix.m[0]=cosine;matrix.m[2]=-sine;matrix.m[8]=sine;matrix.m[10]=cosine;}
-    else{matrix.m[0]=cosine;matrix.m[1]=-sine;matrix.m[4]=sine;matrix.m[5]=cosine;}
-#else
-// [CHOSEN, not recovered] Preserve the S2.1 POSIX numeric arm (docs/macos-port.md).
-    const float radians=degrees*0.01745329238474369f;
-    float sine,cosine;
-    // [CHOSEN, not recovered] Preserve x87 rounded angle and float sin/cos stores.
-    bf2x87::trig(radians, sine, cosine);
-    matrix=Mat4::getIdentity();
-    if(axis==0){matrix.m[5]=cosine;matrix.m[6]=sine;matrix.m[9]=-sine;matrix.m[10]=cosine;}
-    else if(axis==1){matrix.m[0]=cosine;matrix.m[2]=-sine;matrix.m[8]=sine;matrix.m[10]=cosine;}
-    else{matrix.m[0]=cosine;matrix.m[1]=-sine;matrix.m[4]=sine;matrix.m[5]=cosine;}
-#endif
+    if (axis == 0) setRotateXDeg(matrix, degrees);
+    else if (axis == 1) setRotateYDeg(matrix, degrees);
+    else setRotateZDeg(matrix, degrees);
 }
 // PE10078180: 3x3 product; order differs for the first row's first/last components.
 void psmEmissionRotateMultiply(Mat4& output,const Mat4& left,const Mat4& right)

@@ -9,6 +9,7 @@ class RuntimeTypeDescriptor : public TypeDescriptor
 {
 public:
     RuntimeTypeDescriptor() : TypeDescriptor("RuntimeObject") {}
+    // BF2.exe 0x0082BC10
     RuntimeObject* create() override // 82BC10 -> ordinary operator new via737D60
     {
         void* allocation = ::operator new(sizeof(RuntimeObject));
@@ -21,12 +22,15 @@ RuntimeTypeDescriptor runtimeType;
 
 RuntimeObject::~RuntimeObject() {}
 TypeDescriptor* RuntimeObject::getType() { return &runtimeType; }
+// BF2.exe 0x0082ACE0
+// BF2.exe 0x0082B9E0
 TypeDescriptor* RuntimeObject::getClassType() { return &runtimeType; }
 unsigned int RuntimeObject::getObjectSize() { return sizeof(RuntimeObject); }
 void RuntimeObject::destroy() { if (this) delete this; }
 bool RuntimeObject::createRuntime() { return true; }    // 0x5A5E20, real hook
 bool RuntimeObject::destroyRuntime() { return true; }   // 0x5A5E20, real hook
 
+// BF2.exe 0x0082A9F0
 Object::~Object() {}                                  // 0x835660 -> base destructor
 TypeDescriptor* Object::getClassType()
 {
@@ -46,6 +50,7 @@ bool Object::visit0x34(System* system, Stream* stream) { return streamProperties
 bool Object::visit0x38(System* system, Stream* stream) { return streamProperties(system, stream); }
 bool Object::visit0x3c(System* system, Stream* stream) { return streamProperties(system, stream); }
 
+// BF2.exe 0x0082BA00
 bool destroyRuntimeObject(RuntimeObject*& object)
 {
     if (object)
@@ -61,6 +66,7 @@ bool destroyRuntimeObject(RuntimeObject*& object)
     }
     return true;
 }
+// BF2.exe 0x0082BA40
 bool createRuntimeObject(RuntimeObject*& object, TypeDescriptor* type)
 {
     if (object)

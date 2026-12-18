@@ -11,16 +11,19 @@
 
 namespace VOIP {
 
+// BF2VoipServer.dll 0x10006090
 CClients::CClients()
 {
 }
 
+// BF2VoipServer.dll 0x10006010
 CClients::~CClients()
 {
 }
 
 // Rejects a zero session id or a single-channel index outside the client's outgoing sets, then
 // inserts; an existing row is left untouched (insert, not assign).
+// BF2VoipServer.dll 0x10005EB0
 VRESULT CClients::Add(unsigned short sessionId, const ClientData& data)
 {
     if (sessionId == 0 || data.m_singleChannel >= data.m_outgoingSets.size())
@@ -29,6 +32,7 @@ VRESULT CClients::Add(unsigned short sessionId, const ClientData& data)
     return VRESULT_SUCCESS;
 }
 
+// BF2VoipServer.dll 0x10006050
 VRESULT CClients::Remove(unsigned short sessionId)
 {
     std::map<unsigned short, ClientData>::iterator it = m_clients.find(sessionId);
@@ -38,12 +42,14 @@ VRESULT CClients::Remove(unsigned short sessionId)
     return VRESULT_SUCCESS;
 }
 
+// BF2VoipServer.dll 0x10005FD0
 VRESULT CClients::Reset()
 {
     m_clients.clear();
     return VRESULT_SUCCESS;
 }
 
+// BF2VoipServer.dll 0x10005D30
 ClientData* CClients::GetClientData(unsigned short sessionId)
 {
     std::map<unsigned short, ClientData>::iterator it = m_clients.find(sessionId);
@@ -59,6 +65,7 @@ std::map<unsigned short, ClientData>* CClients::GetClientDataMap()
 
 // Clears the multi-channel selection first, then range-checks the index (so a rejected index still
 // leaves the multi set empty, as shipped).
+// BF2VoipServer.dll 0x10005D60
 VRESULT CClients::SelectOutgoingSingleChannelSet(unsigned short sessionId, unsigned int channelIndex)
 {
     std::map<unsigned short, ClientData>::iterator it = m_clients.find(sessionId);
@@ -74,6 +81,7 @@ VRESULT CClients::SelectOutgoingSingleChannelSet(unsigned short sessionId, unsig
 
 // Marks the client multi-channel, clears the selection, then appends each in-range channel; an
 // out-of-range channel aborts the copy, leaving the ones already appended (as shipped).
+// BF2VoipServer.dll 0x10005DD0
 VRESULT CClients::SelectOutgoingMultiChannelSet(unsigned short sessionId, const std::vector<unsigned char>& channels)
 {
     std::map<unsigned short, ClientData>::iterator it = m_clients.find(sessionId);

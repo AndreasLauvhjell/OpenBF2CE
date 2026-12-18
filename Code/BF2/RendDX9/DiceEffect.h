@@ -6,6 +6,8 @@
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/PluginEntry.h"
+#include "../../RendDX9Abi/Frontier.h"
+#include "ShaderSource.h"
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -292,10 +294,23 @@ struct DiceEffect
     // Each splice preserves the terminal byte in sourceSize and restarts matching.
     void expandIncludes(DiceEffectSourcePattern& pattern, char*& text, unsigned int& textSize)
     {
+        // [CHOSEN, not recovered] The terrain-height fix also covers this loader: the
+        // shipped pattern accepts .fx, including the terrain pair. Splices free their
+        // old text, so retain the logical parent independently of its allocation.
+        const int rootIdentity = 0;
+        ShaderSourceScope sourceScope(&rootIdentity);
+        const std::string path = name + extension;
+        sourceScope.parents[&rootIdentity] = {path, std::string(text, textSize)};
         while (pattern.match(std::string(text)))
         {
+            std::string pair[2];
+            const std::string expandedParent(text, textSize);
+            if (terrainShaderIncludes(expandedParent, pair))
+                sourceScope.parents[&rootIdentity].bytes = expandedParent;
             const void* included = 0;
             unsigned int includedSize = 0;
+            // The buffer passed to Open stands for the logical parent while Open runs.
+            sourceScope.parents[text] = sourceScope.parents[&rootIdentity];
 #if defined(_WIN32)
             static_cast<ID3DXInclude*>(shaderManagerInclude(g_shaderManager))->Open(
                 static_cast<D3DXINCLUDE_TYPE>(0x7FFFFFFF), pattern[1].c_str(), text,
@@ -303,6 +318,7 @@ struct DiceEffect
 #else
             shaderManagerOpenDiceInclude(pattern[1].c_str(), text, &included, &includedSize);
 #endif
+            sourceScope.parents.erase(text);
 
             const unsigned int first = static_cast<unsigned int>(pattern.begin);
             const unsigned int last = static_cast<unsigned int>(pattern.end);
@@ -317,6 +333,8 @@ struct DiceEffect
             static_cast<ID3DXInclude*>(shaderManagerInclude(g_shaderManager))->Close(included);
             pattern.reset();
         }
+        ::renddx9abi::logf("shader source \"%s\": corrections=%u parent=%s", path.c_str(),
+                           sourceScope.corrections, sourceScope.parentKind());
     }
 
     // PE 0x1001A730. The literal vector loses its storage (0x1001D610), not only

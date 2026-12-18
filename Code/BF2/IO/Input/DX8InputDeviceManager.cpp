@@ -7,8 +7,10 @@
 #include "../../Core/Ids.h"
 
 namespace dice { namespace hfe { namespace io {
+// BF2.exe 0x006CFAA0
 DX8InputDeviceManager::DX8InputDeviceManager() : m_refCount(1), m_activeDevices(0)
 { m_devices.clear(); }
+// BF2.exe 0x006CF9D0
 DX8InputDeviceManager::~DX8InputDeviceManager()
 {
     for (auto it = m_devices.begin(); it != m_devices.end(); ++it)
@@ -17,18 +19,21 @@ DX8InputDeviceManager::~DX8InputDeviceManager()
 }
 void DX8InputDeviceManager::addRef() { ++m_refCount; }
 int DX8InputDeviceManager::getRef() { return m_refCount; }
+// BF2.exe 0x006CFB10
 int DX8InputDeviceManager::release()
 {
     const int count = --m_refCount;
     if (count == 0) delete this;
     return count;
 }
+// BF2.exe 0x006CFA70.
 void* DX8InputDeviceManager::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IInputDeviceManager)
         return const_cast<DX8InputDeviceManager*>(this);
     return 0;
 }
+// BF2.exe 0x006AC368.
 IBase* DX8InputDeviceManager::create(unsigned int iid, IBase* outer)
 {
     if (outer) return 0;
@@ -38,6 +43,7 @@ IBase* DX8InputDeviceManager::create(unsigned int iid, IBase* outer)
     return result;
 }
 
+// BF2.exe 0x006CF800
 bool DX8InputDeviceManager::initDevices(unsigned int* mask)
 {
     unsigned int opened = 0;
@@ -78,34 +84,40 @@ bool DX8InputDeviceManager::initDevices(unsigned int* mask)
     *mask = opened;
     return false;
 }
+// BF2.exe 0x006CF710
 IInputDevice* DX8InputDeviceManager::getInputDevice(InputDeviceFlags flags) const
 {
     auto it = m_devices.find(flags);
     return it == m_devices.end() ? 0 : it->second;
 }
+// BF2.exe 0x006CF3A0
 unsigned int DX8InputDeviceManager::getInputDevices() const
 {
     unsigned int flags = 0;
     for (auto it = m_devices.begin(); it != m_devices.end(); ++it) flags |= it->first;
     return flags;
 }
+// BF2.exe 0x006CF400
 bool DX8InputDeviceManager::activateDevices(unsigned int mask)
 {
     for (auto it = m_devices.begin(); it != m_devices.end(); ++it)
         if (it->first & mask) it->second->activate();
     return true;
 }
+// BF2.exe 0x006CF470
 bool DX8InputDeviceManager::deActivateDevices(unsigned int mask)
 {
     for (auto it = m_devices.begin(); it != m_devices.end(); ++it)
         if (it->first & mask) it->second->deActivate();
     return true;
 }
+// BF2.exe 0x006CF4E0
 void DX8InputDeviceManager::update(float dt)
 {
     for (auto it = m_devices.begin(); it != m_devices.end(); ++it) it->second->update(dt);
 }
 unsigned int DX8InputDeviceManager::getActiveInputDevices() const { return m_activeDevices; }
+// BF2.exe 0x00659EC0 (shared accessor; table 0x009146FC +0x2C).
 void* DX8InputDeviceManager::getAllDevices() { return &m_devices; }
 } } }
 #endif

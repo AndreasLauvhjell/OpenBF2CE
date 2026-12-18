@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Type-4 particle descriptor and derived properties; no simulation or draw state.
 // Textures resolve through the atlas or remain owned direct references.
 

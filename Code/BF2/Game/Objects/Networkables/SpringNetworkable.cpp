@@ -53,6 +53,7 @@ IBase* SpringNetworkable::create(unsigned int iid, IBase* outer)
 }
 
 // [INFERRED] from create's inlined stores, exactly like ControlPointNetworkable's ctor.
+// BF2.exe 0x0054D309.
 SpringNetworkable::SpringNetworkable()
 {
     m_refCount  = 1;                                 // +0x50

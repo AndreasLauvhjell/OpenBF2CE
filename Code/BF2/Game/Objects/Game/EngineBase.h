@@ -6,6 +6,7 @@
 
 #include "RotationalBundle.h"
 #include "../../../Core/WeakPtr.h"
+#include "../EngineValue.h"
 
 namespace dice {
 namespace hfe {
@@ -31,8 +32,9 @@ public:
 
     // the six own slots, +0x1A0..+0x1B4
     virtual void  reset();
-    virtual float getGearRatio(int gear) const;
-    virtual float getCurrentTorque() const;
+    // [CHOSEN, not recovered] Dedicated return carriers retain ST0; clients return float.
+    virtual bf2x87::EngineValue getGearRatio(int gear) const;
+    virtual bf2x87::EngineValue getCurrentTorque() const;
     virtual int   getEngineType();                                          // (non-const, as shipped)
     virtual int   getGearChange() const;                                    // 0
     virtual void  setGearChange(int);                                       // nothing
@@ -46,7 +48,7 @@ public:
     float mapInputToWantedAngle(float, float, float);
     float mapWantedAngleToAngle(float, float, float, float);
     void  accumulate(IPlayer*, Vec3&, float);
-    float getCurrentDifferentialRPM(float relativeX) const;
+    bf2x87::EngineValue getCurrentDifferentialRPM(float relativeX) const;
     static void initSoundTemplates(EngineTemplate* objectTemplate);
 
     // A driven wheel's suspension node reads the gear, the sound input and +0x1DC straight out of

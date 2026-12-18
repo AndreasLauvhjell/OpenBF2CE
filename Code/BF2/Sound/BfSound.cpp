@@ -26,6 +26,7 @@
 #include "../Game/Objects/ICameraObject.h"
 #include "../GeomMisc/DebugCircleDrawer.h"              // drawSoundSources
 #include "../GeomMisc/DebugLineDrawer.h"
+#include "../GeomMisc/DebugTextWriter.h"
 #include "../RendMisc/IRenderer.h"
 #include "../RendMisc/IRenderView.h"
 #include "../Game/Objects/IObject.h"
@@ -42,12 +43,33 @@
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #endif
 
+namespace {
+// ELF ia-32 0x083D6AA0 / AMD64 0x0074EE70: scalar-single return width is explicit on AMD64.
+float toMB(unsigned int bytes)
+{
+    return static_cast<float>(bytes) * 0.00000095367431640625f;
+}
+}
+
 namespace dice {
 namespace hfe {
 
 // Sound interfaces remain null until BfSoundModule::init.
 IBfSound*     g_bfSound     = 0;
 ISoundEngine* g_soundEngine = 0;
+
+// ELF 0x083D6AF0: select the active SoundObjectTemplate before requesting its sound interface.
+ISoundTemplate* getActiveSoundObjectTemplate()
+{
+    SoundObjectTemplate* value = static_cast<SoundObjectTemplate*>(world::getActiveTemplate(9986001u));
+    return value ? value->impl() : 0;
+}
+
+// ELF 0x083D6B20: the facade is queried each time rather than reading g_soundEngine directly.
+ISoundEngine* getSoundEngineAccess()
+{
+    return g_bfSound ? g_bfSound->engine() : 0;
+}
 
 // the only non-trivial BfSoundNull method - refcount decrement with
 // delete-on-zero (the D0 path through the vtable).
@@ -133,12 +155,14 @@ class SoundObstructionPredicator : public world::ObjectPredicator     // [CHOSEN
 {
 public:
     explicit SoundObstructionPredicator(world::IObject* ignoreRoot) : m_ignoreRoot(ignoreRoot) {}
+    // BF2.exe 0x007DF780
     virtual bool predicate(world::IObject* object)
     {
         return object->getTemplate()->getClassID() != world::CID_SoldierTemplate
             && (object->getFlags() & world::IObject::OFHasCollision) != 0
             && m_ignoreRoot != world::getRootParent(object);
     }
+    // BF2.exe 0x007DF7C0
     virtual unsigned int getFlags() const { return 256; }
     virtual bool performCulling(world::IObject*) { return true; }
     virtual bool predicateSurface(int) { return true; }
@@ -146,6 +170,7 @@ public:
 };
 
 // Estimates listener reverb from surrounding geometry using three obstruction rays.
+// BF2.exe 0x007DEE40; each failed intersection returns zero before the next ray.
 float computeListenerReverb(const Vec3& position)                       // [CHOSEN] name
 {
     world::ObjectFlagPredicatorEx predicator(0x1000100u, 8u);
@@ -187,6 +212,7 @@ float computeListenerReverb(const Vec3& position)                       // [CHOS
 
 
 // Initializes the listener to identity and clears the sound state.
+// BF2.exe 0x007DDE90
 BfSound::BfSound()
     : m_refCount(1),
       m_showStats(false),
@@ -220,6 +246,7 @@ BfSound::BfSound()
 // Detaches the engine's file/trace sinks, releases the game sounds (not the menu
 // sounds - their vector is only emptied, as shipped), clears the id map, unregisters both event
 // handlers, and lets the members go.
+// BF2.exe 0x007E1550
 BfSound::~BfSound()
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -241,6 +268,7 @@ BfSound::~BfSound()
 // Registers the debug-draw event and the two handlers, then hands the engine
 // this object's file and trace sinks, the profiler client, a zero listener reverb, the
 // usage-refcount property and - under opt-late-loading - interactive mode.
+// BF2.exe 0x007D7060.
 void BfSound::init()
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -272,6 +300,7 @@ void BfSound::init()
 // The IBase quartet
 void  BfSound::addRef()  { ++m_refCount; }
 int   BfSound::getRef()  { return m_refCount; }
+// BF2.exe 0x007DE980
 int   BfSound::release()
 {
     const int r = --m_refCount;
@@ -299,6 +328,7 @@ void* BfSound::queryInterface(unsigned int iid) const
 // update. The image reuses the `steps` stack slot for the wind flag (`mov byte ptr [ebp+8], 0/1`)
 // and passes the whole dword; with steps below 256 - always, the catch-up clamp is far lower - the
 // upper bytes are zero and the flag is the plain bool written here.
+// BF2.exe 0x007DE9A0
 void BfSound::update(int steps)
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -341,6 +371,7 @@ void BfSound::update(int steps)
 // matrix's translation, position = translation column, orientation = the Z row as facing and the
 // Y row as up, velocity), then the engine's update - with one step while a forced update is
 // pending, which is cleared once effect group 0's fader has reached its target.
+// BF2.exe 0x007DEAE0
 void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool windActive)
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -367,6 +398,7 @@ void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool
 // The wind parameter is the listener speed over the setup factor, clamped to
 // 0..1 (the sound's volume and pitch evaluators read it). While the listener is in a vehicle the
 // wind follows the on/off request; out of one it is stopped.
+// BF2.exe 0x007DEC10
 void BfSound::updateWind(bool active)
 {
     if (!m_windSound)
@@ -397,6 +429,7 @@ void BfSound::updateWind(bool active)
 // go silent under state 1 and to 1/4 under state 0. Every fader chases its target by 1/15 per
 // update, and the engine gets volume x fader for all eight groups. States 0 and 3 are one-shot:
 // cleared here.
+// BF2.exe 0x007DECC0
 void BfSound::updateGroups()
 {
     const bool s0 = m_muteStates[0], s1 = m_muteStates[1], s2 = m_muteStates[2], s3 = m_muteStates[3];
@@ -438,6 +471,7 @@ void BfSound::updateGroups()
 
 // User data 0 is the owning object (the obstruction filter reads it), 1 and 2
 // are the obstruction evaluator's own caches; 3D sounds get this facade as their evaluator.
+// BF2.exe 0x007DE130
 ISound* BfSound::createSound(ISoundTemplate* t, world::IObject* object)
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -451,6 +485,7 @@ ISound* BfSound::createSound(ISoundTemplate* t, world::IObject* object)
     return s;
 }
 
+// BF2.exe 0x007DE1B0
 void BfSound::loadSoundFiles()
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -458,23 +493,29 @@ void BfSound::loadSoundFiles()
     g_system->restoreFPUExceptions();
 }
 
+// BF2.exe 0x007DE1E0
 ISoundEngine* BfSound::engine() const { return g_soundEngine; }
 
+// BF2.exe 0x007DE210
 void BfSound::playSound(int id)
 {
     ISound* s = getSound(id);
     if (s)
         s->play();
 }
+// BF2.exe 0x007DE230
 void BfSound::stopSound(int id)
 {
     ISound* s = getSound(id);
     if (s)
         s->stop();
 }
+// BF2.exe 0x007DE250
 void BfSound::playSound(const std::string& name) { playSound(getSoundId(name)); }
+// BF2.exe 0x007DE270
 void BfSound::stopSound(const std::string& name) { stopSound(getSoundId(name)); }
 
+// BF2.exe 0x007DF8A0
 int BfSound::getSoundId(const std::string& name) const
 {
     std::map<std::string, int>::const_iterator it = m_soundIds.find(name);
@@ -484,6 +525,7 @@ int BfSound::getSoundId(const std::string& name) const
 }
 
 // -1 is "no sound"; ids from 0x1000000 index the menu vector. No bounds check, as shipped.
+// BF2.exe 0x007DF7D0
 ISound* BfSound::getSound(int id) const
 {
     if (id == -1)
@@ -492,12 +534,14 @@ ISound* BfSound::getSound(int id) const
         return m_sounds[id];
     return m_menuSounds[id - 0x1000000];
 }
+// BF2.exe 0x007DE1F0
 ISound* BfSound::getSound(const std::string& name) const { return getSound(getSoundId(name)); }
 
 // `Sound.addSound <name>` (GameSounds.con). creates the template "S_Game_<name>"
 // of class Sound (createTemplate makes it the active template, so the ObjectTemplate.* lines that
 // follow in the script configure it), asks its engine template for a Sound, and files it under the
 // bare name - replacing (and releasing) an earlier sound of that name.
+// BF2.exe 0x007DF980
 void BfSound::addSound(const std::string& name)
 {
     world::IObjectTemplate* t =
@@ -523,6 +567,7 @@ void BfSound::addSound(const std::string& name)
 
 // Creates a 2D menu sound in group 3, assigning ID 0x1000000 + index.
 // Loop count is zero for looping sounds, otherwise one.
+// BF2.exe 0x007DFE40
 void BfSound::addMenuSound(const std::string& name, const std::string& file, float volume, bool loop)
 {
     ISoundTemplate* t = engine()->createTemplate();
@@ -554,6 +599,7 @@ void BfSound::addMenuSound(const std::string& name, const std::string& file, flo
 }
 
 // the quality is clamped to 0..2, the provider name kept, the engine's code returned.
+// BF2.exe 0x007DE290
 int BfSound::initialize(int quality, const std::string& provider, int voices)
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -568,10 +614,12 @@ int BfSound::initialize(int quality, const std::string& provider, int voices)
     return result;
 }
 
+// BF2.exe 0x007DE300
 int BfSound::qualityLevel() const { return engine()->getQualityLevel(); }
 
 // On the LOW quality level only the first trigger is accepted (numTriggers is
 // the engine's +0x6C); the template is marked used and its engine template becomes the trigger.
+// BF2.exe 0x007DE310
 void BfSound::addTrigger(const std::string& name)
 {
     if (engine()->getQualityLevel() != 2 || engine()->numTriggers() <= 0)
@@ -586,6 +634,7 @@ void BfSound::addTrigger(const std::string& name)
     }
 }
 
+// BF2.exe 0x007DE380
 void BfSound::removeTrigger(SoundObjectTemplate* t)
 {
     engine()->removeTrigger(static_cast<ISoundObjectTemplate*>(t)->impl());
@@ -593,11 +642,13 @@ void BfSound::removeTrigger(SoundObjectTemplate* t)
 
 void* BfSound::getTriggerList() { return 0; }
 
+// BF2.exe 0x007DE3B0
 void BfSound::setProperty(const std::string& name, float value)
 {
     engine()->setProperty(name.c_str(), value);
 }
 
+// BF2.exe 0x007DE3E0
 std::string BfSound::getProperty(const std::string& name) const
 {
     const float value = engine()->getProperty(name.c_str());
@@ -606,6 +657,7 @@ std::string BfSound::getProperty(const std::string& name) const
     return out.str();
 }
 
+// BF2.exe 0x007DE450
 void BfSound::setReverb(const std::string& name)
 {
     engine()->setReverb(name.c_str());
@@ -614,6 +666,7 @@ void BfSound::setReverb(const std::string& name)
 // The comma list is split the way the template filenames are (the image inlines
 // its own copy of the parser over a local scratch string), the engine gets the pieces, and the
 // four envelope numbers are stored with the state reset to 0.
+// BF2.exe 0x007DF8D0
 void BfSound::tinnitusSetup(const std::string& names, float attack, float hold, float release,
                             float volume)
 {
@@ -635,6 +688,7 @@ void BfSound::tinnitusSetup(const std::string& names, float attack, float hold, 
 
 void* BfSound::getTinnitusSetup() const { return const_cast<TinnitusSetup*>(&m_tinnitus); }
 
+// BF2.exe 0x007DE490
 void BfSound::startTinnitus()
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -644,6 +698,7 @@ void BfSound::startTinnitus()
     m_tinnitus.state = 1;
     g_system->restoreFPUExceptions();
 }
+// BF2.exe 0x007DE4E0
 void BfSound::stopTinnitus()
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -653,6 +708,7 @@ void BfSound::stopTinnitus()
     g_system->restoreFPUExceptions();
 }
 // The man-down variant holds forever (hold -1) and passes 1 as the engine's mode.
+// BF2.exe 0x007DE520
 void BfSound::startManDown()
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -661,6 +717,7 @@ void BfSound::startManDown()
     m_tinnitus.state = 1;
     g_system->restoreFPUExceptions();
 }
+// BF2.exe 0x007DE570
 void BfSound::stopManDown()
 {
     g_system->storeAndTurnOffFPUExceptions();
@@ -672,6 +729,7 @@ void BfSound::stopManDown()
 
 // The wind sound's volume and pitch both follow m_windParam through the engine's
 // host-evaluator hook (evaluator 0, the float's address).
+// BF2.exe 0x007DE5B0
 void BfSound::windSetup(const std::string& name, float factor)
 {
     if (factor < 1.0f)
@@ -695,25 +753,32 @@ void BfSound::windSetup(const std::string& name, float factor)
     m_windPlaying = false;
 }
 
+// BF2.exe 0x007DE670
 void BfSound::startWind()                                               // not on Low
 {
     if (engine()->getQualityLevel() != 2)
         m_windOn = true;
 }
+// BF2.exe 0x007DE690
 void BfSound::stopWind() { m_windOn = false; }
 
+// BF2.exe 0x007DF060
 bool BfSound::isOutdoors(const Vec3& position)
 {
     return computeListenerReverb(position) == 0.0f;
 }
 
 void BfSound::setShowStats(bool b)               { m_showStats = b; }
+// BF2.exe 0x007DE6A0
 bool BfSound::getShowStats() const               { return m_showStats; }
+// BF2.exe 0x007DE6B0
 void BfSound::setShowSoundSources(bool b)        { m_showSoundSources = b; }
+// BF2.exe 0x007DE6C0
 bool BfSound::getShowSoundSources() const        { return m_showSoundSources; }
 
 // a counted mute: the first mute saves the master volume and zeroes it, the
 // matching unmute restores it. The count is decremented even below zero, as shipped.
+// BF2.exe 0x007DE7B0
 void BfSound::mute()
 {
     if (m_muteCount == 0)
@@ -723,17 +788,20 @@ void BfSound::mute()
     }
     ++m_muteCount;
 }
+// BF2.exe 0x007DE7F0
 void BfSound::unmute()
 {
     if (m_muteCount-- == 1)
         engine()->setMasterVolume(m_savedMasterVolume);
 }
 
+// BF2.exe 0x007DE820
 void BfSound::setVolumeForGroup(int group, float volume)
 {
     if (group >= 0 && group < 8)
         m_groups[group].volume = clampf(volume, 0.0f, 1.0f);
 }
+// BF2.exe 0x007DE860
 float BfSound::getVolumeForGroup(int group) const                       // unsigned test
 {
     if (static_cast<unsigned int>(group) >= 8u)
@@ -741,12 +809,14 @@ float BfSound::getVolumeForGroup(int group) const                       // unsig
     return m_groups[group].volume;
 }
 
+// BF2.exe 0x007DE890
 void BfSound::setMuteState(MuteState state, bool b)                     // no range check
 {
     m_muteStates[state] = b;
 }
 
 // every template of class Sound in the manager's creation-order list, one per line.
+// BF2.exe 0x007DF810
 std::string BfSound::getAllSoundTemplates() const
 {
     std::ostringstream out;
@@ -760,6 +830,7 @@ std::string BfSound::getAllSoundTemplates() const
 }
 
 // `sound.tweakTemplate` (audiotweak.con): six multipliers onto a Sound template.
+// BF2.exe 0x007DE8B0
 void BfSound::tweakTemplate(const std::string& name, float volume, float pitch, float minDistance,
                             float halfVolumeDistance, float reverbLevel, float soundRadius)
 {
@@ -770,6 +841,7 @@ void BfSound::tweakTemplate(const std::string& name, float volume, float pitch, 
 }
 
 // an empty name unloads (the engine gets a null).
+// BF2.exe 0x007DE8F0
 bool BfSound::loadMusic(const std::string& name)
 {
     if (name == "")
@@ -777,17 +849,21 @@ bool BfSound::loadMusic(const std::string& name)
     return engine()->loadMusic(name.c_str());
 }
 
+// BF2.exe 0x007DE960
 void BfSound::setForceUpdate()           { m_forceUpdate = true; }
+// BF2.exe 0x007DE970
 bool BfSound::getForceUpdate() const     { return m_forceUpdate; }
 
 
 // ISoundFileIO - the engine reads its files through io::fileManager, so sounds inside the mounted
 // archives resolve like every other asset. Handles are io::IStream pointers.
 
+// BF2.exe 0x007DE6D0
 void* BfSound::open(const char* name)
 {
     return io::fileManager->open(std::string(name), io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0);
 }
+// BF2.exe 0x007DE710
 int BfSound::close(void* handle)
 {
     return static_cast<io::IStream*>(handle)->release();
@@ -795,6 +871,7 @@ int BfSound::close(void* handle)
 // origins 0/1/2 seek; anything else only reports the position. A null handle answers 0.
 // The +0x30/+0x34 slots the body dispatches are the repositionable extension this tree keeps on
 // io::INonlinearStream (every file-like stream implements it); the handle is one of those.
+// BF2.exe 0x007DE720
 int BfSound::seek(void* handle, int offset, int origin)
 {
     io::INonlinearStream* stream = static_cast<io::INonlinearStream*>(static_cast<io::IStream*>(handle));
@@ -808,6 +885,7 @@ int BfSound::seek(void* handle, int offset, int origin)
         stream->seek(io::SEEKORIGIN_END, offset);
     return stream->getPosition();
 }
+// BF2.exe 0x007DE790
 int BfSound::read(void* handle, void* buffer, int bytes)
 {
     return static_cast<int>(static_cast<io::IStream*>(handle)->read(buffer, bytes));
@@ -817,6 +895,7 @@ int BfSound::read(void* handle, void* buffer, int bytes)
 // IEventListener - ECSound 6000 (the debug overlays), ECCore 3 CEPostLoad (the sound scripts and
 // the engine's file load) and ECCore 9 CECollectSystemInfo (the "- Sound -" rows).
 
+// BF2.exe 0x007DFF60; the retail console-output argument is the shared string at 0x00A02FF0.
 void BfSound::handleEvent(EventCategory category, unsigned int id, EventNode* /*node*/, void* data)
 {
     if (category == ECSound)
@@ -837,7 +916,8 @@ void BfSound::handleEvent(EventCategory category, unsigned int id, EventNode* /*
     if (id == 3)                                    // CEPostLoad
     {
         loadGameSounds();
-        std::string out;
+        // BF2.exe 0x007E037B: AudioTweak uses Console's shared output object at 0x00A02FF0.
+        std::string& out = io::Console::ignoredString_;
         io::mainConsole->run(std::string("Common/Sound/AudioTweak.con"), std::string(), std::string(),
                              std::string(), std::string(), std::string(), std::string(),
                              std::string(), std::string(), out);
@@ -871,11 +951,13 @@ void BfSound::handleEvent(EventCategory category, unsigned int id, EventNode* /*
 // the CEPostLoad arm's first half: the loading-screen text, room for 64 game
 // sounds, GameSounds.con then ModGameSounds.con (each `Sound.addSound` + its ObjectTemplate lines),
 // and every sound's template marked used so the engine loads its files.
+// BF2.exe 0x007E0480; both scripts use the same retail output string at 0x00A02FF0.
 void BfSound::loadGameSounds()
 {
     eventManager->postEvent(ECHud, 7, const_cast<char*>("Loading Sounds.."), 0.0f);
     m_sounds.reserve(64);
-    std::string out;
+    // BF2.exe 0x007E0543/0x007E0673: both game-sound scripts share output at 0x00A02FF0.
+    std::string& out = io::Console::ignoredString_;
     io::mainConsole->run(std::string("Common/Sound/GameSounds.con"), std::string(), std::string(),
                          std::string(), std::string(), std::string(), std::string(), std::string(),
                          std::string(), out);
@@ -886,34 +968,6 @@ void BfSound::loadGameSounds()
         if (m_sounds[i])
             m_sounds[i]->getTemplate()->setIsUsed();
 }
-
-namespace {
-
-// "DebugTextWriterFixed" (geom::DebugTextWriter, IID_IDebugTextWriter 80043): the slots up to the one
-// drawStats calls, in table order, as GeomMisc/DebugTextWriter.cpp implements them. Declared
-// locally as AI's DebugRenderer.cpp does ([INFERRED] interface name).
-class IDebugTextWriter : public IBase
-{
-public:
-    virtual bool setFont(const std::string& path) = 0;                            // +0x10
-    virtual bool isEnabled() const = 0;                                           // +0x14
-    virtual void setEnabled(bool enabled) = 0;                                    // +0x18
-    virtual unsigned int getColour() const = 0;                                   // +0x1C
-    virtual void setColour(unsigned int colour) = 0;                              // +0x20
-    virtual void queueWorldGroupColoured(const Vec3& position, unsigned int colour,
-                                         const std::vector<std::string>& text, int spacing,
-                                         int alignment, int bottomAligned) = 0;   // +0x24
-    virtual void queueWorldTextColoured(const Vec3& position, unsigned int colour,
-                                        const std::string& text, int alignment) = 0;   // +0x28
-    virtual void queueGroupColoured(int x, int y, unsigned int colour,
-                                    const std::vector<std::string>& text, int spacing,
-                                    int alignment, int bottomAligned) = 0;        // +0x2C
-
-protected:
-    ~IDebugTextWriter() {}
-};
-
-} // namespace
 
 // Draws sound statistics when enabled and the console is closed: the lines go to the
 // "DebugTextWriterFixed" singleton's +0x2C (queueGroupColoured) twice, a black shadow at (1,1) and
@@ -958,8 +1012,8 @@ void BfSound::drawStats()
     {
         lines.push_back(std::string("No stats available."));
     }
-    IDebugTextWriter* writer =
-        static_cast<IDebugTextWriter*>(classManager->getSingleton(std::string("DebugTextWriterFixed")));
+    geom::IDebugTextWriter* writer =
+        static_cast<geom::IDebugTextWriter*>(classManager->getSingleton(std::string("DebugTextWriterFixed")));
     writer->queueGroupColoured(1, 1, 0xFF000000u, lines, 0, 0, 0);
     writer->queueGroupColoured(0, 0, 0xFF00FF00u, lines, 0, 0, 0);
 }
@@ -984,7 +1038,8 @@ void transformRow(float* v, const Mat4& m)
 // a blue circle at minDistance, a green one at maxDistance (twice minDistance when not positive),
 // and a red velocity line when the velocity is longer than sqrt(0.1). The four singletons are
 // looked up before the count is tested and used unchecked. The shipped BF2Audio.dll returns no
-// samples, so retail never enters the loop.
+// samples, so retail never enters the loop. Text dispatch is RendDX9 table 0x1020CD10 +0x2C
+// at BF2.exe 0x7E11E0/0x7E1201, the shared writer's queueGroupColoured.
 void BfSound::drawSoundSources()
 {
     if (!m_showSoundSources)
@@ -995,8 +1050,8 @@ void BfSound::drawSoundSources()
         static_cast<geom::IDebugCircleDrawer*>(classManager->getSingleton(std::string("DebugCircleDrawer")));
     geom::IDebugLineDrawer* lineDrawer =
         static_cast<geom::IDebugLineDrawer*>(classManager->getSingleton(std::string("DebugLineDrawer")));
-    IDebugTextWriter* textWriter =
-        static_cast<IDebugTextWriter*>(classManager->getSingleton(std::string("DebugTextWriter")));
+    geom::IDebugTextWriter* textWriter =
+        static_cast<geom::IDebugTextWriter*>(classManager->getSingleton(std::string("DebugTextWriter")));
     dx9rend::IRenderer* renderer =
         static_cast<dx9rend::IRenderer*>(classManager->getSingleton(std::string("Renderer")));
     for (int i = 0; i < count; ++i, ++sample)
@@ -1047,6 +1102,8 @@ void BfSound::drawSoundSources()
 
 // Returns obstruction in [0, 1] for a sound at the supplied position; one means fully obstructed.
 
+// BF2.exe 0x007DF090, ISoundTrace face at complete-object +0x10.
+// Retail's unordered near-ray and normalization branches differ from these predicates.
 float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
 {
     if (*s_obstructionDisable)
@@ -1166,31 +1223,37 @@ inline SoundObjectTemplate* activeSoundTemplate()
     return static_cast<SoundObjectTemplate*>(world::getActiveTemplate(9986001u));
 }
 inline ISoundObjectTemplate* soundTemplate() { return activeSoundTemplate(); }
-inline ISoundTemplate*       soundImpl()     { return soundTemplate()->impl(); }
+inline ISoundTemplate*       soundImpl()     { return getActiveSoundObjectTemplate(); }
 
 } // namespace
 
 BF2_CONSOLE_OBJECT("ObjectTemplate", 2, 17)
 // Sound-object template properties.
-BF2_CONSOLE_PROPERTY_FN(soundFilename, std::string, soundTemplate() != 0,
+// ELF 0x083DD510/0x083DDBC0/0x083DE270, client 0x007D7580/0x007D7780/0x007D79B0,
+// dedicated PE 0x006FD050/0x006FD270/0x006FD490 own input before selecting Sound.
+BF2_CONSOLE_PROPERTY_FN_VALUE(soundFilename, std::string, soundTemplate() != 0,
                         soundTemplate()->getFilename(), soundTemplate()->setFilename, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(volumeEnvelope, std::string, soundTemplate() != 0,
+BF2_CONSOLE_PROPERTY_FN_VALUE(volumeEnvelope, std::string, soundTemplate() != 0,
                         soundTemplate()->getVolumeEnvelope(), soundTemplate()->setVolumeEnvelope, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(pitchEnvelope, std::string, soundTemplate() != 0,
+BF2_CONSOLE_PROPERTY_FN_VALUE(pitchEnvelope, std::string, soundTemplate() != 0,
                         soundTemplate()->getPitchEnvelope(), soundTemplate()->setPitchEnvelope, kBfSoundConsoleTag)
 // Delta formatters: PE 0x007D7BF0 (integer 1), 0x007D7F40 (0.5),
 // 0x007D9E90 (float 1), 0x007D8B00 (0.01); shared ELF 0x083DEA80..0x083E7E20.
 BF2_CONSOLE_PROPERTY_FN_RANGED_T(loopCount, int, soundTemplate() != 0,
                         soundTemplate()->getLoopCount(), soundTemplate()->setLoopCount, 0, 100000, 1, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_RANGED_T(minDistance, float, soundTemplate() != 0,
+// ELF 0x083DF520/0x083DFFE0/0x083E0AA0/0x083E1560/0x083E2020:
+// ordered comparisons clamp finite outliers and leave NaN unchanged.
+// Client hooks 0x007D7EF0/0x007D8250/0x007DA580/0x007D87F0;
+// dedicated hooks 0x006FDA00/0x006FDD70/0x006FF0A0/0x006FE250.
+BF2_CONSOLE_PROPERTY_FN_RANGED_ORDERED_T(minDistance, float, soundTemplate() != 0,
                         soundTemplate()->getMinDistance(), soundTemplate()->setMinDistance, 0.01f, 30000.0f, 0.5f, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_RANGED_T(halfVolumeDistance, float, soundTemplate() != 0,
+BF2_CONSOLE_PROPERTY_FN_RANGED_ORDERED_T(halfVolumeDistance, float, soundTemplate() != 0,
                         soundTemplate()->getHalfVolumeDistance(), soundTemplate()->setHalfVolumeDistance, 0.0f, 30000.0f, 1.0f, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_RANGED_T(volume, float, soundTemplate() != 0,
+BF2_CONSOLE_PROPERTY_FN_RANGED_ORDERED_T(volume, float, soundTemplate() != 0,
                         soundTemplate()->getVolume(), soundTemplate()->setVolume, 0.0f, 1.0f, 0.01f, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_RANGED_T(pitch, float, soundTemplate() != 0,
+BF2_CONSOLE_PROPERTY_FN_RANGED_ORDERED_T(pitch, float, soundTemplate() != 0,
                         soundTemplate()->getPitch(), soundTemplate()->setPitch, 0.2f, 5.0f, 0.01f, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_RANGED_T(reverbLevel, float, soundTemplate() != 0,
+BF2_CONSOLE_PROPERTY_FN_RANGED_ORDERED_T(reverbLevel, float, soundTemplate() != 0,
                         soundTemplate()->getReverbLevel(), soundTemplate()->setReverbLevel, 0.0f, 1.0f, 0.01f, kBfSoundConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(soundRadius, float, soundTemplate() != 0,
                         soundTemplate()->getSoundRadius(), soundTemplate()->setSoundRadius, kBfSoundConsoleTag)
@@ -1220,13 +1283,14 @@ BF2_CONSOLE_PROPERTY_FN_RANGED_T(globalEffectLevel, float, soundTemplate() != 0 
 BF2_CONSOLE_PROPERTY_FN(volumeGroup, int, soundTemplate() != 0 && soundImpl() != 0,
                         soundImpl()->getVolumeGroup(), soundImpl()->setVolumeGroup, kBfSoundConsoleTag)
 
-#if !DEDICATED
+// ELF 0x083E8CA0..0x083F10D0 and dedicated PE from 0x007003C0 retain these
+// registrations even with the null sound facade; client PE starts at 0x007DAA80.
 namespace {
 
 inline bool facadeActive() { return g_bfSound != 0; }
-inline bool engineActive() { return g_bfSound != 0 && g_bfSound->engine() != 0; }
+inline bool engineActive() { return getSoundEngineAccess() != 0; }
 
-void consoleRemoveAllTriggers()                              { g_bfSound->engine()->removeAllTriggers(); }
+void consoleRemoveAllTriggers()                              { getSoundEngineAccess()->removeAllTriggers(); }
 void consoleAddSound(const std::string& name)                { g_bfSound->addSound(name); }
 void consolePlaySound(const std::string& name)               { g_bfSound->playSound(name); }
 void consoleStopSound(const std::string& name)               { g_bfSound->stopSound(name); }
@@ -1258,7 +1322,7 @@ protected:
         m_maxNoArgs      = maxArgs;
         m_returnType     = returnType;
         m_hasReturnValue = false;
-        m_isDynamic      = true;
+        m_isDynamic      = false;
     }
     void arguments(const char* a0, const char* a1 = 0, const char* a2 = 0, const char* a3 = 0,
                    const char* a4 = 0, const char* a5 = 0, const char* a6 = 0)
@@ -1287,8 +1351,11 @@ public:
     virtual void executeObjectMethod()
     {
         if (m_argCount != 3) return;
+        const int quality = BF2_CC_ARG(int, 0);
+        const std::string provider = BF2_CC_ARG(std::string, 1);
+        const int voices = BF2_CC_ARG(int, 2);
         m_hasReturnValue = false;
-        g_bfSound->initialize(BF2_CC_ARG(int, 0), BF2_CC_ARG(std::string, 1), BF2_CC_ARG(int, 2));
+        g_bfSound->initialize(quality, provider, voices);
     }
     virtual void setArgFromString(int index, const std::string& value)
     {
@@ -1306,15 +1373,13 @@ public:
     { arguments("std::string", "std::string", "float", "bool"); }
     virtual void executeObjectMethod()
     {
+        if (m_argCount < 2 || m_argCount > 4) return;
+        const std::string name = BF2_CC_ARG(std::string, 0);
+        const std::string filename = BF2_CC_ARG(std::string, 1);
+        const float volume = m_argCount >= 3 ? BF2_CC_ARG(float, 2) : 1.0f;
+        const bool loop = m_argCount == 4 ? BF2_CC_ARG(bool, 3) : false;
         m_hasReturnValue = false;
-        if (m_argCount == 2)
-            g_bfSound->addMenuSound(BF2_CC_ARG(std::string, 0), BF2_CC_ARG(std::string, 1), 1.0f, false);
-        else if (m_argCount == 3)
-            g_bfSound->addMenuSound(BF2_CC_ARG(std::string, 0), BF2_CC_ARG(std::string, 1),
-                                    BF2_CC_ARG(float, 2), false);
-        else if (m_argCount == 4)
-            g_bfSound->addMenuSound(BF2_CC_ARG(std::string, 0), BF2_CC_ARG(std::string, 1),
-                                    BF2_CC_ARG(float, 2), BF2_CC_ARG(bool, 3));
+        g_bfSound->addMenuSound(name, filename, volume, loop);
     }
     virtual void setArgFromString(int index, const std::string& value)
     {
@@ -1334,8 +1399,9 @@ public:
     virtual void executeObjectMethod()
     {
         if (m_argCount != 1) return;
+        const std::string name = BF2_CC_ARG(std::string, 0);
         m_hasReturnValue = false;
-        g_bfSound->getProperty(BF2_CC_ARG(std::string, 0));
+        g_bfSound->getProperty(name);
     }
     virtual void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(std::string, 1) }
 };
@@ -1349,10 +1415,15 @@ public:
     virtual void executeObjectMethod()
     {
         if (m_argCount != 7) return;
+        const std::string name = BF2_CC_ARG(std::string, 0);
+        const float volume = BF2_CC_ARG(float, 1);
+        const float pitch = BF2_CC_ARG(float, 2);
+        const float minDistance = BF2_CC_ARG(float, 3);
+        const float halfVolumeDistance = BF2_CC_ARG(float, 4);
+        const float reverbLevel = BF2_CC_ARG(float, 5);
+        const float soundRadius = BF2_CC_ARG(float, 6);
         m_hasReturnValue = false;
-        g_bfSound->tweakTemplate(BF2_CC_ARG(std::string, 0), BF2_CC_ARG(float, 1), BF2_CC_ARG(float, 2),
-                                 BF2_CC_ARG(float, 3), BF2_CC_ARG(float, 4), BF2_CC_ARG(float, 5),
-                                 BF2_CC_ARG(float, 6));
+        g_bfSound->tweakTemplate(name, volume, pitch, minDistance, halfVolumeDistance, reverbLevel, soundRadius);
     }
     virtual void setArgFromString(int index, const std::string& value)
     {
@@ -1374,8 +1445,9 @@ public:
     virtual void executeObjectMethod()
     {
         if (m_argCount != 1) return;
+        const std::string filename = BF2_CC_ARG(std::string, 0);
         m_hasReturnValue = false;
-        g_bfSound->loadMusic(BF2_CC_ARG(std::string, 0));
+        g_bfSound->loadMusic(filename);
     }
     virtual void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(std::string, 1) }
 };
@@ -1391,7 +1463,7 @@ public:
     {
         if (m_argCount != 0) return;
         m_hasReturnValue = false;
-        g_bfSound->engine()->playMusic();
+        getSoundEngineAccess()->playMusic();
     }
     virtual void setArgFromString(int, const std::string&) {}
 };
@@ -1405,8 +1477,9 @@ public:
     virtual void executeObjectMethod()
     {
         if (m_argCount != 1) return;
+        const float fade = BF2_CC_ARG(float, 0);
         m_hasReturnValue = false;
-        g_bfSound->engine()->stopMusic(BF2_CC_ARG(float, 0));
+        getSoundEngineAccess()->stopMusic(fade);
     }
     virtual void setArgFromString(int index, const std::string& value) { BF2_CC_CONVERT(float, 1) }
 };
@@ -1429,30 +1502,30 @@ public:
 }
 // Register engine properties before facade properties.
 BF2_CONSOLE_OBJECT("Sound", 2, 17)
-BF2_CONSOLE_PROPERTY_FN(masterVolume, float, engineActive(),
-                        g_bfSound->engine()->getMasterVolume(), g_bfSound->engine()->setMasterVolume, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(listenerReverb, float, engineActive(),
-                        g_bfSound->engine()->getListenerReverb(), g_bfSound->engine()->setListenerReverb, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(dopplerEffect, float, engineActive(),
-                        g_bfSound->engine()->getDopplerEffect(), g_bfSound->engine()->setDopplerEffect, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(masterVolume, float, engineActive(),
+                        getSoundEngineAccess()->getMasterVolume(), getSoundEngineAccess()->setMasterVolume, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(listenerReverb, float, engineActive(),
+                        getSoundEngineAccess()->getListenerReverb(), getSoundEngineAccess()->setListenerReverb, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(dopplerEffect, float, engineActive(),
+                        getSoundEngineAccess()->getDopplerEffect(), getSoundEngineAccess()->setDopplerEffect, kBfSoundConsoleTag)
 BF2_CONSOLE_METHOD_0_ACTIVE(removeAllTriggers, consoleRemoveAllTriggers, engineActive(), kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(interactiveMode, bool, engineActive(),
-                        g_bfSound->engine()->getInteractiveMode(), g_bfSound->engine()->setInteractiveMode, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(interactiveMode, bool, engineActive(),
+                        getSoundEngineAccess()->getInteractiveMode(), getSoundEngineAccess()->setInteractiveMode, kBfSoundConsoleTag)
 namespace { SoundInitializeBinding s_soundInitializeBinding; }
-BF2_CONSOLE_METHOD_1_ACTIVE(addSound, consoleAddSound, facadeActive(), std::string, kBfSoundConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(addSound, consoleAddSound, facadeActive(), std::string, kBfSoundConsoleTag)
 namespace { SoundAddMenuSoundBinding s_soundAddMenuSoundBinding; }
-BF2_CONSOLE_METHOD_1_ACTIVE(playSound, consolePlaySound, facadeActive(), std::string, kBfSoundConsoleTag)
-BF2_CONSOLE_METHOD_1_ACTIVE(stopSound, consoleStopSound, facadeActive(), std::string, kBfSoundConsoleTag)
-BF2_CONSOLE_METHOD_5(tinnitusSetup, consoleTinnitusSetup, facadeActive(), std::string, float, float, float, float, kBfSoundConsoleTag)
-BF2_CONSOLE_METHOD_2_ACTIVE(windSetup, consoleWindSetup, facadeActive(), std::string, float, kBfSoundConsoleTag)
-BF2_CONSOLE_METHOD_1_ACTIVE(addTrigger, consoleAddTrigger, facadeActive(), std::string, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(showStats, bool, facadeActive(),
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(playSound, consolePlaySound, facadeActive(), std::string, kBfSoundConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(stopSound, consoleStopSound, facadeActive(), std::string, kBfSoundConsoleTag)
+BF2_CONSOLE_METHOD_5_VALUE_ACTIVE(tinnitusSetup, consoleTinnitusSetup, facadeActive(), std::string, float, float, float, float, kBfSoundConsoleTag)
+BF2_CONSOLE_METHOD_2_VALUE_ACTIVE(windSetup, consoleWindSetup, facadeActive(), std::string, float, kBfSoundConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(addTrigger, consoleAddTrigger, facadeActive(), std::string, kBfSoundConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_VALUE(showStats, bool, facadeActive(),
                         g_bfSound->getShowStats(), g_bfSound->setShowStats, kBfSoundConsoleTag)
-BF2_CONSOLE_PROPERTY_FN(showSoundSources, bool, facadeActive(),
+BF2_CONSOLE_PROPERTY_FN_VALUE(showSoundSources, bool, facadeActive(),
                         g_bfSound->getShowSoundSources(), g_bfSound->setShowSoundSources, kBfSoundConsoleTag)
-BF2_CONSOLE_METHOD_2_ACTIVE(setProperty, consoleSetProperty, facadeActive(), std::string, float, kBfSoundConsoleTag)
+BF2_CONSOLE_METHOD_2_VALUE_ACTIVE(setProperty, consoleSetProperty, facadeActive(), std::string, float, kBfSoundConsoleTag)
 namespace { SoundGetPropertyBinding s_soundGetPropertyBinding; }
-BF2_CONSOLE_METHOD_1_ACTIVE(setReverb, consoleSetReverb, facadeActive(), std::string, kBfSoundConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(setReverb, consoleSetReverb, facadeActive(), std::string, kBfSoundConsoleTag)
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(getAllSoundTemplates, consoleGetAllSoundTemplates, std::string, facadeActive(), kBfSoundConsoleTag)
 namespace { SoundTweakTemplateBinding s_soundTweakTemplateBinding; }
 namespace { SoundLoadMusicBinding s_soundLoadMusicBinding; }
@@ -1460,8 +1533,6 @@ namespace { SoundPlayMusicBinding s_soundPlayMusicBinding; }
 namespace { SoundStopMusicBinding s_soundStopMusicBinding; }
 BF2_CONSOLE_METHOD_2_ACTIVE(setVolumeForGroup, consoleSetVolumeForGroup, facadeActive(), int, float, kBfSoundConsoleTag)
 namespace { SoundGetVolumeForGroupBinding s_soundGetVolumeForGroupBinding; }
-#endif // !DEDICATED
-
 ConsoleObjectList& bfSoundConsoleObjects() { return consoleBindingList(kBfSoundConsoleTag); }
 
 } // namespace hfe

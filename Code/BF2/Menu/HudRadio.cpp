@@ -12,6 +12,7 @@
 namespace dice { namespace hfe { namespace hud {
 char HudRadio::s_emptyString;
 
+// BF2.exe 0x007A1D40
 HudRadio::HudRadio() : m_prefix("")
 {
     m_count = 1;
@@ -19,19 +20,24 @@ HudRadio::HudRadio() : m_prefix("")
     m_enabled = true;
     m_active = false;
 }
+// BF2.exe 0x007A1C80
 HudRadio::~HudRadio() {} // reverse native string/map destruction only.
 
+// BF2.exe 0x007A0B90
 void HudRadio::configure(std::string prefix, int count)
 {
     setPrefix(prefix); // A second by-value copy; callback precedes the count store.
     m_count = count;
 }
+// BF2.exe 0x007A1D00
 void HudRadio::setPrefix(std::string prefix) { m_prefix = prefix; }
 void HudRadio::setEnabled(bool enabled) { m_enabled = enabled; }
+// BF2.exe 0x007A1D30
 bool HudRadio::isEnabled() { return m_enabled; }
 bool HudRadio::isActive() { return m_active; }
 void HudRadio::setActive(bool active) { m_active = active; }
 
+// BF2.exe 0x007A19B0
 void HudRadio::addEntry(std::string key, std::string localizedId, std::string command)
 {
     if (!key.empty() && !localizedId.empty()) {
@@ -49,6 +55,7 @@ void HudRadio::addEntry(std::string key, std::string localizedId, std::string co
         else m_commands.insert(std::make_pair(key, command));
     }
 }
+// BF2.exe 0x007A14E0
 std::wstring HudRadio::getText(std::string key)
 {
     if (!key.empty()) {
@@ -57,6 +64,7 @@ std::wstring HudRadio::getText(std::string key)
     }
     return std::wstring(L"");
 }
+// BF2.exe 0x007A1560
 std::string HudRadio::getCommand(std::string key)
 {
     if (!key.empty()) {
@@ -65,6 +73,7 @@ std::string HudRadio::getCommand(std::string key)
     }
     return std::string("");
 }
+// BF2.exe 0x007A0B20
 void HudRadio::updateString(const char** destination, const char* source)
 {
     // 7A0B20 compares before checking the old pointer. A null destination value
@@ -80,6 +89,7 @@ void HudRadio::updateString(const char** destination, const char* source)
     std::memcpy(replacement, source, bytes);
     *destination = replacement;
 }
+// BF2.exe 0x007A0BD0
 void HudRadio::reset()
 {
     m_path = "1";
@@ -91,6 +101,7 @@ void HudRadio::reset()
                               getText(formatString("Interface_1:%i", i)));
     }
 }
+// BF2.exe 0x007A0DE0
 bool HudRadio::selectOption(const std::string& option)
 {
     bool noOptions = true;

@@ -56,7 +56,7 @@ class DestroyableObjectNetworkable : public io::NetworkableBase, public io::Netw
     {
         /* +0x00 */ float time;                         // the shared header - never written here
         /* +0x04 */ bool  byte04;                       // "        "      - nothing reads it
-        /* +0x08 */ float hitPoints;                    // ArmorGLComp::getHitPoints()
+        /* +0x08 */ int   hitPoints;                    // truncated armor hit points
         /* +0x0C */ Vec3  lastHitDirection;             // ArmorGLComp::getLastHitDirection()
     };
     /* +0x50 */ int       m_refCount;
@@ -336,7 +336,8 @@ class SimpleObjectNetworkable : public io::NetworkableBase, public io::Networkab
           static IBase* create(unsigned int iid, IBase* outer);     // the factory
           SimpleObjectNetworkable();
 
-    // Snapshot constructor initializes rotations to identity and leaves the tail uninitialized.
+    // Snapshot rotations start at identity; the retail-fixes entry "First replication
+    // comparisons use defined records" defines the remaining logical fields as zero.
     struct UPDATE                                   // (0xBC)
     {
         UPDATE();                                   // identity quats, zeroed vectors

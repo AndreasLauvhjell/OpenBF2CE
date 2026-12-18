@@ -15,6 +15,7 @@ class PictureNodeTypeDescriptor final : public TypeDescriptor
 public:
     PictureNodeTypeDescriptor() : TypeDescriptor("dice::meme::PictureNode") {}
     TypeDescriptor* getBaseType() override { return Node::getClassType(); }
+    // BF2.exe 0x008362F0
     RuntimeObject* create() override
     {
         // [CHOSEN, not recovered] [RETIRE-WHEN: node-native-prefix-publication]
@@ -23,8 +24,11 @@ public:
         return allocation ? new(allocation) PictureNode(0) : nullptr;
     }
     // Inherited destructor/description retain the no-unlink/null bodies.
+    // BF2.exe 0x00836260
     void addInstance() override { ++pictureNodeInstances; }
+    // BF2.exe 0x00836270
     void removeInstance() override { --pictureNodeInstances; } // 836270, no zero guard
+    // BF2.exe 0x00836280
     int getInstanceCount() override { return pictureNodeInstances; }
     unsigned int getInstanceSize() override { return sizeof(PictureNode); }
 };
@@ -33,7 +37,9 @@ static_assert(sizeof(PictureNodeTypeDescriptor) == 16, "PictureNode metadata sto
 #endif
 }
 
+// BF2.exe 0x00836290
 PictureNode::PictureNode(TextureHandle texture) : Node(), m_texture(texture) {}
+// BF2.exe 0x00836320
 TypeDescriptor* PictureNode::getClassType()
 {
     static PictureNodeTypeDescriptor type;
@@ -47,11 +53,13 @@ TypeDescriptor* const registeredPictureNodeType = PictureNode::getClassType();
 }
 
 unsigned int PictureNode::getObjectSize() { return sizeof(PictureNode); }
+// BF2.exe 0x00836220
 bool PictureNode::streamProperties(System* system, Stream* stream)
 {
     if (!Node::streamProperties(system, stream)) return false;
     return stream->streamTexture(system, &m_texture, "Picture");
 }
+// BF2.exe 0x008362B0
 void PictureNode::paintSelf(System* system, const NodeState*, const Rect* bounds,
                             const Rect* clip, RenderContext* context)
 {

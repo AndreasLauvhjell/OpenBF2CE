@@ -1,6 +1,7 @@
 // Path:     [INFERRED] - beside its header. Contents: recovered from bf2.i64.
 
 #include "OverTimeDistribution.h"
+#include "../Platform/X87Compat.h"
 #include <ostream>
 #include <istream>
 #include <cstring>
@@ -8,6 +9,7 @@
 namespace dice {
 namespace hfe {
 
+// BF2.exe 0x0055F1F0.
 OverTimeDistribution::OverTimeDistribution(float defaultValue)
 {
     std::memcpy(&m_field00, &defaultValue, sizeof(defaultValue));
@@ -17,6 +19,7 @@ OverTimeDistribution::OverTimeDistribution(float defaultValue)
 
 // Reads authored distribution keys and consumes the terminating character.
 // Separators, stream state and sample indices are not validated.
+// BF2.exe 0x00561EDD.
 std::istream& operator>>(std::istream& stream, OverTimeDistribution& distribution)
 {
     for (int i = 0; i != 4; ++i) distribution.m_authored[i] = 0;
@@ -36,6 +39,7 @@ std::istream& operator>>(std::istream& stream, OverTimeDistribution& distributio
 }
 
 // Writes authored samples in increasing index order; an untouched curve writes an empty string.
+// BF2.exe 0x00561D80.
 std::ostream& operator<<(std::ostream& stream, const OverTimeDistribution& distribution)
 {
     bool first = true;
@@ -49,8 +53,10 @@ std::ostream& operator<<(std::ostream& stream, const OverTimeDistribution& distr
     return stream;
 }
 
-// Interpolates samples between authored keys, beginning the search at index zero.
-// Samples beyond the last authored key are left unchanged.
+// Interpolates from sample zero, including each segment's endpoints. When the search
+// runs out of keys, sample 101 receives the last segment's starting value.
+// Original: dedicated ELF 0x082013A0; BF2.exe 0x00561F8A.
+// BF2.exe 0x00561F8A.
 void OverTimeDistribution::generateDistribution()
 {
     int lo = 0;
@@ -63,17 +69,32 @@ void OverTimeDistribution::generateDistribution()
                 break;
             ++hi;
         }
-        if (hi == 102)                      // no further authored key - done
-            break;
+        if (hi == 102)
+        {
+            hi = 101;
+            if ((m_authored[3] & 32u) == 0)
+                m_samples[101] = m_samples[lo];
+        }
 
         const float span = float(hi - lo);
-        for (int j = lo + 1; j < hi; ++j)
-            m_samples[j] = (m_samples[lo] * float(hi - j) +
-                            m_samples[hi] * float(j - lo)) / span;
+        for (int j = lo; j <= hi; ++j)
+        {
+#if !defined(_MSC_VER)
+            // [CHOSEN, not recovered] Native numeric representation follows X87Compat:
+            // ELF 0x08201415..0x0820142C keeps both products, sum and quotient extended
+            // until FSTPS. Reload the endpoints after each sample store, as the original does.
+            const auto lowPart = bf2x87::mul(bf2x87::wide(float(hi - j)), bf2x87::wide(m_samples[lo]));
+            const auto highPart = bf2x87::mul(bf2x87::wide(float(j - lo)), bf2x87::wide(m_samples[hi]));
+            m_samples[j] = bf2x87::store(bf2x87::div(bf2x87::add(lowPart, highPart), bf2x87::wide(span)));
+#else
+            m_samples[j] = (float(j - lo) * m_samples[hi] +
+                            float(hi - j) * m_samples[lo]) / span;
+#endif
+        }
 
+        lo = hi;
         if (hi > 99)                        // the ELF's back-edge bound
             break;
-        lo = hi;
     }
 }
 

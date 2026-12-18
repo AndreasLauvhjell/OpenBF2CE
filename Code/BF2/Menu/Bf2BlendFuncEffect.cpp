@@ -5,10 +5,12 @@
 #include "../External/BFMeme/TypeDescriptor.h"
 namespace dice { namespace meme {
 
+// BF2.exe 0x007CB780
 Bf2BlendFuncEffect::Bf2BlendFuncEffect(int source, int destination)
     : BlendFuncEffect(source, destination) {}
 Bf2BlendFuncEffect::~Bf2BlendFuncEffect() {}               // 835660, nothing owned
 
+// BF2.exe 0x007CB740
 TypeDescriptor* Bf2BlendFuncEffect::getClassType()
 {
     // Complete eight-slot metadata937B8C; independent counter A22B48.

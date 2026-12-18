@@ -40,12 +40,18 @@ target_compile_options(bf2_dxvk_forward PRIVATE
     "-include${BF2_SOURCE_ROOT}/Code/BF2/Core/BuildConfig.h" -fno-strict-aliasing -Wall -Wextra)
 target_link_libraries(bf2_dxvk_forward PUBLIC ${CMAKE_DL_LIBS})
 
+# Standalone checks supply only the host activation queries. The client links SDLHost.cpp.
+add_library(bf2_linux_forward_host_fixture INTERFACE)
+target_sources(bf2_linux_forward_host_fixture INTERFACE
+    "${CMAKE_CURRENT_SOURCE_DIR}/focus_host_fixture.cpp")
+target_link_libraries(bf2_linux_forward_host_fixture INTERFACE bf2_dxvk_forward)
+
 add_executable(bf2_linux_presentation presentation.cpp)
 target_compile_features(bf2_linux_presentation PRIVATE cxx_std_14)
 target_compile_definitions(bf2_linux_presentation PRIVATE DEDICATED=0)
 target_compile_options(bf2_linux_presentation PRIVATE
     "-include${BF2_SOURCE_ROOT}/Code/BF2/Core/BuildConfig.h" -Wall -Wextra -Werror)
-target_link_libraries(bf2_linux_presentation PRIVATE bf2_dxvk_forward SDL3::SDL3)
+target_link_libraries(bf2_linux_presentation PRIVATE bf2_linux_forward_host_fixture SDL3::SDL3)
 get_filename_component(BF2_DXVK_LIBDIR "${BF2_DXVK_LIBRARY}" DIRECTORY)
 set_target_properties(bf2_linux_presentation PROPERTIES BUILD_RPATH "${BF2_DXVK_LIBDIR}")
 add_test(NAME linux_dxvk_generated_current COMMAND "${Python3_EXECUTABLE}"
@@ -59,10 +65,35 @@ target_include_directories(bf2_linux_forward_contract PRIVATE
 target_compile_definitions(bf2_linux_forward_contract PRIVATE DEDICATED=0 BF2_GFX_DXVK=1)
 target_compile_options(bf2_linux_forward_contract PRIVATE
     "-include${BF2_SOURCE_ROOT}/Code/BF2/Core/BuildConfig.h" -Wall -Wextra -Werror)
-target_link_libraries(bf2_linux_forward_contract PRIVATE bf2_dxvk_forward)
+target_link_libraries(bf2_linux_forward_contract PRIVATE bf2_linux_forward_host_fixture)
 add_test(NAME linux_dxvk_forward_contract COMMAND bf2_linux_forward_contract)
 set_target_properties(bf2_dxvk_forward bf2_linux_presentation bf2_linux_forward_contract
     PROPERTIES CXX_STANDARD 14 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
+
+# Generated stand-in SDK and fake devices; no DXVK library, display or GPU is used at runtime.
+set(BF2_FOCUS_FIXTURE "${CMAKE_CURRENT_BINARY_DIR}/focus-fixture")
+add_custom_command(
+    OUTPUT "${BF2_FOCUS_FIXTURE}/FakeSdk.h" "${BF2_FOCUS_FIXTURE}/FakeObjects.h"
+        "${BF2_FOCUS_FIXTURE}/ForwardSdk.h"
+    COMMAND "${Python3_EXECUTABLE}" "${BF2_SOURCE_ROOT}/tools/macos/gen_d3d9_forward.py"
+        --d3d9-only --out-dir "${CMAKE_CURRENT_BINARY_DIR}/focus-generated"
+        --fixture-dir "${BF2_FOCUS_FIXTURE}"
+    DEPENDS "${BF2_SOURCE_ROOT}/tools/macos/gen_d3d9_forward.py" "${BF2_GFX}/D3D9Subset.h"
+    VERBATIM)
+add_executable(bf2_linux_focus_loss_check focus_loss.cpp focus_host_fixture.cpp
+    "${BF2_GFX}/D3D9Forward/GeneratedNative/ForwardWrappers.cpp"
+    "${BF2_FOCUS_FIXTURE}/FakeObjects.h")
+target_include_directories(bf2_linux_focus_loss_check PRIVATE "${BF2_FOCUS_FIXTURE}" "${BF2_GFX}")
+target_compile_features(bf2_linux_focus_loss_check PRIVATE cxx_std_14)
+target_link_libraries(bf2_linux_focus_loss_check PRIVATE ${CMAKE_DL_LIBS})
+target_compile_definitions(bf2_linux_focus_loss_check PRIVATE
+    DEDICATED=0 BF2_GFX_FORWARD_TU=1 BF2_GFX_DXVK=1)
+target_compile_options(bf2_linux_focus_loss_check PRIVATE
+    "-include${BF2_SOURCE_ROOT}/Code/BF2/Core/BuildConfig.h"
+    -Wall -Wextra -Werror -Wno-unused-parameter)
+set_target_properties(bf2_linux_focus_loss_check PROPERTIES
+    CXX_STANDARD 14 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS OFF)
+add_test(NAME linux_focus_loss COMMAND bf2_linux_focus_loss_check)
 
 option(BF2_LINUX_CAPTURE_DEVICE_CHECK "Build the manually run opaque display capture regression" OFF)
 if(BF2_LINUX_CAPTURE_DEVICE_CHECK)
@@ -80,7 +111,7 @@ if(BF2_LINUX_CAPTURE_DEVICE_CHECK)
         BF2_GFX_DXVK=1 BF2_LINUX_CLIENT=1)
     target_compile_options(bf2_linux_capture PRIVATE
         "-include${BF2_SOURCE_ROOT}/Code/BF2/Core/BuildConfig.h" -Wall -Wextra -Werror)
-    target_link_libraries(bf2_linux_capture PRIVATE bf2_dxvk_d3dx bf2_dxvk_forward SDL3::SDL3 PNG::PNG)
+    target_link_libraries(bf2_linux_capture PRIVATE bf2_dxvk_d3dx bf2_linux_forward_host_fixture SDL3::SDL3 PNG::PNG)
     set_target_properties(bf2_linux_capture PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES
         CXX_EXTENSIONS OFF BUILD_RPATH "${BF2_DXVK_LIBDIR}")
 endif()

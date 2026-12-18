@@ -1,3 +1,7 @@
+#if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../Platform/NumericPolicyCheck.h"
+#endif
+
 // Owns overgrowth geometry, resources, settings, and instance tables.
 #ifdef BF2_IMAGE_RENDDX9
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))

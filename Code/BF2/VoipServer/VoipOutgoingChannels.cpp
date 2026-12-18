@@ -8,14 +8,17 @@
 
 namespace VOIP {
 
+// BF2VoipServer.dll 0x100084C0
 COutgoingChannels::COutgoingChannels()
 {
 }
 
+// BF2VoipServer.dll 0x10008480
 COutgoingChannels::~COutgoingChannels()
 {
 }
 
+// BF2VoipServer.dll 0x100081F0
 SessionIdArray* COutgoingChannels::GetChannelSessionIdArray(unsigned char channel)
 {
     std::map<unsigned char, SessionIdArray>::iterator it = m_channels.find(channel);
@@ -24,6 +27,7 @@ SessionIdArray* COutgoingChannels::GetChannelSessionIdArray(unsigned char channe
     return &it->second;
 }
 
+// BF2VoipServer.dll 0x10008320
 VRESULT COutgoingChannels::Reset()
 {
     m_channels.clear();
@@ -31,6 +35,7 @@ VRESULT COutgoingChannels::Reset()
 }
 
 // Creates the channel row on first use (default-constructed empty list), then appends.
+// BF2VoipServer.dll 0x10008360
 VRESULT COutgoingChannels::AddSessionIdToChannel(unsigned char channel, unsigned short sessionId)
 {
     m_channels[channel].push_back(sessionId);
@@ -52,6 +57,7 @@ VRESULT COutgoingChannels::RemoveSessionIdFromArray(SessionIdArray* array, unsig
     return VRESULT_FAILURE;
 }
 
+// BF2VoipServer.dll 0x10008220
 VRESULT COutgoingChannels::RemoveSessionId(unsigned short sessionId)
 {
     for (std::map<unsigned char, SessionIdArray>::iterator it = m_channels.begin(); it != m_channels.end(); ++it)

@@ -32,12 +32,28 @@ class Manager
 public:
     Manager();
     ~Manager();
+    void registerObjects(std::vector<Object*>*, const char*, const char*);
+    void addObjectToObjectVecMap(Object*);
+    Object* getObject(const char* name, const char* type) const;
     void registerNameForType(const char* type, const char* displayName);
     const char* getNameForType(const char* type) const;
+    void unregisterObjects(std::vector<Object*>*);
+    Object* getObjectOfId(unsigned int id) const;
+    Object* getFunctionObjectProperty(const char* name) const;
+    Object* getObjectProperty(const char* name) const;
+    const std::vector<Object*>* getObjects(const char* type) const;
 
 private:
-    // [UNRESOLVED] Object-info contents. Stored pointers are borrowed; destruction frees only the containers.
-    struct ObjectsInfo;
+    friend struct ConsoleCoreFixture;
+    // ELF registerObjects 0x08456D60 stores these three borrowed pointers in order.
+    // The original destructor releases only the pointer vector, not these allocations.
+    struct ObjectsInfo
+    {
+        // [UNRESOLVED] Meanings of the two registration metadata strings.
+        const char* metadata0;
+        const char* metadata4;
+        std::vector<Object*>* objects;
+    };
     std::vector<ObjectsInfo*> m_objectsInfo;
     std::map<std::string, const char*, NoCaseStringCompare> m_namesForTypes;
     std::map<std::string, Object*, NoCaseStringCompare> m_objectProperties;

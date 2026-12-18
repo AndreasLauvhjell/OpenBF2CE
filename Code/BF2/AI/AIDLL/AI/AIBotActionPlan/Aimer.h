@@ -64,7 +64,7 @@ public:
     /* +0x54 */ int    m_nSamples;         // ctor 0, setTargetData 1  // name: AIDLL_r asserts 0x101FE960, 0x101FFC20 (+0x54)
     /* +0x58 */ double m_verticalExtreme;       // half the last impact time (getFiringDirection)
     /* +0x60 */ float  m_angle;                 // last elevation; ctor 666.0f = none yet
-    /* +0x64 */ float  m_angleStep;             // ctor 0.0174533f (one degree)
+    /* +0x64 */ float  m_angleStep;             // ctor 0x3C8EFA35 (one degree)
     /* +0x68 */ bool   m_grenade;               // ctor false; fixed fuse time in the prediction
     /* +0x69 */ bool   m_flag69;                // [UNRESOLVED] name; ctor false; with m_grenade
                                                 // unset, the grenade aim point is pulled in

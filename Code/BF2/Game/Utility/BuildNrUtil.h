@@ -26,6 +26,9 @@ int getNetVersionNumber();
 std::string getModName();
 std::string getServerName();
 std::string getOS();
+#if DEDICATED && !defined(_WIN32)
+bool isCDInTray();
+#endif
 
 // dice::hfe::isExpansionPack - 0x814A0A0, 193 B. Adjacent to getModName in the ELF (0x8149DF0),
 // same TU. Returns true iff the mod directory (getModName, path stripped) is exactly "xpack",

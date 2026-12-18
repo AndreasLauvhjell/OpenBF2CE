@@ -165,7 +165,9 @@ bool SpawnGroup::init(void* /*object*/)
 {
     if (!m_baselines)
     {
-        m_baselines = new BaseLine[4];
+        // [CHOSEN, not recovered] Retail fix: "First replication comparisons use defined records".
+        // ELF 081117A0, client 00656E30, dedicated 0060FEE0 seed only team/active/hasSpawnPoints.
+        m_baselines = new BaseLine[4]();
         if (!m_baselines)                            //   the same 64 bytes; see the struct in the header
             return false;
     }

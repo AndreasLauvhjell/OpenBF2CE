@@ -12,6 +12,7 @@ VariableColorEffect::VariableColorEffect()                // 7CADF0 inlined cons
     : m_red(nullptr), m_green(nullptr), m_blue(nullptr), m_alpha(nullptr) {}
 VariableColorEffect::~VariableColorEffect() {}
 
+// BF2.exe 0x007CADB0
 TypeDescriptor* VariableColorEffect::getClassType()        // 7CADB0, metadata9375F0
 {
     static ClassTypeDescriptor<VariableColorEffect, Effect> type("dice::meme::VariableColorEffect");
@@ -25,6 +26,7 @@ namespace {
 TypeDescriptor* const registeredVariableColorEffectType = VariableColorEffect::getClassType();
 }
 
+// BF2.exe 0x007CACF0
 bool VariableColorEffect::streamProperties(System* system, Stream* stream)
 {
     if (!Effect::streamProperties(system, stream)) return false;
@@ -34,6 +36,7 @@ bool VariableColorEffect::streamProperties(System* system, Stream* stream)
         && stream->streamData(system, m_alpha, "Alpha", nullptr);
 }
 
+// BF2.exe 0x007CAB90
 bool VariableColorEffect::drawCharacter(System* system, int character, FontHandle font,
                                         int elementIndex, Quad* quad, RenderContext* context)
 {
@@ -48,6 +51,7 @@ bool VariableColorEffect::drawCharacter(System* system, int character, FontHandl
     return Effect::drawCharacter(system, character, font, elementIndex, quad, context);
 }
 
+// BF2.exe 0x007CAC40
 bool VariableColorEffect::drawTexture(System* system, TextureHandle texture, Quad* quad,
                                       RenderContext* context)
 {

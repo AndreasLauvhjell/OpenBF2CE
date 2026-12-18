@@ -38,9 +38,11 @@ struct MapIconRecord
     // 773590 and 7741E0.  The omitted scalar initializers are intentional:
     // retail leaves rotation/+28/padding untouched in the default constructor,
     // and its copy constructor copies the typed fields plus exactly byte +28.
+    // BF2.exe 0x00773590
     MapIconRecord()
         : position{0.0f, 0.0f}, color{1.0f, 1.0f, 1.0f, 1.0f},
           size{0.0f, 0.0f}, texture(0) {}
+    // BF2.exe 0x007741E0
     MapIconRecord(const MapIconRecord& other)
         : position(other.position), color(other.color), size(other.size),
           rotation(other.rotation), texture(other.texture),
@@ -124,7 +126,13 @@ public:
     void clearOrder();                                  // 772C00, clears pointer without deleting
     // Sets expanded-map mode and adjusts the view center and zoom.
     void setExpanded(bool expanded);
+    // BF2.exe 0x007728F0
     bool isExpandedMap() { return m_expandedMap; }        // 7728F0, complete MOV AL,[ECX+68E];RET
+    // Nonvirtual helpers; names and pointer/reference spellings [INFERRED].
+    void setCenterLimits(float top);
+    void setCurrentZoomCenter(hfe::Vec2 center);
+    bool isOverheadZoomActive();
+    // BF2.exe 0x00772D70
     int getCloseToControlPointTeam() const { return m_fielda70; } // [INFERRED] name; 772D70 MOV EAX,[ECX+A70];RET
 private:
     friend class hfe::HudInformationLayer;
@@ -368,6 +376,10 @@ private:
     void projectWorldPosition(hfe::Vec3 position, hfe::Vec2* output);
     void screenCoordinatesToMap(const hfe::Vec2& input,
                                 hfe::Vec2& output);
+    void mapCoordinatesToScreen(hfe::Vec2& output, const hfe::Vec2& input);
+    bool containsRadarPlayer(int playerId);
+    bool separateLabelPosition(hfe::Vec2* position, const std::vector<hfe::Vec2>& occupied,
+                               float horizontalDistance, float verticalDistance);
     void clampProjectedPosition(hfe::Vec2 unused,
                                 MapIconRecord* icon);
     void projectObject(hfe::world::IObject* object,

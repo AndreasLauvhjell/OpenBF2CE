@@ -60,6 +60,7 @@ inline void assignControlMap(io::IControlMap* target, const io::IControlMap* sou
 }
 
 // (37 B): table, refcount 1, flag 0, no map, empty name.
+// BF2.exe 0x004B3480.
 ControlSettings::ControlSettings() : m_refCount(1), m_mappingInput(false), m_map(nullptr) {}
 
 //: the one string, then the free.
@@ -67,6 +68,7 @@ ControlSettings::~ControlSettings() = default;
 
 // (44 B): the settings-factory shape - aggregation refused, 44 retail bytes, construction
 // only on a non-null allocation, unconditional queryInterface (the shipped null defect is kept).
+// BF2.exe 0x0041063D.
 IBase* ControlSettings::create(unsigned int iid, IBase* outer)
 {
     if (outer) return nullptr;
@@ -79,6 +81,7 @@ IBase* ControlSettings::create(unsigned int iid, IBase* outer)
 void ControlSettings::addRef() { ++m_refCount; }
 int ControlSettings::getRef() { return m_refCount; }
 // (26 B): decrement, destroy through the (withheld) +94 deleting destructor at zero.
+// BF2.exe 0x004B2EE0.
 int ControlSettings::release()
 {
     const int references = --m_refCount;
@@ -86,6 +89,7 @@ int ControlSettings::release()
     return references;
 }
 // (33 B): IBase (dword_90D358 = 1), then IControlSettings (dword_892C88 = 121043).
+// BF2.exe 0x004B2AB0.
 void* ControlSettings::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IControlSettings)
@@ -93,11 +97,13 @@ void* ControlSettings::queryInterface(unsigned int iid) const
     return nullptr;
 }
 
+// BF2.exe 0x004B2AE0.
 std::string ControlSettings::getFileName() { return std::string("Controls.con"); }
 
 // (222 B): each named map that exists writes itself into a fresh ostringstream, told it is
 // a player map except for index 5, and the pieces are concatenated. Without a manager the result
 // is constructed from a null char pointer (retail 4B2B17: `push 0` into basic_string(const char*)).
+// BF2.exe 0x004B2B00.
 std::string ControlSettings::getSettingsScript()
 {
     if (!io::controlMapManager)
@@ -116,6 +122,7 @@ std::string ControlSettings::getSettingsScript()
 
 // (137 B): every live map is reset and then assigned from its "_" backup. Neither the
 // manager nor the two map pointers are tested before the assignment (retail).
+// BF2.exe 0x004B2F30.
 bool ControlSettings::restoreControlMaps()
 {
     for (int index = 0; index < 7; ++index) {
@@ -132,6 +139,7 @@ bool ControlSettings::restoreControlMaps()
 // (213 B): the active map is read before the manager is tested (retail 4B30E0..4B30F9);
 // with a manager every "_" backup is deleted, created afresh and, when both exist, assigned from
 // the live map; the active map is then restored by pointer.
+// BF2.exe 0x004B30E0.
 void ControlSettings::backupControlMaps()
 {
     io::IControlMap* active = mapManager()->getActive();
@@ -151,6 +159,7 @@ void ControlSettings::backupControlMaps()
 
 // (273 B): the active map's name is kept, the backups are rebuilt with no null tests on
 // either map, and the active map is re-selected by that name when there was one.
+// BF2.exe 0x004B2FC0.
 void ControlSettings::backupControlMapsByName()
 {
     std::string activeName;
@@ -172,6 +181,7 @@ void ControlSettings::backupControlMapsByName()
 // map is reset, Settings/Controls.con is run through the main console (eight empty arguments;
 // retail's shared output string A02FF0 is modelled by a local), and the backups are rebuilt as
 // backupControlMaps does; the active map is restored by pointer.
+// BF2.exe 0x004B3230.
 bool ControlSettings::setDefaults()
 {
     io::IControlMap* active = mapManager()->getActive();
@@ -198,6 +208,7 @@ bool ControlSettings::setDefaults()
 }
 
 // (50 B)
+// BF2.exe 0x004B2BE0.
 void ControlSettings::resetControlMaps()
 {
     for (int index = 0; index < 7; ++index) {
@@ -208,6 +219,7 @@ void ControlSettings::resetControlMaps()
 }
 
 // (33 B): -1.0f (BF800000) then 0.1f (3DCCCCCD) into the device manager's update.
+// BF2.exe 0x004B2C70.
 void ControlSettings::updateInputDevices()
 {
     deviceManager()->update(-1.0f);
@@ -218,6 +230,7 @@ void ControlSettings::updateInputDevices()
 // it is a game input, the output name is emptied, the manager captures into it, and the frame
 // event manager is asked to post event (10, 12) - the engine's EnableEscapeKeyMapping handler,
 // which clears the flag - two seconds later (40000000h). The third argument is never read.
+// BF2.exe 0x004B2CA0.
 int ControlSettings::mapNextInput(int input, bool alternate, int /*unused*/, bool second, bool gameInput)
 {
     m_mappingInput = true;
@@ -235,6 +248,7 @@ int ControlSettings::mapNextInput(int input, bool alternate, int /*unused*/, boo
 }
 
 // (28 B): no null test on the manager.
+// BF2.exe 0x004B38A0.
 bool ControlSettings::selectControlMap(const std::string& name)
 {
     m_map = mapManager()->getControlMap(name);
@@ -271,6 +285,7 @@ void streamDevicePrefix(std::ostream& stream, int device)
 // when map is null. Returns false for a missing map/binding, but true with an empty
 // key for an unbound button or axis. alternate selects the second binding; axis
 // direction uses invert XOR second.
+// BF2.exe 0x004B3520.
 bool ControlSettings::getBindingDescription(io::IControlMap* map, int input, bool alternate, bool second,
                                             bool gameInput, std::string& key, std::wstring& /*text*/)
 {
@@ -365,6 +380,7 @@ bool ControlSettings::getBindingDescription(io::IControlMap* map, int input, boo
 }
 
 // (80 B)
+// BF2.exe 0x004B2C20.
 std::string ControlSettings::getActiveControlMapName()
 {
     if (io::controlMapManager && mapManager()->getActive())
@@ -374,22 +390,33 @@ std::string ControlSettings::getActiveControlMapName()
 
 // +40..+74: forwards to the selected map; the getters fall back to 1.0f / false without one, the
 // setters do nothing - except setInvertMouse, which retail forwards with no null test.
+// BF2.exe 0x004B2D60.
 float ControlSettings::getMouseSensitivity() { return m_map ? m_map->getMouseSensitivity() : 1.0f; }
+// BF2.exe 0x004B2D80.
 void ControlSettings::setMouseSensitivity(float value) { if (m_map) m_map->setMouseSensitivity(value); }
 float ControlSettings::getSlot48() { return 1.0f; }
 void ControlSettings::setSlot4C(float /*value*/) {}
 float ControlSettings::getSlot50() { return 0.0f; }
 void ControlSettings::setSlot54(float /*value*/) {}
+// BF2.exe 0x004B2DA0.
 float ControlSettings::getYawFactor() { return m_map ? m_map->getYawFactor() : 1.0f; }
+// BF2.exe 0x004B2DC0.
 void ControlSettings::setYawFactor(float value) { if (m_map) m_map->setYawFactor(value); }
+// BF2.exe 0x004B2DE0.
 float ControlSettings::getPitchFactor() { return m_map ? m_map->getPitchFactor() : 1.0f; }
+// BF2.exe 0x004B2E00.
 void ControlSettings::setPitchFactor(float value) { if (m_map) m_map->setPitchFactor(value); }
+// BF2.exe 0x004B2E20.
 bool ControlSettings::getInvertMouse() { return m_map ? m_map->getInvertMouse() : false; }
+// BF2.exe 0x004B2E40.
 void ControlSettings::setInvertMouse(bool value) { m_map->setInvertMouse(value); }
+// BF2.exe 0x004B2E50.
 float ControlSettings::getKeyboardSensitivity() { return m_map ? m_map->getKeyboardSensitivity() : 1.0f; }
+// BF2.exe 0x004B2E70.
 void ControlSettings::setKeyboardSensitivity(float value) { if (m_map) m_map->setKeyboardSensitivity(value); }
 
 // (8 B): the backup through the table, then true.
+// BF2.exe 0x004B2E90.
 bool ControlSettings::apply()
 {
     backupControlMaps();
@@ -397,6 +424,7 @@ bool ControlSettings::apply()
 }
 
 // (112 B): every "_" backup is looked up and handed to deleteControlMap by pointer, null or not.
+// BF2.exe 0x004B31C0.
 void ControlSettings::deleteControlMapBackups()
 {
     for (int index = 0; index < 7; ++index) {
@@ -408,7 +436,9 @@ void ControlSettings::deleteControlMapBackups()
 
 // / 4B2EC0 (20 B each): the device manager's mouse (flag 1), activated or deactivated;
 // no null tests.
+// BF2.exe 0x004B2EA0.
 void ControlSettings::activateMouse() { deviceManager()->getInputDevice(io::IDFMouse)->activate(); }
+// BF2.exe 0x004B2EC0.
 void ControlSettings::deactivateMouse() { deviceManager()->getInputDevice(io::IDFMouse)->deActivate(); }
 
 // / 8247D0 (shared bodies)
@@ -416,6 +446,7 @@ bool ControlSettings::isMappingInput() { return m_mappingInput; }
 void ControlSettings::setMappingInput(bool value) { m_mappingInput = value; }
 
 // (23 B)
+// BF2.exe 0x004B2D40.
 std::string ControlSettings::getMappedInputName() { return m_mappedInputName; }
 
 } }

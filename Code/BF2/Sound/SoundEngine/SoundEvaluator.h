@@ -31,6 +31,7 @@ public:
     SoundEvaluator(float xMin, float xMax, float yMin, float yMax, bool randomize,
                    unsigned int count, const EnvelopePoint* points);
     // Destruction is non-virtual; owners must delete through the concrete type.
+    // BF2Audio.dll 0x10002D20; the two member vectors are destroyed in reverse order.
     ~SoundEvaluator() {}
 
     virtual float getValue(float x, int sample);
@@ -48,6 +49,7 @@ public:
 
 // (in the Ambient TU, inlined into Sound.cpp's setters too): give `slot` a new
 // evaluator, deleting the old one unless it is the same object.
+// BF2Audio.dll 0x10002DC0.
 inline void assignEvaluator(SoundEvaluator*& slot, SoundEvaluator* e)
 {
     if (e == slot)
@@ -63,6 +65,7 @@ inline void assignEvaluator(SoundEvaluator*& slot, SoundEvaluator* e)
 }
 
 // delete what `holder` holds - and leave the pointer as it was, as shipped.
+// BF2Audio.dll 0x10002E50.
 inline void deleteEvaluator(SoundEvaluator*& holder)
 {
     if (holder)

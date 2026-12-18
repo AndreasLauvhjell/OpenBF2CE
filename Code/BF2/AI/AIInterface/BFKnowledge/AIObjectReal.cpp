@@ -57,6 +57,7 @@ world::IPlayerControlObject* findPlayerControlObject(world::IObject* object)
 } // anonymous namespace
 
 // The side count is asked once (the loop bound is held in a register).
+// BF2.exe 0x00824530
 AIObjectReal::AIObjectReal(AITemplate* aiTemplate, int side, world::IObject* object)
     : AIObject(aiTemplate), m_refCount(1)
 {
@@ -68,6 +69,7 @@ AIObjectReal::AIObjectReal(AITemplate* aiTemplate, int side, world::IObject* obj
 }
 
 // - nothing of its own.
+// BF2.exe 0x00824010
 AIObjectReal::~AIObjectReal()
 {
 }
@@ -342,6 +344,7 @@ IAIObject* AIObjectReal::getObjectSpawner() const
     return static_cast<IAIObject*>(spawnerObject->getAIComponent());
 }
 
+// BF2.exe 0x00824090
 unsigned int AIObjectReal::getHandle(int side) const
 {
     return m_handles[side];
@@ -377,6 +380,7 @@ int AIObjectReal::release()
     return refCount;
 }
 
+// BF2.exe 0x008246C0
 void* AIObjectReal::queryInterface(unsigned int iid) const
 {
     if (iid == IID_IBase || iid == IID_IAIObject)

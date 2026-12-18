@@ -28,6 +28,20 @@ bool ObjectFlagPredicator::predicate(IObject* object)
     return (object->getFlags() & m_flags) == m_flags;
 }
 
+// ELF 0x0830D1A0: the final flags read is deliberately unguarded.
+bool IgnorePredicator::predicate(IObject* object)
+{
+    if (getRootParent(object) == m_ignoredRoot)
+        return false;
+    if (m_ignoreSoldiers && object)
+    {
+        const IObjectTemplate* objectTemplate = object->getTemplate();
+        if (objectTemplate && objectTemplate->getClassID() == CID_SoldierTemplate)
+            return false;
+    }
+    return (object->getFlags() & m_flags) == m_flags;
+}
+
 // The four derived predicators
 
 // PE 0x101C7EF0: RendDX9's copy (flags read as the object's +0x04 field); unreachable in 1.50: no code or
@@ -128,6 +142,16 @@ bool AbilityPredicator::predicate(IObject* object)
     if (mod > 0.0f)
         return ObjectIgnorePredicator::predicate(object);
     return false;
+}
+
+// ELF 0x0830D220: query the PCO interface only after the inherited predicate passes.
+bool PCOIgnorePredicator::predicate(IObject* object)
+{
+    if (!IgnorePredicator::predicate(object))
+        return false;
+    if (!object->queryInterface(IID_IPlayerControlObject))
+        return false;
+    return getRootParent(object) == object;
 }
 
 } // namespace world

@@ -8,6 +8,21 @@ class Data;
 class Style;
 class ColorEffect;
 
+// Descriptor-attested TextNode, distinct from BfTextNode. Adds no Node slots.
+class TextNode : public Node
+{
+public:
+    TextNode();
+    TypeDescriptor* getType() override;
+    unsigned int getObjectSize() override;
+    bool streamProperties(System*, Stream*) override;
+    void paintSelf(System*, const NodeState*, const Rect*, const Rect*, RenderContext*) override;
+    static TypeDescriptor* getClassType();
+protected:
+    Style* m_style; // +08, borrowed; field names follow the stream labels
+    Data* m_string; // +0C, borrowed
+};
+
 class BfTextNode : public Node
 {
 public:

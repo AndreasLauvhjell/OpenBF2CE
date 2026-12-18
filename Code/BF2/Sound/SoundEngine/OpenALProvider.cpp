@@ -24,11 +24,13 @@ const char* const kFile = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF
 
 // + the inlined constructor: the engine's factory. Returns null when the 128-byte
 // allocation fails (the engine then stores a null provider and nothing can ever open).
+// BF2Audio.dll 0x10012690.
 OpenALProvider* OpenALProvider::create()
 {
     return new OpenALProvider;
 }
 
+// BF2Audio.dll 0x10011460.
 OpenALProvider::OpenALProvider()
     : m_device(0), m_context(0), m_dopplerFactor(1.0f), m_reverbEnabled(true),
       m_maxVoices(0), m_eaxVersion(0)
@@ -37,6 +39,7 @@ OpenALProvider::OpenALProvider()
 }
 
 // Does not close the device: the engine's shutdown does that first.
+// BF2Audio.dll 0x10012620.
 OpenALProvider::~OpenALProvider()
 {
 }
