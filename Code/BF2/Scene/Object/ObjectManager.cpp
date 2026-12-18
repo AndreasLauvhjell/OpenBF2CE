@@ -1322,6 +1322,7 @@ void ObjectManager::getObjectsFromGrid(const Vec3& from, const Vec3& direction,
                                        int collisionLod,
                                        bool firstHit)
 {
+    CullerLock cullerLock;     // [CHOSEN, not recovered] m_lineCandidates is shared with the line queries of the draw thread
     m_lineCandidates.clear();
     m_gridCuller->getObjects(from, direction, m_lineCandidates);
     m_quadTreeCuller->getObjects(from, direction, m_lineCandidates);
@@ -1387,6 +1388,7 @@ void ObjectManager::getObjectsFromGridWithLatency(const Vec3& from, const Vec3& 
 #endif
     }
 
+    CullerLock cullerLock;     // [CHOSEN, not recovered] m_lineCandidates is shared with the line queries of the draw thread
     m_lineCandidates.resize(0);
     m_gridCuller->getObjects(from, direction, m_lineCandidates);
     m_latencyCompensationCuller->getObjects(from, direction, m_lineCandidates);
