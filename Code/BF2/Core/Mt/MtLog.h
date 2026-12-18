@@ -5,6 +5,7 @@
 #ifndef CORE_MT_MTLOG_H
 #define CORE_MT_MTLOG_H
 
+#include "AnimProbe.h"
 #include "MtSwitches.h"
 #include "JobPool.h"
 #include "MtThread.h"
@@ -91,6 +92,14 @@ inline void frameEnd(double nowSeconds)
                      table().extractCount[0].exchange(0) * perF, table().extractCount[1].exchange(0) * perF,
                      table().extractCount[2].exchange(0) * perF, table().extractCount[3].exchange(0) * perF);
         (void)perFrame;
+    }
+    {
+        const double perFrame = frames ? 1.0e-6 / frames : 0.0;
+        const double visual = animProbeNs(AnimSoldierVisual).exchange(0) * perFrame;
+        const double solve = animProbeNs(AnimSkeletonSolve).exchange(0) * perFrame;
+        const double sample = animProbeNs(AnimSkeletonSample).exchange(0) * perFrame;
+        std::fprintf(file, " | [TEMP] anim ms/frame: soldier visual %.3f, skeleton transform %.3f, of which sample+blend %.3f",
+                     visual, solve, sample);
     }
     std::fprintf(file, " | job pool workers %d chunks", JobPool::instance().workers());
     for (int slot = 0; slot < 17; ++slot)

@@ -85,6 +85,7 @@
 #include "../../../Core/System.h"                // WorldPref::getTickCount
 #include "../../../Math/Mat4.h"
 #include "../../../Scene/Object/ObjectManager.h"     // intersectLine / postMessage - dropKit, exitPlayer
+#include "../../../Core/Mt/AnimProbe.h"   // [TEMP] animation cost
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h" // handleFrameUpdate's active-weapon reconciliation
 #include "../../../Scene/Object/ObjectPredicator.h"  // ProjectileVsTargetPredicator - dropKit's ray
 #include "../../../Sound/BfSound.h"                  // g_bfSound - stopTinnitus
@@ -1966,6 +1967,7 @@ void Soldier::releaseAnimation()
 // The incoming distance argument is unused.
 void Soldier::handleVisualUpdate(float deltaTime, float)
 {
+    const ::dice::hfe::mt::AnimProbe probe(::dice::hfe::mt::AnimSoldierVisual);      // [TEMP] animation cost
     if (m_ragDoll)                                                        // +0x220
     {
         // aiConnectionIsUp() is exactly the shipped first arm: the null test AND slot +0x1C.

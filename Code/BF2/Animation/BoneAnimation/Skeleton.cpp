@@ -18,6 +18,7 @@
 #include "Ik2bSolver/Ik2bSolver.h"
 
 #include "../../Core/Debug.h"
+#include "../../Core/Mt/AnimProbe.h"     // [TEMP] animation cost
 #include "../../IO/File/File.h"          // the .ske parser opens its own file
 #include "../../IO/Stream/IStream.h"     // ... or takes a stream it is handed
 #include "../../Math/Quat.h"             // Quat::toMat / fromMat / slerp
@@ -797,6 +798,7 @@ bool Skeleton::checkRayVsSkeleton(hfe::Vec3* hitPosition, hfe::Vec3* hitNormal,
 // Re-enables every bone after evaluation; previous enable flags are not restored.
 void Skeleton::transformUsedBones(const hfe::Mat4* parent, const std::vector<int>& usedBones)
 {
+    const ::dice::hfe::mt::AnimProbe probe(::dice::hfe::mt::AnimSkeletonSolve);      // [TEMP]
     for (int i = 0; i < m_boneCount; ++i)
         m_bones[i].m_transformEnabled = false;
 
@@ -826,6 +828,7 @@ void Skeleton::transformUsedBones(const hfe::Mat4* parent, const std::vector<int
 // Change rotation only, while root overrides may also translate.
 void Skeleton::transform(const hfe::Mat4* parent, int maxDepth)
 {
+    const ::dice::hfe::mt::AnimProbe probe(::dice::hfe::mt::AnimSkeletonSolve);      // [TEMP]
     executeAnimations();
 
     // Preserve the accumulated overrides even though this path never consumes the result.
@@ -1127,6 +1130,7 @@ void Skeleton::buildApplyAnimationData(bool clearQueue)
 
 void Skeleton::executeAnimations()
 {
+    const ::dice::hfe::mt::AnimProbe probe(::dice::hfe::mt::AnimSkeletonSample);     // [TEMP]
     buildApplyAnimationData(true);                   // fans the queue into the table
 
     for (int boneIndex = 0; boneIndex < m_boneCount; ++boneIndex)
