@@ -28,6 +28,8 @@
 #include <cstring>
 #include <cstdint>
 #include <set>
+#include <unordered_map>   // [CHOSEN, not recovered] Q2: packet bookkeeping lookups (lookup only, order never used)
+#include <unordered_set>
 #include <mutex>
 #include <stdexcept>
 #include <stddef.h>
@@ -2607,10 +2609,10 @@ struct PacketLock
 inline unsigned int packetArenaIndex();
 unsigned int                      g_packetFrame = 0;
 inline unsigned int packetArenaIndex() { return t_ringArena >= 0 ? static_cast<unsigned int>(t_ringArena) : (g_packetFrame & 1u); }
-std::set<const void*>             g_packetBlocks;     // every block of both arenas: "already a packet copy"
-std::set<const void*>             g_packetBonePointers;   // every bone pointer array of both arenas
-std::map<const void*, void*>      g_packetCopies;     // live block -> copy, valid for the extract sweep of one frame
-std::map<uintptr_t, uintptr_t>    g_packetBoneCopies; // live pointer array -> copy, same lifetime
+std::unordered_set<const void*>   g_packetBlocks;     // every block of both arenas: "already a packet copy"
+std::unordered_set<const void*>   g_packetBonePointers;   // every bone pointer array of both arenas
+std::unordered_map<const void*, void*> g_packetCopies;     // live block -> copy, valid for the extract sweep of one frame
+std::unordered_map<uintptr_t, uintptr_t> g_packetBoneCopies; // live pointer array -> copy, same lifetime
 
 // The pair {a = address of an array of matrix pointers, b = count} is replaced by the address of a packet-owned
 // array pointing at packet-owned copies of the matrices. `cache` shares one copy between holders that name the same
@@ -2621,7 +2623,7 @@ void packetCopyBones(uintptr_t& a, unsigned int b, bool cache)
         return;
     if (cache)
     {
-        const std::map<uintptr_t, uintptr_t>::iterator found = g_packetBoneCopies.find(a);
+        const std::unordered_map<uintptr_t, uintptr_t>::iterator found = g_packetBoneCopies.find(a);
         if (found != g_packetBoneCopies.end())
         {
             a = found->second;
@@ -2657,7 +2659,7 @@ struct PacketBoneUse
     bool        geom;
     bool        mat;
 };
-std::map<const Ra::RaShader*, PacketBoneUse> g_packetBoneUse;
+std::unordered_map<const Ra::RaShader*, PacketBoneUse> g_packetBoneUse;
 
 bool packetBlockUses(const void* block, const std::vector<Ra::RaBoundParameter>& parameters, int wanted)
 {
@@ -2727,7 +2729,7 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
         if (sweep)
         {
             // Entries that share a live block share one copy, as they shared the live block.
-            const std::map<const void*, void*>::iterator found = g_packetCopies.find(entry->objectParameters);
+            const std::unordered_map<const void*, void*>::iterator found = g_packetCopies.find(entry->objectParameters);
             if (found != g_packetCopies.end())
             {
                 copy = found->second;
