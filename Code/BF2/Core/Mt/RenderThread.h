@@ -45,6 +45,14 @@ public:
         return thread;
     }
 
+    /// [CHOSEN, not recovered] A third thread of the same kind with one fixed duty: the terrain cull of the frame ring
+    /// (openbf2.mt.terrainThread).
+    static RenderThread& terrain()
+    {
+        static RenderThread thread("bf2-terrain");
+        return thread;
+    }
+
     /// Runs job(argument) on the render thread and returns when it has finished. An exception thrown by the job is
     /// rethrown here. Starts the thread on the first call. Call from the thread that owns the frame (the main thread).
     void runAndWait(Job job, void* argument)

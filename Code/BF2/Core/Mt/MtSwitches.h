@@ -63,13 +63,16 @@ enum Item
     LazyScope,          // 0|1  server: the root groups for the scope pass are built when a scope pass asks (default 1)
     MaskJobs,           // 0|1  server: the state masks of most networked objects are built on the job pool (default 1)
     TickAlign,          // 0|1  server: the frame limiter wakes just after the next tick is due (default 1)
+    TerrainThread,      // 0|1  client, render 6: the terrain cull runs on its own thread (bf2-terrain) beside the object pass (default 1)
+    LateJoin,           // 0|1  client, render 6: the extract thread is waited for after the previous draw, so the two waits overlap (default 1)
+    TickBudget,         // 0|N  server: the AI time slice of a tick is cut when the tick would pass N tenths of a ms (default 75, 0 = off)
     ItemCount
 };
 
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign", "terrainThread", "lateJoin", "tickBudget" };
     return names[item];
 }
 
@@ -118,6 +121,9 @@ inline void initialise(Table& t)
     t.value[LazyScope] = 1;
     t.value[MaskJobs] = 1;
     t.value[TickAlign] = 1;
+    t.value[TerrainThread] = 1;
+    t.value[LateJoin] = 1;
+    t.value[TickBudget] = 75;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
