@@ -38,6 +38,9 @@ inline void frameEnd(double nowSeconds)
     {
         JobPool& pool = JobPool::instance();
         pool.configure(value(Workers));
+        table().gameThread = currentThreadId();                                     // for RendDX9.dll
+        table().poolRun = reinterpret_cast<void*>(&poolRunInOwner);
+        table().poolWorkers.store(pool.workers(), std::memory_order_release);
         static bool tested = false;
         if (!tested && pool.workers() > 0)
         {

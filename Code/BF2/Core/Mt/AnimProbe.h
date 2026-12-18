@@ -6,6 +6,8 @@
 #include <atomic>
 #include <chrono>
 
+#include "MtSwitches.h"     // table(): the counters are shared with RendDX9.dll
+
 namespace dice {
 namespace hfe {
 namespace mt {
@@ -14,8 +16,8 @@ enum AnimProbeId { AnimSoldierVisual, AnimSkeletonSolve, AnimSkeletonSample, Cul
 
 inline std::atomic<long long>& animProbeNs(int id)
 {
-    static std::atomic<long long> ns[AnimProbeCount];
-    return ns[id];
+    static_assert(AnimProbeCount <= 16, "Table::probeNs is too small");
+    return table().probeNs[id];
 }
 
 class AnimProbe
@@ -53,14 +55,13 @@ inline const char* renderSegName(int seg)
 
 inline std::atomic<long long>& renderSegNs(int seg)
 {
-    static std::atomic<long long> ns[SegCount];
-    return ns[seg];
+    static_assert(SegCount <= 24, "Table::segNs is too small");
+    return table().segNs[seg];
 }
 
 inline long long& renderSegLast()
 {
-    static thread_local long long last = 0;     // 0: this thread is not inside the render block
-    return last;
+    return table().segLast;     // the marks are all on the game thread
 }
 
 inline long long segClock()

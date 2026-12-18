@@ -2223,7 +2223,7 @@ bool preparedSame(const StaticMeshPrepared& a, const StaticMeshPrepared& b) { re
 // One use per pass: a second draw of the same instance runs the full path, as without the jobs.
 const StaticMeshPrepared* staticMeshTakePrepared(StaticMesh* mesh)
 {
-    if (!s_preparedLive || !::dice::hfe::mt::isMainThread())
+    if (!s_preparedLive || !::dice::hfe::mt::onGameThread())
         return 0;
     StaticMeshPrepared key = { mesh, 0, 0, 0 };
     std::vector<StaticMeshPrepared>::iterator found =
@@ -2267,12 +2267,11 @@ void staticMeshPrepareJob(void* context, unsigned begin, unsigned end)
 
 void staticMeshPassPrepare(void* const* geometries, unsigned int count)
 {
-    if (!::dice::hfe::mt::isMainThread())
+    if (!::dice::hfe::mt::onGameThread())
         return;                                   // the draw stage runs this pass when the early pass is off
     s_preparedLive = false;
     s_prepared.clear();
-    ::dice::hfe::mt::JobPool& pool = ::dice::hfe::mt::JobPool::instance();
-    if (pool.workers() <= 0 || dx9rend::rendererIsExpansionPack())
+    if (::dice::hfe::mt::sharedPoolWorkers() <= 0 || dx9rend::rendererIsExpansionPack())
         return;
     ::dice::hfe::mt::AnimProbe tempProbe(::dice::hfe::mt::PassPrepare);                 // [TEMP]
 
@@ -2313,14 +2312,14 @@ void staticMeshPassPrepare(void* const* geometries, unsigned int count)
     view->getViewProjectionMatrixPtr();
     const Frustum* const frustum = view->getFrustumPtr();
 
-    pool.parallelFor(static_cast<unsigned int>(s_prepared.size()), 16, staticMeshPrepareJob,
+    ::dice::hfe::mt::sharedParallelFor(static_cast<unsigned int>(s_prepared.size()), 16, staticMeshPrepareJob,
                      const_cast<Frustum*>(frustum));
     s_preparedLive = true;
 }
 
 void staticMeshPassDone()
 {
-    if (!::dice::hfe::mt::isMainThread())
+    if (!::dice::hfe::mt::onGameThread())
         return;
     s_preparedLive = false;
     s_prepared.clear();

@@ -301,6 +301,24 @@ private:
     std::condition_variable  m_condition;
 };
 
+// The pool lives in the program module. RendDX9.dll has its own JobPool::instance(), with no workers, so code that can
+// be in the DLL uses the functions below. The program fills the table fields each frame (MtLog.h).
+typedef void (*PoolRunFn)(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context);
+
+inline void poolRunInOwner(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context)
+{
+    JobPool::instance().parallelFor(count, minChunk, fn, context);
+}
+
+inline bool onGameThread()      { return table().gameThread == currentThreadId(); }
+inline int sharedPoolWorkers()  { return table().poolRun ? table().poolWorkers.load(std::memory_order_acquire) : 0; }
+
+/// Game thread only, and only when sharedPoolWorkers() is above 0.
+inline void sharedParallelFor(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context)
+{
+    reinterpret_cast<PoolRunFn>(table().poolRun)(count, minChunk, fn, context);
+}
+
 } // namespace mt
 } // namespace hfe
 } // namespace dice

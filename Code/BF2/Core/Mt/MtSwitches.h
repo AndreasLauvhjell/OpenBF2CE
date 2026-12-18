@@ -91,6 +91,15 @@ struct Table
     alignas(64) std::atomic<long long> ringSplitNs[8];   // [TEMP] Q2: ring early phase split (cull, update, weather, lights, object pass, extract, nametags, particles+terrain)
     alignas(64) std::atomic<long long> ringCullNs;
     std::atomic<long long> ringWaitNs;
+    // RendDX9.dll has its own copy of every static in these headers. What both modules must share is here.
+    // The job pool and the game thread belong to the program module (JobPool.h sharedParallelFor).
+    std::atomic<int> poolWorkers;
+    void* poolRun;
+    unsigned long gameThread;
+    // [TEMP] timers of AnimProbe.h.
+    alignas(64) std::atomic<long long> probeNs[16];
+    std::atomic<long long> segNs[24];
+    long long segLast;                  // game thread only; 0 = not inside the render block
 };
 
 inline void initialise(Table& t)
