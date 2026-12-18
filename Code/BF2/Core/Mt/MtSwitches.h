@@ -148,7 +148,8 @@ inline Table& table()
         {
             static Table own;
             initialise(own);
-            std::snprintf(text, sizeof(text), "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));
+            // not snprintf: the Python headers rename it. text[48] is enough.
+            std::sprintf(text, "%lu %p", GetCurrentProcessId(), static_cast<void*>(&own));
             SetEnvironmentVariableA("BF2_MT_TABLE", text);
             shared = &own;
         }
