@@ -20,8 +20,38 @@
 #include <map>                          // [TEMP] HUD cost probe
 #include <vector>                       // [TEMP] HUD cost probe
 #include <string>                       // [TEMP] HUD cost probe
+#include <unordered_map>                // [TEMP] Q2 double-paint detector
+#include <chrono>                       // [TEMP] Q2 double-paint detector
 #include "../../Core/FrameTiming.h"     // [TEMP] HUD cost probe (last include: windows.h)
 namespace dice { namespace meme {
+// [TEMP] Q2: double-paint detector. System::paint calls hudPassBegin once per paint pass; Node::paint notes the pass of every node.
+// A node painted twice in one pass, or two passes less than 3 ms apart, are written to stderr with the node's type and name.
+// [CHOSEN, not recovered] Test tree only. [RETIRE-WHEN: hud-double-found]
+namespace {
+unsigned g_paintPass = 0;
+unsigned g_paintClosePasses = 0;
+unsigned g_paintTwice = 0;
+long long g_paintLastNs = 0;
+std::unordered_map<const void*, unsigned>& paintLastPass()
+{
+    static std::unordered_map<const void*, unsigned> m;
+    return m;
+}
+}
+void hudPassBegin()
+{
+    const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    ++g_paintPass;
+    if (g_paintLastNs && now - g_paintLastNs < 3000000LL)
+    {
+        ++g_paintClosePasses;
+        if (g_paintClosePasses <= 40)
+            std::fprintf(stderr, "[TEMP hudtwice] paint pass %u only %.2f ms after the previous pass\n", g_paintPass, (now - g_paintLastNs) * 1.0e-6);
+    }
+    g_paintLastNs = now;
+    if (g_paintPass % 1200u == 0)
+        std::fprintf(stderr, "[TEMP hudtwice] passes %u close passes %u nodes painted twice in a pass %u\n", g_paintPass, g_paintClosePasses, g_paintTwice);
+}
 #if BF2_FRAME_TIMING_ENABLED
 namespace {
 // [TEMP] [CHOSEN, not recovered] HUD cost probe per node: quads submitted and time spent in each
@@ -191,6 +221,21 @@ void Node::visitChildren(System* system, NodeState* state, const Rect* rect, Nod
 void Node::paint(System* system, const NodeState* state, const Rect* rect,
                  const Rect* clip, RenderContext* context)
 {
+    {   // [TEMP] Q2 double-paint detector
+        unsigned& last = paintLastPass()[this];
+        if (last == g_paintPass)
+        {
+            ++g_paintTwice;
+            if (g_paintTwice <= 80)
+            {
+                TypeDescriptor* const type = getType();
+                const char* const nm = getName();
+                std::fprintf(stderr, "[TEMP hudtwice] node %p type %s name %s painted twice in pass %u\n", static_cast<const void*>(this),
+                             type ? type->getShortName() : "?", (nm && *nm) ? nm : "-", g_paintPass);
+            }
+        }
+        last = g_paintPass;
+    }
 #if BF2_FRAME_TIMING_ENABLED
     // [TEMP] HUD cost probe: charge this node's own paintSelf (quads and time) to it.
     ::dice::hfe::frametiming::Table* const t = ::dice::hfe::frametiming::activeTable();
