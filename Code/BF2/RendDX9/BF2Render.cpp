@@ -3155,6 +3155,24 @@ bool Renderer::renderFrame(double time, float deltaTime)
             ::dice::hfe::mt::waitForDrawPhase(2);
             ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - tw);
         }
+        // render 6 / N2 (openbf2.mt.ringView): the object pass below copies the view-projection of the second view into the entries (the
+        // first-person weapon) and reads the camera constants. The prologue sets both later, from the same live view matrix. [CHOSEN, not
+        // recovered] Set them here with the same values, once the previous draw is past phase 2, so the early entries carry this frame's camera.
+        if (::dice::hfe::mt::value(::dice::hfe::mt::RingView) && ::dice::hfe::mt::value(::dice::hfe::mt::RingSafe))
+        {
+            viewSetNearPlane(getRenderView2(),   m_near);
+            viewSetFarPlane(getRenderView2(),    m_far - m_near);
+            viewSetViewMatrix(getRenderView2(),  viewGetMatrixPtr(getRenderViewDup()));
+            if (g_raShaderConstants)
+            {
+                float* dst = reinterpret_cast<float*>(raShaderConstantsAt(28));
+                float* src = viewGetMatrixPtr(getRenderViewDup());
+                for (int i = 0; i < 16; ++i)
+                    dst[i] = src[i];
+                float* cam = reinterpret_cast<float*>(raShaderConstantsAt(96));
+                cam[0] = src[12]; cam[1] = src[13]; cam[2] = src[14];
+            }
+        }
         const long long t0 = ::dice::hfe::mt::nowNs();
         cullStage(timeF);
         g_ringCullDone = true;
