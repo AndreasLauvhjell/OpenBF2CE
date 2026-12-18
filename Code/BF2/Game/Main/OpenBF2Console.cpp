@@ -293,12 +293,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botlog", bool, true, ::dice::hfe::serverstats:
                               ::dice::hfe::serverstats::setDetail, kOpenBf2ConsoleTag)
 
 // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
-BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, vehicle_ability_settings::tickScale(),
-                              vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, ::dice::hfe::vehicle_ability_settings::tickScale(),
+                              ::dice::hfe::vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
 
 // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes (Core/TickWindowSettings.h).
-BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickrate.fixes", bool, true, tick_window_settings::fixes(),
-                              tick_window_settings::setFixes, kOpenBf2ConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickrate.fixes", bool, true, ::dice::hfe::tick_window_settings::fixes(),
+                              ::dice::hfe::tick_window_settings::setFixes, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
