@@ -94,6 +94,18 @@ public:
     {
         if (!m_started)
             return;
+#if defined(_WIN32)
+        // [CHOSEN, not recovered] At process exit the loader ends every other thread before it runs this destructor (DLL detach). A job still
+        // posted then is never finished, and waitIdle would wait for ever (dump BF2-perf (3).DMP, 2026-12-18: exit hung in waitIdle).
+        // A thread that has already ended cannot answer: forget the job and leave.
+        if (m_thread.joinable() && ::WaitForSingleObject(m_thread.native_handle(), 0) == WAIT_OBJECT_0)
+        {
+            m_thread.detach();
+            m_pending.store(false, std::memory_order_release);
+            m_started = false;
+            return;
+        }
+#endif
         try { waitIdle(); }
         catch (...) { std::fprintf(stderr, "[mt] render thread: a job threw an exception that shutdown discarded\n"); }
         m_state.store(Quit, std::memory_order_release);
