@@ -42,6 +42,7 @@
 #include <string.h>                    // strlen / memcpy - the display-mode probes
 #include <new>                         // the base storage's std containers, constructed in place
 #include <vector>
+#include <mutex>
 #include <cstdio>
 #include <cstdlib>
 #include "../Core/Mt/MtSwitches.h"
@@ -593,6 +594,14 @@ DeviceLostResetList& deviceLostResetList()
     return static_cast<RendDX9Base*>(g_rendererBase)->deviceLostList;
 }
 
+// [CHOSEN, not recovered] The draw thread registers parameter blocks of water patches while the game thread and the pass
+// jobs register those of new queue entries. The broadcasts run on the game thread without a draw in flight.
+std::mutex& deviceLostListMutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+
 } // anonymous namespace
 
 // PE 0x100024B0, native list-entry spelling.
@@ -601,6 +610,7 @@ void registerDeviceLostResetListener(DeviceLostResetListener* listener, int prio
     DeviceLostResetList& list = deviceLostResetList();
     // PE 0x100024B0 appends and marks the ordering dirty.
     const DeviceLostResetEntry entry = { priority, listener };
+    std::lock_guard<std::mutex> lock(deviceLostListMutex());
     list.entries.push_back(entry);
     list.dirty = 1;
 }
@@ -609,6 +619,7 @@ void registerDeviceLostResetListener(DeviceLostResetListener* listener, int prio
 void unregisterDeviceLostResetListener(DeviceLostResetListener* listener)
 {
     DeviceLostResetList& list = deviceLostResetList();
+    std::lock_guard<std::mutex> lock(deviceLostListMutex());
     for (DeviceLostResetEntries::iterator it = list.entries.begin(); it != list.entries.end(); ++it)
     {
         if (it->listener != listener)

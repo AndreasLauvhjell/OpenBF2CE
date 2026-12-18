@@ -50,6 +50,7 @@
 #include "../Game/Main/IVideoOptions.h"
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/ShaderParameter.h"
+#include "../RendDX9/ObjectPassJobs.h"     // passjobs::active
 #include "../RendDX9/Texture.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 
@@ -180,11 +181,18 @@ std::recursive_mutex& lightSetMutex()
 }
 struct LightSetLock
 {
-    LightSetLock() { lightSetMutex().lock(); }
-    ~LightSetLock() { lightSetMutex().unlock(); }
+    LightSetLock() : m_locked(true) { lightSetMutex().lock(); }
+    ~LightSetLock() { unlock(); }
+    void unlock()
+    {
+        if (m_locked)
+            lightSetMutex().unlock();
+        m_locked = false;
+    }
 private:
     LightSetLock(const LightSetLock&);
     LightSetLock& operator=(const LightSetLock&);
+    bool m_locked;
 };
 
 extern const void* const kPrimaryVtable[189];
@@ -6304,6 +6312,10 @@ void RD9_THUNK lm_gatherLights(void* self RD9_THUNK_EDX, const Vec3* position, f
             candidates.push_back(std::make_pair(distanceSq, light));
     }
 
+    // openbf2.mt.objectJobs: the game thread waits for the pass jobs, so no light goes away. The rays below need no lock.
+    if (dx9rend::passjobs::active())
+        lightSetLock.unlock();
+
     std::sort(candidates.begin(), candidates.end());
 
     const float radiusSq = radius * radius;
@@ -6354,6 +6366,8 @@ void RD9_THUNK lm_gatherLightsForGeometry(void* self RD9_THUNK_EDX, void* geomet
                                            int occlusionTest)
 {
     LightSetLock lightSetLock;
+    if (dx9rend::passjobs::active())
+        lightSetLock.unlock();                  // gatherLights takes it for the part that needs it
     typedef const Mat4* (__thiscall* TransformationFn)(void*);
     typedef float (__thiscall* BoundingRadiusFn)(void*);
 

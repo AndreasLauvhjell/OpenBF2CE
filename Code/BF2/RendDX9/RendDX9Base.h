@@ -666,6 +666,7 @@ extern unsigned char g_transparencyAAOff[4];
 // BF2Render.cpp, typed seams for Renderer methods owned by that TU.
 class IRenderView;
 IRenderView* rendererGetRenderView();
+IRenderView* rendererGetRenderView2();      // +0xD4, the view of meshes with their own field of view; may be 0
 IRenderView* rendererGetRenderViewDup();
 IVideoOptions* rendererGetVideoOptions();
 // [CHOSEN, not recovered] Fields of the Renderer's unrecovered tail that other subsystems read and

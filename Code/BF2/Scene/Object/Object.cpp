@@ -849,7 +849,6 @@ void Object::updateFlags(unsigned int set, unsigned int clear)
     if ((set & 0x303C0000u) != 0)
         objectLifecycleInvariantFailure();
 
-    LazyStateLock lazyStateLock;
     const unsigned int oldFlags = m_flags;
     unsigned int newlySet = ~oldFlags & set;
     unsigned int newlyCleared = oldFlags & clear;
@@ -920,7 +919,11 @@ void Object::updateFlags(unsigned int set, unsigned int clear)
             mObjectManager->removeObjectFromGrid(this);
     }
 
-    m_flags = (m_flags | newlySet) & ~newlyCleared;
+    {
+        // Only this read and write: the grid calls above take the culler lock, and a ray takes the two in the other order.
+        LazyStateLock lazyStateLock;
+        m_flags = (m_flags | newlySet) & ~newlyCleared;
+    }
     if ((newlySet & 0x100u) != 0)
     {
         responsePhysicsManager->addObject(this);

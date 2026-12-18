@@ -603,7 +603,7 @@ bool objectPassOnJobs(ObjectDrawer* self, ObjectDrawerSet& visible, ObjectDrawer
 {
     namespace mt = ::dice::hfe::mt;
     const std::size_t count = visible.size() + drawn.size();
-    if (mt::value(mt::ObjectJobs) == 0 || !dx9rend::passjobs::allowed() || count < 32 || !mt::onGameThread()
+    if (mt::value(mt::ObjectJobs) == 0 || (mt::value(mt::Render) >= 6 && mt::value(mt::RingSafe) == 0) || !dx9rend::passjobs::allowed() || count < 32 || !mt::onGameThread()
         || mt::sharedPoolWorkers() <= 0 || mt::table().localServer || dx9rend::rendererIsExpansionPack()
         || !skinnedMeshPrepareJobPass())
         return false;

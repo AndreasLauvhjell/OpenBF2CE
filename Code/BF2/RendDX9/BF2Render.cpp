@@ -3946,6 +3946,11 @@ IRenderView* rendererGetRenderViewDup()
     return static_cast<IRenderView*>(static_cast<Renderer*>(g_rendererBase)->getRenderViewDup());
 }
 
+IRenderView* rendererGetRenderView2()
+{
+    return static_cast<Renderer*>(g_rendererBase)->getRenderView2();
+}
+
 unsigned int rendererFrameOrdinal()
 {
     return static_cast<Renderer*>(g_rendererBase)->getFrameOrdinal();
