@@ -633,6 +633,9 @@ struct PrefillEntry
     const IObject* object;
     std::size_t    first;
     std::size_t    count;
+    const float*   vertices;            // copied on the game thread: what the job needs to place the vertices
+    float          m[16];
+    float          x, z;                // object position
 };
 
 std::vector<PrefillEntry>  s_prefillEntries;
@@ -643,9 +646,19 @@ unsigned long long         s_prefillMissed = 0;
 void prefillJob(void* context, unsigned begin, unsigned end)
 {
     const IHeightmapCluster* const cluster = static_cast<const IHeightmapCluster*>(context);
+    std::size_t e = 0;                  // entries are in sample order: the last one starting at or before i
     for (unsigned i = begin; i < end; ++i)
     {
+        while (e + 1 < s_prefillEntries.size() && s_prefillEntries[e + 1].first <= i)
+            ++e;
+        const PrefillEntry& entry = s_prefillEntries[e];
+        const float* const m = entry.m;
+        const float* const v = entry.vertices + (i - entry.first) * 3;
         TerrainSample& s = s_prefillSamples[i];
+        // the same expressions as checkVsTerrain; a different result only means a miss there
+        s.x = m[4] * v[1] + m[0] * v[0] + m[8]  * v[2] + entry.x;
+        s.z = v[2] * m[10] + v[1] * m[6] + v[0] * m[2] + entry.z;
+        s.material = 0;                 // as the caller's local: a query outside the cluster leaves it
         s.surface = const_cast<IHeightmapCluster*>(cluster)->getHeightAndNormalInWorldCoords(s.x, s.z, s.normal, s.material);
     }
 }
@@ -680,16 +693,15 @@ void prefillOne(IObject* object)
                                   : object->getAbsoluteTransformation().m;
     const float* const vertices = static_cast<const float*>(mesh->getVertexVector(1));
 
-    PrefillEntry entry = { object, s_prefillSamples.size(), static_cast<std::size_t>(vertexCount) };
-    s_prefillSamples.resize(entry.first + entry.count);
-    for (int i = 0; i < vertexCount; ++i)
-    {
-        const float* const v = vertices + i * 3;
-        TerrainSample& s = s_prefillSamples[entry.first + i];
-        s.x = m[4] * v[1] + m[0] * v[0] + m[8]  * v[2] + position.x;
-        s.z = v[2] * m[10] + v[1] * m[6] + v[0] * m[2] + position.z;
-        s.material = 0;                 // as the caller's local: a query outside the cluster leaves it
-    }
+    PrefillEntry entry;
+    entry.object = object;
+    entry.first = s_prefillSamples.size();
+    entry.count = static_cast<std::size_t>(vertexCount);
+    entry.vertices = vertices;
+    std::memcpy(entry.m, m, sizeof(entry.m));
+    entry.x = position.x;
+    entry.z = position.z;
+    s_prefillSamples.resize(entry.first + entry.count);     // filled by the jobs
     s_prefillEntries.push_back(entry);
 }
 
