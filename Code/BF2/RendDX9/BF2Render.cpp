@@ -3149,33 +3149,51 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // render 6 / K2 (openbf2.mt.ringSafe): queue entries point into live per-object data (bone palettes in SkinnedMesh, the per-instance
         // parameter record), and the visual update in the cull rewrites it. The previous draw reads that data until phase 2, so the early phase
         // starts there; the object pass, the extract and the updates still overlap the nametag/HUD tail, the present and the fence.
-        if (::dice::hfe::mt::value(::dice::hfe::mt::RingSafe))
+        // O2: ringSafe 2 starts the cull at draw phase 1 (shadow maps done) and waits for phase 2 only before everything after the cull.
+        const int ringSafeMode = ::dice::hfe::mt::value(::dice::hfe::mt::RingSafe);
+        if (ringSafeMode)
         {
             const long long tw = ::dice::hfe::mt::nowNs();
-            ::dice::hfe::mt::waitForDrawPhase(2);
+            ::dice::hfe::mt::waitForDrawPhase(ringSafeMode == 2 ? 1 : 2);
             ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - tw);
         }
         // render 6 / N2 (openbf2.mt.ringView): the object pass below copies the view-projection of the second view into the entries (the
         // first-person weapon) and reads the camera constants. The prologue sets both later, from the same live view matrix. [CHOSEN, not
         // recovered] Set them here with the same values, once the previous draw is past phase 2, so the early entries carry this frame's camera.
-        if (::dice::hfe::mt::value(::dice::hfe::mt::RingView) && ::dice::hfe::mt::value(::dice::hfe::mt::RingSafe))
+        struct RingViewSetup
         {
-            viewSetNearPlane(getRenderView2(),   m_near);
-            viewSetFarPlane(getRenderView2(),    m_far - m_near);
-            viewSetViewMatrix(getRenderView2(),  viewGetMatrixPtr(getRenderViewDup()));
+            Renderer* self;
+            void apply() const
+            {
+            viewSetNearPlane(self->getRenderView2(),   self->m_near);
+            viewSetFarPlane(self->getRenderView2(),    self->m_far - self->m_near);
+            viewSetViewMatrix(self->getRenderView2(),  viewGetMatrixPtr(self->getRenderViewDup()));
             if (g_raShaderConstants)
             {
                 float* dst = reinterpret_cast<float*>(raShaderConstantsAt(28));
-                float* src = viewGetMatrixPtr(getRenderViewDup());
+                float* src = viewGetMatrixPtr(self->getRenderViewDup());
                 for (int i = 0; i < 16; ++i)
                     dst[i] = src[i];
                 float* cam = reinterpret_cast<float*>(raShaderConstantsAt(96));
                 cam[0] = src[12]; cam[1] = src[13]; cam[2] = src[14];
             }
-        }
+            }
+        };
+        const RingViewSetup ringViewSetup = { this };
+        const bool ringViewOn = ::dice::hfe::mt::value(::dice::hfe::mt::RingView) && ringSafeMode;
+        if (ringViewOn && ringSafeMode == 1)
+            ringViewSetup.apply();
         const long long t0 = ::dice::hfe::mt::nowNs();
         cullStage(timeF);
         g_ringCullDone = true;
+        if (ringSafeMode == 2)
+        {
+            const long long tw2 = ::dice::hfe::mt::nowNs();
+            ::dice::hfe::mt::waitForDrawPhase(2);
+            ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - tw2);
+            if (ringViewOn)
+                ringViewSetup.apply();
+        }
         // render 6 / E2 (openbf2.mt.ringUpdate): the sky, light manager and decal updates, in front of the wait. The light manager and the
         // decal manager lock their own lists; the draw reads their scalar state (a light may show the next frame's value to the draw's tail).
         // They run before the object pass below, which is the retail order of lights before entry building.
