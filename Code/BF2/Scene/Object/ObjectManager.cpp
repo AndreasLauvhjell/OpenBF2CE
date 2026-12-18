@@ -1844,6 +1844,7 @@ bool ObjectManager::intersectLine(IObject*& hitObject, Vec3& hitPoint, Vec3& hit
                                   bool firstHit, bool includeTerrain, bool terrainTwoSided,
                                   unsigned int excludedTemplateClass)
 {
+    CullerLock cullerLock;     // [CHOSEN, not recovered] Q2: m_lineCandidates and m_objectTempVector are shared scratch; the HUD object markers query from the draw thread (dump 2026-12-18)
     if (!predicator)
         return false;
 
@@ -2162,6 +2163,7 @@ bool ObjectManager::intersectPill(std::vector<Vec3>& hitPoints, std::vector<Vec3
                                   const Vec3& from, const Vec3& direction, float radius,
                                   ObjectPredicator* predicator, bool includeDynamic)
 {
+    CullerLock cullerLock;     // [CHOSEN, not recovered] Q2: m_lineCandidates and m_objectTempVector are shared scratch; the HUD object markers query from the draw thread (dump 2026-12-18)
     if (!predicator)
         return false;
     const float length = queryStore(querySqrt(queryLengthSquared(direction)));
@@ -2206,6 +2208,7 @@ bool ObjectManager::intersectLineWithSpheres(IObject*& hitObject, Vec3& hitPoint
                                              float probabilityScale)
 {
     (void)hitPart;
+    CullerLock cullerLock;     // [CHOSEN, not recovered] Q2: m_lineCandidates and m_objectTempVector are shared scratch; the HUD object markers query from the draw thread (dump 2026-12-18)
     m_objectTempVector.resize(0);
     const Vec3 origin = from;
 #if !defined(_MSC_VER)
@@ -2293,6 +2296,7 @@ bool ObjectManager::raycast(const Vec3& from, const Vec3& direction, ObjectPredi
                             ObjectPredicator* stop, unsigned int* outPart)
 {
     (void)outPart;
+    CullerLock cullerLock;     // [CHOSEN, not recovered] Q2: m_lineCandidates and m_objectTempVector are shared scratch; the HUD object markers query from the draw thread (dump 2026-12-18)
     const Vec3 origin = from;
     const float length = queryStore(querySqrt(queryLengthSquared(direction)));
     if (length == 0.0f)
