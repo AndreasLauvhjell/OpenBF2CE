@@ -18,6 +18,7 @@
 #include "../../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
 #include "../../../../Core/TempRecoilKickLog.h"    // [TEMP] BF2_LOG_RECOILKICK
 #include "../../IPlayer.h"                         // [TEMP] the log's human occupant
+#include "../../../Main/Game.h"                    // [TEMP] isDedicated() for the log
 #include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // [TEMP]
 #include "../../../IGame.h"
 #include "../../../../IO/Stream/IStream.h"
