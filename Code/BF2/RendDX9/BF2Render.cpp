@@ -3119,7 +3119,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 void Renderer::presentTail(bool doPresent)
 {
     if (doPresent)
+    {
         present(2);
+        ::dice::hfe::frametiming::drawPresented();       // [TEMP] input-to-present on the draw thread
+    }
     // The GPU-throttle fence ring: issue this frame's fence, block on the one from
     // ring-size frames ago.
     {
@@ -3464,10 +3467,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
             StageCall call = { this, time, timeF, movie };
             if (overlap)
             {
-                struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; };
+                struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; };
                 static OverlapCall oc;                // lives on: the render thread reads it after this function returns
                 oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
                 oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1;
+                oc.inputStamp = ::dice::hfe::frametiming::currentInputStamp();   // [TEMP]
                 if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
                 {
                     // render 6 row 1: hand the draw its own copy of the view. The draw before this one has ended (the game thread waits
@@ -3495,6 +3499,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     {
                         OverlapCall* c = static_cast<OverlapCall*>(p);
                         ::dice::hfe::mt::setDrawThread();
+                        ::dice::hfe::frametiming::drawInputStamp() = c->inputStamp;   // [TEMP]
                         g_drawViewOverride = c->view;
                         g_drawDrawerOverride = c->drawer;
                         if (c->view)

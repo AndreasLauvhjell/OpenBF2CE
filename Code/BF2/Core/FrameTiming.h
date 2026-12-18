@@ -269,6 +269,7 @@ struct Table
     enum { kFrameBuffer = 4096, kFrameFloats = 6 };
     long long   inputStamp;     // end of the input section of the running frame
     long long   presentStamp;   // return of Present of the running frame
+    volatile long drawLatencyUs;  // [TEMP] input-to-present of the newest frame the overlapped draw thread presented
     long long   recFirst;       // time of the first record, zero before it
     unsigned    recCount;       // records waiting in recBuf
     bool        recTried;
@@ -398,6 +399,11 @@ inline void recordFrame(Table* t, long long n, long long frame)
     r[4] = static_cast<float>(static_cast<double>(t->accum[SecGpuFence] - t->frameMark[SecGpuFence]) * toMs);
     const long long latency = t->presentStamp - t->inputStamp;
     r[5] = latency > 0 ? static_cast<float>(static_cast<double>(latency) * toMs) : 0.0f;
+    // [TEMP] With the overlapped draw the main thread does not present: take the time the draw thread measured. It
+    // belongs to the frame before this one. A stamp taken at the post would miss the whole draw.
+    const long drawUs = InterlockedExchange(&t->drawLatencyUs, 0);
+    if (drawUs > 0)
+        r[5] = static_cast<float>(drawUs) * 0.001f;
     if (++t->recCount == static_cast<unsigned>(Table::kFrameBuffer))
         flushFrames(t);
 }
@@ -528,6 +534,32 @@ inline void chargeWork(Table* t, Work& into, Work& mark)
     into.prims  += t->total.prims - mark.prims;
     into.states += t->total.states - mark.states;
     mark = t->total;
+}
+
+// [TEMP] Input-to-present with the overlapped draw (openbf2.mt.render 4 and up). The game thread reads the input stamp
+// when it posts the draw job; the draw thread hands it back after Present.
+inline long long currentInputStamp()
+{
+    Table* t = activeTable();
+    return t ? t->inputStamp : 0;
+}
+
+inline long long& drawInputStamp()
+{
+    static thread_local long long stamp = 0;
+    return stamp;
+}
+
+// Does nothing on a thread without a stamp, so the game thread's own Present is not counted twice.
+inline void drawPresented()
+{
+    const long long stamp = drawInputStamp();
+    Table* t = table();
+    if (!stamp || !t || !t->users)
+        return;
+    drawInputStamp() = 0;
+    const long long us = (now() - stamp) * 1000000 / t->frequency;
+    InterlockedExchange(&t->drawLatencyUs, static_cast<long>(us));
 }
 
 // Charges the time since the previous render lap to the given nested render section.
@@ -984,6 +1016,9 @@ inline bool hasUser(User)             { return false; }
 inline void lap(Section)              {}
 inline void renderBegin()             {}
 inline void renderLap(Section)        {}
+inline long long  currentInputStamp()     { return 0; }
+inline long long& drawInputStamp()        { static long long stamp = 0; return stamp; }
+inline void drawPresented()               {}
 inline void endFrame()                {}
 inline void countDraw(unsigned int)   {}
 inline void countState()                {}   // [TEMP] 004
