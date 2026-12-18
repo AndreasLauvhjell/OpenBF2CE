@@ -2690,7 +2690,16 @@ bool BF2Engine::mainLoop()
     // (ELF 0x8137704..0x813778C).
     if (net_tuning::highResTimerActive())
     {
-        const double deadline = frameStartWallClock + tickrate::tickSecondsD();
+        // [CHOSEN, not recovered] openbf2.mt.tickAlign: the calculator fires a tick when a whole tick has passed on its
+        // own grid. A deadline of frame start + one tick can settle right on that grid line, where jitter gives a frame
+        // with no tick followed by a frame with two. Waking 0.3 ms after the next tick is due avoids that.
+        double period = tickrate::tickSecondsD();
+        if (::dice::hfe::mt::value(::dice::hfe::mt::TickAlign))
+        {
+            const double due = tickCalculator->nextTickTime + 0.0003 - g_system->getExactTime();
+            period = due < 0.0 ? 0.0 : (due > tickrate::tickSecondsD() ? tickrate::tickSecondsD() : due);
+        }
+        const double deadline = frameStartWallClock + period;
         const double spinMargin = net_tuning::limiterSpinSeconds();
         for (;;)
         {
