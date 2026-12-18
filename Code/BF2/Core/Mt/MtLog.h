@@ -68,6 +68,13 @@ inline void frameEnd(double nowSeconds)
         std::fprintf(file, " | ring early (cull + objects) ms/frame %.3f wait ms/frame %.3f", table().ringCullNs.exchange(0) * perFrame,
                      table().ringWaitNs.exchange(0) * perFrame);
     }
+    {
+        const double perFrame = frames ? 1.0e-6 / frames : 0.0;
+        static const char* const names[8] = { "cull", "sky+light+decal", "weather+undergrowth", "light prep", "object pass", "extract", "nametags", "particles+terrain" };
+        std::fprintf(file, " | [TEMP] early phase split ms/frame:");
+        for (int i = 0; i < 8; ++i)
+            std::fprintf(file, " %s %.3f", names[i], table().ringSplitNs[i].exchange(0) * perFrame);
+    }
     std::fprintf(file, " | job pool workers %d chunks", JobPool::instance().workers());
     for (int slot = 0; slot < 17; ++slot)
         if (JobPool::instance().chunksRun(slot))

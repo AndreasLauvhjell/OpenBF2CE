@@ -3184,8 +3184,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
         if (ringViewOn && ringSafeMode == 1)
             ringViewSetup.apply();
         const long long t0 = ::dice::hfe::mt::nowNs();
+        long long splitLast = t0;   // [TEMP] Q2: early phase split
         cullStage(timeF);
         g_ringCullDone = true;
+        ::dice::hfe::mt::addRingSplit(0, ::dice::hfe::mt::nowNs() - splitLast);
         if (ringSafeMode == 2)
         {
             const long long tw2 = ::dice::hfe::mt::nowNs();
@@ -3194,6 +3196,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (ringViewOn)
                 ringViewSetup.apply();
         }
+        splitLast = ::dice::hfe::mt::nowNs();
         // render 6 / E2 (openbf2.mt.ringUpdate): the sky, light manager and decal updates, in front of the wait. The light manager and the
         // decal manager lock their own lists; the draw reads their scalar state (a light may show the next frame's value to the draw's tail).
         // They run before the object pass below, which is the retail order of lights before entry building.
@@ -3210,6 +3213,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF);
             g_ringUpdateDone = true;
         }
+        ::dice::hfe::mt::addRingSplit(1, ::dice::hfe::mt::nowNs() - splitLast);
+        splitLast = ::dice::hfe::mt::nowNs();
         // render 6 / G2: storm, rain and undergrowth wind. Fixed-size state (rain cells, 16 wind waves), no list changes, so the
         // draw of the previous frame may read the next frame's values. Particles and the terrain cull stay behind the wait.
         if (::dice::hfe::mt::value(::dice::hfe::mt::RingWeather) && sw(1695))
@@ -3225,6 +3230,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);
             g_ringUndergrowthDone = true;
         }
+        ::dice::hfe::mt::addRingSplit(2, ::dice::hfe::mt::nowNs() - splitLast);
+        splitLast = ::dice::hfe::mt::nowNs();
         // render 6 / D2 (openbf2.mt.ringObjects): the light preparation, the object pass and the packet extract also run in front of the
         // wait. They fill the queues and entry pool of THIS ring side and the other packet arena; the previous draw reads the other side.
         // Not with the expansion pack: its light coordinator (shadow records, geometry pairs) is read by the draw and is not doubled.
@@ -3232,14 +3239,20 @@ bool Renderer::renderFrame(double time, float deltaTime)
             && !isExpansionPack())
         {
             geom::prepareLightFrame(time);
+            ::dice::hfe::mt::addRingSplit(3, ::dice::hfe::mt::nowNs() - splitLast);
+            splitLast = ::dice::hfe::mt::nowNs();
             if (sw(1693) && m_objectDrawer)
             {
                 typedef void (__thiscall* TimeFn)(void*, float);
                 reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(m_objectDrawer, timeF);
             }
+            ::dice::hfe::mt::addRingSplit(4, ::dice::hfe::mt::nowNs() - splitLast);
+            splitLast = ::dice::hfe::mt::nowNs();
             renderPacketExtractQueues();
             objectsExtractedEarly() = true;
             g_ringExtractDone = true;
+            ::dice::hfe::mt::addRingSplit(5, ::dice::hfe::mt::nowNs() - splitLast);
+            splitLast = ::dice::hfe::mt::nowNs();
         }
         // render 6 / F2 (openbf2.mt.ringNametags): the nametag update (game logic over the item map) in front of the wait.
         if (::dice::hfe::mt::value(::dice::hfe::mt::RingNametags) && ::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704))
@@ -3247,6 +3260,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             geom::nametagManagerUpdateEarly();
             g_ringNametagsDone = true;
         }
+        ::dice::hfe::mt::addRingSplit(6, ::dice::hfe::mt::nowNs() - splitLast);
         ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t0);
 
         // render 6 / I2: particles and the terrain cull. The previous draw reads the particle buckets and the culler's visible lists until the
@@ -3272,6 +3286,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 g_ringTerrainDone = true;
             }
             ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t2);
+            ::dice::hfe::mt::addRingSplit(7, ::dice::hfe::mt::nowNs() - t2);
         }
     }
 
