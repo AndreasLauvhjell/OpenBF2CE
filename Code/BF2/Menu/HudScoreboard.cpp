@@ -20,6 +20,7 @@
 #include "../Game/Objects/IPlayer.h"
 #include "../Scene/Object/PlayerManager.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -36,6 +37,13 @@ const char* const kScoreColumnFormat = "\xA7" "1%d" "\xA7" "0";
 // The two name-column formats, also byte for byte: ds:932030 and ds:933DC4. Same markup wrapper.
 const char* const kNameFormat = "\xA7" "1%s" "\xA7" "0";
 const char* const kManageNameFormat = "\xA7" "1%s - %i" "\xA7" "0";
+
+// [CHOSEN, not recovered] Retail rebuilds both team lists in every frame the scoreboard is open (about 0.55 ms
+// with 64 players). Here they are rebuilt once per second, and at once when the scoreboard opens, when the local
+// player changes team or squad, and after a click, a page change or a mute.
+const std::chrono::milliseconds kListRebuildInterval(1000);
+bool s_listsDirty = true;
+std::chrono::steady_clock::time_point s_listsBuiltAt;
 
 // Every filler cell in paintRow is this same call - the empty string at ds:87FB54, opaque white,
 // value 0 - so it is written once here rather than fifteen times inline.
@@ -173,6 +181,7 @@ void HudScoreboard::handleHudEvent(unsigned int id, EventNode*, void* data)
 {
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     if (id == 59) {
+        s_listsDirty = true;                               // [CHOSEN, not recovered] mute icon
         // Same unlabelled byte/+4 signed-id payload consumed by HudCommander.
         const bool muted = *static_cast<unsigned char*>(data) != 0;
         int playerId;
@@ -434,19 +443,28 @@ void HudScoreboard::update(bool visible)
         world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
         if (local)
         {
+            const int oldTeam = m_team;
+            const int oldSquad = m_squad;
             m_squad = local->getSquadId();                 // PE +0x108
             m_isSquadLeader = local->getIsSquadLeader();   // PE +0x138
             m_isCommander = local->getIsCommander();       // PE +0x110
             m_team = local->getTeam();                     // PE +0x0E4
             m_player = local->getId();                     // PE +0x050
-            const int enemy = m_team == 1 ? 2 : 1;
-            fillSideList(m_friendlyList, m_team);
-            fillSideList(m_enemyList, enemy);
-            if (m_visible != visible) updateScrollPosition();
-            m_friendlyTotalList->clearRows();
-            paintTotalRow(m_friendlyTotalList, m_team, 11);
-            m_enemyTotalList->clearRows();
-            paintTotalRow(m_enemyTotalList, enemy, 11);
+            const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+            if (s_listsDirty || !m_visible || m_team != oldTeam || m_squad != oldSquad
+                || now - s_listsBuiltAt >= kListRebuildInterval)
+            {
+                s_listsDirty = false;
+                s_listsBuiltAt = now;
+                const int enemy = m_team == 1 ? 2 : 1;
+                fillSideList(m_friendlyList, m_team);
+                fillSideList(m_enemyList, enemy);
+                if (m_visible != visible) updateScrollPosition();
+                m_friendlyTotalList->clearRows();
+                paintTotalRow(m_friendlyTotalList, m_team, 11);
+                m_enemyTotalList->clearRows();
+                paintTotalRow(m_enemyTotalList, enemy, 11);
+            }
         }
         if (ClientVoteManager::getInstance())
             m_teamVoteOnly = ClientVoteManager::getInstance()->getTeamVoteOnly();
@@ -690,6 +708,7 @@ int HudScoreboard::getSelectedPlayer(int side)
 void HudScoreboard::setPage(int page)
 {
     m_toggleScore = page == 0;
+    s_listsDirty = true;                                   // [CHOSEN, not recovered]
     m_toggleSquads = page == 1;
     m_toggleManage = page == 2;
 }
@@ -698,6 +717,7 @@ void HudScoreboard::setPage(int page)
 // BF2.exe 0x007A4570
 void HudScoreboard::singleClick(int side)
 {
+    s_listsDirty = true;                                   // [CHOSEN, not recovered]
     if (HudVoteMap* const voteMap = hudManager->getVoteMap())                 // +0x228
     {
         if (voteMap->m_selected)                                               // +0x24
