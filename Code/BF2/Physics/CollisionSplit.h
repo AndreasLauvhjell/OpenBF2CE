@@ -13,7 +13,7 @@ namespace dice {
 namespace hfe {
 namespace collsplit {
 
-enum Part { Total, Search, Shapes, Terrain, Impulse, PartCount };
+enum Part { Total, Search, Shapes, Terrain, Impulse, Prefill, PartCount };
 
 typedef std::chrono::steady_clock Clock;
 
@@ -23,6 +23,7 @@ struct Data
     Clock::duration time[PartCount];
     unsigned long long calls[PartCount];
     unsigned long long candidates;
+    unsigned long long used, missed;       // terrain lookups: from the prefill, computed in place
     unsigned ticks;
     Clock::time_point windowStart;
 };
@@ -73,9 +74,11 @@ private:
 };
 
 // Once per server tick, after the player collision pass.
-inline void endTick(bool log)
+inline void endTick(bool log, unsigned long long prefillUsed, unsigned long long prefillMissed)
 {
     Data& d = data();
+    d.used += prefillUsed;
+    d.missed += prefillMissed;
     const Clock::time_point now = Clock::now();
     if (d.ticks == 0)
         d.windowStart = now;
@@ -89,11 +92,13 @@ inline void endTick(bool log)
             ms[i] = std::chrono::duration<double, std::milli>(d.time[i]).count() / d.ticks;
         std::fprintf(stderr,
                      "[TEMP collsplit] ticks %u | ms/tick: total %.3f, search %.3f, shapes %.3f, terrain %.3f, "
-                     "impulse %.3f, rest %.3f | per tick: searches %.1f, candidates %.1f, shape tests %.1f\n",
-                     d.ticks, ms[Total], ms[Search], ms[Shapes], ms[Terrain], ms[Impulse],
-                     ms[Total] - ms[Search] - ms[Shapes] - ms[Terrain] - ms[Impulse],
+                     "impulse %.3f, prefill %.3f, rest %.3f | per tick: searches %.1f, candidates %.1f, shape tests %.1f, "
+                     "terrain lookups prefilled %.0f, in place %.0f\n",
+                     d.ticks, ms[Total], ms[Search], ms[Shapes], ms[Terrain], ms[Impulse], ms[Prefill],
+                     ms[Total] - ms[Search] - ms[Shapes] - ms[Terrain] - ms[Impulse] - ms[Prefill],
                      static_cast<double>(d.calls[Search]) / d.ticks, static_cast<double>(d.candidates) / d.ticks,
-                     static_cast<double>(d.calls[Shapes]) / d.ticks);
+                     static_cast<double>(d.calls[Shapes]) / d.ticks,
+                     static_cast<double>(d.used) / d.ticks, static_cast<double>(d.missed) / d.ticks);
         std::fflush(stderr);
     }
     const bool active = d.active;

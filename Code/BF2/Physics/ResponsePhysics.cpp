@@ -13,8 +13,11 @@
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
+#include <cstring>
+#include <vector>
 
 #include "../Core/Ids.h"
+#include "TerrainPrefill.h"
 #include "../Core/StringUtil.h"                       // compareIgnoreCase - the two submarines
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IObjectTemplate.h"          // getName / getClassID
@@ -45,6 +48,11 @@
 #include "../Game/Objects/Fx/EffectBundle.h"        // setCollisionPlane - BF2.exe 0x641BA0
 #include "../Math/Plane3.h"
 #endif
+// openbf2.mt.terrainPrefill. Last on purpose: the job pool pulls in windows.h, whose macros must not touch engine headers.
+#if defined(_WIN32) && !defined(NOMINMAX)
+#  define NOMINMAX
+#endif
+#include "../Core/Mt/JobPool.h"
 
 namespace dice {
 namespace hfe {
@@ -617,6 +625,120 @@ void ResponsePhysics::addEffect(int ownMaterial, int otherMaterial, Vec3 speed, 
 #endif
 }
 
+// [CHOSEN, not recovered] openbf2.mt.terrainPrefill - see TerrainPrefill.h.
+namespace {
+
+struct PrefillEntry
+{
+    const IObject* object;
+    std::size_t    first;
+    std::size_t    count;
+};
+
+std::vector<PrefillEntry>  s_prefillEntries;
+std::vector<TerrainSample> s_prefillSamples;
+unsigned long long         s_prefillUsed = 0;
+unsigned long long         s_prefillMissed = 0;
+
+void prefillJob(void* context, unsigned begin, unsigned end)
+{
+    const IHeightmapCluster* const cluster = static_cast<const IHeightmapCluster*>(context);
+    for (unsigned i = begin; i < end; ++i)
+    {
+        TerrainSample& s = s_prefillSamples[i];
+        s.surface = const_cast<IHeightmapCluster*>(cluster)->getHeightAndNormalInWorldCoords(s.x, s.z, s.normal, s.material);
+    }
+}
+
+const PrefillEntry* findPrefill(const IObject* object)
+{
+    for (std::size_t i = 0; i < s_prefillEntries.size(); ++i)
+        if (s_prefillEntries[i].object == object)
+            return &s_prefillEntries[i];
+    return 0;
+}
+
+void prefillOne(IObject* object)
+{
+    typedef object_detail::LayoutAccess L;
+
+    IResponsePhysics* const rp = static_cast<IResponsePhysics*>(L::responsePhysics(object));
+    if ((L::flags(object) & 1) != 0 || !rp->getEnabled() || rp->getClassID() != CID_ResponsePhysics)
+        return;
+    IPhysicsNode* const node = static_cast<IPhysicsNode*>(L::physicsNode(object));
+    if (!node || node->getIsSleeping() || (rp->getCollisionGroups() & 1) != 0 || !rp->hasCollisionLod(1))
+        return;
+    ICollisionMesh* const mesh = static_cast<ICollisionMesh*>(L::collisionMesh(object));
+    const int vertexCount = mesh->getVertexCount(1);
+    if (!vertexCount || findPrefill(object))
+        return;
+
+    // Only x and z are needed, as checkVsTerrain computes them. A difference of any kind only means a miss there.
+    const Vec3& position = object->getAbsolutePosition();
+    const bool spring = L::objectTemplate(object)->getClassID() == CID_SpringTemplate;
+    const float* const m = spring ? getRootParent(object)->getAbsoluteTransformation().m
+                                  : object->getAbsoluteTransformation().m;
+    const float* const vertices = static_cast<const float*>(mesh->getVertexVector(1));
+
+    PrefillEntry entry = { object, s_prefillSamples.size(), static_cast<std::size_t>(vertexCount) };
+    s_prefillSamples.resize(entry.first + entry.count);
+    for (int i = 0; i < vertexCount; ++i)
+    {
+        const float* const v = vertices + i * 3;
+        TerrainSample& s = s_prefillSamples[entry.first + i];
+        s.x = m[4] * v[1] + m[0] * v[0] + m[8]  * v[2] + position.x;
+        s.z = v[2] * m[10] + v[1] * m[6] + v[0] * m[2] + position.z;
+        s.material = 0;                 // as the caller's local: a query outside the cluster leaves it
+    }
+    s_prefillEntries.push_back(entry);
+}
+
+} // namespace
+
+void terrainPrefillAdd(IObject* object)
+{
+    typedef object_detail::LayoutAccess L;
+
+    if (!object || !::dice::hfe::mt::value(::dice::hfe::mt::TerrainPrefill))
+        return;
+    if (L::responsePhysics(object) && (object->getFlags() & 0x100))
+        prefillOne(object);
+    for (IObject* child = object->getChild(); child; child = L::sibling(child))
+    {
+        if (child->getFlags() & 1)
+            continue;
+        const unsigned int classId = child->getTemplate()->getClassID();
+        if (classId == CID_PlayerControlObjectTemplate || classId == CID_SoldierTemplate
+            || classId == CID_ParachuteTemplate)
+            continue;
+        terrainPrefillAdd(child);
+    }
+}
+
+void terrainPrefillRun()
+{
+    if (s_prefillSamples.empty())
+        return;
+    ::dice::hfe::mt::JobPool& pool = ::dice::hfe::mt::JobPool::instance();
+    const int wanted = ::dice::hfe::mt::value(::dice::hfe::mt::Workers);
+    pool.configure(wanted > 0 ? wanted : -1);
+    pool.parallelFor(static_cast<unsigned>(s_prefillSamples.size()), 64u, prefillJob,
+                     static_cast<IHeightmapCluster*>(heightmapCluster));
+}
+
+void terrainPrefillClear()
+{
+    s_prefillEntries.clear();
+    s_prefillSamples.clear();
+}
+
+void terrainPrefillTakeCounts(unsigned long long& used, unsigned long long& missed)
+{
+    used = s_prefillUsed;
+    missed = s_prefillMissed;
+    s_prefillUsed = s_prefillMissed = 0;
+}
+
 // Collects hull terrain/water contacts, updates submersion and applies root-body buoyancy.
 // Requires an enabled response, permitted collision group and LOD 1. dt is unused.
 // Preserve the named-submarine water clamp, spring/root transform choice and material-7000 water
@@ -749,6 +871,10 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
         m = object->getAbsoluteTransformation().m;
     }
 
+    const PrefillEntry* const prefill = findPrefill(object);
+    const TerrainSample* const samples =
+        prefill && prefill->count == static_cast<std::size_t>(vertexCount) ? &s_prefillSamples[prefill->first] : 0;
+
     // 6. the vertices
     int material = 0;
     int contactCount = 0;
@@ -766,8 +892,20 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
             bool handled = false;
             material = mesh->getMaterialForVertex(1, i) & 0xFFFF;         // slot 18, a u16
             unsigned char surfaceMaterial = 0;
-            float surface = cluster->getHeightAndNormalInWorldCoords(world.x, world.z, normal,
-                                                                     surfaceMaterial);
+            float surface;
+            if (samples && std::memcmp(&samples[i].x, &world.x, sizeof(float)) == 0
+                && std::memcmp(&samples[i].z, &world.z, sizeof(float)) == 0)
+            {
+                surface = samples[i].surface;
+                normal = samples[i].normal;
+                surfaceMaterial = samples[i].material;
+                ++s_prefillUsed;
+            }
+            else
+            {
+                surface = cluster->getHeightAndNormalInWorldCoords(world.x, world.z, normal, surfaceMaterial);
+                ++s_prefillMissed;
+            }
             if (material == 7000)
             {
                 const float water = cluster->getWaterLevelInWorldCoords(world.x, world.z);

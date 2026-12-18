@@ -140,6 +140,7 @@
 #include "../../Core/TempLog.h"   // [TEMP] openbf2.sv.debug.log - the [TEMP tick] health line
 #include <chrono>                 // [TEMP] the [TEMP tick] health line
 #include "../../Physics/CollisionSplit.h"   // [TEMP] server player collision split
+#include "../../Physics/TerrainPrefill.h"   // [CHOSEN, not recovered] openbf2.mt.terrainPrefill
 #include <ctime>                  // [TEMP] the [TEMP tick] health line: wall clock
 
 namespace dice {
@@ -4022,11 +4023,21 @@ void GameServer::simulatePlayersCollisions(float dt)
     {
         const ::dice::hfe::collsplit::Scope total(::dice::hfe::collsplit::Total);             // [TEMP]
         const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+        {
+            const ::dice::hfe::collsplit::Scope prefill(::dice::hfe::collsplit::Prefill);        // [TEMP]
+            for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+                if (*it && (*it)->getHasSimulatedFrame())
+                    world::terrainPrefillAdd((*it)->getVehicle());
+            world::terrainPrefillRun();
+        }
         for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
             simulatePlayerCollisions(*it, dt);
+        world::terrainPrefillClear();
     }
     ::dice::hfe::collsplit::data().active = false;                               // [TEMP]
-    ::dice::hfe::collsplit::endTick(::dice::hfe::templog::enabled());            // [TEMP]
+    unsigned long long prefillUsed = 0, prefillMissed = 0;                        // [TEMP]
+    world::terrainPrefillTakeCounts(prefillUsed, prefillMissed);
+    ::dice::hfe::collsplit::endTick(::dice::hfe::templog::enabled(), prefillUsed, prefillMissed);
 }
 
 // : only in a bots game - the portal manager's update (vtable +0x40).

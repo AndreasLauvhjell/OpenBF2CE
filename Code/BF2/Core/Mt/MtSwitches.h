@@ -56,13 +56,14 @@ enum Item
     RingView,           // 0|1  render 6 / N2 (with ringSafe): the second view and the shader camera constants of this frame are set before the early cull and object pass
     RingNametags,       // 0|1  render 6 / F2: the nametag update runs in front of the wait for the previous draw
     RingExtractAsync,   // 0|1  render 6: the packet extract runs on its own thread while the game thread updates nametags, particles and terrain (default 1)
+    TerrainPrefill,     // 0|1  server: the job pool looks up the terrain heights for vehicle collision before the pass (default 1)
     ItemCount
 };
 
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill" };
     return names[item];
 }
 
@@ -95,6 +96,7 @@ inline void initialise(Table& t)
     std::memset(&t, 0, sizeof(t));
     t.value[FramesInFlight] = 2;
     t.value[RingExtractAsync] = 1;
+    t.value[TerrainPrefill] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
