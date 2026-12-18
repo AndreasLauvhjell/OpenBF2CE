@@ -2719,6 +2719,7 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
 {
     if (!entry)
         return;
+    ::dice::hfe::mt::addExtractCount(0, 1);   // [TEMP] Q2
     const PacketBoneUse& use = packetBoneUse(entry);
     if (entry->objectParameters && !g_packetBlocks.count(entry->objectParameters))
     {
@@ -2745,10 +2746,16 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
                 g_packetCopies[entry->objectParameters] = copy;
         }
         if (copy)
+        {
             entry->objectParameters = copy;
+            ::dice::hfe::mt::addExtractCount(1, 1);   // [TEMP] Q2
+        }
     }
     if (use.mat)
+    {
         packetCopyBones(entry->lighting.matBones.a, entry->lighting.matBones.b, sweep);
+        ::dice::hfe::mt::addExtractCount(2, 1);   // [TEMP] Q2
+    }
 }
 
 void packetExtractQueue(RenderQueue* queue)
@@ -2771,6 +2778,7 @@ void renderPacketExtractQueues()
     if (!table)
         return;
 
+    ::dice::hfe::mt::addExtractCount(3, 1);   // [TEMP] Q2
     ++g_packetFrame;
     g_packetArena[g_packetFrame & 1u].used = 0;
     g_packetArena[g_packetFrame & 1u].bonesUsed = 0;

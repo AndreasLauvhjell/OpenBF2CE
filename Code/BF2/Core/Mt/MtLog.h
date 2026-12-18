@@ -75,6 +75,19 @@ inline void frameEnd(double nowSeconds)
         for (int i = 0; i < 8; ++i)
             std::fprintf(file, " %s %.3f", names[i], table().ringSplitNs[i].exchange(0) * perFrame);
     }
+    {
+        const double perFrame = frames ? 1.0e-6 / frames : 0.0;
+        const long long draws = table().drawNs[6].exchange(0);
+        const double perDraw = draws ? 1.0e-6 / draws : 0.0;
+        std::fprintf(file, " | [TEMP] draw thread ms/draw: start-phase1 %.3f phase1-phase2 %.3f phase2-end %.3f present+fence %.3f idle-before %.3f whole drawStage %.3f draws %lld",
+                     table().drawNs[0].exchange(0) * perDraw, table().drawNs[1].exchange(0) * perDraw, table().drawNs[2].exchange(0) * perDraw,
+                     table().drawNs[3].exchange(0) * perDraw, table().drawNs[4].exchange(0) * perDraw, table().drawNs[5].exchange(0) * perDraw, draws);
+        const double perF = frames ? 1.0 / frames : 0.0;
+        std::fprintf(file, " | [TEMP] packet extract per frame: entries %.1f object blocks %.1f bone arrays %.1f calls %.2f",
+                     table().extractCount[0].exchange(0) * perF, table().extractCount[1].exchange(0) * perF,
+                     table().extractCount[2].exchange(0) * perF, table().extractCount[3].exchange(0) * perF);
+        (void)perFrame;
+    }
     std::fprintf(file, " | job pool workers %d chunks", JobPool::instance().workers());
     for (int slot = 0; slot < 17; ++slot)
         if (JobPool::instance().chunksRun(slot))

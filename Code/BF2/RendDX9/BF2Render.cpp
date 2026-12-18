@@ -300,6 +300,8 @@ static bool g_drawParticleEndDone = false; // draw thread only: particleSystemMa
 static bool g_ringWeatherDone = false;   // render 6 / G2
 static bool g_ringUndergrowthDone = false;
 static bool g_ringNametagsDone = false;  // render 6 / F2: the nametag update of this frame already ran in front of the wait
+static long long g_drawTP1 = 0;      // [TEMP] Q2: render thread, time of draw phase 1 and 2 (mt.log draw timeline)
+static long long g_drawTP2 = 0;
 static bool g_ringExtractDone = false;   // render 6 / D2: this frame's object pass and extract already ran in front of the wait
 // [TEMP] 005 step 7 (openbf2.mt.render 4): the draw overlaps the next game tick. Game logic that drawStage used to run (the three
 // frame events) and the geometry stream tick then run on the game thread, at the start of the next renderFrame.
@@ -2572,6 +2574,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrShMaps);   // [TEMP]
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRShadows);   // [CHOSEN, not recovered] frame timing
+            g_drawTP1 = ::dice::hfe::mt::nowNs();   // [TEMP] Q2
             ::dice::hfe::mt::setDrawPhase(1);    // [TEMP] 005 render 5: the shadow maps were the last part to read the object poses
 
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
@@ -2909,6 +2912,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     geom::particleSystemManagerEndFrame(geom::asParticleSystemManager(geom::g_ParticleSystemManager));
                     g_drawParticleEndDone = true;
                 }
+                g_drawTP2 = ::dice::hfe::mt::nowNs();   // [TEMP] Q2
                 ::dice::hfe::mt::setDrawPhase(2);
             }
             if (sw(1704))
@@ -3495,9 +3499,25 @@ bool Renderer::renderFrame(double time, float deltaTime)
                         g_drawDrawerOverride = c->drawer;
                         if (c->view)
                             renderRingSetSide(c->side, c->arena);
+                        static long long s_lastEnd = 0;     // [TEMP] Q2 draw thread timeline
+                        const long long q0 = ::dice::hfe::mt::nowNs();
+                        g_drawTP1 = g_drawTP2 = 0;
                         c->self->drawStage(c->time, c->timeF, 0);
+                        const long long q1 = ::dice::hfe::mt::nowNs();
                         ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
                         c->self->presentTail(c->doPresent);
+                        const long long q2 = ::dice::hfe::mt::nowNs();
+                        if (g_drawTP1 && g_drawTP2 && s_lastEnd)
+                        {
+                            ::dice::hfe::mt::addDrawNs(0, g_drawTP1 - q0);
+                            ::dice::hfe::mt::addDrawNs(1, g_drawTP2 - g_drawTP1);
+                            ::dice::hfe::mt::addDrawNs(2, q1 - g_drawTP2);
+                            ::dice::hfe::mt::addDrawNs(3, q2 - q1);
+                            ::dice::hfe::mt::addDrawNs(4, q0 - s_lastEnd);
+                            ::dice::hfe::mt::addDrawNs(5, q1 - q0);
+                            ::dice::hfe::mt::addDrawNs(6, 1);
+                        }
+                        s_lastEnd = q2;
                         g_drawViewOverride = 0;
                         g_drawDrawerOverride = 0;
                         renderRingSetSide(0, -1);

@@ -81,6 +81,8 @@ struct Table
     // no longer read (what follows uses the packet and the render-side data). Reset to 0 by setDrawInFlight(true).
     alignas(64) std::atomic<int> drawPhase;
     // render 6 (frame ring): nanoseconds the game thread spent in the early cull, and waiting for the previous draw, since the last log line.
+    alignas(64) std::atomic<long long> drawNs[7];     // [TEMP] Q2 draw thread: start to phase 1, phase 1 to 2, phase 2 to end, present+fence, idle before the draw, whole drawStage, draws
+    alignas(64) std::atomic<long long> extractCount[4];   // [TEMP] Q2 packet extract per frame: entries, object blocks copied, bone arrays copied, extract calls
     alignas(64) std::atomic<long long> ringSplitNs[8];   // [TEMP] Q2: ring early phase split (cull, update, weather, lights, object pass, extract, nametags, particles+terrain)
     alignas(64) std::atomic<long long> ringCullNs;
     std::atomic<long long> ringWaitNs;
@@ -166,6 +168,8 @@ inline void setDrawInFlight(bool on)
 }
 /// Called by the draw when it has finished the part that reads the game objects' poses (the shadow-map pass).
 inline long long nowNs() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+inline void addDrawNs(int slot, long long ns) { table().drawNs[slot].fetch_add(ns, std::memory_order_relaxed); }
+inline void addExtractCount(int slot, long long n) { table().extractCount[slot].fetch_add(n, std::memory_order_relaxed); }
 inline void addRingSplit(int slot, long long ns) { table().ringSplitNs[slot & 7].fetch_add(ns, std::memory_order_relaxed); }
 inline void addRingNs(bool wait, long long ns) { (wait ? table().ringWaitNs : table().ringCullNs).fetch_add(ns, std::memory_order_relaxed); }
 inline void setDrawPhase(int phase)         { table().drawPhase.store(phase, std::memory_order_release); }
