@@ -42,6 +42,7 @@
 #endif
 
 #include <algorithm>
+#include <vector>
 #include <math.h>
 
 #include <cstddef>
@@ -51,6 +52,7 @@
 #include <new>
 #include "../Core/FrameTiming.h"   // [TEMP] render probe
 #include "../Core/MeasureLog.h"    // [TEMP] 004D
+#include "../Core/Mt/MtSwitches.h"    // openbf2.mt.passJobs
 
 #include <unordered_map>           // [TEMP] 004D
 
@@ -420,6 +422,27 @@ void objectDrawerDeferredGeometryPass(ObjectDrawer* self, world::IObject* object
         void** const vtbl = objectDrawerGeometryTable(geometry);
         reinterpret_cast<PassFn>(vtbl[0x18 / 4])(
             geometry, self->m_renderView, self->m_occluder, 1);
+        geometry = reinterpret_cast<NextFn>(vtbl[0xCC / 4])(geometry);
+    }
+}
+
+// The geometries objectDrawerDeferredGeometryPass would draw for `object`, in the same order.
+void objectDrawerCollectGeometries(world::IObject* object, std::vector<void*>& out)
+{
+    if (!object)
+        return;
+
+    const unsigned int flags = object->getFlags();
+    if ((flags & world::IObject::OFIsDisabled) != 0 ||
+        (flags & world::IObject::OFIsVisible) == 0)
+        return;
+
+    void* geometry = world::object_detail::LayoutAccess::geometry(object);
+    while (geometry)
+    {
+        out.push_back(geometry);
+        typedef void* (__thiscall* NextFn)(void*);
+        void** const vtbl = objectDrawerGeometryTable(geometry);
         geometry = reinterpret_cast<NextFn>(vtbl[0xCC / 4])(geometry);
     }
 }
@@ -866,6 +889,23 @@ void ObjectDrawer::slot_0x18(float /*time*/)
     m_updateVisibleHasRun = 0;
     m_byte0E = 0;
 
+#if !DEDICATED
+    // openbf2.mt.passJobs [CHOSEN, not recovered]: the geometries of both sets, in pass order, for the job half.
+    if (::dice::hfe::mt::value(::dice::hfe::mt::PassJobs) != 0)
+    {
+        static std::vector<void*> geometries;
+        geometries.clear();
+        for (world::IObject** cursor = objectDrawerSetBegin(m_visibleSet);
+             cursor != objectDrawerSetEnd(m_visibleSet); ++cursor)
+            objectDrawerCollectGeometries(*cursor, geometries);
+        for (world::IObject** cursor = objectDrawerSetBegin(m_drawSet);
+             cursor != objectDrawerSetEnd(m_drawSet); ++cursor)
+            objectDrawerCollectGeometries(*cursor, geometries);
+        if (!geometries.empty())
+            staticMeshPassPrepare(&geometries[0], static_cast<unsigned int>(geometries.size()));
+    }
+#endif
+
     for (world::IObject** cursor = objectDrawerSetBegin(m_visibleSet);
          cursor != objectDrawerSetEnd(m_visibleSet); ++cursor)
     {
@@ -878,6 +918,9 @@ void ObjectDrawer::slot_0x18(float /*time*/)
     {
         objectDrawerDeferredGeometryPass(this, *cursor);
     }
+#if !DEDICATED
+    staticMeshPassDone();
+#endif
 }
 // PE 0x100F7D20. Both leaf helpers guard a null object; the subsequent child call does not.
 void ObjectDrawer::submitObjectTree(world::IObject* object)

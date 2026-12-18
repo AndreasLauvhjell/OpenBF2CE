@@ -412,6 +412,7 @@ BF2_MT_CONSOLE("mt.ringUndergrowth", RingUndergrowth)
 BF2_MT_CONSOLE("mt.ringNametags", RingNametags)
 BF2_MT_CONSOLE("mt.ringExtractAsync", RingExtractAsync)
 BF2_MT_CONSOLE("mt.cullJobs", CullJobs)
+BF2_MT_CONSOLE("mt.passJobs", PassJobs)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

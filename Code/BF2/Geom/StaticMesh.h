@@ -20,6 +20,7 @@
 #include <vector>
 
 namespace dice { namespace hfe { class Frustum; } }
+namespace dice { namespace hfe { namespace measure { class Lap; } } }
 namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } } }
 namespace dice { namespace hfe { namespace world { class LightSource; } } }
 
@@ -182,6 +183,8 @@ public:
     // lightmap, the per-instance parameter refresh, the point-light gather, then one render entry
     // per material (plus one per gathered light) into the Ra render queues.
     void  drawVanilla();
+    // Steps 2 and 3 of drawVanilla; openbf2.mt.passJobs runs them on a job worker.
+    void  updateDistanceAndLod(::dice::hfe::measure::Lap* lap);
 
     // sub_100FB3B0 - the per-draw view prelude: the +0x308 fov override pushed through the
     // current render view, and the pending world-inverse refresh.  [INFERRED] name.
@@ -356,6 +359,11 @@ void* staticMeshControlObject(void* object);
 
 // 0x100FDC20, called on storage the template already allocated (retail 0x37C bytes).
 StaticMesh* staticMeshConstruct(void* storage, void* objectTemplate);
+
+// openbf2.mt.passJobs: before the object pass, run the per-instance half of every static mesh among
+// `geometries` on the job pool; after the pass, forget the results. Main thread.
+void staticMeshPassPrepare(void* const* geometries, unsigned int count);
+void staticMeshPassDone();
 
 } // namespace geom
 } // namespace hfe

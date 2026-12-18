@@ -57,6 +57,17 @@
 #include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
 #include "../Core/MeasureLog.h"    // [TEMP] 004D
 
+#include <algorithm>
+#include "../Core/Mt/AnimProbe.h"     // [TEMP]
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include "../Core/Mt/JobPool.h"       // openbf2.mt.passJobs
+#include "../Core/Mt/MtThread.h"
+
 namespace dice {
 namespace hfe {
 
@@ -2104,38 +2115,14 @@ void StaticMesh::draw(void* renderView, void* occluder, int flag)
 }
 
 
-// PE 0x100FC7D0. Selects LOD, lighting and material techniques, then queues visible materials.
-// Requires initialized template, renderer, lighting and material tables.
-// Initial visibility/enable checks skip the frame stamp; later exits retain it.
-
-void StaticMesh::drawVanilla()
+// The camera distance and the lod selection of drawVanilla (steps 2 and 3). Writes this instance only, so a
+// job worker may run it (openbf2.mt.passJobs); `lap` is the main thread's timer and is null on a worker.
+void StaticMesh::updateDistanceAndLod(::dice::hfe::measure::Lap* lap)
 {
     dx9rend::Ra::RaObjectParameters& op = objectParameters();
-
-    // 1. the early outs
-    if (op.transparency.value < 0.0000099999997f)                         // ds:1021B0E8
-        return;
     StaticMeshTemplate* const t = static_cast<StaticMeshTemplate*>(m_template);
-    if (!t->m_vertexStream)                                               // template +0x154
-        return;
     StaticMeshRenderer* const smr = staticMeshRenderer();
-    if (!smr->m_enabled && !t->m_isRoad)
-        return;
-    if (t->m_isRoad && !rendererByte(0x6A4))
-        return;
-    if (!rendererByte(0x6A7))
-    {
-        world::IObject* const owner = static_cast<world::IObject*>(m_dword330);
-        if (owner && owner->getIsOvergrowth())                            // IObject PE +0x12C
-            return;
-    }
 
-    // [TEMP] mesh draw probe: section times and whether the transform changed since last frame.
-    long long tempProbeT = ::dice::hfe::frametiming::probeStart();
-    const bool tempStill = tempProbeT && tempStaticMeshUnchanged(this, m_transform->m, 16, 0);
-
-    ::dice::hfe::measure::Lap tempLap;                                      // [TEMP] 004D
-    ::dice::hfe::measure::count(::dice::hfe::measure::SmMeshes);
     // 2. the camera distance
     dx9rend::IRenderView* const mainView = dx9rend::rendererGetRenderView();    // +0x48
     const Mat4* const camera = mainView->getViewMatrixPtr();                    // +0x64
@@ -2153,7 +2140,8 @@ void StaticMesh::drawVanilla()
     *reinterpret_cast<float*>(&m_dword288) = distance;
     *reinterpret_cast<float*>(&op.tail220)  = distance;
 
-    tempLap.add(::dice::hfe::measure::SmDistance);
+    if (lap)
+        lap->add(::dice::hfe::measure::SmDistance);
     // 3. lod selection
     if (!m_byte357)
     {
@@ -2196,7 +2184,8 @@ void StaticMesh::drawVanilla()
 
         if (selected != static_cast<int>(m_dword318))
         {
-            ::dice::hfe::measure::count(::dice::hfe::measure::SmLodChanged);
+            if (lap)
+                ::dice::hfe::measure::count(::dice::hfe::measure::SmLodChanged);
             typedef void (__thiscall* SetLodFn)(void*, int);
             reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, selected);
             m_byte357 = 0;
@@ -2208,6 +2197,173 @@ void StaticMesh::drawVanilla()
         reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, 0);
         m_byte357 = 0;
     }
+}
+
+
+// openbf2.mt.passJobs [CHOSEN, not recovered]. The object pass has two halves for a static mesh. The first half
+// (distance, lod, object parameters, material box test) writes only that instance; the job pool runs it for all
+// static meshes of the pass before the pass starts. The second half (lightmap load, lights, shader choice,
+// render queue entries) stays on the main thread and keeps the original order.
+namespace {
+
+struct StaticMeshPrepared
+{
+    StaticMesh*        mesh;
+    unsigned long long outside;     // bit i: material i is outside the view frustum
+    unsigned int       tested;      // materials with a valid bit
+    unsigned char      ready;
+};
+
+std::vector<StaticMeshPrepared> s_prepared;      // sorted by mesh
+bool s_preparedLive = false;
+
+bool preparedBefore(const StaticMeshPrepared& a, const StaticMeshPrepared& b) { return a.mesh < b.mesh; }
+bool preparedSame(const StaticMeshPrepared& a, const StaticMeshPrepared& b) { return a.mesh == b.mesh; }
+
+// One use per pass: a second draw of the same instance runs the full path, as without the jobs.
+const StaticMeshPrepared* staticMeshTakePrepared(StaticMesh* mesh)
+{
+    if (!s_preparedLive || !::dice::hfe::mt::isMainThread())
+        return 0;
+    StaticMeshPrepared key = { mesh, 0, 0, 0 };
+    std::vector<StaticMeshPrepared>::iterator found =
+        std::lower_bound(s_prepared.begin(), s_prepared.end(), key, preparedBefore);
+    if (found == s_prepared.end() || found->mesh != mesh || !found->ready)
+        return 0;
+    found->ready = 0;
+    return &*found;
+}
+
+void staticMeshPrepareJob(void* context, unsigned begin, unsigned end)
+{
+    const Frustum& frustum = *static_cast<const Frustum*>(context);
+    const bool boxTest = staticMeshRenderer()->m_flags60[0] != 0;
+    for (unsigned int k = begin; k < end; ++k)
+    {
+        StaticMeshPrepared& record = s_prepared[k];
+        StaticMesh* const mesh = record.mesh;
+        mesh->updateDistanceAndLod(0);
+        mesh->updateObjectParameters();
+        if (boxTest && !mesh->m_byte356 && mesh->m_dword310->data())
+        {
+            unsigned int count = static_cast<unsigned int>(mesh->m_dword310->size());
+            if (count > 64)
+                count = 64;
+            for (unsigned int i = 0; i < count; ++i)
+            {
+                const StaticMeshMaterial* const material = mesh->m_dword310->data() + i;
+                const BoxCorners corners(reinterpret_cast<const LocalBoundingBox&>(material->m_bounds),
+                                         *mesh->m_transform);
+                if (corners.outside(frustum))
+                    record.outside |= 1ull << i;
+            }
+            record.tested = count;
+        }
+        record.ready = 1;
+    }
+}
+
+} // namespace
+
+void staticMeshPassPrepare(void* const* geometries, unsigned int count)
+{
+    if (!::dice::hfe::mt::isMainThread())
+        return;                                   // the draw stage runs this pass when the early pass is off
+    s_preparedLive = false;
+    s_prepared.clear();
+    ::dice::hfe::mt::JobPool& pool = ::dice::hfe::mt::JobPool::instance();
+    if (pool.workers() <= 0 || dx9rend::rendererIsExpansionPack())
+        return;
+    ::dice::hfe::mt::AnimProbe tempProbe(::dice::hfe::mt::PassPrepare);                 // [TEMP]
+
+    StaticMeshRenderer* const smr = staticMeshRenderer();
+    for (unsigned int k = 0; k < count; ++k)
+    {
+        StaticMesh* const mesh = static_cast<StaticMesh*>(static_cast<GeometryInstanceData*>(geometries[k]));
+        if (mesh->m_vptr != kStaticMeshVtable)
+            continue;
+        // the early outs of drawVanilla
+        if (mesh->objectParameters().transparency.value < 0.0000099999997f)
+            continue;
+        StaticMeshTemplate* const t = static_cast<StaticMeshTemplate*>(mesh->m_template);
+        if (!t || !t->m_vertexStream || (!smr->m_enabled && !t->m_isRoad) || (t->m_isRoad && !rendererByte(0x6A4)))
+            continue;
+        // The lod bounds are shared by all instances of a template: finish them here, not on the workers.
+        std::vector<StaticMeshLod>& lods = t->m_geoms[mesh->m_dword314].lods;
+        for (std::size_t lod = 0; lod < lods.size(); ++lod)
+            if (lods[lod].bounds.dirty)
+                meshBoundsFinalize(lods[lod].bounds);
+        StaticMeshPrepared record = { mesh, 0, 0, 0 };
+        s_prepared.push_back(record);
+    }
+    std::sort(s_prepared.begin(), s_prepared.end(), preparedBefore);
+    s_prepared.erase(std::unique(s_prepared.begin(), s_prepared.end(), preparedSame), s_prepared.end());
+    if (s_prepared.size() < 32)
+    {
+        s_prepared.clear();
+        return;
+    }
+
+    // The view matrices are built on first use: build them here, so the workers only read them.
+    dx9rend::IRenderView* const mainView = dx9rend::rendererGetRenderView();
+    mainView->getViewMatrixPtr();
+    mainView->getInverseZoom();
+    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderViewDup();
+    view->getViewMatrixPtr();
+    view->getViewProjectionMatrixPtr();
+    const Frustum* const frustum = view->getFrustumPtr();
+
+    pool.parallelFor(static_cast<unsigned int>(s_prepared.size()), 16, staticMeshPrepareJob,
+                     const_cast<Frustum*>(frustum));
+    s_preparedLive = true;
+}
+
+void staticMeshPassDone()
+{
+    if (!::dice::hfe::mt::isMainThread())
+        return;
+    s_preparedLive = false;
+    s_prepared.clear();
+}
+
+
+// PE 0x100FC7D0. Selects LOD, lighting and material techniques, then queues visible materials.
+// Requires initialized template, renderer, lighting and material tables.
+// Initial visibility/enable checks skip the frame stamp; later exits retain it.
+
+void StaticMesh::drawVanilla()
+{
+    dx9rend::Ra::RaObjectParameters& op = objectParameters();
+
+    // 1. the early outs
+    if (op.transparency.value < 0.0000099999997f)                         // ds:1021B0E8
+        return;
+    StaticMeshTemplate* const t = static_cast<StaticMeshTemplate*>(m_template);
+    if (!t->m_vertexStream)                                               // template +0x154
+        return;
+    StaticMeshRenderer* const smr = staticMeshRenderer();
+    if (!smr->m_enabled && !t->m_isRoad)
+        return;
+    if (t->m_isRoad && !rendererByte(0x6A4))
+        return;
+    if (!rendererByte(0x6A7))
+    {
+        world::IObject* const owner = static_cast<world::IObject*>(m_dword330);
+        if (owner && owner->getIsOvergrowth())                            // IObject PE +0x12C
+            return;
+    }
+
+    // [TEMP] mesh draw probe: section times and whether the transform changed since last frame.
+    long long tempProbeT = ::dice::hfe::frametiming::probeStart();
+    const bool tempStill = tempProbeT && tempStaticMeshUnchanged(this, m_transform->m, 16, 0);
+
+    ::dice::hfe::measure::Lap tempLap;                                      // [TEMP] 004D
+    ::dice::hfe::measure::count(::dice::hfe::measure::SmMeshes);
+    // 2. and 3. (updateDistanceAndLod below). openbf2.mt.passJobs: a job worker has already done them,
+    // and the object parameters, when `prepared` is set.
+    const StaticMeshPrepared* const prepared = staticMeshTakePrepared(this);
+    if (!prepared)
+        updateDistanceAndLod(&tempLap);
 
     tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmLod, tempProbeT);   // [TEMP]
 
@@ -2215,8 +2371,11 @@ void StaticMesh::drawVanilla()
     // 4. the lightmap, the view, the parameters
     if (!m_dword26C && !m_byte35A)
         loadLightmap();
-    prepareView();
-    updateObjectParameters();
+    if (!prepared)
+    {
+        prepareView();
+        updateObjectParameters();
+    }
     tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmParams, tempProbeT);   // [TEMP]
 
     const bool transparent = op.transparency.value < 1.0f;
@@ -2343,13 +2502,22 @@ void StaticMesh::drawVanilla()
 
             if (smr->m_flags60[0])
             {
-                BoxCorners scratch;
-                const BoxCorners& corners = staticboxcache::corners(this, i,        // 004H
-                    reinterpret_cast<const LocalBoundingBox&>(material->m_bounds),
-                    *m_transform, scratch);                                       // +0x198
-                const Frustum* const frustum =
-                    dx9rend::rendererGetRenderViewDup()->getFrustumPtr();        // +0x50, +0x74
-                if (corners.outside(*frustum))
+                bool outside;
+                if (prepared && i < prepared->tested)
+                {
+                    outside = ((prepared->outside >> i) & 1u) != 0;            // tested on a job worker
+                }
+                else
+                {
+                    BoxCorners scratch;
+                    const BoxCorners& corners = staticboxcache::corners(this, i,        // 004H
+                        reinterpret_cast<const LocalBoundingBox&>(material->m_bounds),
+                        *m_transform, scratch);                                       // +0x198
+                    const Frustum* const frustum =
+                        dx9rend::rendererGetRenderViewDup()->getFrustumPtr();        // +0x50, +0x74
+                    outside = corners.outside(*frustum);
+                }
+                if (outside)
                 {
                     ++smr->m_culledMaterials;
                     tempLap.add(::dice::hfe::measure::SmCull);

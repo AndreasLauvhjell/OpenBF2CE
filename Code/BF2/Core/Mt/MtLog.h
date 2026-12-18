@@ -103,6 +103,8 @@ inline void frameEnd(double nowSeconds)
         const double query = animProbeNs(CullQuery).exchange(0) * perFrame;
         const double objects = animProbeNs(CullObjects).exchange(0) * perFrame;
         std::fprintf(file, " | [TEMP] cull ms/frame: grid query %.3f, of which per-object tests %.3f", query, objects);
+        std::fprintf(file, " | [TEMP] object pass ms/frame: job half (prepass + workers) %.3f",
+                     animProbeNs(PassPrepare).exchange(0) * perFrame);
     }
     {
         const double perFrame = frames ? 1.0e-6 / frames : 0.0;
