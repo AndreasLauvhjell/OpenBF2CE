@@ -2337,7 +2337,6 @@ void renderQueueEnqueue(RenderQueueEntry* entry, bool transparent, bool firstPer
         (transparent ? 1u : 0u)
         | (((firstPerson ? 1u : 0u) | ((deltaPass ? 1u : 0u) << 1)) << 1);
 
-    ::dice::hfe::mt::table().enqByIndex[index & 7u].fetch_add(1, std::memory_order_relaxed);   // [TEMP] K2
     if (firstPerson)                                  // [TEMP] K2: counts for the weapon double-draw hunt (mt.log)
         (::dice::hfe::mt::onOverlappedDrawThread() ? ::dice::hfe::mt::table().fpEnqDraw : ::dice::hfe::mt::table().fpEnqMain).fetch_add(1, std::memory_order_relaxed);
     RenderQueue* queue;
