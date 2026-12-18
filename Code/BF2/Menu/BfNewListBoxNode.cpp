@@ -9,6 +9,7 @@
 #if !DEDICATED
 #include "BfListBoxData.h"
 #include "../Core/MeasureLog.h"  // [TEMP] 004I HUD timing
+#include "../Core/PerfCache.h"    // [TEMP] list replay counter
 #include "DifFontMetadata.h"
 #include "Font.h"
 #include "../External/BFMeme/Action.h"
@@ -585,7 +586,10 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const R
         return;
     }
     if (cache.valid && cache.key == key && drawer->replayRecording(cache.recording))
+    {
+        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::ListReplay);   // [TEMP] counter, see PerfCache.h
         return;
+    }
 
     // [CHOSEN, not recovered] Record only a list that stayed the same for one paint. A list that changes every
     // paint (a fading line) would otherwise be copied into a recording that is never replayed.
@@ -618,6 +622,7 @@ void BfNewListBoxNode::paintSelfUncached(System* system, const NodeState*, const
         ::dice::hfe::measure::Lap lap;
         ~TempListPaintTime() { lap.add(::dice::hfe::measure::HudListPaint); }
     } tempListPaint;
+    ::dice::hfe::perfcache::done(::dice::hfe::perfcache::ListReplay);          // [TEMP] counter, see PerfCache.h
     const auto drawSolid = [&](float x, float y, float width, float height, float z,
                                const Color& color, int texture) {
         const Rect rectangle = {x, y, width, height, z};
