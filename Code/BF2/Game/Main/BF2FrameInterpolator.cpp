@@ -31,6 +31,13 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/ISoldier.h"
 
+#if !DEDICATED
+#ifndef NOMINMAX
+#define NOMINMAX                            // JobPool.h includes windows.h
+#endif
+#include "../../Core/Mt/JobPool.h"          // openbf2.mt.interpJobs
+#endif
+
 namespace dice {
 namespace hfe {
 
@@ -89,6 +96,67 @@ BF2FrameInterpolator::BF2FrameInterpolator()
 }
 
 #if !DEDICATED
+// [CHOSEN, not recovered] openbf2.mt.interpJobs: the walk over the visible objects only records what to blend; the
+// job pool computes the matrices and the game thread applies them in the walk order. The walk reads the transforms of
+// parentless objects (absolute) and parented ones (relative); a set on another object changes neither.
+namespace {
+
+struct InterpTask
+{
+    world::IObject* object;
+    const Mat4*     previous;
+    Mat4            current;
+    Mat4            out;
+};
+std::vector<InterpTask> s_interpTasks;
+bool                    s_interpCollect = false;    // game thread only
+
+void interpBlend(const Mat4& previous, const Mat4& current, float fraction, Mat4& out)
+{
+    out = Mat4::getIdentity();
+    Quat from = { 0.0f, 0.0f, 0.0f, 1.0f };
+    from.fromMat(previous);                                 //  on the snapshot
+    Quat to = { 0.0f, 0.0f, 0.0f, 1.0f };
+    to.fromMat(current);                                    // : zero, then 0x6D9050
+    Quat blended = { 0.0f, 0.0f, 0.0f, 1.0f };
+    blended.slerp(from, to, fraction);
+    blended.toMat(out);
+    lerpTranslation(&out.m[12], &previous.m[12], &current.m[12], fraction);
+}
+
+void interpApply(world::IObject* object, const Mat4& out)
+{
+    if (object->getParent())
+        object->setRelativeTransformation(out);             // +0xE8
+    else
+        object->setAbsoluteTransformation(out);             // +0x88
+}
+
+void interpJob(void* context, unsigned begin, unsigned end)
+{
+    const float fraction = *static_cast<const float*>(context);
+    for (unsigned i = begin; i < end; ++i)
+    {
+        InterpTask& task = s_interpTasks[i];
+        interpBlend(*task.previous, task.current, fraction, task.out);
+    }
+}
+
+void interpFlush(float fraction)
+{
+    s_interpCollect = false;
+    const unsigned count = static_cast<unsigned>(s_interpTasks.size());
+    if (count >= 32)
+        ::dice::hfe::mt::sharedParallelFor(count, 16, interpJob, &fraction);
+    else
+        interpJob(&fraction, 0, count);
+    for (unsigned i = 0; i < count; ++i)
+        interpApply(s_interpTasks[i].object, s_interpTasks[i].out);
+    s_interpTasks.resize(0);
+}
+
+} // namespace
+
 // Interpolates the visible scene between simulation ticks, then the local vehicle and camera.
 // Requires initialized rendering, object/player managers, game logic and input services.
 // Only the optional player, vehicle, camera parent, Falcon device, console and HUD are null-checked.
@@ -133,12 +201,17 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
     world::objectManager->getObjectsFromGrid(*view->getFrustumPtr(), m_objects, &predicator,
                                              true, 0.0f, 0.0f);
 
+    s_interpCollect = ::dice::hfe::mt::value(::dice::hfe::mt::InterpJobs) != 0 && ::dice::hfe::mt::onGameThread()
+                      && ::dice::hfe::mt::sharedPoolWorkers() > 0;
+
     // : everything the query returned except the local player's own vehicle.
     for (std::vector<world::IObject*>::iterator it = m_objects.begin(); it != m_objects.end(); ++it)
     {
         if (*it != localVehicleRoot)
             interpolateObject(*it, fraction);
     }
+    if (s_interpCollect)
+        interpFlush(fraction);      // before the vehicle arm, which reads what was just set
 
     if (!localVehicleRoot)
         return;
@@ -374,20 +447,20 @@ void BF2FrameInterpolator::interpolateObject(world::IObject* object, float fract
                 entry.transform = *currentTransform;
                 m_entries.push_back(entry);
 
-                Mat4 out = Mat4::getIdentity();
-                Quat from = { 0.0f, 0.0f, 0.0f, 1.0f };
-                from.fromMat(*previous);                                //  on the snapshot
-                Quat to = { 0.0f, 0.0f, 0.0f, 1.0f };
-                to.fromMat(*currentTransform);                          // : zero, then 0x6D9050
-                Quat blended = { 0.0f, 0.0f, 0.0f, 1.0f };
-                blended.slerp(from, to, fraction);
-                blended.toMat(out);
-                lerpTranslation(&out.m[12], &previous->m[12], &currentTransform->m[12], fraction);
-
-                if (current->getParent())
-                    current->setRelativeTransformation(out);            // +0xE8
+                if (s_interpCollect)
+                {
+                    InterpTask task;
+                    task.object = current;
+                    task.previous = previous;
+                    task.current = *currentTransform;
+                    s_interpTasks.push_back(task);
+                }
                 else
-                    current->setAbsoluteTransformation(out);            // +0x88
+                {
+                    Mat4 out;
+                    interpBlend(*previous, *currentTransform, fraction, out);
+                    interpApply(current, out);
+                }
             }
         }
 

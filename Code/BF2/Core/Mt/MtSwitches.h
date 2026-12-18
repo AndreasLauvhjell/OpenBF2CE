@@ -59,13 +59,14 @@ enum Item
     TerrainPrefill,     // 0|1  server: the job pool looks up the terrain heights for vehicle collision before the pass (default 1)
     CullJobs,           // 0|1  client: the frustum query's per-object tests run on the job pool (default 1)
     PassJobs,           // 0|1  client: the per-instance half of the static mesh object pass runs on the job pool (default 1)
+    InterpJobs,         // 0|1  client: the matrix maths of the frame interpolation runs on the job pool (default 1)
     ItemCount
 };
 
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs" };
     return names[item];
 }
 
@@ -110,6 +111,7 @@ inline void initialise(Table& t)
     t.value[TerrainPrefill] = 1;
     t.value[CullJobs] = 1;
     t.value[PassJobs] = 1;
+    t.value[InterpJobs] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
