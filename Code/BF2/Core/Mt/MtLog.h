@@ -108,6 +108,10 @@ inline void frameEnd(double nowSeconds)
         std::fprintf(file, " | [TEMP] cull ms/frame: grid query %.3f, of which per-object tests %.3f", query, objects);
         std::fprintf(file, " | [TEMP] object pass ms/frame: job half (prepass + workers) %.3f",
                      animProbeNs(PassPrepare).exchange(0) * perFrame);
+        const long long passes = table().passCount[0].exchange(0);
+        const double perPass = passes ? 1.0 / passes : 0.0;
+        std::fprintf(file, " | [TEMP] object jobs: passes %lld, per pass objects %.1f, of which on the game thread %.1f", passes,
+                     table().passCount[1].exchange(0) * perPass, table().passCount[2].exchange(0) * perPass);
     }
     {
         const double perFrame = frames ? 1.0e-6 / frames : 0.0;

@@ -104,7 +104,7 @@ inline Table& table()
 #endif
 }
 
-inline bool on() { return table().on != 0 && !::dice::hfe::mt::onOverlappedDrawThread(); }   // 005 render 4: not from the overlapped draw thread
+inline bool on() { return table().on != 0 && !::dice::hfe::mt::onOverlappedDrawThread() && !::dice::hfe::mt::inParallelRegion(); }   // 005 render 4: not from the overlapped draw thread
 inline void count(Count item, unsigned long long n = 1) { if (on()) table().counts[item] += n; }
 
 /// Measures consecutive parts of one function: start() once, then add(part) after each part.

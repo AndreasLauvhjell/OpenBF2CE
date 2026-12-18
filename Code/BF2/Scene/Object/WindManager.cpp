@@ -198,6 +198,26 @@ void WindManager::update(float deltaTime)
     }
 }
 
+namespace {
+
+// The range test of getWindAffectors. [CHOSEN, not recovered] The two samplers below walk m_windAffectors with it and do
+// not fill the shared m_affectorsInRange: the object pass jobs ask for the wind on several threads. Same affectors, same
+// order (the result set has the same key order).
+bool affectorInRange(IWindAffector* affector, const Vec3& position, float radius)
+{
+    if (!affector->getIsActive())
+        return false;
+
+    const Vec3& centre = affector->getAbsolutePosition();
+    const float x = centre.x - position.x;
+    const float y = centre.y - position.y;
+    const float z = centre.z - position.z;
+    const float range = affector->getBoundingRadius() + radius;
+    return range * range > x * x + y * y + z * z;       // strict boundary, as shipped
+}
+
+} // namespace
+
 const std::set<IWindAffector*>& WindManager::getWindAffectors(
     const Vec3& position, float radius) const
 {
@@ -205,17 +225,8 @@ const std::set<IWindAffector*>& WindManager::getWindAffectors(
     for (std::set<IWindAffector*>::const_iterator it = m_windAffectors.begin();
          it != m_windAffectors.end(); ++it)
     {
-        IWindAffector* const affector = *it;
-        if (!affector->getIsActive())
-            continue;
-
-        const Vec3& centre = affector->getAbsolutePosition();
-        const float x = centre.x - position.x;
-        const float y = centre.y - position.y;
-        const float z = centre.z - position.z;
-        const float range = affector->getBoundingRadius() + radius;
-        if (range * range > x * x + y * y + z * z)       // strict boundary, as shipped
-            m_affectorsInRange.insert(affector);
+        if (affectorInRange(*it, position, radius))
+            m_affectorsInRange.insert(*it);
     }
     return m_affectorsInRange;
 }
@@ -229,10 +240,11 @@ Vec3 WindManager::getWind(const Vec3& position) const
         m_globalWindDirection.z * m_globalWindSpeed
     };
 
-    const std::set<IWindAffector*>& affectors = getWindAffectors(position, 0.0f);
-    for (std::set<IWindAffector*>::const_iterator it = affectors.begin();
-         it != affectors.end(); ++it)
+    for (std::set<IWindAffector*>::const_iterator it = m_windAffectors.begin();
+         it != m_windAffectors.end(); ++it)
     {
+        if (!affectorInRange(*it, position, 0.0f))
+            continue;
         const Vec3 local = (*it)->getAbsoluteWind(position);
         result.x += local.x;
         result.y += local.y;
@@ -245,8 +257,10 @@ void WindManager::getWindDirectionAndSpeed(const Vec3& position,
                                            Vec3& direction,
                                            float& speed) const
 {
-    const std::set<IWindAffector*>& affectors = getWindAffectors(position, 0.0f);
-    if (affectors.empty())
+    std::set<IWindAffector*>::const_iterator first = m_windAffectors.begin();
+    while (first != m_windAffectors.end() && !affectorInRange(*first, position, 0.0f))
+        ++first;
+    if (first == m_windAffectors.end())
     {
         direction = m_globalWindDirection;
         speed = m_globalWindSpeed;
@@ -258,9 +272,10 @@ void WindManager::getWindDirectionAndSpeed(const Vec3& position,
     direction.z = 0.0f;
     Vec3 localDirection = { 0.0f, 0.0f, 0.0f }; // initialised once, not once per affector
     float localSpeed;                            // deliberately uninitialised; see WindAffector
-    for (std::set<IWindAffector*>::const_iterator it = affectors.begin();
-         it != affectors.end(); ++it)
+    for (std::set<IWindAffector*>::const_iterator it = first; it != m_windAffectors.end(); ++it)
     {
+        if (it != first && !affectorInRange(*it, position, 0.0f))
+            continue;
         (*it)->getAbsoluteWindDirectionAndSpeed(position, localDirection, localSpeed);
         direction.x += localDirection.x * localSpeed;
         direction.y += localDirection.y * localSpeed;

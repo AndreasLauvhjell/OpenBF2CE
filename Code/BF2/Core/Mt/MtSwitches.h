@@ -107,6 +107,11 @@ struct Table
     void* poolRun;
     unsigned long gameThread;
     void* visualUpdate;                 // Game/Objects/Game/VisualUpdateBatch.h UpdateFn, set by the program module
+    // Above 0 while several threads run engine code that is normally serial (the object pass jobs). Lazy caches then
+    // take their lock, and the measurement tables are left alone.
+    alignas(64) std::atomic<int> parallelRegion;
+    alignas(64) std::atomic<long long> passCount[4];    // [TEMP] object pass jobs: passes, objects, objects drawn by the game thread, serial passes
+    int localServer;                    // 1 when this process also simulates the server (set by the program module)
     // [TEMP] timers of AnimProbe.h.
     alignas(64) std::atomic<long long> probeNs[16];
     std::atomic<long long> segNs[24];
@@ -232,6 +237,18 @@ inline bool onOverlappedDrawThread()
     return false;
 #endif
 }
+
+/// True while the object pass jobs run. Thread safe, one load.
+inline bool inParallelRegion()              { return table().parallelRegion.load(std::memory_order_acquire) > 0; }
+
+struct ParallelRegion
+{
+    ParallelRegion()  { table().parallelRegion.fetch_add(1, std::memory_order_acq_rel); }
+    ~ParallelRegion() { table().parallelRegion.fetch_sub(1, std::memory_order_acq_rel); }
+private:
+    ParallelRegion(const ParallelRegion&);
+    ParallelRegion& operator=(const ParallelRegion&);
+};
 
 /// For a structural change of data the overlapped draw iterates (particle instance lists): the game thread waits here until the
 /// draw has left the game objects. No wait on the draw's own thread, none when no draw is in flight; gives up after 200 ms.

@@ -54,6 +54,12 @@
 #include "../Core/MeasureLog.h"    // [TEMP] 004D
 #include "../Core/Mt/MtSwitches.h"    // openbf2.mt.passJobs
 #include "../Core/Mt/JobPool.h"       // sharedPoolWorkers, onGameThread
+#include "../RendDX9/ObjectPassJobs.h" // openbf2.mt.objectJobs
+#include "BundledMesh.h"
+#include "SkinnedMesh.h"
+#include "XpLightManager.h"
+#include "../Scene/Object/PlayerManager.h"
+#include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/Game/VisualUpdateBatch.h"   // openbf2.mt.animJobs
 
 #include <unordered_map>           // [TEMP] 004D
@@ -64,8 +70,12 @@ namespace hfe {
 // PluginEntry.cpp - the host ObjectManager singleton (dword_10244AD8).  Declared here rather
 // than pulled through a header, exactly as BF2Render.cpp declares the same four singletons.
 extern IBase* objectManager;
+extern IBase* playerManager;                // openbf2.mt.objectJobs
+namespace dx9rend { bool rendererIsExpansionPack(); }       // BF2Render.cpp
 
 namespace geom {
+
+extern LightManager* g_LightManager;       // openbf2.mt.objectJobs
 
 namespace {
 
@@ -506,6 +516,125 @@ void objectDrawerCollectGeometries(world::IObject* object, std::vector<void*>& o
         geometry = reinterpret_cast<NextFn>(vtbl[0xCC / 4])(geometry);
     }
 }
+
+#if !DEDICATED
+// openbf2.mt.objectJobs [CHOSEN, not recovered]: the object pass on the job pool, RendDX9/ObjectPassJobs.h.
+struct ObjectPassItems
+{
+    ObjectDrawer*                self;
+    std::vector<world::IObject*> objects;       // the visible set, then the draw set
+    world::IObject*              ownSoldier;    // a ray of another draw may move its animation: the game thread draws it
+};
+
+bool objectPassTest(void* user, unsigned int index)
+{
+    const ObjectPassItems& items = *static_cast<const ObjectPassItems*>(user);
+    world::IObject* const object = items.objects[index];
+    if (!object)
+        return true;                            // nothing to draw
+    const unsigned int flags = world::object_detail::LayoutAccess::flags(object);
+    if ((flags & world::IObject::OFIsDisabled) != 0 || (flags & world::IObject::OFIsVisible) == 0)
+        return true;
+    if (items.ownSoldier)
+        for (world::IObject* current = object; current; current = world::object_detail::LayoutAccess::parent(current))
+            if (current == items.ownSoldier)
+                return false;
+
+    typedef void* (__thiscall* NextFn)(void*);
+    for (void* geometry = world::object_detail::LayoutAccess::geometry(object); geometry;
+         geometry = reinterpret_cast<NextFn>(objectDrawerGeometryTable(geometry)[0xCC / 4])(geometry))
+    {
+        JobDraw answer = staticMeshJobDraw(geometry);
+        if (answer == JobDrawNotMine)
+            answer = bundledMeshJobDraw(geometry);
+        if (answer == JobDrawNotMine)
+            answer = skinnedMeshJobDraw(geometry);
+        if (answer != JobDrawYes)
+            return false;                       // a lod used for the first time, additive glass, another geometry type
+    }
+    return true;
+}
+
+void objectPassDraw(void* user, unsigned int index)
+{
+    const ObjectPassItems& items = *static_cast<const ObjectPassItems*>(user);
+    objectDrawerDeferredGeometryPass(items.self, items.objects[index]);
+}
+
+// An object that is in the pass twice would be drawn by two threads at once.
+bool objectPassHasDuplicates(const std::vector<world::IObject*>& objects)
+{
+    struct Seen { const void* object; unsigned int pass; };
+    static std::vector<Seen> table;             // game thread only
+    static unsigned int pass = 0;
+    std::size_t size = 1024;
+    while (size < objects.size() * 4)
+        size *= 2;
+    if (table.size() < size)
+    {
+        const Seen none = { 0, 0 };
+        table.assign(size, none);
+        pass = 0;
+    }
+    if (++pass == 0)                            // wrapped: old marks would look new
+    {
+        const Seen none = { 0, 0 };
+        table.assign(table.size(), none);
+        pass = 1;
+    }
+    const std::size_t mask = table.size() - 1;
+    for (std::size_t i = 0; i < objects.size(); ++i)
+    {
+        if (!objects[i])
+            continue;
+        std::size_t slot = (reinterpret_cast<std::size_t>(objects[i]) >> 4) * 2654435761u & mask;
+        while (table[slot].pass == pass && table[slot].object != objects[i])
+            slot = (slot + 1) & mask;
+        if (table[slot].pass == pass)
+            return true;
+        table[slot].object = objects[i];
+        table[slot].pass = pass;
+    }
+    return false;
+}
+
+// Runs the whole pass on the job pool. False: nothing was done, the caller draws the sets itself.
+bool objectPassOnJobs(ObjectDrawer* self, ObjectDrawerSet& visible, ObjectDrawerSet& drawn)
+{
+    namespace mt = ::dice::hfe::mt;
+    const std::size_t count = visible.size() + drawn.size();
+    if (mt::value(mt::ObjectJobs) == 0 || !dx9rend::passjobs::allowed() || count < 32 || !mt::onGameThread()
+        || mt::sharedPoolWorkers() <= 0 || mt::table().localServer || dx9rend::rendererIsExpansionPack()
+        || !skinnedMeshPrepareJobPass())
+        return false;
+
+    static ObjectPassItems items;               // game thread only, reused
+    items.self = self;
+    items.objects.assign(visible.begin(), visible.end());
+    items.objects.insert(items.objects.end(), drawn.begin(), drawn.end());
+    if (objectPassHasDuplicates(items.objects))
+        return false;
+
+    // First-use values the jobs read: the player's vehicle pointers, the views, the light ranges and positions.
+    items.ownSoldier = 0;
+    world::PlayerManager* const players = reinterpret_cast<world::PlayerManager*>(::dice::hfe::playerManager);
+    if (world::IPlayer* const player = players ? players->getLocalHumanPlayer() : 0)
+    {
+        (void)player->getVehicle();
+        items.ownSoldier = player->getDefaultVehicle();
+    }
+    staticMeshPrepareJobPass();
+    if (g_LightManager)
+    {
+        static std::vector<world::LightSource*> none;
+        none.clear();
+        g_LightManager->gatherLights(Vec3(rendmath::zeroVector()), 0.0f, none, 0u, 0u, 0u, false);
+    }
+
+    dx9rend::passjobs::run(static_cast<unsigned int>(count), objectPassTest, objectPassDraw, &items);
+    return true;
+}
+#endif
 
 void* const kObjectDrawerPrimaryVtable[16] =
 {
@@ -950,6 +1079,9 @@ void ObjectDrawer::slot_0x18(float /*time*/)
     m_byte0E = 0;
 
 #if !DEDICATED
+    if (objectPassOnJobs(this, m_visibleSet, m_drawSet))
+        return;
+
     // openbf2.mt.passJobs [CHOSEN, not recovered]: the geometries of both sets, in pass order, for the job half.
     if (::dice::hfe::mt::value(::dice::hfe::mt::PassJobs) != 0)
     {

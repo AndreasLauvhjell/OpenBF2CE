@@ -365,6 +365,13 @@ StaticMesh* staticMeshConstruct(void* storage, void* objectTemplate);
 void staticMeshPassPrepare(void* const* geometries, unsigned int count);
 void staticMeshPassDone();
 
+// openbf2.mt.objectJobs: may the draw of this geometry instance run on a job worker? Each mesh type answers for its own
+// instances. Reads only, so the workers ask. The same enum serves bundledMeshJobDraw and skinnedMeshJobDraw.
+enum JobDraw : int { JobDrawNotMine, JobDrawNo, JobDrawYes };
+JobDraw staticMeshJobDraw(const void* geometry);
+// Game thread, in front of the jobs: the first-use values of the views and the wind manager.
+void staticMeshPrepareJobPass();
+
 } // namespace geom
 } // namespace hfe
 } // namespace dice

@@ -49,6 +49,7 @@
 #include <cstring>
 #include <vector>
 #include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
+#include "../RendDX9/ObjectPassJobs.h"   // openbf2.mt.objectJobs
 
 namespace dice {
 namespace hfe {
@@ -1542,16 +1543,16 @@ void SkinnedMesh::updateHeightOverTerrain()
     const auto position = [this]() -> const Vec3& {
         return *reinterpret_cast<const Vec3*>(&m_transform->m[12]);
     };
-    static Vec3 down = {0.0f, 0.0f, 0.0f};
-    static Vec3 up = {0.0f, 0.0f, 0.0f};
+    // [CHOSEN, not recovered] Local scratch, as in BundledMeshHeight.cpp: the object pass jobs run this on several threads.
+    Vec3 down = {0.0f, 0.0f, 0.0f};
+    Vec3 up = {0.0f, 0.0f, 0.0f};
     down.y = root()->getVisualBoundingRadius() * -4.0f;
     up.y = g_LightManager->getShadowRoofRayLength();
-    static Vec3 hitPoint = {0.0f, 0.0f, 0.0f};
-    static Vec3 hitNormal = {0.0f, 0.0f, 0.0f};
-    static world::IObject* hitObject;
-    hitObject = 0;
-    static int hitPart;
-    static SkinnedHeightRootPredicator rootFilter;
+    Vec3 hitPoint = {0.0f, 0.0f, 0.0f};
+    Vec3 hitNormal = {0.0f, 0.0f, 0.0f};
+    world::IObject* hitObject = 0;
+    int hitPart = 0;
+    SkinnedHeightRootPredicator rootFilter;
     rootFilter.root = root();
     float& height = *reinterpret_cast<float*>(&m_dword48);
     float& sunHeight = *reinterpret_cast<float*>(&m_dword4C);
@@ -1584,6 +1585,28 @@ void SkinnedMesh::updateHeightOverTerrain()
         &rootFilter, false, false, false, false, 0);
 }
 
+
+// openbf2.mt.objectJobs [CHOSEN, not recovered]. See StaticMesh.h JobDraw.
+JobDraw skinnedMeshJobDraw(const void* geometry)
+{
+    const SkinnedMesh* const mesh = static_cast<const SkinnedMesh*>(static_cast<const GeometryInstanceData*>(geometry));
+    if (mesh->m_vptr != g_skinnedMeshVtable)
+        return JobDrawNotMine;
+    if (!mesh->m_template || !mesh->m_lodRecord)
+        return JobDrawNo;
+    const std::vector<SkinnedMeshLod>& lods = geomRecord(mesh->m_template, mesh->m_geomIndex)->lods;
+    for (std::size_t lod = 0; lod < lods.size(); ++lod)
+        if (lods[lod].bounds.dirty)
+            return JobDrawNo;                     // finished on first use, shared by all instances
+    return JobDrawYes;
+}
+
+// False: the skinned draws fill shared lists (the distance queues without renderer flag +0x6AB, the light debug mode).
+bool skinnedMeshPrepareJobPass()
+{
+    (void)skinnedMeshZeroMatrix();                // built on first use
+    return rendererFlagAt(0x6AB) && skinnedMeshLightDebugMode() == 0;
+}
 
 // PE 0x101A7AF0: instance rendering, including the optional Xp light-association diagnostic.
 void SkinnedMesh::draw(void*, void*, void*)
@@ -1910,8 +1933,9 @@ void SkinnedMesh::draw(void*, void*, void*)
         if ((bits & 0x1Bu) == 0)
             bits |= 1u;
         // Record +0x184, the parameter block's last word.
-        void*& shaderSlot = raMaterialShaderSlot(skinnedMeshMaterialParameters(material));
-        shaderSlot = findShaderForBits(bits);
+        // The block is the template's: written through passjobs (openbf2.mt.objectJobs), not read back.
+        void* const materialShader = findShaderForBits(bits);
+        dx9rend::passjobs::writePointer(&raMaterialShaderSlot(skinnedMeshMaterialParameters(material)), materialShader);
 
         // The shadow matrices, copied out of the +0x33C object - but only while this instance is a
         // shadow caster on this frame, the same +0xA8/+0xB0 pair buildShaderDefineMask consults.
@@ -1951,7 +1975,7 @@ void SkinnedMesh::draw(void*, void*, void*)
         entry->material           = &material;
         entry->materialParameters = material.parameters;                       // record +0x38
         entry->objectParameters   = &ra;
-        entry->shader = static_cast<dx9rend::Ra::RaShader*>(shaderSlot);       // entry +0x138
+        entry->shader = static_cast<dx9rend::Ra::RaShader*>(materialShader);   // entry +0x138
         // entry +0x4C / +0x50 (the lighting block's MatBones pair) - this material's bone palette
         // and its count. This is where the skinning reaches the shader, and it is why the palettes
         // are per-material rather than per-instance.

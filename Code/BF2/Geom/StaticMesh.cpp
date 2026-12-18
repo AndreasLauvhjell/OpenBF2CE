@@ -66,6 +66,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include "../Core/Mt/JobPool.h"       // openbf2.mt.passJobs
+#include <mutex>
+#include "../RendDX9/ObjectPassJobs.h"   // openbf2.mt.objectJobs
 #include "../Core/Mt/MtThread.h"
 
 namespace dice {
@@ -863,10 +865,26 @@ dx9rend::Ra::RaShader*& staticMeshMaterialShader(StaticMeshMaterial* material)
         raMaterialShaderSlot(staticMeshMaterialParameters(material)));
 }
 
+// [CHOSEN, not recovered] The draw's write of that slot. The slot belongs to the template, which other instances draw at
+// the same time with openbf2.mt.objectJobs, so the draw goes on with the returned value and does not read the slot back.
+dx9rend::Ra::RaShader* staticMeshStoreMaterialShader(StaticMeshMaterial* material, dx9rend::Ra::RaShader* shader)
+{
+    dx9rend::passjobs::writePointer(&raMaterialShaderSlot(staticMeshMaterialParameters(material)), shader);
+    return shader;
+}
+
 // The material parameter block's CubeMap holder value: material +0x14C, block +0x120.
 void*& staticMeshMaterialCubeMap(StaticMeshMaterial* material)
 {
     return staticMeshMaterialParameters(material).cubeMap.value;
+}
+
+// The water material's first cube map. A passjobs::call: several instances may ask for it in one pass.
+void staticMeshSetFirstCubeMap(void* material, void* cube)
+{
+    StaticMeshMaterial* const target = static_cast<StaticMeshMaterial*>(material);
+    if (!staticMeshMaterialCubeMap(target))
+        holderSetTexture(staticMeshMaterialParameters(target).cubeMap, static_cast<dx9rend::EngineTexture*>(cube));
 }
 
 // The IDirect3DBaseTexture9 the lightmap holder of a render entry keeps, with COM reference
@@ -915,6 +933,8 @@ world::WindManager* staticMeshWindManager()
 {
     static world::WindManager* kept = 0;
     static unsigned int keptFrame = 0;
+    if (::dice::hfe::mt::inParallelRegion())
+        return kept;                        // staticMeshPrepareJobPass has just asked
     const unsigned int frame = static_cast<unsigned int>(dx9rend::rendererFrameOrdinal());
     const bool use = ::dice::hfe::perfcache::on(::dice::hfe::perfcache::Lookups);
     if (use && kept && keptFrame == frame && !::dice::hfe::perfcache::verify())
@@ -1857,7 +1877,8 @@ void StaticMesh::prepareView()
 {
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderViewDup();    // +0x50
     float savedFov = -1.0f;
-    if (*reinterpret_cast<const unsigned int*>(&m_float308) != 0xBF800000u)
+    // Nothing below reads the view, and the object pass jobs share it: they leave it alone.
+    if (*reinterpret_cast<const unsigned int*>(&m_float308) != 0xBF800000u && !dx9rend::passjobs::active())
     {
         savedFov = view->getFov();                                            // +0x20
         view->setAdjustedFov(m_float308);                                     // +0x18
@@ -1938,6 +1959,13 @@ void StaticMesh::updateObjectParameters()
 
 void StaticMesh::loadLightmap()
 {
+    // The object pass jobs (openbf2.mt.objectJobs) get here when a lod is drawn for the first time. The texture manager
+    // is not made for several threads, so the loads run one after the other.
+    static std::mutex loadMutex;
+    std::unique_lock<std::mutex> loadLock(loadMutex, std::defer_lock);
+    if (dx9rend::passjobs::active())
+        loadLock.lock();
+
     if (m_byte35A && !rendererBaseFlag102())
         return;
 
@@ -2326,6 +2354,40 @@ void staticMeshPassDone()
 }
 
 
+// openbf2.mt.objectJobs [CHOSEN, not recovered]. See StaticMesh.h.
+JobDraw staticMeshJobDraw(const void* geometry)
+{
+    const StaticMesh* const mesh =
+        static_cast<const StaticMesh*>(static_cast<const GeometryInstanceData*>(geometry));
+    if (mesh->m_vptr != kStaticMeshVtable)
+        return JobDrawNotMine;
+    const StaticMeshTemplate* const t = static_cast<const StaticMeshTemplate*>(mesh->m_template);
+    if (!t || mesh->m_dword314 >= t->m_geoms.size())
+        return JobDrawNo;
+    const std::vector<StaticMeshLod>& lods = t->m_geoms[mesh->m_dword314].lods;
+    for (std::size_t lod = 0; lod < lods.size(); ++lod)
+        if (lods[lod].bounds.dirty)
+            return JobDrawNo;                     // finished on first use, shared by all instances
+    return JobDrawYes;
+}
+
+void staticMeshPrepareJobPass()
+{
+    // Values that are built on first use: build them here, so the jobs only read them.
+    void* const views[2] = { dx9rend::rendererGetRenderView(), dx9rend::rendererGetRenderViewDup() };
+    for (unsigned int i = 0; i < 2; ++i)
+    {
+        dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(views[i]);
+        view->getViewMatrixPtr();
+        view->getInverseViewMatrixPtr();
+        view->getProjectionMatrixPtr();
+        view->getViewProjectionMatrixPtr();
+        view->getFrustumPtr();
+    }
+    if (world::WindManager* const wind = staticMeshWindManager())
+        wind->getWindSpeed(Vec3(rendmath::zeroVector()));
+}
+
 // PE 0x100FC7D0. Selects LOD, lighting and material techniques, then queues visible materials.
 // Requires initialized template, renderer, lighting and material tables.
 // Initial visibility/enable checks skip the frame stamp; later exits retain it.
@@ -2509,16 +2571,19 @@ void StaticMesh::drawVanilla()
                 else
                 {
                     BoxCorners scratch;
-                    const BoxCorners& corners = staticboxcache::corners(this, i,        // 004H
-                        reinterpret_cast<const LocalBoundingBox&>(material->m_bounds),
-                        *m_transform, scratch);                                       // +0x198
+                    const LocalBoundingBox& box = reinterpret_cast<const LocalBoundingBox&>(material->m_bounds);
+                    const bool job = ::dice::hfe::mt::inParallelRegion();               // the kept corners have one user
+                    if (job)
+                        scratch = BoxCorners(box, *m_transform);
+                    const BoxCorners& corners = job ? scratch
+                        : staticboxcache::corners(this, i, box, *m_transform, scratch);  // 004H, +0x198
                     const Frustum* const frustum =
                         dx9rend::rendererGetRenderViewDup()->getFrustumPtr();        // +0x50, +0x74
                     outside = corners.outside(*frustum);
                 }
                 if (outside)
                 {
-                    ++smr->m_culledMaterials;
+                    dx9rend::passjobs::addWord(&smr->m_culledMaterials, 1u);
                     tempLap.add(::dice::hfe::measure::SmCull);
                     ::dice::hfe::measure::count(::dice::hfe::measure::SmMaterialsOutside);
                     continue;
@@ -2575,8 +2640,8 @@ void StaticMesh::drawVanilla()
                 const bool farWater = waterDistance - bounds->radius > threshold;
 #endif
                 // The shipped FCOM branch selects the near shader for unordered values too.
-                staticMeshMaterialShader(material) =
-                    farWater ? farShader : nearShader;
+                dx9rend::Ra::RaShader* const waterShader =
+                    staticMeshStoreMaterialShader(material, farWater ? farShader : nearShader);
 
                 // The material block's CubeMap holder (material + 0x148 / +0x14C): the terrain's
                 // +0x6C0 object's texture, else the LightManager's cube at its +0x248.
@@ -2587,9 +2652,9 @@ void StaticMesh::drawVanilla()
                     dx9rend::EngineTexture* const cube = terrainCube
                         ? static_cast<dx9rend::EngineTexture*>(terrainCube->texture)    // +0x10
                         : lightManagerBlackCubeTexture(g_LightManager);                  // +0x248
-                    holderSetTexture(staticMeshMaterialParameters(material).cubeMap, cube);
+                    dx9rend::passjobs::call(staticMeshSetFirstCubeMap, material, cube);
                 }
-                entry->shader = staticMeshMaterialShader(material);
+                entry->shader = waterShader;
                 dx9rend::renderQueueAddToSlot(9, entry);                         // RSMTWater, +0x28
             }
             else if (t->m_isRoad)
@@ -2612,7 +2677,7 @@ void StaticMesh::drawVanilla()
                     shader = staticMeshFindShaderBits(0xF4000000u);
                 else
                     shader = staticMeshFindShaderBits(0xF2000000u);
-                staticMeshMaterialShader(material) = shader;
+                staticMeshStoreMaterialShader(material, shader);
                 entry->shader = shader;
                 dx9rend::renderQueueAddToSlot(8, entry);                         // RSMTRoad, +0x24
             }
@@ -2620,9 +2685,10 @@ void StaticMesh::drawVanilla()
             {
                 // the ordinary arm
                 const unsigned int bits = materialShaderBits(material, false);
+                dx9rend::Ra::RaShader* shader;
                 if (!t->m_isVegetation)
                 {
-                    staticMeshMaterialShader(material) = staticMeshFindShaderBits(qualityMask & bits);
+                    shader = staticMeshFindShaderBits(qualityMask & bits);
                 }
                 else if (material->m_vegetationNonTiled)                       // +0x1EC
                 {
@@ -2634,16 +2700,15 @@ void StaticMesh::drawVanilla()
                     sun->color[2] = sz * f;
                     sun->color[0] = sx * f;
                     sun->color[1] = sy * f;
-                    staticMeshMaterialShader(material) = staticMeshFindShaderBits(
+                    shader = staticMeshFindShaderBits(
                         qualityMask & (m_byte355 ? 0xF0000200u : 0xF0000000u));
 
                     const Vec3& ambient = g_LightManager->getTreeAmbientColor();  // +0x40
                     const float scaled[3] = { f * ambient.x, f * ambient.y, f * ambient.z };
-                    const float* const packed = staticMeshPackVec4(scaled, 1.0f);
-                    entry->lighting.overGrowthAmbient.value[0] = packed[0];
-                    entry->lighting.overGrowthAmbient.value[1] = packed[1];
-                    entry->lighting.overGrowthAmbient.value[2] = packed[2];
-                    entry->lighting.overGrowthAmbient.value[3] = packed[3];
+                    entry->lighting.overGrowthAmbient.value[0] = scaled[0];
+                    entry->lighting.overGrowthAmbient.value[1] = scaled[1];
+                    entry->lighting.overGrowthAmbient.value[2] = scaled[2];
+                    entry->lighting.overGrowthAmbient.value[3] = 1.0f;
 
                     world::WindManager* const wind = staticMeshWindManager();
                     op.windSpeed.value = wind->getWindSpeed(
@@ -2654,7 +2719,7 @@ void StaticMesh::drawVanilla()
                 {
                     unsigned int key = m_byte355 ? 0x200u : 0u;
                     key |= (bits & 4u) ? 0xF9000000u : 0xFA000000u;
-                    staticMeshMaterialShader(material) = staticMeshFindShaderBits(qualityMask & key);
+                    shader = staticMeshFindShaderBits(qualityMask & key);
 
                     const float f2 = m_float25C * m_float25C;
                     sun->color[0] *= f2;
@@ -2665,11 +2730,10 @@ void StaticMesh::drawVanilla()
                     const Vec3& skyColor = g_LightManager->getStaticSkyColor();   // +0x1E8
                     const float f = m_float25C;
                     const float scaled[3] = { f * skyColor.x, f * skyColor.y, f * skyColor.z };
-                    const float* const packed = staticMeshPackVec4(scaled, 1.0f);
-                    entry->lighting.overGrowthAmbient.value[0] = packed[0];
-                    entry->lighting.overGrowthAmbient.value[1] = packed[1];
-                    entry->lighting.overGrowthAmbient.value[2] = packed[2];
-                    entry->lighting.overGrowthAmbient.value[3] = packed[3];
+                    entry->lighting.overGrowthAmbient.value[0] = scaled[0];
+                    entry->lighting.overGrowthAmbient.value[1] = scaled[1];
+                    entry->lighting.overGrowthAmbient.value[2] = scaled[2];
+                    entry->lighting.overGrowthAmbient.value[3] = 1.0f;
                 }
 
                 dx9rend::EngineTexture* const lightmap =
@@ -2680,7 +2744,8 @@ void StaticMesh::drawVanilla()
                     staticMeshStoreLightMapOffset(entry, this);
                 }
 
-                entry->shader = staticMeshMaterialShader(material);
+                staticMeshStoreMaterialShader(material, shader);
+                entry->shader = shader;
                 dx9rend::renderQueueEnqueue(entry, transparent, false, false);
 
                 if (m_byte354)
@@ -2705,7 +2770,7 @@ void StaticMesh::drawVanilla()
                             pointBits |= 0x800u;
                         pointShader = staticMeshFindShaderBits(qualityMask & pointBits);
                     }
-                    staticMeshMaterialShader(material) = pointShader;
+                    staticMeshStoreMaterialShader(material, pointShader);
 
                     for (unsigned int k = 0; ; ++k)
                     {
@@ -2722,7 +2787,7 @@ void StaticMesh::drawVanilla()
                         lightEntry->material           = material;
                         lightEntry->materialParameters = material->m_parameters;
                         lightEntry->objectParameters   = &op;
-                        lightEntry->shader             = staticMeshMaterialShader(material);
+                        lightEntry->shader             = pointShader;
                         *destination = m_vector2E0[k];
                         dx9rend::renderQueueEnqueue(lightEntry, transparent, false, true);
                     }

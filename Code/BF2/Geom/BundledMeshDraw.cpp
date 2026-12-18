@@ -8,6 +8,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 #include "BundledMesh.h"
 #include "../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
+#include "../RendDX9/ObjectPassJobs.h"   // openbf2.mt.objectJobs
 #include "BundledMeshMaterial.h"
 #include "BundledMeshStateManager.h"
 #include "BundledMeshTemplate.h"
@@ -141,26 +142,42 @@ float worldHeight(const MeshBounds& bounds,const Mat4& world)
     const BoxCorners corners(reinterpret_cast<const LocalBoundingBox&>(bounds),world);
     return corners.maximum().y-corners.minimum().y;
 }
+// The material blocks below belong to the template and are shared by its instances: the writes go through passjobs
+// (openbf2.mt.objectJobs), which does them at once outside the object pass jobs.
 void configureAlpha(BundledMeshMaterial* material,unsigned int mask)
 {
     RaMaterialParameters& p=materialParams(material);
     if(material->m_kind==2)
     {
-        p.alphaTest.value=1;                                     // +0x2C
+        dx9rend::passjobs::write(p.alphaTest.value,1);                    // +0x2C
         if(material->m_state->m_alphaTest)
         {
-            if(mask&0x400)p.alphaTestRef.value=15;               // +0xB4
-            else p.alphaTest.value=0;
+            if(mask&0x400)dx9rend::passjobs::write(p.alphaTestRef.value,15); // +0xB4
+            else dx9rend::passjobs::write(p.alphaTest.value,0);
         }
-        else p.alphaTestRef.value=127;
+        else dx9rend::passjobs::write(p.alphaTestRef.value,127);
     }
     else if(material->m_kind==1)
     {
-        p.alphaTest.value=1;
-        p.alphaTestRef.value=0;
-        p.alphaBlendEnable.value=1;                              // +0x1C
-        p.cullMode.value=1;                                      // +0xAC
-        p.depthWrite.value=0;                                    // +0x24
+        dx9rend::passjobs::write(p.alphaTest.value,1);
+        dx9rend::passjobs::write(p.alphaTestRef.value,0);
+        dx9rend::passjobs::write(p.alphaBlendEnable.value,1);             // +0x1C
+        dx9rend::passjobs::write(p.cullMode.value,1);                     // +0xAC
+        dx9rend::passjobs::write(p.depthWrite.value,0);                   // +0x24
+    }
+}
+// The environment cube swap of the draw, a dx9rend::passjobs::call.
+void swapEnvironmentCube(void* block,void* incoming)
+{
+    dx9rend::EngineTexture* const texture=static_cast<dx9rend::EngineTexture*>(incoming);
+    dx9rend::EngineTexture*& old=                                               // +0x130
+        reinterpret_cast<dx9rend::EngineTexture*&>(static_cast<RaMaterialParameters*>(block)->cubeMap.value);
+    if(old!=texture)
+    {
+        if(old && ::renddx9ref::refDec(old->refCount)==0)
+        { dx9rend::textureDtor(old);::renddx9abi::engineFree(old); }
+        old=texture;
+        if(texture)slot<void>(texture,0x08);
     }
 }
 void setEntry(RenderQueueEntry* entry,BundledMeshMaterial* material,void* object,
@@ -175,6 +192,26 @@ void setEntry(RenderQueueEntry* entry,BundledMeshMaterial* material,void* object
 void geometryCopyLightingParameters(RaLightingParameters& destination, const RaLightingParameters& source)
 {
     copyLighting(destination, source);
+}
+
+// openbf2.mt.objectJobs [CHOSEN, not recovered]. See StaticMesh.h JobDraw.
+JobDraw bundledMeshJobDraw(const void* geometry)
+{
+    const BundledMesh* const mesh=static_cast<const BundledMesh*>(static_cast<const GeometryInstanceData*>(geometry));
+    if(mesh->m_vptr!=g_bundledMeshVtable)return JobDrawNotMine;
+    const BundledMeshTemplate* const t=mesh->m_template;
+    if(!t->m_loaded || !mesh->m_partTransforms)return JobDrawYes;                // the draw returns at once
+    if(mesh->m_geomIndex>=t->m_geoms.size() || mesh->m_geomIndex>=t->m_materials.size())return JobDrawNo;
+    const std::vector<BundledMeshLod>& lods=t->m_geoms[mesh->m_geomIndex].lods;
+    for(std::size_t i=0;i<lods.size();++i)
+        if(lods[i].bounds.dirty)return JobDrawNo;                               // finished on first use, shared
+    // The additive glass arm traces rays against game state and keeps its own fade: the game thread draws it. The draw
+    // may select another lod, so every lod is asked.
+    const std::vector<BundledMeshTemplate::MaterialList>& materials=t->m_materials[mesh->m_geomIndex];
+    for(std::size_t lod=0;lod<materials.size();++lod)
+        for(std::size_t i=0;i<materials[lod].size();++i)
+            if(materials[lod][i]->m_state->m_alphaOne)return JobDrawNo;
+    return JobDrawYes;
 }
 
 // PE 0x10104F70: the draw. Its three stack arguments are unused (`retn 0xC`).
@@ -196,7 +233,7 @@ void BundledMesh::draw(void*,void*,void*)
     m_distanceToCamera=static_cast<float>(std::sqrt(
         difference.z*difference.z+difference.y*difference.y+difference.x*difference.x));
     std::memcpy(&m_parameters.tail220,&m_distanceToCamera,4);
-    ++field<unsigned int>(slot<void*>(dx9rend::g_rendererBase,0x6C),0x240);
+    dx9rend::passjobs::addWord(&field<unsigned int>(slot<void*>(dx9rend::g_rendererBase,0x6C),0x240),1u);
     updateLodSelection();
     if(m_template->m_maxPartCount>1 && m_partTransforms[1]==&bundledMeshZeroMatrix())
         for(unsigned int i=1;i<m_template->m_maxPartCount;++i)m_partTransforms[i]=m_partTransforms[0];
@@ -384,28 +421,22 @@ void BundledMesh::draw(void*,void*,void*)
         }
         configureAlpha(material,mask);
         RaMaterialParameters& params=materialParams(material);
-        raMaterialShaderSlot(params)=bundledMeshShaderForBits(mask);                    // +0x15C
-        params.specularPower.value=static_cast<float>(m_template->getMaterialValue100(  // +0x94
-            m_geomIndex,m_lodIndex,static_cast<unsigned char>(index)));
+        dx9rend::Ra::RaShader* const materialShader=bundledMeshShaderForBits(mask);
+        dx9rend::passjobs::writePointer(&raMaterialShaderSlot(params),materialShader);           // +0x15C
+        dx9rend::passjobs::write(params.specularPower.value,static_cast<float>(m_template->getMaterialValue100(  // +0x94
+            m_geomIndex,m_lodIndex,static_cast<unsigned char>(index))));
         if(state->m_envMap)
         {
             dx9rend::EngineTexture* const texture=bundledMeshEnvironmentTexture();
-            dx9rend::EngineTexture*& old=                                               // +0x130
-                reinterpret_cast<dx9rend::EngineTexture*&>(params.cubeMap.value);
-            if(old!=texture)
-            {
-                if(old && ::renddx9ref::refDec(old->refCount)==0)
-                { dx9rend::textureDtor(old);::renddx9abi::engineFree(old); }
-                old=texture;
-                if(texture)slot<void>(texture,0x08);
-            }
+            if(params.cubeMap.value!=texture)
+                dx9rend::passjobs::call(swapEnvironmentCube,&params,texture);
             const int lod=getLodIndex();
             const int geom=getGeomIndex();
-            params.reflectivity.value=m_template->slot_0x44(geom,lod,index);           // +0xA4
+            dx9rend::passjobs::write(params.reflectivity.value,m_template->slot_0x44(geom,lod,index)); // +0xA4
         }
         if(state->m_feature39)
-            params.staticGloss.value=m_template->getSpecularStaticGloss(               // +0x104
-                m_geomIndex,m_lodIndex,static_cast<unsigned char>(index));
+            dx9rend::passjobs::write(params.staticGloss.value,m_template->getSpecularStaticGloss( // +0x104
+                m_geomIndex,m_lodIndex,static_cast<unsigned char>(index)));
         unsigned int currentFovBits;std::memcpy(&currentFovBits,&m_fov,4);
         void* const projectionView=slot<void*>(dx9rend::g_rendererBase,
                                                 currentFovBits==0xBF800000u?0x50:0xD4);
@@ -442,9 +473,8 @@ void BundledMesh::draw(void*,void*,void*)
         }
         else copy3(m_parameters.hemiMapSkyColor.value,g_LightManager->getSkyColor());
         configureAlpha(material,mask);                    // repeated in the shipped draw
-        params.invHemiHeightScale.value=heightScale;                                   // +0x114
-        setEntry(entry,material,&m_parameters,
-                 static_cast<dx9rend::Ra::RaShader*>(raMaterialShaderSlot(params)));   // +0x15C
+        dx9rend::passjobs::write(params.invHemiHeightScale.value,heightScale);                  // +0x114
+        setEntry(entry,material,&m_parameters,materialShader);                         // +0x15C
         if(material->m_kind==1)
         {
             if(m_template->m_primitiveType==4)entry->lighting.tail10C=3*animation*material->m_primitiveCount;

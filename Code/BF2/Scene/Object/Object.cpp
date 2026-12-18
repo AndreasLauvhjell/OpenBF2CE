@@ -29,6 +29,11 @@
 #include "ObjectPredicator.h"                    // getChilds' two predicators
 #include "../../IO/Stream/IStream.h"
 
+#if !DEDICATED
+#include "../../Core/Mt/MtSwitches.h"              // inParallelRegion
+#include <mutex>
+#endif
+
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
@@ -63,6 +68,26 @@ IObject* getNextChild(IResponsePhysics* response);
 ObjectManager* Object::mObjectManager = 0;
 
 namespace {
+
+// [CHOSEN, not recovered] The getters below fill caches and change m_flags on first use. While the object pass jobs run
+// (openbf2.mt.objectJobs) several threads ask the same objects, so every such write then happens under this lock. A dirty
+// bit is cleared after its value is written, so a reader that sees a clean bit needs no lock.
+#if !DEDICATED
+struct LazyStateLock
+{
+    LazyStateLock() : m_on(::dice::hfe::mt::inParallelRegion()) { if (m_on) mutex().lock(); }
+    ~LazyStateLock() { if (m_on) mutex().unlock(); }
+private:
+    static std::recursive_mutex& mutex() { static std::recursive_mutex m; return m; }
+    LazyStateLock(const LazyStateLock&);
+    LazyStateLock& operator=(const LazyStateLock&);
+    bool m_on;
+};
+inline void publishLazyValue() { std::atomic_thread_fence(std::memory_order_release); }
+#else
+struct LazyStateLock { LazyStateLock() {} ~LazyStateLock() {} };
+inline void publishLazyValue() {}
+#endif
 
 #if defined(_MSC_VER)
 template <typename Fn>
@@ -824,6 +849,7 @@ void Object::updateFlags(unsigned int set, unsigned int clear)
     if ((set & 0x303C0000u) != 0)
         objectLifecycleInvariantFailure();
 
+    LazyStateLock lazyStateLock;
     const unsigned int oldFlags = m_flags;
     unsigned int newlySet = ~oldFlags & set;
     unsigned int newlyCleared = oldFlags & clear;
@@ -1188,6 +1214,12 @@ const Mat4& Object::getAbsoluteTransformation() const
 {
     Object* self = const_cast<Object*>(this);
     unsigned int flags = self->m_flags;
+    // [CHOSEN, not recovered] Retail stores the flags back on every call. A clean object is not written here, so
+    // several threads may ask it.
+    if ((flags & 0x00080000u) == 0)
+        return self->m_absoluteTransformation;
+    LazyStateLock lazyStateLock;
+    flags = self->m_flags;
     if ((flags & 0x00088000u) == 0x00080000u)
     {
         self->m_absoluteTransformation.mult(
@@ -1195,17 +1227,22 @@ const Mat4& Object::getAbsoluteTransformation() const
             self->m_parent->getAbsoluteTransformation());
         flags = self->m_flags;
     }
+    publishLazyValue();
     self->m_flags = flags & ~0x00080000u;
     return self->m_absoluteTransformation;
 }
 const Mat4& Object::getInvAbsoluteTransformation() const
 {
     Object* self = const_cast<Object*>(this);
+    if (self->m_invertedAbsoluteTransformation && (self->m_flags & 0x10000000u) == 0)
+        return *self->m_invertedAbsoluteTransformation;
+    LazyStateLock lazyStateLock;
     if (!self->m_invertedAbsoluteTransformation)
         self->m_invertedAbsoluteTransformation = new Mat4(Mat4::getIdentity());
     if ((self->m_flags & 0x10000000u) != 0)
     {
         self->m_invertedAbsoluteTransformation->setInverse(getAbsoluteTransformation());
+        publishLazyValue();
         self->m_flags &= ~0x10000000u;
     }
     return *self->m_invertedAbsoluteTransformation;
@@ -1232,6 +1269,9 @@ const Mat4& Object::getVisualAbsoluteTransformation() const
 float Object::getVisualBoundingRadius() const
 {
     Object* self = const_cast<Object*>(this);
+    if ((self->m_flags & (1u | 0x00040000u)) == 0)
+        return self->m_visualBoundingRadius;
+    LazyStateLock lazyStateLock;
     if ((self->m_flags & 1u) != 0)
     {
         self->m_visualBoundingRadius = 0.0f;
@@ -1311,6 +1351,7 @@ float Object::getVisualBoundingRadius() const
         self->m_flags |= 0x00100000u;
         self->m_visualBoundingRadius = candidate;
     }
+    publishLazyValue();
     self->m_flags &= ~0x00040000u;
     return self->m_visualBoundingRadius;
 }
@@ -1345,6 +1386,9 @@ float Object::getPhysicBoundingRadius() const
     return self->m_physicBoundingRadius;
 #else
     Object* self = const_cast<Object*>(this);
+    if ((self->m_flags & (1u | 0x20000000u)) == 0)
+        return self->m_physicBoundingRadius;
+    LazyStateLock lazyStateLock;
     if ((self->m_flags & 1u) != 0)
     {
         self->m_physicBoundingRadius = 0.0f;
@@ -1371,6 +1415,7 @@ float Object::getPhysicBoundingRadius() const
         self->m_flags |= 0x00100000u;
         self->m_physicBoundingRadius = candidate;
     }
+    publishLazyValue();
     self->m_flags &= ~0x20000000u;
     return self->m_physicBoundingRadius;
 #endif

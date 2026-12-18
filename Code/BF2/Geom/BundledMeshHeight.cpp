@@ -111,16 +111,17 @@ void BundledMesh::updateHeightOverTerrain()
 
     // Retail uses process-wide scratch, resets hitObject only before the first
     // probe, and shares the root filter between the first and third probes.
-    static Vec3 down = {0.0f, 0.0f, 0.0f};
-    static Vec3 up = {0.0f, 0.0f, 0.0f};
+    // [CHOSEN, not recovered] The scratch is local here: the object pass jobs run this on several threads. Nothing reads
+    // a value an earlier call left behind.
+    Vec3 down = {0.0f, 0.0f, 0.0f};
+    Vec3 up = {0.0f, 0.0f, 0.0f};
     down.y = meshRoot(this)->getVisualBoundingRadius() * -4.0f;
     up.y = g_LightManager->getShadowRoofRayLength();
-    static Vec3 hitPoint = {0.0f, 0.0f, 0.0f};
-    static Vec3 hitNormal = {0.0f, 0.0f, 0.0f};
-    static world::IObject* hitObject;
-    hitObject = 0;
-    static int hitPart;
-    static BundledRootIgnorePredicator rootFilter;
+    Vec3 hitPoint = {0.0f, 0.0f, 0.0f};
+    Vec3 hitNormal = {0.0f, 0.0f, 0.0f};
+    world::IObject* hitObject = 0;
+    int hitPart = 0;
+    BundledRootIgnorePredicator rootFilter;
     rootFilter.root = meshRoot(this);
     if (reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(hitObject, hitPoint, hitNormal, hitPart,
             meshPosition(this), down, &rootFilter, true, false, true, true, 0))
@@ -150,13 +151,12 @@ void BundledMesh::updateHeightOverTerrain()
 bool bundledMeshTraceAdditive(BundledMesh* mesh, const Vec3& origin,
                               const Vec3& direction, void*& resultObject)
 {
-    // The draw's separate scratch at 1025AA20..48 survives across calls.
-    static Vec3 hitPoint = {0.0f, 0.0f, 0.0f};
-    static Vec3 hitNormal = {0.0f, 0.0f, 0.0f};
-    static world::IObject* hitObject;
-    hitObject = 0;
-    static int hitPart;
-    static BundledAdditivePredicator filter;
+    // The draw's separate scratch at 1025AA20..48 survives across calls in retail; nothing reads it, so it is local here.
+    Vec3 hitPoint = {0.0f, 0.0f, 0.0f};
+    Vec3 hitNormal = {0.0f, 0.0f, 0.0f};
+    world::IObject* hitObject = 0;
+    int hitPart = 0;
+    BundledAdditivePredicator filter;
     filter.mesh = mesh;
     filter.owner = mesh->m_ownerObject;
     const bool hit = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(

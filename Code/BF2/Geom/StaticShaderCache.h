@@ -3,12 +3,14 @@
 // Only answers the map itself gave are kept. The map is cleared only when the technique masks are built again;
 // that place calls forget().
 // Switch: openbf2.perf.cache.shaderbits 0|1 (Core/PerfCache.h); verify mode also asks the map and counts
-// differences. Render thread only.
+// differences. One table per thread: the object pass jobs (openbf2.mt.objectJobs) ask from several threads.
 
 #ifndef GEOM_STATICSHADERCACHE_H
 #define GEOM_STATICSHADERCACHE_H
 
+#include <atomic>
 #include <cstring>
+#include "../Core/Mt/MtSwitches.h"
 #include "../Core/PerfCache.h"
 
 namespace dice {
@@ -25,9 +27,22 @@ struct Slot
     dx9rend::Ra::RaShader* shader;           // 0 = empty
 };
 
+inline std::atomic<unsigned int>& generation()
+{
+    static std::atomic<unsigned int> value(1);
+    return value;
+}
+
 inline Slot* slots()
 {
-    static Slot table[kSlots];
+    static thread_local Slot table[kSlots];
+    static thread_local unsigned int seen = 0;
+    const unsigned int now = generation().load(std::memory_order_acquire);
+    if (seen != now)                         // forget() was called: every thread drops its table at the next use
+    {
+        std::memset(table, 0, sizeof(table));
+        seen = now;
+    }
     return table;
 }
 
@@ -38,7 +53,7 @@ inline Slot& slotFor(unsigned int bits)
 
 inline void forget()
 {
-    std::memset(slots(), 0, kSlots * sizeof(Slot));
+    generation().fetch_add(1, std::memory_order_acq_rel);
 }
 
 inline void keep(unsigned int bits, dx9rend::Ra::RaShader* shader)
@@ -58,10 +73,12 @@ inline dx9rend::Ra::RaShader* find(unsigned int bits)
     const Slot& slot = slotFor(bits);
     if (slot.shader && slot.bits == bits)
     {
-        ++t.skipped[pc::ShaderBitsKept];
+        if (!::dice::hfe::mt::inParallelRegion())
+            ++t.skipped[pc::ShaderBitsKept];
         return slot.shader;
     }
-    ++t.done[pc::ShaderBitsKept];
+    if (!::dice::hfe::mt::inParallelRegion())
+        ++t.done[pc::ShaderBitsKept];
     return 0;
 }
 

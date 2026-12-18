@@ -8,6 +8,7 @@
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
+#include "ObjectPassJobs.h" // openbf2.mt.objectJobs
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -41,6 +42,7 @@
 #include "../Core/FrameTiming.h"   // [TEMP] render probe
 #include "../Core/PerfCache.h"     // [TEMP] 004F
 #include "../Core/Mt/MtSwitches.h"   // [TEMP] 005 openbf2.mt.packet
+#include "../Core/Mt/JobPool.h"      // openbf2.mt.objectJobs
 #include "../Core/Mt/RenderThread.h"   // [TEMP] 005 step 4: shutdown before the image unloads
 
 namespace dice {
@@ -1497,6 +1499,8 @@ struct RenderQueue
     void add(RenderQueueEntry* entry);          // +0x04
 };
 
+void passJobsDeferAdd(RenderQueue* queue, RenderQueueEntry* entry);     // ObjectPassJobs.h, defined below
+
 // Initializes queue modes, storage, and flags.
 
 RenderQueue* renderQueueConstruct(void* storage, const char* queueName)
@@ -1834,6 +1838,13 @@ void RenderQueue::add(RenderQueueEntry* entry)
 {
     if (!enabled)
         return;
+
+    // [CHOSEN, not recovered] openbf2.mt.objectJobs: the game thread adds the entry later, in the original order.
+    if (passjobs::active())
+    {
+        passJobsDeferAdd(this, entry);
+        return;
+    }
 
     if (!entry->shader)
     {
@@ -2256,6 +2267,24 @@ void createRenderEntryPool()
 }
 
 
+namespace {
+void destroyPoolEntries(RenderEntryPool& pool)
+{
+    for (std::vector<RenderQueueEntry*>::iterator it = pool.entries.begin(); it != pool.entries.end(); ++it)
+    {
+        RenderQueueEntry* const entry = *it;
+        if (!entry)
+            continue;
+        ::renddx9abi::engineFree(entry->lightArray.lights.value);
+        entry->lightArray.lights.value = 0;
+        Ra::raLightArrayParametersDestroyInline(&entry->lightArray);
+        entry->lighting.~RaLightingParameters();
+        ::renddx9abi::engineFree(entry);
+    }
+}
+void passJobsDestroyPools();        // the entry pools of the object pass jobs, defined below
+} // anonymous namespace
+
 // PE 0x1000AE38..0x1000AE50 with the pool destructor 0x1000C5B0, inlined there: each built entry
 // frees its light record (+0x128, freed without a destructor) and clears the pointer, republishes
 // the light-array holder's vptr, destroys its lighting block (sub_10044120) and is freed; then the
@@ -2269,21 +2298,11 @@ void destroyRenderEntryPool()
     RenderEntryPool* const pool = static_cast<RenderEntryPool*>(side ? g_renderEntryPoolSide1 : g_renderEntryPool);
     if (!pool)
         continue;
-    for (std::vector<RenderQueueEntry*>::iterator it = pool->entries.begin();
-         it != pool->entries.end(); ++it)
-    {
-        RenderQueueEntry* const entry = *it;
-        if (!entry)
-            continue;
-        ::renddx9abi::engineFree(entry->lightArray.lights.value);
-        entry->lightArray.lights.value = 0;
-        Ra::raLightArrayParametersDestroyInline(&entry->lightArray);
-        entry->lighting.~RaLightingParameters();
-        ::renddx9abi::engineFree(entry);
-    }
+    destroyPoolEntries(*pool);
     pool->~RenderEntryPool();
     ::renddx9abi::engineFree(pool);
     }
+    passJobsDestroyPools();
 }
 
 
@@ -2314,14 +2333,27 @@ RenderQueueEntry* renderQueueEntryConstruct(void* storage)
 // Acquires a pooled entry, resetting only lighting.tail10C and dword13C.
 // Allocation failure is inserted into the pool and then dereferenced without a guard.
 
+namespace {
+RenderEntryPool* passJobsPool();     // the pool of this thread's pass job context, or null
+// A new entry registers itself in the renderer's device-lost list, which has no lock of its own.
+std::mutex& entryGrowthMutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+} // anonymous namespace
+
 RenderQueueEntry* renderEntryPoolAcquire()
 {
-    RenderEntryPool* const pool = static_cast<RenderEntryPool*>(
-        (t_ringSide & 1u) && g_renderEntryPoolSide1 ? g_renderEntryPoolSide1 : g_renderEntryPool);
+    RenderEntryPool* pool = passJobsPool();
+    if (!pool)
+        pool = static_cast<RenderEntryPool*>(
+            (t_ringSide & 1u) && g_renderEntryPoolSide1 ? g_renderEntryPoolSide1 : g_renderEntryPool);
 
     const unsigned int size = static_cast<unsigned int>(pool->entries.size());
     if (pool->next >= size)
     {
+        std::lock_guard<std::mutex> growthLock(entryGrowthMutex());
         void* const storage = ::renddx9abi::engineAlloc(sizeof(RenderQueueEntry));
         RenderQueueEntry* const fresh = storage ? renderQueueEntryConstruct(storage) : 0;
         pool->entries.push_back(fresh);
@@ -2681,13 +2713,15 @@ bool packetBlockUses(const void* block, const std::vector<Ra::RaBoundParameter>&
     return false;
 }
 
-const PacketBoneUse& packetBoneUse(const RenderQueueEntry* entry)
+typedef std::unordered_map<const Ra::RaShader*, PacketBoneUse> PacketBoneUseMap;
+
+const PacketBoneUse& packetBoneUse(const RenderQueueEntry* entry, PacketBoneUseMap& kept)
 {
     static const PacketBoneUse none = { 0, 0, false, false, 0 };
     const Ra::RaShader* const shader = entry->shader;
     if (!shader || !entry->objectParameters)
         return none;
-    PacketBoneUse& use = g_packetBoneUse[shader];
+    PacketBoneUse& use = kept[shader];
     // The signature sums 15 list sizes: once per shader and packet frame is enough, entries share shaders.
     if (use.frame == g_packetFrame && use.signature && use.effect == shader->m_effect)
         return use;
@@ -2733,7 +2767,7 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
     if (!entry)
         return;
     ::dice::hfe::mt::addExtractCount(0, 1);   // [TEMP] Q2
-    const PacketBoneUse& use = packetBoneUse(entry);
+    const PacketBoneUse& use = packetBoneUse(entry, g_packetBoneUse);
     if (entry->objectParameters && !g_packetBlocks.count(entry->objectParameters))
     {
         void* copy = 0;
@@ -2779,6 +2813,8 @@ void packetExtractQueue(RenderQueue* queue)
         packetExtractEntry(*it, true);
 }
 
+void passJobsNewPacketFrame(unsigned int arena);
+
 } // anonymous namespace
 
 void renderPacketExtractQueues()
@@ -2795,6 +2831,7 @@ void renderPacketExtractQueues()
     ++g_packetFrame;
     g_packetArena[g_packetFrame & 1u].used = 0;
     g_packetArena[g_packetFrame & 1u].bonesUsed = 0;
+    passJobsNewPacketFrame(g_packetFrame & 1u);
     // Serial packet: the previous frame is finished, so its bone arrays are no longer packet copies in use.
     // (A render thread will need a per-arena set instead.)
     g_packetBonePointers.clear();
@@ -2841,8 +2878,17 @@ void packetExtractJob(void* argument)
 
 } // anonymous namespace
 
+namespace {
+bool g_sweptByPassJobs = false;     // game thread: passjobs::run has already made this frame's packet
+}
+
 void renderPacketExtractBegin()
 {
+    if (g_sweptByPassJobs)
+    {
+        g_sweptByPassJobs = false;
+        return;
+    }
     if (!::dice::hfe::mt::value(::dice::hfe::mt::RingExtractAsync))
     {
         renderPacketExtractQueues();
@@ -2885,6 +2931,7 @@ void renderPacketEndFrame()
 }
 
 // [CHOSEN, not recovered] 005 render 6 (frame ring), row 2: the side and packet arena the calling thread works on.
+void passJobsResetPools(unsigned int side);
 void renderRingSetSide(unsigned int side, int arena)
 {
     t_ringSide = side & 1u;
@@ -2898,7 +2945,453 @@ void renderRingResetPool()
     void* const pool = (t_ringSide & 1u) && g_renderEntryPoolSide1 ? g_renderEntryPoolSide1 : g_renderEntryPool;
     if (pool)
         *static_cast<unsigned int*>(pool) = 0;
+    passJobsResetPools(t_ringSide & 1u);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// [CHOSEN, not recovered] openbf2.mt.objectJobs, see ObjectPassJobs.h.
+// ---------------------------------------------------------------------------------------------------------------
+namespace passjobs {
+
+thread_local Context* t_context = 0;
+
+namespace {
+
+enum OpKind { OpAdd, OpWriteWord, OpWritePointer, OpAddWord, OpCall };
+
+struct Op
+{
+    OpKind    kind;
+    void*     target;       // queue, address to write, or first argument of the call
+    uintptr_t value;        // entry, bits, pointer, amount, or second argument
+    CallFn    function;
+};
+
+struct BlockCopy
+{
+    const void* live;
+    void*       copy;
+    uintptr_t   bones;      // the copied bone array of the block, 0 = not copied
+};
+
+struct BoneCopy
+{
+    uintptr_t live;
+    uintptr_t copy;
+};
+
+} // anonymous namespace
+
+// Everything one thread writes while it draws a chunk of objects. Kept between frames: pools and arenas are reused.
+struct Context
+{
+    std::atomic<bool>      busy;
+    unsigned int           side;            // ring side of the pass
+    unsigned int           arena;           // packet arena of the pass
+    RenderEntryPool        pool[2];         // one per ring side: the other side is being drawn
+    PacketArena            packet[2];
+    PacketBoneUseMap       boneUse;
+    std::vector<Op>        ops;
+    std::vector<BlockCopy> blocks;          // of the current object
+    std::vector<BoneCopy>  bones;
+    std::vector<void*>     newBlocks;       // blocks built in this pass, for g_packetBlocks
+    long long              entryCount;      // [TEMP] counters for the mt log
+    long long              blockCount;
+    long long              boneCount;
+
+    Context() : busy(false), side(0), arena(0), entryCount(0), blockCount(0), boneCount(0)
+    {
+        pool[0].next = pool[1].next = 0;
+    }
+};
+
+namespace {
+
+const unsigned int kContexts = 18;          // the pool has at most 16 workers, plus the game thread
+Context* g_contexts = 0;                    // built by the first run(), never freed (the packet arenas are not either)
+std::atomic<unsigned int> g_contextsReady(0);
+
+struct Item
+{
+    Context*     context;       // null: the game thread draws it
+    unsigned int firstOp;
+    unsigned int endOp;
+};
+
+std::vector<Item> g_items;
+std::vector<SideJob> g_sideJobs;
+std::atomic<unsigned int> g_sideNext(0);
+bool g_allowed = false;
+
+struct Pass
+{
+    TestFn       test;
+    DrawFn       draw;
+    void*        user;
+    unsigned int side;
+    int          ringArena;     // t_ringArena of the game thread
+    unsigned int arena;
+};
+
+Context* lease(const Pass& pass)
+{
+    for (;;)
+        for (unsigned int i = 0; i < kContexts; ++i)
+        {
+            bool expected = false;
+            if (!g_contexts[i].busy.load(std::memory_order_relaxed)
+                && g_contexts[i].busy.compare_exchange_strong(expected, true, std::memory_order_acquire))
+            {
+                g_contexts[i].side = pass.side;
+                g_contexts[i].arena = pass.arena;
+                return &g_contexts[i];
+            }
+        }
+}
+
+uintptr_t copyBones(Context& c, uintptr_t live, unsigned int count)
+{
+    for (std::size_t i = 0; i < c.bones.size(); ++i)
+        if (c.bones[i].live == live)
+            return c.bones[i].copy;
+    const float* const* const source = reinterpret_cast<const float* const*>(live);
+    PacketBones* const store = c.packet[c.arena].acquireBones();
+    store->data.resize(static_cast<std::size_t>(count) * 16u);
+    store->pointers.resize(count);
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        float* const target = &store->data[static_cast<std::size_t>(i) * 16u];
+        if (source[i])
+            std::memcpy(target, source[i], 16 * sizeof(float));
+        store->pointers[i] = target;
+    }
+    const BoneCopy made = { live, reinterpret_cast<uintptr_t>(&store->pointers[0]) };
+    c.bones.push_back(made);
+    return made.copy;
+}
+
+// The object is drawn: every queued entry gets its own copy of the object block and of the bone matrices, as
+// packetExtractEntry makes them. Entries that share a live block share the copy. An entry without a shader waits: the
+// queue add gives it the default shader first and then copies the block.
+void finishObject(Context& c, unsigned int firstOp)
+{
+    c.blocks.clear();
+    c.bones.clear();
+    for (std::size_t i = firstOp; i < c.ops.size(); ++i)
+    {
+        if (c.ops[i].kind != OpAdd)
+            continue;
+        RenderQueueEntry* const entry = reinterpret_cast<RenderQueueEntry*>(c.ops[i].value);
+        ++c.entryCount;
+        if (!entry->shader || !entry->objectParameters)
+            continue;
+        const PacketBoneUse& use = packetBoneUse(entry, c.boneUse);
+        BlockCopy* found = 0;
+        for (std::size_t k = 0; k < c.blocks.size() && !found; ++k)
+            if (c.blocks[k].live == entry->objectParameters)
+                found = &c.blocks[k];
+        if (!found)
+        {
+            PacketArena& arena = c.packet[c.arena];
+            const std::size_t before = arena.blocks.size();
+            BlockCopy made = { entry->objectParameters, 0, 0 };
+            {
+                // A new block registers itself in the device-lost list, as a new entry does.
+                std::unique_lock<std::mutex> growthLock(entryGrowthMutex(), std::defer_lock);
+                if (arena.used >= before)
+                    growthLock.lock();
+                made.copy = arena.acquire();
+            }
+            if (!made.copy)
+                continue;
+            if (arena.blocks.size() != before)
+                c.newBlocks.push_back(made.copy);
+            Ra::raObjectParametersAssignValues(made.copy, made.live);
+            c.blocks.push_back(made);
+            found = &c.blocks.back();
+            ++c.blockCount;
+        }
+        Ra::RaObjectParameters& copy = *static_cast<Ra::RaObjectParameters*>(found->copy);
+        if (use.geom && !found->bones && copy.geomBones.a && copy.geomBones.b)
+            found->bones = copy.geomBones.a = copyBones(c, copy.geomBones.a, copy.geomBones.b);
+        if (use.mat && entry->lighting.matBones.a && entry->lighting.matBones.b)
+        {
+            entry->lighting.matBones.a = copyBones(c, entry->lighting.matBones.a, entry->lighting.matBones.b);
+            ++c.boneCount;
+        }
+        entry->objectParameters = found->copy;
+    }
+}
+
+void drawItem(const Pass& pass, Context& c, unsigned int index)
+{
+    Item& item = g_items[index];
+    item.context = &c;
+    item.firstOp = static_cast<unsigned int>(c.ops.size());
+    t_context = &c;
+    pass.draw(pass.user, index);
+    t_context = 0;
+    finishObject(c, item.firstOp);
+    item.endOp = static_cast<unsigned int>(c.ops.size());
+}
+
+// Takes the next waiting side job, if any. Any thread.
+bool runSideJob()
+{
+    const unsigned int count = static_cast<unsigned int>(g_sideJobs.size());
+    if (g_sideNext.load(std::memory_order_relaxed) >= count)
+        return false;
+    const unsigned int index = g_sideNext.fetch_add(1, std::memory_order_relaxed);
+    if (index >= count)
+        return false;
+    g_sideJobs[index].run(g_sideJobs[index].user);
+    return true;
+}
+
+void passJob(void* argument, unsigned int begin, unsigned int end)
+{
+    const Pass& pass = *static_cast<const Pass*>(argument);
+    const unsigned int savedSide = t_ringSide;
+    const int savedArena = t_ringArena;
+    t_ringSide = pass.side;
+    t_ringArena = pass.ringArena;
+    while (runSideJob()) {}
+    Context* const context = lease(pass);
+    for (unsigned int i = begin; i < end; ++i)
+    {
+        if (pass.test(pass.user, i))
+            drawItem(pass, *context, i);
+        else
+            g_items[i].context = 0;
+    }
+    context->busy.store(false, std::memory_order_release);
+    t_ringSide = savedSide;
+    t_ringArena = savedArena;
+}
+
+void replay(const Item& item)
+{
+    Context& c = *item.context;
+    for (unsigned int i = item.firstOp; i < item.endOp; ++i)
+    {
+        const Op& op = c.ops[i];
+        switch (op.kind)
+        {
+        case OpAdd:
+        {
+            RenderQueue* const queue = static_cast<RenderQueue*>(op.target);
+            RenderQueueEntry* const entry = reinterpret_cast<RenderQueueEntry*>(op.value);
+            if (!entry->shader)
+            {
+                queue->add(entry);              // the retail default-shader arm, with the late packet copy
+                break;
+            }
+            renderStatsCountDraw();
+            queue->entriesNow().push_back(entry);
+            break;
+        }
+        case OpWriteWord:
+        {
+            const unsigned int bits = static_cast<unsigned int>(op.value);
+            std::memcpy(op.target, &bits, sizeof(bits));
+            break;
+        }
+        case OpWritePointer:
+            *static_cast<void**>(op.target) = reinterpret_cast<void*>(op.value);
+            break;
+        case OpAddWord:
+            *static_cast<unsigned int*>(op.target) += static_cast<unsigned int>(op.value);
+            break;
+        case OpCall:
+            op.function(op.target, reinterpret_cast<void*>(op.value));
+            break;
+        }
+    }
+}
+
+} // anonymous namespace
+
+void writeWord(void* target, unsigned int bits)
+{
+    if (!t_context)
+    {
+        std::memcpy(target, &bits, sizeof(bits));
+        return;
+    }
+    const Op op = { OpWriteWord, target, bits, 0 };
+    t_context->ops.push_back(op);
+}
+
+void writePointer(void* target, void* value)
+{
+    if (!t_context)
+    {
+        *static_cast<void**>(target) = value;
+        return;
+    }
+    const Op op = { OpWritePointer, target, reinterpret_cast<uintptr_t>(value), 0 };
+    t_context->ops.push_back(op);
+}
+
+void addWord(unsigned int* target, unsigned int amount)
+{
+    if (!t_context)
+    {
+        *target += amount;
+        return;
+    }
+    const Op op = { OpAddWord, target, amount, 0 };
+    t_context->ops.push_back(op);
+}
+
+void call(CallFn function, void* a, void* b)
+{
+    if (!t_context)
+    {
+        function(a, b);
+        return;
+    }
+    const Op op = { OpCall, a, reinterpret_cast<uintptr_t>(b), function };
+    t_context->ops.push_back(op);
+}
+
+void setAllowed(bool value) { g_allowed = value; }
+bool allowed()              { return g_allowed && ::dice::hfe::mt::value(::dice::hfe::mt::Packet) != 0 && !g_extractOwner.load(); }
+
+void setSideJobs(const SideJob* jobs, unsigned int count)
+{
+    g_sideJobs.assign(jobs, jobs + count);
+    g_sideNext.store(0, std::memory_order_release);
+}
+
+void flushSideJobs()
+{
+    while (runSideJob()) {}
+    g_sideJobs.clear();
+    g_sideNext.store(0, std::memory_order_release);
+}
+
+void run(unsigned int count, TestFn test, DrawFn draw, void* user)
+{
+    if (!g_contexts)
+    {
+        g_contexts = new Context[kContexts];
+        g_contextsReady.store(1, std::memory_order_release);
+    }
+
+    // Entries queued before the object pass are swept now. This also starts the packet frame, so anything queued after
+    // the pass copies its block when it is added.
+    renderPacketExtractQueues();
+    g_sweptByPassJobs = true;
+
+    Pass pass;
+    pass.test = test;
+    pass.draw = draw;
+    pass.user = user;
+    pass.side = t_ringSide & 1u;
+    pass.ringArena = t_ringArena;
+    pass.arena = packetArenaIndex();
+    for (unsigned int i = 0; i < kContexts; ++i)
+    {
+        g_contexts[i].ops.clear();
+        g_contexts[i].newBlocks.clear();
+    }
+    const Item none = { 0, 0, 0 };
+    g_items.assign(count, none);
+
+    {
+        ::dice::hfe::mt::ParallelRegion region;
+        ::dice::hfe::mt::sharedParallelFor(count, 4, passJob, &pass);
+    }
+
+    Context* own = 0;
+    unsigned int serial = 0;
+    for (unsigned int i = 0; i < count; ++i)
+    {
+        if (!g_items[i].context)
+        {
+            // The same path as on a worker, so the block is copied when the whole object is drawn.
+            if (!own)
+                own = lease(pass);
+            drawItem(pass, *own, i);
+            ++serial;
+        }
+        replay(g_items[i]);
+    }
+    if (own)
+        own->busy.store(false, std::memory_order_release);
+
+    long long entries = 0, blocks = 0, bones = 0;
+    {
+        PacketLock packetLock;
+        for (unsigned int i = 0; i < kContexts; ++i)
+        {
+            Context& c = g_contexts[i];
+            g_packetBlocks.insert(c.newBlocks.begin(), c.newBlocks.end());
+            entries += c.entryCount; blocks += c.blockCount; bones += c.boneCount;
+            c.entryCount = c.blockCount = c.boneCount = 0;
+        }
+    }
+    ::dice::hfe::mt::addExtractCount(0, entries);     // [TEMP]
+    ::dice::hfe::mt::addExtractCount(1, blocks);
+    ::dice::hfe::mt::addExtractCount(2, bones);
+    ::dice::hfe::mt::table().passCount[0].fetch_add(1, std::memory_order_relaxed);
+    ::dice::hfe::mt::table().passCount[1].fetch_add(count, std::memory_order_relaxed);
+    ::dice::hfe::mt::table().passCount[2].fetch_add(serial, std::memory_order_relaxed);
+}
+
+} // namespace passjobs
+
+namespace {
+void passJobsDeferAdd(RenderQueue* queue, RenderQueueEntry* entry)
+{
+    const passjobs::Op op = { passjobs::OpAdd, queue, reinterpret_cast<uintptr_t>(entry), 0 };
+    passjobs::t_context->ops.push_back(op);
+}
+} // anonymous namespace
+
+// The render thread is done with a ring side: the entries of that side are free again.
+void passJobsResetPools(unsigned int side)
+{
+    if (!passjobs::g_contextsReady.load(std::memory_order_acquire))
+        return;
+    for (unsigned int i = 0; i < passjobs::kContexts; ++i)
+        passjobs::g_contexts[i].pool[side & 1u].next = 0;
+}
+
+namespace {
+
+RenderEntryPool* passJobsPool()
+{
+    passjobs::Context* const c = passjobs::t_context;
+    return c ? &c->pool[c->side] : 0;
+}
+
+void passJobsNewPacketFrame(unsigned int arena)
+{
+    if (!passjobs::g_contexts)
+        return;
+    for (unsigned int i = 0; i < passjobs::kContexts; ++i)
+    {
+        passjobs::g_contexts[i].packet[arena].used = 0;
+        passjobs::g_contexts[i].packet[arena].bonesUsed = 0;
+    }
+}
+
+void passJobsDestroyPools()
+{
+    if (!passjobs::g_contexts)
+        return;
+    for (unsigned int i = 0; i < passjobs::kContexts; ++i)
+        for (unsigned int side = 0; side < 2; ++side)
+        {
+            destroyPoolEntries(passjobs::g_contexts[i].pool[side]);
+            passjobs::g_contexts[i].pool[side].entries.clear();
+            passjobs::g_contexts[i].pool[side].next = 0;
+        }
+}
+
+} // anonymous namespace
 
 } // namespace dx9rend
 } // namespace hfe

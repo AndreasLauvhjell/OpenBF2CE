@@ -2673,6 +2673,9 @@ bool BF2Engine::mainLoop()
     ::dice::hfe::detaillog::frameEnd();                                      // [TEMP] 004
     ::dice::hfe::perfcache::frameEnd(::dice::hfe::detaillog::seconds());    // [TEMP] 004C
     ::dice::hfe::measure::frameEnd(::dice::hfe::detaillog::seconds());      // [TEMP] 004D
+#if !DEDICATED
+    ::dice::hfe::mt::table().localServer = gameLogic && gameLogic->isServer() ? 1 : 0;   // openbf2.mt.objectJobs
+#endif
     ::dice::hfe::mt::frameEnd(::dice::hfe::detaillog::seconds());           // [TEMP] 005
     ::dice::hfe::frametiming::endFrame();                                // [CHOSEN, not recovered] frame timing
     // A queued quit makes this the final frame.

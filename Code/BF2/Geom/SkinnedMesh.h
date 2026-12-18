@@ -262,6 +262,11 @@ void skinnedMeshRendererSubmitB(SkinnedMesh* mesh);
 // Primary compatibility table. Keep each thunk's declared stack-argument count.
 extern void* const g_skinnedMeshVtable[62];
 
+// openbf2.mt.objectJobs, see StaticMesh.h JobDraw.
+enum JobDraw : int;
+JobDraw skinnedMeshJobDraw(const void* geometry);
+bool skinnedMeshPrepareJobPass();      // game thread, in front of the jobs; false = keep the pass serial
+
 } // namespace geom
 } // namespace hfe
 } // namespace dice

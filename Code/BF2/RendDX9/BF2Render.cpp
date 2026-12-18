@@ -22,6 +22,7 @@
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
+#include "ObjectPassJobs.h" // openbf2.mt.objectJobs
 #include "../../RendDX9Abi/PluginModules.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
@@ -3255,7 +3256,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (sw(1693) && m_objectDrawer)
             {
                 typedef void (__thiscall* TimeFn)(void*, float);
+                passjobs::setAllowed(true);     // openbf2.mt.objectJobs: renderPacketExtractBegin below ends the pass
                 reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(m_objectDrawer, timeF);
+                passjobs::setAllowed(false);
             }
             ::dice::hfe::mt::addRingSplit(4, ::dice::hfe::mt::nowNs() - splitLast);
             splitLast = ::dice::hfe::mt::nowNs();
