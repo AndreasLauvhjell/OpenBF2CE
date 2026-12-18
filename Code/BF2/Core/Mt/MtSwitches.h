@@ -65,7 +65,7 @@ enum Item
     TickAlign,          // 0|1  server: the frame limiter wakes just after the next tick is due (default 1)
     TerrainThread,      // 0|1  client, render 6: the terrain cull runs on its own thread (bf2-terrain) beside the object pass (default 1)
     LateJoin,           // 0|1  client, render 6: the extract thread is waited for after the previous draw, so the two waits overlap (default 1)
-    TickBudget,         // 0|N  server: the AI time slice of a tick is cut when the tick would pass N tenths of a ms (default 75, 0 = off)
+    TickBudget,         // 0|N  server: the AI time slice of a tick is cut when the tick would pass N tenths of a ms (default 78, 0 = off)
     ItemCount
 };
 
@@ -123,7 +123,7 @@ inline void initialise(Table& t)
     t.value[TickAlign] = 1;
     t.value[TerrainThread] = 1;
     t.value[LateJoin] = 1;
-    t.value[TickBudget] = 75;
+    t.value[TickBudget] = 78;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
