@@ -2530,6 +2530,10 @@ inline bool clientConnectionHandlePacketStatusNotification(IClientConnection* c,
 void clearPlayerActionsPerConnection(IClientConnection* connection);            // the rest of 0x80B4AD0 (325 B): the ActionBuffer trim
 } // namespace
 
+namespace {
+unsigned int s_framesWithoutTick = 0;   // [TEMP] since the last tickdist line
+unsigned int s_ticksCaughtUp = 0;       // [TEMP] ticks run in the same frame as another one
+} // namespace
 #if DEDICATED
 namespace {
 // [CHOSEN, not recovered] openbf2.mt.aiThread, see Core/Mt/SendOverlap.h. True: the AI pass of the next simulateFrame has
@@ -2796,9 +2800,6 @@ namespace {
 // - Both lines end with the local time. The minute line also gives the lowest tick rate over any one
 //   second of play and when it was, and the players stage is split into update/physics/collision.
 // [RETIRE-WHEN: server-tick-health-measured]
-unsigned int s_framesWithoutTick = 0;   // [TEMP] since the last tickdist line
-unsigned int s_ticksCaughtUp = 0;       // [TEMP] ticks run in the same frame as another one
-
 class TickHealth
 {
 public:
