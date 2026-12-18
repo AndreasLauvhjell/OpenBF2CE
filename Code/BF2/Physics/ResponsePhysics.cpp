@@ -720,8 +720,11 @@ void terrainPrefillRun()
     if (s_prefillSamples.empty())
         return;
     ::dice::hfe::mt::JobPool& pool = ::dice::hfe::mt::JobPool::instance();
-    const int wanted = ::dice::hfe::mt::value(::dice::hfe::mt::Workers);
-    pool.configure(wanted > 0 ? wanted : -1);
+    if (!pool.workers())        // start once: configure() with a count asks the system about the processors every time
+    {
+        const int wanted = ::dice::hfe::mt::value(::dice::hfe::mt::Workers);
+        pool.configure(wanted > 0 ? wanted : -1);
+    }
     pool.parallelFor(static_cast<unsigned>(s_prefillSamples.size()), 64u, prefillJob,
                      static_cast<IHeightmapCluster*>(heightmapCluster));
 }

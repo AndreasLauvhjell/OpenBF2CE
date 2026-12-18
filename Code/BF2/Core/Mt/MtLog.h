@@ -33,6 +33,7 @@ inline void logTopology(std::FILE* file)
 inline void frameEnd(double nowSeconds)
 {
     // Frame boundary: apply openbf2.mt.workers (the pool starts or stops its workers) and run the pool self test once.
+#if !DEDICATED      // the server's pool is configured by its users (Physics/TerrainPrefill.h): workers=0 here would stop it every tick
     {
         JobPool& pool = JobPool::instance();
         pool.configure(value(Workers));
@@ -43,6 +44,7 @@ inline void frameEnd(double nowSeconds)
             pool.selfTest();
         }
     }
+#endif
     static std::FILE* const file = std::getenv("BF2_MT_LOG") ? std::fopen(std::getenv("BF2_MT_LOG"), "a") : 0;
     if (!file)
         return;
