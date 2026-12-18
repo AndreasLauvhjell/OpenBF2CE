@@ -55,13 +55,14 @@ enum Item
     RingSafe,           // 0|1  render 6 / K2: the ring early phase starts only after draw phase 2 (world, transparent and first person drawn): the previous draw no longer reads bone palettes and object records while this frame rewrites them
     RingView,           // 0|1  render 6 / N2 (with ringSafe): the second view and the shader camera constants of this frame are set before the early cull and object pass
     RingNametags,       // 0|1  render 6 / F2: the nametag update runs in front of the wait for the previous draw
+    RingExtractAsync,   // 0|1  render 6: the packet extract runs on its own thread while the game thread updates nametags, particles and terrain (default 1)
     ItemCount
 };
 
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync" };
     return names[item];
 }
 
@@ -83,6 +84,7 @@ struct Table
     // render 6 (frame ring): nanoseconds the game thread spent in the early cull, and waiting for the previous draw, since the last log line.
     alignas(64) std::atomic<long long> drawNs[7];     // [TEMP] Q2 draw thread: start to phase 1, phase 1 to 2, phase 2 to end, present+fence, idle before the draw, whole drawStage, draws
     alignas(64) std::atomic<long long> extractCount[4];   // [TEMP] Q2 packet extract per frame: entries, object blocks copied, bone arrays copied, extract calls
+    alignas(64) std::atomic<long long> extractAsyncNs[2];   // [TEMP] async extract: sweep time on its thread, game thread wait
     alignas(64) std::atomic<long long> ringSplitNs[8];   // [TEMP] Q2: ring early phase split (cull, update, weather, lights, object pass, extract, nametags, particles+terrain)
     alignas(64) std::atomic<long long> ringCullNs;
     std::atomic<long long> ringWaitNs;
@@ -92,6 +94,7 @@ inline void initialise(Table& t)
 {
     std::memset(&t, 0, sizeof(t));
     t.value[FramesInFlight] = 2;
+    t.value[RingExtractAsync] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;

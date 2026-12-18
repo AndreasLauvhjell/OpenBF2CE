@@ -74,6 +74,8 @@ inline void frameEnd(double nowSeconds)
         std::fprintf(file, " | [TEMP] early phase split ms/frame:");
         for (int i = 0; i < 8; ++i)
             std::fprintf(file, " %s %.3f", names[i], table().ringSplitNs[i].exchange(0) * perFrame);
+        std::fprintf(file, " | [TEMP] extract async ms/frame: sweep %.3f join wait %.3f",
+                     table().extractAsyncNs[0].exchange(0) * perFrame, table().extractAsyncNs[1].exchange(0) * perFrame);
     }
     {
         const double perFrame = frames ? 1.0e-6 / frames : 0.0;

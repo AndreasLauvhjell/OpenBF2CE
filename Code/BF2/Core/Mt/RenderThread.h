@@ -33,7 +33,15 @@ public:
 
     static RenderThread& instance()
     {
-        static RenderThread thread;
+        static RenderThread thread("bf2-render");
+        return thread;
+    }
+
+    /// [CHOSEN, not recovered] A second thread of the same kind: the packet extract runs on it while the game thread
+    /// does the rest of the early phase (openbf2.mt.ringExtractAsync).
+    static RenderThread& extract()
+    {
+        static RenderThread thread("bf2-extract");
         return thread;
     }
 
@@ -122,7 +130,7 @@ public:
 private:
     enum State { Idle = 0, Posted = 1, Done = 2, Quit = 3 };
 
-    RenderThread() : m_state(Idle), m_job(0), m_argument(0), m_fpuWord(0), m_started(false), m_pending(false), m_jobs(0), m_threadId(0) {}
+    explicit RenderThread(const char* name) : m_name(name), m_state(Idle), m_job(0), m_argument(0), m_fpuWord(0), m_started(false), m_pending(false), m_jobs(0), m_threadId(0) {}
     ~RenderThread() { shutdown(); }
     RenderThread(const RenderThread&);
     RenderThread& operator=(const RenderThread&);
@@ -138,7 +146,7 @@ private:
 
     void run()
     {
-        enterEngineThread("bf2-render");
+        enterEngineThread(m_name);
         m_threadId = currentThreadId();
         for (;;)
         {
@@ -200,6 +208,7 @@ private:
 
     // m_state is written by both threads at every hand-off: its own cache line. What the game thread alone writes
     // (job, argument, pending flag, counters) starts a second line.
+    const char*                 m_name;
     alignas(64) std::atomic<int> m_state;
     alignas(64) Job             m_job;
     void*                       m_argument;

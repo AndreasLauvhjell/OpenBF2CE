@@ -1454,6 +1454,7 @@ QueueProfiler* g_currentQueueProfiler = &g_queueProfilerOther;  // PE 0x10238430
 // [CHOSEN, not recovered] 005 step 3: entries added after the packet extract get their object block copy in RenderQueue::add.
 extern bool g_renderPacketActiveSide[2];   // render 6: one flag per ring side
 void renderPacketLateEntry(RenderQueueEntry* entry);
+void renderPacketExtractWaitIfOwner();
 
 namespace {
 
@@ -1839,6 +1840,10 @@ void RenderQueue::add(RenderQueueEntry* entry)
         entry->shader = Ra::getShader(static_cast<Ra::RaShaderTable*>(g_renderQueues),
                                       std::string("default"), false);
     }
+
+    // [CHOSEN, not recovered] An add by the thread that started an async extract would grow a vector the sweep is reading:
+    // wait for the sweep first. Nothing in that window is known to add entries; this keeps it safe if something does.
+    renderPacketExtractWaitIfOwner();
 
     if (g_renderPacketActiveSide[t_ringSide & 1u] && entry->objectParameters)
         renderPacketLateEntry(entry);
@@ -2258,6 +2263,7 @@ void createRenderEntryPool()
 void destroyRenderEntryPool()
 {
     ::dice::hfe::mt::RenderThread::instance().shutdown();   // [TEMP] 005 step 4: the render thread ends with the pool
+    ::dice::hfe::mt::RenderThread::extract().shutdown();
     for (unsigned int side = 0; side < 2; ++side)
     {
     RenderEntryPool* const pool = static_cast<RenderEntryPool*>(side ? g_renderEntryPoolSide1 : g_renderEntryPool);
@@ -2804,6 +2810,60 @@ void renderPacketExtractQueues()
     g_packetCopies.clear();
     g_packetBoneCopies.clear();
     g_renderPacketActiveSide[t_ringSide & 1u] = true;     // later adds copy their block when they are queued
+}
+
+// [CHOSEN, not recovered] openbf2.mt.ringExtractAsync: the sweep runs on its own thread. Between Begin and Wait the
+// calling thread must not add queue entries or change queued object blocks.
+namespace {
+
+struct ExtractJob
+{
+    unsigned int side;
+    int          arena;
+};
+ExtractJob                 g_extractJob;
+std::atomic<unsigned long> g_extractOwner(0);   // thread id of the caller while a sweep is out, else 0
+
+void packetExtractJob(void* argument)
+{
+    const ExtractJob& job = *static_cast<const ExtractJob*>(argument);
+    t_ringSide = job.side;
+    t_ringArena = job.arena;
+    const long long start = ::dice::hfe::mt::nowNs();
+    renderPacketExtractQueues();
+    ::dice::hfe::mt::table().extractAsyncNs[0].fetch_add(::dice::hfe::mt::nowNs() - start, std::memory_order_relaxed);
+}
+
+} // anonymous namespace
+
+void renderPacketExtractBegin()
+{
+    if (!::dice::hfe::mt::value(::dice::hfe::mt::RingExtractAsync))
+    {
+        renderPacketExtractQueues();
+        return;
+    }
+    g_extractJob.side = t_ringSide;
+    g_extractJob.arena = t_ringArena;
+    g_extractOwner.store(::dice::hfe::mt::currentThreadId());
+    ::dice::hfe::mt::RenderThread::extract().post(packetExtractJob, &g_extractJob);
+}
+
+void renderPacketExtractWait()
+{
+    if (!g_extractOwner.load())
+        return;
+    const long long start = ::dice::hfe::mt::nowNs();
+    ::dice::hfe::mt::RenderThread::extract().waitIdle();
+    g_extractOwner.store(0);
+    ::dice::hfe::mt::table().extractAsyncNs[1].fetch_add(::dice::hfe::mt::nowNs() - start, std::memory_order_relaxed);
+}
+
+void renderPacketExtractWaitIfOwner()
+{
+    const unsigned long owner = g_extractOwner.load(std::memory_order_relaxed);
+    if (owner && owner == ::dice::hfe::mt::currentThreadId())
+        renderPacketExtractWait();
 }
 
 // Entry added after the extract sweep: a fresh copy each time (the live block can change between two adds, as the

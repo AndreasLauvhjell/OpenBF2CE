@@ -291,6 +291,8 @@ bool unregisterRendererConsoleObjects();
 // RenderQueues.cpp - the mesh sort buckets and the withheld world-infrastructure globals.
 void renderQueueFlush(unsigned int slotByteOffset, int flushArg);
 void renderPacketExtractQueues();    // [TEMP] 005 step 3, RenderQueues.cpp
+void renderPacketExtractBegin();     // [CHOSEN, not recovered] openbf2.mt.ringExtractAsync
+void renderPacketExtractWait();
 // [TEMP] 005 step 6: set by renderFrame when the object pass already ran on the game thread; drawStage then skips it.
 static bool g_objectsExtractedEarlySide[2] = { false, false };   // render 6: one flag per ring side (the next frame's extract runs while this draw still reads its flag)
 static bool g_ringUpdateDone = false;    // render 6 / E2: sky, lights and decals of this frame already updated in front of the wait
@@ -3255,7 +3257,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             ::dice::hfe::mt::addRingSplit(4, ::dice::hfe::mt::nowNs() - splitLast);
             splitLast = ::dice::hfe::mt::nowNs();
-            renderPacketExtractQueues();
+            renderPacketExtractBegin();   // joined below, after the nametags, particles and terrain
             objectsExtractedEarly() = true;
             g_ringExtractDone = true;
             ::dice::hfe::mt::addRingSplit(5, ::dice::hfe::mt::nowNs() - splitLast);
@@ -3295,6 +3297,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t2);
             ::dice::hfe::mt::addRingSplit(7, ::dice::hfe::mt::nowNs() - t2);
         }
+        renderPacketExtractWait();
     }
 
     // [TEMP] 005 step 4b: with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
