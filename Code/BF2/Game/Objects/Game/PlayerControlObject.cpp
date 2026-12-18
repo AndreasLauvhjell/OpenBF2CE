@@ -481,6 +481,27 @@ void PlayerControlObject::reset()
 // Entered state or a retained occupant is a fatal invariant violation.
 void PlayerControlObject::disableCachedObject()
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] [TEMP] Safety net for the deferred destroy of openbf2.mt.render 4+: retail aborts here. Put the
+    // occupant out, say what happened, and go on; reset() below clears what is left.
+    {
+        IPlayer* const occupant = m_occupyingPlayer
+            ? static_cast<IPlayer*>(reinterpret_cast<WeakPtr<IPlayer>::Ctrl*>(m_occupyingPlayer)->target) : 0;
+        if (m_entered || occupant)
+        {
+            std::fprintf(stderr, "[TEMP pco] parked while entered: '%s', entered %d, occupant %d, AI %d\n",
+                         getTemplate()->getName().c_str(), m_entered ? 1 : 0, occupant ? occupant->getId() : -1,
+                         occupant && occupant->getIsAIPlayer() ? 1 : 0);
+            std::fflush(stderr);
+            if (m_entered && occupant)
+                internalExit(false);
+            m_entered = false;
+            if (m_occupyingPlayer && --(*m_occupyingPlayer) == 0)
+                ::operator delete(m_occupyingPlayer);
+            m_occupyingPlayer = 0;
+        }
+    }
+#endif
     if (m_entered)                                               // +0x150
         std::abort();
     if (m_occupyingPlayer && reinterpret_cast<WeakPtr<IPlayer>::Ctrl*>(m_occupyingPlayer)->target)

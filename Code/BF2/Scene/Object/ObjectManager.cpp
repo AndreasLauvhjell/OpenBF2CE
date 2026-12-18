@@ -2716,6 +2716,27 @@ void ObjectManager::destroyObjects()
     if (::dice::hfe::mt::drawInFlight())
     {
         ::dice::hfe::mt::countDeferredDestroy();
+        // [CHOSEN, not recovered] A pooled control object (a parachute) is parked now, as retail does right after destroy().
+        // If it waits for the drain, a network event can still enter it, and disableCachedObject aborts (run 20261218-173831).
+        // Parking frees no memory; what the park destroys for real is queued and waits with the rest.
+        for (unsigned int i = 0; i < m_currentDestroyList->size(); )
+        {
+            IObject* const object = (*m_currentDestroyList)[i];
+            if ((object_detail::LayoutAccess::flags(object) & 0x200u) == 0
+                || !object->getObjectCacheID()
+                || !object->queryInterface(IID_IPlayerControlObject))
+            {
+                ++i;
+                continue;
+            }
+            m_currentDestroyList->erase(m_currentDestroyList->begin() + i);
+            unsigned int networkableId = 0;
+            if (object->getNetworkable())
+                networkableId = object->getNetworkable()->m_networkableId;
+            m_objectCache->pushObject(object, networkableId);
+            if (m_activeObject == object)
+                m_activeObject = 0;
+        }
         return;
     }
 #endif
