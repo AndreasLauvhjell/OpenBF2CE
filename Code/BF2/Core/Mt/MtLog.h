@@ -68,11 +68,6 @@ inline void frameEnd(double nowSeconds)
         std::fprintf(file, " | ring early (cull + objects) ms/frame %.3f wait ms/frame %.3f", table().ringCullNs.exchange(0) * perFrame,
                      table().ringWaitNs.exchange(0) * perFrame);
     }
-    {
-        const double perFrame = frames ? 1.0 / frames : 0.0;
-        std::fprintf(file, " | [TEMP] first-person entries/frame: enqueued main %.2f draw %.2f flushed %.2f", table().fpEnqMain.exchange(0) * perFrame,
-                     table().fpEnqDraw.exchange(0) * perFrame, table().fpFlushed.exchange(0) * perFrame);
-    }
     std::fprintf(file, " | job pool workers %d chunks", JobPool::instance().workers());
     for (int slot = 0; slot < 17; ++slot)
         if (JobPool::instance().chunksRun(slot))
