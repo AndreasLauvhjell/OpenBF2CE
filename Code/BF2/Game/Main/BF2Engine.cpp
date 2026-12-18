@@ -2534,6 +2534,7 @@ bool BF2Engine::mainLoop()
     bool rendered = false;
     if (!moviePlayer && !isDedicated() && demo->allowRendering() && !menuLogic && byte52)
     {
+        ::dice::hfe::mt::segBegin();                                // [TEMP] render block split
         // Keep the player's camera in interpolated mode only for this frame.
         world::ICameraObject* heldCamera = 0;
         if (game)
@@ -2549,17 +2550,21 @@ bool BF2Engine::mainLoop()
             // way. 0x45C190 itself is `retn 8` and reads both with `fld`/`fsub dword ptr`.
             frameInterpolator->interpolate(static_cast<float>(g_system->getExactTime()),
                                            static_cast<float>(tickCalculator->prevTickTime));
+            ::dice::hfe::mt::segMark(::dice::hfe::mt::SegInterpolate);   // [TEMP]
             demo->visualUpdate(frameTime, static_cast<float>(lockFPS),
                                frameInterpolator->getInterpolationFraction(),
                                game->getSimulationRate());          // Demo::visualUpdate. The third
                                                                     //   argument moves as a plain dword with no
                                                                     //   conversion: it is already a float.
         }
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegDemoUpdate);   // [TEMP]
         // BF2.exe 0x40D3B5: `mov ecx, [esi+18h]; mov eax, [ecx]; call [eax+1Ch]` on this->bf2Render.
         bf2Render->beforeFrame();                                   // vslot +0x1C, 0x4530A0
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegBeforeFrame);   // [TEMP]
         rendered = true;
         // ..0x40D3D7: the demo's +0x08 recorder and the widened frame time, then +0x18.
         bf2Render->render(frameTime, demo->recorder());             // vslot +0x18, 0x453270 [FRONTIER] body
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegAfterFrame);   // [TEMP]
         // [CHOSEN, not recovered] 005 render 4: the overlapped draw reads the objects' INTERPOLATED transforms (shadow casters, wheels
         // and every part the packet does not copy). postRender puts the simulation transforms back, the next tick moves them on:
         // both must wait until the draw has left the objects, or the draw mixes interpolated, restored and next-tick poses
@@ -2568,10 +2573,13 @@ bool BF2Engine::mainLoop()
             ::dice::hfe::mt::waitForDrawPhase(1);   // render 5: only the shadow-map pass reads the poses; the rest overlaps the tick
         else
             ::dice::hfe::mt::waitForDraw();
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegWaitPhase1);   // [TEMP]
         if (game)
             frameInterpolator->postRender();
         if (heldCamera)
             heldCamera->setInterpolatedMode(false);                 // +0x14
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegRestore);   // [TEMP]
+        ::dice::hfe::mt::segEnd();                                  // [TEMP]
     }
     if (!isDedicated() && !rendered)
         // ..0x40D413: `mov ecx, [esi+18h]` - this->bf2Render, NOT the held camera - and its

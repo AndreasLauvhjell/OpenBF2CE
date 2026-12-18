@@ -107,6 +107,7 @@
 #include "../Core/FrameTiming.h"         // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
 #include "../Core/Mt/RenderThread.h"         // [TEMP] 005 step 4 openbf2.mt.render
 #include "../Core/Mt/MtSwitches.h"
+#include "../Core/Mt/AnimProbe.h"          // [TEMP] render block split
 #include "../Core/PerfCache.h"           // [TEMP] 004F
 
 namespace dice {
@@ -3149,6 +3150,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
     static unsigned int s_ringFrame = 0;
     const bool ringFrame = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6
                         && static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer == 0 && geom::g_Terrain != 0;
+    ::dice::hfe::mt::segMark(::dice::hfe::mt::SegRenderSetup);   // [TEMP]
     renderRingSetSide(ringFrame ? (++s_ringFrame & 1u) : 0u, -1);
     if (ringFrame)
     {
@@ -3297,7 +3299,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
             ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t2);
             ::dice::hfe::mt::addRingSplit(7, ::dice::hfe::mt::nowNs() - t2);
         }
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegEarlyPhase);   // [TEMP]
         renderPacketExtractWait();
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegExtractJoin);   // [TEMP]
     }
 
     // [TEMP] 005 step 4b: with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
@@ -3308,6 +3312,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         if (ringFrame)
             ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - waitStart);
     }
+    ::dice::hfe::mt::segMark(::dice::hfe::mt::SegWaitPrevDraw);   // [TEMP]
     // [TEMP] 005 step 7: what the overlapped draw left to the game thread (render 4).
     if (g_eventsPending)
     {
@@ -3327,6 +3332,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         g_streamTickPending = false;
         geometryStreamTick();
     }
+    ::dice::hfe::mt::segMark(::dice::hfe::mt::SegDeferred);   // [TEMP]
     ::dice::hfe::detaillog::frameEnd();        // [TEMP] 004: closes the previous frame of the draw log
     ::dice::hfe::frametiming::renderBegin();   // [CHOSEN, not recovered] frame timing
     // BF2Render.cpp:991 - the state-manager sanity check.
@@ -3439,7 +3445,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // (sub_1004DF30). Retail does not null-test dword_1023F3D8.
         postProductionModeSelectorUpdate(g_renderTargetSystem);
 
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegFrameSetup);   // [TEMP]
         viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegUpdateStage);   // [TEMP]
         g_ringUpdateDone = false;
         g_ringParticlesDone = false;
         g_ringWeatherDone = false;
@@ -3464,6 +3472,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             objectsExtractedEarly() = true;
         }
         g_ringExtractDone = false;
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegEarlyFallback);   // [TEMP]
         {
             // [TEMP] 005 step 4: openbf2.mt.render 2 draws on the render thread, the caller waits (rendezvous).
             struct StageCall { Renderer* self; double time; float timeF; MovieRenderer* movie; };
@@ -3542,6 +3551,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 drawStage(time, timeF, movie);
         }
 
+        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegPostDraw);   // [TEMP]
         ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRHud);   // [CHOSEN, not recovered] frame timing
         if (presentGate != 0.0 && !asyncTail)
             present(2);
@@ -3580,6 +3590,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
     hostCalls::systemFrameEnd();
     m_frameWallTime = hostCalls::systemWallClockTime() - m_frameStartTime;
     ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
+    ::dice::hfe::mt::segMark(::dice::hfe::mt::SegFrameTail);   // [TEMP]
     return true;
 }
 

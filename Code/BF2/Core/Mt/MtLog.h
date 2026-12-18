@@ -104,6 +104,12 @@ inline void frameEnd(double nowSeconds)
         const double objects = animProbeNs(CullObjects).exchange(0) * perFrame;
         std::fprintf(file, " | [TEMP] cull ms/frame: grid query %.3f, of which per-object tests %.3f", query, objects);
     }
+    {
+        const double perFrame = frames ? 1.0e-6 / frames : 0.0;
+        std::fprintf(file, " | [TEMP] render split ms/frame:");
+        for (int seg = 0; seg < SegCount; ++seg)
+            std::fprintf(file, " %s=%.3f;", renderSegName(seg), renderSegNs(seg).exchange(0) * perFrame);
+    }
     std::fprintf(file, " | job pool workers %d chunks", JobPool::instance().workers());
     for (int slot = 0; slot < 17; ++slot)
         if (JobPool::instance().chunksRun(slot))

@@ -33,6 +33,54 @@ private:
     std::chrono::steady_clock::time_point m_start;
 };
 
+// [TEMP] Where the main thread's render time goes. segBegin() at the start of the engine's render block, then segMark(x)
+// at the end of each part: the time since the previous mark belongs to x, so the parts add up to the whole block.
+enum RenderSeg
+{
+    SegInterpolate, SegDemoUpdate, SegBeforeFrame, SegRenderSetup, SegEarlyPhase, SegExtractJoin, SegWaitPrevDraw,
+    SegDeferred, SegFrameSetup, SegUpdateStage, SegEarlyFallback, SegPostDraw, SegFrameTail, SegAfterFrame,
+    SegWaitPhase1, SegRestore, SegCount
+};
+
+inline const char* renderSegName(int seg)
+{
+    static const char* const names[SegCount] = { "interpolate", "demo update", "before frame", "render setup",
+        "early phase", "extract join", "wait previous draw", "deferred events/destroys", "frame setup",
+        "update stage", "early fallback", "post draw", "frame tail", "after frame (HUD)", "wait shadow phase",
+        "restore transforms" };
+    return names[seg];
+}
+
+inline std::atomic<long long>& renderSegNs(int seg)
+{
+    static std::atomic<long long> ns[SegCount];
+    return ns[seg];
+}
+
+inline long long& renderSegLast()
+{
+    static thread_local long long last = 0;     // 0: this thread is not inside the render block
+    return last;
+}
+
+inline long long segClock()
+{
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+inline void segBegin() { renderSegLast() = segClock(); }
+inline void segEnd()   { renderSegLast() = 0; }
+
+inline void segMark(RenderSeg seg)
+{
+    long long& last = renderSegLast();
+    if (!last)
+        return;
+    const long long now = segClock();
+    renderSegNs(seg).fetch_add(now - last, std::memory_order_relaxed);
+    last = now;
+}
+
 } // namespace mt
 } // namespace hfe
 } // namespace dice
