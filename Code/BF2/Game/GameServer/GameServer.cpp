@@ -139,6 +139,7 @@
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "../../Core/TempLog.h"   // [TEMP] openbf2.sv.debug.log - the [TEMP tick] health line
 #include <chrono>                 // [TEMP] the [TEMP tick] health line
+#include "../../Physics/CollisionSplit.h"   // [TEMP] server player collision split
 #include <ctime>                  // [TEMP] the [TEMP tick] health line: wall clock
 
 namespace dice {
@@ -4017,9 +4018,15 @@ void GameServer::simulatePlayersPhysics(float dt)
 
 void GameServer::simulatePlayersCollisions(float dt)
 {
-    const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
-    for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
-        simulatePlayerCollisions(*it, dt);
+    ::dice::hfe::collsplit::data().active = true;                                // [TEMP]
+    {
+        const ::dice::hfe::collsplit::Scope total(::dice::hfe::collsplit::Total);             // [TEMP]
+        const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
+        for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
+            simulatePlayerCollisions(*it, dt);
+    }
+    ::dice::hfe::collsplit::data().active = false;                               // [TEMP]
+    ::dice::hfe::collsplit::endTick(::dice::hfe::templog::enabled());            // [TEMP]
 }
 
 // : only in a bots game - the portal manager's update (vtable +0x40).
