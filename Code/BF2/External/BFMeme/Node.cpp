@@ -42,11 +42,9 @@ void hudPassBegin()
 {
     const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
     ++g_paintPass;
-    if (g_paintLastNs && now - g_paintLastNs < 3000000LL)
+    if (g_paintLastNs && now - g_paintLastNs < 500000LL)
     {
         ++g_paintClosePasses;
-        if (g_paintClosePasses <= 40)
-            std::fprintf(stderr, "[TEMP hudtwice] paint pass %u only %.2f ms after the previous pass\n", g_paintPass, (now - g_paintLastNs) * 1.0e-6);
     }
     g_paintLastNs = now;
     if (g_paintPass % 1200u == 0)
@@ -226,11 +224,12 @@ void Node::paint(System* system, const NodeState* state, const Rect* rect,
         if (last == g_paintPass)
         {
             ++g_paintTwice;
-            if (g_paintTwice <= 80)
+            static std::unordered_map<const void*, unsigned> reported;
+            if (reported.size() < 200 && ++reported[this] == 1)
             {
                 TypeDescriptor* const type = getType();
                 const char* const nm = getName();
-                std::fprintf(stderr, "[TEMP hudtwice] node %p type %s name %s painted twice in pass %u\n", static_cast<const void*>(this),
+                std::fprintf(stderr, "[TEMP hudtwice] node %p type %s name %s painted twice in pass %u (first report of this node)\n", static_cast<const void*>(this),
                              type ? type->getShortName() : "?", (nm && *nm) ? nm : "-", g_paintPass);
             }
         }
