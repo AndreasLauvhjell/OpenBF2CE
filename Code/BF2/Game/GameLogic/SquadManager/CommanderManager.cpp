@@ -3,6 +3,7 @@
 // path: [INFERRED] filename in the attested SquadManager/ directory.
 
 #include "CommanderManager.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 #include <cmath>
 #include <cstdlib>
@@ -360,6 +361,9 @@ world::IObject* CommanderManager::getCommanderCam(Team* team)
     // Shipped code directly dereferences gameLogic here; only spawnCommanderCam guards it.
     if (gameLogic->isServer())
     {
+        // [CHOSEN, not recovered] Both callers in ServerConnection do without a camera. The next call on the game thread makes it.
+        if (::dice::hfe::mt::onSendThread())
+            return 0;
         world::IObjectTemplate* const cameraTemplate =
             world::objectTemplateManager->getTemplate(std::string("MultiPlayerOverheadCamera"));
         if (!cameraTemplate)

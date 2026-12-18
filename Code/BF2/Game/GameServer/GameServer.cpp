@@ -2524,6 +2524,7 @@ struct SendStage
     static void run(void* self)
     {
         SendStage& stage = *static_cast<SendStage*>(self);
+        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeNetSend);       // [TEMP] own slot
         stage.server->updateConnections(stage.elapsed);
         stage.server->processGameStateAndSendPackets(stage.elapsed);
     }
@@ -2589,8 +2590,10 @@ bool GameServer::update(int steps, float dt)
     // Its identity remains unread.
     if (!isRecordingDemo())
     {
-        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeNetSend);   // [TEMP]
-        updateStateMasks();
+        {
+            const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeStateMasks);    // [TEMP]
+            updateStateMasks();
+        }
         const float elapsed = getDeltaTime();
 #if DEDICATED
         if (::dice::hfe::mt::value(::dice::hfe::mt::AiThread) && steps > 0 && !g_aiRanAhead && !m_connections.empty()
@@ -2611,6 +2614,7 @@ bool GameServer::update(int steps, float dt)
         else
 #endif
         {
+            const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeNetSend);       // [TEMP]
             updateConnections(elapsed);
             processGameStateAndSendPackets(elapsed);
         }

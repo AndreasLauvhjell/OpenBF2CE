@@ -1,6 +1,7 @@
 
 #include "WeaponObject.h"
 #include "AdapterEventArithmetic.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 #include "BFGame.h"                                          // IAIGame::getIsPrecaching (+0x68)
 #include "BFTimer.h"                                         // IBFTimer::getGameTime
@@ -400,6 +401,7 @@ bool WeaponObject::refillAmmo(float fraction)
     const int amount = static_cast<int>(static_cast<double>(magSize * mags) * fraction);
     if (amount == 0)
         return false;
+    ::dice::hfe::mt::beforeWorldChange();
     m_weaponObject->reloadAmmo(static_cast<unsigned int>(amount), false);              // +0x7C
     return true;
 }
@@ -474,6 +476,7 @@ void WeaponObject::setBotSkill(float skill, double since, float scale)
 // lock the firearm onto the object behind a target id.
 bool WeaponObject::setTarget(unsigned int targetId)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (!m_weaponObject->queryInterface(world::IID_IObject))
         return false;
     world::IObject* const target = gameLogic->getTargetObject(targetId);               // +0x1B8
