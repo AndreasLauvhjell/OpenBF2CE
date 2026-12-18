@@ -28,7 +28,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX                                  // JobPool.h includes windows.h
 #endif
-#include "../../Core/Mt/JobPool.h"                // openbf2.mt.lazyScope
+#include "../../Core/Mt/JobPool.h"                // openbf2.mt.lazyScope, openbf2.mt.maskJobs
 
 namespace dice {
 namespace hfe {
@@ -745,6 +745,19 @@ void buildStateMask(NetworkableDescriptor* descriptor, NetworkableStateMask& mas
     }
 }
 
+struct MaskJob
+{
+    NetworkableDescriptor* const* descriptors;
+    NetworkableStateMask*         masks;
+};
+
+void maskJob(void* context, unsigned begin, unsigned end)
+{
+    const MaskJob& job = *static_cast<const MaskJob*>(context);
+    for (unsigned i = begin; i < end; ++i)
+        buildStateMask(job.descriptors[i], job.masks[i]);
+}
+
 } // namespace
 
 // The root groups of the scope pass: the include rule and the order are those of the walk that used to sit inside
@@ -824,6 +837,21 @@ NetworkManager::updateStateMasks()
     }
 
     // 3. the scopable descriptors (+0x38)
+    std::vector<NetworkableDescriptor*> pooled;     // openbf2.mt.maskJobs: masks built after the walk
+    bool usePool = false;
+#if DEDICATED
+    if (::dice::hfe::mt::value(::dice::hfe::mt::MaskJobs))
+    {
+        ::dice::hfe::mt::JobPool& pool = ::dice::hfe::mt::JobPool::instance();
+        if (!pool.workers())        // start once: configure() with a count asks the system about the processors
+        {
+            const int wanted = ::dice::hfe::mt::value(::dice::hfe::mt::Workers);
+            pool.configure(wanted > 0 ? wanted : -1);
+        }
+        usePool = pool.workers() > 0;
+    }
+#endif
+
     DescIt it = m_scopableDescriptors.begin();
     while (it != m_scopableDescriptors.end())
     {
@@ -845,13 +873,39 @@ NetworkManager::updateStateMasks()
             continue;
         }
 
-        NetworkableStateMask mask;
-        buildStateMask(descriptor, mask);
-        if (stateMaskIsNonZero(mask))
-            m_networkableStateMasks.push_back(
-                std::make_pair(static_cast<const NetworkableDescriptor*>(descriptor), mask));
+        // Soldiers and projectiles read other objects and shared maps in updateStateMask: they stay on this thread.
+        if (usePool && classId != world::CID_SoldierTemplate && classId != world::CID_GenericProjectileTemplate)
+        {
+            object->getAbsoluteTransformation();    // settle the lazy matrices here: a worker must not write them
+            pooled.push_back(descriptor);
+        }
+        else
+        {
+            NetworkableStateMask mask;
+            buildStateMask(descriptor, mask);
+            if (stateMaskIsNonZero(mask))
+                m_networkableStateMasks.push_back(
+                    std::make_pair(static_cast<const NetworkableDescriptor*>(descriptor), mask));
+        }
         ++it;
     }
+
+#if DEDICATED
+    if (!pooled.empty())
+    {
+        // Each descriptor writes only its own records and its own slot; the results are appended in walk order.
+        // Pooled masks follow the serial ones, the order within one object is unchanged and objects are independent.
+        std::vector<NetworkableStateMask> masks(pooled.size());
+        MaskJob job = { &pooled[0], &masks[0] };
+        ::dice::hfe::mt::JobPool::instance().parallelFor(static_cast<unsigned>(pooled.size()), 64, maskJob, &job);
+        for (size_t i = 0; i < pooled.size(); ++i)
+        {
+            if (stateMaskIsNonZero(masks[i]))
+                m_networkableStateMasks.push_back(
+                    std::make_pair(static_cast<const NetworkableDescriptor*>(pooled[i]), masks[i]));
+        }
+    }
+#endif
 
     m_scopableRootsStale = true;
     if (!::dice::hfe::mt::value(::dice::hfe::mt::LazyScope))
