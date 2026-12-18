@@ -66,7 +66,6 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include "../Core/Mt/JobPool.h"       // openbf2.mt.passJobs
-#include <mutex>
 #include "../RendDX9/ObjectPassJobs.h"   // openbf2.mt.objectJobs
 #include "../Core/Mt/MtThread.h"
 
@@ -1961,10 +1960,7 @@ void StaticMesh::loadLightmap()
 {
     // The object pass jobs (openbf2.mt.objectJobs) get here when a lod is drawn for the first time. The texture manager
     // is not made for several threads, so the loads run one after the other.
-    static std::mutex loadMutex;
-    std::unique_lock<std::mutex> loadLock(loadMutex, std::defer_lock);
-    if (dx9rend::passjobs::active())
-        loadLock.lock();
+    dx9rend::passjobs::LoadLock loadLock;
 
     if (m_byte35A && !rendererBaseFlag102())
         return;

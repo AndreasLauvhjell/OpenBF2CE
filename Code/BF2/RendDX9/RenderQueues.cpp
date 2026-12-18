@@ -3021,6 +3021,7 @@ struct Item
 std::vector<Item> g_items;
 std::vector<SideJob> g_sideJobs;
 std::atomic<unsigned int> g_sideNext(0);
+bool g_sideDone = false;
 bool g_allowed = false;
 
 struct Pass
@@ -3155,7 +3156,7 @@ void passJob(void* argument, unsigned int begin, unsigned int end)
     const int savedArena = t_ringArena;
     t_ringSide = pass.side;
     t_ringArena = pass.ringArena;
-    while (runSideJob()) {}
+    runSideJob();               // one per chunk: the next chunks take the others
     Context* const context = lease(pass);
     for (unsigned int i = begin; i < end; ++i)
     {
@@ -3264,11 +3265,32 @@ void setSideJobs(const SideJob* jobs, unsigned int count)
     g_sideNext.store(0, std::memory_order_release);
 }
 
-void flushSideJobs()
+bool takeSideJobsDone()
 {
-    while (runSideJob()) {}
+    const bool done = g_sideDone;
+    g_sideDone = false;
     g_sideJobs.clear();
-    g_sideNext.store(0, std::memory_order_release);
+    return done;
+}
+
+namespace {
+std::recursive_mutex& loadMutex()
+{
+    static std::recursive_mutex mutex;
+    return mutex;
+}
+}
+
+LoadLock::LoadLock() : m_locked(::dice::hfe::mt::inParallelRegion())
+{
+    if (m_locked)
+        loadMutex().lock();
+}
+
+LoadLock::~LoadLock()
+{
+    if (m_locked)
+        loadMutex().unlock();
 }
 
 void run(unsigned int count, TestFn test, DrawFn draw, void* user)
@@ -3302,7 +3324,9 @@ void run(unsigned int count, TestFn test, DrawFn draw, void* user)
     {
         ::dice::hfe::mt::ParallelRegion region;
         ::dice::hfe::mt::sharedParallelFor(count, 4, passJob, &pass);
+        while (runSideJob()) {}                     // fewer chunks than side jobs
     }
+    g_sideDone = !g_sideJobs.empty();
 
     Context* own = 0;
     unsigned int serial = 0;

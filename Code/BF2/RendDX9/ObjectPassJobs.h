@@ -69,10 +69,22 @@ struct SideJob
 /// Game thread. Draws the items 0..count-1 on the job pool and carries out their lists in item order.
 void run(unsigned int count, TestFn test, DrawFn draw, void* user);
 
-/// Side jobs for the next run(). Jobs that no run() takes are run by flushSideJobs.
+/// Game thread. Side jobs for the next run(), which returns when they are done too.
 void setSideJobs(const SideJob* jobs, unsigned int count);
-/// Game thread, after the object pass: runs what no run() has picked up.
-void flushSideJobs();
+/// Game thread, after the object pass: true when a run() did the side jobs. False: the pass was serial and nothing ran.
+bool takeSideJobsDone();
+
+/// Resource loads (textures, fonts) while several threads draw: the managers have no lock of their own. Does nothing
+/// outside the pass jobs.
+struct LoadLock
+{
+    LoadLock();
+    ~LoadLock();
+private:
+    LoadLock(const LoadLock&);
+    LoadLock& operator=(const LoadLock&);
+    bool m_locked;
+};
 
 /// BF2Render.cpp: the early object pass of the frame ring may use the jobs; it calls renderPacketExtractBegin afterwards.
 void setAllowed(bool allowed);

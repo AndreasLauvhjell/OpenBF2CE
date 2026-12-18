@@ -11,6 +11,7 @@
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/ShaderParameter.h"
 #include "../RendDX9/Texture.h"
+#include "../RendDX9/ObjectPassJobs.h"   // LoadLock (openbf2.mt.tailJobs)
 #include "../RendMisc/IRenderView.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -560,6 +561,7 @@ void NameTagRenderer::bufferItem(NametagItem* item, bool rebuildText)
         pen.x += iconWidth;
         pen.y += 3;
         if (!fields.m_arrowMode || ((fields.m_flags >> 3) & 1) != 0)
+            dx9rend::passjobs::LoadLock loadLock;        // the first text loads the font texture
             fontPortedDrawToTexture(s_font, m_nameTexture, &pen, fields.m_name, true);   // result dropped
     }
 

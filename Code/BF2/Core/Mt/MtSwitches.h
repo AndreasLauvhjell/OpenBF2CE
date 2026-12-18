@@ -283,6 +283,18 @@ inline void waitForDrawPhase(int phase)
 #endif
 }
 
+/// True when waitForDrawPhase(phase) would return at once.
+inline bool drawHasPassed(int phase)
+{
+#if BF2_MT_SHARED
+    Table& t = table();
+    return !t.drawInFlight.load(std::memory_order_acquire) || t.drawPhase.load(std::memory_order_acquire) >= phase;
+#else
+    (void)phase;
+    return true;
+#endif
+}
+
 /// A copy of every switch, taken once per frame by the main thread. Frame code reads the snapshot, never the table.
 struct Snapshot
 {

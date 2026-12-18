@@ -300,6 +300,12 @@ static bool g_objectsExtractedEarlySide[2] = { false, false };   // render 6: on
 static bool g_ringUpdateDone = false;    // render 6 / E2: sky, lights and decals of this frame already updated in front of the wait
 static bool g_ringParticlesDone = false;  // render 6 / I2
 static bool g_ringTerrainDone = false;
+
+// openbf2.mt.tailJobs [CHOSEN, not recovered]: the nametag update, the particle update and the terrain cull beside the
+// object pass (ObjectPassJobs.h SideJob) instead of after it. They do not touch what the object draws read or write.
+static void tailNametags(void*)         { geom::nametagManagerUpdateEarly(); }
+static void tailParticles(void* time)   { geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(*static_cast<const float*>(time)); }
+static void tailTerrain(void*)          { geom::terrainCullEarly(); }
 static bool g_drawParticleEndDone = false; // draw thread only: particleSystemManagerEndFrame already ran at phase 2
 static bool g_ringWeatherDone = false;   // render 6 / G2
 static bool g_ringUndergrowthDone = false;
@@ -3256,9 +3262,31 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (sw(1693) && m_objectDrawer)
             {
                 typedef void (__thiscall* TimeFn)(void*, float);
+                passjobs::SideJob tail[3];
+                unsigned int tailCount = 0;
+                const bool tailOn = ::dice::hfe::mt::value(::dice::hfe::mt::TailJobs) != 0;
+                const bool tailTags = tailOn && ::dice::hfe::mt::value(::dice::hfe::mt::RingNametags)
+                    && ::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704);
+                // The previous draw reads the particle buckets and the visible terrain up to phase 2. Not there yet: they
+                // wait for it further down, as without the switch.
+                const bool tailFree = tailOn && ::dice::hfe::mt::drawHasPassed(2);
+                const bool tailFx = tailFree && ::dice::hfe::mt::value(::dice::hfe::mt::RingParticles) && sw(1695)
+                    && geom::g_ParticleSystemManager;
+                const bool tailGround = tailFree && ::dice::hfe::mt::value(::dice::hfe::mt::RingTerrain)
+                    && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701);
+                if (tailTags)   { const passjobs::SideJob job = { tailNametags, 0 };       tail[tailCount++] = job; }
+                if (tailFx)     { const passjobs::SideJob job = { tailParticles, const_cast<float*>(&timeF) }; tail[tailCount++] = job; }
+                if (tailGround) { const passjobs::SideJob job = { tailTerrain, 0 };        tail[tailCount++] = job; }
+                passjobs::setSideJobs(tail, tailCount);
                 passjobs::setAllowed(true);     // openbf2.mt.objectJobs: renderPacketExtractBegin below ends the pass
                 reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(m_objectDrawer, timeF);
                 passjobs::setAllowed(false);
+                if (passjobs::takeSideJobsDone())
+                {
+                    g_ringNametagsDone = tailTags;
+                    g_ringParticlesDone = tailFx;
+                    g_ringTerrainDone = tailGround;
+                }
             }
             ::dice::hfe::mt::addRingSplit(4, ::dice::hfe::mt::nowNs() - splitLast);
             splitLast = ::dice::hfe::mt::nowNs();
@@ -3269,7 +3297,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             splitLast = ::dice::hfe::mt::nowNs();
         }
         // render 6 / F2 (openbf2.mt.ringNametags): the nametag update (game logic over the item map) in front of the wait.
-        if (::dice::hfe::mt::value(::dice::hfe::mt::RingNametags) && ::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704))
+        if (::dice::hfe::mt::value(::dice::hfe::mt::RingNametags) && ::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704)
+            && !g_ringNametagsDone)
         {
             geom::nametagManagerUpdateEarly();
             g_ringNametagsDone = true;
@@ -3281,8 +3310,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // world, transparent and first-person passes are done (draw phase 2, set before the nametags). The draw then paints nametags and the HUD,
         // which read neither, so this update and cull run in parallel with that tail instead of after the whole draw.
         // [CHOSEN, not recovered] Without a copy per side: the phase gate keeps the writer and the reader apart.
-        const bool ringParticles = ::dice::hfe::mt::value(::dice::hfe::mt::RingParticles) && sw(1695) && geom::g_ParticleSystemManager;
-        const bool ringTerrain = ::dice::hfe::mt::value(::dice::hfe::mt::RingTerrain) && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701);
+        const bool ringParticles = ::dice::hfe::mt::value(::dice::hfe::mt::RingParticles) && sw(1695) && geom::g_ParticleSystemManager
+            && !g_ringParticlesDone;
+        const bool ringTerrain = ::dice::hfe::mt::value(::dice::hfe::mt::RingTerrain) && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701)
+            && !g_ringTerrainDone;
         if (ringParticles || ringTerrain)
         {
             const long long t1 = ::dice::hfe::mt::nowNs();
