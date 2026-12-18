@@ -1876,7 +1876,10 @@ bool ObjectManager::intersectLine(IObject*& hitObject, Vec3& hitPoint, Vec3& hit
     Vec3 nearestNormal = { 0.0f, 0.0f, 0.0f };
     float nearestDistance = FLT_MAX;
 
-    m_objectTempVector.resize(0);
+    // [CHOSEN, not recovered] Own scratch, guarded by cullerLock. Retail uses m_objectTempVector, which
+    // getObjectTempVector() hands to game-thread code that takes no lock; the draw thread must not resize that one.
+    static std::vector<IObject*> s_lineObjects;
+    s_lineObjects.resize(0);
     const bool expandChildren = (predicator->getFlags() & 0x01000000u) == 0;
     const std::vector<std::pair<float, IObject*> >::const_iterator candidatesEnd =
         m_lineCandidates.end();                                    // read once - as shipped
@@ -1886,16 +1889,16 @@ bool ObjectManager::intersectLine(IObject*& hitObject, Vec3& hitPoint, Vec3& hit
         IObject* object = it->second;
         if (object)
         {
-            m_objectTempVector.push_back(object);
+            s_lineObjects.push_back(object);
             if (expandChildren)
-                _getChildren(object, predicator->getFlags(), m_objectTempVector);
+                _getChildren(object, predicator->getFlags(), s_lineObjects);
         }
     }
 
     // Capture end once (RW-263): candidate callbacks can reenter this query and replace shared scratch results.
     // Preserve the original residual hazard: an inner reallocation still invalidates the outer iterators.
-    const std::vector<IObject*>::const_iterator objectsEnd = m_objectTempVector.end();
-    for (std::vector<IObject*>::const_iterator it = m_objectTempVector.begin();
+    const std::vector<IObject*>::const_iterator objectsEnd = s_lineObjects.end();
+    for (std::vector<IObject*>::const_iterator it = s_lineObjects.begin();
          it != objectsEnd; ++it)
     {
         IObject* object = *it;
