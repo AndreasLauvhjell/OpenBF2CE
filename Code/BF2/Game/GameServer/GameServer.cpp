@@ -2585,6 +2585,10 @@ bool GameServer::update(int steps, float dt)
     }
     if (steps > 1)
         m_numberOvershotFrames += steps - 1;
+    if (steps == 0)
+        ++s_framesWithoutTick;                                  // [TEMP]
+    else if (steps > 1)
+        s_ticksCaughtUp += static_cast<unsigned int>(steps - 1);   // [TEMP]
 
     processLocalPlayersInputs(steps);
     {
@@ -2792,6 +2796,9 @@ namespace {
 // - Both lines end with the local time. The minute line also gives the lowest tick rate over any one
 //   second of play and when it was, and the players stage is split into update/physics/collision.
 // [RETIRE-WHEN: server-tick-health-measured]
+unsigned int s_framesWithoutTick = 0;   // [TEMP] since the last tickdist line
+unsigned int s_ticksCaughtUp = 0;       // [TEMP] ticks run in the same frame as another one
+
 class TickHealth
 {
 public:
@@ -2991,6 +2998,10 @@ public:
             ::dice::hfe::serverstats::append(text->tail, "[TEMP tick] the report took %.1f ms of the server's time: world count %.1f\n",
                          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reportStart).count(),
                          reportWorldMs);
+            ::dice::hfe::serverstats::append(text->tail, "[TEMP tickpace] caught-up ticks %u, frames without a tick %u\n",
+                                             s_ticksCaughtUp, s_framesWithoutTick);
+            s_ticksCaughtUp = 0;
+            s_framesWithoutTick = 0;
             if (m_writer.joinable())
                 m_writer.join();                                           // a minute ago: ended long since
             m_writer = std::thread(&TickHealth::writeMinute, text);
