@@ -50,6 +50,9 @@
 #include "../RotationalBundleTemplate.h"
 #include "RotationalBundle.h"                                  // getCurrentRotation
 #include "Kit.h"                                               // reviveAnimations' geometry gate
+#if !DEDICATED
+#include "VisualUpdateBatch.h"                                 // openbf2.mt.animJobs
+#endif
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 
 namespace dice {
@@ -818,6 +821,28 @@ void Soldier::applyAnimationsOnSkeleton(float dt, bool updateGeometry)
         updateFirstPersonAnimations(dt);
     }
 
+#if !DEDICATED
+    if (m_poseDeferred)                                                      // openbf2.mt.animJobs
+    {
+        m_poseDeferred = false;
+        visualbatch::deferFinish(this, &Soldier::finishVisualPose);
+        return;
+    }
+#endif
+    applyPoseToItem(updateGeometry);
+}
+
+void Soldier::finishVisualPose(IObject* soldier)
+{
+    static_cast<Soldier*>(soldier)->applyPoseToItem(true);       // only updates with updateGeometry set are deferred
+}
+
+void Soldier::applyPoseToItem(bool updateGeometry)
+{
+    anim::Skeleton* const skeleton = characterSkeleton(this, m_characterMode, m_animSkeleton, m_collisionSkeleton);
+    void* const geometry = L::geometry(this);                                // +0x38
+    IObject* const item = getItem(m_activeItemIndex);
+
     // Geometry alone gates this block; updateGeometry controls only the inner update.
     if (geometry)
     {
@@ -1163,6 +1188,10 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
                 }
             }
 
+#if !DEDICATED
+            m_poseDeferred = visualbatch::deferSolve(skeleton, &root, &usedBones);
+            if (!m_poseDeferred)
+#endif
             skeleton->transformUsedBones(&root, usedBones);
         }
         else

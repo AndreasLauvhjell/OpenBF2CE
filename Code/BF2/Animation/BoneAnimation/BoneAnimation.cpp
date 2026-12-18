@@ -336,47 +336,93 @@ void BoneAnimation::updateFrameCache(float time)
     if (time == m_lastTime)
         return;
 
-    const int frameCount = m_compressed.frameCount;
-    const bool loops = looping;
     m_lastTime = time;
+    const FrameSample frames = computeFrames(time);
+    m_frameA = frames.a;
+    m_frameB = frames.b;
+    m_frameFraction = frames.fraction;
+#endif
+}
+
+BoneAnimation::FrameSample BoneAnimation::computeFrames(float time) const
+{
+    FrameSample out = { -1, 0, 0.0f };
+    const int frameCount = m_compressed.frameCount;
     const float normalised = time * m_invLength;
     int span = frameCount;
-    m_frameA = -1;
-    if (!loops)
+    if (!looping)
     {
         span = frameCount - 1;
         if (normalised < 1.0f)
         {
             if (normalised <= 0.0f)
             {
-                m_frameFraction = 0.0f;
-                m_frameA = 0;
-                m_frameB = 1;
+                out.fraction = 0.0f;
+                out.a = 0;
+                out.b = 1;
             }
         }
         else
         {
-            m_frameFraction = 1.0f;
-            m_frameA = frameCount - 2;
-            m_frameB = frameCount - 1;
+            out.fraction = 1.0f;
+            out.a = frameCount - 2;
+            out.b = frameCount - 1;
         }
     }
-    if (m_frameA == -1)
+    if (out.a == -1)
     {
         float integral;
         float fraction = modff(normalised, &integral);
         if (fraction < 0.0f)
             fraction = fraction + 1.0f;
         const float scaled = fraction * static_cast<float>(span);
-        m_frameFraction = modff(scaled, &integral);
-        m_frameA = static_cast<int>(integral);                    // cvttss2si - truncation
-        if (m_frameA >= frameCount)
-            m_frameA = 0;
-        m_frameB = m_frameA + 1;
-        if (m_frameB >= frameCount)
-            m_frameB = 0;
+        out.fraction = modff(scaled, &integral);
+        out.a = static_cast<int>(integral);                    // cvttss2si - truncation
+        if (out.a >= frameCount)
+            out.a = 0;
+        out.b = out.a + 1;
+        if (out.b >= frameCount)
+            out.b = 0;
     }
-#endif
+    return out;
+}
+
+thread_local bool BoneAnimation::t_jobSampling = false;
+
+// [CHOSEN, not recovered] openbf2.mt.animJobs: several threads sample one animation at different times, so a job does not
+// touch the members' cache. Its own cache has a few entries because one bone takes a sample from every stage.
+BoneAnimation::FrameSample BoneAnimation::sampleFrames(float time)
+{
+    if (!t_jobSampling)
+    {
+        updateFrameCache(time);
+        const FrameSample shared = { m_frameA, m_frameB, m_frameFraction };
+        return shared;
+    }
+
+    struct Entry
+    {
+        const BoneAnimation* animation;
+        float                time;
+        float                invLength;
+        int                  frameCount;
+        bool                 looping;
+        FrameSample          frames;
+    };
+    static thread_local Entry entries[8] = {};
+    Entry& entry = entries[(reinterpret_cast<std::size_t>(this) >> 4) & 7u];
+    const int frameCount = m_compressed.frameCount;
+    if (entry.animation != this || entry.time != time || entry.invLength != m_invLength
+        || entry.frameCount != frameCount || entry.looping != looping)
+    {
+        entry.animation = this;
+        entry.time = time;
+        entry.invLength = m_invLength;
+        entry.frameCount = frameCount;
+        entry.looping = looping;
+        entry.frames = computeFrames(time);
+    }
+    return entry.frames;
 }
 
 
@@ -388,22 +434,22 @@ bool BoneAnimation::getBonePose(int bone, float time, hfe::Quat& rotation, hfe::
 #endif
     if (!m_loaded)
         return false;
-    updateFrameCache(time);
+    const FrameSample frames = sampleFrames(time);
     if (bone > m_maxBoneId || m_boneIdToIndex[bone] == 0xFFFF)
         return false;
 
     const int index = m_boneIdToIndex[bone];
     hfe::Quat a = {0.0f, 0.0f, 0.0f, 1.0f};
     hfe::Quat b = {0.0f, 0.0f, 0.0f, 1.0f};
-    m_compressed.GetQuat(index, m_frameA, a);
-    m_compressed.GetQuat(index, m_frameB, b);
-    rotation.slerp(a, b, m_frameFraction);
+    m_compressed.GetQuat(index, frames.a, a);
+    m_compressed.GetQuat(index, frames.b, b);
+    rotation.slerp(a, b, frames.fraction);
 
     hfe::Vec3 ta = {0.0f, 0.0f, 0.0f};
     hfe::Vec3 tb = {0.0f, 0.0f, 0.0f};
-    m_compressed.GetTrans(index, m_frameA, ta);
-    m_compressed.GetTrans(index, m_frameB, tb);
-    const float fraction = m_frameFraction;
+    m_compressed.GetTrans(index, frames.a, ta);
+    m_compressed.GetTrans(index, frames.b, tb);
+    const float fraction = frames.fraction;
 #if DEDICATED && !defined(_MSC_VER)
     sample_arithmetic::interpolate(position,ta,tb,fraction);
 #else
@@ -426,7 +472,7 @@ void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec
 #endif
     if (!m_loaded)
         return;
-    updateFrameCache(time);
+    const FrameSample frames = sampleFrames(time);
 
     if (bone > m_maxBoneId || m_boneIdToIndex[bone] == 0xFFFF)
     {
@@ -445,16 +491,16 @@ void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec
     a.x = 0.0f; a.y = 0.0f; a.z = 0.0f; a.w = 1.0f;
     hfe::Quat b;
     b.x = 0.0f; b.y = 0.0f; b.z = 0.0f; b.w = 1.0f;
-    m_compressed.GetQuat(index, m_frameA, a);
-    m_compressed.GetQuat(index, m_frameB, b);
-    rotation.slerp(a, b, m_frameFraction);
+    m_compressed.GetQuat(index, frames.a, a);
+    m_compressed.GetQuat(index, frames.b, b);
+    rotation.slerp(a, b, frames.fraction);
 
     hfe::Vec3 ta;
     ta.x = 0.0f; ta.y = 0.0f; ta.z = 0.0f;
     hfe::Vec3 tb;
     tb.x = 0.0f; tb.y = 0.0f; tb.z = 0.0f;
-    m_compressed.GetTrans(index, m_frameA, ta);
-    m_compressed.GetTrans(index, m_frameB, tb);
+    m_compressed.GetTrans(index, frames.a, ta);
+    m_compressed.GetTrans(index, frames.b, tb);
 
 #if DEDICATED && !defined(_MSC_VER)
     const bool same=sample_arithmetic::same(ta,tb);
@@ -465,7 +511,7 @@ void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec
 #endif
     if (!same)
     {
-        const float fraction = m_frameFraction;
+        const float fraction = frames.fraction;
 #if DEDICATED && !defined(_MSC_VER)
         sample_arithmetic::interpolate(position,ta,tb,fraction);
 #else

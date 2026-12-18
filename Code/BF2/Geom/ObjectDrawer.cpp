@@ -53,6 +53,8 @@
 #include "../Core/FrameTiming.h"   // [TEMP] render probe
 #include "../Core/MeasureLog.h"    // [TEMP] 004D
 #include "../Core/Mt/MtSwitches.h"    // openbf2.mt.passJobs
+#include "../Core/Mt/JobPool.h"       // sharedPoolWorkers, onGameThread
+#include "../Game/Objects/Game/VisualUpdateBatch.h"   // openbf2.mt.animJobs
 
 #include <unordered_map>           // [TEMP] 004D
 
@@ -267,6 +269,18 @@ void objectDrawerVisualDistanceUpdate(ObjectDrawer* self, ObjectDrawerSet& set, 
 
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(self->m_renderView);
 
+#if !DEDICATED && defined(_WIN32)
+    // openbf2.mt.animJobs: the program module runs the same loop and puts the skeleton solves on the job pool.
+    if (::dice::hfe::mt::value(::dice::hfe::mt::AnimJobs) != 0 && ::dice::hfe::mt::table().visualUpdate
+        && ::dice::hfe::mt::onGameThread() && ::dice::hfe::mt::sharedPoolWorkers() > 0 && !set.empty())
+    {
+        reinterpret_cast<world::visualbatch::UpdateFn>(::dice::hfe::mt::table().visualUpdate)(
+            objectDrawerSetBegin(set), static_cast<unsigned int>(set.size()), time, view->getViewMatrixPtr());
+        g_objectDrawerVisualTick = self->m_byte0C ? 0u : 1u;
+        return;
+    }
+#endif
+
     for (world::IObject** cursor = objectDrawerSetBegin(set);
          cursor != objectDrawerSetEnd(set); ++cursor)
     {
@@ -300,6 +314,14 @@ void objectDrawerVisualDistanceUpdate(ObjectDrawer* self, ObjectDrawerSet& set, 
     g_objectDrawerVisualTick = self->m_byte0C ? 0u : 1u;
 }
 
+// The geometry's sort key (PE slot +0x38).
+unsigned int objectDrawerGeometryKey(void* geometry)
+{
+    typedef unsigned int (__thiscall* KeyFn)(void*);
+    void** const table = *reinterpret_cast<void***>(geometry);
+    return reinterpret_cast<KeyFn>(table[0x38 / 4])(geometry);
+}
+
 // Compares geometry sort keys; missing geometry compares false against every object.
 // [PLATFORM] This breaks strict weak ordering. Iterator debug checks must remain disabled.
 struct ObjectDrawerGeometrySortKey
@@ -316,6 +338,22 @@ struct ObjectDrawerGeometrySortKey
         void** const rv = *reinterpret_cast<void***>(rg);
         return reinterpret_cast<KeyFn>(lv[0x38 / 4])(lg)
              < reinterpret_cast<KeyFn>(rv[0x38 / 4])(rg);
+    }
+};
+
+// The same order on keys fetched once (objectDrawerSort).
+struct ObjectDrawerKeyed
+{
+    world::IObject* object;
+    unsigned int    key;
+    bool            hasKey;
+};
+
+struct ObjectDrawerKeyedLess
+{
+    bool operator()(const ObjectDrawerKeyed& lhs, const ObjectDrawerKeyed& rhs) const
+    {
+        return lhs.hasKey && rhs.hasKey && lhs.key < rhs.key;
     }
 };
 
@@ -338,8 +376,30 @@ void objectDrawerSort(ObjectDrawerSet& set)
 {
     world::IObject** const first = objectDrawerSetBegin(set);
     world::IObject** const last  = objectDrawerSetEnd(set);
-    if (first && first != last)
-        std::sort(first, last, ObjectDrawerGeometrySortKey());
+    if (!first || first == last)
+        return;
+#if !DEDICATED
+    // [CHOSEN, not recovered] With openbf2.mt.animJobs the keys are fetched once per object instead of once per
+    // comparison. std::sort sees the same answers, so the order is the same.
+    if (::dice::hfe::mt::value(::dice::hfe::mt::AnimJobs) != 0 && ::dice::hfe::mt::onGameThread())
+    {
+        static std::vector<ObjectDrawerKeyed> keyed;             // game thread only, reused
+        const std::size_t count = static_cast<std::size_t>(last - first);
+        keyed.resize(count);
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            void* const geometry = world::object_detail::LayoutAccess::geometry(first[i]);
+            keyed[i].object = first[i];
+            keyed[i].hasKey = geometry != 0;
+            keyed[i].key = geometry ? objectDrawerGeometryKey(geometry) : 0u;
+        }
+        std::sort(&keyed[0], &keyed[0] + count, ObjectDrawerKeyedLess());
+        for (std::size_t i = 0; i < count; ++i)
+            first[i] = keyed[i].object;
+        return;
+    }
+#endif
+    std::sort(first, last, ObjectDrawerGeometrySortKey());
 }
 
 // sub_10032330(v, 0, 0) - resize(0) on a vector of pointers: the elements are trivially

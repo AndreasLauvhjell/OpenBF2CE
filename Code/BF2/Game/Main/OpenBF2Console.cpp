@@ -417,6 +417,11 @@ BF2_MT_CONSOLE("mt.interpJobs", InterpJobs)
 BF2_MT_CONSOLE("mt.lazyScope", LazyScope)
 BF2_MT_CONSOLE("mt.maskJobs", MaskJobs)
 BF2_MT_CONSOLE("mt.tickAlign", TickAlign)
+BF2_MT_CONSOLE("mt.animJobs", AnimJobs)
+BF2_MT_CONSOLE("mt.objectJobs", ObjectJobs)
+BF2_MT_CONSOLE("mt.tailJobs", TailJobs)
+BF2_MT_CONSOLE("mt.worldAnimJobs", WorldAnimJobs)
+BF2_MT_CONSOLE("mt.aiThread", AiThread)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

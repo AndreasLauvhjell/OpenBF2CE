@@ -798,11 +798,18 @@ bool Skeleton::checkRayVsSkeleton(hfe::Vec3* hitPosition, hfe::Vec3* hitNormal,
 // Re-enables every bone after evaluation; previous enable flags are not restored.
 void Skeleton::transformUsedBones(const hfe::Mat4* parent, const std::vector<int>& usedBones)
 {
-    const ::dice::hfe::mt::AnimProbe probe(::dice::hfe::mt::AnimSkeletonSolve);      // [TEMP]
+    transformUsedBones(parent, usedBones.empty() ? 0 : &usedBones[0], static_cast<unsigned int>(usedBones.size()));
+}
+
+void Skeleton::beginJobSolve() { BoneAnimation::t_jobSampling = true; }
+void Skeleton::endJobSolve()   { BoneAnimation::t_jobSampling = false; }
+
+void Skeleton::transformUsedBones(const hfe::Mat4* parent, const int* usedBones, unsigned int usedCount)
+{
     for (int i = 0; i < m_boneCount; ++i)
         m_bones[i].m_transformEnabled = false;
 
-    for (std::vector<int>::const_iterator it = usedBones.begin(); it != usedBones.end(); ++it)
+    for (const int* it = usedBones; it != usedBones + usedCount; ++it)
         m_bones[*it].m_transformEnabled = true;
 
     // Backwards, so one pass carries every used bone's whole ancestry up to its root.
@@ -963,7 +970,8 @@ void Skeleton::calculateRelativeTransforms(const hfe::Mat4& transformation)
 }
 
 
-// Process-wide staging table for 256 bones; not reentrant. Each bone holds at most five stages.
+// Staging table for 256 bones; not reentrant. Process-wide in retail, one per thread here: skeletons are solved on
+// several threads at once (openbf2.mt.animJobs). Each bone holds at most five stages.
 // A full-weight stage clears earlier stages; a sixth stage evicts the oldest.
 // Bone IDs and the skeleton bone count must stay within this 256-entry table.
 
@@ -978,7 +986,7 @@ struct BoneStaging
     int                  m_count;
 };
 
-BoneStaging g_boneStaging[kStagingTableBones];
+thread_local BoneStaging t_boneStaging[kStagingTableBones];
 
 // [TEMP] [CHOSEN, not recovered] Preserve the existing invalid-index stop while
 // animation lifetime/loading remains unvalidated. The ELF accesses are unguarded.
@@ -1027,6 +1035,7 @@ int stagingSlotFor(BoneStaging& staging, float weight)
 
 void Skeleton::applySimpleAnimationStage(const ApplyStage& stage)
 {
+    BoneStaging* const boneStaging = t_boneStaging;
     const int boneCount = stage.m_animA->m_boneCount;
     const unsigned short* indices = stage.m_animA->m_boneIds;
 
@@ -1042,7 +1051,7 @@ void Skeleton::applySimpleAnimationStage(const ApplyStage& stage)
         // [FRONTIER] Retained native loading/lifetime boundary; see bone-staging-index.
         if (boneIndex >= static_cast<unsigned>(kStagingTableBones))
             failStagingIndex("dice::anim::Skeleton::applySimpleAnimationStage", boneIndex);
-        BoneStaging& staging = g_boneStaging[boneIndex];
+        BoneStaging& staging = boneStaging[boneIndex];
         const int slot = stagingSlotFor(staging, stage.m_weight);
 
         ApplyStage& out = staging.m_stages[slot];
@@ -1059,6 +1068,7 @@ void Skeleton::applySimpleAnimationStage(const ApplyStage& stage)
 
 void Skeleton::applyBlendedAnimationStage(const ApplyStage& stage)
 {
+    BoneStaging* const boneStaging = t_boneStaging;
     const int boneCount = stage.m_animA->m_boneCount;
     const unsigned short* indices = stage.m_animA->m_boneIds;
 
@@ -1076,7 +1086,7 @@ void Skeleton::applyBlendedAnimationStage(const ApplyStage& stage)
         // [FRONTIER] Retained native loading/lifetime boundary; see bone-staging-index.
         if (boneIndex >= static_cast<unsigned>(kStagingTableBones))
             failStagingIndex("dice::anim::Skeleton::applyBlendedAnimationStage", boneIndex);
-        BoneStaging& staging = g_boneStaging[boneIndex];
+        BoneStaging& staging = boneStaging[boneIndex];
         const int slot = stagingSlotFor(staging, stage.m_weight);
 
         ApplyStage& out = staging.m_stages[slot];
@@ -1096,11 +1106,12 @@ void Skeleton::applyBlendedAnimationStage(const ApplyStage& stage)
 void Skeleton::buildApplyAnimationData(bool clearQueue)
 {
     // [FRONTIER] Retained native loading/lifetime boundary; see bone-staging-index.
+    BoneStaging* const boneStaging = t_boneStaging;
     if (static_cast<unsigned>(m_boneCount) > static_cast<unsigned>(kStagingTableBones))
         failStagingIndex("dice::anim::Skeleton::buildApplyAnimationData",
                          static_cast<unsigned>(m_boneCount));
     for (int i = 0; i < m_boneCount; ++i)
-        g_boneStaging[i].m_count = 0;
+        boneStaging[i].m_count = 0;
 
     // the end is re-read each time round - see the note above
     for (size_t i = 0; i < m_pendingStages.size(); ++i)
@@ -1130,13 +1141,14 @@ void Skeleton::buildApplyAnimationData(bool clearQueue)
 
 void Skeleton::executeAnimations()
 {
+    BoneStaging* const boneStaging = t_boneStaging;
     const ::dice::hfe::mt::AnimProbe probe(::dice::hfe::mt::AnimSkeletonSample);     // [TEMP]
     buildApplyAnimationData(true);                   // fans the queue into the table
 
     for (int boneIndex = 0; boneIndex < m_boneCount; ++boneIndex)
     {
         Bone& bone = m_bones[boneIndex];
-        BoneStaging& staging = g_boneStaging[boneIndex];
+        BoneStaging& staging = boneStaging[boneIndex];
 
         if (!bone.m_transformEnabled)
         {

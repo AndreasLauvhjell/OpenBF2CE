@@ -260,6 +260,10 @@ public:
     void  updateFirstPersonAnimations(float);                 // / client PE 0x61D8A0, SoldierAnimation.cpp
     void  updateAnimationSystems(float);                      // SoldierAnimation.cpp
     void  applyAnimationsOnSkeleton(float, bool);             // SoldierAnimation.cpp
+    // [CHOSEN, not recovered] The last block of applyAnimationsOnSkeleton (item and weapon parts follow the pose), a
+    // function of its own so that openbf2.mt.animJobs can run it after the skeleton solves.
+    void  applyPoseToItem(bool updateGeometry);
+    static void finishVisualPose(IObject* soldier);
     void  getPlayingAnimationInfo(float&, float&);
     // Finds and caches the ridden vehicle's IK attachment, returning its template component or null.
     // Requires a live used vehicle. The Kinamatic spelling is part of the original symbol name.
@@ -453,6 +457,8 @@ private:
     // Positive timers are decremented without clamping at zero.
     /* +0x3A0 */ float  m_poseTimers[5];             // ctor 0, +0x3A0..+0x3B0
     /* +0x3B4 */ float  m_float3B4;                  // getCanFireWeapon's second test, ctor 0
+    // [CHOSEN, not recovered] openbf2.mt.animJobs: set while this visual update has handed its skeleton solve over.
+    bool   m_poseDeferred = false;
 };
 
 // Sets geometry FOV recursively; once excludes sibling traversal.

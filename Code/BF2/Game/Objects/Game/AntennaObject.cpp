@@ -2,6 +2,9 @@
 
 #include "AntennaObject.h"
 #include "AntennaArithmetic.h"
+#if !DEDICATED
+#include "VisualUpdateBatch.h"       // openbf2.mt.animJobs
+#endif
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 
 #include <cfloat>
@@ -335,6 +338,10 @@ void AntennaObject::handleVisualUpdate(float deltaTime, float)
     bend.rotMult(bendX, bendZ);
     setBoneOverride(m_skeleton, 1, bend);
 
+#if !DEDICATED
+    // The geometry keeps the address of the matrices, so it may be told before the solve has filled them.
+    if (!visualbatch::deferSolve(m_skeleton, 0, 0))
+#endif
     m_skeleton->transform(0, -1);
     geometrySetBoneTransforms(geometry, m_skeleton->m_transforms, m_skeleton->m_boneCount);
 }

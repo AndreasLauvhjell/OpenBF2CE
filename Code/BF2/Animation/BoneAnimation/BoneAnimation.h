@@ -59,6 +59,12 @@ public:
     // not an ELF symbol - the sixty-instruction head the three samplers carry inline,
     // identically. Written once here; see the .cpp for the argument.
     void updateFrameCache(float time);
+    // [CHOSEN, not recovered] The frames around a time and the fraction between them, the values the cache holds.
+    struct FrameSample { int a; int b; float fraction; };
+    // Fills the members' cache, or - while t_jobSampling is set - a small cache of the calling thread.
+    FrameSample sampleFrames(float time);
+    FrameSample computeFrames(float time) const;
+    static thread_local bool t_jobSampling;
 
 
     // the layout, by `load`. It was a fourteen-store sketch for one sitting; the

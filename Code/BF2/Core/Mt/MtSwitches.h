@@ -63,13 +63,19 @@ enum Item
     LazyScope,          // 0|1  server: the root groups for the scope pass are built when a scope pass asks (default 1)
     MaskJobs,           // 0|1  server: the state masks of most networked objects are built on the job pool (default 1)
     TickAlign,          // 0|1  server: the frame limiter wakes just after the next tick is due (default 1)
+    AnimJobs,           // 0|1  client: the skeleton solves of the visual updates run on the job pool (default 1)
+    ObjectJobs,         // 0|1  client, render 6: the whole object pass (entry building and the packet copies) runs on the job pool (default 1)
+    TailJobs,           // 0|1  client, render 6: nametag update, particle update and terrain cull run as jobs beside the object pass (default 1)
+    WorldAnimJobs,      // 0|1  client: the soldiers' animation systems are updated on the job pool in the world stage (default 1)
+    AiThread,           // 0|1  server: the AI of the next tick runs on its own thread while this tick's packets are sent (default 1)
     ItemCount
 };
 
 inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
-                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign" };
+                                                  "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread" };
     return names[item];
 }
 
@@ -100,6 +106,7 @@ struct Table
     std::atomic<int> poolWorkers;
     void* poolRun;
     unsigned long gameThread;
+    void* visualUpdate;                 // Game/Objects/Game/VisualUpdateBatch.h UpdateFn, set by the program module
     // [TEMP] timers of AnimProbe.h.
     alignas(64) std::atomic<long long> probeNs[16];
     std::atomic<long long> segNs[24];
@@ -118,6 +125,11 @@ inline void initialise(Table& t)
     t.value[LazyScope] = 1;
     t.value[MaskJobs] = 1;
     t.value[TickAlign] = 1;
+    t.value[AnimJobs] = 1;
+    t.value[ObjectJobs] = 1;
+    t.value[TailJobs] = 1;
+    t.value[WorldAnimJobs] = 1;
+    t.value[AiThread] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;

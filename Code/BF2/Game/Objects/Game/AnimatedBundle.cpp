@@ -1,6 +1,9 @@
 // Animated-bundle lifecycle and skeleton/geometry synchronization.
 
 #include "AnimatedBundle.h"
+#if !DEDICATED
+#include "VisualUpdateBatch.h"       // openbf2.mt.animJobs
+#endif
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"
@@ -100,6 +103,10 @@ void AnimatedBundle::handleVisualUpdate(float deltaTime, float)
         m_animationSystems[0]->update(this, deltaTime);
         m_animationSystems[0]->applyOnSkeleton(m_skeleton, false);
     }
+#if !DEDICATED
+    // The geometry keeps the address of the matrices, so it may be told before the solve has filled them.
+    if (!visualbatch::deferSolve(m_skeleton, 0, 0))
+#endif
     m_skeleton->transform(0, -1);
     // Upload one transformation matrix per bone.
 #if defined(_MSC_VER)

@@ -103,6 +103,12 @@ public:
 
     // Transforms only the listed bones using parent as the starting transform.
     void transformUsedBones(const hfe::Mat4* parent, const std::vector<int>& usedBones);
+    // [CHOSEN, not recovered] The same on a plain range (openbf2.mt.animJobs).
+    void transformUsedBones(const hfe::Mat4* parent, const int* usedBones, unsigned int usedCount);
+    // [CHOSEN, not recovered] Around a solve that may run beside other solves: the samplers then keep the frame they
+    // read on this thread and leave the animations' shared frame cache alone.
+    static void beginJobSolve();
+    static void endJobSolve();
 
     // Converts absolute poses to local bone transforms, applying transformation to each root.
     void calculateRelativeTransforms(const hfe::Mat4& transformation);
