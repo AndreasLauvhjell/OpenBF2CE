@@ -299,6 +299,11 @@ static bool g_objectsExtractedEarlySide[2] = { false, false };   // render 6: on
 static bool g_ringUpdateDone = false;    // render 6 / E2: sky, lights and decals of this frame already updated in front of the wait
 static bool g_ringParticlesDone = false;  // render 6 / I2
 static bool g_ringTerrainDone = false;
+// [CHOSEN, not recovered] openbf2.mt.terrainThread: the job of the bf2-terrain thread.
+static void terrainCullThreadJob(void*)
+{
+    geom::terrainCullEarly();
+}
 static bool g_drawParticleEndDone = false; // draw thread only: particleSystemManagerEndFrame already ran at phase 2
 static bool g_ringWeatherDone = false;   // render 6 / G2
 static bool g_ringUndergrowthDone = false;
@@ -3207,6 +3212,20 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (ringViewOn)
                 ringViewSetup.apply();
         }
+        // openbf2.mt.terrainThread: the terrain cull runs on its own thread while this thread does the object pass. It reads only
+        // the camera. The view's matrices and frustum are built on first use, so they are built here before the other thread reads them.
+        bool terrainPosted = false;
+        if (ringSafeMode == 2 && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainThread)
+            && ::dice::hfe::mt::value(::dice::hfe::mt::RingTerrain) && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly)
+            && sw(1701) && geom::g_Terrain)
+        {
+            auto* const terrainView = getRenderView();
+            terrainView->getViewMatrixPtr();
+            terrainView->getFrustumPtr();
+            terrainView->getZoom();
+            ::dice::hfe::mt::RenderThread::terrain().post(terrainCullThreadJob, 0);
+            terrainPosted = true;
+        }
         splitLast = ::dice::hfe::mt::nowNs();
         // render 6 / E2 (openbf2.mt.ringUpdate): the sky, light manager and decal updates, in front of the wait. The light manager and the
         // decal manager lock their own lists; the draw reads their scalar state (a light may show the next frame's value to the draw's tail).
@@ -3293,14 +3312,19 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             if (ringTerrain)
             {
-                geom::terrainCullEarly();
+                if (terrainPosted)
+                    ::dice::hfe::mt::RenderThread::terrain().waitIdle();
+                else
+                    geom::terrainCullEarly();
                 g_ringTerrainDone = true;
             }
             ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t2);
             ::dice::hfe::mt::addRingSplit(7, ::dice::hfe::mt::nowNs() - t2);
         }
         ::dice::hfe::mt::segMark(::dice::hfe::mt::SegEarlyPhase);   // [TEMP]
-        renderPacketExtractWait();
+        // openbf2.mt.lateJoin: the wait for the extract thread moves behind the wait for the previous draw (below).
+        if (!::dice::hfe::mt::value(::dice::hfe::mt::LateJoin))
+            renderPacketExtractWait();
         ::dice::hfe::mt::segMark(::dice::hfe::mt::SegExtractJoin);   // [TEMP]
     }
 
@@ -3312,6 +3336,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         if (ringFrame)
             ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - waitStart);
     }
+    renderPacketExtractWait();   // lateJoin: before anything below changes queued objects; does nothing when already waited for
     ::dice::hfe::mt::segMark(::dice::hfe::mt::SegWaitPrevDraw);   // [TEMP]
     // [TEMP] 005 step 7: what the overlapped draw left to the game thread (render 4).
     if (g_eventsPending)
