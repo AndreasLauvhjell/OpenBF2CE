@@ -5,6 +5,7 @@
 #include "SoldierTemplate.h"
 #include "../../../Physics/SoldierArithmetic.h"
 #include "../../../Physics/SoldierAnimationArithmetic.h"
+#include "WorldAnimBatch.h"                                    // openbf2.mt.worldAnimJobs
 
 #include <cmath>            // asinf / fabsf / sqrtf
 #include <cfloat>           // FLT_EPSILON
@@ -661,6 +662,13 @@ void Soldier::updateAnimationSystems(float dt)
     activeSystem()->setTriggerMovement(movementDt, movement, horizontalSpeed, rotation);   // +0x3C
     activeSystem()->setTriggerPose(static_cast<unsigned int>(m_pose));                     // +0x2C
 
+    // The playback step itself is worldanim::run; the order of the calls in it is the shipped one.
+    worldanim::Step step = worldanim::Step();
+    step.object = this;
+    step.dt = dt;
+    step.movementDt = movementDt;
+    step.syncItemMovement = syncItemMovement;
+
     IObject* const item = getItem(m_activeItemIndex);                        // +0x25C +0x1B8
     if (item && !(L::flags(item) & 1u))                                      // Object +0x04 bit 0
     {
@@ -671,15 +679,8 @@ void Soldier::updateAnimationSystems(float dt)
             bundle->setActiveAnimationSystem(m_characterMode);               // +0x18
             anim::IAnimationSystem* const itemSystem =
                 static_cast<anim::IAnimationSystem*>(bundle->getActiveAnimationSystem());   // +0x1C
-            if (itemSystem)
-            {
-                activeSystem()->copyStateToSystem(itemSystem, true);         // +0x28
-                if (syncItemMovement)
-                    itemSystem->syncMovementAnimations(activeSystem());      // +0x44
-                else
-                    itemSystem->setTriggerMovement(movementDt, Vec3::getZero(), 0.0f, Vec3::getZero());
-                itemSystem->update(item, dt);                                // +0x10
-            }
+            step.item = item;
+            step.itemSystem = itemSystem;
         }
     }
 
@@ -699,11 +700,8 @@ void Soldier::updateAnimationSystems(float dt)
                 bundle->setActiveAnimationSystem(m_characterMode);
                 anim::IAnimationSystem* const vehicleSystem =
                     static_cast<anim::IAnimationSystem*>(bundle->getActiveAnimationSystem());
-                if (vehicleSystem)
-                {
-                    activeSystem()->copyStateToSystem(vehicleSystem, false);
-                    vehicleSystem->update(vehicle, dt);
-                }
+                step.vehicle = vehicle;
+                step.vehicleSystem = vehicleSystem;
             }
         }
 
@@ -713,20 +711,19 @@ void Soldier::updateAnimationSystems(float dt)
                 static_cast<IWeaponObject*>(m_ikObject->queryInterface(IID_IWeaponObject));
             if (weapon)
             {
-                if (weapon->getZoom())                                       // +0x108
-                    activeSystem()->setTriggerMessage(4);                    // +0x30
-                else
-                    activeSystem()->clearTriggerMessage(4);                  // +0x38
-                if (weapon->isFiring())                                      // +0x1C
-                    activeSystem()->setTriggerMessage(1);
-                else
-                    activeSystem()->clearTriggerMessage(1);
+                step.hasWeapon = true;
+                step.weaponZoom = weapon->getZoom() != 0;                    // +0x108
+                step.weaponFiring = weapon->isFiring() != 0;                 // +0x1C
             }
             resetHeadMovements();
         }
     }
 
-    activeSystem()->update(this, dt);                                        // +0x10
+    step.active = activeSystem();
+    if (worldanim::collecting())
+        worldanim::add(step);
+    else
+        worldanim::run(step);
 }
 
 // Evaluates soldier, item and vehicle animation layers onto the active skeleton over dt.

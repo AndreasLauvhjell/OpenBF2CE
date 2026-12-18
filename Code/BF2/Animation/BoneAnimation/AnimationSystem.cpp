@@ -442,6 +442,8 @@ float signOf(float v)
 } // namespace
 
 
+void (*AnimationSystem::s_settle)() = 0;     // [CHOSEN, not recovered] set by WorldAnimBatch.cpp
+
 // Initializes playback state with full weight and references to templ.
 
 // BF2.exe 0x007F7950; bf2_w32ded.exe 0x0071A2A0.
@@ -468,6 +470,7 @@ AnimationSystem::AnimationSystem(AnimationSystemTemplate& templ)
     , m_needsInit(true)                   // also true; update() calls init() and clears it
     , m_forceTimeSet(false)
     , m_reenableTime(-1.0)
+    , m_updatePending(false)
 {
     m_movement.x = 0.0f;     m_movement.y = 0.0f;     m_movement.z = 0.0f;       // +0x14..+0x1C
     m_movementRate.x = 0.0f; m_movementRate.y = 0.0f; m_movementRate.z = 0.0f;   // +0x24..+0x2C
@@ -479,6 +482,7 @@ AnimationSystem::AnimationSystem(AnimationSystemTemplate& templ)
 // BF2.exe 0x007F7200; bf2_w32ded.exe 0x00719D50.
 AnimationSystem::~AnimationSystem()
 {
+    settle();
     for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
         releaseBundlePlayer(*it);
     m_players.clear();
@@ -500,6 +504,7 @@ AnimationSystemTemplate* AnimationSystem::getTemplate() { return m_templateAgain
 
 void AnimationSystem::reset()
 {
+    settle();
     stopAllPlaying();
 
     m_startupPending      = true;
@@ -521,6 +526,7 @@ void AnimationSystem::reset()
 
 void AnimationSystem::disable(bool disable_)
 {
+    settle();
     if (disable_)
     {
         m_reenableTime = hfe::g_system->getExactTime() + 0.3;   // a double, 8-byte store
@@ -548,6 +554,7 @@ void AnimationSystem::releaseBundlePlayer(BundlePlayer* player)
 // list's own teardown.
 void AnimationSystem::stopAllPlaying()
 {
+    settle();
     for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
         releaseBundlePlayer(*it);
     m_players.clear();
@@ -570,6 +577,7 @@ void AnimationSystem::setFadeInTime(Trigger* trigger)
 
 void AnimationSystem::applyOnSkeleton(Skeleton* skeleton, bool postTrigger)
 {
+    settle();
     skeleton->m_float00 = m_weight;                  // the skeleton's +0x00
 
     for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
@@ -582,17 +590,18 @@ void AnimationSystem::applyOnSkeleton(Skeleton* skeleton, bool postTrigger)
 // One byte picks which of two idle timers to report - the post-trigger flag.
 float AnimationSystem::getIdleTime()
 {
+    settle();
     return m_inPostTrigger ? m_postIdleTime : m_idleTime;
 }
 
 // Sticky messages support set/clear; one-shot messages are accumulated for update.
-void AnimationSystem::setTriggerMessage(unsigned int mask)     { m_triggerMessages |= mask; }
-void AnimationSystem::setTriggerOnceMessage(unsigned int mask) { m_triggerOnceMessages |= mask; }
-void AnimationSystem::clearTriggerMessage(unsigned int mask)   { m_triggerMessages &= ~mask; }
+void AnimationSystem::setTriggerMessage(unsigned int mask)     { settle(); m_triggerMessages |= mask; }
+void AnimationSystem::setTriggerOnceMessage(unsigned int mask) { settle(); m_triggerOnceMessages |= mask; }
+void AnimationSystem::clearTriggerMessage(unsigned int mask)   { settle(); m_triggerMessages &= ~mask; }
 
 // The getter reads a field the constructor never writes; the flag the setter
 // raises is what keeps that garbage from being trusted. Reproduced, both halves.
-void  AnimationSystem::setForceTime(float t) { m_forceTimeSet = true; m_forceTime = t; }
+void  AnimationSystem::setForceTime(float t) { settle(); m_forceTimeSet = true; m_forceTime = t; }
 float AnimationSystem::getForceTime()        { return m_forceTime; }
 
 
@@ -602,6 +611,7 @@ float AnimationSystem::getForceTime()        { return m_forceTime; }
 
 void AnimationSystem::getPlayingAnimationLength(float& length, float& time, bool movementOnly)
 {
+    settle();
     length = -1.0f;
     time   = -1.0f;
 
@@ -640,6 +650,7 @@ void AnimationSystem::getPlayingAnimationLength(float& length, float& time, bool
 
 void AnimationSystem::setActiveTrigger(const std::string& name, bool lock)
 {
+    settle();
     if (m_locked)
         return;
 
@@ -654,6 +665,7 @@ void AnimationSystem::setActiveTrigger(const std::string& name, bool lock)
 
 bool AnimationSystem::playTrigger(const std::string& name, bool exclusive)
 {
+    settle();
     if (m_locked)
         return false;
 
@@ -674,6 +686,7 @@ bool AnimationSystem::playTrigger(const std::string& name, bool exclusive)
 // the other timer for the duration, and presumably what the trigger tree branches on.
 bool AnimationSystem::playPostTrigger(const std::string& name, bool exclusive)
 {
+    settle();
     if (m_locked || m_playing)
         return false;
 
@@ -693,6 +706,7 @@ bool AnimationSystem::playPostTrigger(const std::string& name, bool exclusive)
 
 void AnimationSystem::update(hfe::world::IObject* object, float dt)
 {
+    settle();
     if (m_needsInit)
         init();
 
@@ -871,6 +885,8 @@ BundlePlayer* AnimationSystem::playBundle(Trigger* trigger, Bundle* bundle, int 
 void AnimationSystem::copyStateToSystem(IAnimationSystem* other, bool copyPose)
 {
     const AnimationSystem* const source = static_cast<const AnimationSystem*>(other);
+    settle();
+    source->settle();
     m_triggerMessages     = source->m_triggerMessages;
     m_triggerOnceMessages = source->m_triggerOnceMessages;
     if (copyPose)
@@ -883,6 +899,7 @@ void AnimationSystem::copyStateToSystem(IAnimationSystem* other, bool copyPose)
 
 void AnimationSystem::setTriggerPose(unsigned int pose)
 {
+    settle();
     const unsigned int current = m_triggerPose;
     if (pose == current)
         return;
@@ -921,6 +938,7 @@ void AnimationSystem::setTriggerPose(unsigned int pose)
 void AnimationSystem::setTriggerMovement(float dt, const hfe::Vec3& direction, float speed,
                                          const hfe::Vec3& look)
 {
+    settle();
     if (dt <= 0.0f)
     {
         m_movementSpeed = speed;
@@ -1007,6 +1025,8 @@ void AnimationSystem::syncMovementAnimations(const IAnimationSystem* other)
         return;
 
     const AnimationSystem* const source = static_cast<const AnimationSystem*>(other);
+    settle();
+    source->settle();
     float time = -1.0f;
     std::list<BundlePlayer*>::iterator mine = m_players.begin();
     for (std::list<BundlePlayer*>::const_iterator theirs = source->m_players.begin();

@@ -263,6 +263,13 @@ public:
     BundlePlayer* playBundle(Trigger* trigger, Bundle* bundle, int prio,
                              float parameter, float speed);
 
+    // [CHOSEN, not recovered] openbf2.mt.worldAnimJobs (Game/Objects/Game/WorldAnimBatch.h): true while an update of this
+    // system is collected but has not run yet. Every public entry point calls settle() first.
+    bool updatePending() const              { return m_updatePending; }
+    void setUpdatePending(bool pending)     { m_updatePending = pending; }
+    static void (*s_settle)();
+    void settle() const                     { if (m_updatePending) s_settle(); }
+
 private:
     // The trigger family reads and writes the fields below from Trigger.cpp with no accessor
     // call anywhere in the binary (the message masks, the movement group, the phase). A friend
@@ -331,6 +338,7 @@ private:
     /* +0x78 */ bool m_forceTimeSet;           // ctor false; setForceTime raises it
     // Negative means no pending reenable; disable(true) sets exact time + 0.3 seconds.
     /* +0x7C */ double m_reenableTime;         // ctor -1.0
+    bool m_updatePending;                      // [CHOSEN, not recovered] see updatePending()
 };
 
 

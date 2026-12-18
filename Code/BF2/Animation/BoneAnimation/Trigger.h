@@ -6,6 +6,7 @@
 #ifndef ANIMATION_BONEANIMATION_TRIGGER_H     // [INFERRED] guard style
 #define ANIMATION_BONEANIMATION_TRIGGER_H
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -137,7 +138,8 @@ public:
 
     /* +0x28 */ float m_idleTimeMin;    // ctor  5.0f  ┐ the console's Vec2 `idleTime`
     /* +0x2C */ float m_idleTimeMax;    // ctor 10.0f  ┘
-    /* +0x30 */ float m_nextIdleTime;   // ctor  5.0f - [CHOSEN]; update() is unwritten
+    /* +0x30 */ std::atomic<float> m_nextIdleTime;   // atomic: openbf2.mt.worldAnimJobs
+                                     // ctor  5.0f - [CHOSEN]; update() is unwritten
 };
 
 

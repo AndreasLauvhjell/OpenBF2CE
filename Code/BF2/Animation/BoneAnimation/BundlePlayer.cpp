@@ -18,7 +18,24 @@ namespace anim {
 namespace {
 // Backward-cycle offset as a fraction of the first animation's length.
 float* const anim_offsetBackwardTime = hfe::Vars::getFloat("anim_offsetBackwardTime", 0.5f);
+
+// [CHOSEN, not recovered] openbf2.mt.worldAnimJobs, see captureMessages.
+thread_local std::vector<BundlePlayer::Message>* t_messages = 0;
+
+void sendMessage(hfe::world::IObject* object, int message)
+{
+    if (t_messages)
+    {
+        const BundlePlayer::Message entry = { object, message };
+        t_messages->push_back(entry);
+        return;
+    }
+    object->handleMessage(static_cast<hfe::world::TemplateMessage>(message), 0, false);
 }
+}
+
+void BundlePlayer::captureMessages(std::vector<Message>* list) { t_messages = list; }
+
 // Initializes playback and resets time; priority and the second blend index remain untouched.
 
 BundlePlayer::BundlePlayer(Bundle& bundle, Trigger& trigger)
@@ -157,9 +174,9 @@ bool BundlePlayer::update(hfe::world::IObject* object, float dt)
         {
             const Bundle::BundleEvent& event = it->second;
             if (event.m_type == 1)
-                object->handleMessage(static_cast<hfe::world::TemplateMessage>(event.m_id + 54), 0, false);
+                sendMessage(object, event.m_id + 54);
             else if (event.m_type == 2)
-                object->handleMessage(static_cast<hfe::world::TemplateMessage>(event.m_id + 44), 0, false);
+                sendMessage(object, event.m_id + 44);
             bundle = m_bundle;
         }
         ++m_eventIt;

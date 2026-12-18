@@ -7,6 +7,8 @@
 
 #include "Bundle.h"
 
+#include <vector>
+
 namespace dice {
 namespace hfe { namespace world { class IObject; } }
 namespace anim {
@@ -43,6 +45,11 @@ public:
     // the clock - events, time, wrap, fade. Returns false when the player has finished and the
     // system should drop it. `object` receives the bundle's sound/effect events; null skips them.
     bool update(hfe::world::IObject* object, float dt);
+
+    // [CHOSEN, not recovered] openbf2.mt.worldAnimJobs: while a list is set, update() on the calling thread stores its
+    // sound and effect messages there instead of sending them.
+    struct Message { hfe::world::IObject* object; int message; };
+    static void captureMessages(std::vector<Message>* list);
     bool applyAnimationOnSkeleton(Skeleton* skeleton, BoneAnimation* animation,
                                   float start, float weight);
     bool applyAnimationsOnSkeleton(Skeleton* skeleton, BoneAnimation* animationA,

@@ -89,6 +89,7 @@
 #include "../DemoRecorder/DemoConfig.h"     // playDemo's config-from-name branch
 #include "BF2.h"                            // handleEvent case 16 -> BF2::handleInGameWinMessages
 #include "../../Core/Mt/MtSwitches.h"           // 005 render 4: waitForDraw
+#include "../Objects/Game/WorldAnimBatch.h"     // openbf2.mt.worldAnimJobs
 #include "BF2FrameInterpolator.h"           // +0x1C client-only object
 #if !DEDICATED
 #include "../../RendMisc/IRenderView.h"
@@ -2514,7 +2515,13 @@ bool BF2Engine::mainLoop()
             anim::g_ragDollTemplate->updateInstances(hasViewer, viewerPos, viewerDir, frameTime);
         }
 
+#if !DEDICATED
+        world::worldanim::begin();                                  // openbf2.mt.worldAnimJobs
+#endif
         world::objectManager->handleFrameUpdates(frameTime);        //  vcall +0x2C
+#if !DEDICATED
+        world::worldanim::end();
+#endif
 
         // ..0x81378D2. Both types and slots are now recovered: this is the live
         // PlayerManager list (not a copy), and IPlayer +0x34 is handleFrameUpdate(float).
