@@ -100,6 +100,9 @@ inline void frameEnd(double nowSeconds)
         const double sample = animProbeNs(AnimSkeletonSample).exchange(0) * perFrame;
         std::fprintf(file, " | [TEMP] anim ms/frame: soldier visual %.3f, skeleton transform %.3f, of which sample+blend %.3f",
                      visual, solve, sample);
+        const double query = animProbeNs(CullQuery).exchange(0) * perFrame;
+        const double objects = animProbeNs(CullObjects).exchange(0) * perFrame;
+        std::fprintf(file, " | [TEMP] cull ms/frame: grid query %.3f, of which per-object tests %.3f", query, objects);
     }
     std::fprintf(file, " | job pool workers %d chunks", JobPool::instance().workers());
     for (int slot = 0; slot < 17; ++slot)

@@ -411,6 +411,7 @@ BF2_MT_CONSOLE("mt.ringWeather", RingWeather)
 BF2_MT_CONSOLE("mt.ringUndergrowth", RingUndergrowth)
 BF2_MT_CONSOLE("mt.ringNametags", RingNametags)
 BF2_MT_CONSOLE("mt.ringExtractAsync", RingExtractAsync)
+BF2_MT_CONSOLE("mt.cullJobs", CullJobs)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

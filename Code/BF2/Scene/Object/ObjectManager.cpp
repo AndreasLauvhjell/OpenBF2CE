@@ -46,6 +46,16 @@
 #include "../../Game/Utility/Vars.h"   // objectManager-cullHandleUpdateOnClientFactor
 #include "../../IO/Network/INetworkable.h"   // m_networkableId - destroyObjects hands it to the cache
 #include "ObjectCache.h"               // push/pop/mark/deleteAll all real
+#if !DEDICATED
+#include "../../Core/Mt/AnimProbe.h"    // [TEMP] cull timing
+#  ifndef NOMINMAX
+#    define NOMINMAX                    // JobPool.h includes windows.h
+#  endif
+#  ifndef WIN32_LEAN_AND_MEAN
+#    define WIN32_LEAN_AND_MEAN
+#  endif
+#include "../../Core/Mt/JobPool.h"
+#endif
 #include "../../Game/Objects/ObjectLayoutAccess.h"   // the flag word (+0x04)
 #include "../../Game/Objects/IObjectTemplate.h"       // getClassID - the client path's always-updated classes
 #include "../../RendMisc/IRenderer.h"     // getRenderView (+0x48) - the cull-settings reads
@@ -1111,6 +1121,47 @@ unsigned int g_rendCulledObjectCount = 0;
 // settings path. The predicate bypass is valid there; do not fabricate a dedicated renderer.
 
 
+#if !DEDICATED
+namespace {
+
+// [CHOSEN, not recovered] openbf2.mt.cullJobs: the per-object tests of the frustum query on the job pool. Every block of
+// objects has its own output list and the lists are joined in block order, so the result and its order are the serial ones.
+// Each object is written by one job only (distance fade, lazy transform and radius). The game thread holds the culler lock,
+// and nothing called from here takes it.
+const unsigned kCullBlock = 32;
+const std::size_t kCullMinObjects = 128;     // below this the wake of the workers costs more than the work
+
+bool cullJobsOn(std::size_t count)
+{
+    using namespace ::dice::hfe::mt;
+    return value(CullJobs) != 0 && count >= kCullMinObjects && isMainThread() && JobPool::instance().workers() > 0;
+}
+
+template <typename Fn>
+void cullBlocks(std::size_t count, Fn fn)     // fn(block, first, last)
+{
+    struct Context { Fn* fn; std::size_t count; };
+    Context context = { &fn, count };
+    ::dice::hfe::mt::JobPool::instance().parallelFor(
+        static_cast<unsigned>((count + kCullBlock - 1) / kCullBlock), 1,
+        [](void* c, unsigned begin, unsigned end)
+        {
+            const Context& x = *static_cast<const Context*>(c);
+            for (unsigned block = begin; block < end; ++block)
+            {
+                const std::size_t first = static_cast<std::size_t>(block) * kCullBlock;
+                (*x.fn)(block, first, first + kCullBlock < x.count ? first + kCullBlock : x.count);
+            }
+        },
+        &context);
+}
+
+std::vector<char> s_cullInside;                            // game thread only, reused
+std::vector<std::vector<IObject*> > s_cullBlockOut;
+
+} // namespace
+#endif
+
 void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frustum& frustum,
                                                std::vector<IObject*>& out,
                                                ObjectPredicator* predicator,
@@ -1119,6 +1170,10 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
 {
     CullerLock cullerLock;     // 005 render 4: m_rend* member vectors, main and draw thread
     (void)unused;                       // see the note above - the shipped body never reads it
+#if !DEDICATED
+    const bool timed = ::dice::hfe::mt::isMainThread();                                   // [TEMP]
+    const std::chrono::steady_clock::time_point queryStart = std::chrono::steady_clock::now();   // [TEMP]
+#endif
 
     m_rendAllVisibleObjects.resize(0);  // +0x100, cleared first
     m_rendVisibleObjects.resize(0);     // +0x0F4
@@ -1141,8 +1196,29 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
     g_rendWhollyVisibleCount += static_cast<unsigned int>(m_rendAllVisibleObjects.size());
 
     // The wholly-visible set is appended to the visible one, optionally frustum-tested per object.
+    bool wholeDone = false;
+#if !DEDICATED
+    if (frustumTestEachObject && cullJobsOn(m_rendAllVisibleObjects.size()))
+    {
+        const std::size_t count = m_rendAllVisibleObjects.size();
+        s_cullInside.assign(count, 0);
+        cullBlocks(count, [this, &frustum](unsigned, std::size_t first, std::size_t last)
+        {
+            for (std::size_t i = first; i < last; ++i)
+            {
+                IObject* const object = m_rendAllVisibleObjects[i];
+                const float radius = object->getVisualBoundingRadius();
+                s_cullInside[i] = frustum.inside(object->getAbsolutePosition(), radius) ? 1 : 0;
+            }
+        });
+        for (std::size_t i = 0; i < count; ++i)
+            if (s_cullInside[i])
+                m_rendVisibleObjects.push_back(m_rendAllVisibleObjects[i]);
+        wholeDone = true;
+    }
+#endif
     for (std::vector<IObject*>::const_iterator it = m_rendAllVisibleObjects.begin();
-         it != m_rendAllVisibleObjects.end(); ++it)
+         !wholeDone && it != m_rendAllVisibleObjects.end(); ++it)
     {
         IObject* const object = *it;
 
@@ -1213,13 +1289,50 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
 
     out.resize(0);
 
+    bool cullDone = false;
+#if !DEDICATED
+    const std::chrono::steady_clock::time_point testsStart = std::chrono::steady_clock::now();   // [TEMP]
+    if (cullJobsOn(m_rendVisibleObjects.size()))
+    {
+        const std::size_t count = m_rendVisibleObjects.size();
+        const std::size_t blocks = (count + kCullBlock - 1) / kCullBlock;
+        if (s_cullBlockOut.size() < blocks)
+            s_cullBlockOut.resize(blocks);
+        cullBlocks(count, [&](unsigned block, std::size_t first, std::size_t last)
+        {
+            // setObjectCullConsts writes every field it changes, so a copy per block gives the serial values
+            CullConsts blockConsts = consts;
+            CullConsts blockSubConsts = subConsts;
+            std::vector<IObject*>& blockOut = s_cullBlockOut[block];
+            blockOut.clear();
+            for (std::size_t i = first; i < last; ++i)
+            {
+                IObject* const object = m_rendVisibleObjects[i];
+                setObjectCullConsts(object, blockConsts, blockSubConsts);
+                cullAndAddObjectHierarchy(object, blockOut, predicator, blockConsts, blockSubConsts);
+            }
+        });
+        for (std::size_t b = 0; b < blocks; ++b)
+            out.insert(out.end(), s_cullBlockOut[b].begin(), s_cullBlockOut[b].end());
+        cullDone = true;
+    }
+#endif
     for (std::vector<IObject*>::const_iterator it = m_rendVisibleObjects.begin();
-         it != m_rendVisibleObjects.end(); ++it)
+         !cullDone && it != m_rendVisibleObjects.end(); ++it)
     {
         IObject* const object = *it;
         setObjectCullConsts(object, consts, subConsts);
         cullAndAddObjectHierarchy(object, out, predicator, consts, subConsts);
     }
+#if !DEDICATED
+    if (timed)                                                                            // [TEMP]
+    {
+        using namespace ::dice::hfe::mt;
+        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+        animProbeNs(CullObjects).fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(now - testsStart).count());
+        animProbeNs(CullQuery).fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(now - queryStart).count());
+    }
+#endif
 
     g_rendCulledObjectCount += static_cast<unsigned int>(out.size());
 }

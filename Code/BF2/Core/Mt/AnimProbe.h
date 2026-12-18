@@ -10,7 +10,7 @@ namespace dice {
 namespace hfe {
 namespace mt {
 
-enum AnimProbeId { AnimSoldierVisual, AnimSkeletonSolve, AnimSkeletonSample, AnimProbeCount };
+enum AnimProbeId { AnimSoldierVisual, AnimSkeletonSolve, AnimSkeletonSample, CullQuery, CullObjects, AnimProbeCount };
 
 inline std::atomic<long long>& animProbeNs(int id)
 {
