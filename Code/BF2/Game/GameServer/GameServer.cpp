@@ -5,6 +5,7 @@
 #if defined(__APPLE__) && !DEDICATED
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
+#include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "GameServer.h"
@@ -383,6 +384,7 @@ world::IPlayer* GameServer::createPlayerWithValidName(const std::string& name, i
 // Bot creation requires the AI singleton.
 int GameServer::createPlayer(const std::string& name, bool isAI)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     int id = 255;
 
     if (isAI)
@@ -2346,6 +2348,7 @@ void GameServer::sendGameEventToAllConnected(GameEvent* event) { _sendGameEventT
 
 void GameServer::_sendGameEventToAll(GameEvent* event, bool connectedOnly, bool playingOnly)
 {
+    ::dice::hfe::mt::beforeWorldChange();
 
     if (!eventSuppressedAtRoundEnd(event))
     {
@@ -2375,6 +2378,7 @@ void GameServer::resetConnections()
 
 void GameServer::_sendGameEvent(unsigned int connectionId, GameEvent* event, bool connectedOnly, bool playingOnly)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     IClientConnection* connection = getClient(static_cast<int>(connectionId));
     if (connection && !eventSuppressedAtRoundEnd(event))
     {
@@ -2507,6 +2511,26 @@ inline bool clientConnectionHandlePacketStatusNotification(IClientConnection* c,
 void clearPlayerActionsPerConnection(IClientConnection* connection);            // the rest of 0x80B4AD0 (325 B): the ActionBuffer trim
 } // namespace
 
+#if DEDICATED
+namespace {
+// [CHOSEN, not recovered] openbf2.mt.aiThread, see Core/Mt/SendOverlap.h. True: the AI pass of the next simulateFrame has
+// already run beside the send stage.
+bool g_aiRanAhead = false;
+
+struct SendStage
+{
+    GameServer* server;
+    float       elapsed;
+    static void run(void* self)
+    {
+        SendStage& stage = *static_cast<SendStage*>(self);
+        stage.server->updateConnections(stage.elapsed);
+        stage.server->processGameStateAndSendPackets(stage.elapsed);
+    }
+};
+} // namespace
+#endif
+
 // Advances server simulation and network traffic. Negative dt runs only receive,
 // connection update, and send during loading. Simulation uses fixed dt; networking
 // uses elapsed time from getDeltaTime. Recording sends after each simulation step.
@@ -2568,8 +2592,28 @@ bool GameServer::update(int steps, float dt)
         const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeNetSend);   // [TEMP]
         updateStateMasks();
         const float elapsed = getDeltaTime();
-        updateConnections(elapsed);
-        processGameStateAndSendPackets(elapsed);
+#if DEDICATED
+        if (::dice::hfe::mt::value(::dice::hfe::mt::AiThread) && steps > 0 && !g_aiRanAhead && !m_connections.empty()
+            && gameLogic->getGameStatus() == 1 && ai::g_aiInstance && ai::aiInstance()->isBotsGame())
+        {
+            const ::dice::hfe::mt::ParallelRegion region;       // first-use caches take their lock
+            ::dice::hfe::mt::SendOverlap& overlap = ::dice::hfe::mt::SendOverlap::instance();
+            SendStage stage = { this, elapsed };
+            overlap.start(&SendStage::run, &stage);
+            {
+                const ::dice::hfe::serverstats::ScopedTime aiTimer(::dice::hfe::serverstats::TimeAiAhead);    // [TEMP]
+                ai::aiInstance()->update(static_cast<double>(dt));
+            }
+            g_aiRanAhead = true;
+            const ::dice::hfe::serverstats::ScopedTime waitTimer(::dice::hfe::serverstats::TimeSendWait);     // [TEMP]
+            overlap.wait();
+        }
+        else
+#endif
+        {
+            updateConnections(elapsed);
+            processGameStateAndSendPackets(elapsed);
+        }
     }
 
 #if !DEDICATED
@@ -2971,7 +3015,13 @@ bool GameServer::simulateFrame(float dt)
     } tickHealthScope;
     gameLogic->update(dt);                                      // +0x20
     tickHealth().lap(TickHealth::StGame);                       // [TEMP]
-    if (gameLogic->getGameStatus() == 1)                        // +0x158: playing
+#if DEDICATED
+    const bool aiDone = g_aiRanAhead;                           // openbf2.mt.aiThread: the last send stage ran this pass
+    g_aiRanAhead = false;
+#else
+    const bool aiDone = false;
+#endif
+    if (!aiDone && gameLogic->getGameStatus() == 1)             // +0x158: playing
     {
 #if DEDICATED && !defined(_MSC_VER)
         ai::IAIInstance* const instance=ai::aiInstance();
@@ -3145,6 +3195,7 @@ void GameServer::authFailed(int connectionId, unsigned int reason)
 // BanList::_instance is deliberately dereferenced without a guard in both ports.
 void GameServer::kickPlayer(int connectionId, io::PResult reason, const std::string& text)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     BanList::_instance->alertOnKicked(connectionId);
     if (getClient(connectionId))
     {
@@ -4333,6 +4384,7 @@ int GameServer::IEventWrapper::getTargetId()
 // The optional AI remote-player cleanup is omitted until its entry interface is available.
 void GameServer::destroyPlayer(world::IPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     typedef world::object_detail::LayoutAccess L;
 
     if (!player)

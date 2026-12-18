@@ -48,6 +48,8 @@ enum Time
     TimeNetReceive = 0,     // received packets
     TimeNetSend,            // state masks, connections, game state packets
     TimePython,             // the Python host update
+    TimeAiAhead,            // openbf2.mt.aiThread: the AI pass that ran beside the send stage
+    TimeSendWait,           // openbf2.mt.aiThread: the game thread waited for the send stage after it
     TimeCount
 };
 
@@ -207,9 +209,10 @@ inline void report(const char* at, double windowSeconds, bool write)
         for (int i = 0; i < CountCount; ++i)
             std::fprintf(stderr, " %s %llu", countName(i), t->count[i]);
         std::fprintf(stderr, "\n[TEMP srvtime] at %s window %.1f s | total ms (worst single) | net receive %.0f (%.1f), "
-                             "net send %.0f (%.1f), python %.0f (%.1f)\n",
+                             "net send %.0f (%.1f), python %.0f (%.1f), ai beside send %.0f (%.1f), wait for send %.0f (%.1f)\n",
                      at, windowSeconds, t->ms[TimeNetReceive], t->maxMs[TimeNetReceive], t->ms[TimeNetSend],
-                     t->maxMs[TimeNetSend], t->ms[TimePython], t->maxMs[TimePython]);
+                     t->maxMs[TimeNetSend], t->ms[TimePython], t->maxMs[TimePython],
+                     t->ms[TimeAiAhead], t->maxMs[TimeAiAhead], t->ms[TimeSendWait], t->maxMs[TimeSendWait]);
         reportBots(at, t);
         std::fflush(stderr);
     }

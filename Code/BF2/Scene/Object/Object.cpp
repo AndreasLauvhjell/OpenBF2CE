@@ -29,10 +29,9 @@
 #include "ObjectPredicator.h"                    // getChilds' two predicators
 #include "../../IO/Stream/IStream.h"
 
-#if !DEDICATED
 #include "../../Core/Mt/MtSwitches.h"              // inParallelRegion
+#include <atomic>
 #include <mutex>
-#endif
 
 #include <algorithm>
 #include <cfloat>
@@ -72,7 +71,6 @@ namespace {
 // [CHOSEN, not recovered] The getters below fill caches and change m_flags on first use. While the object pass jobs run
 // (openbf2.mt.objectJobs) several threads ask the same objects, so every such write then happens under this lock. A dirty
 // bit is cleared after its value is written, so a reader that sees a clean bit needs no lock.
-#if !DEDICATED
 struct LazyStateLock
 {
     LazyStateLock() : m_on(::dice::hfe::mt::inParallelRegion()) { if (m_on) mutex().lock(); }
@@ -84,10 +82,6 @@ private:
     bool m_on;
 };
 inline void publishLazyValue() { std::atomic_thread_fence(std::memory_order_release); }
-#else
-struct LazyStateLock { LazyStateLock() {} ~LazyStateLock() {} };
-inline void publishLazyValue() {}
-#endif
 
 #if defined(_MSC_VER)
 template <typename Fn>

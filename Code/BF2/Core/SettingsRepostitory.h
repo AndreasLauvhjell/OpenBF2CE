@@ -34,10 +34,11 @@ public:
     // The caller must keep the referenced value alive while using the result.
     const V& get(const K& key, const V& defaultValue)
     {
-        m_last = m_map.find(key);
-        if (m_last == m_map.end())
+        // [CHOSEN, not recovered] Retail keeps the iterator in m_last. Two threads may ask at once (openbf2.mt.aiThread).
+        const iterator found = m_map.find(key);
+        if (found == m_map.end())
             return defaultValue;
-        return m_last->second;
+        return found->second;
     }
 
 // BF2VoipServer.exe 0x00406CE0
@@ -57,8 +58,7 @@ public:
 
     bool exists(const K& key)
     {
-        m_last = m_map.find(key);
-        return m_last != m_map.end();
+        return m_map.find(key) != m_map.end();
     }
 
     // Does not touch m_last, so an erase leaves the cache pointing at a freed node. Harmless as

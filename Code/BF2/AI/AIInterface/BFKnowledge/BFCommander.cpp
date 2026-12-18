@@ -1,6 +1,7 @@
 // [INFERRED] Source placement.
 
 #include "BFCommander.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 #include "IAIObject.h"
 #include "AIPlayer.h"
@@ -84,6 +85,7 @@ BFCommander::~BFCommander()
 // [CHOSEN] The image returns whatever the void call leaves in eax; 0 here (callers discard it).
 int BFCommander::applyAsCommander(IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     const int id = player->getId();
     static_cast<ISquadManager*>(squadManager)->applyForCommander(player->getSide(), id);
     return 0;
@@ -92,6 +94,7 @@ int BFCommander::applyAsCommander(IAIPlayer* player)
 // bf2 ELF 0x840F390: ISquadManager::resignCommander(side) (+0x68). Return as above.
 int BFCommander::retireAsCommander(IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     static_cast<ISquadManager*>(squadManager)->resignCommander(player->getSide());
     return 0;
 }
@@ -122,6 +125,7 @@ int BFCommander::giveDefendOrder(const Vec3& position, int a, int b, IAIObject* 
 // IObject::getNetworkable slot 54, ushort at +4).
 void BFCommander::giveOrder(const Vec3& position, int squadId, int team, IAIObject* target, SquadOrderType type)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     SquadOrder order;
     for (int i = 0; i < 3; ++i)
     {
@@ -145,12 +149,14 @@ void BFCommander::giveOrder(const Vec3& position, int squadId, int team, IAIObje
 // ELF 0x840F7F0. The squad argument is unused.
 void BFCommander::sendAttackMessage(int team, int /*squadId*/)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     playCommanderMessage(team, "attack_position");
 }
 
 // ELF 0x840F980.
 void BFCommander::sendDefendMessage(int team, int /*squadId*/)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     playCommanderMessage(team, "defend");
 }
 
@@ -160,6 +166,7 @@ void BFCommander::sendDefendMessage(int team, int /*squadId*/)
 // [CHOSEN, not recovered] The ELF leaves the last call's EAX; no caller reads it, 0 here.
 int BFCommander::fireArtillery(int team, int squadId, Vec2 position)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     ArtilleryEvent* const event = new ArtilleryEvent();
     event->m_target = position;
     event->m_artilleryType = ArtilleryEvent::ArtilleryTypeRequestFire;
@@ -177,6 +184,7 @@ int BFCommander::fireArtillery(int team, int squadId, Vec2 position)
 // ELF 0x840F530. Unlike fireArtillery, these producers do not guard squadId == -1.
 void BFCommander::sendUav(int team, int squadId, Vec2 position)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     UAVEvent* const event = new UAVEvent(position.x, position.y, team, false);
     eventManager->postEventNextUpdate(ECGameLogic, 15, event);
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
@@ -186,6 +194,7 @@ void BFCommander::sendUav(int team, int squadId, Vec2 position)
 // ELF 0x840F5E0.
 void BFCommander::dropSupply(int team, int squadId, Vec2 position)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     SupplyDropEvent* const event = new SupplyDropEvent(position.x, position.y, team);
     eventManager->postEventNextUpdate(ECGameLogic, 15, event);
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
@@ -195,6 +204,7 @@ void BFCommander::dropSupply(int team, int squadId, Vec2 position)
 // ELF 0x840F690. The producer deliberately leaves the trailing event byte untouched.
 void BFCommander::dropVehicle(int team, int squadId, Vec2 position)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     DropVehicleEvent* const event = new DropVehicleEvent(team, position);
     eventManager->postEventNextUpdate(ECGameLogic, 15, event);
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
@@ -204,6 +214,7 @@ void BFCommander::dropVehicle(int team, int squadId, Vec2 position)
 // ELF 0x840FB10. Acceptance state is cleared even when message lookup fails.
 void BFCommander::denyArtilleryRequest(int team, int squadId)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     playCommanderMessage(team, "artillery_deny");
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(0), false);
@@ -224,6 +235,7 @@ bool BFCommander::anyArtilleryPiecesLeft(int team)
 // ELF 0x840FD30. The capital A is attested by the mangled name.
 void BFCommander::ArtilleryUnavailable(int team, int squadId)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     playCommanderMessage(team, "artillery_unavailable");
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(0), false);
@@ -232,6 +244,7 @@ void BFCommander::ArtilleryUnavailable(int team, int squadId)
 // ELF 0x840FF00.
 void BFCommander::denySupplyRequest(int team, int squadId)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     playCommanderMessage(team, "supply_deny");
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(3), false);
@@ -240,6 +253,7 @@ void BFCommander::denySupplyRequest(int team, int squadId)
 // ELF 0x84100D0.
 void BFCommander::denyVehicleDropRequest(int team, int squadId)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     playCommanderMessage(team, "vehicledrop_deny");
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(2), false);
@@ -248,6 +262,7 @@ void BFCommander::denyVehicleDropRequest(int team, int squadId)
 // ELF 0x84102A0.
 void BFCommander::denyUavRequest(int team, int squadId)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     playCommanderMessage(team, "uav_deny");
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(
         team, squadId, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(1), false);

@@ -4,6 +4,7 @@
 // [RETIRE-WHEN: aidll-01-adapters] Complete and validate the remaining BFGame operations.
 
 #include "BFGame.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 #include "../../../Core/Debug.h"        // the no-settings report
 
@@ -528,6 +529,7 @@ bool BFGame::getIsPrecaching() const
 // [UNRESOLVED] the name of VehicleType 26.
 void BFGame::enemySpottedByAI(world::IPlayer* player, world::IObject* object) const
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (!game)
         return;
     unsigned short networkableId = 0;

@@ -1,6 +1,7 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
 #include "../../Platform/NumericPolicyCheck.h"
 #endif
+#include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 // Player registry with case-insensitive name lookup, ID lookup and inactive-player parking.
 // Also supplies team/squad views, score/rank scratch lists and player-class names.
@@ -136,6 +137,7 @@ IPlayer* PlayerManager::getLocalHumanPlayer()
 // m_playersByScore is an [INFERRED] historical name for that scratch list.
 const std::list<IPlayer*>& PlayerManager::getPlayers(int team)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_playersByScore.resize(0);
     for (std::list<IPlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
     {
@@ -154,6 +156,7 @@ const std::list<IPlayer*>& PlayerManager::getPlayers()
 // reuse scratch lists; typed player calls preserve PE/ELF slot differences.
 const std::list<IPlayer*>& PlayerManager::getPlayersInSquad(int team, int squad)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_playersByScore.resize(0);
     for (std::list<IPlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
     {
@@ -171,6 +174,7 @@ const std::list<IPlayer*>& PlayerManager::getPlayersInSquad(int team, int squad)
 // ELF 0x8300920 / PE 0x450CA0. Retail asks leader first, then team.
 const std::list<IPlayer*>& PlayerManager::getTeamSquadLeaders(int team)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_playersByScore.resize(0);
     for (std::list<IPlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
     {
@@ -197,6 +201,7 @@ int PlayerManager::getNrOfPlayersInSquad(int team, int squad)
 // ELF 0x8300AA0 / PE 0x450D40. The requested squad is excluded before its invitation bit is read.
 const std::list<IPlayer*>& PlayerManager::getInvitedPlayers(int team, int squad)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_playersByScore.resize(0);
     for (std::list<IPlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
     {
@@ -560,6 +565,7 @@ IPlayer* PlayerManager::getPlayerFromId(int id)
 // makes it the active player.
 void PlayerManager::addPlayer(IPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     // ELF 0x83003B4 (+0x1C) / PE 0x4508E7 (+0x30): before every registry mutation.
     SingletonServer::m_iNametagManager->addTouchItem(player);
 
@@ -581,6 +587,7 @@ void PlayerManager::addPlayer(IPlayer* player)
 // Requires the nametag singleton. Only servers notify Python before external destruction.
 void PlayerManager::removePlayer(IPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     SingletonServer::m_iNametagManager->removeItem(0, player);       // ELF +0x4C / PE +0x50
     m_playerNames.remove(player->getName());
     m_players.remove(player);
@@ -606,6 +613,7 @@ void PlayerManager::removePlayer(IPlayer* player)
 // id in m_playersById. A find followed by iterator erase, and no other state or ownership change.
 void PlayerManager::removePlayerId(int id)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     std::map<int, IPlayer*>::iterator byId = m_playersById.find(id);
     if (byId != m_playersById.end())
         m_playersById.erase(byId);
@@ -662,6 +670,7 @@ bool PlayerManager::reactivatePlayer(int id)
 // Negative IDs probe for a free slot but intentionally pass the original negative ID to the constructor.
 IPlayer* PlayerManager::createPlayer(unsigned int classId, const std::string& name, int playerId)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     (void)classId;      // deliberate - see above. Not an oversight.
 
     if (playerId < 0)
@@ -701,6 +710,7 @@ IPlayer* PlayerManager::createPlayer(unsigned int classId, const std::string& na
 // The virtual numeric overload receives that ID plus the original player name and requested ID.
 IPlayer* PlayerManager::createPlayer(const std::string& className, const std::string& name, int id)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     for (std::map<unsigned int, std::string>::iterator it = m_playerClasses.begin();
          it != m_playerClasses.end(); ++it)
     {

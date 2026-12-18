@@ -6,6 +6,8 @@
 #include "Player.h"
 #include "../../Platform/X87Compat.h"
 #include "../Objects/ActiveObjectArithmetic.h"
+#include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
+#include "../../Core/Mt/MtSwitches.h"      // inParallelRegion
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 
 #include "../../Core/Debug.h"
@@ -1759,6 +1761,10 @@ world::IObject* Player::getVehicle() const
     if (!(world::object_detail::LayoutAccess::flags(target) & 0x20))
         return target;                                  // the normal path
 
+    // [CHOSEN, not recovered] Several threads ask at once: the next call on the game thread drops the pointer.
+    if (::dice::hfe::mt::inParallelRegion())
+        return 0;
+
     // the drop. Everything below is a WeakPtr assignment to null, written out inline.
     Player* self = const_cast<Player*>(this);
 
@@ -1787,6 +1793,7 @@ int Player::getKit() const
 // here - GameServer::handleClientInfo hands it a kit id the client already chose.
 void Player::setKit(int kit)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_kit = kit;                                         // +0x54
 }
 
@@ -3018,6 +3025,7 @@ bool Player::getVOHelpMessagePlayed(int)
 // are silently rejected.
 void Player::setName(const std::string& name)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (world::playerManager->getPlayerFromName(name))
         return;                                     // taken - silently does nothing
 
@@ -4030,6 +4038,10 @@ world::IObject* Player::getDefaultVehicle()
     if (!(world::object_detail::LayoutAccess::flags(target) & 0x20))
         return target;                                  // the normal path
 
+    // [CHOSEN, not recovered] Several threads ask at once: the next call on the game thread drops the pointer.
+    if (::dice::hfe::mt::inParallelRegion())
+        return 0;
+
     // the drop. A WeakPtr assignment to null, written out inline.
     if (block)
     {
@@ -4074,6 +4086,7 @@ namespace {
 // directly, without its nametag notification; setting true leaves man-down unchanged.
 void Player::setIsAlive(bool alive)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (!alive)
         m_isManDown = false;                              // byte +0xCC  direct, NOT setIsManDown
     m_isAlive = alive;                                    // byte +0xB9
@@ -5322,6 +5335,7 @@ bool Player::_setVehicle(world::IObject* vehicle, int seat)
 // must be established first. Every normal return is true.
 bool Player::setVehicle(world::IObject* vehicle, int seat)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     world::IObject* current = getVehicle();                           // +0x48
 
     if (vehicle == current && seat == getInputId())                   // +0x50
@@ -5729,6 +5743,7 @@ void Player::handleInput(io::PlayerInput& input, float dt, unsigned int flags)
 // "not waiting to spawn", and setTeam below is what puts it back to 0.
 void Player::setSpawnGroup(int group)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_spawnGroup = group;                                            // +0xD4
 }
 
@@ -5738,6 +5753,7 @@ void Player::setSpawnGroup(int group)
 // Requires the nametag manager.
 void Player::setTeam(int team, bool keepVerifyPending)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (m_team == team)                                              // +0xBC
         return;
 

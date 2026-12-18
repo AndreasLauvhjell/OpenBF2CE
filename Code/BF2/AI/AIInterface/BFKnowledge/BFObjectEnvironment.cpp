@@ -2,6 +2,7 @@
 // [RETIRE-WHEN: aidll-01-adapters] Remove when the corresponding implementation is complete and validated.
 
 #include "BFObjectEnvironment.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 #include "../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 
 
@@ -1048,6 +1049,7 @@ bool BFObjectEnvironment::getAllStaticCollisionMeshes(std::list<MeshAndBoundingB
 
 bool BFObjectEnvironment::getAllStaticCollisionMeshesWithinBoundary(const Vec2& min, const Vec2& max, std::list<MeshAndBoundingBox>& meshes, std::list<WaterMesh>& water, std::map<const IAIObject*, DestroyableAddOnMesh>& addOns, std::list<MeshAndBoundingBox>& more, std::pair<Vec2, Vec2>& bounds, unsigned char team) const
 {
+    ::dice::hfe::mt::beforeWorldChange();
     // ELF 0x8403B20. The team parameter does not participate in this query.
     (void)team;
     std::vector<world::IObject*> objects;

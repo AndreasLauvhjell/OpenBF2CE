@@ -1,6 +1,7 @@
 // [INFERRED] Source placement.
 
 #include "BFGameEffector.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../../AIDLL/AI/Main/AISettingsInterfaces.h"   // IAISettings::getBotName
@@ -57,6 +58,7 @@ BFGameEffector::~BFGameEffector()
 // ELF 0x84004B0.
 int BFGameEffector::enterVehicle(IAIPlayer* player, IAIObject* vehicle)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     world::IObject* const object = vehicle->getObject();
     return game->enterVehicle(player->getPlayer(), object, false);
 }
@@ -65,6 +67,7 @@ int BFGameEffector::enterVehicle(IAIPlayer* player, IAIObject* vehicle)
 // ELF 0x8400500.
 int BFGameEffector::exitVehicle(IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     return game->exitVehicle(player->getPlayer(), true, true);
 }
 
@@ -74,6 +77,7 @@ int BFGameEffector::exitVehicle(IAIPlayer* player)
 // [CHOSEN, not recovered] destroyPlayer is void; the ELF answers its leftover AL. 0 here.
 int BFGameEffector::terminatePlayer(int playerId)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId);
     IGameServer* const server =
         game ? static_cast<IGameServer*>(game->queryInterface(IID_IGameServer)) : 0;
@@ -85,6 +89,7 @@ int BFGameEffector::terminatePlayer(int playerId)
 // ELF 0x8400780.
 int BFGameEffector::terminatePlayer(IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     world::IPlayer* const target = player->getPlayer();
     IGameServer* const server =
         game ? static_cast<IGameServer*>(game->queryInterface(IID_IGameServer)) : 0;
@@ -96,6 +101,7 @@ int BFGameEffector::terminatePlayer(IAIPlayer* player)
 // ELF 0x8400540.
 int BFGameEffector::addBot(int& a, int& b, std::string& name)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (name.empty())
     {
         const IAISettings* const settings =
@@ -128,6 +134,7 @@ int BFGameEffector::addBot(int& a, int& b, std::string& name)
 // ELF 0x8400620.
 int BFGameEffector::respawnBot(IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     return gameLogic->reSpawnPlayer(player->getPlayer());
 }
 
@@ -136,6 +143,7 @@ int BFGameEffector::respawnBot(IAIPlayer* player)
 // ELF 0x8400650.
 void BFGameEffector::forceSpawnBot(IAIPlayer* player, const Vec3& position, const Vec3& rotation)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (!settings->boolGet(std::string("GSIsServer"), false))
         return;
     std::pair<Vec3, Vec3> at(position, rotation);
@@ -148,6 +156,7 @@ void BFGameEffector::forceSpawnBot(IAIPlayer* player, const Vec3& position, cons
 // ELF 0x84007D0.
 int BFGameEffector::giveDamage(IAIObject* target, world::IPlayer* from, int type, float amount)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     world::IObject* const object = target->getObject();
     Vec3 position;
     position.x = 0.0f;
@@ -164,6 +173,7 @@ int BFGameEffector::giveDamage(IAIObject* target, world::IPlayer* from, int type
 // ELF 0x8400880. The final engine effect call has no return value.
 void BFGameEffector::playEffect(const Vec3& position, int a, int b)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     queueSoundEffect(position, a, b);
     const Vec3 up = { 0.0f, 1.0f, 0.0f };
     const world::IObjectTemplate* const effect = static_cast<const world::IObjectTemplate*>(
@@ -225,6 +235,7 @@ void BFGameEffector::queueSoundEffect(const Vec3& /*position*/, int /*materialA*
 // ELF 0x8400940.
 int BFGameEffector::suicide(IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     const int side = player->getSide();
     world::IPlayer* const from = player->getPlayer();
     IAIObject* const soldier = player->getSoldier();

@@ -1,6 +1,7 @@
 // [INFERRED] Source placement.
 
 #include "AIObjectPhysical.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 #include "../../AIDLL/AI/AIUtils/checkPointer.h"
 #include "AITemplatePhysical.h"
@@ -385,6 +386,7 @@ bool AIObjectPhysical::enablePhysics(int side)
         return false;
     if (!hasPhysicsEnabled())                                                       // +0x7C
     {
+        ::dice::hfe::mt::beforeWorldChange();
         m_physicsNode->setEnabled(true);                                            // +0x18
         responsePhysics(m_physicsNode->getObject())->setEnabled(true);              // +0x2C, +0x18
         resetPhysics(m_object->getObject(), true);
@@ -399,6 +401,7 @@ bool AIObjectPhysical::disablePhysics(int side)
         return false;
     if (hasPhysicsEnabled())
     {
+        ::dice::hfe::mt::beforeWorldChange();
         m_physicsNode->setEnabled(false);
         responsePhysics(m_physicsNode->getObject())->setEnabled(false);
     }

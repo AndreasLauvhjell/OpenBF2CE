@@ -1,6 +1,7 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
 #include "../../Platform/NumericPolicyCheck.h"
 #endif
+#include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 // Server rules: round state, tickets, spawning and authoritative gameplay events.
 // Path attested by __FILE__; recovery uses the symbolized dedicated ELF.
@@ -2080,6 +2081,7 @@ bool ServerGameLogic::selectTeam(world::IPlayer* player, int team)
 // The AI notification requires the player's current vehicle.
 bool ServerGameLogic::reSpawnPlayer(world::IPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (!player)
         return false;
 
@@ -2109,6 +2111,7 @@ bool ServerGameLogic::reSpawnPlayer(world::IPlayer* player)
 // [UNRESOLVED] The failed-kit branch's original expression is unknown; its null dereference remains.
 void ServerGameLogic::spawnPlayer(world::IPlayer* playerArg, std::pair<Vec3, Vec3>* at)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (!m_roundGoing)                                                  // +0x214
         return;
 
@@ -3100,6 +3103,7 @@ bool ServerGameLogic::giveDamage(world::IObject* object, float damage, world::IP
                                  world::IObject* vehicle, Vec3 position, Vec3 direction, int material,
                                  bool a13, bool canTK, bool noFriendlyFireMod)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (!object)
         return false;
     if (m_gameStatus != 1)                                                            // +0x34
@@ -3688,6 +3692,7 @@ bool ServerGameLogic::handleCollisionForResurrecter(world::IObject* projectile,
 // Requires valid vehicle and squad services on their unguarded paths.
 bool ServerGameLogic::killPlayer(world::IPlayer* player, bool a, bool b)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     typedef world::object_detail::LayoutAccess L;
 
     if (!player->getIsAlive())                                               // +0x6C

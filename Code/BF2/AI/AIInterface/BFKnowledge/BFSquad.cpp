@@ -1,6 +1,7 @@
 // [INFERRED] Source placement.
 
 #include "BFSquad.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 #include "AIPlayer.h"
 
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
@@ -61,6 +62,7 @@ int BFSquad::getNextEmptySquad(int team) const
 // Preserve id-before-side virtual calls.
 bool BFSquad::joinSquad(int squad, IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     const int playerId = player->getId();
     const int side = player->getSide();
     return static_cast<ISquadManager*>(squadManager)->addToSquad(side, squad, playerId);
@@ -70,6 +72,7 @@ bool BFSquad::joinSquad(int squad, IAIPlayer* player)
 // The ELF answers the zero-extended low byte of that void call; nothing reads it, 0 is answered.
 int BFSquad::exitSquad(int squad, IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     const int playerId = player->getId();
     const int side = player->getSide();
     static_cast<ISquadManager*>(squadManager)->removeFromSquad(side, squad, playerId, false);
@@ -95,6 +98,7 @@ bool BFSquad::isSquadLeader(int squad, IAIPlayer* player)
 // The ELF answers the low byte of that void call; nothing reads it, 0 is answered.
 int BFSquad::assignAsSquadLeader(int squad, IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     const int playerId = player->getId();
     const int side = player->getSide();
     static_cast<ISquadManager*>(squadManager)->setSquadLeader(side, squad, playerId, false);
@@ -105,6 +109,7 @@ int BFSquad::assignAsSquadLeader(int squad, IAIPlayer* player)
 // (setSquadLeader(side, squad, -1, false), whose void low byte the ELF answers; 0 here).
 int BFSquad::retireAsSquadLeader(int squad, IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     const int playerId = player->getId();
     if (playerId != static_cast<ISquadManager*>(squadManager)->getSquadLeader(player->getSide(), squad))
         return 1;
@@ -176,6 +181,7 @@ int BFSquad::declineCommanderMoveOrder(int squad, IAIPlayer* player)
 // [CHOSEN, not recovered] The ELF leaves the last call's EAX; no caller reads it, 0 here.
 int BFSquad::requestNewCommanderOrder(int squad, IAIPlayer* player)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (player->getIsAIPlayer())
         return 0;
     RequestEvent* const event =
@@ -189,6 +195,7 @@ int BFSquad::requestNewCommanderOrder(int squad, IAIPlayer* player)
 // point) and the target through the network id. The target argument is not read.
 world::IObject* BFSquad::getCommanderOrder(int a, int b, Vec3& position, IAIObject*)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     SquadOrder* const order = static_cast<ISquadManager*>(squadManager)->getSquadInfo(a, b)->getCommanderOrders();
     position = order->points[0];
     return io::networkManager->getObject(order->targetNetId);
@@ -197,6 +204,7 @@ world::IObject* BFSquad::getCommanderOrder(int a, int b, Vec3& position, IAIObje
 // bf2 0x8411020: the same for the squad order (ISquadInfo +0x10).
 world::IObject* BFSquad::getSquadOrder(int a, int b, Vec3& position, IAIObject*)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     SquadOrder* const order = static_cast<ISquadManager*>(squadManager)->getSquadInfo(a, b)->getSquadOrders();
     position = order->points[0];
     return io::networkManager->getObject(order->targetNetId);
@@ -207,6 +215,7 @@ world::IObject* BFSquad::getSquadOrder(int a, int b, Vec3& position, IAIObject*)
 // +0x2C is left unset as in the ELF. ISquadManager +0x44 issueSquadOrder(b, a, order, false).
 int BFSquad::issueOrder(const Vec3& position, int a, int b, IAIObject* target, int orderType)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     SquadOrder order;
     for (int i = 0; i < 3; ++i)
     {
@@ -232,6 +241,7 @@ int BFSquad::issueOrder(const Vec3& position, int a, int b, IAIObject* target, i
 // acceptance (RequestEvent type 2) or decline (type 3) is executed for the player and released.
 int BFSquad::acceptCommanderOrder(int squad, IAIPlayer* player, int orderType)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(player->getSide(), squad, true, static_cast<OrderType>(1),
                       static_cast<SquadOrderType>(orderType), false);
     if (player->getIsAIPlayer())
@@ -245,6 +255,7 @@ int BFSquad::acceptCommanderOrder(int squad, IAIPlayer* player, int orderType)
 
 int BFSquad::declineCommanderOrder(int squad, IAIPlayer* player, int orderType)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     static_cast<ISquadManager*>(squadManager)->setIsAccepted(player->getSide(), squad, false, static_cast<OrderType>(1),
                       static_cast<SquadOrderType>(orderType), false);
     if (player->getIsAIPlayer())

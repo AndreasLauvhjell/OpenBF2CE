@@ -1,6 +1,7 @@
 // Placement attested by the ELF's "AI/AIInterface/BFKnowledge/BFRadioComm.cpp" __FILE__ string.
 
 #include "BFRadioComm.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../../AIDLL/AI/AIUtils/checkPointer.h"
@@ -48,6 +49,7 @@ BFRadioComm::~BFRadioComm()
 // caller (CommunicationHub::filterAndSendAIRadioMessage) discards it.
 int BFRadioComm::sendAIRadioMessage(int playerId, ChannelMessageType channel, AIRadioChannelType type, unsigned char a, int b, unsigned char c, unsigned char d)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     int engineChannel;
     switch (static_cast<int>(type))
     {

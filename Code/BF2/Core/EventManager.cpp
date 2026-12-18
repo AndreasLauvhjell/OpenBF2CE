@@ -5,6 +5,7 @@
 // and destruction aborts if listeners remain. Non-sentinel dispatch calls getType twice.
 
 #include "EventManager.h"
+#include "../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 #include <cstdio>       // [TEMP] the leak probe
 #include <cstdlib>      // [TEMP] getenv
 #if defined(_WIN32)
@@ -135,6 +136,7 @@ void* EventManager::queryInterface(unsigned int iid) const
 // BF2VoipServer.exe 0x0040D390
 unsigned int EventManager::postEvent(EventCategory category, EventNode* node, float delay)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (node == 0)
         return 0;
 
@@ -170,6 +172,7 @@ unsigned int EventManager::postEvent(EventCategory category, EventNode* node, fl
 // BF2VoipServer.exe 0x0040D200
 unsigned int EventManager::postEvent(EventCategory category, unsigned int id, void* data, float delay)
 {
+    ::dice::hfe::mt::beforeWorldChange();
 #if !DEDICATED
     // BF2.exe 0x0068DB0E..0x0068DBC3: raw notifications additionally exempt
     // category 2, and validate before choosing allocation or immediate dispatch.
@@ -207,6 +210,7 @@ unsigned int EventManager::postEvent(EventCategory category, unsigned int id, vo
 // BF2VoipServer.exe 0x0040D4D0
 unsigned int EventManager::postEventNextUpdate(EventCategory category, EventNode* node)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (node == 0)
         return 0;
 
@@ -235,6 +239,7 @@ unsigned int EventManager::postEventNextUpdate(EventCategory category, EventNode
 // BF2VoipServer.exe 0x0040C9E0
 unsigned int EventManager::postEventNextUpdate(EventCategory category, unsigned int id, void* data)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     NotificationEventNode* node = new NotificationEventNode(id, data);
     return this->postEventNextUpdate(category, node);           // ELF +0x18 / PE +0x1C
 }
@@ -339,6 +344,7 @@ void EventManager::removePendingEvents()
 // BF2VoipServer.exe 0x0040CAC0
 bool EventManager::removeEvent(unsigned int eventId)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (eventId == 0)
         return false;
 

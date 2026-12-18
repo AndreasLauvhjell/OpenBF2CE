@@ -3,6 +3,7 @@
 
 #include "AIPlayer.h"
 #include "../../../Platform/X87Compat.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 #include <cmath>
 #include <cstdlib>
@@ -173,6 +174,7 @@ bool AIPlayer::getIsAlive() const
 // ELF 0x83FC520.
 void AIPlayer::setIsAlive(bool alive)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_player->setIsAlive(alive);
 }
 
@@ -210,6 +212,7 @@ bool AIPlayer::isParachuting() const
 // ELF 0x83FC610.
 void AIPlayer::setSpawnGroup(int group)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_player->setSpawnGroup(group);
 }
 
@@ -218,6 +221,7 @@ void AIPlayer::setSpawnGroup(int group)
 // ELF 0x83FC640.
 void AIPlayer::setSpawnKit(int kit)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_player->setKit(kit);
 }
 
@@ -386,6 +390,7 @@ float AIPlayer::getViewDistance()
 // ELF 0x83FC9A0.
 void AIPlayer::setViewDistance(float distance)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_viewDistance = distance;
 }
 
@@ -401,6 +406,7 @@ int AIPlayer::getSide()
 // ELF 0x83FC9D0.
 void AIPlayer::setSide(int side)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_player->setTeam(side, false);
 }
 
@@ -419,6 +425,7 @@ int AIPlayer::getNumShotsFired(IWeapon*)
 // ELF 0x83FC3D0.
 void AIPlayer::removePlayerFromGame()
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (aiInstance()->isShuttingDown())
         return;
     if (m_player && m_player->getIsAlive())
@@ -429,6 +436,7 @@ void AIPlayer::removePlayerFromGame()
 // ELF 0x83FCA10.
 void AIPlayer::setName(const std::string& name)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_player->setName(name);
 }
 
@@ -445,6 +453,7 @@ int AIPlayer::getScore()
 // ELF 0x83FCA70.
 void AIPlayer::setIsAIPlayer(bool isAI)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     m_player->setIsAIPlayer(isAI);
 }
 

@@ -1,5 +1,6 @@
 
 #include "AIObjectReal.h"
+#include "../../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 
 #include "AITemplate.h"
 #include "BFTimer.h"                                         // IBFTimer::getGameTime
@@ -253,6 +254,7 @@ void AIObjectReal::setSide(int side)
 // only the owning side may move the object.
 bool AIObjectReal::setPosition(const Vec3& position, int side)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (side != m_side)
         return false;
     m_object->setAbsolutePosition(position);                                        // +0x70
@@ -261,6 +263,7 @@ bool AIObjectReal::setPosition(const Vec3& position, int side)
 
 bool AIObjectReal::setTransformation(const Mat4& transformation, int side)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     if (side != m_side)
         return false;
     m_object->setAbsoluteTransformation(transformation);                            // +0x8C
@@ -271,6 +274,7 @@ bool AIObjectReal::setTransformation(const Mat4& transformation, int side)
 // Does nothing without a node; unordered targets take the <= branch in double precision.
 void AIObjectReal::striveForRotationalSpeed(int axis, float target, float step)
 {
+    ::dice::hfe::mt::beforeWorldChange();
     world::IPhysicsNode* const physics = static_cast<world::IPhysicsNode*>(
         world::object_detail::LayoutAccess::physicsNode(m_object));                // +0x44
     if (!physics)
@@ -310,6 +314,7 @@ bool AIObjectReal::isOfType(InformationType type) const
 // "Does not work" diagnostic.
 void AIObjectReal::releaseObjectFromSpawner()
 {
+    ::dice::hfe::mt::beforeWorldChange();
     world::IPlayerControlObject* const pco = findPlayerControlObject(m_object);
     pco->getObjectSpawnerId();                                                      // +0xBC, unguarded
     Debug(DebugTypeError, "AI/AIInterface/BFKnowledge/AIObjectReal.cpp", 399, "") << "Does not work!";
