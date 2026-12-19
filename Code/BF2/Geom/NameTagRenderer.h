@@ -4,6 +4,7 @@
 #ifndef GEOM_NAMETAGRENDERER_H
 #define GEOM_NAMETAGRENDERER_H
 
+#include "NametagDrawFrame.h"
 #include <cstddef>
 #include <map>
 #include <set>
@@ -149,6 +150,7 @@ public:
     // rebuildText: clear the slot's row, blit the rank icon, draw the name, rebuild both quads.
     // false: only the eight vertices' colour indices are refreshed. Either way m_dirty = 1.
     void bufferItem(NametagItem* item, bool rebuildText);
+    void bufferItemNow(const NtTextJob& job);   // [CHOSEN] the body; on the draw thread with openbf2.mt.nametagFrame
     // 0x101B0640, `retn 8`: UpdateSurface(the blank staging row -> row slot*16). The second argument
     // is never read (the only caller passes 0).
     void clearSlotRow(int slot, int unused);

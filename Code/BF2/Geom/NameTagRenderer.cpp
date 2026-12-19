@@ -6,6 +6,9 @@
 
 #include "NameTagRenderer.h"
 #include "StaticMesh.h"       // staticMeshControlObject (sub_10103CB0)
+#include "../Core/Mt/MtSwitches.h"
+#include <deque>
+#include <mutex>
 #include "NametagManager.h"   // the items and the draw closure's statics (s_pulse, s_maxCallDistance)
 
 #include "../RendDX9/RendDX9Base.h"
@@ -233,6 +236,8 @@ NameTagRenderer::NameTagRenderer()
 }
 
 
+static void ntForgetTextJobs();
+
 // Releases this renderer's resources, then unregisters its render-path listener.
 // The final instance releases shared icon/bar resources once per distinct texture;
 // shared maps retain their entries until process teardown. The member trees are destroyed after
@@ -241,6 +246,7 @@ NameTagRenderer::NameTagRenderer()
 // PE 0x101B2FE0
 NameTagRenderer::~NameTagRenderer()
 {
+    ntForgetTextJobs();                        // [CHOSEN] openbf2.mt.nametagFrame
     if (s_arrowTexture)
         releaseTexture(s_arrowTexture);
     if (m_arrowVertexBuffer)
@@ -514,13 +520,74 @@ void NameTagRenderer::clearSlotRow(int slot, int unused)
 // the first registered icon. The fallback/end iterator read remains unchecked.
 // [INFERRED] ranks 0/1 reserve no insignia width. Preserve odd-width texel alignment.
 
+// [CHOSEN, not recovered] openbf2.mt.nametagFrame: one queue, in order; each frame says up to which job it goes.
+static std::mutex             s_ntTextLock;
+static std::deque<NtTextJob>  s_ntTextJobs;
+static unsigned long long     s_ntTextPosted = 0;
+static unsigned long long     s_ntTextDone = 0;
+
+static void ntForgetTextJobs()
+{
+    std::lock_guard<std::mutex> hold(s_ntTextLock);
+    s_ntTextJobs.clear();
+    s_ntTextDone = s_ntTextPosted;
+}
+
+unsigned long long ntTextJobEnd()
+{
+    std::lock_guard<std::mutex> hold(s_ntTextLock);
+    return s_ntTextPosted;
+}
+
+void ntRunTextJobs(unsigned long long end)
+{
+    for (;;)
+    {
+        NtTextJob job;
+        {
+            std::lock_guard<std::mutex> hold(s_ntTextLock);
+            if (s_ntTextJobs.empty() || s_ntTextDone >= end)
+                return;
+            job = s_ntTextJobs.front();
+            s_ntTextJobs.pop_front();
+            ++s_ntTextDone;
+        }
+        job.renderer->bufferItemNow(job);
+    }
+}
+
 void NameTagRenderer::bufferItem(NametagItem* item, bool rebuildText)
 {
+    NtTextJob job;
+    job.m_slot = item->m_slot;
+    job.m_name = item->m_name;
+    job.m_rankIcon = item->m_rankIcon;
+    job.m_colorIndex = item->m_colorIndex;
+    job.m_flashColorIndex = item->m_flashColorIndex;
+    job.m_flags = item->m_flags;
+    job.m_arrowMode = item->m_arrowMode;
+    job.rebuildText = rebuildText;
+    job.renderer = this;
+    {
+        std::lock_guard<std::mutex> hold(s_ntTextLock);
+        if (::dice::hfe::mt::value(::dice::hfe::mt::NametagFrame) || !s_ntTextJobs.empty())   // never overtake a queued job
+        {
+            s_ntTextJobs.push_back(job);
+            ++s_ntTextPosted;
+            return;
+        }
+    }
+    bufferItemNow(job);
+}
+
+void NameTagRenderer::bufferItemNow(const NtTextJob& job)
+{
+    const bool rebuildText = job.rebuildText;
     // The item's fields used here: m_slot (the row in m_slots and the texture), m_name (the text
     // blitted into the row), m_rankIcon (the s_icons key blitted at the row's left, -1 = none),
     // m_colorIndex / m_flashColorIndex (the name quad's ColorArray pair, -1 = no cross-fade),
     // m_flags (bit 1: show the rank icon; bit 3: draw the name even in arrow mode) and m_arrowMode.
-    NametagItem& fields = *item;
+    const NtTextJob& fields = job;
 
     if (rebuildText)
         clearSlotRow(fields.m_slot, 0);

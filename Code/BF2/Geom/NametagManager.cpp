@@ -869,6 +869,16 @@ bool NametagManager::registerControlPointIcons(const renddx9abi::HostString& tea
 }
 
 
+// [CHOSEN, not recovered] openbf2.mt.nametagFrame: the draw does not read the item map when the last frames all carried their own
+// values, so add and remove need not wait. Three frames cover a draw that started before the switch was turned on.
+enum { kNtFreeAfter = 3 };
+static int s_ntOwnFrames = 0;
+static void ntWaitForItemReader()
+{
+    if (s_ntOwnFrames < kNtFreeAfter)
+        ::dice::hfe::mt::waitForDraw();       // 005 render 4: the overlapped draw reads the item map
+}
+
 // PE 0x10131260: the "Nametags" profiler is registered on first use (guard bit 0 at PE 0x1025D110,
 // object at PE 0x1025CEA8) and destroyed at exit.
 // [CHOSEN, not recovered] 005 step 6: openbf2.mt.nametagUpdate runs update() (game logic) on the game thread, before the draw
@@ -876,14 +886,29 @@ bool NametagManager::registerControlPointIcons(const renddx9abi::HostString& tea
 static bool s_updatedEarlySide[2] = { false, false };   // one flag per ring side: the next frame's update runs while this draw still reads its flag
 #define s_updatedEarly (s_updatedEarlySide[::dice::hfe::dx9rend::renderRingSide() & 1u])
 
+// [CHOSEN, not recovered] openbf2.mt.nametagFrame: the finished values per ring side; null = the draw reads the live items.
+static NtDrawFrame        s_ntFrames[2];
+static const NtDrawFrame* s_ntFrameOfSide[2] = { 0, 0 };
+
 void nametagManagerUpdateEarly()
 {
     s_updatedEarly = false;
+    const unsigned int side = ::dice::hfe::dx9rend::renderRingSide() & 1u;
+    s_ntFrameOfSide[side] = 0;
+    if (!::dice::hfe::mt::value(::dice::hfe::mt::NametagFrame))
+        s_ntOwnFrames = 0;
     NametagManager* const manager = nametagManager();
     if (!manager)
         return;
     manager->update();
     s_updatedEarly = true;
+    if (::dice::hfe::mt::value(::dice::hfe::mt::NametagFrame))
+    {
+        s_ntFrameOfSide[side] = &s_ntFrames[side];
+        ntBuildDrawFrame(s_ntFrames[side]);
+        if (s_ntOwnFrames < kNtFreeAfter)
+            ++s_ntOwnFrames;
+    }
 }
 
 void NametagManager::draw()
@@ -900,6 +925,17 @@ void NametagManager::draw()
     tempProbe = ft::probeSince(ft::PrNtUpdate, tempProbe);   // [TEMP]
     static const ft::Probe tempRendererProbe[3] = {
         ft::PrNtPlayers, ft::PrNtOrders, ft::PrNtObjects };   // [TEMP]
+    static NtDrawFrame liveFrame;
+    const unsigned int side = ::dice::hfe::dx9rend::renderRingSide() & 1u;
+    const NtDrawFrame* frame = s_ntFrameOfSide[side];
+    s_ntFrameOfSide[side] = 0;                // good for one draw
+    if (!frame)
+    {
+        ntBuildDrawFrame(liveFrame);
+        frame = &liveFrame;
+    }
+    g_ntDrawFrame = frame;
+    ntRunTextJobs(frame->textEnd);
     for (int type = TTObject; type >= TTPlayer; --type)   // 0x70C0, 0x3860, 0 - renderers 2, 1, 0
     {
         m_renderers[type].draw();
@@ -911,7 +947,7 @@ void NametagManager::draw()
 // Adds a player nametag. PE 0x101309D0
 bool NametagManager::addTouchItem(world::IPlayer* player)
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
+    ntWaitForItemReader();
     NametagItem* item;
     const NametagItemMap::iterator found = m_items.find(player->getId() + kNametagKeyPlayer);   // inline key
     if (found == m_items.end())
@@ -940,7 +976,7 @@ bool NametagManager::addTouchItem(world::IPlayer* player)
 // 0x10130A90, 243 B, retn 4.
 bool NametagManager::addTouchItem(world::ControlPoint* controlPoint)
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
+    ntWaitForItemReader();
     world::IObject* const object = controlPointObject(controlPoint);
     NametagItem* item;
     const NametagItemMap::iterator found = m_items.find(static_cast<int>(objectId(object)) + kNametagKeyObject);
@@ -979,7 +1015,7 @@ bool NametagManager::addTouchItem(world::ControlPoint* controlPoint)
 // vehicle drop, or anything else. Every exit, store and repeated call is the shipped one.
 bool NametagManager::addTouchItem(world::IObject* object)
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
+    ntWaitForItemReader();
     NametagItem* item;
     const NametagItemMap::iterator found = m_items.find(static_cast<int>(objectId(object)) + kNametagKeyObject);
     if (found != m_items.end())
@@ -1135,7 +1171,7 @@ bool NametagManager::addTouchItem(world::IObject* object)
 // 0x101310A0, 204 B, retn 0Ch.
 bool NametagManager::addTouchItem(SquadOrder* order, int orderType, const Vec3& position)
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
+    ntWaitForItemReader();
     const NametagItemMap::iterator found = m_items.find(orderType + kNametagKeyOrder);
     NametagItem* item = 0;
     if (found != m_items.end())
@@ -1164,7 +1200,7 @@ bool NametagManager::addTouchItem(SquadOrder* order, int orderType, const Vec3& 
 // 0x10131170, 226 B, retn 0Ch.
 bool NametagManager::addTouchItem(SquadOrder* order, int orderType, world::IObject* target)
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
+    ntWaitForItemReader();
     if (!target)
         return false;
 
@@ -1199,7 +1235,7 @@ bool NametagManager::addTouchItem(SquadOrder* order, int orderType, world::IObje
 // The "SwiffHost" singleton is not null-tested; the localisation result is discarded.
 bool NametagManager::addTouchItem(world::IObject* object, int team)
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
+    ntWaitForItemReader();
     IBase* const swiffHost = classManager->getSingleton(renddx9abi::HostString("SwiffHost"));
     HostWString localized;
     const renddx9abi::HostString key("KILLMESSAGE_VEHICLE_uav");
@@ -1310,7 +1346,7 @@ void NametagManager::removeAllItems()
 // 0x10130190, 119 B, retn 0Ch (slot +0x4C).
 void NametagManager::removeItem(int type, void* item, int orderType)
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
+    ntWaitForItemReader();
     switch (type)
     {
     case TTPlayer:
@@ -1332,7 +1368,7 @@ void NametagManager::removeItem(int type, void* item, int orderType)
 // key the squad order - whatever was meant.
 void NametagManager::removeItem(int type, void* item)
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
+    ntWaitForItemReader();
     switch (type)
     {
     case TTPlayer:

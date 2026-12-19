@@ -111,7 +111,7 @@ namespace {
 //   (m_dirty, +0xBD, is not read by this closure.)
 
 // flags bit n, as the image tests it (`shr reg, n; test reg8, 1`, or a byte test for bit 16).
-inline bool ntFlag(const NametagItem& item, unsigned int bit)
+template<class Item> inline bool ntFlag(const Item& item, unsigned int bit)
 {
     return ((item.m_flags >> bit) & 1u) != 0;
 }
@@ -167,7 +167,7 @@ world::IPlayer* ntViewingPlayer()
 // it). The tree's INametagManager spells the return void* [UNRESOLVED]; the cast lives here only.
 inline const Vec4* ntTransformations(int type)
 {
-    return static_cast<const Vec4*>(static_cast<const void*>(ntManager()->getTransformations(type)));
+    return static_cast<const Vec4*>(static_cast<const void*>(g_ntDrawFrame->transformations[type]));
 }
 
 // getItems() - +0x54 - the manager's item map by reference (`call [edx+54h]` then [eax+4]/[eax+8]:
@@ -296,6 +296,134 @@ const float kAmmoStatusScale = 0.06666667f;   // flt_10221DCC = 0x3D888889 (1/15
 } // anonymous namespace
 
 
+// [CHOSEN, not recovered] openbf2.mt.nametagFrame. The tests below are those the five draws made per item, in the same order;
+// only their place moved. A value of 1.0 means "no bar".
+const NtDrawFrame* g_ntDrawFrame = 0;
+
+static world::IAbilityGLComp* ntViewerAbility(world::IPlayer* viewer)
+{
+    world::IObject* const soldierObject = viewer->getDefaultVehicle();
+    if (!soldierObject)
+        return 0;
+    world::ISoldier* const soldier = static_cast<world::ISoldier*>(soldierObject->queryInterface(world::IID_ISoldier));
+    if (!soldier)
+        return 0;
+    world::Kit* const kit = soldier->getKit();
+    return kit ? ntKitAbility(kit) : 0;
+}
+
+static void ntCollectSeats(NtDrawFrame& frame, const NametagItem& item, world::IPlayer* player, world::IObject* vehicle)
+{
+    if (!ntFlag(item, 16) && vehicle->getParent() != 0)
+        return;
+    if (vehicle->getTemplate()->getClassID() == world::CID_SoldierTemplate)
+        return;
+    world::IObject* const defaultVehicle = player->getDefaultVehicle();
+    if (!defaultVehicle)
+        return;
+    world::IObject* const root = static_cast<world::IObject*>(staticMeshRootParent(defaultVehicle));
+    if (!root)
+        return;
+    world::IPlayerControlObject* const rootControl = static_cast<world::IPlayerControlObject*>(
+        root->queryInterface(world::IID_IPlayerControlObject));
+    if (!rootControl)
+        return;
+    std::unique_ptr<NtSeatMap> seatCopy;
+    const NtSeatMap& seats = *ntCopySeats(rootControl, seatCopy);
+    for (NtSeatMap::const_iterator seat = seats.begin(); seat != seats.end(); ++seat)
+    {
+        if (!seat->second->isOccupied())
+            continue;
+        world::IPlayer* const occupant = seat->second->getOccupingPlayer();
+        if (!occupant || !occupant->getDefaultVehicle())
+            continue;
+        world::ISoldier* const soldier = static_cast<world::ISoldier*>(
+            occupant->getDefaultVehicle()->queryInterface(world::IID_ISoldier));
+        if (soldier)
+            frame.seatKits.push_back(soldier->getKitType());
+    }
+}
+
+void ntBuildDrawFrame(NtDrawFrame& frame)
+{
+    INametagManager* const manager = ntManager();
+    world::IPlayer* const viewer = ntViewingPlayer();
+    frame.hasViewer = viewer != 0;
+    frame.demoPlayback = manager->isDemoPlayback();
+    frame.mapOn = manager->get3dMapOn();
+    frame.pulse = NametagManager::s_pulse;
+    frame.textEnd = ntTextJobEnd();
+    frame.healthBars = frame.ammoBars = frame.armourBars = false;
+    frame.items.clear();
+    frame.seatKits.clear();
+    if (!viewer)
+        return;
+
+    static const int colorCounts[3] = { 4, 1, 5 };                   // NametagManager's three initialize calls
+    for (int type = 0; type < 3; ++type)
+    {
+        std::memcpy(frame.colors[type], manager->getColors(type), colorCounts[type] * 4 * sizeof(float));
+        std::memcpy(frame.transformations[type], manager->getTransformations(type), sizeof(frame.transformations[type]));
+        std::memcpy(frame.alpha[type], manager->getAlphaArray(type), sizeof(frame.alpha[type]));
+    }
+    if (world::IAbilityGLComp* const ability = ntViewerAbility(viewer))
+    {
+        frame.healthBars = ability->getGLInfo()->hasHealingAbility != 0;
+        frame.ammoBars = ability->getGLInfo()->hasAmmoAbility != 0;
+    }
+    frame.armourBars = viewer->getKit() == kKitEngineer;
+    const int viewerTeam = viewer->getTeam();
+
+    const NtItemMap& items = ntItems();
+    for (NtItemMap::const_iterator it = items.begin(); it != items.end(); ++it)
+    {
+        NametagItem& item = *it->second;
+        NtDrawItem draw;
+        draw.m_slot = item.m_slot;
+        draw.m_type = item.m_type;
+        draw.m_distance = item.m_distance;
+        draw.m_viewDistance = item.m_viewDistance;
+        draw.m_colorIndex = item.m_colorIndex;
+        draw.m_icon = item.m_icon;
+        draw.m_callIcon = item.m_callIcon;
+        draw.m_flashColorIndex = item.m_flashColorIndex;
+        draw.m_elevationIcon = item.m_elevationIcon;
+        draw.m_iconRotation = item.m_iconRotation;
+        draw.m_flags = item.m_flags;
+        draw.m_arrowMode = item.m_arrowMode;
+        draw.m_inView = item.m_inView;
+        draw.health = draw.ammo = draw.armour = 1.0f;
+        draw.firstSeat = static_cast<unsigned int>(frame.seatKits.size());
+        if (item.m_type == 0 && item.m_inView && item.m_team == viewerTeam)
+        {
+            world::IPlayer* const player = ntItemPlayer(&item);
+            world::IObject* const vehicle = player ? player->getVehicle() : 0;
+            if (vehicle)
+            {
+                world::IObject* const soldierObject = player->getDefaultVehicle();
+                if (frame.healthBars && !item.m_arrowMode && vehicle == soldierObject)
+                    draw.health = NameTagRenderer::hitPointFraction(vehicle);
+                if (frame.ammoBars && !item.m_arrowMode && ntFlag(item, 16) && soldierObject)
+                {
+                    world::IPlayerControlObject* const control =
+                        static_cast<world::IPlayerControlObject*>(staticMeshControlObject(vehicle));
+                    if (control)
+                        draw.ammo = static_cast<float>(control->getAmmoStatus()) * kAmmoStatusScale;
+                }
+                if (frame.armourBars && ntFlag(item, 16)
+                    && vehicle->getTemplate()->getClassID() == world::CID_PlayerControlObjectTemplate
+                    && NametagManager::findArmorComponent(vehicle))
+                    draw.armour = NameTagRenderer::hitPointFraction(vehicle);
+                if (frame.mapOn)
+                    ntCollectSeats(frame, item, player, vehicle);
+            }
+        }
+        draw.seatCount = static_cast<unsigned int>(frame.seatKits.size()) - draw.firstSeat;
+        frame.items.push_back(draw);
+    }
+}
+
+
 // 0x101B3E50, 122 B - the per-renderer draw NametagManager::draw calls for renderers 2, 1, 0.
 
 // PE 0x101B3E50
@@ -303,13 +431,13 @@ const float kAmmoStatusScale = 0.06666667f;   // flt_10221DCC = 0x3D888889 (1/15
 // including a demo playback's names-only frame. The viewing-player gate is the inlined 0x101B0550.
 void NameTagRenderer::draw()
 {
-    if (!ntViewingPlayer())
+    if (!g_ntDrawFrame->hasViewer)
         return;
 
     dx9rend::stateManagerPush();
     uploadSlots();
     drawNames();
-    if (!ntManager()->isDemoPlayback())                              // +0x68, `test al,al`
+    if (!g_ntDrawFrame->demoPlayback)                              // +0x68, `test al,al`
     {
         drawArrows();
         drawArmorBarsAndVehicleIcons();
@@ -367,14 +495,14 @@ void NameTagRenderer::drawNames()
     ntParameter(s_effect, "FadeOut")
         ->setValue(fadeOut, 0);
     ntParameter(s_effect, "CrossFadeValue")
-        ->setValue(&NametagManager::s_pulse, 0);
+        ->setValue(&g_ntDrawFrame->pulse, 0);
 
-    s_colorArray->setValue(ntManager()->getColors(m_type),
+    s_colorArray->setValue(g_ntDrawFrame->colors[m_type],
                            static_cast<unsigned int>(m_colorCount));             // +0x34
-    s_transformationArray->setValue(ntManager()->getTransformations(m_type),
+    s_transformationArray->setValue(g_ntDrawFrame->transformations[m_type],
                                     static_cast<unsigned int>(m_slotCount));     // +0x38
     s_texLayer0->setValue(m_nameTexture, 0);
-    s_alphaArray->setValue(ntManager()->getAlphaArray(m_type),
+    s_alphaArray->setValue(g_ntDrawFrame->alpha[m_type],
                            static_cast<unsigned int>(m_slotCount));              // +0x3C
 
     dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
@@ -392,7 +520,7 @@ void NameTagRenderer::drawNames()
 void NameTagRenderer::drawArrows()
 {
     dx9rend::effectSetTechniqueByName(s_effect, ntNameNametagArrow);
-    if (ntItems().size() == 0)                                       // `cmp [eax+8],0; jbe`
+    if (g_ntDrawFrame->items.empty())                                       // `cmp [eax+8],0; jbe`
         return;
 
     dx9rend::effectBegin(s_effect);
@@ -411,10 +539,10 @@ void NameTagRenderer::drawArrows()
     ntParameter(s_effect, "AspectMul")
         ->setValue(aspectMul, 0);
 
-    const NtItemMap& items = ntItems();                              // the second getItems call
-    for (NtItemMap::const_iterator it = items.begin(); it != items.end(); ++it)
+    const std::vector<NtDrawItem>& items = g_ntDrawFrame->items;                              // the second getItems call
+    for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
     {
-        NametagItem& item = *it->second;
+        const NtDrawItem& item = *it;
         if (item.m_type != m_type || !item.m_arrowMode)
             continue;
 
@@ -466,26 +594,10 @@ void NameTagRenderer::drawHealthBars()
     if (m_type != 0)
         return;
 
-    world::IPlayer* const viewer = ntViewingPlayer();
-    if (!viewer)
-        return;
-    world::IObject* const viewerSoldierObject = viewer->getDefaultVehicle();     // PE +0xA0
-    if (!viewerSoldierObject)
-        return;
-    world::ISoldier* const viewerSoldier = static_cast<world::ISoldier*>(
-        viewerSoldierObject->queryInterface(world::IID_ISoldier));               // ds:10208D3C
-    if (!viewerSoldier)
-        return;
-    world::Kit* const viewerKit = viewerSoldier->getKit();                      // ISoldier +0x54
-    if (!viewerKit)
-        return;
-    world::IAbilityGLComp* const ability = ntKitAbility(viewerKit);
-    if (!ability)
-        return;
-    if (!ability->getGLInfo()->hasHealingAbility)                               // +0x38, byte 0
+    if (!g_ntDrawFrame->healthBars)
         return;
 
-    const NtItemMap& items = ntItems();
+    const std::vector<NtDrawItem>& items = g_ntDrawFrame->items;
     dx9rend::effectSetTechniqueByName(s_effect, ntNameNametagHealthbar);
     if (s_bars.size() == 0)                                          // dword_102670B8, `jbe`
         return;
@@ -500,31 +612,15 @@ void NameTagRenderer::drawHealthBars()
     ntParameter(s_effect, "ColorIndex2")
         ->setInt(0);
 
-    for (NtItemMap::const_iterator it = items.begin(); it != items.end(); ++it)
+    for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
     {
         if (m_type != 0)
             continue;
-        NametagItem* const touchItem = it->second;
-        NametagItem& item = *touchItem;
+        const NtDrawItem& item = *it;
         if (item.m_type != 0)
             continue;
-        if (item.m_team != viewer->getTeam())                        // PE +0xE4
-            continue;
-        if (!item.m_inView)
-            continue;
-        if (item.m_arrowMode)
-            continue;
-
-        world::IPlayer* const player = ntItemPlayer(touchItem);
-        if (!player)
-            continue;
-        world::IObject* const vehicle = player->getVehicle();        // PE +0x44
-        world::IObject* const soldierObject = player->getDefaultVehicle();   // PE +0xA0
-        if (!vehicle || !soldierObject || vehicle != soldierObject)
-            continue;
-
-        const float health = hitPointFraction(vehicle);
-        if (!(health < 0.5f))                                        // `fcomp; test ah,5; jp` - NaN skips
+        const float health = item.health;            // ntBuildDrawFrame asked the objects
+        if (!(health < 0.5f))
             continue;
 
         Vec4 translation = ntTransformations(m_type)[item.m_slot];
@@ -539,7 +635,7 @@ void NameTagRenderer::drawHealthBars()
         ntParameter(s_effect, "HealthBarTrans")
             ->setValue(&translation, 0);
         ntParameter(s_effect, "CrossFadeValue")
-            ->setValue(&NametagManager::s_pulse, 0);
+            ->setValue(&g_ntDrawFrame->pulse, 0);
         ntSetFadeOutB(s_effect, item.m_viewDistance, m_fadeStart, m_fadeEnd);
 
         NametagVertex* const vertices = static_cast<NametagVertex*>(
@@ -569,26 +665,10 @@ void NameTagRenderer::drawAmmoBars()
     if (m_type != 0)
         return;
 
-    world::IPlayer* const viewer = ntViewingPlayer();
-    if (!viewer)
-        return;
-    world::IObject* const viewerSoldierObject = viewer->getDefaultVehicle();     // PE +0xA0
-    if (!viewerSoldierObject)
-        return;
-    world::ISoldier* const viewerSoldier = static_cast<world::ISoldier*>(
-        viewerSoldierObject->queryInterface(world::IID_ISoldier));
-    if (!viewerSoldier)
-        return;
-    world::Kit* const viewerKit = viewerSoldier->getKit();
-    if (!viewerKit)
-        return;
-    world::IAbilityGLComp* const ability = ntKitAbility(viewerKit);
-    if (!ability)
-        return;
-    if (!ability->getGLInfo()->hasAmmoAbility)                                  // byte 2
+    if (!g_ntDrawFrame->ammoBars)
         return;
 
-    const NtItemMap& items = ntItems();
+    const std::vector<NtDrawItem>& items = g_ntDrawFrame->items;
     dx9rend::effectSetTechniqueByName(s_effect, ntNameNametagHealthbar);
     if (s_bars.size() == 0)
         return;
@@ -606,36 +686,14 @@ void NameTagRenderer::drawAmmoBars()
     ntParameter(s_effect, "ColorIndex2")
         ->setInt(0);
 
-    for (NtItemMap::const_iterator it = items.begin(); it != items.end(); ++it)
+    for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
     {
         if (m_type != 0)
             continue;
-        NametagItem* const touchItem = it->second;
-        NametagItem& item = *touchItem;
+        const NtDrawItem& item = *it;
         if (item.m_type != 0)
             continue;
-        if (item.m_team != viewer->getTeam())
-            continue;
-        if (item.m_arrowMode)
-            continue;
-        if (!item.m_inView)
-            continue;
-        if (!ntFlag(item, 16))                                       // `test byte [esi+0BAh],1`
-            continue;
-
-        world::IPlayer* const player = ntItemPlayer(touchItem);
-        if (!player)
-            continue;
-        world::IObject* const vehicle = player->getVehicle();
-        world::IObject* const soldierObject = player->getDefaultVehicle();
-        if (!vehicle || !soldierObject)
-            continue;
-        world::IPlayerControlObject* const control =
-            static_cast<world::IPlayerControlObject*>(staticMeshControlObject(vehicle));   // sub_10103CB0
-        if (!control)
-            continue;
-
-        const float ammo = static_cast<float>(control->getAmmoStatus()) * kAmmoStatusScale;   // +0x14C
+        const float ammo = item.ammo;
         if (!(ammo < 0.5f))
             continue;
 
@@ -680,7 +738,7 @@ void NameTagRenderer::drawAmmoBars()
 
 void NameTagRenderer::drawIcons()
 {
-    const NtItemMap& items = ntItems();
+    const std::vector<NtDrawItem>& items = g_ntDrawFrame->items;
     if (items.size() == 0)
         return;
 
@@ -688,14 +746,14 @@ void NameTagRenderer::drawIcons()
     dx9rend::effectBegin(s_effect);
     dx9rend::effectBeginPass(s_effect, 0);
 
-    for (NtItemMap::const_iterator it = items.begin(); it != items.end(); ++it)
+    for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
     {
-        NametagItem& item = *it->second;
+        const NtDrawItem& item = *it;
         if (item.m_type != m_type)
             continue;
         if (!ntFlag(item, 4))
             continue;
-        if (!ntManager()->get3dMapOn() && !ntFlag(item, 17)
+        if (!g_ntDrawFrame->mapOn && !ntFlag(item, 17)
             && !(ntFlag(item, 14) && item.m_arrowMode))
             continue;
         if (!item.m_inView && !(ntFlag(item, 5) && ntFlag(item, 14)))
@@ -761,7 +819,7 @@ void NameTagRenderer::drawIcons()
 
         float crossFade = (1.0f - ntClamp(static_cast<float>(item.m_distance) /
                                               NametagManager::s_maxCallDistance, 0.0f, 1.0f) * 0.5f)
-                          * NametagManager::s_pulse;
+                          * g_ntDrawFrame->pulse;
         ntParameter(s_effect, "CrossFadeValue")
             ->setValue(&crossFade, 0);
 
@@ -812,15 +870,14 @@ void NameTagRenderer::drawIcons()
 // unsigned-to-float width/height conversions match)
 void NameTagRenderer::drawArmorBarsAndVehicleIcons()
 {
-    world::IPlayer* const viewer = ntViewingPlayer();
-    if (!viewer)
+    if (!g_ntDrawFrame->hasViewer)
         return;
 
-    const NtItemMap& items = ntItems();
+    const std::vector<NtDrawItem>& items = g_ntDrawFrame->items;
     dx9rend::effectSetTechniqueByName(s_effect, ntNameNametagHealthbar);
 
     // part 1: armour bars
-    if (s_bars.size() != 0 && viewer->getKit() == kKitEngineer)                 // PE +0x16C
+    if (s_bars.size() != 0 && g_ntDrawFrame->armourBars)
     {
         const BarMap::iterator bar = s_bars.find(kICArmorBar);       // unchecked
         dx9rend::effectBegin(s_effect);
@@ -835,32 +892,14 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
         ntParameter(s_effect, "ColorIndex2")
             ->setInt(0);
 
-        for (NtItemMap::const_iterator it = items.begin(); it != items.end(); ++it)
+        for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
         {
             if (m_type != 0)
                 continue;
-            NametagItem* const touchItem = it->second;
-            NametagItem& item = *touchItem;
+            const NtDrawItem& item = *it;
             if (item.m_type != 0)
                 continue;
-            if (item.m_team != viewer->getTeam())
-                continue;
-            if (!item.m_inView)
-                continue;
-            if (!ntFlag(item, 16))
-                continue;
-
-            world::IPlayer* const player = ntItemPlayer(touchItem);
-            if (!player)
-                continue;
-            world::IObject* const vehicle = player->getVehicle();
-            if (!vehicle)
-                continue;
-            if (vehicle->getTemplate()->getClassID() != world::CID_PlayerControlObjectTemplate)
-                continue;                                            // template +0x14, vslot +0x10
-            if (!NametagManager::findArmorComponent(vehicle))
-                continue;
-            const float armour = hitPointFraction(vehicle);          // walks it again
+            const float armour = item.armour;
             if (!(armour < 0.5f))
                 continue;
 
@@ -883,7 +922,7 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
     }
 
     // part 2: the medic / repair / ammo icons over supply vehicles
-    if (s_icons.size() == 0 || !ntManager()->get3dMapOn())           // dword_102670AC, +0x58
+    if (s_icons.size() == 0 || !g_ntDrawFrame->mapOn)           // dword_102670AC, +0x58
         return;
 
     const IconMap::iterator medicIcon  = s_icons.find(kICVehicleMedic);    // [ebp-50h]
@@ -893,64 +932,22 @@ void NameTagRenderer::drawArmorBarsAndVehicleIcons()
     dx9rend::effectBegin(s_effect);
     dx9rend::effectBeginPass(s_effect, 0);
 
-    for (NtItemMap::const_iterator it = items.begin(); it != items.end(); ++it)
+    for (std::vector<NtDrawItem>::const_iterator it = items.begin(); it != items.end(); ++it)
     {
         if (m_type != 0)
             continue;
-        NametagItem* const touchItem = it->second;
-        NametagItem& item = *touchItem;
+        const NtDrawItem& item = *it;
         if (item.m_type != 0)
             continue;
-        if (!item.m_inView)
-            continue;
-        world::IPlayer* const teamViewer = ntViewingPlayer();        // inlined per item
-        if (teamViewer && item.m_team != teamViewer->getTeam())
-            continue;
-
-        world::IPlayer* const player = ntItemPlayer(touchItem);      // inlined here in the image
-        if (!player)
-            continue;
-        world::IObject* const vehicle = player->getVehicle();
-        if (!vehicle)
-            continue;
-        if (!ntFlag(item, 16) && vehicle->getParent() != 0)          // the raw +0x28 read
-            continue;
-        world::IObject* const defaultVehicle = player->getDefaultVehicle();
-        if (!defaultVehicle)
-            continue;
-        world::IObject* const root =
-            static_cast<world::IObject*>(staticMeshRootParent(defaultVehicle));
-        if (!root)
-            continue;
-        world::IPlayerControlObject* const rootControl = static_cast<world::IPlayerControlObject*>(
-            root->queryInterface(world::IID_IPlayerControlObject));
-        if (!rootControl)
-            continue;
-
-        std::unique_ptr<NtSeatMap> seatCopy;
-        const NtSeatMap& seats = *ntCopySeats(rootControl, seatCopy);
-        for (NtSeatMap::const_iterator seat = seats.begin(); seat != seats.end(); ++seat)
+        for (unsigned int seat = 0; seat < item.seatCount; ++seat)
         {
-            world::IPlayerControlObject* const seatControl = seat->second;
-            if (!seatControl->isOccupied())                          // +0x18
-                continue;
-            world::IPlayer* const occupant = seatControl->getOccupingPlayer();   // +0x10
-            if (!occupant)
-                continue;
-            world::ISoldier* const occupantSoldier = static_cast<world::ISoldier*>(
-                occupant->getDefaultVehicle()->queryInterface(world::IID_ISoldier));   // unguarded
-            if (!occupantSoldier)
-                continue;
-            if (vehicle->getTemplate()->getClassID() == world::CID_SoldierTemplate)
-                continue;
-
             bool medic = false;                                      // bl
             bool repair = false;                                     // [ebp-9]
             bool ammo = false;                                       // [ebp-1]
             IconMap::iterator icon;
             if (item.m_callIcon != -1)
                 icon = s_icons.find(item.m_callIcon);                // dead - overwritten below
-            switch (occupantSoldier->getKitType())                   // ISoldier +0x58
+            switch (g_ntDrawFrame->seatKits[item.firstSeat + seat])
             {
             case kKitSupport:
                 icon = ammoIcon;
