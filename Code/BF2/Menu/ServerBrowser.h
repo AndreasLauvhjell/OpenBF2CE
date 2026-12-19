@@ -35,6 +35,9 @@ public:
     bool  fillRecord(SBServer server, ui::ServerBrowserRecord* out, bool full, bool useCached) override;            // +0x40
     bool  fillLocalRecord(ui::ServerBrowserRecord* out) override;           // +0x44
     bool  queryAddress(const std::string& address, int port, bool viaMaster) override;         // +0x48
+    // [CHOSEN, not recovered] queryAddress without the wait for the answer (openbf2.mt.historyAsync). update()
+    // receives the answer or the timeout. Not a slot.
+    bool  queryAddressAsync(const std::string& address, int port);
     bool  removeAddress(const std::string& address, int port) override;    // +0x4C
     std::string& getFilter() override;                                      // +0x50
     void  setFilter(const std::string& filter) override;                    // +0x54

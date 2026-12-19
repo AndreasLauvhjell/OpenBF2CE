@@ -678,6 +678,15 @@ bool ServerBrowser::queryAddress(const std::string& address, int port, bool viaM
                                     viaMaster ? SBTrue : SBFalse, SBFalse, SBTrue) == sbe_noerror;
 }
 
+// [CHOSEN, not recovered] See the header. Same query as queryAddress, only async.
+bool ServerBrowser::queryAddressAsync(const std::string& address, int port)
+{
+    if (!m_browser)
+        return false;
+    return ServerBrowserAuxUpdateIP(m_browser, address.c_str(), static_cast<unsigned short>(port),
+                                    SBFalse, SBTrue, SBTrue) == sbe_noerror;
+}
+
 // BF2.exe 0x00482530.
 bool ServerBrowser::removeAddress(const std::string& address, int port)
 {

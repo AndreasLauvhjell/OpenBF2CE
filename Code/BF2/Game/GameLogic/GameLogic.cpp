@@ -70,6 +70,7 @@
 #include "../../Core/SettingsRepostitory.h"    // settings - intSet / stringSet
 #include "../../Core/EventManager.h"           // eventManager - postEvent(cat, id, void*, float)
 #include "../../Core/StringUtil.h"             // getLowerCase, compareIgnoreCase, formatString
+#include "../../Core/LoadLog.h"                // [TEMP] BF2_LOAD_LOG
 #include "../../Core/LoadStat.h"               // loadStat - beginLoadStats resets it
 #include "../SingletonServer.h"                // m_iNametagManager - the CEPostLoad arm
 #include "../../IO/Network/NetworkManager.h"   // getObject / regressNetworkableIds
@@ -460,6 +461,7 @@ bool GameLogic::load(const std::string& levelPath)
     if (m_isLevelLoaded || m_byte1B0)
         return false;
 
+    loadlog::Zone zone("logic: archives and level scripts");            // [TEMP] BF2_LOAD_LOG
     // the bare level name: strip the leading "Levels/" (first min(7, len) chars) and the
     //      trailing '/' (0x80CE1C0-0x80CE26A)
     std::string levelName(levelPath);
@@ -591,6 +593,7 @@ bool GameLogic::load(const std::string& levelPath)
         runScript(std::string("AI/AIBehaviours.ai"));
     }
 
+    zone.next("logic: object scripts");
     // the object sweep and the material settings (0x80CEF28-0x80CF1B0)
     if (!loadAllConFiles(std::string("Objects/")))             // virtual +0x2EC - ITS bool gates
         return false;
@@ -598,6 +601,7 @@ bool GameLogic::load(const std::string& levelPath)
     if (m_byte1B0)
         return false;
 
+    zone.next("logic: level init and voices");
     // the level's own Init.con, voices, and the side tag (0x80CF264-0x80CF2B9)
     if (!loadInitFile(levelPath))                              // virtual +0x2E8 - gates the rest
         return false;
@@ -606,6 +610,7 @@ bool GameLogic::load(const std::string& levelPath)
         return false;
     const char* side = isServer() ? "host" : "client";         // the cmov at 0x80CF2B9
 
+    zone.next("logic: AI scripts");
     // the AI chain (0x80D0514-0x80D1D5A, hoisted; runs here, before the object scripts)
     if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
     {
@@ -627,6 +632,7 @@ bool GameLogic::load(const std::string& levelPath)
             return false;
     }
 
+    zone.next("logic: static objects");
     // the object scripts (0x80CF2E0-0x80CFA92): tear down the old world at the fork point,
     //      then StaticObjects -> convert -> GamePlayObjects -> score
     world::objectManager->destroyObjects();                    // +0x98
@@ -634,6 +640,7 @@ bool GameLogic::load(const std::string& levelPath)
     if (m_byte1B0 || !convertDynamicObjects())
         return false;
 
+    zone.next("logic: game mode objects");
     const std::string sizeDir = formatString("GameModes/%s/%d/", gameMode.c_str(), chosenSize);
     const bool gpoLoaded = runScriptArg1(levelPath + sizeDir + "GamePlayObjects.con",
                                          std::string(side));   // v_arg1 = host/client
@@ -654,6 +661,7 @@ bool GameLogic::load(const std::string& levelPath)
     // the precache bracket (0x80CFBB2-0x80CFC8C)
     world::objectManager->destroyObjects();
     world::objectManager->getAllRegisteredObjects();           // +0xB4, result discarded
+    zone.next("logic: precache");
     world::ObjectTemplate::setIsPreCaching(true);              // the static global twin
     m_isPrecaching = true;
     world::objectTemplateManager->preCacheObjects();           // +0x74

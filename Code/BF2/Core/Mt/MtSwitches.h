@@ -78,6 +78,7 @@ enum Item
     MasksBeside,        // 0|1  server, with aiThread: the state masks of the tick are built by the send stage, so they run beside the AI too (default 1)
     SpawnGroupTicks,    // 0|1  server: whether a spawn group is open is looked up 30 times a second as in retail, not on every tick of a faster server (default 1)
     EffectInputs,       // 0|1  an effect bundle finds only the speed, height and engine values that its own table uses, and none without a particle system or sound (default 1)
+    HistoryAsync,       // 0|1  client: the saved favourite and history servers are asked without waiting for their answers (default 1; 0 = retail: up to 2.5 s for each server that does not answer, at program start)
     ItemCount
 };
 
@@ -85,7 +86,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync" };
     return names[item];
 }
 
@@ -157,6 +158,7 @@ inline void initialise(Table& t)
     t.value[MasksBeside] = 1;
     t.value[SpawnGroupTicks] = 1;
     t.value[EffectInputs] = 1;
+    t.value[HistoryAsync] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;

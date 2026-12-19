@@ -6,6 +6,8 @@
 
 #include "EventManager.h"
 #include "../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
+#include "LoadLog.h"    // [TEMP] BF2_LOAD_LOG
+#include <typeinfo>     // [TEMP] names of the load listeners
 #include <cstdio>       // [TEMP] the leak probe
 #include <cstdlib>      // [TEMP] getenv
 #if defined(_WIN32)
@@ -404,9 +406,21 @@ void EventManager::dispatchEvent(EventNode* node)
 
     // Select the handler list once, but re-read the event category for each callback.
     Handler* h = m_handlers[node->m_category];
+    // [TEMP] BF2_LOAD_LOG: one row per listener of the three load events (before, after, resources loaded).
+    const bool logLoad = node->m_category == ECCore && (id == 2 || id == 3 || id == 7) && loadlog::file() != 0;
     while (h != 0)
     {
-        h->m_listener->handleEvent(node->m_category, id, node, userData);
+        if (logLoad)
+        {
+            char name[200];
+            const char* type = "?";
+            try { type = typeid(*h->m_listener).name(); } catch (...) {}
+            std::snprintf(name, sizeof(name), "core event %u: %s", id, type);
+            loadlog::Zone zone(name);
+            h->m_listener->handleEvent(node->m_category, id, node, userData);
+        }
+        else
+            h->m_listener->handleEvent(node->m_category, id, node, userData);
         h = h->m_next;
     }
 

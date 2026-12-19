@@ -4,6 +4,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #if defined(__APPLE__) && !DEDICATED
+#include "../Core/LoadLog.h"     // [TEMP] BF2_LOAD_LOG
 #include "../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
 #include "../../RendDX9Abi/HfeAbi.h"
@@ -273,18 +274,23 @@ void ResourceManager::preLoadLevel()
 
 void ResourceManager::postLoadLevel()
 {
+    ::dice::hfe::loadlog::Zone zone("renderer: overgrowth");            // [TEMP] BF2_LOAD_LOG
     overGrowthPreLoadResources();
+    zone.next("renderer: unused buffers and particles");
     eventManager->postEvent(ECHud, 7, const_cast<char*>("Loading Geometries.."), 0.0f);
     bufferManagerCollectUnused();
     geom::particleSystemManagerPostLoadLevel(
         static_cast<geom::IParticleSystemManager*>(geom::g_ParticleSystemManager));
     // Four real System +0x18 (PE) calls. Even though the results are discarded, preserve calls.
     g_system->getWallClockTime();
+    zone.next("renderer: meshes");
     static_cast<geom::IGeometryTemplateManager*>(geom::g_GeometryTemplateManager)->loadUsedTemplates();
     g_system->getWallClockTime();
     eventManager->postEvent(ECHud, 7, const_cast<char*>("Loading Textures.."), 0.0f);
     g_system->getWallClockTime();
+    zone.next("renderer: textures");
     textureManagerSweep();
+    zone.next("renderer: rest");
     g_system->getWallClockTime();
     m_ready = 0;
     if (readLevelLoadBoolSetting("GSManagedTextures", true)) {

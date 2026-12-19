@@ -3,6 +3,7 @@
 // Keep the recovered lifecycle and dispatch ordering; method-level exceptions remain at their sites.
 
 #if defined(__APPLE__) && !DEDICATED
+#include "../../Core/LoadLog.h"  // [TEMP] BF2_LOAD_LOG
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
 #include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
@@ -740,6 +741,7 @@ bool GameServer::loadPath(const std::string& levelName)
     if (aiSingleton)
         aiSingleton->init();
 
+    loadlog::Zone zone("server: level load after the AI init");         // [TEMP] BF2_LOAD_LOG
     bool loaded = gameLogic->load(path);                    // IGameLogic +0x14 - THE .con files RUN
     if (!loaded)
         return handleUnloadLevel();                         // returns handleUnloadLevel's OWN bool

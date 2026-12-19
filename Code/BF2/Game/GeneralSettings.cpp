@@ -12,6 +12,9 @@
 #include "../Core/SmartItf.h"
 #include "../Menu/ISwiffHost.h"
 #include "../Menu/IServerBrowser.h"
+#include "../Menu/ServerBrowser.h"          // queryAddressAsync
+#include "../Core/Mt/MtSwitches.h"          // openbf2.mt.historyAsync
+#include "../Core/LoadLog.h"                // [TEMP] BF2_LOAD_LOG
 #include "../Core/MsvcCrtCompat.h"          // [CHOSEN, not recovered] __time32_t/_time32 outside MSVC
 #if !DEDICATED
 #include "Main/BF2ClientSeams.h"          // hudManager (ds:0xA10890)
@@ -27,6 +30,24 @@
 #include "../Menu/HudMessages.h"
 
 namespace dice { namespace hfe {
+namespace {
+// [CHOSEN, not recovered] Retail waits for the answer of each saved server, up to 2.5 s for one that is gone,
+// also at program start when the profile is read. openbf2.mt.historyAsync sends the query and goes on.
+void querySavedServer(ui::ISwiffHost* host, const std::string& listName, const std::string& address, int queryPort)
+{
+    loadlog::Zone zone("saved server query");                           // [TEMP]
+    ui::IServerBrowser* const list = host->getServerList(listName);
+#if !DEDICATED
+    if (list && mt::value(mt::HistoryAsync))
+    {
+        static_cast<ServerBrowser*>(list)->queryAddressAsync(address, queryPort);
+        return;
+    }
+#endif
+    list->queryAddress(address, queryPort, false);                      // +0x7C, +0x48
+}
+} // namespace
+
 // Demo launches force auto-ready; ordinary launches use the saved setting.
 // BF2.exe 0x004B5140.
 bool GeneralSettings::getAutoReady() const
@@ -54,7 +75,7 @@ void GeneralSettings::addFavouriteServer(const std::string& address, int queryPo
     }
     if (host) {
         const std::string listName("favourites");
-        host->getServerList(listName)->queryAddress(address, queryPort, false);
+        querySavedServer(host, listName, address, queryPort);
     }
     m_favouriteServers.push_back(entry); // PE4B7A20, native vector operation
     if (findServerHistory(address, queryPort))                          // +0x150
@@ -119,7 +140,7 @@ void GeneralSettings::addServerHistory(const std::string& address, int queryPort
         if (host)
         {
             const std::string listName("history");
-            host->getServerList(listName)->queryAddress(address, queryPort, false);   // +0x7C, +0x48
+            querySavedServer(host, listName, address, queryPort);
         }
         m_serverHistory.push_back(entry);
     }
@@ -135,7 +156,7 @@ void GeneralSettings::addServerHistory(const std::string& address, int queryPort
         if (host)
         {
             const std::string listName("history");
-            host->getServerList(listName)->queryAddress(address, queryPort, false);
+            querySavedServer(host, listName, address, queryPort);
         }
     }
 

@@ -432,6 +432,7 @@ BF2_MT_CONSOLE("mt.playerFrameOnce", PlayerFrameOnce)
 BF2_MT_CONSOLE("mt.masksBeside", MasksBeside)
 BF2_MT_CONSOLE("mt.spawnGroupTicks", SpawnGroupTicks)
 BF2_MT_CONSOLE("mt.effectInputs", EffectInputs)
+BF2_MT_CONSOLE("mt.historyAsync", HistoryAsync)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

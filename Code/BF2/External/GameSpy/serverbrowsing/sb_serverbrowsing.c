@@ -425,7 +425,12 @@ void ServerBrowserRemoveIPA(ServerBrowser sb, const char *ip, unsigned short por
 {
 	int i = SBServerListFindServerByIP(&sb->list, inet_addr(ip), htons(port));
 	if (i != -1)
+	{
+		// [CHOSEN, not recovered] With openbf2.mt.historyAsync the server can still have an open query. Take it
+		// out of the query queues first: they would keep a pointer to the freed server.
+		SBQueryEngineRemoveServerFromFIFOs(&sb->engine, SBServerListNth(&sb->list, i));
 		SBServerListRemoveAt(&sb->list, i);
+	}
 }
 #ifdef GSI_UNICODE
 void ServerBrowserRemoveIPW(ServerBrowser sb, const unsigned short *ip, unsigned short port)

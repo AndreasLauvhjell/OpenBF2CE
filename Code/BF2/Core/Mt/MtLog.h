@@ -5,6 +5,7 @@
 #ifndef CORE_MT_MTLOG_H
 #define CORE_MT_MTLOG_H
 
+#include "../LoadLog.h"
 #include "AnimProbe.h"
 #include "MtSwitches.h"
 #include "JobPool.h"
@@ -33,6 +34,12 @@ inline void logTopology(std::FILE* file)
 
 inline void frameEnd(double nowSeconds)
 {
+    {
+        static bool first = true;       // [TEMP] BF2_LOAD_LOG
+        if (first)
+            loadlog::mark("first main loop frame");
+        first = false;
+    }
     // Frame boundary: apply openbf2.mt.workers (the pool starts or stops its workers) and run the pool self test once.
 #if !DEDICATED      // the server's pool is configured by its users (Physics/TerrainPrefill.h): workers=0 here would stop it every tick
     {

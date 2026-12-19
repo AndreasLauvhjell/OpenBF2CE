@@ -1,4 +1,5 @@
 // Client-only game loop and network session.
+#include "../../Core/LoadLog.h"  // [TEMP] BF2_LOAD_LOG
 #include "GameClient.h"
 #include "../PunkBuster/PbGlue.h"
 #if !DEDICATED
@@ -354,6 +355,7 @@ bool GameClient::load()
             Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 2083, "") << "Failed to init squadManager";
     }
 
+    loadlog::Zone zone("client: whole level load");                     // [TEMP] BF2_LOAD_LOG
     std::string path(m_mapInfo.getLevelPath());     // : &mapInfo+0x1C
     path += m_mapInfo.getMapName();                  // : &mapInfo+0x38
     std::string levelPath(path);
