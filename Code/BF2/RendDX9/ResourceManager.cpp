@@ -3,8 +3,8 @@
 
 #ifdef BF2_IMAGE_RENDDX9
 
-#if defined(__APPLE__) && !DEDICATED
 #include "../Core/LoadLog.h"     // [TEMP] BF2_LOAD_LOG
+#if defined(__APPLE__) && !DEDICATED
 #include "../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
 #include "../../RendDX9Abi/HfeAbi.h"

@@ -2,8 +2,8 @@
 // GameServer owns level loading, client admission, simulation and outgoing game state.
 // Keep the recovered lifecycle and dispatch ordering; method-level exceptions remain at their sites.
 
-#if defined(__APPLE__) && !DEDICATED
 #include "../../Core/LoadLog.h"  // [TEMP] BF2_LOAD_LOG
+#if defined(__APPLE__) && !DEDICATED
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
 #include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
