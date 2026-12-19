@@ -1,0 +1,327 @@
+// [TEMP] Test scaffolding: plays user journeys on the modern menu pages outside the game and checks
+// what the pages ask of the engine (ModernMenuUi.h, Backend) against journeys.txt. The expected
+// calls in journeys.txt were written from the scripts of the retail Flash menu; the Flash menu
+// itself does not run here. No game code runs: the engine side of the Backend is not tested.
+#include <windows.h>
+#include <d3d9.h>
+#include <cstdio>
+#include <cstdarg>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include "ModernMenuUi.h"
+
+using namespace modernmenu;
+
+static std::vector<std::string> g_trace;
+static void note(const char* format, ...)
+{
+    char line[512];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    g_trace.push_back(line);
+}
+
+struct Recorder : Backend
+{
+    bool logged = false, running = false, ready = false, auto_ = false, listed = false, asked = false;
+    std::string message, map = "InfantryPlayerInputControlMap";
+    std::vector<ProfileRow> rows;
+
+    void quit() override { note("quit"); }
+    void resumeGame() override { note("resume"); }
+    void leaveGame() override { note("disconnect"); running = false; }
+    void joinServer(const std::string& a, int p) override { note("join %s %d", a.c_str(), p); }
+    void startSinglePlayer(int i) override { note("singleplayer %d", i); }
+    void useClassicMenu() override { note("classic"); }
+    bool isGameRunning() override { return running; }
+    std::string playerName() override { return logged ? "Tester" : ""; }
+    std::vector<SinglePlayerEntry> singlePlayerLevels() override { return { { 1, "Level one" } }; }
+    bool popMessage(std::string& out) override
+    {
+        if (message.empty())
+            return false;
+        out = message;
+        message.clear();
+        return true;
+    }
+    float loadingProgress() override { return 0.5f; }
+    std::string loadingFile() override { return "file.con"; }
+    std::string serverName() override { return "Test server"; }
+    RoundResult roundResult() override { RoundResult r; r.teams[0].name = "US"; r.teams[1].name = "MEC"; return r; }
+    bool canJoinGame() override { return ready; }
+    void joinGame() override { note("readyToPlay"); }
+    std::vector<MapChoice> maps(const std::string& mode, bool bots) override
+    {
+        std::vector<MapChoice> r;
+        MapChoice c;
+        c.path = mode == "gpm_coop" ? "coop_map" : bots ? "ai_map" : "any_map";
+        c.name = c.path;
+        c.size = 16;
+        r.push_back(c);
+        c.size = 64;
+        r.push_back(c);
+        return r;
+    }
+    GameSetup gameSetupDefaults() override { GameSetup s; s.serverName = "My server"; s.roundsPerMap = 2; return s; }
+    std::string createGame(const GameSetup& s) override
+    {
+        note("createGame %s %s %d bots=%d skill=%g count=%d name=%s pw=%s players=%d rounds=%d time=%d tickets=%d spawn=%d ff=%d",
+             s.mode.c_str(), s.map.c_str(), s.mapSize, s.bots, s.botSkill, s.botCount, s.serverName.c_str(),
+             s.password.c_str(), s.maxPlayers, s.roundsPerMap, s.timeLimit, s.ticketRatio, s.spawnTime, s.friendlyFire);
+        return "";
+    }
+    std::string instantBattle() override { note("instantBattle"); return ""; }
+    bool deleteProfile(int i) override { note("deleteProfile %d", i); return true; }
+    void clearHistory() override { note("clearHistory"); }
+    bool autoReady() override { return auto_; }
+    LoadingInfo loadingInfo() override { LoadingInfo i; i.map = "Some map"; i.mode = "gpm_cq - 64"; i.welcome = "Welcome"; return i; }
+    void beginSettings(const std::string& g) override { note("revert %s", g.c_str()); }
+    bool loadSetting(const std::string& key, Setting& o) override
+    {
+        if (key == "controls.map") { o.value = map; return false; }
+        o.value = "1";
+        o.choices = { { "1", "One" }, { "2", "Two" } };
+        return true;
+    }
+    void storeSetting(const std::string& k, const std::string& v) override
+    {
+        if (k == "controls.map")
+            map = v;
+        else
+            note("store %s=%s", k.c_str(), v.c_str());
+    }
+    std::string applySettings(const std::string& g) override { note("apply %s", g.c_str()); return "Saved."; }
+    void videoPreset(int n) override { note("preset %d", n); }
+    void browse(const std::string& s) override { note("browse %s", s.c_str()); asked = true; }
+    std::vector<BindingRow> bindingRows() override { BindingRow b; b.input = 4; b.label = "Fire"; b.primary = "Mouse"; return { b }; }
+    std::string captureBinding(int i, bool n, bool a) override { note("capture %d %d %d", i, n, a); return ""; }
+    void resetControls() override { note("resetControls"); }
+    std::string loginOnline(const std::string& a, const std::string& b, bool r) override
+    {
+        note("loginOnline %s %s %d", a.c_str(), b.c_str(), r);
+        return "";
+    }
+    std::string createOnlineAccount(const std::string& n, const std::string& e, const std::string& p, const std::string& c, bool r) override
+    {
+        note("createOnlineAccount %s %s %s %s %d", n.c_str(), e.c_str(), p.c_str(), c.c_str(), r);
+        return "";
+    }
+    static ListItem item(int id) { ListItem i; i.id = id; i.columns = { "a", "b", "c" }; i.enabled = true; i.extra = true; return i; }
+    std::vector<ListItem> demos() override { return { item(3) }; }
+    void playDemo(int i) override { note("playDemo %d", i); }
+    void deleteDemo(int i) override { note("deleteDemo %d", i); }
+    std::vector<ListItem> bookmarks() override { return { item(2) }; }
+    std::string downloadBookmark(int i) override { note("downloadDemo %d", i); return ""; }
+    void removeBookmark(int i) override { note("removeBookmark %d", i); }
+    std::string downloadStatus() override { return ""; }
+    void cancelDownload() override { note("cancelDownload"); }
+    std::vector<ListItem> mods() override { return { item(1) }; }
+    void activateMod(int i) override { note("activateMod %d", i); }
+    void modHomepage(int i) override { note("modHomepage %d", i); }
+    bool unlocks(std::vector<ListItem>& o, int& a, std::string&) override { a = 1; o = { item(11) }; return true; }
+    std::string unlock(int i) override { note("unlock %d", i); return ""; }
+    bool awards(std::vector<ListItem>& o, std::string&) override { o = { item(1) }; return true; }
+    bool browsing() override { return false; }
+    bool serverList(std::vector<ServerRow>& out, long long& revision) override
+    {
+        if (!asked || revision == 1)
+            return false;
+        revision = 1;
+        ServerRow r;
+        r.name = "Alpha";
+        r.address = "10.0.0.1";
+        r.players = 4;
+        r.maxPlayers = 16;
+        r.queryPort = 29900;
+        r.hostPort = 16567;
+        out.assign(1, r);
+        return true;
+    }
+    void joinListed(const ServerRow& r, const std::string& pw) override { note("joinListed %s:%d pw=%s", r.address.c_str(), r.hostPort, pw.c_str()); }
+    void setFavourite(const ServerRow& r, bool f) override { note("favourite %s %d", r.address.c_str(), f); }
+    bool serverDetails(const ServerRow& r, std::vector<StatLine>&, std::vector<std::vector<std::string>>&, std::string&) override
+    {
+        note("serverDetails %s", r.address.c_str());
+        return true;
+    }
+    bool loggedIn() override { return logged; }
+    std::vector<ProfileRow> profiles() override { return rows; }
+    bool login(int i, const std::string& p) override { note("login %d%s%s", i, p.empty() ? "" : " pw=", p.c_str()); logged = true; return true; }
+    bool createProfile(const std::string& n) override
+    {
+        note("createProfile %s", n.c_str());
+        ProfileRow r;
+        r.index = static_cast<int>(rows.size());
+        r.name = n;
+        rows.push_back(r);
+        return true;
+    }
+    void logOut() override { note("logout"); logged = false; }
+    bool playerStats(StatTable&, std::string& reason) override { note("playerStats"); reason = "none"; return false; }
+    bool leaderboard(int b, std::vector<ListItem>& o, std::string&) override { note("leaderboard %d", b); o = { item(1) }; return true; }
+    bool readGameFile(const std::string&, std::string&) override { return false; }
+    void playSound(const std::string&) override {}                        // sounds are not compared
+    bool gameVideoFrame(VideoFrame&) override { return false; }
+    void log(const std::string& line) override
+    {
+        if (line.find("unknown page command") != std::string::npos)
+            note("ERROR %s", line.c_str());
+    }
+};
+
+int main(int argc, char** argv)
+{
+    if (argc < 3) { puts("usage: journeys <pages directory> <journeys.txt>"); return 2; }
+    const int W = 1600, H = 900;
+    HWND window = CreateWindowA("STATIC", "journeys", WS_POPUP, 0, 0, W, H, 0, 0, 0, 0);
+    IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
+    D3DPRESENT_PARAMETERS present = {};
+    present.Windowed = TRUE;
+    present.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    present.BackBufferWidth = W;
+    present.BackBufferHeight = H;
+    present.BackBufferFormat = D3DFMT_X8R8G8B8;
+    present.hDeviceWindow = window;
+    IDirect3DDevice9* device = 0;
+    if (FAILED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &present, &device)))
+    { puts("no device"); return 2; }
+
+    std::ifstream script(argv[2]);
+    if (!script) { puts("no journey file"); return 2; }
+
+    Recorder* recorder = 0;
+    Ui* ui = 0;
+    Page page = Page::MainMenu;
+    std::string journey;
+    size_t checked = 0;
+    int journeys = 0, failures = 0, journeyFailures = 0, number = 0;
+
+    const auto frame = [&] {
+        device->BeginScene();
+        if (!ui->draw(page, device))
+            note("ERROR draw failed");
+        device->EndScene();
+    };
+    const auto fail = [&](const std::string& text) {
+        printf("  FAIL %s (line %d): %s\n", journey.c_str(), number, text.c_str());
+        ++failures;
+        ++journeyFailures;
+    };
+    const auto finish = [&] {
+        if (!ui)
+            return;
+        for (; checked < g_trace.size(); ++checked)
+            fail("call that was not expected: " + g_trace[checked]);
+        printf("%s %s\n", journeyFailures ? "FAIL" : "PASS", journey.c_str());
+        delete ui;
+        delete recorder;
+        ui = 0;
+    };
+
+    std::string line;
+    while (std::getline(script, line))
+    {
+        ++number;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
+            line.pop_back();
+        if (line.empty() || line[0] == '#')
+            continue;
+        const size_t space = line.find(' ');
+        const std::string verb = line.substr(0, space);
+        const std::string rest = space == std::string::npos ? std::string() : line.substr(space + 1);
+        if (verb == "journey")
+        {
+            finish();
+            journey = rest;
+            journeyFailures = 0;
+            ++journeys;
+            g_trace.clear();
+            checked = 0;
+            page = Page::MainMenu;
+            recorder = new Recorder();
+            ui = Ui::create(*recorder, device, argv[1]);
+            if (!ui) { puts("no ui"); return 2; }
+            continue;
+        }
+        if (verb == "state")
+        {
+            std::istringstream words(rest);
+            std::string key, value;
+            words >> key;
+            std::getline(words >> std::ws, value);
+            if (key == "logged") recorder->logged = value == "1";
+            else if (key == "running") recorder->running = value == "1";
+            else if (key == "ready") recorder->ready = value == "1";
+            else if (key == "autoready") recorder->auto_ = value == "1";
+            else if (key == "message") recorder->message = value;
+            else if (key == "profile")
+            {
+                ProfileRow r;
+                r.index = static_cast<int>(recorder->rows.size());
+                r.online = value.size() > 7 && value.substr(value.size() - 7) == " online";
+                r.name = r.online ? value.substr(0, value.size() - 7) : value;
+                recorder->rows.push_back(r);
+            }
+            else fail("unknown state " + key);
+            frame();
+            continue;
+        }
+        if (verb == "page")
+        {
+            page = rest == "loading" ? Page::Loading : rest == "endofround" ? Page::EndOfRound : Page::MainMenu;
+            frame();
+            frame();
+            continue;
+        }
+        frame();
+        if (verb == "click")
+        {
+            if (!ui->testClick(rest))
+                fail("no visible element does '" + rest + "'");
+            frame();
+            frame();
+        }
+        else if (verb == "set")
+        {
+            const size_t gap = rest.find(' ');
+            const std::string id = rest.substr(0, gap);
+            if (!ui->testSet(id, gap == std::string::npos ? std::string() : rest.substr(gap + 1)))
+                fail("no element " + id);
+            frame();
+        }
+        else if (verb == "wait")
+        {
+            Sleep(700);
+            frame();
+            frame();
+        }
+        else if (verb == "expect")
+        {
+            if (checked >= g_trace.size())
+                fail("missing call: " + rest);
+            else if (g_trace[checked] != rest)
+                fail("expected '" + rest + "', got '" + g_trace[checked++] + "'");
+            else
+                ++checked;
+        }
+        else if (verb == "shows")
+        {
+            const size_t gap = rest.find(' ');
+            const std::string id = rest.substr(0, gap);
+            const std::string wanted = rest.substr(gap + 1);
+            const std::string text = ui->testText(id);
+            if (text.find(wanted) == std::string::npos)
+                fail("#" + id + " does not show '" + wanted + "': '" + text + "'");
+        }
+        else
+            fail("unknown verb " + verb);
+    }
+    finish();
+    printf("%d journeys, %d failed checks\n", journeys, failures);
+    return failures ? 1 : 0;
+}

@@ -23,6 +23,20 @@ bool serverDetails(const modernmenu::ServerRow& server, std::vector<modernmenu::
 bool leaderboard(int board, std::vector<modernmenu::ListItem>& out, std::string& reason);
 bool readGameFile(const std::string& path, std::string& data);
 
+// ModernMenuPlay.cpp
+std::vector<modernmenu::MapChoice> maps(const std::string& mode, bool bots);
+modernmenu::GameSetup gameSetupDefaults();
+std::string createGame(const modernmenu::GameSetup& setup);
+std::string instantBattle();
+bool deleteProfile(int index);
+void clearHistory();
+bool autoReady();
+modernmenu::LoadingInfo loadingInfo();
+// Why the game threw the player back to the menu; empty when there is nothing to tell.
+bool disconnectReason(std::string& out);
+// +joinServer, +hostServer and +playNow of the command line, run once after the login.
+void runLaunchRequest();
+
 std::vector<modernmenu::ProfileRow> profiles();
 bool login(int index, const std::string& password);
 bool createProfile(const std::string& name);

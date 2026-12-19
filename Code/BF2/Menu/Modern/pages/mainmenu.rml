@@ -10,6 +10,7 @@
         <button class="ingame-only" onclick="resume">Resume</button>
         <button class="ingame-only" onclick="disconnect">Disconnect</button>
         <button class="account-only" onclick="show singleplayer">Singleplayer</button>
+        <button class="account-only" onclick="show create">Create game</button>
         <button class="account-only" onclick="show multiplayer">Multiplayer</button>
         <button class="account-only" onclick="show video">Video</button>
         <button class="account-only" onclick="show audio">Audio</button>
@@ -89,7 +90,26 @@
 
     <div class="panel" id="singleplayer">
         <h2>Singleplayer</h2>
+        <button onclick="instant" sound="playNow">Instant battle</button>
         <div id="levels" class="scroll"></div>
+    </div>
+
+    <div class="panel" id="create">
+        <h2>Create game</h2>
+        <div class="option"><label>Mode</label><select id="setup-mode"><option value="gpm_cq">Conquest</option><option value="gpm_coop">Co-op</option></select></div>
+        <div class="option"><label>Play against bots</label><input type="checkbox" id="setup-bots" checked="checked"/></div>
+        <div class="option"><label>Map and size</label><select id="setup-map"></select></div>
+        <div class="option"><label>Bot skill</label><select id="setup-skill"><option value="0">Easy</option><option value="0.6">Medium</option><option value="1">Hard</option></select></div>
+        <div class="option"><label>Bots</label><input type="text" class="text tiny" id="setup-botcount"/></div>
+        <div class="option"><label>Server name</label><input type="text" class="text" id="setup-name" maxlength="50"/></div>
+        <div class="option"><label>Server password</label><input type="text" class="text short" id="setup-password" maxlength="30"/></div>
+        <div class="option"><label>Max players</label><input type="text" class="text tiny" id="setup-players"/></div>
+        <div class="option"><label>Rounds per map</label><input type="text" class="text tiny" id="setup-rounds"/></div>
+        <div class="option"><label>Time limit (minutes, 0 = none)</label><input type="text" class="text tiny" id="setup-time"/></div>
+        <div class="option"><label>Ticket ratio (%)</label><input type="text" class="text tiny" id="setup-tickets"/></div>
+        <div class="option"><label>Spawn time (seconds)</label><input type="text" class="text tiny" id="setup-spawn"/></div>
+        <div class="option"><label>Friendly fire</label><input type="checkbox" id="setup-ff" checked="checked"/></div>
+        <div class="tools"><button onclick="hostgame" sound="playNow">Start game</button></div>
     </div>
 
     <div class="panel wide" id="multiplayer">
@@ -99,6 +119,7 @@
             <button onclick="browse lan">LAN</button>
             <button onclick="browse history">History</button>
             <button onclick="browse favourites">Favourites</button>
+            <button onclick="confirm clearhistory">Clear history</button>
             <span id="browsing"></span>
         </div>
         <div class="tools">
@@ -127,6 +148,7 @@
             <span>Address:</span>
             <input type="text" class="text short" id="address"/>
             <button onclick="join" sound="playNow">Join address</button>
+            <button onclick="favouriteaddress">Save as favourite</button>
         </div>
         <div id="details" class="scroll short"></div>
     </div>
@@ -186,6 +208,9 @@
         <div class="option"><label>Show intro movie</label><input type="checkbox" setting="game.introMovie"/></div>
         <div class="option"><label>Confirm before quit</label><input type="checkbox" setting="game.confirmQuit"/></div>
         <div class="option"><label>Stay out of votes</label><input type="checkbox" setting="game.outOfVoting"/></div>
+        <div class="option"><label>Join the round when loaded</label><input type="checkbox" setting="game.autoReady"/></div>
+        <div class="option"><label>Automatic reload</label><input type="checkbox" setting="game.autoReload"/></div>
+        <div class="option"><label>Reverse item selection</label><input type="checkbox" setting="game.reverseItems"/></div>
         <div class="tools">
             <button onclick="apply game">Apply</button>
             <button onclick="revert game">Revert</button>

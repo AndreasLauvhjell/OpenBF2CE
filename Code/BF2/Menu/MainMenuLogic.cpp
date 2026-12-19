@@ -231,6 +231,7 @@ void MainMenuLogic::update(double wallDelta)
     if (modern::mainMenuActive())                                             // modern menu hook
     {
         m_host->update();                                                     // the player's update does this
+        modern::menuUpdate();                                                 // the command line's join/host
         return;
     }
     m_player->update(static_cast<float>(wallDelta));                          // +0x18

@@ -7,6 +7,10 @@
     <div class="loadbox">
         <h1>Loading</h1>
         <div id="server"></div>
+        <h2 id="mapname"></h2>
+        <div id="mapmode"></div>
+        <div class="columns"><div id="mapimage" class="picture"></div><div id="mapdesc"></div></div>
+        <div id="welcome"></div>
         <div class="bar"><div id="bar_fill"></div></div>
         <div id="percent"></div>
         <div id="file"></div>

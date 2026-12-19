@@ -196,8 +196,21 @@ public:
         }
         return result;
     }
+    std::vector<modernmenu::MapChoice> maps(const std::string& mode, bool bots) override
+    {
+        return data::maps(mode, bots);
+    }
+    modernmenu::GameSetup gameSetupDefaults() override { return data::gameSetupDefaults(); }
+    std::string createGame(const modernmenu::GameSetup& setup) override { return data::createGame(setup); }
+    std::string instantBattle() override { return data::instantBattle(); }
+    bool deleteProfile(int index) override { return data::deleteProfile(index); }
+    void clearHistory() override { data::clearHistory(); }
+    bool autoReady() override { return data::autoReady(); }
+    modernmenu::LoadingInfo loadingInfo() override { return data::loadingInfo(); }
     bool popMessage(std::string& out) override
     {
+        if (data::disconnectReason(out))
+            return true;
         ui::ISwiffHost* host = swiffHost();
         SwiffHostMessage message;
         if (!host || host->getMessageCount() <= 0 || !host->popLastMessage(message, true))
@@ -501,6 +514,12 @@ void onMainMenuInit()
 void onMainMenuClose()
 {
     closeMenuMovie();
+}
+
+void menuUpdate()
+{
+    if (s_enabled && !s_failed)
+        data::runLaunchRequest();
 }
 
 bool mainMenuActive()

@@ -23,6 +23,8 @@ void menuFrameShown();
 
 // MainMenuLogic: true while the modern main menu replaces mainMenu.swf this frame.
 bool mainMenuActive();
+// Once per frame while the modern main menu is up.
+void menuUpdate();
 // Draws the main menu inside the current scene. False: draw the swf instead.
 bool drawMainMenu();
 

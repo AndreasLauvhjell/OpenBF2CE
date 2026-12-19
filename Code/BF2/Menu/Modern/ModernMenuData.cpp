@@ -127,6 +127,9 @@ const BoolItem kBools[] = {
     BF2_ITEM(bool, "game.introMovie", general, ViewIntroMovie),
     BF2_ITEM(bool, "game.confirmQuit", general, ConfirmQuit),
     BF2_ITEM(bool, "game.outOfVoting", general, OutOfVoting),
+    BF2_ITEM(bool, "game.autoReady", general, AutoReady),
+    BF2_ITEM(bool, "game.autoReload", general, AutoReload),
+    BF2_ITEM(bool, "game.reverseItems", general, ItemSelectionReverseItems),
     BF2_ITEM(bool, "controls.invertMouse", controls, InvertMouse),
 };
 #undef BF2_ITEM

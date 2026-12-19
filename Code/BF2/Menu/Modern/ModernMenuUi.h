@@ -119,6 +119,46 @@ struct VideoFrame
     float v = 1.0f;
 };
 
+// A level that a new game can be played on. size is the player count of this layout of the map.
+struct MapChoice
+{
+    std::string path;                                  // level directory
+    std::string name;
+    int         size = 0;
+};
+
+// A game hosted on this computer. mode is "gpm_cq" or "gpm_coop".
+struct GameSetup
+{
+    std::string mode = "gpm_cq";
+    std::string map;
+    int         mapSize = 16;
+    bool        bots = false;                          // false: a LAN server for players
+    float       botSkill = 0.0f;                       // 0, 0.6 or 1
+    int         botCount = 16;
+    std::string serverName;
+    std::string password;
+    int         maxPlayers = 16;
+    int         roundsPerMap = 1;
+    int         timeLimit = 0;                         // minutes, 0 = none
+    int         ticketRatio = 100;
+    int         spawnTime = 15;
+    int         teamRatio = 100;
+    bool        friendlyFire = true;
+    bool        autoBalance = true;
+    bool        infantryOnly = false;
+};
+
+// What the loading screen says about the level.
+struct LoadingInfo
+{
+    std::string map;
+    std::string mode;
+    std::string description;
+    std::string image;                                 // "game:<file>", may be empty
+    std::string welcome;                               // the server's welcome message
+};
+
 // What the pages can ask of the game. Implemented by the engine side.
 class Backend
 {
@@ -132,6 +172,18 @@ public:
     virtual void joinServer(const std::string& address, int port) = 0;
     virtual void startSinglePlayer(int index) = 0;
     virtual void useClassicMenu() = 0;
+
+    // Games on this computer. createGame and instantBattle return a line for the player when the
+    // game cannot be started (empty: started).
+    virtual std::vector<MapChoice> maps(const std::string& mode, bool bots) = 0;
+    virtual GameSetup gameSetupDefaults() = 0;
+    virtual std::string createGame(const GameSetup& setup) = 0;
+    virtual std::string instantBattle() = 0;
+
+    virtual bool deleteProfile(int index) = 0;
+    virtual void clearHistory() = 0;
+    virtual bool autoReady() = 0;                      // join the round without the button
+    virtual LoadingInfo loadingInfo() = 0;
 
     // Data.
     virtual bool isGameRunning() = 0;
@@ -243,6 +295,12 @@ public:
 
     // Reloads the pages from disk on the next draw.
     virtual void reload() = 0;
+
+    // [TEMP] For the journey tests (Code/Tests/ModernMenu): the page is driven by what its elements
+    // do instead of by coordinates. False: no such element on the shown page.
+    virtual bool testClick(const std::string& onclick) = 0;
+    virtual bool testSet(const std::string& id, const std::string& value) = 0;
+    virtual std::string testText(const std::string& id) = 0;
 };
 
 } // namespace modernmenu

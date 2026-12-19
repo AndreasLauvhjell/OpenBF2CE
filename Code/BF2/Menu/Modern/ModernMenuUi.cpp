@@ -331,6 +331,45 @@ public:
 
     void reload() override { m_reload = true; }
 
+    // [TEMP] journey tests
+    bool testClick(const std::string& onclick) override
+    {
+        if (!m_document)
+            return false;
+        Rml::ElementList elements;
+        m_document->QuerySelectorAll(elements, "[onclick]");
+        for (Rml::Element* element : elements)
+            if (element->GetAttribute<Rml::String>("onclick", "") == onclick && element->IsVisible(true))
+            {
+                element->Click();
+                return true;
+            }
+        return false;
+    }
+    bool testSet(const std::string& id, const std::string& value) override
+    {
+        Rml::Element* element = m_document ? m_document->GetElementById(id) : nullptr;
+        if (!element)
+            return false;
+        if (isCheckbox(element))
+        {
+            if (value == "1")
+                element->SetAttribute("checked", "");
+            else
+                element->RemoveAttribute("checked");
+            return true;
+        }
+        auto* control = rmlui_dynamic_cast<Rml::ElementFormControl*>(element);
+        if (control)
+            control->SetValue(value);
+        return control != nullptr;
+    }
+    std::string testText(const std::string& id) override
+    {
+        Rml::Element* element = m_document ? m_document->GetElementById(id) : nullptr;
+        return element ? std::string(element->GetInnerRML()) : std::string();
+    }
+
     // A page command. Commands run while RmlUi dispatches the event, so they must not unload
     // documents; page changes only set a flag.
     void command(const Rml::String& text, Rml::Element* element)
@@ -338,6 +377,23 @@ public:
         const size_t space = text.find(' ');
         const Rml::String name = text.substr(0, space);
         const Rml::String argument = space == Rml::String::npos ? Rml::String() : text.substr(space + 1);
+        if ((name == "join" || name == "joinselected" || name == "singleplayer" || name == "hostgame"
+             || name == "instant") && m_backend.isGameRunning())
+        {
+            if (element->IsClassSet("sure"))
+            {
+                element->SetClass("sure", false);
+                element->SetInnerRML(element->GetAttribute<Rml::String>("label", ""));
+                m_backend.leaveGame();
+            }
+            else
+            {
+                element->SetAttribute("label", element->GetInnerRML());
+                element->SetClass("sure", true);
+                element->SetInnerRML("Disconnect first?");
+            }
+            return;
+        }
         if (name == "quit")
             m_backend.quit();
         else if (name == "resume")
@@ -473,6 +529,8 @@ private:
         }
         if (panel->GetId() == "profile")
             fillProfiles();
+        if (panel->GetId() == "create")
+            fillSetup(panel);
         if (panel->GetId() == "statistics")
             fillStats();
         if (panel->GetId() == "controls")
@@ -720,11 +778,105 @@ private:
             return;
         Rml::String rml;
         if (!m_backend.loggedIn())
-            for (const ProfileRow& profile : m_backend.profiles())
-                rml += "<button onclick=\"login " + std::to_string(profile.index) + "\">"
-                     + Rml::StringUtilities::EncodeRml(profile.name) + (profile.online ? " (online)" : "")
-                     + "</button>";
+        {
+            const std::vector<ProfileRow> profiles = m_backend.profiles();
+            for (const ProfileRow& profile : profiles)
+                rml += "<div class=\"row\"><button class=\"name\" onclick=\"login " + std::to_string(profile.index)
+                     + "\">" + Rml::StringUtilities::EncodeRml(profile.name) + (profile.online ? " (online)" : "")
+                     + "</button><button class=\"small\" onclick=\"confirm deleteprofile "
+                     + std::to_string(profile.index) + "\">Delete</button></div>";
+            if (profiles.empty())
+                rml += "<p>New to the game?</p><button onclick=\"newbie\" sound=\"playNow\">Instant battle</button>";
+        }
         list->SetInnerRML(rml);
+    }
+
+    // The Flash "newbie" page: an offline profile with the default name, then a game against bots.
+    void instantBattleFirstTime()
+    {
+        if (!m_backend.createProfile("defaultPlayer"))
+        {
+            setText("message", "The profile could not be created.");
+            return;
+        }
+        for (const ProfileRow& profile : m_backend.profiles())
+            if (profile.name == "defaultPlayer" && m_backend.login(profile.index, std::string()))
+                setText("message", m_backend.instantBattle());
+        fillProfiles();
+        m_levelsFilled = false;
+    }
+
+    // ---- create game ----
+
+    static void setValue(Rml::Element* panel, const char* id, const std::string& value)
+    {
+        if (auto* control = rmlui_dynamic_cast<Rml::ElementFormControl*>(panel->GetOwnerDocument()->GetElementById(id)))
+            control->SetValue(value);
+    }
+
+    void fillSetup(Rml::Element* panel)
+    {
+        const GameSetup setup = m_backend.gameSetupDefaults();
+        setValue(panel, "setup-name", setup.serverName);
+        setValue(panel, "setup-password", setup.password);
+        setValue(panel, "setup-players", std::to_string(setup.maxPlayers));
+        setValue(panel, "setup-rounds", std::to_string(setup.roundsPerMap));
+        setValue(panel, "setup-time", std::to_string(setup.timeLimit));
+        setValue(panel, "setup-tickets", std::to_string(setup.ticketRatio));
+        setValue(panel, "setup-spawn", std::to_string(setup.spawnTime));
+        setValue(panel, "setup-botcount", std::to_string(setup.botCount));
+        m_mapKey.clear();
+        fillMaps(panel->GetOwnerDocument());
+    }
+
+    // The map list follows the mode and the bots box; with bots only maps with AI are listed.
+    void fillMaps(Rml::ElementDocument* document)
+    {
+        auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(document->GetElementById("setup-map"));
+        if (!select)
+            return;
+        const std::string mode = valueOf(document, "setup-mode");
+        const bool bots = checked(document, "setup-bots") || mode == "gpm_coop";
+        const std::string key = mode + (bots ? "+bots" : "");
+        if (key == m_mapKey)
+            return;
+        m_mapKey = key;
+        m_maps = m_backend.maps(mode, bots);
+        select->RemoveAll();
+        for (size_t i = 0; i < m_maps.size(); ++i)
+            select->Add(Rml::StringUtilities::EncodeRml(m_maps[i].name + " - " + std::to_string(m_maps[i].size)),
+                        std::to_string(i));
+        if (!m_maps.empty())
+            select->SetValue("0");
+    }
+
+    GameSetup readSetup(Rml::ElementDocument* document)
+    {
+        const auto number = [document](const char* id, int low, int high) {
+            const int value = std::atoi(valueOf(document, id).c_str());
+            return value < low ? low : value > high ? high : value;
+        };
+        GameSetup setup;
+        setup.mode = valueOf(document, "setup-mode");
+        setup.bots = checked(document, "setup-bots") || setup.mode == "gpm_coop";
+        const std::string map = valueOf(document, "setup-map");
+        const size_t index = static_cast<size_t>(std::atoi(map.c_str()));
+        if (!map.empty() && index < m_maps.size())
+        {
+            setup.map = m_maps[index].path;
+            setup.mapSize = m_maps[index].size;
+        }
+        setup.botSkill = static_cast<float>(std::atof(valueOf(document, "setup-skill").c_str()));
+        setup.botCount = number("setup-botcount", 0, 250);
+        setup.serverName = valueOf(document, "setup-name");
+        setup.password = valueOf(document, "setup-password");
+        setup.maxPlayers = number("setup-players", 1, 250);
+        setup.roundsPerMap = number("setup-rounds", 0, 99);
+        setup.timeLimit = number("setup-time", 0, 999);
+        setup.ticketRatio = number("setup-tickets", 10, 999);
+        setup.spawnTime = number("setup-spawn", 0, 300);
+        setup.friendlyFire = checked(document, "setup-ff");
+        return setup;
     }
 
     // An <img> for a "game:" picture; nothing when the game does not have the file.
@@ -986,6 +1138,39 @@ private:
         }
         else if (name == "logout")
             m_backend.logOut();
+        else if (name == "deleteprofile")
+        {
+            if (!m_backend.deleteProfile(std::atoi(argument.c_str())))
+                setText("message", "The profile could not be deleted.");
+            fillProfiles();
+        }
+        else if (name == "newbie")
+            instantBattleFirstTime();
+        else if (name == "instant")
+            setText("message", m_backend.instantBattle());
+        else if (name == "hostgame")
+            setText("message", m_backend.createGame(readSetup(document)));
+        else if (name == "clearhistory")
+        {
+            m_backend.clearHistory();
+            panelCommand(document, "browse", "history");
+        }
+        else if (name == "favouriteaddress")
+        {
+            ServerRow server;
+            server.address = valueOf(document, "address");
+            const size_t colon = server.address.find(':');
+            if (colon != std::string::npos)
+                server.address.resize(colon);
+            server.name = server.address;
+            server.queryPort = 29900;
+            if (!server.address.empty())
+            {
+                m_backend.setFavourite(server, true);
+                setText("message", "Saved as a favourite.");
+                m_revision = -1;
+            }
+        }
         else
             return listCommand(document, name, argument);
         return true;
@@ -1179,6 +1364,20 @@ private:
         m_resultFilled = true;
     }
 
+    void fillLoadingInfo()
+    {
+        const LoadingInfo info = m_backend.loadingInfo();
+        const std::string key = info.map + '|' + info.mode + '|' + info.welcome;
+        if (key == m_loadingKey)
+            return;
+        m_loadingKey = key;
+        setText("mapname", info.map);
+        setText("mapmode", info.mode);
+        setText("mapdesc", info.description);
+        setText("welcome", info.welcome);
+        setRows("mapimage", picture(info.image, "map"));
+    }
+
     void refresh(Page page)
     {
         if (page == Page::EndOfRound)
@@ -1198,12 +1397,19 @@ private:
             setText("server", m_backend.serverName());
             if (Rml::Element* fill = m_document->GetElementById("bar_fill"))
                 fill->SetProperty("width", percent);
-            m_document->SetClass("ready", m_backend.canJoinGame());
+            const bool ready = m_backend.canJoinGame();
+            m_document->SetClass("ready", ready);
+            if (ready && !m_autoJoined && m_backend.autoReady())
+                m_backend.joinGame();
+            m_autoJoined = ready;
+            fillLoadingInfo();
             return;
         }
 
         refreshPanels();
         m_document->SetClass("ingame", m_backend.isGameRunning());
+        if (m_document->GetElementById("setup-map"))
+            fillMaps(m_document);
         setText("player", m_backend.playerName());
         std::string message;
         if (m_backend.popMessage(message))
@@ -1276,6 +1482,10 @@ private:
     bool                     m_reload = false;
     bool                     m_levelsFilled = false;
     bool                     m_resultFilled = false;
+    bool                     m_autoJoined = false;
+    std::string              m_loadingKey;
+    std::string              m_mapKey;
+    std::vector<MapChoice>   m_maps;
     std::vector<ServerRow>   m_servers;
     int                      m_selected = -1;
     std::string              m_selectedAddress;

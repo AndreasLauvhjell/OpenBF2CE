@@ -49,7 +49,8 @@ endforeach()
 # The engine side, compiled like the other client objects, and the switch for the hooks.
 target_sources(bf2_client_objects PRIVATE
     "${BF2_MODERN_MENU_DIR}/ModernMenuBridge.cpp" "${BF2_MODERN_MENU_DIR}/ModernMenuData.cpp"
-    "${BF2_MODERN_MENU_DIR}/ModernMenuExtras.cpp")
+    "${BF2_MODERN_MENU_DIR}/ModernMenuExtras.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuPlay.cpp")
 target_compile_definitions(bf2_client_objects PRIVATE BF2_MODERN_MENU)
 target_link_libraries(bf2_client PRIVATE bf2_modernmenu_ui bf2_freetype)
 
