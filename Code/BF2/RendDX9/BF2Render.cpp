@@ -392,7 +392,6 @@ struct DrawFrameValues
     LightConstants lights;
     bool         ownRest;           // openbf2.mt.frameRest: lights, post-processing and sun flare of this frame are handed over
     bool         postActive;        // then: postProductionPrepare was due for this frame
-    const struct LensFrame* lens;   // openbf2.mt.lensRing: null without a lens
     struct FrameDrawLists* lists;   // openbf2.mt.shadowList: parts of the frame as finished calls, null: the draw builds them itself
 };
 // One ring side of recorded passes. A null pointer of the lists below: the draw builds that part itself.
@@ -423,7 +422,6 @@ struct FrameDrawLists
     float            time;
     bool             noLights;          // no point or spot light in this frame
     bool             restOwned;         // openbf2.mt.frameRest is in use for this frame
-    bool             lens;              // openbf2.mt.lensRing: the draw makes a lens from live terrain, plants and particles afterwards
     bool             complete;          // openbf2.mt.phaseEarly: the draw reads nothing that the game thread changes
     bool             hasOvergrowth, hasGrass, hasDecals, hasParticles, hasSky, hasRoads, hasTerrain;
 
@@ -444,21 +442,6 @@ struct FrameDrawLists
 static FrameDrawLists s_frameDrawLists[2];
 static thread_local const DrawFrameValues* g_drawFrame = 0;
 static ViewSnapshot g_view2Snapshot[2];
-// [CHOSEN, not recovered] openbf2.mt.lensRing: the lens of a PiP scope as the game thread prepared it for one ring side. Its objects
-// are queued on the side plus 2 (RenderQueues.cpp). The draw thread reads it through g_drawFrame->lens.
-struct LensFrame
-{
-    bool          on;           // there is a lens in this frame
-    PipScopeFrame frame;
-    PipScopePlace place;
-    float         aim[16];
-    IRenderView*  view;         // a copy
-    void*         drawer;       // own visible sets and occluders
-    unsigned int  side;         // ring side of the frame
-    int           arena;        // packet arena of the main view; the lens has this plus 2
-    ViewSnapshot  storage;
-};
-static LensFrame g_lensFrames[2];
 /// True on the draw thread while it draws a frame that carries its own number (RendDX9Draw.cpp: beginScene does not count then).
 bool rendererDrawHasOwnOrdinal() { return g_drawFrame != 0; }
 bool rendererDrawHasOwnRest() { return g_drawFrame && g_drawFrame->ownRest && ::dice::hfe::mt::onOverlappedDrawThread(); }
@@ -477,8 +460,6 @@ void renderRingSetSide(unsigned int side, int arena);   // [CHOSEN, not recovere
 unsigned int renderRingSide();
 int renderRingNewestArena();
 void renderRingResetPool();
-void renderRingDropSide();
-void renderPacketExtractNow();
 static bool& objectsExtractedEarly() { return g_objectsExtractedEarlySide[renderRingSide() & 1u]; }
 extern void* g_renderQueues;
 // RenderQueues.cpp - the queue-profiler registry walks behind onlyDrawPlacedObjects.
@@ -728,8 +709,6 @@ private:
     bool xpLightBlendTick();                  // sub_1002B8E0 - renderFrame's xpack light step
     // [CHOSEN, not recovered] OpenBF2 PiP scope prototype (RendDX9/PipScope.h); not in retail.
     void renderPipScope();
-    /// openbf2.mt.lensRing: decides the lens of this frame, culls for it and queues its objects. Game thread, early phase.
-    void prepareLens(bool ready);
     void dropWorldQueues();
     // [CHOSEN, not recovered] 005 step 2: renderFrame's update work before beginScene, in one function.
     void viewUpdateStage(double time, float timeF, float deltaTime);
@@ -3264,8 +3243,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     g_drawParticleEndDone = true;
                 }
                 g_drawTP2 = ::dice::hfe::mt::nowNs();   // [TEMP] Q2
-                if (g_drawFrame && g_drawFrame->lens)
-                    g_drawReadsParticles.store(false, std::memory_order_release);      // the lens was the last to read them
                 ::dice::hfe::mt::setDrawPhase(2);
             }
             if (sw(1704))
@@ -3523,7 +3500,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
                 particles->onPathDraw(i == 2, i == 0);
             }
             geom::particleSystemManagerEndFrame(particles);
-            if (!::dice::hfe::mt::onGameThread() && !lists.lens)
+            if (!::dice::hfe::mt::onGameThread())
                 g_drawReadsParticles.store(false, std::memory_order_release);
         }
     };
@@ -3614,7 +3591,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     }
     // [CHOSEN, not recovered] openbf2.mt.phaseEarly: every part that reads state of the game thread is a list now, or does not
     // run. The queue entries own copies of their object, bone and material blocks (packet, packetMaterials).
-    lists.complete = !lists.lens && ::dice::hfe::mt::value(::dice::hfe::mt::PhaseEarly) && ::dice::hfe::mt::value(::dice::hfe::mt::Packet)
+    lists.complete = ::dice::hfe::mt::value(::dice::hfe::mt::PhaseEarly) && ::dice::hfe::mt::value(::dice::hfe::mt::Packet)
         && ::dice::hfe::mt::value(::dice::hfe::mt::PacketMaterials) && lists.restOwned && lists.hasSky
         && (lists.noLights || !self->isExpansionPack())    // the queue entries carry the light values; only the xpack arm points at shared arrays
         && (lists.hasParticles || !self->sw(1695) || !geom::g_ParticleSystemManager)
@@ -4052,7 +4029,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
         }
         ::dice::hfe::mt::segMark(::dice::hfe::mt::SegEarlyPhase);   // [TEMP]
         renderPacketExtractWait();
-        prepareLens(frameValues && g_ringExtractDone);
         ::dice::hfe::mt::segMark(::dice::hfe::mt::SegExtractJoin);   // [TEMP]
     }
 
@@ -4235,7 +4211,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
         FrameDrawLists* drawLists = 0;
         bool listJob = false;
         bool listAhead = false;
-        const bool lensDrawn = ringFrame && g_lensFrames[renderRingSide()].on && !g_lensFrames[renderRingSide()].frame.reuse;
         DrawFrameValues* restValues = 0;      // openbf2.mt.frameRest: filled below, when the frame is complete
         const auto postOverlappedDraw = [&](bool closeGate)
         {
@@ -4279,7 +4254,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     oc.values.view2 = Rend::renderViewCopyConstruct(g_view2Snapshot[slotIndex].bytes, *getRenderView2());
                     // beginScene counted the frame on the draw thread; here the game thread counts it when it hands the frame over.
                     oc.values.lists = drawLists;
-                    oc.values.lens = g_lensFrames[oc.side].on ? &g_lensFrames[oc.side] : 0;
                     if (!drawLists)           // else counted before the shadow maps were built
                         ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
                     oc.values.ordinal = reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
@@ -4302,7 +4276,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             if (closeGate)
                 ::dice::hfe::mt::closeDrawGate();
-            g_drawReadsParticles.store(!drawLists || listJob || !drawLists->hasParticles || drawLists->lens, std::memory_order_release);
+            g_drawReadsParticles.store(!drawLists || listJob || !drawLists->hasParticles, std::memory_order_release);
             g_particlesOnListJob.store(listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList), std::memory_order_release);
             ::dice::hfe::mt::setDrawInFlight(true);
             if (drawLists && !listJob)
@@ -4339,7 +4313,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     if (c->view)
                         renderRingSetSide(c->side, c->arena);
                     g_drawFrame = c->ownValues ? &c->values : 0;
-                    pipScopeUseSettings(c->ownValues ? static_cast<int>(c->side) : -1);
                     if (c->ownValues && g_raShaderConstants)
                     {
                         // As the view setup of renderFrame: view matrix into block+28, camera position into block+96.
@@ -4368,9 +4341,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     stream.end();
                     ::dice::hfe::frametiming::quietThread() = false;
                     const long long q1 = ::dice::hfe::mt::nowNs();
-                    if (c->ownValues && c->values.lens)
-                        g_drawReadsParticles.store(false, std::memory_order_release);      // also when nothing was drawn
-                    pipScopeUseSettings(-1);
                     ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
                     c->self->presentTail(c->doPresent);
                     const long long q2 = ::dice::hfe::mt::nowNs();
@@ -4452,7 +4422,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
             s_aheadValues.ordinal = reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
             s_aheadValues.view2 = Rend::renderViewCopyConstruct(s_aheadView2.bytes, *getRenderView2());
             s_aheadValues.lists = 0;
-            s_aheadValues.lens = 0;
             s_aheadValues.ownRest = false;
             drawLists->self = this;
             drawLists->stages = ::dice::hfe::mt::value(::dice::hfe::mt::ListStages) != 0;
@@ -4467,7 +4436,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists->side = renderRingSide();
             drawLists->arena = renderRingNewestArena();
             drawLists->ahead = true;
-            drawLists->lens = lensDrawn;
             drawLists->handed.store(0, std::memory_order_relaxed);
             drawLists->ready.store(0, std::memory_order_relaxed);
             handOver.lists = drawLists;
@@ -4496,7 +4464,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists->noLights = geom::lightFrameIsEmpty();
             drawLists->restOwned = restOwned;
             drawLists->ahead = false;
-            drawLists->lens = lensDrawn;
             drawLists->ready.store(0, std::memory_order_relaxed);
             if (!listJob)
                 buildDrawLists(*drawLists);
@@ -6043,153 +6010,23 @@ void Renderer::dropWorldQueues()
         roadQueuePass();
 }
 
-// Where the lens is and what it shows this frame. The lens shows what the aim points at, where the aim is on the screen: the
-// middle of the view. [RETIRE-WHEN: free-aim-in-base] with free aim the aim is elsewhere; take that part of
-// ce/feature/pip-scope-aim back when this tree gets free aim.
-static void pipScopeAim(Renderer* renderer, Mat4& aim, PipScopePlace& place)
-{
-    aim = *renderer->getRenderView()->getViewMatrixPtr();                               // +0x48, +0x64
-    // The first-person weapon has its own field of view, and its animations move the scope.
-    const Mat4* const first = renderer->getRenderView2()->getProjectionMatrixPtr();
-    const ::dice::hfe::mt::Table& shared = ::dice::hfe::mt::table();
-    place.x = shared.lensModel[0].load(std::memory_order_relaxed) * first->m[0];
-    place.y = shared.lensModel[1].load(std::memory_order_relaxed) * first->m[5];
-    place.viewScale = 1.0f;
-    place.modelScale = shared.lensModel[2].load(std::memory_order_relaxed);
-}
-
-static void pipScopeSetupView(IRenderView* view, IRenderView* savedPrimary, const PipScopeFrame& frame, const Mat4& aim)
-{
-    const float side = static_cast<float>(frame.targetSize);
-    view->setViewport(0.0f, 0.0f, side, side);                                          // +0x10
-    view->setProjectionMode(0u);                                                         // +0x48
-    view->setNearPlane(savedPrimary->getNearPlane());                                    // +0x30
-    view->setFarPlane(savedPrimary->getFarPlane());                                      // +0x38
-    view->setAspect(1.0f);                                                               // +0x40
-    view->setFov(frame.scopeFov);                                                        // +0x1C
-    // LOD and cull distances follow the magnification shown, not the narrower scope FOV.
-    if (frame.lodZoom > 0.0f)
-        Rend::renderViewOverrideZoom(view, frame.lodZoom);
-    view->setViewMatrix(aim.m);                                                          // +0x60
-}
-
-void Renderer::prepareLens(bool ready)
-{
-    const unsigned int side = renderRingSide();
-    ::dice::hfe::mt::table().lensRingOk = pipScopeRingOk() && !isExpansionPack() ? 1 : 0;
-    pipScopeKeepSettings(side);
-    LensFrame& lens = g_lensFrames[side];
-    lens.on = false;
-    if (!ready || !::dice::hfe::mt::lensInRing() || !sw(1693) || !m_objectDrawer)
-        return;
-
-    IRenderView* const primary = getRenderView();
-    Mat4 aim;
-    pipScopeAim(this, aim, lens.place);
-    std::memcpy(lens.aim, aim.m, sizeof(lens.aim));
-    if (!pipScopePlan(lens.frame, primary->getReferenceFov(), aim.m, lens.place,
-                      static_cast<unsigned int>(primary->getViewport()[3])))
-        return;
-    if (!g_pipScopeView)
-    {
-        g_pipScopeView = classManager ? static_cast<IRenderView*>(static_cast<void*>(
-            classManager->createInstance(Rend::CID_RenderView, Rend::IID_IRenderView, 0))) : 0;
-        if (!g_pipScopeView)
-            return;
-    }
-    const ::dice::hfe::mt::TraceScope trace("lens: cull and objects");
-    const long long start = ::dice::hfe::mt::nowNs();          // [TEMP]
-    lens.on = true;
-    lens.side = side;
-    lens.arena = renderRingNewestArena();
-    IRenderView* const view = g_pipScopeView;
-    pipScopeSetupView(view, primary, lens.frame, aim);
-    lens.view = Rend::renderViewCopyConstruct(lens.storage.bytes, *view);
-    if (lens.frame.reuse)
-        return;
-
-    // The HUD paint reads poses; the cull below may bring those of objects that only the lens sees up to date.
-    ::dice::hfe::mt::RenderThread::extract().waitIdle();
-
-    // One drawer per ring side: the draw asks it for hidden plants and grass while the next lens is culled.
-    static geom::ObjectDrawer* s_drawers[2] = { 0, 0 };
-    const geom::ObjectDrawer& real = *static_cast<geom::ObjectDrawer*>(m_objectDrawer);
-    if (!s_drawers[side])
-        s_drawers[side] = new geom::ObjectDrawer(real);         // never freed, never released
-    geom::ObjectDrawer* const drawer = s_drawers[side];
-    drawer->m_occluder = real.m_occluder;
-    drawer->m_byte0C = real.m_byte0C;
-    drawer->m_byte60 = real.m_byte60;
-    drawer->m_float64 = real.m_float64;
-    drawer->m_byte68 = real.m_byte68;
-    lens.drawer = drawer;
-
-    // The object pass jobs read the live view, as in the main pass.
-    IRenderView* const secondary = getRenderViewDup();
-    drawer->setRenderView(view);
-    setRenderView(view);
-    setRenderViewDup(view);
-    renderRingSetSide(side | 2u, -1);
-    renderRingDropSide();
-
-    world::ObjectManager* const manager = hemiObjectManager();
-    const float distanceCullConst = manager->getDistanceCullConst();
-    const float distanceCullConstPco = manager->getDistanceCullConstPCO();
-    const float minCullDistance = manager->getMinCullDistance();
-    manager->setMinCullDistance(m_fogOverride[2]);
-    manager->setDistanceCullConst(m_fogOverride[0]);
-    manager->setDistanceCullConstPCO(m_fogOverride[1]);
-    drawer->updateVisible(0.0f);
-    drawer->draw(0.0f);
-    manager->setDistanceCullConst(distanceCullConst);
-    manager->setDistanceCullConstPCO(distanceCullConstPco);
-    manager->setMinCullDistance(minCullDistance);
-
-    passjobs::setAllowed(true);
-    drawer->slot_0x18(0.0f);
-    passjobs::setAllowed(false);
-    (void)passjobs::takeSideJobsDone();
-    renderPacketExtractNow();
-
-    renderRingSetSide(side, -1);
-    setRenderView(primary);
-    setRenderViewDup(secondary);
-    drawer->m_renderView = lens.view;       // the draw must not read the live view
-
-    static long long s_sum = 0;             // [TEMP]
-    static unsigned int s_frames = 0;
-    s_sum += ::dice::hfe::mt::nowNs() - start;
-    if (++s_frames == 2000u)
-    {
-        ::renddx9abi::logf("[lens] cull and objects %.3f ms on the game thread", s_sum / 2000.0 / 1e6);
-        s_sum = 0;
-        s_frames = 0;
-    }
-}
-
 void Renderer::renderPipScope()
 {
-    // openbf2.mt.lensRing: the game thread has culled and queued for the lens. A frame of the ring without it has no lens.
-    const LensFrame* const ready = g_drawFrame ? g_drawFrame->lens : 0;
-    if (g_drawFrame && !ready)
-    {
-        pipScopeSkip();
-        return;
-    }
     IRenderView* const savedPrimary = getRenderView();                                  // +0x48
     IRenderView* const savedSecondary = getRenderViewDup();                             // +0x50
 
-    Mat4 aim;
-    PipScopePlace place;
-    if (ready)
-    {
-        std::memcpy(aim.m, ready->aim, sizeof(ready->aim));
-        place = ready->place;
-    }
-    else
-        pipScopeAim(this, aim, place);
+    // The lens shows what the aim points at, where the aim is on the screen: the middle of the view.
+    // [RETIRE-WHEN: free-aim-in-base] with free aim the aim is elsewhere; take that part of
+    // ce/feature/pip-scope-aim back when this tree gets free aim.
+    const Mat4 aim = *savedPrimary->getViewMatrixPtr();                                 // +0x64
+    // The first-person weapon has its own field of view, and its animations move the scope.
+    const Mat4* const first = getRenderView2()->getProjectionMatrixPtr();
+    const ::dice::hfe::mt::Table& shared = ::dice::hfe::mt::table();
+    const PipScopePlace place = { shared.lensModel[0].load(std::memory_order_relaxed) * first->m[0],
+                                  shared.lensModel[1].load(std::memory_order_relaxed) * first->m[5],
+                                  1.0f, shared.lensModel[2].load(std::memory_order_relaxed) };
 
-    if (!ready && !g_pipScopeView)
+    if (!g_pipScopeView)
     {
         // Only try once BF2.exe has published a zoom FOV, so the view is not created for nothing.
         if (!classManager)
@@ -6202,7 +6039,7 @@ void Renderer::renderPipScope()
 
     PipScopeFrame frame;
     if (!pipScopeBegin(frame, savedPrimary->getReferenceFov(),                         // +0x24
-                       aim.m, place, ready ? &ready->frame : 0))
+                       aim.m, place))
         return;
     if (frame.reuse)
     {
@@ -6212,21 +6049,23 @@ void Renderer::renderPipScope()
     LARGE_INTEGER passStart;                                                // [TEMP] pass time
     QueryPerformanceCounter(&passStart);
 
-    IRenderView* const view = ready ? ready->view : g_pipScopeView;
-    void* const savedDrawer = g_drawDrawerOverride;
-    if (ready)
-    {
-        renderRingSetSide(ready->side | 2u, ready->arena | 2);
-        g_drawDrawerOverride = ready->drawer;
-    }
-    else
-    {
-        pipScopeSetupView(view, savedPrimary, frame, aim);
-        renderQueuesStashFirstPerson();
-    }
+    IRenderView* const view = g_pipScopeView;
+    const float side = static_cast<float>(frame.targetSize);
+    view->setViewport(0.0f, 0.0f, side, side);                                          // +0x10
+    view->setProjectionMode(0u);                                                         // +0x48
+    view->setNearPlane(savedPrimary->getNearPlane());                                    // +0x30
+    view->setFarPlane(savedPrimary->getFarPlane());                                      // +0x38
+    view->setAspect(1.0f);                                                               // +0x40
+    view->setFov(frame.scopeFov);                                                        // +0x1C
+    // LOD and cull distances follow the magnification shown, not the narrower scope FOV.
+    if (frame.lodZoom > 0.0f)
+        Rend::renderViewOverrideZoom(view, frame.lodZoom);
+    view->setViewMatrix(aim.m);                                                          // +0x60
+
+    renderQueuesStashFirstPerson();
 
     geom::ObjectDrawer* const drawer = static_cast<geom::ObjectDrawer*>(m_objectDrawer);
-    const bool objects = !ready && sw(1693) && drawer;
+    const bool objects = sw(1693) && drawer;
     if (objects)
         drawer->setRenderView(view);
     setRenderView(view);                                                                 // +0x44
@@ -6252,11 +6091,6 @@ void Renderer::renderPipScope()
         manager->setMinCullDistance(minCullDistance);
         drawer->slot_0x18(0.0f);
     }
-
-    // The particle frame of the main view ended when its lists were recorded.
-    const bool ownParticleFrame = ready && g_drawFrame->lists && g_drawFrame->lists->hasParticles;
-    if (ownParticleFrame)
-        geom::particleSystemManagerBeginFrame(geom::asParticleSystemManager(geom::g_ParticleSystemManager));
 
     renderQueueFlush(kQueueZOnly, 1);
 
@@ -6352,8 +6186,6 @@ void Renderer::renderPipScope()
     if (sw(1695) && geom::g_ParticleSystemManager)
         geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, false);
     renderQueueFlush(kQueueFogTransparent, 1);
-    if (ownParticleFrame)
-        geom::particleSystemManagerEndFrame(geom::asParticleSystemManager(geom::g_ParticleSystemManager));
 
     // The views back, as the env-map face does, and the main view to the ObjectDrawer.
     setRenderView(savedPrimary);                                                         // +0x44
@@ -6363,14 +6195,7 @@ void Renderer::renderPipScope()
     if (g_raShaderConstants)
         raConstantsSetViewMatrix(savedSecondary->getViewMatrixPtr()->m);
 
-    if (ready)
-    {
-        renderPacketEndFrame();             // of the lens side; the next lens on this side empties its queues
-        renderRingSetSide(ready->side, ready->arena);
-        g_drawDrawerOverride = savedDrawer;
-    }
-    else
-        renderQueuesRestoreFirstPerson();
+    renderQueuesRestoreFirstPerson();
     pipScopeEndAndComposite();
 
     LARGE_INTEGER passEnd;                                                  // [TEMP] pass time

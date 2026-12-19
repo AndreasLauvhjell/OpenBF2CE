@@ -112,7 +112,6 @@ enum Item
     FrameRest,          // 0|1  client, with frameValues and tailOverlap: the draw gets post-processing, the sun flare and the light colours as values of its own frame (default 1)
     DeviceThread,       // 0|1  client, render 6: the Direct3D calls of the draw are made by the thread bf2-device (default 0: under test)
     LensSerial,         // 0|1  client: while a PiP scope lens shows, the game thread waits for the draw (render 2), because the lens culls and queues game objects inside the draw (default 1)
-    LensRing,           // 0|1  client, render 6: the lens of a PiP scope has its own visible objects, queues and packet, made on the game thread and the job pool before the draw, so lensSerial is not needed (default 1)
     FewCores,           // 0|1  client: with one physical core the spare thread (lists, HUD, extract, tail) is off (default 1)
     DeviceRestore,      // 0|1  client: a lost graphics device is restored by the game thread between two frames, not by the thread that presents (default 1; 0 hangs)
     ItemCount
@@ -122,7 +121,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "deviceThread", "lensSerial", "lensRing", "fewCores", "deviceRestore" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "deviceThread", "lensSerial", "fewCores", "deviceRestore" };
     return names[item];
 }
 
@@ -186,7 +185,6 @@ struct Table
     // (right, up), and its size against that at rest.
     std::atomic<float> lensModel[3];
     int lensWanted;                     // PiP scope: 1 while the local player is zoomed with a lens weapon (game thread)
-    int lensRingOk;                     // PiP scope: 1 when its settings and the game allow openbf2.mt.lensRing (RendDX9, game thread)
     int localServer;                    // 1 when this process also simulates the server (set by the program module)
     // [TEMP] timers of AnimProbe.h.
     alignas(64) std::atomic<long long> probeNs[16];
@@ -257,7 +255,6 @@ inline void initialise(Table& t)
     t.value[HudJob] = 1;
     t.value[DeviceThread] = 0;
     t.value[LensSerial] = 1;
-    t.value[LensRing] = 1;
     t.value[Domain] = 1;
     t.value[FewCores] = 1;
     t.value[DeviceRestore] = 1;
@@ -328,14 +325,6 @@ template <int N> void set(int v)
     ++table().generation;
 }
 
-/// openbf2.mt.lensRing can work with these switch values.
-inline bool lensRingWith(const int (&v)[ItemCount])
-{
-    return v[LensRing] && table().lensRingOk && v[Render] >= 6 && v[RingSafe] && v[RingView] && v[FrameValues] && v[Packet]
-        && v[PacketMaterials] && v[RingObjects] && v[ObjectsEarly];
-}
-inline bool lensInRing() { return lensRingWith(table().value); }
-
 /// The values the next frame uses: the chosen ones, held down where this computer has too few cores for them or a
 /// lens shows. Returns whether a
 /// value changes. `physicalCores` are those the process may use. Game thread, at a frame boundary. Where nothing is held down
@@ -345,7 +334,7 @@ inline bool limitedValues(int physicalCores, int (&wanted)[ItemCount])
     const Table& t = table();
     static bool held = false;
     const bool few = t.chosen[FewCores] && physicalCores <= 1;
-    const bool lens = t.lensWanted && t.chosen[LensSerial] && !lensRingWith(t.chosen);
+    const bool lens = t.lensWanted && t.chosen[LensSerial];
     if (!few && !lens && !held)
         return false;
     held = few || lens;
