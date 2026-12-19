@@ -455,7 +455,7 @@ inline Table* table()
 inline Table* activeTable()
 {
     Table* t = table();
-    if (t && t->users && (::dice::hfe::mt::onOverlappedDrawThread() || ::dice::hfe::mt::inParallelRegion()))
+    if (t && t->users && (::dice::hfe::mt::onOverlappedDrawThread() || ::dice::hfe::mt::onHudJob() || ::dice::hfe::mt::inParallelRegion()))
         return 0;       // 005 render 4: the render thread does not write the table the game thread writes at the same time
     return (t && t->users) ? t : 0;
 }

@@ -22,6 +22,7 @@
 #include "../../RendDX9/Texture.h"                    // EngineTexture, textureDims, textureAddRef
 #include "../../RendDX9/TextureAtlas/TextureAtlas.h"  // TextureAtlasEntry
 #include "../FontSystem/HiDpiFontTexture.h"
+#include "../../Core/Mt/MtSwitches.h"                  // waitForDraw
 #include <algorithm>
 #include <cmath>
 #if !defined(_MSC_VER) || !defined(_M_IX86)
@@ -562,6 +563,7 @@ void MemeTexture::refreshHiDpiFont()
     const int multiple = (std::max)(1, (std::min)(4, static_cast<int>(std::ceil(scale - 0.05f))));
     if (multiple != m_hidpiFontScale)
     {
+        ::dice::hfe::mt::waitForDraw();
         dx9rend::textureReleaseRef(m_hidpiFontAtlas);
         m_hidpiFontScale = multiple;
     }
@@ -701,6 +703,7 @@ bool MemeTexture::drawOther(MemeTexture* other, void* request)
 // PE 0x10089280
 void MemeTexture::releaseTexture()
 {
+    ::dice::hfe::mt::waitForDraw();     // openbf2.mt.hudJob: the draw may still send a batch with this texture
     clearHiDpiFont();
     if (!m_texture)
         return;
@@ -740,6 +743,7 @@ static std::string unloadLevelPrefix()
 // PE 0x10089120
 void MemeTexture::unload()
 {
+    ::dice::hfe::mt::waitForDraw();     // openbf2.mt.hudJob: the draw may still send a batch with this texture
     clearHiDpiFont();
     if (m_texture)
     {

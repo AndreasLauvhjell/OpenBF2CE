@@ -249,6 +249,7 @@ void* roadCompiledRendererListener();
 
 namespace geom { void shadowGatherReset(); void shadowGatherEarly(); }          // openbf2.mt.shadowEarly, Geom/XpLightManager.cpp
 namespace geom { void nametagManagerUpdateEarly(); void terrainCullEarly(); }   // [TEMP] 005 step 6, Geom/NametagManager.cpp
+namespace geom { void quadDrawerBeginDeferred(int); void quadDrawerEndDeferred(); void quadDrawerPlayDeferred(int); }   // openbf2.mt.hudJob, QuadDrawer.cpp
 
 namespace dx9rend {
 
@@ -311,6 +312,9 @@ static void tailTerrain(void*)          { geom::terrainCullEarly(); }
 static void tailShadows(void*)          { geom::shadowGatherEarly(); }
 static bool g_postPrepareLate = false;  // openbf2.mt.tailOverlap: viewUpdateStage only notes that postProductionPrepare is due
 static bool g_postPrepareToDraw = false;
+static bool g_hudPrepDone = false;      // openbf2.mt.hudJob: this frame's HUD update has run, right after the cull
+static int  g_hudListNext = -1;         // openbf2.mt.hudJob: the HUD list of the frame in preparation, -1 = none (game thread)
+static thread_local int g_drawHudList = -1;   // the list that this draw sends instead of painting the HUD tree
 static bool g_hudPrepLate = false;      // openbf2.mt.shadowEarly: viewUpdateStage leaves the HUD update to renderFrame
 static bool g_drawParticleEndDone = false; // draw thread only: particleSystemManagerEndFrame already ran at phase 2
 static bool g_ringWeatherDone = false;   // render 6 / G2
@@ -2262,6 +2266,11 @@ void Renderer::update(double time)
 // PE 0x10028EE0
 void Renderer::hudManagerFramePrep(float timeF)
 {
+    if (g_hudPrepDone)
+    {
+        g_hudPrepDone = false;
+        return;
+    }
     void* hud = m_hudManager;
     if (!hud)
         return;
@@ -2966,7 +2975,12 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
             ::dice::hfe::frametiming::ProbeScope tempMeme(::dice::hfe::frametiming::PrMemePaint);   // [TEMP]
             if (sw(1713) && m_hudManager)
-                hostCalls::hudPaint(m_hudManager);                                     // +0x1C
+            {
+                if (g_drawHudList >= 0)
+                    geom::quadDrawerPlayDeferred(g_drawHudList);
+                else
+                    hostCalls::hudPaint(m_hudManager);                                 // +0x1C
+            }
             }
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRHudPaint);   // [CHOSEN, not recovered] frame timing
 
@@ -3223,6 +3237,37 @@ bool Renderer::renderFrame(double time, float deltaTime)
         cullStage(timeF);
         g_ringCullDone = true;
         ::dice::hfe::mt::addRingSplit(0, ::dice::hfe::mt::nowNs() - splitLast);
+        // openbf2.mt.hudJob: the HUD tree is updated here and painted on the spare thread while this thread does the object pass. The paint
+        // reads players, objects and the node tree; nothing writes those until the next tick, and postOverlappedDraw below waits for the job.
+        // The paint touches no device: its quads go to a list that the render thread sends (QuadDrawer.cpp).
+        g_hudListNext = -1;
+        if (::dice::hfe::mt::value(::dice::hfe::mt::HudJob) && m_hudManager && sw(1713))
+        {
+            ::dice::hfe::mt::RenderThread::extract().waitIdle();
+            hudManagerFramePrep(deltaTime);
+            g_hudPrepDone = true;
+            static unsigned int s_hudList = 0;
+            struct HudCall { void* hud; int list; };
+            static HudCall call;
+            call.hud = m_hudManager;
+            call.list = static_cast<int>(++s_hudList & 1u);
+            g_hudListNext = call.list;
+            ::dice::hfe::mt::RenderThread::extract().post(
+                [](void* p)
+                {
+                    const HudCall& c = *static_cast<HudCall*>(p);
+                    const ::dice::hfe::mt::ParallelRegion region;       // the lazy caches of the objects take their lock
+                    const ::dice::hfe::mt::TraceScope trace("HUD paint");
+                    ::dice::hfe::mt::onHudJob() = true;
+                    // setRenderView of the paint changes this thread's view only.
+                    g_drawViewOverride = static_cast<IRenderView*>(static_cast<RendDX9Base*>(g_rendererBase)->renderView);
+                    geom::quadDrawerBeginDeferred(c.list);
+                    hostCalls::hudPaint(c.hud);                         // +0x1C
+                    geom::quadDrawerEndDeferred();
+                    g_drawViewOverride = 0;
+                    ::dice::hfe::mt::onHudJob() = false;
+                }, &call);
+        }
         // openbf2.mt.passEarly: the previous draw is still in its world passes here. Its entries own copies of the object blocks and
         // bones (packet), its queues and pools are the other side, so this frame's object jobs may run beside it. The wait for
         // phase 2 moves into the object pass, between the jobs and the part that writes what the draw reads (ObjectPassJobs.h).
@@ -3583,13 +3628,17 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // Hands the draw to the render thread. With openbf2.mt.shadowEarly before the HUD update, else after everything.
         const auto postOverlappedDraw = [&](bool closeGate)
         {
-            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; };
+            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; int hudList; };
             static OverlapCall calls[2];          // live on: the render thread reads its call until the present is done
             static unsigned int nextCall = 0;
             OverlapCall& oc = calls[nextCall++ & 1u];
             oc.deviceWork = deviceWorkToDraw; oc.multisample = deviceWorkToDraw && isMultisampleActive(); oc.postPrepare = g_postPrepareToDraw;
             oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
             oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1;
+            oc.hudList = g_hudListNext;
+            g_hudListNext = -1;
+            if (oc.hudList >= 0)
+                ::dice::hfe::mt::RenderThread::extract().waitIdle();
             oc.inputStamp = ::dice::hfe::frametiming::currentInputStamp();   // [TEMP]
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
             {
@@ -3630,6 +3679,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     ::dice::hfe::frametiming::drawInputStamp() = c->inputStamp;   // [TEMP]
                     g_drawViewOverride = c->view;
                     g_drawDrawerOverride = c->drawer;
+                    g_drawHudList = c->hudList;
                     if (c->view)
                         renderRingSetSide(c->side, c->arena);
                     static long long s_lastEnd = 0;     // [TEMP] Q2 draw thread timeline
@@ -3664,6 +3714,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     s_lastEnd = q2;
                     g_drawViewOverride = 0;
                     g_drawDrawerOverride = 0;
+                    g_drawHudList = -1;
                     renderRingSetSide(0, -1);
                 },
                 &oc);

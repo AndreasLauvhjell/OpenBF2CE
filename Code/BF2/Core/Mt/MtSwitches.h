@@ -88,6 +88,7 @@ enum Item
     GroupMasksAside,    // 0|1  server, with masksBeside and maskJobs: the state masks of the spawn groups are built on the job pool, so their object searches run beside the AI (default 1)
     TriggerTicks,       // 0|1  server: the script triggers (flag zones) get the retail budget of 5 searches per 1/30 s, spread over the ticks, not 5 on every tick (default 1)
     QueueList,          // 0|1  client: the frame packet visits only the draw queues that hold entries, not every shader's queue, and holds the packet lock only then (default 1)
+    HudJob,             // 0|1  client: the HUD is updated and painted right after the cull, on the spare thread beside the object pass, into a list of quad batches; the render thread only sends that list (default 1)
     FrustumMemo,        // 0|1  client: an orthographic frustum with the same size, distances and transformation as one of the last eight is copied, not calculated again (default 1)
     ItemCount
 };
@@ -200,6 +201,7 @@ inline void initialise(Table& t)
     t.value[TriggerTicks] = 1;
     t.value[QueueList] = 1;
     t.value[FrustumMemo] = 1;
+    t.value[HudJob] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
@@ -369,6 +371,9 @@ inline bool onOverlappedDrawThread()
     return false;
 #endif
 }
+
+/// True on the thread that paints the HUD into a list (openbf2.mt.hudJob). The [TEMP] logging tables belong to the game thread.
+inline bool& onHudJob()                     { static thread_local bool flag = false; return flag; }
 
 /// True while the object pass jobs run. Thread safe, one load.
 /// True on a thread that builds state masks beside the AI (openbf2.mt.groupMasksAside).

@@ -21,6 +21,7 @@
 #include "../../RendMisc/IRenderView.h"
 #include "../../Core/FrameTiming.h"            // [TEMP] HUD cost probe
 #include "../../Core/PerfCache.h"              // [TEMP] 004F
+#include "../../Core/Mt/MtSwitches.h"
 #include "QuadRecordMove.h"                     // [CHOSEN, not recovered] 004H
 #if !defined(_MSC_VER)
 #include "../../Platform/X87Compat.h"
@@ -146,6 +147,9 @@ public:
     bool  replayRecording(int id);
     bool  replayRecordingMoved(int id, float dx, float dy);       // 004H
     bool  isRecording() const;
+    // [CHOSEN, not recovered] openbf2.mt.hudJob, see DeferredFrame.
+    void  flushDeferred();
+    void  playDeferred(int slot);
     void  handleECCoreEvent(int category, unsigned int id, unsigned char* payload);
     void  onDeviceLost()  { m_suspended = 1; }
     void  onDeviceReset() { m_basePos = 0; m_suspended = 0; }
@@ -342,6 +346,32 @@ void clipLerpVertex(float* out, const float* a, const float* b, float t)
 
 } // anonymous namespace
 
+// [CHOSEN, not recovered] openbf2.mt.hudJob: the HUD tree is painted on another thread than the one that owns the device. Between
+// quadDrawerBeginDeferred and quadDrawerEndDeferred a flush does not draw: it moves the batch, with the engine textures and the state it
+// would have uploaded, to the end of a list. quadDrawerPlayDeferred sends the list on the device thread, with one vertex buffer lock.
+// Two lists: the device thread may send the one of frame N while the other thread fills the one of frame N+1.
+struct DeferredBatch
+{
+    void*         texture;
+    void*         texture2;
+    unsigned char blend;
+    unsigned char byte18;
+    unsigned int  dw08, dw0C, dw10, dw14;
+    unsigned int  first, count;             // in DeferredFrame::vertices
+};
+
+struct DeferredFrame
+{
+    std::vector<DeferredBatch> batches;
+    std::vector<QuadVertex>    vertices;
+    float view[16];
+    float projection[16];
+    bool  matrices;
+};
+
+static DeferredFrame g_deferred[2];
+static int           g_deferredWrite = -1;  // the list that a flush writes to. Only the painting thread uses it between begin and end
+
 // dword_10247C38 - ModuleGeomMisc's singleton instance slot. Now non-null: the class registers.
 extern IBase* g_QuadDrawer;
 
@@ -519,6 +549,8 @@ void QuadDrawer::handleECCoreEvent(int category, unsigned int id, unsigned char*
 // technique map, not ShaderManager's effect cache. No null-effect guard exists.
 void QuadDrawer::beginFrame()
 {
+    if (g_deferredWrite >= 0)
+        return;                                                         // openbf2.mt.hudJob: playDeferred does it
     forgetUploadedParams();                                             // 004F: every frame starts from nothing
     ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
     m_basePos = 0;
@@ -527,6 +559,8 @@ void QuadDrawer::beginFrame()
 // PE 0x1008AF10
 void QuadDrawer::endFrame()
 {
+    if (g_deferredWrite >= 0)
+        return;
     ::dice::hfe::dx9rend::effectEndTechniqueStates(m_effect, std::string("Menu"));
 }
 
@@ -543,7 +577,8 @@ void QuadDrawer::resetState()
     m_cachedByte18 = 0;
     m_halfTexelU1 = 0.0f;
     m_halfTexelV1 = 0.0f;
-    uploadStateParams();
+    if (g_deferredWrite < 0)
+        uploadStateParams();
 }
 
 namespace {
@@ -1212,57 +1247,75 @@ const std::string& quadTechniqueName()
 // Uploads texture, blend, depth and shader state. A value of -1 preserves the alpha-test setting.
 // Depth -1 selects an always-pass test and disables depth writes without changing zmode.
 
+static unsigned int uploadBatchState(void* effectObject, void* const* params, const DeferredBatch& state, bool second,
+                                     const float* viewMatrix, const float* projMatrix);
+
 void QuadDrawer::uploadStateParams()
 {
-    forgetUploadedParamsAfterReload(::dice::hfe::dx9rend::effectD3dxHandle(m_effect));
+    DeferredBatch state;
+    state.texture  = m_cachedTexture ? memeTextureEngineTexture(m_cachedTexture) : 0;        // +0x2C
+    state.texture2 = m_cachedTexture2 ? memeTextureEngineTexture(m_cachedTexture2) : 0;
+    state.blend    = m_cachedBlend;
+    state.byte18   = m_cachedByte18;
+    state.dw08     = m_cachedDw08;
+    state.dw0C     = m_cachedDw0C;
+    state.dw10     = m_cachedDw10;
+    state.dw14     = m_cachedDw14;
+    dx9rend::IRenderView* const view = ::dice::hfe::dx9rend::rendererGetRenderView();
+    m_passIndex = uploadBatchState(m_effect, m_params, state, m_cachedTexture2 != 0,
+                                   view->getViewMatrixPtr()->m, view->getProjectionMatrixPtr()->m);
+}
 
-    void* engineTex = 0;
-    if (m_cachedTexture)
-        engineTex = memeTextureEngineTexture(m_cachedTexture);          // +0x2C
+// Returns the pass of the technique: 0 without a texture, 1 with one, 2 with a second layer.
+static unsigned int uploadBatchState(void* effectObject, void* const* params, const DeferredBatch& state, bool second,
+                              const float* viewMatrix, const float* projMatrix)
+{
+    forgetUploadedParamsAfterReload(::dice::hfe::dx9rend::effectD3dxHandle(effectObject));
 
-    if (m_cachedTexture && engineTex)
+    unsigned int pass;
+    if (state.texture)
     {
-        paramSetValue(m_params[12], engineTex, 0);                      // TEXLAYER0
-        if (m_cachedTexture2)
+        paramSetValue(params[12], state.texture, 0);                      // TEXLAYER0
+        if (second)
         {
-            paramSetValue(m_params[13], memeTextureEngineTexture(m_cachedTexture2), 0);   // TEXLAYER1
-            m_passIndex = 2;
+            paramSetValue(params[13], state.texture2, 0);   // TEXLAYER1
+            pass = 2;
         }
         else
         {
-            m_passIndex = 1;
+            pass = 1;
         }
     }
     else
     {
-        paramSetValue(m_params[12], 0, 0);
-        m_passIndex = 0;
+        paramSetValue(params[12], 0, 0);
+        pass = 0;
     }
 
-    uploadBool(m_params, 3, m_cachedBlend);                             // alphablend
-    if (m_cachedBlend)
+    uploadBool(params, 3, state.blend);                             // alphablend
+    if (state.blend)
     {
-        uploadInt(m_params, 4, static_cast<int>(mapBlendEnum(m_cachedDw08)));     // srcblend
-        uploadInt(m_params, 5, static_cast<int>(mapBlendEnum(m_cachedDw0C)));     // destblend
+        uploadInt(params, 4, static_cast<int>(mapBlendEnum(state.dw08)));     // srcblend
+        uploadInt(params, 5, static_cast<int>(mapBlendEnum(state.dw0C)));     // destblend
     }
 
-    if (m_cachedDw10 != 0xFFFFFFFFu)
+    if (state.dw10 != 0xFFFFFFFFu)
     {
-        uploadBool(m_params, 6, 1);                                     // alphatest
-        uploadInt(m_params, 7, static_cast<int>(mapCmpEnum(m_cachedDw10)));       // alphafunc
-        uploadInt(m_params, 8, static_cast<int>(m_cachedByte18));       // alpharef
+        uploadBool(params, 6, 1);                                     // alphatest
+        uploadInt(params, 7, static_cast<int>(mapCmpEnum(state.dw10)));       // alphafunc
+        uploadInt(params, 8, static_cast<int>(state.byte18));       // alpharef
     }
 
-    if (m_cachedDw14 == 0xFFFFFFFFu)
+    if (state.dw14 == 0xFFFFFFFFu)
     {
-        uploadInt(m_params, 10, 8);                                     // zfunc = always
-        uploadBool(m_params, 11, 0);                                    // zwriteenable off
+        uploadInt(params, 10, 8);                                     // zfunc = always
+        uploadBool(params, 11, 0);                                    // zwriteenable off
     }
     else
     {
-        uploadBool(m_params, 9, 1);                                     // zmode
-        uploadInt(m_params, 10, static_cast<int>(mapCmpEnum(m_cachedDw14)));      // zfunc
-        uploadBool(m_params, 11, 1);                                    // zwriteenable
+        uploadBool(params, 9, 1);                                     // zmode
+        uploadInt(params, 10, static_cast<int>(mapCmpEnum(state.dw14)));      // zfunc
+        uploadBool(params, 11, 1);                                    // zwriteenable
     }
 
     // sub_100791E0's shared identity - built once behind a flag in the original; a local static
@@ -1275,12 +1328,10 @@ void QuadDrawer::uploadStateParams()
         0.0f, 0.0f, 0.0f, 1.0f
     };
 
-    dx9rend::IRenderView* const view = ::dice::hfe::dx9rend::rendererGetRenderView();
-    float* const viewMatrix = view->getViewMatrixPtr()->m;
-    uploadMatrix(m_params, 0, viewMatrix);                              // matWORLD
-    uploadMatrix(m_params, 1, kIdentity);                               // matVIEW
-    float* const projMatrix = view->getProjectionMatrixPtr()->m;
-    uploadMatrix(m_params, 2, projMatrix);                              // matPROJ
+    uploadMatrix(params, 0, viewMatrix);                              // matWORLD
+    uploadMatrix(params, 1, kIdentity);                               // matVIEW
+    uploadMatrix(params, 2, projMatrix);                              // matPROJ
+    return pass;
 }
 
 
@@ -1306,6 +1357,12 @@ void QuadDrawer::flush()
     if (m_captureMode)
         ::renddx9abi::Debug(DebugTypeError, kQuadDrawerFile, 521, "")
             << "try to flush between begin/end capture";
+
+    if (g_deferredWrite >= 0)                                           // openbf2.mt.hudJob
+    {
+        flushDeferred();
+        return;
+    }
 
     static dx9rend::QueueProfiler profiler(std::string("QuadDrawer"));
     profiler.begin();
@@ -1362,6 +1419,99 @@ void QuadDrawer::flush()
     dx9rend::QueueProfiler::end();
 }
 
+
+void QuadDrawer::flushDeferred()
+{
+    const unsigned int count = m_vertexCount;
+    m_vertexCount = 0;
+    if (!count || count >= 0x6000)
+        return;
+    DeferredFrame& frame = g_deferred[g_deferredWrite];
+    if (!frame.matrices)
+    {
+        dx9rend::IRenderView* const view = ::dice::hfe::dx9rend::rendererGetRenderView();
+        ::memcpy(frame.view, view->getViewMatrixPtr()->m, sizeof(frame.view));
+        ::memcpy(frame.projection, view->getProjectionMatrixPtr()->m, sizeof(frame.projection));
+        frame.matrices = true;
+    }
+    DeferredBatch batch;
+    batch.texture  = m_cachedTexture ? memeTextureEngineTexture(m_cachedTexture) : 0;
+    batch.texture2 = m_cachedTexture2 ? memeTextureEngineTexture(m_cachedTexture2) : 0;
+    batch.blend    = m_cachedBlend;
+    batch.byte18   = m_cachedByte18;
+    batch.dw08     = m_cachedDw08;
+    batch.dw0C     = m_cachedDw0C;
+    batch.dw10     = m_cachedDw10;
+    batch.dw14     = m_cachedDw14;
+    batch.first    = static_cast<unsigned int>(frame.vertices.size());
+    batch.count    = count;
+    frame.vertices.insert(frame.vertices.end(), &m_vertices[0], &m_vertices[0] + count);
+    frame.batches.push_back(batch);
+}
+
+// Device thread. The same calls per batch as flush; the vertices go to the buffer in as few locks as fit.
+void QuadDrawer::playDeferred(int slot)
+{
+    const DeferredFrame& frame = g_deferred[slot & 1];
+    if (m_suspended || !m_enabled || frame.batches.empty())
+        return;
+
+    static dx9rend::QueueProfiler profiler(std::string("QuadDrawer"));
+    profiler.begin();
+    forgetUploadedParams();
+    ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
+
+    for (std::size_t i = 0; i < frame.batches.size();)
+    {
+        const unsigned int first = frame.batches[i].first;
+        unsigned int count = 0;
+        std::size_t end = i;
+        while (end < frame.batches.size() && count + frame.batches[end].count < 0x6000)
+            count += frame.batches[end++].count;
+        void* const dst = ::dice::hfe::dx9rend::vertexBufferLock(m_vertexBuffer, 0, 0, 0x2000 /* D3DLOCK_DISCARD */);
+        if (dst)
+            ::memcpy(dst, &frame.vertices[first], sizeof(QuadVertex) * count);
+        ::dice::hfe::dx9rend::vertexBufferUnlock(m_vertexBuffer);
+
+        for (; i < end; ++i)
+        {
+            const DeferredBatch& batch = frame.batches[i];
+            ::dice::hfe::dx9rend::stateManagerPush();
+            ::dice::hfe::dx9rend::effectSetTechniqueByName(m_effect, quadTechniqueName());
+            const unsigned int pass = uploadBatchState(m_effect, m_params, batch, batch.texture2 != 0, frame.view, frame.projection);
+            ::dice::hfe::dx9rend::effectBegin(m_effect);
+            ::dice::hfe::dx9rend::effectBeginPass(m_effect, pass);
+            ::dice::hfe::dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
+            ::dice::hfe::dx9rend::rendererDrawPrimitive(batch.count / 3u, 4u /* D3DPT_TRIANGLELIST */, batch.first - first);
+            ::dice::hfe::dx9rend::effectEnd(m_effect);
+            ::dice::hfe::dx9rend::stateManagerPop();
+        }
+    }
+    ::dice::hfe::dx9rend::effectEndTechniqueStates(m_effect, std::string("Menu"));
+    dx9rend::QueueProfiler::end();
+    m_basePos = 0;                              // the next direct flush starts with a discard
+}
+
+// [CHOSEN, not recovered] openbf2.mt.hudJob, called by the renderer.
+void quadDrawerBeginDeferred(int slot)
+{
+    DeferredFrame& frame = g_deferred[slot & 1];
+    frame.batches.clear();
+    frame.vertices.clear();
+    frame.matrices = false;
+    g_deferredWrite = slot & 1;
+}
+
+void quadDrawerEndDeferred()
+{
+    g_deferredWrite = -1;
+}
+
+void quadDrawerPlayDeferred(int slot)
+{
+    if (g_QuadDrawer)
+        static_cast<QuadDrawer*>(static_cast<void*>(g_QuadDrawer))->playDeferred(slot);
+}
 
 // The seam the two Meme::Texture draw slots call - the shipped call is a direct `call sub_1008B480`
 // with ecx = dword_10247C38.
