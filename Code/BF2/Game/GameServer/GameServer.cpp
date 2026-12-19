@@ -7,6 +7,7 @@
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
 #include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
+#include "ServerAb.h"
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "GameServer.h"
@@ -2554,6 +2555,9 @@ bool GameServer::update(int steps, float dt)
         return true;
     }
 
+#if DEDICATED
+    const serverab::Tick abTick(steps == 1 && gameLogic && gameLogic->getGameStatus() == 1);     // [TEMP]
+#endif
     if (world::playerManager)
         world::playerManager->getNumberOfPlayers();             // the result is dropped; the vcall is kept
     if (steps > 10)
