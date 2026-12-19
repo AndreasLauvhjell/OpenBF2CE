@@ -825,6 +825,7 @@ private:
         setValue(panel, "setup-tickets", std::to_string(setup.ticketRatio));
         setValue(panel, "setup-spawn", std::to_string(setup.spawnTime));
         setValue(panel, "setup-botcount", std::to_string(setup.botCount));
+        setValue(panel, "setup-ratio", std::to_string(setup.teamRatio));
         m_mapKey.clear();
         fillMaps(panel->GetOwnerDocument());
     }
@@ -876,6 +877,9 @@ private:
         setup.ticketRatio = number("setup-tickets", 10, 999);
         setup.spawnTime = number("setup-spawn", 0, 300);
         setup.friendlyFire = checked(document, "setup-ff");
+        setup.autoBalance = checked(document, "setup-balance");
+        setup.infantryOnly = checked(document, "setup-infantry");
+        setup.teamRatio = number("setup-ratio", 10, 1000);
         return setup;
     }
 

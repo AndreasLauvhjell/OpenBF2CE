@@ -109,6 +109,9 @@
         <div class="option"><label>Ticket ratio (%)</label><input type="text" class="text tiny" id="setup-tickets"/></div>
         <div class="option"><label>Spawn time (seconds)</label><input type="text" class="text tiny" id="setup-spawn"/></div>
         <div class="option"><label>Friendly fire</label><input type="checkbox" id="setup-ff" checked="checked"/></div>
+        <div class="option"><label>Team ratio (%, without bots)</label><input type="text" class="text tiny" id="setup-ratio"/></div>
+        <div class="option"><label>Auto balance teams</label><input type="checkbox" id="setup-balance" checked="checked"/></div>
+        <div class="option"><label>Infantry only</label><input type="checkbox" id="setup-infantry"/></div>
         <div class="tools"><button onclick="hostgame" sound="playNow">Start game</button></div>
     </div>
 

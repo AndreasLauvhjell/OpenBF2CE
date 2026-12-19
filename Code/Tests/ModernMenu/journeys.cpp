@@ -70,9 +70,10 @@ struct Recorder : Backend
     GameSetup gameSetupDefaults() override { GameSetup s; s.serverName = "My server"; s.roundsPerMap = 2; return s; }
     std::string createGame(const GameSetup& s) override
     {
-        note("createGame %s %s %d bots=%d skill=%g count=%d name=%s pw=%s players=%d rounds=%d time=%d tickets=%d spawn=%d ff=%d",
+        note("createGame %s %s %d bots=%d skill=%g count=%d name=%s pw=%s players=%d rounds=%d time=%d tickets=%d spawn=%d ff=%d balance=%d infantry=%d ratio=%d",
              s.mode.c_str(), s.map.c_str(), s.mapSize, s.bots, s.botSkill, s.botCount, s.serverName.c_str(),
-             s.password.c_str(), s.maxPlayers, s.roundsPerMap, s.timeLimit, s.ticketRatio, s.spawnTime, s.friendlyFire);
+             s.password.c_str(), s.maxPlayers, s.roundsPerMap, s.timeLimit, s.ticketRatio, s.spawnTime, s.friendlyFire,
+             s.autoBalance, s.infantryOnly, s.teamRatio);
         return "";
     }
     std::string instantBattle() override { note("instantBattle"); return ""; }

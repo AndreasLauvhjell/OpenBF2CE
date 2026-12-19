@@ -197,6 +197,12 @@ std::string createGame(const modernmenu::GameSetup& setup)
     s->setVehicleFF(friendlyFire);
     s->setSoldierSplashFF(friendlyFire);
     s->setVehicleSplashFF(friendlyFire);
+    s->setAutoBalanceTeam(setup.autoBalance);
+    s->setNoVehicles(setup.infantryOnly);
+    // Against bots the Flash page sets the team ratio from the difficulty (115 on Hard).
+    s->setTeamRatio(static_cast<float>(setup.bots ? (setup.botSkill >= 1.0f ? 115 : 100) : setup.teamRatio));
+    if (setup.mode == "gpm_coop")
+        s->setCoopBotCount(setup.botCount);
     s->apply();
 
     h->clearServerEntries();

@@ -95,7 +95,7 @@ state logged 1
 click show create
 set setup-skill 0.6
 click hostgame
-expect createGame gpm_cq ai_map 16 bots=1 skill=0.6 count=16 name=My server pw= players=16 rounds=2 time=0 tickets=100 spawn=15 ff=1
+expect createGame gpm_cq ai_map 16 bots=1 skill=0.6 count=16 name=My server pw= players=16 rounds=2 time=0 tickets=100 spawn=15 ff=1 balance=1 infantry=0 ratio=100
 
 journey host a lan server
 # flash: lanCreate (sprite502/503/505): settings, map list, createServer
@@ -112,8 +112,10 @@ set setup-time 45
 set setup-tickets 150
 set setup-spawn 10
 set setup-ff 0
+set setup-infantry 1
+set setup-ratio 120
 click hostgame
-expect createGame gpm_cq any_map 64 bots=0 skill=0 count=16 name=Kitchen table pw=letmein players=32 rounds=3 time=45 tickets=150 spawn=10 ff=0
+expect createGame gpm_cq any_map 64 bots=0 skill=0 count=16 name=Kitchen table pw=letmein players=32 rounds=3 time=45 tickets=150 spawn=10 ff=0 balance=1 infantry=1 ratio=120
 
 journey host a co-op game
 state logged 1
@@ -121,7 +123,7 @@ click show create
 set setup-mode gpm_coop
 wait
 click hostgame
-expect createGame gpm_coop coop_map 16 bots=1 skill=0 count=16 name=My server pw= players=16 rounds=2 time=0 tickets=100 spawn=15 ff=1
+expect createGame gpm_coop coop_map 16 bots=1 skill=0 count=16 name=My server pw= players=16 rounds=2 time=0 tickets=100 spawn=15 ff=1 balance=1 infantry=0 ratio=100
 
 journey loading screen: map text and the join button
 state logged 1
