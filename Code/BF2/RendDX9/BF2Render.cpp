@@ -3749,7 +3749,7 @@ private:
         const BOOL done = writeDump(::GetCurrentProcess(), ::GetCurrentProcessId(), file,
             static_cast<MINIDUMP_TYPE>(MiniDumpWithThreadInfo | MiniDumpWithDataSegs | MiniDumpWithIndirectlyReferencedMemory), 0, 0, 0);
         ::CloseHandle(file);
-        ::renddx9abi::logf("[hang] a frame has run for 15 s; dump %s: %s", done ? "written" : "failed", path);
+        std::fprintf(stderr, "[hang] a frame has run for 15 s; dump %s: %s\n", done ? "written" : "failed", path);
     }
 #endif
 };

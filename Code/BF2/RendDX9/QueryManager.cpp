@@ -425,7 +425,7 @@ static bool fenceWaitOver(long long start)
     if (++s_count <= 5u || s_count % 200u == 0u)
     {
         IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
-        ::renddx9abi::logf("[fence] no answer from the graphics card for %.0f ms (time %u), device state %08lx", waited * 1e-6, s_count,
+        std::fprintf(stderr, "[fence] no answer from the graphics card for %.0f ms (time %u), device state %08lx\n", waited * 1e-6, s_count,
                            device ? static_cast<unsigned long>(device->TestCooperativeLevel()) : 0ul);
     }
     return true;
