@@ -26,6 +26,7 @@
 #include "../../../Math/Vec3.h"
 #if !DEDICATED
 #include "../../Main/Game.h"
+#include "../../../Core/Mt/MtSwitches.h"
 #endif
 
 #include <cmath>
@@ -273,12 +274,30 @@ void getAllPlayers(IObject* object, std::list<IPlayer*>& players)
         getAllPlayers(child, players);
 }
 
+// [CHOSEN, not recovered] openbf2.mt.queryFast: the walk of getAllPlayers, but it stops at the first player and builds no list.
+static bool hasLivingPlayer(IObject* object)
+{
+    IPlayerControlObject* const control = static_cast<IPlayerControlObject*>(object->queryInterface(IID_IPlayerControlObject));
+    if (control)
+    {
+        IPlayer* const player = control->getOccupingPlayer();
+        if (player && player->getIsAlive())
+            return true;
+    }
+    for (IObject* child = object->getChild(); child; child = object_detail::LayoutAccess::sibling(child))
+        if (hasLivingPlayer(child))
+            return true;
+    return false;
+}
+
 // ELF table88A2080, bodies81C3530/81C35B0/81C35C0. Fourth slot inherited.
 class PCOWithPlayerPredicator : public ObjectPredicator
 {
 public:
     virtual bool predicate(IObject* object)
     {
+        if (::dice::hfe::mt::value(::dice::hfe::mt::QueryFast))
+            return hasLivingPlayer(object);
         std::list<IPlayer*> players;
         getAllPlayers(object, players);
         return players.size() != 0;

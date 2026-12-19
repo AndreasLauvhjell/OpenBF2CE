@@ -13,6 +13,7 @@
 #include "../../Core/System.h"          // g_system->getExactTime() - the timer clock
 #include "../../IO/Console/Console.h"   // rcon_invoke -> mainConsole::executeLine
 #include "../../Core/WeakPtr.h"
+#include "../../Core/Mt/MtSwitches.h"   // openbf2.mt.queryFast
 #include "../../Math/Vec3.h"
 #include "../../Math/Mat4.h"
 #include "../IGameLogic.h"              // the gameLogic singleton both per-frame gates read
@@ -2616,11 +2617,35 @@ bool TemplatePredicator::predicate(world::IObject* object)
 unsigned int TemplatePredicator::getFlags() const     { return 0; }
 bool TemplatePredicator::performCulling(world::IObject*) { return true; }
 
+// [CHOSEN, not recovered] openbf2.mt.queryFast: the walk of getAllPlayers (py/Objects.cpp), but it stops at the first player
+// and builds no list.
+static bool hasLivingPlayer(world::IObject* object)
+{
+    if ((object->getFlags() & 1u) != 0)
+        return false;
+    if (object->getTemplate()->getClassID() == world::CID_SoldierTemplate && object->getParent() != 0)
+        return false;
+    world::IPlayerControlObject* const control =
+        static_cast<world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject));
+    if (control)
+    {
+        world::IPlayer* const player = control->getOccupingPlayer();
+        if (player && player->getIsAlive())
+            return true;
+    }
+    for (world::IObject* child = object->getChild(); child; child = child->getSibling())
+        if (hasLivingPlayer(child))
+            return true;
+    return false;
+}
+
 bool PCOPredicator::predicate(world::IObject* object)
 {
     if (!object->queryInterface(world::IID_IPlayerControlObject))
         return false;
 
+    if (::dice::hfe::mt::value(::dice::hfe::mt::QueryFast))
+        return hasLivingPlayer(object);
     std::list<world::IPlayer*> players;
     getAllPlayers(object, players);
     return !players.empty();                 // occupied, not merely a PCO - see above

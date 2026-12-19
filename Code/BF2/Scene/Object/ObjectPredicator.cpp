@@ -9,6 +9,7 @@
 #include "../../Game/Objects/GameLogicComp/ArmorGLCompTemplate.h"
 #include "../../Game/Objects/ObjectLayoutAccess.h"
 #include "../../Physics/MaterialManager.h"
+#include "../../Core/Mt/MtSwitches.h"
 
 namespace dice {
 namespace hfe {
@@ -117,6 +118,15 @@ bool AbilityPredicator::predicate(IObject* object)
 
     IObject* const root = getRootParent(object);
     IArmorGLComp* const armor = static_cast<IArmorGLComp*>(L::armorComponent(root));   // +0x3C
+    // [CHOSEN, not recovered] openbf2.mt.queryFast. The same answer as below. Without a parachute every yes also needs the
+    // flags and the ignore test, and an object without armour never needs its armour template.
+    if (!m_allowParachute && ::dice::hfe::mt::value(::dice::hfe::mt::QueryFast))
+    {
+        if (!ObjectIgnorePredicator::predicate(object))
+            return false;
+        if (!armor)
+            return root->queryInterface(IID_IProjectileObject) != 0;
+    }
     ArmorGLCompTemplate* const armorTemplate = static_cast<ArmorGLCompTemplate*>(
         root->getTemplate()->getComponentFromClassID(CID_ArmorGLCompTemplate));
 

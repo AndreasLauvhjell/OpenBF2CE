@@ -11,6 +11,7 @@
 #include "../../Game/Objects/IObject.h"
 #include "ObjectPredicator.h"
 #include "CullerLock.h"
+#include "../../Core/Mt/MtSwitches.h"
 
 namespace dice {
 namespace hfe {
@@ -310,6 +311,9 @@ void QuadTreeCuller::getPosAndRadiusObjects(Node* node)
     if (distanceSquaredXZ(*m_queryOrigin, node->position) > combinedRadius * combinedRadius)
         return;
 
+    // [CHOSEN, not recovered] openbf2.mt.queryFast. Retail asks the filter first. No filter changes anything, so the order
+    // does not change the answer; the distance is the cheaper test and drops more objects.
+    const bool distanceFirst = ::dice::hfe::mt::value(::dice::hfe::mt::QueryFast) != 0;
     for (std::list<ObjectHolder*>::iterator it = node->objects.begin();
          it != node->objects.end(); ++it)
     {
@@ -319,6 +323,18 @@ void QuadTreeCuller::getPosAndRadiusObjects(Node* node)
         holder->generation = m_queryGeneration;
 
         IObject* object = holder->object;
+        if (distanceFirst)
+        {
+            const Mat4& transform = object->getAbsoluteTransformation();
+            const float reach = m_queryRadius + holder->radius;
+            const float dx = m_queryOrigin->x - transform.m[12];
+            const float dy = m_queryOrigin->y - transform.m[13];
+            const float dz = m_queryOrigin->z - transform.m[14];
+            if (dx * dx + dy * dy + dz * dz < reach * reach
+                && (!m_queryPredicator || m_queryPredicator->predicate(object)))
+                m_queryOut->push_back(object);
+            continue;
+        }
         if (m_queryPredicator && !m_queryPredicator->predicate(object))
             continue;
 

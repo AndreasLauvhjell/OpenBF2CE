@@ -4930,6 +4930,25 @@ void Player::postMineEvent(unsigned int eventId)
 // Refresh mine proximity warnings on the server; the caller controls cadence.
 // deltaTime is unused. Track newly seen, persistent and departed mines, then
 // notify the local player or remote connection of changes.
+namespace {
+// [CHOSEN, not recovered] openbf2.mt.queryFast. Retail collects every root within 100 m and looks for the detonation component
+// of each one. Only projectiles count in the end, and that test is cheaper, so the search asks it.
+class MineSearchPredicator : public world::ObjectFlagPredicator
+{
+public:
+    explicit MineSearchPredicator(unsigned int flags)
+        : world::ObjectFlagPredicator(flags), m_projectilesOnly(::dice::hfe::mt::value(::dice::hfe::mt::QueryFast) != 0) {}
+    virtual bool predicate(world::IObject* object)
+    {
+        return world::ObjectFlagPredicator::predicate(object)
+            && (!m_projectilesOnly || object->queryInterface(world::IID_IProjectileObject));
+    }
+
+private:
+    bool m_projectilesOnly;
+};
+} // namespace
+
 void Player::updateIsCloseToMine(float /*deltaTime*/)
 {
     if (!gameLogic->isServer())                                           // IGameLogic +0x13C
@@ -4942,7 +4961,7 @@ void Player::updateIsCloseToMine(float /*deltaTime*/)
         return;
 
     std::vector<world::IObject*> objects;
-    world::ObjectFlagPredicator predicator(0x1000000u);                   // bit 24 - is a root
+    MineSearchPredicator predicator(0x1000000u);                          // bit 24 - is a root
 
     const float vehicleRadius = vehicle->getPhysicBoundingRadius();       // slot 38
     const Vec3& position = vehicle->getAbsolutePosition();                // slot 27
