@@ -29,4 +29,22 @@ std::string linkParameters(const std::vector<Varying>& varyings);
 bool linkWrapper(const bf2fx::src::Effect& effect, const bf2fx::ShaderJob& job, const std::vector<Varying>& varyings,
                  std::string& wrapper, std::string& error);
 
+// Fixed function work D3D9 does after the pixel shader. It becomes part of the linked shader.
+struct PostProcess {
+    uint32_t alphaFunc = 0; // 0 = no alpha test, else D3DCMPFUNC
+    uint32_t fog = 0;       // 0 none, 1 vertex (FOG varying), 2 linear, 3 exp, 4 exp2 (from the depth w)
+    bool none() const { return !alphaFunc && !fog; }
+};
+// The constant buffer (slot b1) the post process reads.
+struct PostConstants { float fogColor[4]; float alphaRef, fogStart, fogEnd, fogDensity; };
+
+// HLSL that calls `entry(varyings)` and applies `post` to its colour, as the entry point "bf2_post". `colorMember`
+// is empty when the entry returns the colour itself, else the struct member that holds COLOR0 of type `returns`.
+std::string postWrapper(const PostProcess& post, const std::vector<Varying>& varyings, const std::string& entry,
+                        const std::string& returns, const std::string& colorMember);
+
+// Return type of a pixel function and the member that holds the colour (empty for a plain colour).
+bool colorOutput(const bf2fx::src::Effect& effect, const bf2fx::ShaderJob& job, std::string& returns,
+                 std::string& member);
+
 } // namespace bf2gfx11

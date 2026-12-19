@@ -97,6 +97,9 @@ struct PipelineDesc {
     Topology topology = Topology::TriangleList;
 };
 struct Pipeline : Object {};
+enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint };
+struct Query : Object { QueryKind kind = QueryKind::Event; };
+using QueryRef = std::shared_ptr<Query>;
 struct Sampler : Object {};
 using PipelineRef = std::shared_ptr<Pipeline>;
 using SamplerRef = std::shared_ptr<Sampler>;
@@ -143,6 +146,8 @@ public:
     void updateTexture(const TextureRef& texture, const Region& region, const void* data, uint32_t rowPitch,
                        uint32_t slicePitch, uint32_t size);
     void copyTexture(const TextureRef& destination, const Region& to, const TextureRef& source, const Region& from);
+    void beginQuery(const QueryRef& query); // not for Event and Timestamp
+    void endQuery(const QueryRef& query);
 
     // Backend access.
     const std::vector<uint8_t>& data() const { return data_; }
@@ -171,6 +176,10 @@ public:
     virtual SamplerRef createSampler(const SamplerState& state) = 0;
 
     virtual void submit(const CommandList& list) = 0;
+    virtual QueryRef createQuery(QueryKind kind) = 0;
+    // False while the result is not ready. Occlusion: uint64 samples. Event: int32 1. Timestamp: uint64.
+    // TimestampDisjoint: { uint64 frequency; int32 disjoint; }. `flush` sends queued work to the GPU first.
+    virtual bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) = 0;
     // Waits for the GPU. `out` receives tightly packed rows.
     virtual bool readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out) = 0;
     virtual bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) = 0;

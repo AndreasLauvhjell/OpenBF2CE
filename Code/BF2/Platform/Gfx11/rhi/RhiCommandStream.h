@@ -9,7 +9,7 @@ namespace stream {
 enum : uint8_t {
     OpRenderTargets, OpViewport, OpScissor, OpClear, OpPipeline, OpStencilReference, OpBlendFactor, OpVertexBuffer,
     OpIndexBuffer, OpConstants, OpTexture, OpSampler, OpDraw, OpDrawIndexed, OpUpdateBuffer, OpUpdateTexture,
-    OpCopyTexture
+    OpCopyTexture, OpBeginQuery, OpEndQuery
 };
 
 // Objects are stored as indices into CommandList::objects(); -1 is "none".

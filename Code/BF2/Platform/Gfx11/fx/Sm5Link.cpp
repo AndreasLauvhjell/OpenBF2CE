@@ -177,4 +177,57 @@ bool linkWrapper(const Effect& effect, const bf2fx::ShaderJob& job, const std::v
     return true;
 }
 
+bool colorOutput(const Effect& effect, const bf2fx::ShaderJob& job, std::string& returns, std::string& member)
+{
+    const Function* function = effect.findFunction(job.function);
+    if (!function) return false;
+    returns = typeText(function->returns);
+    member.clear();
+    if (function->returns.base != Base::Struct) return true;
+    const StructDef* def = effect.findStruct(function->returns.structName);
+    for (const auto& m : def ? def->members : std::vector<bf2fx::src::StructMember>()) {
+        std::string name;
+        uint32_t index;
+        splitSemantic(m.semantic, name, index);
+        if (name == "COLOR" && !index) member = m.name;
+    }
+    return !member.empty();
+}
+
+std::string postWrapper(const PostProcess& post, const std::vector<Varying>& varyings, const std::string& entry,
+                        const std::string& returns, const std::string& colorMember)
+{
+    std::string args, fogInput, depth;
+    for (size_t i = 0; i < varyings.size(); ++i) {
+        const Varying& v = varyings[i];
+        const std::string name = "bf2_v" + std::to_string(i);
+        args += (i ? ", " : "") + name;
+        if (v.semantic == "FOG") fogInput = name + (v.alone ? "[0]" : "") + (v.components > 1 ? ".x" : "");
+        if (v.semantic == "POSITION") depth = name + ".w";
+    }
+    const std::string color = colorMember.empty() ? "r" : "r." + colorMember;
+    std::string out = "\ncbuffer BF2Draw : register(b1) { float4 bf2_fogColor; float bf2_alphaRef, bf2_fogStart, "
+                      "bf2_fogEnd, bf2_fogDensity; };\n";
+    out += returns + " bf2_post(" + linkParameters(varyings) + ")" + (colorMember.empty() ? " : COLOR" : "") + "\n{\n";
+    out += "    " + returns + " r = " + entry + "(" + args + ");\n";
+    if (post.alphaFunc) {
+        // D3D9 compares the alpha of the 8 bit output
+        static const char* kTests[] = { "false", "a < bf2_alphaRef", "a == bf2_alphaRef", "a <= bf2_alphaRef",
+                                        "a > bf2_alphaRef", "a != bf2_alphaRef", "a >= bf2_alphaRef", "true" };
+        out += "    float a = floor(saturate(" + color + ".w) * 255.0f + 0.5f);\n";
+        out += std::string("    if (!(") + kTests[(post.alphaFunc - 1) & 7] + ")) discard;\n";
+    }
+    if (post.fog) {
+        std::string factor = "1.0f";
+        if (post.fog == 1 && !fogInput.empty()) factor = "saturate(" + fogInput + ")";
+        if (post.fog > 1 && !depth.empty()) {
+            if (post.fog == 2) factor = "saturate((bf2_fogEnd - " + depth + ") / (bf2_fogEnd - bf2_fogStart))";
+            if (post.fog == 3) factor = "saturate(exp(-" + depth + " * bf2_fogDensity))";
+            if (post.fog == 4) factor = "saturate(exp(-pow(" + depth + " * bf2_fogDensity, 2)))";
+        }
+        out += "    " + color + ".xyz = lerp(bf2_fogColor.xyz, " + color + ".xyz, " + factor + ");\n";
+    }
+    return out + "    return r;\n}\n";
+}
+
 } // namespace bf2gfx11

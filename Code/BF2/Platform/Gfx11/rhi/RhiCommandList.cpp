@@ -119,4 +119,7 @@ void CommandList::copyTexture(const TextureRef& destination, const Region& to, c
     put(OpCopyTexture, CopyTexture{ keep(destination), keep(source), to, from });
 }
 
+void CommandList::beginQuery(const QueryRef& query) { put(OpBeginQuery, Bind{ keep(query) }); }
+void CommandList::endQuery(const QueryRef& query) { put(OpEndQuery, Bind{ keep(query) }); }
+
 } // namespace bf2rhi

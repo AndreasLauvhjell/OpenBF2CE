@@ -40,6 +40,7 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
     return true;
 }
 
+
 namespace {
 // D3D9 shader models evaluate pow(x, y) on |x|; SM5 returns NaN for a negative x, and d3dcompiler in compatibility
 // mode does not add the abs() itself. Its preprocessor does not expand a macro that names itself, hence bf2_pow.
@@ -76,13 +77,22 @@ bool assembleBlock(const std::string& source, bf2fx::Bytes& out, std::string& er
 bool Sm5Backend::compile(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
                          std::string& error)
 {
-    if (text_ != shaderText && job.stage == bf2fx::PixelShader && job.asmText.empty()) {
-        text_ = shaderText;
-        effect_.reset();
+    if (!compileJob(job, shaderText, bytecode, error)) return false;
+    if (job.stage != bf2fx::PixelShader) return true;
+    auto source = std::make_shared<PixelSource>();
+    source->job = job;
+    if (job.asmText.empty()) {
+        if (!text_ || *text_ != shaderText) text_ = std::make_shared<std::string>(shaderText);
+        source->text = text_;
     }
-    const bool ok = compileJob(job, shaderText, bytecode, error);
-    if (ok && job.stage == bf2fx::PixelShader) pixelJobs_[bytecode] = job;
-    return ok;
+    pixels_[bytecode] = source;
+    return true;
+}
+
+std::shared_ptr<const PixelSource> Sm5Backend::source(const bf2fx::Bytes& pixel) const
+{
+    const auto found = pixels_.find(pixel);
+    return found == pixels_.end() ? nullptr : found->second;
 }
 
 bool Sm5Backend::compileJob(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
@@ -102,43 +112,51 @@ bool Sm5Backend::compileJob(const bf2fx::ShaderJob& job, const std::string& shad
     return compileSm5(kD3d9Math + shaderText + job.wrapper, job.entry, job.stage, bytecode, error);
 }
 
-bool Sm5Backend::link(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, bf2fx::Bytes& linked, std::string& error)
+bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
+                     bf2fx::Bytes& linked, std::string& error)
 {
-    const auto found = pixelJobs_.find(pixel);
-    if (found == pixelJobs_.end()) {
-        error = "link: unknown pixel shader";
-        return false;
-    }
-    const bf2fx::ShaderJob& job = found->second;
-    std::vector<Varying> varyings;
-    if (!vertexOutputs(vertex, varyings, error)) return false;
-    const std::string layout = linkParameters(varyings);
-    const auto cached = linked_.find({ layout, pixel });
-    if (cached != linked_.end()) {
-        linked = cached->second;
-        return true;
-    }
+    const bf2fx::ShaderJob& job = source.job;
     if (!job.asmText.empty()) {
         bf2fx::Bytes d3d9;
         std::string hlsl;
-        if (!assembleBlock(job.asmText, d3d9, error) || !translatePs1(d3d9, 0, hlsl, error, &varyings) ||
-            !compileSm5(hlsl, "main", job.stage, linked, error)) return false;
-    } else {
-        if (!effect_) {
-            effect_.reset(new bf2fx::src::Effect);
-            bf2fx::src::Error parseError;
-            if (!bf2fx::src::parse(text_, *effect_, parseError)) {
-                error = "link: " + parseError.message;
-                effect_.reset();
-                return false;
-            }
-        }
-        std::string wrapper;
-        if (!linkWrapper(*effect_, job, varyings, wrapper, error) ||
-            !compileSm5(kD3d9Math + text_ + job.wrapper + wrapper, "bf2_link", job.stage, linked, error)) return false;
+        if (!assembleBlock(job.asmText, d3d9, error) || !translatePs1(d3d9, 0, hlsl, error, &varyings)) return false;
+        if (post.none()) return compileSm5(hlsl, "main", job.stage, linked, error);
+        return compileSm5(hlsl + postWrapper(post, varyings, "main", "float4", ""), "bf2_post", job.stage, linked,
+                          error);
     }
-    linked_[{ layout, pixel }] = linked;
-    return true;
+    if (!source.parsed) {
+        source.parsed = std::make_shared<bf2fx::src::Effect>();
+        bf2fx::src::Error parseError;
+        if (!bf2fx::src::parse(*source.text, *source.parsed, parseError)) {
+            error = "link: " + parseError.message;
+            source.parsed.reset();
+            return false;
+        }
+    }
+    std::string wrapper;
+    if (!linkWrapper(*source.parsed, job, varyings, wrapper, error)) return false;
+    std::string entry = "bf2_link";
+    if (!post.none()) {
+        std::string returns, member;
+        if (!colorOutput(*source.parsed, job, returns, member)) {
+            error = "link: no colour output in " + job.function;
+            return false;
+        }
+        wrapper += postWrapper(post, varyings, "bf2_link", returns, member);
+        entry = "bf2_post";
+    }
+    return compileSm5(kD3d9Math + *source.text + job.wrapper + wrapper, entry, job.stage, linked, error);
+}
+
+bool Sm5Backend::link(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, bf2fx::Bytes& linked, std::string& error)
+{
+    const auto found = source(pixel);
+    if (!found) {
+        error = "link: unknown pixel shader";
+        return false;
+    }
+    std::vector<Varying> varyings;
+    return vertexOutputs(vertex, varyings, error) && linkPixelShader(*found, varyings, PostProcess(), linked, error);
 }
 
 namespace {
@@ -201,22 +219,12 @@ bool Sm5Backend::reflect(bf2fx::Shader& shader, const std::vector<bf2fx::Sampler
         error = "reflection failed";
         return false;
     }
-    std::map<std::string, UINT> textures;
-    for (UINT i = 0; i < desc.BoundResources; ++i) {
-        D3D11_SHADER_INPUT_BIND_DESC bind;
-        if (SUCCEEDED(reflection->GetResourceBindingDesc(i, &bind)) && bind.Type == D3D_SIT_TEXTURE)
-            textures[bind.Name] = bind.BindPoint;
-    }
     for (UINT i = 0; i < desc.BoundResources; ++i) {
         D3D11_SHADER_INPUT_BIND_DESC bind;
         if (FAILED(reflection->GetResourceBindingDesc(i, &bind)) || bind.Type != D3D_SIT_SAMPLER) continue;
         const std::string name = bind.Name;
         if (name.compare(0, 6, "bf2_s") == 0 || name.compare(0, 6, "bf2_t") == 0) continue; // asm blocks: by stage
-        const auto texture = textures.find(name);
-        if (texture != textures.end() && texture->second != bind.BindPoint) {
-            error = "sampler and texture registers differ for " + name;
-            return false;
-        }
+        // the sampler register is the D3D9 stage; the texture register may differ and is read from the blob at bind
         bf2fx::Binding b;
         b.type.name = name;
         b.set = 3;

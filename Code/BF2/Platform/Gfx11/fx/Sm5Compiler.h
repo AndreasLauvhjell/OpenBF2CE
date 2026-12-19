@@ -3,6 +3,7 @@
 #pragma once
 #include "../../Gfx/Effect/FxBuild.h"
 #include "../../Gfx/Effect/FxParser.h"
+#include "Sm5Link.h"
 #include <map>
 #include <memory>
 
@@ -20,6 +21,15 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
 // the buffer, count = bytes, constant = first register in Registers::f.
 std::vector<uint8_t> packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers);
 
+// Everything needed to compile a pixel shader again for another vertex shader or post process.
+struct PixelSource {
+    std::shared_ptr<const std::string> text; // the effect text; null for an asm block
+    bf2fx::ShaderJob job;
+    mutable std::shared_ptr<bf2fx::src::Effect> parsed;
+};
+bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
+                     bf2fx::Bytes& linked, std::string& error);
+
 // ShaderBackend for bf2fx::build. asm vertex shaders are not translated yet and report an error.
 class Sm5Backend : public bf2fx::ShaderBackend {
 public:
@@ -30,14 +40,14 @@ public:
 
     // Recompiles the pixel shader `pixel` (a blob this backend made) so that its inputs match `vertex`.
     bool link(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, bf2fx::Bytes& linked, std::string& error);
+    std::shared_ptr<const PixelSource> source(const bf2fx::Bytes& pixel) const;
 
 private:
     bool compileJob(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
                     std::string& error);
-    std::map<bf2fx::Bytes, bf2fx::ShaderJob> pixelJobs_;
-    std::map<std::pair<std::string, bf2fx::Bytes>, bf2fx::Bytes> linked_; // (vertex output layout, pixel)
-    std::string text_;
-    std::unique_ptr<bf2fx::src::Effect> effect_;
+    std::map<bf2fx::Bytes, std::shared_ptr<const PixelSource>> pixels_;
+    std::shared_ptr<const std::string> text_;
+    std::shared_ptr<bf2fx::src::Effect> parsed_; // shared by the pixel shaders of text_
 };
 
 } // namespace bf2gfx11

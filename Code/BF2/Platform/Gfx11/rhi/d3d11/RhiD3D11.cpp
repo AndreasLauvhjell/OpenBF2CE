@@ -97,6 +97,7 @@ struct D3D11Pipeline : Pipeline {
     D3D11_PRIMITIVE_TOPOLOGY topology;
 };
 struct D3D11Sampler : Sampler { ComPtr<ID3D11SamplerState> state; };
+struct D3D11Query : Query { ComPtr<ID3D11Query> query; bool ended = false; };
 
 class D3D11Device final : public Device {
 public:
@@ -108,6 +109,8 @@ public:
     PipelineRef createPipeline(const PipelineDesc& desc) override;
     SamplerRef createSampler(const SamplerState& state) override;
     void submit(const CommandList& list) override;
+    QueryRef createQuery(QueryKind kind) override;
+    bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
     bool readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out) override;
     bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) override;
     TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) override;
@@ -410,6 +413,31 @@ SamplerRef D3D11Device::createSampler(const SamplerState& s)
     return out;
 }
 
+QueryRef D3D11Device::createQuery(QueryKind kind)
+{
+    auto out = std::make_shared<D3D11Query>();
+    out->kind = kind;
+    static const D3D11_QUERY kKinds[] = { D3D11_QUERY_OCCLUSION, D3D11_QUERY_EVENT, D3D11_QUERY_TIMESTAMP,
+                                          D3D11_QUERY_TIMESTAMP_DISJOINT };
+    const D3D11_QUERY_DESC d = { kKinds[static_cast<int>(kind)], 0 };
+    if (!check(device_->CreateQuery(&d, &out->query), "CreateQuery")) return nullptr;
+    return out;
+}
+
+bool D3D11Device::queryData(const QueryRef& query, void* out, uint32_t size, bool flush)
+{
+    auto q = std::static_pointer_cast<D3D11Query>(query);
+    if (!q || !q->ended) return false;
+    const UINT flags = flush ? 0 : D3D11_ASYNC_GETDATA_DONOTFLUSH;
+    uint64_t data[2] = {};
+    UINT expected = sizeof(uint64_t);
+    if (q->kind == QueryKind::Event) expected = sizeof(BOOL);
+    if (q->kind == QueryKind::TimestampDisjoint) expected = sizeof(D3D11_QUERY_DATA_TIMESTAMP_DISJOINT);
+    if (context_->GetData(q->query.Get(), data, expected, flags) != S_OK) return false;
+    if (out && size) std::memcpy(out, data, size < expected ? size : expected);
+    return true;
+}
+
 void D3D11Device::submit(const CommandList& list)
 {
     ID3D11DeviceContext* c = context_.Get();
@@ -623,6 +651,21 @@ void D3D11Device::submit(const CommandList& list)
                                         a.from.y + a.from.height, a.from.z + a.from.depth };
                 c->CopySubresourceRegion(to->resource.Get(), subresource(*to, a.to), a.to.x, a.to.y, a.to.z,
                                          from->resource.Get(), subresource(*from, a.from), &box);
+            }
+            break;
+        }
+        case OpBeginQuery:
+        case OpEndQuery: {
+            Bind a;
+            read(a);
+            auto* q = static_cast<D3D11Query*>(object(a.object));
+            if (!q) break;
+            if (op == OpBeginQuery) {
+                q->ended = false;
+                c->Begin(q->query.Get());
+            } else {
+                c->End(q->query.Get());
+                q->ended = true;
             }
             break;
         }
