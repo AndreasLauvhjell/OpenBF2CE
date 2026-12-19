@@ -6,6 +6,7 @@
 #if defined(__APPLE__) && !DEDICATED
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
+#include "../../Core/Mt/JobTrace.h"        // [TEMP]
 #include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 #include "ServerAb.h"
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
