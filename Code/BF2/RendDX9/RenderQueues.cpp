@@ -2844,7 +2844,12 @@ std::unordered_set<const void*>   g_packetBlocks;     // every block of both are
 std::unordered_set<const void*>   g_packetBonePointers;   // every bone pointer array of both arenas
 std::unordered_map<const void*, void*> g_packetCopies;     // live block -> copy, valid for the extract sweep of one frame
 std::unordered_map<uintptr_t, uintptr_t> g_packetBoneCopies; // live pointer array -> copy, same lifetime
-std::unordered_map<const void*, bool> g_shadowNotes;    // noteShadowBlock outside the pass jobs: live block -> withWorld. Game thread; cleared per frame
+// noteShadowBlock outside the pass jobs: live block -> withWorld. Game thread. A note counts in the frame that wrote it; the nodes stay,
+// because freeing thousands of them in each frame cost more than the notes themselves.
+struct ShadowNote { unsigned int frame; bool withWorld; };
+std::unordered_map<const void*, ShadowNote> g_shadowNotes;
+unsigned int                      g_shadowNoteFrame = 1;
+bool                              g_shadowNotesUsed = false;      // any note in this frame
 
 // The pair {a = address of an array of matrix pointers, b = count} is replaced by the address of a packet-owned
 // array pointing at packet-owned copies of the matrices. `cache` shares one copy between holders that name the same
@@ -2949,12 +2954,13 @@ void* packetNewBlock(const void* live, bool cache, bool bones)
     if (arena.blocks.size() != before)
         g_packetBlocks.insert(copy);
     Ra::raObjectParametersAssignValues(copy, live);
-    if (!g_shadowNotes.empty())
+    // An entry the draw thread adds late was built after the shadow maps, and the game thread writes the notes of the next frame by then.
+    if ((cache || ::dice::hfe::mt::onGameThread()) && g_shadowNotesUsed)
     {
-        const std::unordered_map<const void*, bool>::const_iterator note = g_shadowNotes.find(live);
-        if (note != g_shadowNotes.end())
+        const std::unordered_map<const void*, ShadowNote>::const_iterator note = g_shadowNotes.find(live);
+        if (note != g_shadowNotes.end() && note->second.frame == g_shadowNoteFrame)
         {
-            const PacketShadowBlock shadowBlock = { copy, note->second };
+            const PacketShadowBlock shadowBlock = { copy, note->second.withWorld };
             arena.shadowBlocks.push_back(shadowBlock);
         }
     }
@@ -3166,7 +3172,13 @@ void renderPacketLateEntry(RenderQueueEntry* entry)
 // builds the entries first, so they hold the sun shadow matrices of the frame before: with a moving camera the shadow on an
 // object was a few texels off. All sun shadow records of a frame share the three matrices (XpLightManager.cpp,
 // finalizeShadowRecords), so the draw writes the new ones into the packet's own blocks. Draw thread, after the shadow maps.
-void renderPacketNewShadowNotes() { g_shadowNotes.clear(); }        // game thread, start of the frame
+void renderPacketNewShadowNotes()       // game thread, start of the frame
+{
+    ++g_shadowNoteFrame;
+    g_shadowNotesUsed = false;
+    if (g_shadowNotes.size() > 16384u)      // blocks of objects that are gone
+        g_shadowNotes.clear();
+}
 
 namespace {
 void refreshShadowBlocks(const std::vector<PacketShadowBlock>& blocks, const Mat4& projection, const Mat4& trapezoid,
@@ -3553,7 +3565,11 @@ void noteShadowBlock(const void* objectParameters, bool withWorld)
         return;
     if (!t_context)
     {
-        g_shadowNotes[objectParameters] = withWorld;
+        if (!::dice::hfe::mt::onGameThread())
+            return;
+        const ShadowNote note = { g_shadowNoteFrame, withWorld };
+        g_shadowNotes[objectParameters] = note;
+        g_shadowNotesUsed = true;
         return;
     }
     const BlockCopy note = { objectParameters, 0, withWorld ? 1u : 0u };
