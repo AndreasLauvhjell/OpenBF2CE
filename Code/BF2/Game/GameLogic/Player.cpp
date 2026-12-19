@@ -4711,6 +4711,19 @@ void Player::emptyMineMap()
 // Update explosion effects, server abilities and mine warnings, commander status,
 // voice state and radio throttling. Requires gameLogic and the relevant managers.
 // Mine scans use a 0.2-second countdown; only the local human clears the voice latch.
+namespace {
+// [CHOSEN, not recovered] openbf2.mt.abilityTicks. updateAbility gives the full strength of the kit on every call, and retail
+// calls it 30 times a second. A faster server calls it on every fourth (120 Hz) or second (60 Hz) tick, so a vehicle heals and
+// resupplies at the retail rate; the players take turns. 0 = every tick, four times the retail amount at 120 Hz.
+bool abilityDue(int playerId, float deltaTime)
+{
+    if (!::dice::hfe::mt::value(::dice::hfe::mt::AbilityTicks))
+        return true;
+    const int stride = deltaTime > 0.0f ? static_cast<int>(1.0f / (30.0f * deltaTime) + 0.5f) : 1;
+    return stride <= 1 || static_cast<unsigned int>(WorldPref::getTickCount() + playerId) % static_cast<unsigned int>(stride) == 0;
+}
+} // namespace
+
 void Player::update(float deltaTime)
 {
     // 1 & 2: the persistent explosion effects
@@ -4740,10 +4753,15 @@ void Player::update(float deltaTime)
     {
         if (getIsAlive())
         {
-            updateAbility(deltaTime);                     // deltaTime is unused by the body
+            if (abilityDue(getId(), deltaTime))
+            {
+                const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeAbility);   // [TEMP]
+                updateAbility(deltaTime);                 // deltaTime is unused by the body
+            }
             m_closeMineCheckTimer -= deltaTime;
             if (m_closeMineCheckTimer <= 0.0f)
             {
+                const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeMines);     // [TEMP]
                 updateIsCloseToMine(deltaTime);
                 m_closeMineCheckTimer = 0.2f;
             }

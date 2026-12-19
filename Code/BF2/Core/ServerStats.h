@@ -57,6 +57,8 @@ enum Time
     TimeGameExplosions,
     TimeGameArea,
     TimeGameTickets,
+    TimeAbility,            // inside TimeGamePlayers: Player::updateAbility
+    TimeMines,              // inside TimeGamePlayers: Player::updateIsCloseToMine
     TimeCount
 };
 
@@ -222,11 +224,12 @@ inline void report(const char* at, double windowSeconds, bool write)
                      t->ms[TimeAiAhead], t->maxMs[TimeAiAhead], t->ms[TimeSendWait], t->maxMs[TimeSendWait],
                      t->ms[TimeStateMasks], t->maxMs[TimeStateMasks]);
         std::fprintf(stderr, "[TEMP gametime] at %s window %.1f s | total ms (worst single) | managers %.0f (%.2f), players %.0f (%.2f), "
-                             "spawning %.0f (%.2f), explosions %.0f (%.2f), combat area %.0f (%.2f), tickets %.0f (%.2f)\n",
+                             "spawning %.0f (%.2f), explosions %.0f (%.2f), combat area %.0f (%.2f), tickets %.0f (%.2f), ability %.0f (%.2f), mines %.0f (%.2f)\n",
                      at, windowSeconds, t->ms[TimeGameManagers], t->maxMs[TimeGameManagers], t->ms[TimeGamePlayers],
                      t->maxMs[TimeGamePlayers], t->ms[TimeGameSpawning], t->maxMs[TimeGameSpawning],
                      t->ms[TimeGameExplosions], t->maxMs[TimeGameExplosions], t->ms[TimeGameArea], t->maxMs[TimeGameArea],
-                     t->ms[TimeGameTickets], t->maxMs[TimeGameTickets]);
+                     t->ms[TimeGameTickets], t->maxMs[TimeGameTickets], t->ms[TimeAbility], t->maxMs[TimeAbility],
+                     t->ms[TimeMines], t->maxMs[TimeMines]);
         reportBots(at, t);
         std::fflush(stderr);
     }
