@@ -51,6 +51,12 @@ enum Time
     TimeStateMasks,         // before the send stage
     TimeAiAhead,            // openbf2.mt.aiThread: the AI pass that ran beside the send stage
     TimeSendWait,           // openbf2.mt.aiThread: the game thread waited for the send stage after it
+    TimeGameManagers,       // parts of ServerGameLogic::update: artillery, commander tools, UAV, supply drops
+    TimeGamePlayers,        // PlayerManager::updatePlayers
+    TimeGameSpawning,
+    TimeGameExplosions,
+    TimeGameArea,
+    TimeGameTickets,
     TimeCount
 };
 
@@ -215,6 +221,12 @@ inline void report(const char* at, double windowSeconds, bool write)
                      t->maxMs[TimeNetSend], t->ms[TimePython], t->maxMs[TimePython],
                      t->ms[TimeAiAhead], t->maxMs[TimeAiAhead], t->ms[TimeSendWait], t->maxMs[TimeSendWait],
                      t->ms[TimeStateMasks], t->maxMs[TimeStateMasks]);
+        std::fprintf(stderr, "[TEMP gametime] at %s window %.1f s | total ms (worst single) | managers %.0f (%.2f), players %.0f (%.2f), "
+                             "spawning %.0f (%.2f), explosions %.0f (%.2f), combat area %.0f (%.2f), tickets %.0f (%.2f)\n",
+                     at, windowSeconds, t->ms[TimeGameManagers], t->maxMs[TimeGameManagers], t->ms[TimeGamePlayers],
+                     t->maxMs[TimeGamePlayers], t->ms[TimeGameSpawning], t->maxMs[TimeGameSpawning],
+                     t->ms[TimeGameExplosions], t->maxMs[TimeGameExplosions], t->ms[TimeGameArea], t->maxMs[TimeGameArea],
+                     t->ms[TimeGameTickets], t->maxMs[TimeGameTickets]);
         reportBots(at, t);
         std::fflush(stderr);
     }

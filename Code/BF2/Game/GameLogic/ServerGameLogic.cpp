@@ -2,6 +2,7 @@
 #include "../../Platform/NumericPolicyCheck.h"
 #endif
 #include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
+#include "../../Core/ServerStats.h"        // [TEMP] gametime
 
 // Server rules: round state, tickets, spawning and authoritative gameplay events.
 // Path attested by __FILE__; recovery uses the symbolized dedicated ELF.
@@ -461,13 +462,16 @@ void ServerGameLogic::update(float deltaTime)
     if (!m_isLevelLoaded)                                                      // +0x38
         return;
     GameLogic::update(deltaTime);
-    if (world::artilleryManager)
-        world::artilleryManager->update(deltaTime);
-    if (world::commanderToolsManager)
-        world::commanderToolsManager->update(deltaTime);
-    if (world::uavVehicleManager)
-        world::uavVehicleManager->update(deltaTime);
-    world::supplyDropManager->update();
+    {
+        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGameManagers);   // [TEMP]
+        if (world::artilleryManager)
+            world::artilleryManager->update(deltaTime);
+        if (world::commanderToolsManager)
+            world::commanderToolsManager->update(deltaTime);
+        if (world::uavVehicleManager)
+            world::uavVehicleManager->update(deltaTime);
+        world::supplyDropManager->update();
+    }
 
     int status = m_gameStatus;                                                 // +0x34
     if (status == GameStatus_EndGame || status == GameStatus_Restart)          // 2 or 5
@@ -650,10 +654,22 @@ void ServerGameLogic::uPlaying(float deltaTime)
     }
 
     // the common tail, whatever the state did
-    world::playerManager->updatePlayers(deltaTime);                                  // +0x64 - written
-    uPlayingSpawning(deltaTime);
-    world::GameLogicExplosion::serverUpdateExplosionDamage();
-    uPlayingInsideGameArea(deltaTime);
+    {
+        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGamePlayers);   // [TEMP]
+        world::playerManager->updatePlayers(deltaTime);                              // +0x64 - written
+    }
+    {
+        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGameSpawning);   // [TEMP]
+        uPlayingSpawning(deltaTime);
+    }
+    {
+        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGameExplosions);   // [TEMP]
+        world::GameLogicExplosion::serverUpdateExplosionDamage();
+    }
+    {
+        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGameArea);   // [TEMP]
+        uPlayingInsideGameArea(deltaTime);
+    }
 
 #if !DEDICATED
     // BF2.exe 0x4E0A24..0x4E0A4E: rendering workers skip the entire ticket gate.
@@ -661,7 +677,10 @@ void ServerGameLogic::uPlaying(float deltaTime)
     if (!isLightmapRenderingNode())
 #endif
     if (getBeginRoundState() == 3 && m_shouldUpdateTicketSystem)                     // +0x28C
+    {
+        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGameTickets);   // [TEMP]
         uPlayingTicketSystem(deltaTime);
+    }
 
 #if !defined(_WIN32)
     // [TEMP] [CHOSEN, not recovered] BF2_ROUND_TRACE=1: one stderr line per BeginRoundState
