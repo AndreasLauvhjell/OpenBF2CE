@@ -383,7 +383,11 @@ struct FrameDrawLists
     DrawList         roads;             // openbf2.mt.roadList
     DrawList         terrain[2];        // openbf2.mt.terrainList: begin, end of the world pass
     DrawList         grass;             // openbf2.mt.grassList
-    bool             hasGrass, hasDecals, hasParticles, hasSky, hasRoads, hasTerrain;
+    DrawList         overgrowth;        // openbf2.mt.overgrowthList: its plants are queue entries, this holds only what it does besides
+    float            time;
+    bool             noLights;          // no point or spot light in this frame
+    bool             complete;          // openbf2.mt.phaseEarly: the draw reads nothing that the game thread changes
+    bool             hasOvergrowth, hasGrass, hasDecals, hasParticles, hasSky, hasRoads, hasTerrain;
 
     /// Draw thread: returns when the lists of this stage are finished.
     void waitReady(int stage) const
@@ -2847,7 +2851,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
                 // fetch the view independently, then call +0x34.
                 // Its genuine empty-path return is recovered in OverGrowth.cpp.
-                if (sw(1703) && g_OverGrowth)
+                if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasOvergrowth)
+                    g_drawFrame->lists->overgrowth.play();
+                else if (sw(1703) && g_OverGrowth)
                 {
                     IRenderView* const overGrowthView = rendererGetRenderView();
                     static_cast<geom::OverGrowth*>(g_OverGrowth)->render(overGrowthView, timeF);
@@ -3350,17 +3356,39 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
                     && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1]);
     lists.hasGrass = self->sw(1693) && self->sw(1702) && geom::g_UndergrowthSystem && ::dice::hfe::mt::value(::dice::hfe::mt::GrassList)
                   && static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->recordRender(lists.grass, 0.0f);
+    // Its plants become queue entries of this ring side, which the draw reads after stage 2 only. After the decals, as in the draw.
+    lists.hasOvergrowth = self->sw(1693) && self->sw(1703) && g_OverGrowth && ::dice::hfe::mt::value(::dice::hfe::mt::OvergrowthList);
+    if (lists.hasOvergrowth)
+    {
+        lists.overgrowth.clear();
+        const DrawListRecorder recorder(lists.overgrowth);
+        static_cast<geom::OverGrowth*>(g_OverGrowth)->render(rendererGetRenderView(), lists.time);
+    }
+    // [CHOSEN, not recovered] openbf2.mt.phaseEarly: every part that reads state of the game thread is a list now, or does not
+    // run. The queue entries own copies of their object, bone and material blocks (packet, packetMaterials).
+    lists.complete = ::dice::hfe::mt::value(::dice::hfe::mt::PhaseEarly) && ::dice::hfe::mt::value(::dice::hfe::mt::Packet)
+        && ::dice::hfe::mt::value(::dice::hfe::mt::PacketMaterials) && lists.noLights && lists.hasSky
+        && (lists.hasParticles || !self->sw(1695) || !geom::g_ParticleSystemManager)
+        && (lists.hasDecals || !self->sw(1696) || !geom::g_DecalManager)
+        && (lists.hasRoads || !self->sw(1700) || !geom::g_RoadCompiledRenderer)
+        && (lists.hasTerrain || !self->sw(1701) || !geom::g_Terrain)
+        && (lists.hasGrass || !self->sw(1702) || !geom::g_UndergrowthSystem)
+        && (lists.hasOvergrowth || !self->sw(1703) || !g_OverGrowth)
+        && !geom::g_RoadEditableRenderer;
     lists.ready.store(2, std::memory_order_release);
+    if (lists.complete && !::dice::hfe::mt::onGameThread())
+        ::dice::hfe::mt::setDrawPhase(2);
 
     static long long s_shadows = 0, s_sum = 0; static unsigned int s_frames = 0;       // [TEMP]
     s_sum += ::dice::hfe::mt::nowNs() - start;
     s_shadows += shadowsEnd - start;
     if (++s_frames == 2000u)
     {
-        ::renddx9abi::logf("[drawList] build %.3f ms (shadows %.3f, %u calls %u bytes), decals %u, particles %u %u %u, sky %u, roads %u, terrain %u %u, grass %u%s",
+        ::renddx9abi::logf("[drawList] build %.3f ms (shadows %.3f, %u calls %u bytes), decals %u, particles %u %u %u, sky %u, roads %u, terrain %u %u, grass %u, overgrowth %u, %s%s",
             s_sum / 2000.0 / 1e6, s_shadows / 2000.0 / 1e6, lists.shadows.calls(), static_cast<unsigned int>(lists.shadows.bytes()),
             lists.hasDecals ? lists.decals.calls() : 0u, lists.particles[0].calls(), lists.particles[1].calls(), lists.particles[2].calls(),
-            lists.sky[0].calls(), lists.roads.calls(), lists.hasTerrain ? lists.terrain[0].calls() : 0u, lists.hasTerrain ? lists.terrain[1].calls() : 0u, lists.hasGrass ? lists.grass.calls() : 0u,
+            lists.sky[0].calls(), lists.roads.calls(), lists.hasTerrain ? lists.terrain[0].calls() : 0u, lists.hasTerrain ? lists.terrain[1].calls() : 0u, lists.hasGrass ? lists.grass.calls() : 0u, lists.hasOvergrowth ? lists.overgrowth.calls() : 0u,
+            lists.complete ? "complete" : "not complete",
             ::dice::hfe::mt::onGameThread() ? "" : ", spare thread");
         s_sum = s_shadows = 0; s_frames = 0;
     }
@@ -3377,7 +3405,7 @@ void Renderer::buildDrawListsJob(void* p)
         {
             if (lists.ready.load(std::memory_order_acquire) == 2)
                 return;
-            lists.hasGrass = lists.hasDecals = lists.hasParticles = lists.hasSky = lists.hasRoads = lists.hasTerrain = false;
+            lists.complete = lists.hasOvergrowth = lists.hasGrass = lists.hasDecals = lists.hasParticles = lists.hasSky = lists.hasRoads = lists.hasTerrain = false;
             ::dice::hfe::mt::setDrawPhase(1);
             lists.ready.store(2, std::memory_order_release);
         }
@@ -3932,7 +3960,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             g_particlesOnListJob.store(listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList), std::memory_order_release);
             ::dice::hfe::mt::setDrawInFlight(true);
             if (drawLists && !listJob)
-                ::dice::hfe::mt::setDrawPhase(1);       // this draw never reads the poses: the tick may start at once
+                ::dice::hfe::mt::setDrawPhase(drawLists->complete ? 2 : 1);     // this draw never reads the poses: the tick may start at once
             if (listJob)
             {
                 // No draw runs now, and the spare thread is free (waited for above). The view is a copy of its own: the sky and the
@@ -4033,6 +4061,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists = &s_frameDrawLists[renderRingSide()];
             drawLists->self = this;
             drawLists->terrainCulled = g_ringTerrainDone;
+            drawLists->time = timeF;
+            drawLists->noLights = geom::lightFrameIsEmpty();
             drawLists->ready.store(0, std::memory_order_relaxed);
             if (!listJob)
                 buildDrawLists(*drawLists);

@@ -102,6 +102,8 @@ enum Item
     TerrainList,        // 0|1  client, with shadowList: both terrain passes (ground, water, light passes) are built as lists of calls too (default 1)
     ListJob,            // 0|1  client, with shadowList and shadowEarly: the lists are built on the spare thread; the draw waits for them, the tick only for the shadow maps (default 1)
     GrassList,          // 0|1  client, with shadowList: the undergrowth is built as a list of calls too, not with its simple shader (default 1)
+    OvergrowthList,     // 0|1  client, with shadowList: the overgrowth queues its plants when the lists are built, not during the draw (default 1)
+    PhaseEarly,         // 0|1  client: draw phase 2 is reported when the lists are finished, if the rest of the draw reads nothing that the game changes (default 1)
     ItemCount
 };
 
@@ -109,7 +111,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly" };
     return names[item];
 }
 
@@ -225,6 +227,8 @@ inline void initialise(Table& t)
     t.value[TerrainList] = 1;
     t.value[ListJob] = 1;
     t.value[GrassList] = 1;
+    t.value[OvergrowthList] = 1;
+    t.value[PhaseEarly] = 1;
     t.value[HudJob] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
@@ -374,7 +378,13 @@ inline void addRingNs(bool wait, long long ns)
         traceEnding("wait for the draw", ns);
     (wait ? table().ringWaitNs : table().ringCullNs).fetch_add(ns, std::memory_order_relaxed);
 }
-inline void setDrawPhase(int phase)         { table().drawPhase.store(phase, std::memory_order_release); }
+/// The phase only rises during a draw: the thread that builds the lists may report a later one than the draw itself.
+inline void setDrawPhase(int phase)
+{
+    std::atomic<int>& now = table().drawPhase;
+    int seen = now.load(std::memory_order_relaxed);
+    while (seen < phase && !now.compare_exchange_weak(seen, phase, std::memory_order_acq_rel)) {}
+}
 inline void countDeferredDestroy()          { ++table().deferredDestroys; }
 inline void countLockWait()                 { table().lockWaits.fetch_add(1, std::memory_order_relaxed); }
 inline void setDrawThread()

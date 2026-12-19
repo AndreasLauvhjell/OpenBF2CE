@@ -2765,6 +2765,18 @@ public:
         m_used = 0;
     }
 
+    /// A copy for one entry, not shared: for entries that come after the sweep.
+    void* copyNew(const void* live)
+    {
+        if (m_used * 2 >= m_slots.size())
+            grow();
+        if (m_used == m_blocks.size())
+            m_blocks.push_back(std::unique_ptr<Block>(new Block));
+        Block* const block = m_blocks[m_used++].get();
+        std::memcpy(block->bytes, live, sizeof(block->bytes));
+        return block->bytes;
+    }
+
     void* copyOf(const void* live)
     {
         if (m_used * 2 >= m_slots.size())
@@ -2998,8 +3010,12 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
     if (!entry)
         return;
     ::dice::hfe::mt::addExtractCount(0, 1);   // [TEMP] Q2
-    if (sweep && entry->materialParameters && ::dice::hfe::mt::value(::dice::hfe::mt::PacketMaterials))
-        entry->materialParameters = g_packetArena[packetArenaIndex()].materials.copyOf(entry->materialParameters);
+    if (entry->materialParameters && ::dice::hfe::mt::value(::dice::hfe::mt::PacketMaterials)
+        && (sweep || ::dice::hfe::mt::value(::dice::hfe::mt::PhaseEarly)))
+    {
+        PacketArena& arena = g_packetArena[packetArenaIndex()];
+        entry->materialParameters = sweep ? arena.materials.copyOf(entry->materialParameters) : arena.materials.copyNew(entry->materialParameters);
+    }
     const PacketBoneUse& use = packetBoneUse(entry, g_packetBoneUse);
     if (entry->objectParameters && !g_packetBlocks.count(entry->objectParameters))
     {
