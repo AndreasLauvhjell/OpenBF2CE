@@ -275,6 +275,7 @@ struct Table
     bool        recTried;
     std::FILE*  recFile;
     float       recBuf[kFrameBuffer * kFrameFloats];
+    unsigned long owner;        // the thread that closes the frames; it alone writes while a parallel region runs
 };
 
 inline long long now()
@@ -460,7 +461,8 @@ inline Table* activeTable()
     if (quietThread())
         return 0;
     Table* t = table();
-    if (t && t->users && (::dice::hfe::mt::onOverlappedDrawThread() || ::dice::hfe::mt::onHudJob() || ::dice::hfe::mt::inParallelRegion()))
+    if (t && t->users && (::dice::hfe::mt::onOverlappedDrawThread() || ::dice::hfe::mt::onHudJob()
+        || (::dice::hfe::mt::inParallelRegion() && GetCurrentThreadId() != t->owner)))     // openbf2.mt.listJob: a region of another thread may run at any time
         return 0;       // 005 render 4: the render thread does not write the table the game thread writes at the same time
     return (t && t->users) ? t : 0;
 }
@@ -643,6 +645,8 @@ inline long long simStart()
 // about every two seconds.
 inline void endFrame()
 {
+    if (Table* const shared = table())
+        shared->owner = GetCurrentThreadId();
     Table* t = activeTable();
     if (!t)
         return;
