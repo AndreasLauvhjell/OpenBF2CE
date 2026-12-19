@@ -1,0 +1,720 @@
+// [CHOSEN, not recovered] DX11 renderer: shaders, vertex input, pipeline state and draws of the D3D9 shaped layer.
+#include "D9Device.h"
+#include "../fx/Sm5Link.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <d3dcompiler.h>
+#include <d3d11shader.h>
+#include <wrl/client.h>
+
+namespace bf2d9 {
+
+using Microsoft::WRL::ComPtr;
+
+namespace {
+
+float asFloat(DWORD v) { float f; std::memcpy(&f, &v, 4); return f; }
+
+ComPtr<ID3D11ShaderReflection> reflectShader(const bf2fx::Bytes& code)
+{
+    ComPtr<ID3D11ShaderReflection> r;
+    D3DReflect(code.data(), code.size(), IID_ID3D11ShaderReflection, reinterpret_cast<void**>(r.GetAddressOf()));
+    return r;
+}
+
+// Constant buffer size and the (D3D9 stage, texture register) pairs of a linked pixel shader. The sampler register
+// is the D3D9 stage; textures pair with samplers by the FX or translator naming.
+void describePixel(const bf2fx::Bytes& code, PixelShader::Linked& out)
+{
+    const ComPtr<ID3D11ShaderReflection> r = reflectShader(code);
+    if (!r) return;
+    D3D11_SHADER_DESC desc = {};
+    r->GetDesc(&desc);
+    std::vector<std::pair<std::string, UINT>> samplers, textures;
+    for (UINT i = 0; i < desc.BoundResources; ++i) {
+        D3D11_SHADER_INPUT_BIND_DESC b = {};
+        r->GetResourceBindingDesc(i, &b);
+        if (b.Type == D3D_SIT_SAMPLER) samplers.emplace_back(b.Name, b.BindPoint);
+        if (b.Type == D3D_SIT_TEXTURE) textures.emplace_back(b.Name, b.BindPoint);
+        if (b.Type == D3D_SIT_CBUFFER && b.BindPoint == 0) {
+            D3D11_SHADER_BUFFER_DESC buffer = {};
+            r->GetConstantBufferByName(b.Name)->GetDesc(&buffer);
+            out.constantSize = buffer.Size;
+            out.usesDeviceRegisters = !std::strcmp(b.Name, "BF2Ps1");
+        }
+    }
+    for (const auto& t : textures) {
+        uint32_t stage = t.second;
+        for (const auto& s : samplers) {
+            // D3DCompile names the two halves of a legacy sampler alike; the translator uses bf2_s<n> and bf2_t<n>
+            std::string name = s.first;
+            if (name.compare(0, 5, "bf2_s") == 0) name[4] = 't';
+            if (name == t.first) stage = s.second;
+        }
+        out.slots.emplace_back(stage, t.second);
+    }
+}
+
+const char* declUsage(BYTE usage)
+{
+    static const char* kNames[] = { "POSITION", "BLENDWEIGHT", "BLENDINDICES", "NORMAL", "PSIZE", "TEXCOORD",
+                                    "TANGENT", "BINORMAL", "TESSFACTOR", "POSITIONT", "COLOR", "FOG", "DEPTH", "SAMPLE" };
+    return usage < sizeof kNames / sizeof kNames[0] ? kNames[usage] : "TEXCOORD";
+}
+
+bool declFormat(BYTE type, bf2rhi::Format& out, uint32_t& bytes)
+{
+    using bf2rhi::Format;
+    switch (type) {
+    case D3DDECLTYPE_FLOAT1: out = Format::Float1; bytes = 4; return true;
+    case D3DDECLTYPE_FLOAT2: out = Format::Float2; bytes = 8; return true;
+    case D3DDECLTYPE_FLOAT3: out = Format::Float3; bytes = 12; return true;
+    case D3DDECLTYPE_FLOAT4: out = Format::Float4; bytes = 16; return true;
+    case D3DDECLTYPE_D3DCOLOR: out = Format::BGRA8Vertex; bytes = 4; return true;
+    case D3DDECLTYPE_UBYTE4: out = Format::UByte4; bytes = 4; return true;
+    case D3DDECLTYPE_UBYTE4N: out = Format::UByte4N; bytes = 4; return true;
+    case D3DDECLTYPE_SHORT2: out = Format::Short2; bytes = 4; return true;
+    case D3DDECLTYPE_SHORT4: out = Format::Short4; bytes = 8; return true;
+    case D3DDECLTYPE_SHORT2N: out = Format::Short2N; bytes = 4; return true;
+    case D3DDECLTYPE_SHORT4N: out = Format::Short4N; bytes = 8; return true;
+    case D3DDECLTYPE_USHORT2N: out = Format::UShort2N; bytes = 4; return true;
+    case D3DDECLTYPE_USHORT4N: out = Format::UShort4N; bytes = 8; return true;
+    case D3DDECLTYPE_FLOAT16_2: out = Format::Half2; bytes = 4; return true;
+    case D3DDECLTYPE_FLOAT16_4: out = Format::Half4; bytes = 8; return true;
+    default: return false;
+    }
+}
+
+std::vector<D3DVERTEXELEMENT9> fvfElements(DWORD fvf)
+{
+    std::vector<D3DVERTEXELEMENT9> out;
+    WORD offset = 0;
+    auto add = [&](BYTE type, BYTE usage, BYTE index, WORD size) {
+        out.push_back({ 0, offset, type, D3DDECLMETHOD_DEFAULT, usage, index });
+        offset = static_cast<WORD>(offset + size);
+    };
+    const DWORD position = fvf & D3DFVF_POSITION_MASK;
+    if (position == D3DFVF_XYZRHW) add(D3DDECLTYPE_FLOAT4, D3DDECLUSAGE_POSITIONT, 0, 16);
+    else if (position == D3DFVF_XYZW) add(D3DDECLTYPE_FLOAT4, D3DDECLUSAGE_POSITION, 0, 16);
+    else if (position) {
+        add(D3DDECLTYPE_FLOAT3, D3DDECLUSAGE_POSITION, 0, 12);
+        if (position >= D3DFVF_XYZB1) { // blend weights
+            const int betas = static_cast<int>((position - D3DFVF_XYZB1) / 2) + 1;
+            offset = static_cast<WORD>(offset + betas * 4);
+        }
+    }
+    if (fvf & D3DFVF_NORMAL) add(D3DDECLTYPE_FLOAT3, D3DDECLUSAGE_NORMAL, 0, 12);
+    if (fvf & D3DFVF_PSIZE) add(D3DDECLTYPE_FLOAT1, D3DDECLUSAGE_PSIZE, 0, 4);
+    if (fvf & D3DFVF_DIFFUSE) add(D3DDECLTYPE_D3DCOLOR, D3DDECLUSAGE_COLOR, 0, 4);
+    if (fvf & D3DFVF_SPECULAR) add(D3DDECLTYPE_D3DCOLOR, D3DDECLUSAGE_COLOR, 1, 4);
+    const DWORD count = (fvf & D3DFVF_TEXCOUNT_MASK) >> D3DFVF_TEXCOUNT_SHIFT;
+    for (DWORD i = 0; i < count; ++i) {
+        static const BYTE kTypes[] = { D3DDECLTYPE_FLOAT2, D3DDECLTYPE_FLOAT3, D3DDECLTYPE_FLOAT4, D3DDECLTYPE_FLOAT1 };
+        static const WORD kSizes[] = { 8, 12, 16, 4 };
+        const DWORD kind = (fvf >> (16 + i * 2)) & 3;
+        add(kTypes[kind], D3DDECLUSAGE_TEXCOORD, static_cast<BYTE>(i), kSizes[kind]);
+    }
+    return out;
+}
+
+uint32_t vertexCount(D3DPRIMITIVETYPE type, UINT primitives)
+{
+    switch (type) {
+    case D3DPT_POINTLIST: return primitives;
+    case D3DPT_LINELIST: return primitives * 2;
+    case D3DPT_LINESTRIP: return primitives + 1;
+    case D3DPT_TRIANGLELIST: return primitives * 3;
+    case D3DPT_TRIANGLESTRIP:
+    case D3DPT_TRIANGLEFAN: return primitives + 2;
+    default: return 0;
+    }
+}
+
+// The layout of the two constant buffers the layer itself fills for vertex shaders (slot b1).
+struct VertexDraw { float halfPixel[2]; float pad[2]; float clip[6][4]; };
+
+} // namespace
+
+// ------------------------------------------------------------------------------------------------ shaders
+
+VertexShader* Device::createVertex(const bf2fx::Bytes& code)
+{
+    VertexShader* v = new VertexShader;
+    v->code = code;
+    v->shader = gpu_->createShader(bf2rhi::Stage::Vertex, code.data(), code.size());
+    std::string error;
+    if (!v->shader || !bf2gfx11::vertexOutputs(code, v->outputs, error)) {
+        log("vertex shader: %s %s", gpu_->lastError().c_str(), error.c_str());
+        v->Release();
+        return nullptr;
+    }
+    for (const bf2gfx11::Varying& o : v->outputs) {
+        v->layout += o.semantic + std::to_string(o.index) + ":" + std::to_string(o.components) + ":" +
+                     std::to_string(o.reg) + "." + std::to_string(o.firstComponent) + (o.alone ? "a;" : ";");
+    }
+    if (const ComPtr<ID3D11ShaderReflection> r = reflectShader(code)) {
+        D3D11_SHADER_DESC desc = {};
+        r->GetDesc(&desc);
+        for (UINT i = 0; i < desc.InputParameters; ++i) {
+            D3D11_SIGNATURE_PARAMETER_DESC p = {};
+            r->GetInputParameterDesc(i, &p);
+            if (p.SystemValueType == D3D_NAME_UNDEFINED) v->inputs.push_back({ p.SemanticName, p.SemanticIndex });
+        }
+        D3D11_SHADER_BUFFER_DESC buffer = {};
+        if (SUCCEEDED(r->GetConstantBufferByIndex(0)->GetDesc(&buffer))) v->constantSize = buffer.Size;
+    }
+    return v;
+}
+
+PixelShader* Device::createPixel(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source)
+{
+    PixelShader* p = new PixelShader;
+    p->code = code;
+    p->source = std::move(source);
+    return p;
+}
+
+// The engine passes what its compile call returned. The layer's D3DXCompileShader returns DXBC with the source
+// kept for pixel shaders, registered in compiledSources().
+HRESULT Device::CreateVertexShader(const DWORD* function, IDirect3DVertexShader9** out)
+{
+    if (!function || !out) return D3DERR_INVALIDCALL;
+    bf2fx::Bytes code;
+    std::shared_ptr<const bf2gfx11::PixelSource> source;
+    if (!findCompiled(function, code, source)) {
+        stub("IDirect3DDevice9::CreateVertexShader (D3D9 byte code)");
+        return D3DERR_INVALIDCALL;
+    }
+    *out = createVertex(code);
+    return *out ? D3D_OK : D3DERR_INVALIDCALL;
+}
+
+HRESULT Device::CreatePixelShader(const DWORD* function, IDirect3DPixelShader9** out)
+{
+    if (!function || !out) return D3DERR_INVALIDCALL;
+    bf2fx::Bytes code;
+    std::shared_ptr<const bf2gfx11::PixelSource> source;
+    if (!findCompiled(function, code, source) || !source) {
+        stub("IDirect3DDevice9::CreatePixelShader (D3D9 byte code)");
+        return D3DERR_INVALIDCALL;
+    }
+    *out = createPixel(code, source);
+    return D3D_OK;
+}
+
+HRESULT Device::SetVertexShader(IDirect3DVertexShader9* shader)
+{
+    bindHeld(state.vertexShader, static_cast<VertexShader*>(shader));
+    return D3D_OK;
+}
+
+HRESULT Device::GetVertexShader(IDirect3DVertexShader9** out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = state.vertexShader;
+    if (*out) (*out)->AddRef();
+    return D3D_OK;
+}
+
+HRESULT Device::SetPixelShader(IDirect3DPixelShader9* shader)
+{
+    bindHeld(state.pixelShader, static_cast<PixelShader*>(shader));
+    return D3D_OK;
+}
+
+HRESULT Device::GetPixelShader(IDirect3DPixelShader9** out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = state.pixelShader;
+    if (*out) (*out)->AddRef();
+    return D3D_OK;
+}
+
+// ------------------------------------------------------------------------------------------------ vertex input
+
+HRESULT VertexDeclaration::GetDeclaration(D3DVERTEXELEMENT9* out, UINT* count)
+{
+    if (!count) return D3DERR_INVALIDCALL;
+    *count = static_cast<UINT>(elements.size() + 1);
+    if (out) {
+        std::copy(elements.begin(), elements.end(), out);
+        out[elements.size()] = D3DDECL_END();
+    }
+    return D3D_OK;
+}
+
+HRESULT VertexDeclaration::GetDevice(IDirect3DDevice9** out)
+{
+    device->AddRef();
+    *out = device;
+    return D3D_OK;
+}
+
+HRESULT Device::CreateVertexDeclaration(const D3DVERTEXELEMENT9* elements, IDirect3DVertexDeclaration9** out)
+{
+    if (!elements || !out) return D3DERR_INVALIDCALL;
+    VertexDeclaration* d = new VertexDeclaration;
+    d->device = this;
+    for (; elements->Stream != 0xFF; ++elements) d->elements.push_back(*elements);
+    *out = d;
+    return D3D_OK;
+}
+
+HRESULT Device::SetVertexDeclaration(IDirect3DVertexDeclaration9* declaration)
+{
+    bindHeld(state.declaration, static_cast<VertexDeclaration*>(declaration));
+    state.fvf = 0;
+    return D3D_OK;
+}
+
+HRESULT Device::GetVertexDeclaration(IDirect3DVertexDeclaration9** out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = state.declaration;
+    if (*out) (*out)->AddRef();
+    return D3D_OK;
+}
+
+VertexDeclaration* Device::declarationForFvf(DWORD fvf)
+{
+    auto& d = fvfDeclarations_[std::to_string(fvf)];
+    if (!d) {
+        d.reset(new VertexDeclaration);
+        d->device = this;
+        d->elements = fvfElements(fvf);
+    }
+    return d.get();
+}
+
+HRESULT Device::SetFVF(DWORD fvf)
+{
+    if (!fvf) return D3D_OK;
+    state.fvf = fvf;
+    bindHeld(state.declaration, declarationForFvf(fvf));
+    return D3D_OK;
+}
+
+bf2rhi::BufferRef Device::scratch(bf2rhi::BufferKind kind, const void* data, uint32_t size, uint32_t& offset)
+{
+    const int i = kind == bf2rhi::BufferKind::Vertex ? 0 : 1;
+    uint32_t at = (scratchUsed_[i] + 15) & ~15u;
+    bool discard = false;
+    if (!scratch_[i] || at + size > scratchSize_[i]) {
+        if (!scratch_[i] || size > scratchSize_[i]) {
+            uint32_t want = i ? 1u << 20 : 4u << 20;
+            while (want < size) want *= 2;
+            scratch_[i] = gpu_->createBuffer(kind, want, true, nullptr);
+            scratchSize_[i] = want;
+        }
+        at = 0;
+        discard = true;
+    }
+    list_.updateBuffer(scratch_[i], at, data, size, discard || at == 0);
+    scratchUsed_[i] = at + size;
+    offset = at;
+    return scratch_[i];
+}
+
+// ------------------------------------------------------------------------------------------------ pipeline state
+
+bf2rhi::SamplerRef Device::samplerFor(const DWORD (&s)[14])
+{
+    std::string key(reinterpret_cast<const char*>(s), sizeof s);
+    auto& out = samplers_[key];
+    if (out) return out;
+    bf2rhi::SamplerState d;
+    auto filter = [](DWORD v) {
+        if (v == D3DTEXF_ANISOTROPIC) return bf2rhi::Filter::Anisotropic;
+        return v == D3DTEXF_LINEAR || v > D3DTEXF_ANISOTROPIC ? bf2rhi::Filter::Linear : bf2rhi::Filter::Point;
+    };
+    auto address = [](DWORD v) {
+        switch (v) {
+        case D3DTADDRESS_MIRROR: return bf2rhi::Address::Mirror;
+        case D3DTADDRESS_CLAMP: return bf2rhi::Address::Clamp;
+        case D3DTADDRESS_BORDER: return bf2rhi::Address::Border;
+        case D3DTADDRESS_MIRRORONCE: return bf2rhi::Address::MirrorOnce;
+        default: return bf2rhi::Address::Wrap;
+        }
+    };
+    d.u = address(s[D3DSAMP_ADDRESSU]);
+    d.v = address(s[D3DSAMP_ADDRESSV]);
+    d.w = address(s[D3DSAMP_ADDRESSW]);
+    d.min = filter(s[D3DSAMP_MINFILTER]);
+    d.mag = filter(s[D3DSAMP_MAGFILTER]);
+    d.mip = filter(s[D3DSAMP_MIPFILTER]);
+    d.anisotropy = static_cast<uint8_t>(std::max<DWORD>(1, std::min<DWORD>(16, s[D3DSAMP_MAXANISOTROPY])));
+    d.lodBias = asFloat(s[D3DSAMP_MIPMAPLODBIAS]);
+    d.minLod = static_cast<float>(s[D3DSAMP_MAXMIPLEVEL]);
+    d.noMips = s[D3DSAMP_MIPFILTER] == D3DTEXF_NONE;
+    const DWORD c = s[D3DSAMP_BORDERCOLOR];
+    d.border[0] = ((c >> 16) & 255) / 255.0f;
+    d.border[1] = ((c >> 8) & 255) / 255.0f;
+    d.border[2] = (c & 255) / 255.0f;
+    d.border[3] = (c >> 24) / 255.0f;
+    out = gpu_->createSampler(d);
+    return out;
+}
+
+PixelShader::Linked* Device::linkPixel(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post)
+{
+    const std::string key = vertex.layout + "|" + std::to_string(post.alphaFunc) + "," + std::to_string(post.fog);
+    auto found = pixel.linked.find(key);
+    if (found != pixel.linked.end()) return found->second.shader ? &found->second : nullptr;
+    PixelShader::Linked& out = pixel.linked[key];
+    bf2fx::Bytes code;
+    std::string error;
+    if (!bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error)) {
+        log("shader link %s: %s", pixel.source->job.function.c_str(), error.c_str());
+        return nullptr;
+    }
+    out.shader = gpu_->createShader(bf2rhi::Stage::Pixel, code.data(), code.size());
+    describePixel(code, out);
+    return out.shader ? &out : nullptr;
+}
+
+namespace {
+
+bf2rhi::Compare compareOf(DWORD v) { return static_cast<bf2rhi::Compare>(v >= 1 && v <= 8 ? v - 1 : 7); }
+
+bf2rhi::Blend blendOf(DWORD v)
+{
+    using B = bf2rhi::Blend;
+    switch (v) {
+    case D3DBLEND_ZERO: return B::Zero;
+    case D3DBLEND_ONE: return B::One;
+    case D3DBLEND_SRCCOLOR: return B::SrcColor;
+    case D3DBLEND_INVSRCCOLOR: return B::InvSrcColor;
+    case D3DBLEND_SRCALPHA: return B::SrcAlpha;
+    case D3DBLEND_INVSRCALPHA: return B::InvSrcAlpha;
+    case D3DBLEND_DESTALPHA: return B::DestAlpha;
+    case D3DBLEND_INVDESTALPHA: return B::InvDestAlpha;
+    case D3DBLEND_DESTCOLOR: return B::DestColor;
+    case D3DBLEND_INVDESTCOLOR: return B::InvDestColor;
+    case D3DBLEND_SRCALPHASAT: return B::SrcAlphaSat;
+    case D3DBLEND_BLENDFACTOR: return B::Factor;
+    case D3DBLEND_INVBLENDFACTOR: return B::InvFactor;
+    default: return B::One;
+    }
+}
+
+bf2rhi::StencilOp stencilOf(DWORD v)
+{
+    return static_cast<bf2rhi::StencilOp>(v >= 1 && v <= 8 ? v - 1 : 0);
+}
+
+template<class T> void append(std::string& key, const T& v)
+{
+    key.append(reinterpret_cast<const char*>(&v), sizeof v);
+}
+
+} // namespace
+
+// Records everything a draw needs except the vertex data: pipeline, constants, textures and targets.
+bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf)
+{
+    if (!declaration || !targets_[0].image) return false;
+    const DWORD (&rs)[256] = state.render;
+
+    VertexShader* vs = state.vertexShader;
+    if (!vs) vs = fixedVertex(*declaration);
+    PixelShader* ps = state.pixelShader;
+    if (!ps) ps = fixedPixel();
+    if (!vs || !ps) return false;
+
+    bf2gfx11::PostProcess post;
+    if (rs[D3DRS_ALPHATESTENABLE] && rs[D3DRS_ALPHAFUNC] != D3DCMP_ALWAYS) post.alphaFunc = rs[D3DRS_ALPHAFUNC];
+    // D3D9 does not fog the output of a ps_3_0 shader
+    const bool sm3 = ps->source && ps->source->job.profile.compare(0, 4, "ps_3") == 0;
+    if (rs[D3DRS_FOGENABLE] && !sm3) {
+        const DWORD table = rs[D3DRS_FOGTABLEMODE];
+        post.fog = table == D3DFOG_LINEAR ? 2 : table == D3DFOG_EXP ? 3 : table == D3DFOG_EXP2 ? 4 : 1;
+    }
+    PixelShader::Linked* linked = linkPixel(*ps, *vs, post);
+    if (!linked) return false;
+
+    // targets
+    bf2rhi::TextureRef colors[4];
+    uint32_t faces[4] = {}, levels[4] = {}, count = 0;
+    for (uint32_t i = 0; i < 4; ++i) {
+        if (!targets_[i].image) continue;
+        colors[i] = targets_[i].image->texture;
+        faces[i] = targets_[i].face;
+        levels[i] = targets_[i].level;
+        count = i + 1;
+    }
+    const bf2rhi::TextureRef depth = depth_.image ? depth_.image->texture : nullptr;
+    list_.setRenderTargets(colors, faces, levels, count, depth);
+
+    // pipeline
+    bf2rhi::PipelineDesc d;
+    d.vertex = vs->shader;
+    d.pixel = linked->shader;
+    d.topology = type == D3DPT_POINTLIST ? bf2rhi::Topology::PointList
+               : type == D3DPT_LINELIST ? bf2rhi::Topology::LineList
+               : type == D3DPT_LINESTRIP ? bf2rhi::Topology::LineStrip
+               : type == D3DPT_TRIANGLESTRIP ? bf2rhi::Topology::TriangleStrip : bf2rhi::Topology::TriangleList;
+
+    uint32_t missing = 0;
+    for (const InputElement& input : vs->inputs) {
+        const D3DVERTEXELEMENT9* element = nullptr;
+        for (const D3DVERTEXELEMENT9& e : declaration->elements) {
+            const bool position = input.semantic == "POSITION" && e.Usage == D3DDECLUSAGE_POSITIONT;
+            if ((position || !_stricmp(input.semantic.c_str(), declUsage(e.Usage))) && e.UsageIndex == input.index) {
+                element = &e;
+                break;
+            }
+        }
+        bf2rhi::VertexElement out = { input.semantic.c_str(), input.index, kStreams, 0, bf2rhi::Format::Float4 };
+        uint32_t bytes = 0;
+        bf2rhi::Format format;
+        if (element && declFormat(element->Type, format, bytes)) {
+            out.stream = element->Stream;
+            out.offset = element->Offset;
+            out.format = format;
+        } else {
+            ++missing; // D3D9 feeds zeros for data the vertex format does not have
+        }
+        d.elements.push_back(out);
+    }
+
+    d.raster.fill = rs[D3DRS_FILLMODE] == D3DFILL_WIREFRAME ? bf2rhi::Fill::Wireframe : bf2rhi::Fill::Solid;
+    // D3D9 names the winding to discard; here clockwise is front.
+    d.raster.cull = rs[D3DRS_CULLMODE] == D3DCULL_CCW ? bf2rhi::Cull::Back
+                  : rs[D3DRS_CULLMODE] == D3DCULL_CW ? bf2rhi::Cull::Front : bf2rhi::Cull::None;
+    d.raster.scissor = rs[D3DRS_SCISSORTESTENABLE] != 0;
+    d.raster.depthBias = asFloat(rs[D3DRS_DEPTHBIAS]);
+    d.raster.slopeBias = asFloat(rs[D3DRS_SLOPESCALEDEPTHBIAS]);
+
+    d.depth.test = depth && rs[D3DRS_ZENABLE] != 0;
+    d.depth.write = d.depth.test && rs[D3DRS_ZWRITEENABLE] != 0;
+    d.depth.compare = compareOf(rs[D3DRS_ZFUNC]);
+    d.depth.stencil = depth && rs[D3DRS_STENCILENABLE] != 0;
+    d.depth.readMask = static_cast<uint8_t>(rs[D3DRS_STENCILMASK]);
+    d.depth.writeMask = static_cast<uint8_t>(rs[D3DRS_STENCILWRITEMASK]);
+    d.depth.front = { stencilOf(rs[D3DRS_STENCILFAIL]), stencilOf(rs[D3DRS_STENCILZFAIL]),
+                      stencilOf(rs[D3DRS_STENCILPASS]), compareOf(rs[D3DRS_STENCILFUNC]) };
+    d.depth.back = d.depth.front;
+    if (rs[D3DRS_TWOSIDEDSTENCILMODE])
+        d.depth.back = { stencilOf(rs[D3DRS_CCW_STENCILFAIL]), stencilOf(rs[D3DRS_CCW_STENCILZFAIL]),
+                         stencilOf(rs[D3DRS_CCW_STENCILPASS]), compareOf(rs[D3DRS_CCW_STENCILFUNC]) };
+
+    d.blend.enable = rs[D3DRS_ALPHABLENDENABLE] != 0;
+    if (d.blend.enable) {
+        d.blend.src = blendOf(rs[D3DRS_SRCBLEND]);
+        d.blend.dst = blendOf(rs[D3DRS_DESTBLEND]);
+        d.blend.op = static_cast<bf2rhi::BlendOp>(rs[D3DRS_BLENDOP] >= 1 && rs[D3DRS_BLENDOP] <= 5
+                                                      ? rs[D3DRS_BLENDOP] - 1 : 0);
+        const bool separate = rs[D3DRS_SEPARATEALPHABLENDENABLE] != 0;
+        d.blend.srcAlpha = separate ? blendOf(rs[D3DRS_SRCBLENDALPHA]) : d.blend.src;
+        d.blend.dstAlpha = separate ? blendOf(rs[D3DRS_DESTBLENDALPHA]) : d.blend.dst;
+        d.blend.opAlpha = separate && rs[D3DRS_BLENDOPALPHA] >= 1 && rs[D3DRS_BLENDOPALPHA] <= 5
+                              ? static_cast<bf2rhi::BlendOp>(rs[D3DRS_BLENDOPALPHA] - 1) : d.blend.op;
+    }
+    const DWORD writes[4] = { rs[D3DRS_COLORWRITEENABLE], rs[D3DRS_COLORWRITEENABLE1], rs[D3DRS_COLORWRITEENABLE2],
+                              rs[D3DRS_COLORWRITEENABLE3] };
+    for (int i = 0; i < 4; ++i) {
+        d.blend.writeMask[i] = static_cast<uint8_t>(writes[i] & 15);
+        // an X8 target keeps alpha 1, so blending with destination alpha behaves as on D3D9
+        if (targets_[i].image && targets_[i].image->d3dFormat == D3DFMT_X8R8G8B8) d.blend.writeMask[i] &= 7;
+    }
+
+    std::string key;
+    append(key, vs->shader.get());
+    append(key, linked->shader.get());
+    append(key, d.topology);
+    for (const auto& e : d.elements) {
+        key += e.semantic;
+        append(key, e.semanticIndex);
+        append(key, e.stream);
+        append(key, e.offset);
+        append(key, e.format);
+    }
+    const DWORD states[] = { rs[D3DRS_FILLMODE], rs[D3DRS_CULLMODE], rs[D3DRS_SCISSORTESTENABLE], rs[D3DRS_DEPTHBIAS],
+        rs[D3DRS_SLOPESCALEDEPTHBIAS], d.depth.test, d.depth.write, rs[D3DRS_ZFUNC], d.depth.stencil,
+        rs[D3DRS_STENCILMASK], rs[D3DRS_STENCILWRITEMASK], rs[D3DRS_STENCILFAIL], rs[D3DRS_STENCILZFAIL],
+        rs[D3DRS_STENCILPASS], rs[D3DRS_STENCILFUNC], rs[D3DRS_TWOSIDEDSTENCILMODE], rs[D3DRS_CCW_STENCILFAIL],
+        rs[D3DRS_CCW_STENCILZFAIL], rs[D3DRS_CCW_STENCILPASS], rs[D3DRS_CCW_STENCILFUNC], d.blend.enable,
+        rs[D3DRS_SRCBLEND], rs[D3DRS_DESTBLEND], rs[D3DRS_BLENDOP], rs[D3DRS_SEPARATEALPHABLENDENABLE],
+        rs[D3DRS_SRCBLENDALPHA], rs[D3DRS_DESTBLENDALPHA], rs[D3DRS_BLENDOPALPHA], d.blend.writeMask[0],
+        d.blend.writeMask[1], d.blend.writeMask[2], d.blend.writeMask[3] };
+    append(key, states);
+    bf2rhi::PipelineRef& pipeline = pipelines_[key];
+    if (!pipeline) {
+        pipeline = gpu_->createPipeline(d);
+        if (!pipeline) {
+            log("pipeline: %s", gpu_->lastError().c_str());
+            return false;
+        }
+    }
+    list_.setPipeline(pipeline);
+    list_.setStencilReference(static_cast<uint8_t>(rs[D3DRS_STENCILREF]));
+    const DWORD bf = rs[D3DRS_BLENDFACTOR];
+    const float factor[4] = { ((bf >> 16) & 255) / 255.0f, ((bf >> 8) & 255) / 255.0f, (bf & 255) / 255.0f,
+                              (bf >> 24) / 255.0f };
+    list_.setBlendFactor(factor);
+    if (missing) list_.setVertexBuffer(kStreams, zeros_, 0, 0);
+
+    // viewport: D3D9 places pixel centres on whole coordinates, half a pixel up and left of D3D11
+    const D3DVIEWPORT9& v = state.viewport;
+    bf2rhi::Viewport viewport;
+    viewport.x = v.X + 0.5f;
+    viewport.y = v.Y + 0.5f;
+    viewport.width = static_cast<float>(v.Width);
+    viewport.height = static_cast<float>(v.Height);
+    viewport.minDepth = v.MinZ;
+    viewport.maxDepth = v.MaxZ;
+    list_.setViewport(viewport);
+    if (d.raster.scissor)
+        list_.setScissor({ state.scissor.left, state.scissor.top, state.scissor.right, state.scissor.bottom });
+
+    // vertex constants
+    if (vs->constantSize) {
+        if (vs->effectConstants) {
+            list_.setConstants(bf2rhi::Stage::Vertex, 0, vs->constants.data(), static_cast<uint32_t>(vs->constants.size()));
+        } else {
+            list_.setConstants(bf2rhi::Stage::Vertex, 0, state.vertexF,
+                               std::min<uint32_t>(vs->constantSize, sizeof state.vertexF));
+        }
+    }
+    // pixel constants
+    if (linked->constantSize) {
+        if (linked->usesDeviceRegisters) {
+            list_.setConstants(bf2rhi::Stage::Pixel, 0, state.pixelF, 8 * 16);
+        } else if (ps->effectConstants) {
+            list_.setConstants(bf2rhi::Stage::Pixel, 0, ps->constants.data(), static_cast<uint32_t>(ps->constants.size()));
+        } else {
+            list_.setConstants(bf2rhi::Stage::Pixel, 0, state.pixelF,
+                               std::min<uint32_t>(linked->constantSize, sizeof state.pixelF));
+        }
+    }
+    if (!post.none()) {
+        const DWORD c = rs[D3DRS_FOGCOLOR];
+        bf2gfx11::PostConstants p = {};
+        p.fogColor[0] = ((c >> 16) & 255) / 255.0f;
+        p.fogColor[1] = ((c >> 8) & 255) / 255.0f;
+        p.fogColor[2] = (c & 255) / 255.0f;
+        p.alphaRef = static_cast<float>(rs[D3DRS_ALPHAREF] & 255);
+        p.fogStart = asFloat(rs[D3DRS_FOGSTART]);
+        p.fogEnd = asFloat(rs[D3DRS_FOGEND]);
+        p.fogDensity = asFloat(rs[D3DRS_FOGDENSITY]);
+        list_.setConstants(bf2rhi::Stage::Pixel, 1, &p, sizeof p);
+    }
+
+    // textures
+    auto bind = [this](bf2rhi::Stage stage, uint32_t slot, uint32_t d3dStage) {
+        BaseTexture* t = fromInterface(state.textures[d3dStage]);
+        const bf2rhi::TextureRef texture = t && t->image->texture ? t->image->texture : nullptr;
+        list_.setTexture(stage, slot, texture);
+        list_.setSampler(stage, slot, samplerFor(state.sampler[d3dStage]));
+    };
+    for (const auto& s : linked->slots) {
+        if (s.first >= 16) continue;
+        BaseTexture* t = fromInterface(state.textures[s.first]);
+        list_.setTexture(bf2rhi::Stage::Pixel, s.second, t && t->image->texture ? t->image->texture : black_);
+        list_.setSampler(bf2rhi::Stage::Pixel, s.first, samplerFor(state.sampler[s.first]));
+    }
+    for (uint32_t i = 0; i < 4; ++i)
+        if (state.textures[kVertexStage0 + i]) bind(bf2rhi::Stage::Vertex, i, kVertexStage0 + i);
+    return true;
+}
+
+// ------------------------------------------------------------------------------------------------ draws
+
+namespace {
+
+// A triangle fan as a list; D3D11 has no fans.
+std::vector<uint32_t> fanIndices(UINT primitives)
+{
+    std::vector<uint32_t> out;
+    out.reserve(static_cast<size_t>(primitives) * 3);
+    for (UINT i = 0; i < primitives; ++i) {
+        out.push_back(i + 1);
+        out.push_back(i + 2);
+        out.push_back(0);
+    }
+    return out;
+}
+
+} // namespace
+
+HRESULT Device::DrawPrimitive(D3DPRIMITIVETYPE type, UINT start, UINT primitives)
+{
+    if (!primitives) return D3DERR_INVALIDCALL;
+    if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
+    for (uint32_t i = 0; i < kStreams; ++i)
+        if (state.streams[i])
+            list_.setVertexBuffer(i, state.streams[i]->data.buffer, state.streamOffset[i], state.streamStride[i]);
+    if (type == D3DPT_TRIANGLEFAN) {
+        const std::vector<uint32_t> indices = fanIndices(primitives);
+        uint32_t offset;
+        const bf2rhi::BufferRef ib = scratch(bf2rhi::BufferKind::Index, indices.data(),
+                                             static_cast<uint32_t>(indices.size() * 4), offset);
+        list_.setIndexBuffer(ib, true, offset);
+        list_.drawIndexed(static_cast<uint32_t>(indices.size()), 0, static_cast<int32_t>(start));
+    } else {
+        list_.draw(vertexCount(type, primitives), start);
+    }
+    return D3D_OK;
+}
+
+HRESULT Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE type, INT base, UINT, UINT, UINT startIndex, UINT primitives)
+{
+    if (!primitives || !state.indices) return D3DERR_INVALIDCALL;
+    if (type == D3DPT_TRIANGLEFAN) {
+        stub("IDirect3DDevice9::DrawIndexedPrimitive (triangle fan)");
+        return D3DERR_INVALIDCALL;
+    }
+    if (!prepareDraw(type, state.declaration, state.fvf)) return D3D_OK;
+    for (uint32_t i = 0; i < kStreams; ++i)
+        if (state.streams[i])
+            list_.setVertexBuffer(i, state.streams[i]->data.buffer, state.streamOffset[i], state.streamStride[i]);
+    list_.setIndexBuffer(state.indices->data.buffer, state.indices->format == D3DFMT_INDEX32, 0);
+    list_.drawIndexed(vertexCount(type, primitives), startIndex, base);
+    return D3D_OK;
+}
+
+HRESULT Device::DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitives, const void* data, UINT stride)
+{
+    if (!primitives || !data || !stride) return D3DERR_INVALIDCALL;
+    const uint32_t count = vertexCount(type, primitives);
+    // D3D9 unbinds stream 0 after a user pointer draw
+    if (prepareDraw(type, state.declaration, state.fvf)) {
+        uint32_t offset;
+        const bf2rhi::BufferRef vb = scratch(bf2rhi::BufferKind::Vertex, data, count * stride, offset);
+        list_.setVertexBuffer(0, vb, offset, stride);
+        if (type == D3DPT_TRIANGLEFAN) {
+            const std::vector<uint32_t> indices = fanIndices(primitives);
+            uint32_t at;
+            const bf2rhi::BufferRef ib = scratch(bf2rhi::BufferKind::Index, indices.data(),
+                                                 static_cast<uint32_t>(indices.size() * 4), at);
+            list_.setIndexBuffer(ib, true, at);
+            list_.drawIndexed(static_cast<uint32_t>(indices.size()), 0, 0);
+        } else {
+            list_.draw(count, 0);
+        }
+    }
+    SetStreamSource(0, nullptr, 0, 0);
+    return D3D_OK;
+}
+
+HRESULT Device::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE type, UINT minVertex, UINT vertices, UINT primitives,
+                                       const void* indices, D3DFORMAT format, const void* data, UINT stride)
+{
+    if (!primitives || !data || !indices || !stride || type == D3DPT_TRIANGLEFAN) return D3DERR_INVALIDCALL;
+    const uint32_t count = vertexCount(type, primitives);
+    const bool wide = format == D3DFMT_INDEX32;
+    if (prepareDraw(type, state.declaration, state.fvf)) {
+        uint32_t offset, at;
+        const bf2rhi::BufferRef vb = scratch(bf2rhi::BufferKind::Vertex, data, (minVertex + vertices) * stride, offset);
+        const bf2rhi::BufferRef ib = scratch(bf2rhi::BufferKind::Index, indices, count * (wide ? 4 : 2), at);
+        list_.setVertexBuffer(0, vb, offset, stride);
+        list_.setIndexBuffer(ib, wide, at);
+        list_.drawIndexed(count, 0, 0);
+    }
+    SetStreamSource(0, nullptr, 0, 0);
+    SetIndices(nullptr);
+    return D3D_OK;
+}
+
+} // namespace bf2d9

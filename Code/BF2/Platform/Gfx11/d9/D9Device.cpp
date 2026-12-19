@@ -1,0 +1,1157 @@
+// [CHOSEN, not recovered] DX11 renderer: factory, resource creation and fixed state of the D3D9 shaped layer.
+#include "D9Device.h"
+#include "D9.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <set>
+
+namespace bf2d9 {
+
+#include "D9CapsData.inc"
+
+using bf2rhi::Format;
+
+// ------------------------------------------------------------------------------------------------ logging
+
+static unsigned g_stubCalls = 0;
+
+void log(const char* format, ...)
+{
+    char text[1024];
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(text, sizeof text, format, arguments);
+    va_end(arguments);
+    std::fprintf(stderr, "bf2dx11: %s\n", text);
+    OutputDebugStringA(("bf2dx11: " + std::string(text) + "\n").c_str());
+}
+
+void stub(const char* method)
+{
+    static std::set<std::string> seen;
+    ++g_stubCalls;
+    if (seen.insert(method).second) log("[FRONTIER] %s is not implemented", method);
+}
+
+unsigned stubCount() { return g_stubCalls; }
+
+// ------------------------------------------------------------------------------------------------ factory
+
+IDirect3D9* createDirect3D9(bool debugLayer)
+{
+    Direct3D* d3d = new Direct3D;
+    d3d->debugLayer = debugLayer;
+    return d3d;
+}
+
+std::vector<std::string> debugMessages(IDirect3DDevice9* device)
+{
+    Device* d = static_cast<Device*>(device);
+    d->flush();
+    return d->gpu().debugMessages();
+}
+
+HRESULT Direct3D::GetAdapterIdentifier(UINT adapter, DWORD, D3DADAPTER_IDENTIFIER9* out)
+{
+    if (adapter || !out) return D3DERR_INVALIDCALL;
+    std::memset(out, 0, sizeof *out);
+    DISPLAY_DEVICEA device = {};
+    device.cb = sizeof device;
+    EnumDisplayDevicesA(nullptr, 0, &device, 0);
+    std::snprintf(out->Driver, sizeof out->Driver, "d3d11.dll");
+    std::snprintf(out->Description, sizeof out->Description, "%s", device.DeviceString);
+    std::snprintf(out->DeviceName, sizeof out->DeviceName, "%s", device.DeviceName);
+    const char* id = std::strstr(device.DeviceID, "VEN_");
+    if (id) out->VendorId = std::strtoul(id + 4, nullptr, 16);
+    id = std::strstr(device.DeviceID, "DEV_");
+    if (id) out->DeviceId = std::strtoul(id + 4, nullptr, 16);
+    out->DriverVersion.QuadPart = 0x7FFF000000000000LL;
+    return D3D_OK;
+}
+
+namespace {
+
+std::vector<D3DDISPLAYMODE> displayModes(D3DFORMAT format)
+{
+    std::vector<D3DDISPLAYMODE> out;
+    if (format != D3DFMT_X8R8G8B8) return out;
+    DEVMODEA mode = {};
+    mode.dmSize = sizeof mode;
+    for (DWORD i = 0; EnumDisplaySettingsA(nullptr, i, &mode); ++i) {
+        if (mode.dmBitsPerPel != 32) continue;
+        const D3DDISPLAYMODE d = { mode.dmPelsWidth, mode.dmPelsHeight, mode.dmDisplayFrequency, format };
+        const bool known = std::any_of(out.begin(), out.end(), [&](const D3DDISPLAYMODE& o) {
+            return o.Width == d.Width && o.Height == d.Height && o.RefreshRate == d.RefreshRate;
+        });
+        if (!known) out.push_back(d);
+    }
+    std::sort(out.begin(), out.end(), [](const D3DDISPLAYMODE& a, const D3DDISPLAYMODE& b) {
+        if (a.Width != b.Width) return a.Width < b.Width;
+        return a.Height != b.Height ? a.Height < b.Height : a.RefreshRate < b.RefreshRate;
+    });
+    return out;
+}
+
+} // namespace
+
+UINT Direct3D::GetAdapterModeCount(UINT, D3DFORMAT format) { return static_cast<UINT>(displayModes(format).size()); }
+
+HRESULT Direct3D::EnumAdapterModes(UINT, D3DFORMAT format, UINT mode, D3DDISPLAYMODE* out)
+{
+    const auto modes = displayModes(format);
+    if (mode >= modes.size() || !out) return D3DERR_INVALIDCALL;
+    *out = modes[mode];
+    return D3D_OK;
+}
+
+HRESULT Direct3D::GetAdapterDisplayMode(UINT, D3DDISPLAYMODE* out)
+{
+    DEVMODEA mode = {};
+    mode.dmSize = sizeof mode;
+    if (!out || !EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &mode)) return D3DERR_INVALIDCALL;
+    *out = { mode.dmPelsWidth, mode.dmPelsHeight, mode.dmDisplayFrequency, D3DFMT_X8R8G8B8 };
+    return D3D_OK;
+}
+
+HRESULT Direct3D::CheckDeviceType(UINT, D3DDEVTYPE type, D3DFORMAT, D3DFORMAT back, BOOL)
+{
+    if (type != D3DDEVTYPE_HAL) return D3DERR_NOTAVAILABLE;
+    return back == D3DFMT_X8R8G8B8 || back == D3DFMT_A8R8G8B8 || back == D3DFMT_UNKNOWN ? D3D_OK : D3DERR_NOTAVAILABLE;
+}
+
+HRESULT Direct3D::CheckDeviceFormat(UINT, D3DDEVTYPE, D3DFORMAT, DWORD usage, D3DRESOURCETYPE type, D3DFORMAT format)
+{
+    // The answers of this PC's D3D9 runtime, so the engine takes the same paths as with D3D9.
+    int use = -1;
+    if (usage & D3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING) use = 7;
+    else if (usage & D3DUSAGE_QUERY_FILTER) use = 8;
+    else if (usage & D3DUSAGE_QUERY_VERTEXTEXTURE) use = 11;
+    else if (usage & D3DUSAGE_DEPTHSTENCIL) use = type == D3DRTYPE_SURFACE ? 4 : 2;
+    else if (usage & D3DUSAGE_RENDERTARGET) use = type == D3DRTYPE_SURFACE ? 3 : 1;
+    else if (usage & D3DUSAGE_AUTOGENMIPMAP) use = 9;
+    else if (usage & D3DUSAGE_DYNAMIC) use = 10;
+    else if (type == D3DRTYPE_CUBETEXTURE) use = 5;
+    else if (type == D3DRTYPE_VOLUMETEXTURE) use = 6;
+    else use = 0;
+    for (const FormatAnswer& f : kFormats) {
+        if (f.format != static_cast<unsigned long>(format)) continue;
+        return (f.mask >> use) & 1 ? D3D_OK : D3DERR_NOTAVAILABLE;
+    }
+    return D3DERR_NOTAVAILABLE;
+}
+
+HRESULT Direct3D::CheckDeviceMultiSampleType(UINT, D3DDEVTYPE, D3DFORMAT, BOOL, D3DMULTISAMPLE_TYPE type, DWORD* quality)
+{
+    if (quality) *quality = 1;
+    // Multisampling is not implemented yet: only "none" is offered.
+    return type == D3DMULTISAMPLE_NONE ? D3D_OK : D3DERR_NOTAVAILABLE;
+}
+
+HRESULT Direct3D::CheckDepthStencilMatch(UINT, D3DDEVTYPE, D3DFORMAT, D3DFORMAT, D3DFORMAT) { return D3D_OK; }
+HRESULT Direct3D::CheckDeviceFormatConversion(UINT, D3DDEVTYPE, D3DFORMAT, D3DFORMAT) { return D3D_OK; }
+
+HRESULT Direct3D::GetDeviceCaps(UINT, D3DDEVTYPE, D3DCAPS9* out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    static_assert(sizeof kCaps == sizeof(D3DCAPS9), "caps data does not match the SDK");
+    std::memcpy(out, kCaps, sizeof *out);
+    return D3D_OK;
+}
+
+HMONITOR Direct3D::GetAdapterMonitor(UINT)
+{
+    const POINT origin = { 0, 0 };
+    return MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+}
+
+HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3DPRESENT_PARAMETERS* parameters,
+                               IDirect3DDevice9** out)
+{
+    if (adapter || !parameters || !out) return D3DERR_INVALIDCALL;
+    // D3D11 does not touch the x87 control word. D3D9 without FPU_PRESERVE left the calling thread in single
+    // precision and the game's simulation was built for that.
+#if defined(_M_IX86)
+    unsigned int control = 0;
+    _controlfp_s(&control, _PC_24, _MCW_PC);
+#endif
+    bf2rhi::DeviceDesc desc;
+    desc.debugLayer = debugLayer;
+    std::string error;
+    std::unique_ptr<bf2rhi::Device> gpu = bf2rhi::createD3D11Device(desc, error);
+    if (!gpu) {
+        log("CreateDevice: %s", error.c_str());
+        return D3DERR_NOTAVAILABLE;
+    }
+    Device* device = new Device(this, std::move(gpu));
+    if (!device->init(window ? window : parameters->hDeviceWindow, *parameters)) {
+        device->Release();
+        return D3DERR_INVALIDCALL;
+    }
+    *out = device;
+    return D3D_OK;
+}
+
+namespace {
+
+void holdAll(State& s, bool hold)
+{
+    auto one = [hold](auto* object) {
+        if (Held* h = dynamic_cast<Held*>(object)) {
+            if (hold) h->hold();
+            else h->drop();
+        }
+    };
+    for (auto* t : s.textures) one(t);
+    for (auto* b : s.streams) one(b);
+    one(s.indices);
+    one(s.declaration);
+    one(s.vertexShader);
+    one(s.pixelShader);
+}
+
+} // namespace
+
+// ------------------------------------------------------------------------------------------------ device
+
+class SwapChain final : public Com<Stub_IDirect3DSwapChain9, IDirect3DSwapChain9> {
+public:
+    Device* device = nullptr;
+    HRESULT STDMETHODCALLTYPE Present(const RECT* a, const RECT* b, HWND w, const RGNDATA* r, DWORD) override
+    { return device->Present(a, b, w, r); }
+    HRESULT STDMETHODCALLTYPE GetBackBuffer(UINT i, D3DBACKBUFFER_TYPE t, IDirect3DSurface9** out) override
+    { return device->GetBackBuffer(0, i, t, out); }
+    HRESULT STDMETHODCALLTYPE GetDisplayMode(D3DDISPLAYMODE* out) override { return device->GetDisplayMode(0, out); }
+    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override
+    { device->AddRef(); *out = device; return D3D_OK; }
+};
+
+Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(parent), gpu_(std::move(gpu))
+{
+    parent_->AddRef();
+}
+
+Device::~Device()
+{
+    holdAll(state, false);
+    state = State();
+    list_.reset();
+    for (auto& v : fixedVertex_) v.second->Release();
+    for (auto& v : fixedPixel_) v.second->Release();
+    if (swapChain_) swapChain_->Release();
+    if (backBuffer_) backBuffer_->Release();
+    if (autoDepth_) autoDepth_->Release();
+    for (Target& t : targets_) if (t.surface) t.surface->Release();
+    if (depth_.surface) depth_.surface->Release();
+    parent_->Release();
+}
+
+void Device::flush()
+{
+    if (list_.empty()) return;
+    gpu_->submit(list_);
+    list_.reset();
+}
+
+ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UINT levels, DWORD usage,
+                             D3DFORMAT format, D3DPOOL pool)
+{
+    const FormatMap* f = findFormat(format);
+    if (!f || !width || !height) {
+        log("unsupported texture %ux%u format %lu", width, height, static_cast<unsigned long>(format));
+        return nullptr;
+    }
+    uint32_t full = 1;
+    while ((std::max({ width, height, depth }) >> full) != 0) ++full;
+    if (!levels || levels > full) levels = full;
+    ImageRef image = std::make_shared<Image>();
+    image->device = this;
+    image->format = f;
+    image->d3dFormat = format;
+    image->pool = pool;
+    image->usage = usage;
+    image->faces = faces;
+    image->levels = levels;
+    image->data.resize(static_cast<size_t>(faces) * levels);
+    for (uint32_t face = 0; face < faces; ++face) {
+        for (uint32_t level = 0; level < levels; ++level) {
+            Level& l = image->at(face, level);
+            l.width = std::max(1u, width >> level);
+            l.height = std::max(1u, height >> level);
+            l.depth = std::max(1u, depth >> level);
+            l.pitch = (rowBytes(*f, l.width) + 3) & ~3u;
+            l.slice = l.pitch * rowCount(*f, l.height);
+        }
+    }
+    if (pool != D3DPOOL_SYSTEMMEM && pool != D3DPOOL_SCRATCH) {
+        bf2rhi::TextureDesc d;
+        d.width = width;
+        d.height = height;
+        d.depth = depth;
+        d.levels = levels;
+        d.format = f->rhi;
+        d.cube = faces == 6;
+        d.renderTarget = (usage & D3DUSAGE_RENDERTARGET) != 0;
+        d.depthStencil = (usage & D3DUSAGE_DEPTHSTENCIL) != 0;
+        // StretchRect may need to draw into an image that was not created as a target (none so far).
+        if (d.renderTarget && d.format == Format::BGRX8) d.format = Format::BGRA8; // copy compatible with the back buffer
+        image->texture = gpu_->createTexture(d);
+        if (!image->texture) {
+            log("texture creation failed: %s", gpu_->lastError().c_str());
+            return nullptr;
+        }
+    }
+    return image;
+}
+
+HRESULT Device::CreateTexture(UINT w, UINT h, UINT levels, DWORD usage, D3DFORMAT format, D3DPOOL pool,
+                              IDirect3DTexture9** out, HANDLE*)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    ImageRef image = createImage(w, h, 1, 1, levels, usage, format, pool);
+    if (!image) return D3DERR_INVALIDCALL;
+    Texture* t = new Texture;
+    t->base.image = image;
+    *out = t;
+    return D3D_OK;
+}
+
+HRESULT Device::CreateCubeTexture(UINT edge, UINT levels, DWORD usage, D3DFORMAT format, D3DPOOL pool,
+                                  IDirect3DCubeTexture9** out, HANDLE*)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    ImageRef image = createImage(edge, edge, 1, 6, levels, usage, format, pool);
+    if (!image) return D3DERR_INVALIDCALL;
+    CubeTexture* t = new CubeTexture;
+    t->base.image = image;
+    *out = t;
+    return D3D_OK;
+}
+
+HRESULT Device::CreateVolumeTexture(UINT w, UINT h, UINT d, UINT levels, DWORD usage, D3DFORMAT format, D3DPOOL pool,
+                                    IDirect3DVolumeTexture9** out, HANDLE*)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    ImageRef image = createImage(w, h, std::max(1u, d), 1, levels, usage, format, pool);
+    if (!image) return D3DERR_INVALIDCALL;
+    VolumeTexture* t = new VolumeTexture;
+    t->base.image = image;
+    *out = t;
+    return D3D_OK;
+}
+
+HRESULT Device::CreateVertexBuffer(UINT length, DWORD usage, DWORD fvf, D3DPOOL pool, IDirect3DVertexBuffer9** out,
+                                   HANDLE*)
+{
+    if (!out || !length) return D3DERR_INVALIDCALL;
+    VertexBuffer* b = new VertexBuffer;
+    b->data.device = this;
+    b->data.usage = usage;
+    b->data.pool = pool;
+    b->data.memory.resize(length);
+    b->data.buffer = gpu_->createBuffer(bf2rhi::BufferKind::Vertex, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
+    b->fvf = fvf;
+    if (!b->data.buffer) {
+        b->Release();
+        return D3DERR_OUTOFVIDEOMEMORY;
+    }
+    *out = b;
+    return D3D_OK;
+}
+
+HRESULT Device::CreateIndexBuffer(UINT length, DWORD usage, D3DFORMAT format, D3DPOOL pool, IDirect3DIndexBuffer9** out,
+                                  HANDLE*)
+{
+    if (!out || !length) return D3DERR_INVALIDCALL;
+    IndexBuffer* b = new IndexBuffer;
+    b->data.device = this;
+    b->data.usage = usage;
+    b->data.pool = pool;
+    b->data.memory.resize(length);
+    b->data.buffer = gpu_->createBuffer(bf2rhi::BufferKind::Index, length, (usage & D3DUSAGE_DYNAMIC) != 0, nullptr);
+    b->format = format;
+    if (!b->data.buffer) {
+        b->Release();
+        return D3DERR_OUTOFVIDEOMEMORY;
+    }
+    *out = b;
+    return D3D_OK;
+}
+
+// A surface that is not part of a texture owns its image and counts its own references.
+Surface* Device::standaloneSurface(UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DPOOL pool)
+{
+    ImageRef image = createImage(width, height, 1, 1, 1, usage, format, pool);
+    return image ? new Surface(image, 0, 0, nullptr) : nullptr;
+}
+
+HRESULT Device::CreateRenderTarget(UINT w, UINT h, D3DFORMAT format, D3DMULTISAMPLE_TYPE, DWORD, BOOL,
+                                   IDirect3DSurface9** out, HANDLE*)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = standaloneSurface(w, h, format, D3DUSAGE_RENDERTARGET, D3DPOOL_DEFAULT);
+    return *out ? D3D_OK : D3DERR_INVALIDCALL;
+}
+
+HRESULT Device::CreateDepthStencilSurface(UINT w, UINT h, D3DFORMAT format, D3DMULTISAMPLE_TYPE, DWORD, BOOL,
+                                          IDirect3DSurface9** out, HANDLE*)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = standaloneSurface(w, h, format, D3DUSAGE_DEPTHSTENCIL, D3DPOOL_DEFAULT);
+    return *out ? D3D_OK : D3DERR_INVALIDCALL;
+}
+
+HRESULT Device::CreateOffscreenPlainSurface(UINT w, UINT h, D3DFORMAT format, D3DPOOL pool, IDirect3DSurface9** out,
+                                            HANDLE*)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = standaloneSurface(w, h, format, 0, pool);
+    return *out ? D3D_OK : D3DERR_INVALIDCALL;
+}
+
+// ------------------------------------------------------------------------------------------------ copies
+
+HRESULT Device::UpdateSurface(IDirect3DSurface9* source, const RECT* rect, IDirect3DSurface9* destination,
+                              const POINT* point)
+{
+    Surface* from = static_cast<Surface*>(source);
+    Surface* to = static_cast<Surface*>(destination);
+    if (!from || !to || from->image->format != to->image->format) return D3DERR_INVALIDCALL;
+    const uint32_t fromSub = from->face * from->image->levels + from->level;
+    const uint32_t toSub = to->face * to->image->levels + to->level;
+    from->image->memoryFor(fromSub);
+    to->image->memoryFor(toSub);
+    const Level& a = from->image->data[fromSub];
+    Level& b = to->image->data[toSub];
+    RECT r = { 0, 0, static_cast<LONG>(a.width), static_cast<LONG>(a.height) };
+    if (rect) r = *rect;
+    const POINT p = point ? *point : POINT{ 0, 0 };
+    if (r.right <= r.left || r.bottom <= r.top || p.x < 0 || p.y < 0) return D3DERR_INVALIDCALL;
+    const FormatMap& f = *from->image->format;
+    const uint32_t width = std::min<uint32_t>(r.right - r.left, b.width - p.x);
+    const uint32_t height = std::min<uint32_t>(r.bottom - r.top, b.height - p.y);
+    const uint32_t columns = rowBytes(f, width), rows = rowCount(f, height);
+    for (uint32_t y = 0; y < rows; ++y) {
+        const size_t src = (static_cast<size_t>(f.block ? r.top / 4 : r.top) + y) * a.pitch +
+                           static_cast<size_t>(f.block ? r.left / 4 : r.left) * f.bytes;
+        const size_t dst = (static_cast<size_t>(f.block ? p.y / 4 : p.y) + y) * b.pitch +
+                           static_cast<size_t>(f.block ? p.x / 4 : p.x) * f.bytes;
+        std::memcpy(b.memory.data() + dst, a.memory.data() + src, columns);
+    }
+    const RECT written = { p.x, p.y, static_cast<LONG>(p.x + width), static_cast<LONG>(p.y + height) };
+    to->image->upload(toSub, &written);
+    return D3D_OK;
+}
+
+HRESULT Device::UpdateTexture(IDirect3DBaseTexture9* source, IDirect3DBaseTexture9* destination)
+{
+    BaseTexture* a = fromInterface(source);
+    BaseTexture* b = fromInterface(destination);
+    if (!a || !b || a->image->format != b->image->format || a->image->faces != b->image->faces)
+        return D3DERR_INVALIDCALL;
+    const uint32_t skip = a->image->levels - std::min(a->image->levels, b->image->levels);
+    for (uint32_t face = 0; face < a->image->faces; ++face) {
+        for (uint32_t level = 0; level < b->image->levels && level + skip < a->image->levels; ++level) {
+            const Level& from = a->image->at(face, level + skip);
+            if (from.memory.empty()) continue;
+            const uint32_t sub = face * b->image->levels + level;
+            b->image->memoryFor(sub);
+            Level& to = b->image->data[sub];
+            std::memcpy(to.memory.data(), from.memory.data(), std::min(to.memory.size(), from.memory.size()));
+            b->image->upload(sub, nullptr);
+        }
+    }
+    return D3D_OK;
+}
+
+HRESULT Device::GetRenderTargetData(IDirect3DSurface9* source, IDirect3DSurface9* destination)
+{
+    Surface* from = static_cast<Surface*>(source);
+    Surface* to = static_cast<Surface*>(destination);
+    if (!from || !to || !from->image->texture) return D3DERR_INVALIDCALL;
+    const uint32_t fromSub = from->face * from->image->levels + from->level;
+    const uint32_t toSub = to->face * to->image->levels + to->level;
+    if (from->image->data[fromSub].width != to->image->data[toSub].width ||
+        from->image->data[fromSub].height != to->image->data[toSub].height ||
+        from->image->format->bytes != to->image->format->bytes) return D3DERR_INVALIDCALL;
+    if (!from->image->download(fromSub)) return D3DERR_INVALIDCALL;
+    to->image->memoryFor(toSub);
+    const Level& a = from->image->data[fromSub];
+    Level& b = to->image->data[toSub];
+    std::memcpy(b.memory.data(), a.memory.data(), std::min(a.memory.size(), b.memory.size()));
+    return D3D_OK;
+}
+
+HRESULT Device::GetFrontBufferData(UINT, IDirect3DSurface9* destination)
+{
+    // the back buffer of the last frame stands in for the front buffer (screenshots)
+    return destination && backBuffer_ ? GetRenderTargetData(backBuffer_, destination) : D3DERR_INVALIDCALL;
+}
+
+HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDirect3DSurface9* destination,
+                            const RECT* toRect, D3DTEXTUREFILTERTYPE filter)
+{
+    Surface* from = static_cast<Surface*>(source);
+    Surface* to = static_cast<Surface*>(destination);
+    if (!from || !to || !from->image->texture || !to->image->texture) return D3DERR_INVALIDCALL;
+    const Level& a = from->image->at(from->face, from->level);
+    const Level& b = to->image->at(to->face, to->level);
+    RECT r = { 0, 0, static_cast<LONG>(a.width), static_cast<LONG>(a.height) };
+    RECT w = { 0, 0, static_cast<LONG>(b.width), static_cast<LONG>(b.height) };
+    if (fromRect) r = *fromRect;
+    if (toRect) w = *toRect;
+    const bool sameSize = r.right - r.left == w.right - w.left && r.bottom - r.top == w.bottom - w.top;
+    const bool depth = (from->image->usage & D3DUSAGE_DEPTHSTENCIL) != 0;
+    if (sameSize && from->image->texture->format == to->image->texture->format) {
+        bf2rhi::Region src, dst;
+        src.face = from->face;
+        src.level = from->level;
+        dst.face = to->face;
+        dst.level = to->level;
+        if (!depth) { // a depth image can only be copied whole
+            src.x = r.left;
+            src.y = r.top;
+            src.width = r.right - r.left;
+            src.height = r.bottom - r.top;
+            dst.x = w.left;
+            dst.y = w.top;
+        }
+        list_.copyTexture(to->image->texture, dst, from->image->texture, src);
+        return D3D_OK;
+    }
+    Target target;
+    target.image = to->image;
+    target.face = to->face;
+    target.level = to->level;
+    return blit(from->image, from->face * from->image->levels + from->level, r, target, w, filter == D3DTEXF_LINEAR)
+               ? D3D_OK : D3DERR_INVALIDCALL;
+}
+
+HRESULT Device::ColorFill(IDirect3DSurface9* surface, const RECT* rect, D3DCOLOR color)
+{
+    Surface* s = static_cast<Surface*>(surface);
+    if (!s || rect || !s->image->texture || !s->image->texture->renderTarget) return D3DERR_INVALIDCALL;
+    const float rgba[4] = { ((color >> 16) & 255) / 255.0f, ((color >> 8) & 255) / 255.0f, (color & 255) / 255.0f,
+                            (color >> 24) / 255.0f };
+    list_.setRenderTargets(&s->image->texture, &s->face, &s->level, 1, nullptr);
+    list_.clear(bf2rhi::ClearColor, rgba, 1.0f, 0);
+    return D3D_OK;
+}
+
+// ------------------------------------------------------------------------------------------------ targets and clear
+
+void Device::setTarget(Target& target, IDirect3DSurface9* surface)
+{
+    Surface* s = static_cast<Surface*>(surface);
+    if (s) s->AddRef();
+    if (target.surface) target.surface->Release();
+    target.surface = s;
+    target.image = s ? s->image : nullptr;
+    target.face = s ? s->face : 0;
+    target.level = s ? s->level : 0;
+}
+
+HRESULT Device::SetRenderTarget(DWORD index, IDirect3DSurface9* surface)
+{
+    if (index >= 4 || (index == 0 && !surface)) return D3DERR_INVALIDCALL;
+    setTarget(targets_[index], surface);
+    if (index == 0) {
+        const Level& l = targets_[0].image->at(targets_[0].face, targets_[0].level);
+        state.viewport = { 0, 0, l.width, l.height, 0.0f, 1.0f };
+        state.scissor = { 0, 0, static_cast<LONG>(l.width), static_cast<LONG>(l.height) };
+    }
+    return D3D_OK;
+}
+
+HRESULT Device::GetRenderTarget(DWORD index, IDirect3DSurface9** out)
+{
+    if (index >= 4 || !out) return D3DERR_INVALIDCALL;
+    *out = targets_[index].surface;
+    if (!*out) return D3DERR_NOTFOUND;
+    (*out)->AddRef();
+    return D3D_OK;
+}
+
+HRESULT Device::SetDepthStencilSurface(IDirect3DSurface9* surface)
+{
+    setTarget(depth_, surface);
+    return D3D_OK;
+}
+
+HRESULT Device::GetDepthStencilSurface(IDirect3DSurface9** out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = depth_.surface;
+    if (!*out) return D3DERR_NOTFOUND;
+    (*out)->AddRef();
+    return D3D_OK;
+}
+
+HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
+{
+    bf2rhi::TextureRef colors[4];
+    uint32_t faces[4] = {}, levels[4] = {}, targets = 0;
+    for (uint32_t i = 0; i < 4; ++i) {
+        if (!targets_[i].image) continue;
+        colors[i] = targets_[i].image->texture;
+        faces[i] = targets_[i].face;
+        levels[i] = targets_[i].level;
+        targets = i + 1;
+    }
+    const float rgba[4] = { ((color >> 16) & 255) / 255.0f, ((color >> 8) & 255) / 255.0f, (color & 255) / 255.0f,
+                            (color >> 24) / 255.0f };
+    // D3D9 rejects the whole clear when it names a buffer that is not there
+    if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && !depth_.image) return D3DERR_INVALIDCALL;
+    uint32_t what = 0;
+    if (flags & D3DCLEAR_TARGET) what |= bf2rhi::ClearColor;
+    if (flags & D3DCLEAR_ZBUFFER) what |= bf2rhi::ClearDepth;
+    if (flags & D3DCLEAR_STENCIL) what |= bf2rhi::ClearStencil;
+    bf2rhi::TextureRef depth = depth_.image ? depth_.image->texture : nullptr;
+    list_.setRenderTargets(colors, faces, levels, targets, depth);
+    // D3D9 clears only the viewport, D3D11 the whole image. A partial clear is drawn.
+    const Level* l = targets_[0].image ? &targets_[0].image->at(targets_[0].face, targets_[0].level) : nullptr;
+    const D3DVIEWPORT9& v = state.viewport;
+    const bool whole = !count && l && !v.X && !v.Y && v.Width >= l->width && v.Height >= l->height &&
+                       !(state.render[D3DRS_SCISSORTESTENABLE]);
+    if (whole || !l) {
+        list_.clear(what, rgba, z, static_cast<uint8_t>(stencil));
+        return D3D_OK;
+    }
+    std::vector<D3DRECT> areas;
+    RECT bounds = { static_cast<LONG>(v.X), static_cast<LONG>(v.Y), static_cast<LONG>(v.X + v.Width),
+                    static_cast<LONG>(v.Y + v.Height) };
+    if (state.render[D3DRS_SCISSORTESTENABLE]) IntersectRect(&bounds, &bounds, &state.scissor);
+    for (DWORD i = 0; i < std::max<DWORD>(count, 1); ++i) {
+        RECT r = bounds;
+        if (count && rects) {
+            const RECT a = { rects[i].x1, rects[i].y1, rects[i].x2, rects[i].y2 };
+            IntersectRect(&r, &a, &bounds);
+        }
+        if (r.right > r.left && r.bottom > r.top) areas.push_back({ r.left, r.top, r.right, r.bottom });
+    }
+    // draw a quad per area with the clear values; the device state is restored afterwards
+    State saved = state;
+    holdAll(saved, true);
+    struct Vertex { float x, y, z, rhw; DWORD color; };
+    DWORD (&rs)[256] = state.render;
+    rs[D3DRS_ALPHABLENDENABLE] = rs[D3DRS_ALPHATESTENABLE] = rs[D3DRS_SCISSORTESTENABLE] = 0;
+    rs[D3DRS_FOGENABLE] = 0;
+    rs[D3DRS_CULLMODE] = D3DCULL_NONE;
+    rs[D3DRS_FILLMODE] = D3DFILL_SOLID;
+    rs[D3DRS_ZENABLE] = depth ? TRUE : FALSE;
+    rs[D3DRS_ZFUNC] = D3DCMP_ALWAYS;
+    rs[D3DRS_ZWRITEENABLE] = (flags & D3DCLEAR_ZBUFFER) != 0;
+    rs[D3DRS_STENCILENABLE] = (flags & D3DCLEAR_STENCIL) != 0;
+    rs[D3DRS_STENCILFUNC] = D3DCMP_ALWAYS;
+    rs[D3DRS_STENCILPASS] = D3DSTENCILOP_REPLACE;
+    rs[D3DRS_STENCILREF] = stencil;
+    rs[D3DRS_STENCILWRITEMASK] = 0xFF;
+    rs[D3DRS_TWOSIDEDSTENCILMODE] = 0;
+    for (int i = 0; i < 4; ++i) {
+        const D3DRENDERSTATETYPE id = i == 0 ? D3DRS_COLORWRITEENABLE : i == 1 ? D3DRS_COLORWRITEENABLE1
+                                    : i == 2 ? D3DRS_COLORWRITEENABLE2 : D3DRS_COLORWRITEENABLE3;
+        rs[id] = (flags & D3DCLEAR_TARGET) ? 0xF : 0;
+    }
+    bindHeld(state.vertexShader, static_cast<VertexShader*>(nullptr));
+    bindHeld(state.pixelShader, static_cast<PixelShader*>(nullptr));
+    state.stage[0][D3DTSS_COLOROP] = state.stage[0][D3DTSS_ALPHAOP] = D3DTOP_SELECTARG1;
+    state.stage[0][D3DTSS_COLORARG1] = state.stage[0][D3DTSS_ALPHAARG1] = D3DTA_DIFFUSE;
+    state.stage[1][D3DTSS_COLOROP] = D3DTOP_DISABLE;
+    state.viewport.MinZ = 0.0f;
+    state.viewport.MaxZ = 1.0f;
+    for (const D3DRECT& a : areas) {
+        const float x0 = a.x1 - 0.5f, y0 = a.y1 - 0.5f, x1 = a.x2 - 0.5f, y1 = a.y2 - 0.5f;
+        const Vertex quad[4] = { { x0, y0, z, 1, color }, { x1, y0, z, 1, color }, { x0, y1, z, 1, color },
+                                 { x1, y1, z, 1, color } };
+        if (prepareDraw(D3DPT_TRIANGLESTRIP, declarationForFvf(D3DFVF_XYZRHW | D3DFVF_DIFFUSE),
+                        D3DFVF_XYZRHW | D3DFVF_DIFFUSE)) {
+            uint32_t offset;
+            const bf2rhi::BufferRef buffer = scratch(bf2rhi::BufferKind::Vertex, quad, sizeof quad, offset);
+            list_.setVertexBuffer(0, buffer, offset, sizeof(Vertex));
+            list_.draw(4, 0);
+        }
+    }
+    holdAll(state, false);
+    state = saved; // takes over the holds
+    return D3D_OK;
+}
+
+// ------------------------------------------------------------------------------------------------ presentation
+
+void Device::defaults()
+{
+    holdAll(state, false);
+    state = State();
+    DWORD (&rs)[256] = state.render;
+    auto f = [](float v) { DWORD d; std::memcpy(&d, &v, 4); return d; };
+    rs[D3DRS_ZENABLE] = parameters_.EnableAutoDepthStencil ? D3DZB_TRUE : D3DZB_FALSE;
+    rs[D3DRS_FILLMODE] = D3DFILL_SOLID;
+    rs[D3DRS_SHADEMODE] = D3DSHADE_GOURAUD;
+    rs[D3DRS_ZWRITEENABLE] = TRUE;
+    rs[D3DRS_LASTPIXEL] = TRUE;
+    rs[D3DRS_SRCBLEND] = rs[D3DRS_SRCBLENDALPHA] = D3DBLEND_ONE;
+    rs[D3DRS_DESTBLEND] = rs[D3DRS_DESTBLENDALPHA] = D3DBLEND_ZERO;
+    rs[D3DRS_CULLMODE] = D3DCULL_CCW;
+    rs[D3DRS_ZFUNC] = D3DCMP_LESSEQUAL;
+    rs[D3DRS_ALPHAFUNC] = rs[D3DRS_STENCILFUNC] = rs[D3DRS_CCW_STENCILFUNC] = D3DCMP_ALWAYS;
+    rs[D3DRS_BLENDOP] = rs[D3DRS_BLENDOPALPHA] = D3DBLENDOP_ADD;
+    rs[D3DRS_STENCILFAIL] = rs[D3DRS_STENCILZFAIL] = rs[D3DRS_STENCILPASS] = D3DSTENCILOP_KEEP;
+    rs[D3DRS_CCW_STENCILFAIL] = rs[D3DRS_CCW_STENCILZFAIL] = rs[D3DRS_CCW_STENCILPASS] = D3DSTENCILOP_KEEP;
+    rs[D3DRS_STENCILMASK] = rs[D3DRS_STENCILWRITEMASK] = rs[D3DRS_TEXTUREFACTOR] = rs[D3DRS_BLENDFACTOR] = 0xFFFFFFFF;
+    rs[D3DRS_COLORWRITEENABLE] = rs[D3DRS_COLORWRITEENABLE1] = rs[D3DRS_COLORWRITEENABLE2] =
+        rs[D3DRS_COLORWRITEENABLE3] = 0xF;
+    rs[D3DRS_FOGEND] = f(1.0f);
+    rs[D3DRS_FOGDENSITY] = f(1.0f);
+    rs[D3DRS_POINTSIZE] = f(1.0f);
+    rs[D3DRS_LIGHTING] = TRUE;
+    rs[D3DRS_CLIPPING] = TRUE;
+    rs[D3DRS_MULTISAMPLEANTIALIAS] = TRUE;
+    rs[D3DRS_MULTISAMPLEMASK] = 0xFFFFFFFF;
+    for (auto& s : state.sampler) {
+        s[D3DSAMP_ADDRESSU] = s[D3DSAMP_ADDRESSV] = s[D3DSAMP_ADDRESSW] = D3DTADDRESS_WRAP;
+        s[D3DSAMP_MAGFILTER] = s[D3DSAMP_MINFILTER] = D3DTEXF_POINT;
+        s[D3DSAMP_MIPFILTER] = D3DTEXF_NONE;
+        s[D3DSAMP_MAXANISOTROPY] = 1;
+    }
+    for (uint32_t i = 0; i < 8; ++i) {
+        DWORD (&s)[33] = state.stage[i];
+        s[D3DTSS_COLOROP] = i ? D3DTOP_DISABLE : D3DTOP_MODULATE;
+        s[D3DTSS_ALPHAOP] = i ? D3DTOP_DISABLE : D3DTOP_SELECTARG1;
+        s[D3DTSS_COLORARG1] = s[D3DTSS_ALPHAARG1] = D3DTA_TEXTURE;
+        s[D3DTSS_COLORARG2] = s[D3DTSS_ALPHAARG2] = D3DTA_CURRENT;
+        s[D3DTSS_TEXCOORDINDEX] = i;
+    }
+    for (Target& t : targets_) setTarget(t, nullptr);
+    setTarget(depth_, nullptr);
+    if (backBuffer_) SetRenderTarget(0, backBuffer_);
+    if (autoDepth_) SetDepthStencilSurface(autoDepth_);
+}
+
+HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
+{
+    if (!p) return D3DERR_INVALIDCALL;
+    flush();
+    for (Target& t : targets_) setTarget(t, nullptr);
+    setTarget(depth_, nullptr);
+    if (backBuffer_) backBuffer_->Release();
+    if (autoDepth_) autoDepth_->Release();
+    backBuffer_ = autoDepth_ = nullptr;
+    swapTexture_.reset();
+
+    RECT client = {};
+    if (window_) GetClientRect(window_, &client);
+    if (!p->BackBufferWidth) p->BackBufferWidth = std::max<LONG>(1, client.right);
+    if (!p->BackBufferHeight) p->BackBufferHeight = std::max<LONG>(1, client.bottom);
+    if (p->BackBufferFormat == D3DFMT_UNKNOWN) p->BackBufferFormat = D3DFMT_X8R8G8B8;
+    p->BackBufferCount = std::max<UINT>(1, p->BackBufferCount);
+    parameters_ = *p;
+
+    // The back buffer is an image of ours; Present copies it to the window. That keeps GetRenderTargetData and
+    // StretchRect from the back buffer working as on D3D9.
+    backBuffer_ = standaloneSurface(p->BackBufferWidth, p->BackBufferHeight, p->BackBufferFormat,
+                                    D3DUSAGE_RENDERTARGET, D3DPOOL_DEFAULT);
+    if (!backBuffer_) return D3DERR_INVALIDCALL;
+    if (p->EnableAutoDepthStencil) {
+        autoDepth_ = standaloneSurface(p->BackBufferWidth, p->BackBufferHeight, p->AutoDepthStencilFormat,
+                                       D3DUSAGE_DEPTHSTENCIL, D3DPOOL_DEFAULT);
+        if (!autoDepth_) return D3DERR_INVALIDCALL;
+    }
+    if (window_) {
+        swapTexture_ = gpu_->createSwapChain(window_, p->BackBufferWidth, p->BackBufferHeight, !p->Windowed);
+        if (!swapTexture_) {
+            log("swap chain: %s", gpu_->lastError().c_str());
+            return D3DERR_INVALIDCALL;
+        }
+    }
+    defaults();
+    return D3D_OK;
+}
+
+bool Device::init(HWND window, D3DPRESENT_PARAMETERS& parameters)
+{
+    window_ = window;
+    const std::vector<uint8_t> zeros(256);
+    zeros_ = gpu_->createBuffer(bf2rhi::BufferKind::Vertex, 256, false, zeros.data());
+    bf2rhi::TextureDesc black;
+    black.format = bf2rhi::Format::RGBA8;
+    black_ = gpu_->createTexture(black);
+    if (!zeros_ || !black_) return false;
+    const uint8_t pixel[4] = { 0, 0, 0, 255 };
+    list_.updateTexture(black_, bf2rhi::Region{ 0, 0, 0, 0, 0, 1, 1, 1 }, pixel, 4, 4, 4);
+    return SUCCEEDED(Reset(&parameters));
+}
+
+HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
+{
+    if (swapTexture_) {
+        bf2rhi::Region all;
+        list_.copyTexture(swapTexture_, all, backBuffer_->image->texture, all);
+    }
+    flush();
+    scratchUsed_[0] = scratchUsed_[1] = 0;
+    if (!swapTexture_) return D3D_OK;
+    const UINT interval = parameters_.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1;
+    return gpu_->present(interval) ? D3D_OK : D3DERR_DEVICELOST;
+}
+
+HRESULT Device::GetBackBuffer(UINT, UINT, D3DBACKBUFFER_TYPE, IDirect3DSurface9** out)
+{
+    if (!out || !backBuffer_) return D3DERR_INVALIDCALL;
+    backBuffer_->AddRef();
+    *out = backBuffer_;
+    return D3D_OK;
+}
+
+HRESULT Device::GetSwapChain(UINT index, IDirect3DSwapChain9** out)
+{
+    if (index || !out) return D3DERR_INVALIDCALL;
+    if (!swapChain_) {
+        swapChain_ = new SwapChain;
+        swapChain_->device = this;
+    }
+    swapChain_->AddRef();
+    *out = swapChain_;
+    return D3D_OK;
+}
+
+HRESULT Device::CreateAdditionalSwapChain(D3DPRESENT_PARAMETERS*, IDirect3DSwapChain9**)
+{
+    stub("IDirect3DDevice9::CreateAdditionalSwapChain");
+    return D3DERR_NOTAVAILABLE;
+}
+
+HRESULT Device::GetDirect3D(IDirect3D9** out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    parent_->AddRef();
+    *out = parent_;
+    return D3D_OK;
+}
+
+HRESULT Device::GetDisplayMode(UINT, D3DDISPLAYMODE* out) { return parent_->GetAdapterDisplayMode(0, out); }
+
+HRESULT Device::GetCreationParameters(D3DDEVICE_CREATION_PARAMETERS* out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = { 0, D3DDEVTYPE_HAL, window_, D3DCREATE_HARDWARE_VERTEXPROCESSING };
+    return D3D_OK;
+}
+
+BOOL Device::ShowCursor(BOOL) { return FALSE; }
+
+HRESULT Device::GetRasterStatus(UINT, D3DRASTER_STATUS* out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = { FALSE, 0 };
+    return D3D_OK;
+}
+
+// [CHOSEN, not recovered] Gamma ramps are kept but not applied yet (D3D9 applied them in full screen only).
+void Device::SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP* ramp) { if (ramp) gamma_ = *ramp; }
+void Device::GetGammaRamp(UINT, D3DGAMMARAMP* out) { if (out) *out = gamma_; }
+
+// ------------------------------------------------------------------------------------------------ simple state
+
+HRESULT Device::SetTransform(D3DTRANSFORMSTATETYPE type, const D3DMATRIX* m)
+{
+    if (!m) return D3DERR_INVALIDCALL;
+    state.transforms[type] = *m;
+    return D3D_OK;
+}
+
+HRESULT Device::GetTransform(D3DTRANSFORMSTATETYPE type, D3DMATRIX* out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    const auto found = state.transforms.find(type);
+    if (found != state.transforms.end()) *out = found->second;
+    else {
+        std::memset(out, 0, sizeof *out);
+        out->_11 = out->_22 = out->_33 = out->_44 = 1.0f;
+    }
+    return D3D_OK;
+}
+
+HRESULT Device::SetViewport(const D3DVIEWPORT9* v)
+{
+    if (!v) return D3DERR_INVALIDCALL;
+    state.viewport = *v;
+    return D3D_OK;
+}
+
+HRESULT Device::GetViewport(D3DVIEWPORT9* out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = state.viewport;
+    return D3D_OK;
+}
+
+HRESULT Device::SetScissorRect(const RECT* r)
+{
+    if (!r) return D3DERR_INVALIDCALL;
+    state.scissor = *r;
+    return D3D_OK;
+}
+
+HRESULT Device::GetScissorRect(RECT* out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = state.scissor;
+    return D3D_OK;
+}
+
+HRESULT Device::SetClipPlane(DWORD i, const float* plane)
+{
+    if (i >= 6 || !plane) return D3DERR_INVALIDCALL;
+    std::memcpy(state.clipPlane[i], plane, sizeof state.clipPlane[i]);
+    return D3D_OK;
+}
+
+HRESULT Device::GetClipPlane(DWORD i, float* out)
+{
+    if (i >= 6 || !out) return D3DERR_INVALIDCALL;
+    std::memcpy(out, state.clipPlane[i], sizeof state.clipPlane[i]);
+    return D3D_OK;
+}
+
+HRESULT Device::SetRenderState(D3DRENDERSTATETYPE id, DWORD value)
+{
+    if (static_cast<unsigned>(id) >= 256) return D3DERR_INVALIDCALL;
+    state.render[id] = value;
+    return D3D_OK;
+}
+
+HRESULT Device::GetRenderState(D3DRENDERSTATETYPE id, DWORD* out)
+{
+    if (static_cast<unsigned>(id) >= 256 || !out) return D3DERR_INVALIDCALL;
+    *out = state.render[id];
+    return D3D_OK;
+}
+
+namespace {
+
+// D3D9 sampler numbers: 0..15 for pixel shaders, D3DVERTEXTEXTURESAMPLER0.. for vertex shaders.
+int stageIndex(DWORD stage)
+{
+    if (stage < 16) return static_cast<int>(stage);
+    if (stage >= D3DVERTEXTEXTURESAMPLER0 && stage <= D3DVERTEXTEXTURESAMPLER3)
+        return static_cast<int>(kVertexStage0 + stage - D3DVERTEXTEXTURESAMPLER0);
+    return -1;
+}
+
+} // namespace
+
+HRESULT Device::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture)
+{
+    const int i = stageIndex(stage);
+    if (i < 0) return D3DERR_INVALIDCALL;
+    bindHeld(state.textures[i], texture);
+    return D3D_OK;
+}
+
+HRESULT Device::GetTexture(DWORD stage, IDirect3DBaseTexture9** out)
+{
+    const int i = stageIndex(stage);
+    if (i < 0 || !out) return D3DERR_INVALIDCALL;
+    *out = state.textures[i];
+    if (*out) (*out)->AddRef();
+    return D3D_OK;
+}
+
+HRESULT Device::SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE id, DWORD value)
+{
+    if (stage >= 8 || static_cast<unsigned>(id) >= 33) return D3DERR_INVALIDCALL;
+    state.stage[stage][id] = value;
+    return D3D_OK;
+}
+
+HRESULT Device::GetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE id, DWORD* out)
+{
+    if (stage >= 8 || static_cast<unsigned>(id) >= 33 || !out) return D3DERR_INVALIDCALL;
+    *out = state.stage[stage][id];
+    return D3D_OK;
+}
+
+HRESULT Device::SetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD value)
+{
+    const int i = stageIndex(stage);
+    if (i < 0 || static_cast<unsigned>(id) >= 14) return D3DERR_INVALIDCALL;
+    state.sampler[i][id] = value;
+    return D3D_OK;
+}
+
+HRESULT Device::GetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD* out)
+{
+    const int i = stageIndex(stage);
+    if (i < 0 || static_cast<unsigned>(id) >= 14 || !out) return D3DERR_INVALIDCALL;
+    *out = state.sampler[i][id];
+    return D3D_OK;
+}
+
+HRESULT Device::SetStreamSource(UINT stream, IDirect3DVertexBuffer9* buffer, UINT offset, UINT stride)
+{
+    if (stream >= kStreams) return D3DERR_INVALIDCALL;
+    bindHeld(state.streams[stream], static_cast<VertexBuffer*>(buffer));
+    state.streamOffset[stream] = offset;
+    state.streamStride[stream] = stride;
+    return D3D_OK;
+}
+
+HRESULT Device::GetStreamSource(UINT stream, IDirect3DVertexBuffer9** out, UINT* offset, UINT* stride)
+{
+    if (stream >= kStreams || !out) return D3DERR_INVALIDCALL;
+    *out = state.streams[stream];
+    if (*out) (*out)->AddRef();
+    if (offset) *offset = state.streamOffset[stream];
+    if (stride) *stride = state.streamStride[stream];
+    return D3D_OK;
+}
+
+HRESULT Device::SetStreamSourceFreq(UINT, UINT setting)
+{
+    if (setting == 1) return D3D_OK;
+    stub("IDirect3DDevice9::SetStreamSourceFreq (instancing)");
+    return D3DERR_INVALIDCALL;
+}
+
+HRESULT Device::SetIndices(IDirect3DIndexBuffer9* indices)
+{
+    bindHeld(state.indices, static_cast<IndexBuffer*>(indices));
+    return D3D_OK;
+}
+
+HRESULT Device::GetIndices(IDirect3DIndexBuffer9** out)
+{
+    if (!out) return D3DERR_INVALIDCALL;
+    *out = state.indices;
+    if (*out) (*out)->AddRef();
+    return D3D_OK;
+}
+
+#define BF2_D9_CONSTANTS(Name, member, count, type, per)                                              \
+    HRESULT Device::Set##Name(UINT start, const type* data, UINT n)                                   \
+    {                                                                                                 \
+        if (!data || start + n > count) return D3DERR_INVALIDCALL;                                    \
+        std::memcpy(reinterpret_cast<type*>(state.member) + start * per, data, n * per * sizeof(type)); \
+        return D3D_OK;                                                                                \
+    }                                                                                                 \
+    HRESULT Device::Get##Name(UINT start, type* out, UINT n)                                          \
+    {                                                                                                 \
+        if (!out || start + n > count) return D3DERR_INVALIDCALL;                                     \
+        std::memcpy(out, reinterpret_cast<const type*>(state.member) + start * per, n * per * sizeof(type)); \
+        return D3D_OK;                                                                                \
+    }
+
+BF2_D9_CONSTANTS(VertexShaderConstantF, vertexF, 256, float, 4)
+BF2_D9_CONSTANTS(VertexShaderConstantI, vertexI, 16, int, 4)
+BF2_D9_CONSTANTS(VertexShaderConstantB, vertexB, 16, BOOL, 1)
+BF2_D9_CONSTANTS(PixelShaderConstantF, pixelF, 224, float, 4)
+BF2_D9_CONSTANTS(PixelShaderConstantI, pixelI, 16, int, 4)
+BF2_D9_CONSTANTS(PixelShaderConstantB, pixelB, 16, BOOL, 1)
+
+// ------------------------------------------------------------------------------------------------ state blocks
+
+StateBlock::StateBlock(Device* device) : device_(device) {}
+StateBlock::~StateBlock() { holdAll(state_, false); }
+
+HRESULT StateBlock::Capture()
+{
+    holdAll(device_->state, true);
+    holdAll(state_, false);
+    state_ = device_->state;
+    return D3D_OK;
+}
+
+HRESULT StateBlock::Apply()
+{
+    holdAll(state_, true);
+    holdAll(device_->state, false);
+    device_->state = state_;
+    return D3D_OK;
+}
+
+HRESULT Device::CreateStateBlock(D3DSTATEBLOCKTYPE type, IDirect3DStateBlock9** out)
+{
+    if (!out || type != D3DSBT_ALL) return D3DERR_INVALIDCALL;
+    StateBlock* block = new StateBlock(this);
+    block->Capture();
+    *out = block;
+    return D3D_OK;
+}
+
+// ------------------------------------------------------------------------------------------------ queries
+
+HRESULT Query::GetDevice(IDirect3DDevice9** out)
+{
+    device->AddRef();
+    *out = device;
+    return D3D_OK;
+}
+
+DWORD Query::GetDataSize()
+{
+    switch (type) {
+    case D3DQUERYTYPE_EVENT: return sizeof(BOOL);
+    case D3DQUERYTYPE_OCCLUSION: return sizeof(DWORD);
+    case D3DQUERYTYPE_TIMESTAMP:
+    case D3DQUERYTYPE_TIMESTAMPFREQ: return sizeof(UINT64);
+    case D3DQUERYTYPE_TIMESTAMPDISJOINT: return sizeof(BOOL);
+    default: return 0;
+    }
+}
+
+HRESULT Query::Issue(DWORD flags)
+{
+    if (!query) return D3D_OK; // TIMESTAMPFREQ
+    if (flags & D3DISSUE_BEGIN) device->commands().beginQuery(query);
+    if (flags & D3DISSUE_END) device->commands().endQuery(query);
+    flushed = false;
+    return D3D_OK;
+}
+
+HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
+{
+    const bool flush = (flags & D3DGETDATA_FLUSH) != 0;
+    if (!flushed) device->flush(); // the query must have reached the GPU before it can be answered
+    flushed = true;
+    if (type == D3DQUERYTYPE_TIMESTAMPFREQ) {
+        // D3D11 reports the frequency together with the disjoint flag of a finished frame.
+        const UINT64 frequency = 1000000000ULL;
+        if (out) std::memcpy(out, &frequency, std::min<DWORD>(size, sizeof frequency));
+        return S_OK;
+    }
+    uint64_t data[2] = {};
+    if (!device->gpu().queryData(query, data, sizeof data, flush)) return S_FALSE;
+    if (out && size) {
+        if (type == D3DQUERYTYPE_TIMESTAMPDISJOINT) {
+            const BOOL disjoint = static_cast<BOOL>(data[1] & 0xFFFFFFFF);
+            std::memcpy(out, &disjoint, std::min<DWORD>(size, sizeof disjoint));
+        } else {
+            std::memcpy(out, data, std::min<DWORD>(size, GetDataSize()));
+        }
+    }
+    return S_OK;
+}
+
+HRESULT Device::CreateQuery(D3DQUERYTYPE type, IDirect3DQuery9** out)
+{
+    bf2rhi::QueryKind kind;
+    switch (type) {
+    case D3DQUERYTYPE_EVENT: kind = bf2rhi::QueryKind::Event; break;
+    case D3DQUERYTYPE_OCCLUSION: kind = bf2rhi::QueryKind::Occlusion; break;
+    case D3DQUERYTYPE_TIMESTAMP: kind = bf2rhi::QueryKind::Timestamp; break;
+    case D3DQUERYTYPE_TIMESTAMPDISJOINT: kind = bf2rhi::QueryKind::TimestampDisjoint; break;
+    case D3DQUERYTYPE_TIMESTAMPFREQ: kind = bf2rhi::QueryKind::Event; break;
+    default: return D3DERR_NOTAVAILABLE;
+    }
+    if (!out) return D3D_OK; // the caller only asks whether the type is supported
+    Query* q = new Query;
+    q->type = type;
+    q->device = this;
+    if (type != D3DQUERYTYPE_TIMESTAMPFREQ) q->query = gpu_->createQuery(kind);
+    *out = q;
+    return D3D_OK;
+}
+
+} // namespace bf2d9

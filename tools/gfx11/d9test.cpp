@@ -1,0 +1,480 @@
+// Golden test of the D3D9 shaped layer: every case runs the same calls on the real Direct3D 9 runtime and on the
+// layer (D3D11), then compares the pixels. Usage: d9test [out dir for images of failures]
+#include <windows.h>
+#include <d3d9.h>
+#include <d3dcompiler.h>
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <string>
+#include <vector>
+#include "../../Code/BF2/Platform/Gfx11/d9/D9.h"
+#include "../../Code/BF2/Platform/Gfx11/d9/D9Device.h"
+
+namespace {
+
+const UINT kSize = 64;
+std::string g_out = ".";
+int g_failures = 0;
+
+struct Backend {
+    bool ours = false;
+    IDirect3D9* d3d = nullptr;
+    IDirect3DDevice9* device = nullptr;
+    IDirect3DSurface9* target = nullptr;
+    IDirect3DSurface9* depth = nullptr;
+    IDirect3DSurface9* system = nullptr;
+
+    IDirect3DVertexShader9* vertexShader(const char* source, const char* entry)
+    {
+        IDirect3DVertexShader9* out = nullptr;
+        const std::vector<DWORD> code = compile(source, entry, ours ? "vs_5_0" : "vs_2_0", false);
+        if (!code.empty()) device->CreateVertexShader(code.data(), &out);
+        return out;
+    }
+    IDirect3DPixelShader9* pixelShader(const char* source, const char* entry)
+    {
+        IDirect3DPixelShader9* out = nullptr;
+        const std::vector<DWORD> code = compile(source, entry, ours ? "ps_5_0" : "ps_2_0", true);
+        if (!code.empty()) device->CreatePixelShader(code.data(), &out);
+        return out;
+    }
+
+private:
+    std::vector<DWORD> compile(const char* source, const char* entry, const char* profile, bool pixel)
+    {
+        ID3DBlob* blob = nullptr;
+        ID3DBlob* errors = nullptr;
+        const UINT flags = ours || pixel || true ? D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY : 0;
+        if (FAILED(D3DCompile(source, std::strlen(source), nullptr, nullptr, nullptr, entry, profile, flags, 0, &blob,
+                              &errors))) {
+            std::printf("compile %s: %s\n", entry, errors ? static_cast<const char*>(errors->GetBufferPointer()) : "?");
+            return {};
+        }
+        std::vector<DWORD> code(blob->GetBufferSize() / 4);
+        std::memcpy(code.data(), blob->GetBufferPointer(), code.size() * 4);
+        blob->Release();
+        if (ours) {
+            const bf2fx::Bytes bytes(reinterpret_cast<uint8_t*>(code.data()),
+                                     reinterpret_cast<uint8_t*>(code.data()) + code.size() * 4);
+            std::shared_ptr<bf2gfx11::PixelSource> kept;
+            if (pixel) {
+                kept = std::make_shared<bf2gfx11::PixelSource>();
+                kept->text = std::make_shared<std::string>(source);
+                kept->job.stage = bf2fx::PixelShader;
+                kept->job.profile = "ps_2_0";
+                kept->job.function = kept->job.entry = entry;
+            }
+            bf2d9::registerCompiled(bytes, kept);
+        }
+        return code;
+    }
+};
+
+bool create(Backend& b, bool ours, HWND window)
+{
+    b.ours = ours;
+    if (ours) b.d3d = bf2d9::createDirect3D9(true);
+    else {
+        const HMODULE dll = LoadLibraryA("d3d9.dll");
+        typedef IDirect3D9*(WINAPI * Create)(UINT);
+        b.d3d = reinterpret_cast<Create>(GetProcAddress(dll, "Direct3DCreate9"))(D3D_SDK_VERSION);
+    }
+    D3DPRESENT_PARAMETERS p = {};
+    p.Windowed = TRUE;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.BackBufferWidth = p.BackBufferHeight = kSize;
+    p.BackBufferFormat = D3DFMT_X8R8G8B8;
+    p.hDeviceWindow = window;
+    // our device without a window has no swap chain
+    if (FAILED(b.d3d->CreateDevice(0, D3DDEVTYPE_HAL, ours ? nullptr : window,
+                                   D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE, &p, &b.device))) {
+        if (!ours) return false;
+        return false;
+    }
+    return SUCCEEDED(b.device->CreateRenderTarget(kSize, kSize, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE,
+                                                  &b.target, nullptr)) &&
+           SUCCEEDED(b.device->CreateDepthStencilSurface(kSize, kSize, D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, FALSE,
+                                                         &b.depth, nullptr)) &&
+           SUCCEEDED(b.device->CreateOffscreenPlainSurface(kSize, kSize, D3DFMT_A8R8G8B8, D3DPOOL_SYSTEMMEM,
+                                                           &b.system, nullptr));
+}
+
+// Brings the device back to the state of a new one, for the next case.
+void reset(Backend& b, IDirect3DStateBlock9* initial)
+{
+    initial->Apply();
+    b.device->SetRenderTarget(0, b.target);
+    b.device->SetDepthStencilSurface(b.depth);
+    b.device->SetRenderState(D3DRS_ZENABLE, FALSE);
+    b.device->SetRenderState(D3DRS_LIGHTING, FALSE);
+    b.device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+}
+
+std::vector<uint32_t> read(Backend& b)
+{
+    std::vector<uint32_t> out(kSize * kSize);
+    if (FAILED(b.device->GetRenderTargetData(b.target, b.system))) return out;
+    D3DLOCKED_RECT r;
+    if (FAILED(b.system->LockRect(&r, nullptr, D3DLOCK_READONLY))) return out;
+    for (UINT y = 0; y < kSize; ++y)
+        std::memcpy(&out[y * kSize], static_cast<uint8_t*>(r.pBits) + y * r.Pitch, kSize * 4);
+    b.system->UnlockRect();
+    return out;
+}
+
+void writeImage(const std::string& name, const std::vector<uint32_t>& a, const std::vector<uint32_t>& b)
+{
+    // both pictures side by side, four times enlarged
+    const int w = kSize * 2 * 4 + 4, h = kSize * 4;
+    std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4, 0x80);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const bool right = x >= static_cast<int>(kSize) * 4 + 4;
+            const int sx = (right ? x - (kSize * 4 + 4) : x) / 4;
+            if (!right && x >= static_cast<int>(kSize) * 4) continue;
+            const uint32_t v = (right ? b : a)[(y / 4) * kSize + sx];
+            std::memcpy(&pixels[(static_cast<size_t>(y) * w + x) * 4], &v, 4);
+        }
+    BITMAPFILEHEADER file = {};
+    BITMAPINFOHEADER info = {};
+    file.bfType = 0x4D42;
+    file.bfOffBits = sizeof file + sizeof info;
+    file.bfSize = static_cast<DWORD>(file.bfOffBits + pixels.size());
+    info.biSize = sizeof info;
+    info.biWidth = w;
+    info.biHeight = -h;
+    info.biPlanes = 1;
+    info.biBitCount = 32;
+    FILE* f = nullptr;
+    fopen_s(&f, (g_out + "\\" + name + ".bmp").c_str(), "wb");
+    if (!f) return;
+    fwrite(&file, sizeof file, 1, f);
+    fwrite(&info, sizeof info, 1, f);
+    fwrite(pixels.data(), 1, pixels.size(), f);
+    fclose(f);
+}
+
+int difference(uint32_t a, uint32_t b)
+{
+    int out = 0;
+    for (int shift = 0; shift < 32; shift += 8)
+        out = std::max(out, std::abs(static_cast<int>((a >> shift) & 255) - static_cast<int>((b >> shift) & 255)));
+    return out;
+}
+
+typedef std::function<void(Backend&)> Case;
+
+// `allowed` is the number of pixels that may differ by more than `tolerance`.
+void run(Backend& real, Backend& ours, IDirect3DStateBlock9* realState, IDirect3DStateBlock9* ourState,
+         const char* name, const Case& scene, int tolerance = 2, int allowed = 0)
+{
+    reset(real, realState);
+    reset(ours, ourState);
+    real.device->BeginScene();
+    scene(real);
+    real.device->EndScene();
+    const unsigned stubs = bf2d9::stubCount();
+    ours.device->BeginScene();
+    scene(ours);
+    ours.device->EndScene();
+    const std::vector<uint32_t> a = read(real), b = read(ours);
+    int count = 0, worst = 0, first = -1;
+    for (UINT i = 0; i < kSize * kSize; ++i) {
+        const int d = difference(a[i], b[i]);
+        worst = std::max(worst, d);
+        if (d > tolerance) {
+            if (first < 0) first = i;
+            ++count;
+        }
+    }
+    const auto messages = bf2d9::debugMessages(ours.device);
+    const bool pass = count <= allowed && bf2d9::stubCount() == stubs && messages.empty();
+    std::printf("%s %-28s differing %4d worst %3d", pass ? "PASS" : "FAIL", name, count, worst);
+    if (first >= 0)
+        std::printf("  at (%d,%d) d3d9 %08X ours %08X", first % kSize, first / kSize, a[first], b[first]);
+    std::printf("\n");
+    for (size_t i = 0; i < messages.size() && i < 4; ++i) std::printf("      %s\n", messages[i].c_str());
+    if (!pass) {
+        ++g_failures;
+        writeImage(name, a, b);
+    }
+}
+
+// ------------------------------------------------------------------------------------------------ scenes
+
+struct Flat { float x, y, z, rhw; DWORD color; };
+struct Textured { float x, y, z, rhw; DWORD color; float u, v; };
+struct World { float x, y, z; DWORD color; float u, v; };
+
+const DWORD kFlat = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
+const DWORD kTextured = D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1;
+const DWORD kWorld = D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1;
+
+void clear(Backend& b, DWORD color = 0xFF203040)
+{
+    b.device->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, color, 1.0f, 0);
+}
+
+void triangle(Backend& b, float z, DWORD c0, DWORD c1, DWORD c2)
+{
+    const Flat v[3] = { { 5.3f, 4.1f, z, 1, c0 }, { 60.2f, 11.7f, z, 1, c1 }, { 14.9f, 58.4f, z, 1, c2 } };
+    b.device->SetFVF(kFlat);
+    b.device->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, v, sizeof(Flat));
+}
+
+void quad(Backend& b, float x0, float y0, float x1, float y1, DWORD color = 0xFFFFFFFF, float u1 = 1, float v1 = 1)
+{
+    const Textured v[4] = { { x0, y0, 0.5f, 1, color, 0, 0 }, { x1, y0, 0.5f, 1, color, u1, 0 },
+                            { x0, y1, 0.5f, 1, color, 0, v1 }, { x1, y1, 0.5f, 1, color, u1, v1 } };
+    b.device->SetFVF(kTextured);
+    b.device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(Textured));
+}
+
+IDirect3DTexture9* texture(Backend& b, D3DFORMAT format, UINT size, const std::function<void(uint8_t*, int, UINT)>& fill,
+                           UINT levels = 1)
+{
+    IDirect3DTexture9* t = nullptr;
+    if (FAILED(b.device->CreateTexture(size, size, levels, 0, format, D3DPOOL_MANAGED, &t, nullptr))) return nullptr;
+    for (UINT level = 0; level < t->GetLevelCount(); ++level) {
+        D3DLOCKED_RECT r;
+        t->LockRect(level, &r, nullptr, 0);
+        fill(static_cast<uint8_t*>(r.pBits), r.Pitch, std::max(1u, size >> level));
+        t->UnlockRect(level);
+    }
+    return t;
+}
+
+void checker(uint8_t* bits, int pitch, UINT size)
+{
+    for (UINT y = 0; y < size; ++y)
+        for (UINT x = 0; x < size; ++x) {
+            const DWORD c = ((x ^ y) & 1) ? 0xFFE0C010 : ((x * 255 / size) << 16) | ((y * 255 / size) << 8) | 0x80000040;
+            std::memcpy(bits + y * pitch + x * 4, &c, 4);
+        }
+}
+
+void pointSampling(Backend& b, DWORD stage = 0)
+{
+    b.device->SetSamplerState(stage, D3DSAMP_MINFILTER, D3DTEXF_POINT);
+    b.device->SetSamplerState(stage, D3DSAMP_MAGFILTER, D3DTEXF_POINT);
+    b.device->SetSamplerState(stage, D3DSAMP_MIPFILTER, D3DTEXF_NONE);
+}
+
+void cases(Backend& real, Backend& ours, IDirect3DStateBlock9* rs, IDirect3DStateBlock9* os)
+{
+    auto test = [&](const char* name, const Case& scene, int tolerance = 2, int allowed = 0) {
+        run(real, ours, rs, os, name, scene, tolerance, allowed);
+    };
+
+    test("clear", [](Backend& b) { clear(b); });
+    test("flat-triangle", [](Backend& b) { clear(b); triangle(b, 0.5f, 0xFFFF0000, 0xFF00FF00, 0xFF0000FF); });
+    test("textured-quad-1to1", [](Backend& b) {
+        clear(b);
+        IDirect3DTexture9* t = texture(b, D3DFMT_A8R8G8B8, 32, checker);
+        b.device->SetTexture(0, t);
+        pointSampling(b);
+        quad(b, 7.5f, 9.5f, 39.5f, 41.5f); // texel to pixel with the D3D9 half pixel offset
+        b.device->SetTexture(0, nullptr);
+        t->Release();
+    });
+    test("textured-quad-linear", [](Backend& b) {
+        clear(b);
+        IDirect3DTexture9* t = texture(b, D3DFMT_A8R8G8B8, 16, checker);
+        b.device->SetTexture(0, t);
+        b.device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+        b.device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+        quad(b, 1.0f, 2.0f, 61.0f, 59.0f, 0xFFC0FF80, 2.5f, 1.5f);
+        b.device->SetTexture(0, nullptr);
+        t->Release();
+    }, 3);
+    test("formats-l8-a8l8-dxt1", [](Backend& b) {
+        clear(b);
+        IDirect3DTexture9* l8 = texture(b, D3DFMT_L8, 8, [](uint8_t* p, int pitch, UINT size) {
+            for (UINT y = 0; y < size; ++y)
+                for (UINT x = 0; x < size; ++x) p[y * pitch + x] = static_cast<uint8_t>(x * 30 + y);
+        });
+        IDirect3DTexture9* a8l8 = texture(b, D3DFMT_A8L8, 8, [](uint8_t* p, int pitch, UINT size) {
+            for (UINT y = 0; y < size; ++y)
+                for (UINT x = 0; x < size; ++x) {
+                    p[y * pitch + x * 2] = static_cast<uint8_t>(x * 30);
+                    p[y * pitch + x * 2 + 1] = static_cast<uint8_t>(y * 30);
+                }
+        });
+        IDirect3DTexture9* dxt = texture(b, D3DFMT_DXT1, 8, [](uint8_t* p, int pitch, UINT size) {
+            for (UINT y = 0; y < size / 4; ++y)
+                for (UINT x = 0; x < size / 4; ++x) {
+                    const uint8_t block[8] = { 0x00, 0xF8, 0xE0, 0x07, 0x1B, 0xE4, 0x55, 0xAA };
+                    std::memcpy(p + y * pitch + x * 8, block, 8);
+                }
+        });
+        b.device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+        b.device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+        b.device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+        b.device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        pointSampling(b);
+        b.device->SetTexture(0, l8);
+        quad(b, 0.5f, 0.5f, 32.5f, 32.5f);
+        b.device->SetTexture(0, a8l8);
+        quad(b, 32.5f, 0.5f, 64.5f, 32.5f);
+        b.device->SetTexture(0, dxt);
+        quad(b, 0.5f, 32.5f, 32.5f, 64.5f);
+        b.device->SetTexture(0, nullptr);
+        l8->Release(); a8l8->Release(); dxt->Release();
+    }, 3);
+    test("alpha-test-and-blend", [](Backend& b) {
+        clear(b);
+        b.device->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+        b.device->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
+        b.device->SetRenderState(D3DRS_ALPHAREF, 100);
+        b.device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+        b.device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+        b.device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+        triangle(b, 0.5f, 0xFFFF0000, 0x0000FF00, 0x800000FF);
+    }, 3, 8);
+    test("depth-and-stencil", [](Backend& b) {
+        clear(b);
+        b.device->SetRenderState(D3DRS_ZENABLE, TRUE);
+        b.device->SetRenderState(D3DRS_STENCILENABLE, TRUE);
+        b.device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
+        b.device->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_REPLACE);
+        b.device->SetRenderState(D3DRS_STENCILREF, 1);
+        triangle(b, 0.4f, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000);
+        b.device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_NOTEQUAL);
+        b.device->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
+        quad(b, 0, 0, 40, 64, 0xFF00FF00);
+        b.device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+        quad(b, 20, 20, 64, 44, 0xFF0000FF); // z 0.5, behind the triangle
+    });
+    test("cull-and-scissor", [](Backend& b) {
+        clear(b);
+        b.device->SetRenderState(D3DRS_CULLMODE, D3DCULL_CCW);
+        const RECT r = { 10, 8, 50, 40 };
+        b.device->SetScissorRect(&r);
+        b.device->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
+        triangle(b, 0.5f, 0xFFFF0000, 0xFFFF0000, 0xFFFF0000); // clockwise: visible
+        b.device->SetRenderState(D3DRS_CULLMODE, D3DCULL_CW);
+        quad(b, 0, 0, 64, 64, 0xFF00FF00); // the strip starts clockwise: culled
+    });
+    test("viewport-clear", [](Backend& b) {
+        clear(b);
+        const D3DVIEWPORT9 v = { 8, 12, 30, 20, 0, 1 };
+        b.device->SetViewport(&v);
+        b.device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFFAA5500, 1.0f, 0);
+        const D3DRECT area = { 20, 20, 60, 60 };
+        b.device->Clear(1, &area, D3DCLEAR_TARGET, 0xFF00AA55, 1.0f, 0);
+    });
+    test("world-vertices-indexed", [](Backend& b) {
+        clear(b);
+        const World v[4] = { { -0.7f, 0.6f, 0.2f, 0xFFFF0000, 0, 0 }, { 0.8f, 0.5f, 0.5f, 0xFF00FF00, 1, 0 },
+                             { -0.6f, -0.8f, 0.5f, 0xFF0000FF, 0, 1 }, { 0.7f, -0.6f, 0.8f, 0xFFFFFFFF, 1, 1 } };
+        const WORD i[6] = { 0, 1, 2, 2, 1, 3 };
+        IDirect3DVertexBuffer9* vb = nullptr;
+        IDirect3DIndexBuffer9* ib = nullptr;
+        b.device->CreateVertexBuffer(sizeof v, D3DUSAGE_WRITEONLY, kWorld, D3DPOOL_MANAGED, &vb, nullptr);
+        b.device->CreateIndexBuffer(sizeof i, D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_MANAGED, &ib, nullptr);
+        void* p = nullptr;
+        vb->Lock(0, 0, &p, 0);
+        std::memcpy(p, v, sizeof v);
+        vb->Unlock();
+        ib->Lock(0, 0, &p, 0);
+        std::memcpy(p, i, sizeof i);
+        ib->Unlock();
+        D3DMATRIX turn = {};
+        turn._11 = turn._22 = 0.9f; turn._12 = 0.3f; turn._21 = -0.3f; turn._33 = turn._44 = 1; turn._41 = 0.1f;
+        b.device->SetTransform(D3DTS_WORLDMATRIX(0), &turn);
+        b.device->SetFVF(kWorld);
+        b.device->SetStreamSource(0, vb, 0, sizeof(World));
+        b.device->SetIndices(ib);
+        b.device->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, 0, 4, 0, 2);
+        b.device->SetStreamSource(0, nullptr, 0, 0);
+        b.device->SetIndices(nullptr);
+        vb->Release();
+        ib->Release();
+    });
+    test("triangle-fan", [](Backend& b) {
+        clear(b);
+        const Flat v[5] = { { 32, 32, 0.5f, 1, 0xFFFFFFFF }, { 8, 8, 0.5f, 1, 0xFFFF0000 },
+                            { 56, 10, 0.5f, 1, 0xFF00FF00 }, { 50, 56, 0.5f, 1, 0xFF0000FF },
+                            { 10, 50, 0.5f, 1, 0xFFFFFF00 } };
+        b.device->SetFVF(kFlat);
+        b.device->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, 3, v, sizeof(Flat));
+    });
+    test("shaders-constants-fog-alpha", [](Backend& b) {
+        static const char* kSource =
+            "float4x4 wvp : register(c0); float4 tint : register(c8);\n"
+            "struct V { float4 p : POSITION; float4 c : COLOR0; float2 t : TEXCOORD0; float f : FOG; };\n"
+            "float4 offset : register(c4);\n"
+            "V vs(float3 p : POSITION, float4 c : COLOR0, float2 t : TEXCOORD0) { V o;\n"
+            "  o.p = mul(float4(p, 1), wvp) + offset; o.c = c; o.t = t * 3; o.f = 1 - t.x * 0.8; return o; }\n"
+            "float4 ps(float4 c : COLOR0, float2 t : TEXCOORD0) : COLOR {\n"
+            "  return float4(c.rgb * tint.rgb + frac(t.x) * 0.25, t.y / 3); }\n";
+        clear(b);
+        IDirect3DVertexShader9* vs = b.vertexShader(kSource, "vs");
+        IDirect3DPixelShader9* ps = b.pixelShader(kSource, "ps");
+        if (!vs || !ps) { std::printf("      no shader (%s)\n", b.ours ? "ours" : "d3d9"); return; }
+        const float identity[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+        const float offset[4] = { 0.05f, -0.05f, 0, 0 }, tint[4] = { 0.9f, 0.7f, 0.5f, 1 };
+        b.device->SetVertexShaderConstantF(0, identity, 4);
+        b.device->SetVertexShaderConstantF(4, offset, 1);
+        b.device->SetPixelShaderConstantF(8, tint, 1);
+        b.device->SetRenderState(D3DRS_ALPHATESTENABLE, TRUE);
+        b.device->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
+        b.device->SetRenderState(D3DRS_ALPHAREF, 40);
+        b.device->SetRenderState(D3DRS_FOGENABLE, TRUE);
+        b.device->SetRenderState(D3DRS_FOGCOLOR, 0xFF8090A0);
+        const World v[4] = { { -0.9f, 0.9f, 0.5f, 0xFFFF8040, 0, 0 }, { 0.9f, 0.9f, 0.5f, 0xFF40FF80, 1, 0 },
+                             { -0.9f, -0.9f, 0.5f, 0xFF8040FF, 0, 1 }, { 0.9f, -0.9f, 0.5f, 0xFFFFFFFF, 1, 1 } };
+        b.device->SetFVF(kWorld);
+        b.device->SetVertexShader(vs);
+        b.device->SetPixelShader(ps);
+        b.device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(World));
+        b.device->SetVertexShader(nullptr);
+        b.device->SetPixelShader(nullptr);
+        vs->Release();
+        ps->Release();
+    }, 3, 40);
+    test("render-to-texture-stretchrect", [](Backend& b) {
+        IDirect3DTexture9* t = nullptr;
+        IDirect3DSurface9* s = nullptr;
+        b.device->CreateTexture(32, 32, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &t, nullptr);
+        t->GetSurfaceLevel(0, &s);
+        b.device->SetRenderTarget(0, s);
+        b.device->SetDepthStencilSurface(nullptr);
+        b.device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF102030, 1, 0);
+        triangle(b, 0.5f, 0xFFFF0000, 0xFF00FF00, 0xFF0000FF);
+        b.device->SetRenderTarget(0, b.target);
+        b.device->SetDepthStencilSurface(b.depth);
+        clear(b);
+        b.device->SetTexture(0, t);
+        pointSampling(b);
+        quad(b, 1.5f, 1.5f, 33.5f, 33.5f);
+        b.device->SetTexture(0, nullptr);
+        const RECT to = { 34, 34, 62, 62 };
+        b.device->StretchRect(s, nullptr, b.target, &to, D3DTEXF_LINEAR);
+        const RECT from = { 0, 0, 16, 16 }, same = { 40, 4, 56, 20 };
+        b.device->StretchRect(s, &from, b.target, &same, D3DTEXF_POINT);
+        s->Release();
+        t->Release();
+    }, 4, 8);
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc > 1) g_out = argv[1];
+    HWND window = CreateWindowA("STATIC", "d9test", WS_OVERLAPPEDWINDOW, 0, 0, 200, 200, nullptr, nullptr,
+                                GetModuleHandleA(nullptr), nullptr);
+    Backend real, ours;
+    if (!create(real, false, window)) { std::printf("no Direct3D 9 device\n"); return 2; }
+    if (!create(ours, true, window)) { std::printf("no layer device\n"); return 2; }
+    IDirect3DStateBlock9* realState = nullptr;
+    IDirect3DStateBlock9* ourState = nullptr;
+    real.device->CreateStateBlock(D3DSBT_ALL, &realState);
+    ours.device->CreateStateBlock(D3DSBT_ALL, &ourState);
+    cases(real, ours, realState, ourState);
+    std::printf("%d failure(s), %u unimplemented call(s)\n", g_failures, bf2d9::stubCount());
+    return g_failures ? 1 : 0;
+}

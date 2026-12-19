@@ -202,7 +202,7 @@ std::string postWrapper(const PostProcess& post, const std::vector<Varying>& var
         const Varying& v = varyings[i];
         const std::string name = "bf2_v" + std::to_string(i);
         args += (i ? ", " : "") + name;
-        if (v.semantic == "FOG") fogInput = name + (v.alone ? "[0]" : "") + (v.components > 1 ? ".x" : "");
+        if (v.semantic == "FOG") fogInput = name + (v.alone ? "[0]" : "") + ".x"; // scalar, never float1
         if (v.semantic == "POSITION") depth = name + ".w";
     }
     const std::string color = colorMember.empty() ? "r" : "r." + colorMember;

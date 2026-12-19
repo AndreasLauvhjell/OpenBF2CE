@@ -72,6 +72,8 @@ DXGI_FORMAT vertexFormat(Format f)
     case Format::BGRA8Vertex: return DXGI_FORMAT_B8G8R8A8_UNORM;
     case Format::Half2: return DXGI_FORMAT_R16G16_FLOAT;
     case Format::Half4: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+    case Format::UShort2N: return DXGI_FORMAT_R16G16_UNORM;
+    case Format::UShort4N: return DXGI_FORMAT_R16G16B16A16_UNORM;
     default: return DXGI_FORMAT_UNKNOWN;
     }
 }

@@ -1,0 +1,245 @@
+// [CHOSEN, not recovered] DX11 renderer: the Direct3D 9 shaped layer. It implements the COM interfaces the
+// renderer already calls (IDirect3D9, IDirect3DDevice9, resources) on top of bf2rhi. No d3d9.dll is loaded.
+// The layer is single threaded, like a D3D9 device without D3DCREATE_MULTITHREADED.
+#pragma once
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <d3d9.h>
+#include "../../../../RendDX9Abi/D3dx9Fallback.h"
+#include "../rhi/Rhi.h"
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace bf2d9 {
+
+void log(const char* format, ...);
+void stub(const char* method); // logs a missing method once
+// Called by the offline test to fail on any missing method.
+unsigned stubCount();
+
+#define BF2_D9_STUB(name) ::bf2d9::stub(name)
+#include "D9Stubs.inc"
+
+// Device state keeps bound objects alive without changing the reference count the application sees.
+class Held {
+public:
+    virtual ~Held() = default;
+    void hold() { ++holds_; }
+    void drop() { if (!--holds_ && !references_) delete this; }
+
+protected:
+    ULONG references_ = 1;
+    ULONG holds_ = 0;
+};
+
+template<class T> void bindHeld(T*& slot, T* value)
+{
+    if (Held* h = dynamic_cast<Held*>(value)) h->hold();
+    if (Held* h = dynamic_cast<Held*>(slot)) h->drop();
+    slot = value;
+}
+
+template<class Stub, class Interface> class Com : public Stub, public Held {
+public:
+    virtual ~Com() = default;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override
+    {
+        if (!out) return E_POINTER;
+        if (id == __uuidof(IUnknown) || id == __uuidof(Interface)) {
+            this->AddRef();
+            *out = static_cast<Interface*>(this);
+            return S_OK;
+        }
+        *out = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++references_; }
+    ULONG STDMETHODCALLTYPE Release() override
+    {
+        const ULONG left = --references_;
+        if (!left && !holds_) delete this;
+        return left;
+    }
+};
+
+template<class T> void assignRef(T*& slot, T* value)
+{
+    if (value) value->AddRef();
+    if (slot) slot->Release();
+    slot = value;
+}
+
+// ------------------------------------------------------------------------------------------------ formats
+
+enum class Convert : uint8_t { None, L8, A8L8, R8G8B8, X1R5G5B5, X4R4G4B4, A8B8G8R8X };
+
+struct FormatMap {
+    D3DFORMAT d3d;
+    bf2rhi::Format rhi;
+    uint8_t bytes;    // per pixel, or per 4x4 block
+    bool block;
+    Convert convert;  // applied when the lock memory is uploaded
+};
+const FormatMap* findFormat(D3DFORMAT format);
+uint32_t rowBytes(const FormatMap& f, uint32_t width);
+uint32_t rowCount(const FormatMap& f, uint32_t height);
+
+// ------------------------------------------------------------------------------------------------ resources
+
+class Device;
+
+struct Level {
+    uint32_t width = 0, height = 0, depth = 1, pitch = 0, slice = 0;
+    std::vector<uint8_t> memory; // the D3D9 format; allocated at the first lock
+};
+
+// Storage shared by a texture and its surfaces.
+struct Image {
+    Device* device = nullptr;
+    const FormatMap* format = nullptr;
+    D3DFORMAT d3dFormat = D3DFMT_UNKNOWN;
+    D3DPOOL pool = D3DPOOL_DEFAULT;
+    DWORD usage = 0;
+    uint32_t faces = 1, levels = 1;
+    std::vector<Level> data;       // face * levels + level
+    bf2rhi::TextureRef texture;    // empty for system memory images
+    bool locked = false;
+    RECT lockRect = {};
+    uint32_t lockSub = 0;
+    DWORD lockFlags = 0;
+
+    Level& at(uint32_t face, uint32_t level) { return data[face * levels + level]; }
+    void memoryFor(uint32_t sub);
+    HRESULT lock(uint32_t face, uint32_t level, D3DLOCKED_RECT* out, const RECT* rect, DWORD flags);
+    HRESULT unlock(uint32_t face, uint32_t level);
+    void upload(uint32_t sub, const RECT* rect); // lock memory -> texture
+    bool download(uint32_t sub);                 // texture -> lock memory (waits for the GPU)
+};
+using ImageRef = std::shared_ptr<Image>;
+
+class Surface final : public Com<Stub_IDirect3DSurface9, IDirect3DSurface9> {
+public:
+    Surface(ImageRef image, uint32_t face, uint32_t level, IUnknown* container)
+        : image(std::move(image)), face(face), level(level), container_(container) {}
+
+    // A surface of a texture lives as long as the texture and counts its references there.
+    ULONG STDMETHODCALLTYPE AddRef() override { return container_ ? container_->AddRef() : Com::AddRef(); }
+    ULONG STDMETHODCALLTYPE Release() override { return container_ ? container_->Release() : Com::Release(); }
+    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
+    HRESULT STDMETHODCALLTYPE GetDesc(D3DSURFACE_DESC* out) override;
+    HRESULT STDMETHODCALLTYPE LockRect(D3DLOCKED_RECT* out, const RECT* rect, DWORD flags) override
+    { return image->lock(face, level, out, rect, flags); }
+    HRESULT STDMETHODCALLTYPE UnlockRect() override { return image->unlock(face, level); }
+    DWORD STDMETHODCALLTYPE SetPriority(DWORD) override { return 0; }
+    void STDMETHODCALLTYPE PreLoad() override {}
+    D3DRESOURCETYPE STDMETHODCALLTYPE GetType() override { return D3DRTYPE_SURFACE; }
+
+    ImageRef image;
+    uint32_t face, level;
+
+private:
+    IUnknown* container_;
+};
+
+// Common part of the three texture kinds.
+struct BaseTexture {
+    ImageRef image;
+    std::vector<std::unique_ptr<Surface>> surfaces;
+    DWORD lod = 0;
+};
+// The BaseTexture behind an interface pointer this layer handed out.
+BaseTexture* fromInterface(IDirect3DBaseTexture9* texture);
+
+#define BF2_D9_TEXTURE_COMMON(Kind)                                                               \
+    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;                         \
+    DWORD STDMETHODCALLTYPE GetLevelCount() override { return base.image->levels; }               \
+    DWORD STDMETHODCALLTYPE SetLOD(DWORD v) override { const DWORD old = base.lod; base.lod = v; return old; } \
+    DWORD STDMETHODCALLTYPE GetLOD() override { return base.lod; }                                \
+    DWORD STDMETHODCALLTYPE SetPriority(DWORD) override { return 0; }                             \
+    DWORD STDMETHODCALLTYPE GetPriority() override { return 0; }                                  \
+    void STDMETHODCALLTYPE PreLoad() override {}                                                  \
+    D3DRESOURCETYPE STDMETHODCALLTYPE GetType() override { return Kind; }                         \
+    HRESULT STDMETHODCALLTYPE SetAutoGenFilterType(D3DTEXTUREFILTERTYPE) override { return D3D_OK; } \
+    D3DTEXTUREFILTERTYPE STDMETHODCALLTYPE GetAutoGenFilterType() override { return D3DTEXF_LINEAR; } \
+    void STDMETHODCALLTYPE GenerateMipSubLevels() override {}                                     \
+    BaseTexture base;
+
+class Texture final : public Com<Stub_IDirect3DTexture9, IDirect3DTexture9> {
+public:
+    BF2_D9_TEXTURE_COMMON(D3DRTYPE_TEXTURE)
+    HRESULT STDMETHODCALLTYPE GetLevelDesc(UINT level, D3DSURFACE_DESC* out) override;
+    HRESULT STDMETHODCALLTYPE GetSurfaceLevel(UINT level, IDirect3DSurface9** out) override;
+    HRESULT STDMETHODCALLTYPE LockRect(UINT level, D3DLOCKED_RECT* out, const RECT* rect, DWORD flags) override
+    { return base.image->lock(0, level, out, rect, flags); }
+    HRESULT STDMETHODCALLTYPE UnlockRect(UINT level) override { return base.image->unlock(0, level); }
+    HRESULT STDMETHODCALLTYPE AddDirtyRect(const RECT*) override { return D3D_OK; }
+};
+
+class CubeTexture final : public Com<Stub_IDirect3DCubeTexture9, IDirect3DCubeTexture9> {
+public:
+    BF2_D9_TEXTURE_COMMON(D3DRTYPE_CUBETEXTURE)
+    HRESULT STDMETHODCALLTYPE GetLevelDesc(UINT level, D3DSURFACE_DESC* out) override;
+    HRESULT STDMETHODCALLTYPE GetCubeMapSurface(D3DCUBEMAP_FACES face, UINT level, IDirect3DSurface9** out) override;
+    HRESULT STDMETHODCALLTYPE LockRect(D3DCUBEMAP_FACES face, UINT level, D3DLOCKED_RECT* out, const RECT* rect,
+                                       DWORD flags) override
+    { return base.image->lock(face, level, out, rect, flags); }
+    HRESULT STDMETHODCALLTYPE UnlockRect(D3DCUBEMAP_FACES face, UINT level) override
+    { return base.image->unlock(face, level); }
+    HRESULT STDMETHODCALLTYPE AddDirtyRect(D3DCUBEMAP_FACES, const RECT*) override { return D3D_OK; }
+};
+
+class VolumeTexture final : public Com<Stub_IDirect3DVolumeTexture9, IDirect3DVolumeTexture9> {
+public:
+    BF2_D9_TEXTURE_COMMON(D3DRTYPE_VOLUMETEXTURE)
+    HRESULT STDMETHODCALLTYPE GetLevelDesc(UINT level, D3DVOLUME_DESC* out) override;
+    HRESULT STDMETHODCALLTYPE LockBox(UINT level, D3DLOCKED_BOX* out, const D3DBOX* box, DWORD flags) override;
+    HRESULT STDMETHODCALLTYPE UnlockBox(UINT level) override { return base.image->unlock(0, level); }
+    HRESULT STDMETHODCALLTYPE AddDirtyBox(const D3DBOX*) override { return D3D_OK; }
+};
+
+// Vertex and index buffers: a copy in system memory, uploaded at Unlock.
+struct BufferData {
+    Device* device = nullptr;
+    bf2rhi::BufferRef buffer;
+    std::vector<uint8_t> memory;
+    DWORD usage = 0;
+    D3DPOOL pool = D3DPOOL_DEFAULT;
+    uint32_t lockOffset = 0, lockSize = 0, locks = 0;
+    DWORD lockFlags = 0;
+    HRESULT lock(UINT offset, UINT size, void** out, DWORD flags);
+    HRESULT unlock();
+};
+
+class VertexBuffer final : public Com<Stub_IDirect3DVertexBuffer9, IDirect3DVertexBuffer9> {
+public:
+    HRESULT STDMETHODCALLTYPE Lock(UINT offset, UINT size, void** out, DWORD flags) override
+    { return data.lock(offset, size, out, flags); }
+    HRESULT STDMETHODCALLTYPE Unlock() override { return data.unlock(); }
+    HRESULT STDMETHODCALLTYPE GetDesc(D3DVERTEXBUFFER_DESC* out) override;
+    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
+    D3DRESOURCETYPE STDMETHODCALLTYPE GetType() override { return D3DRTYPE_VERTEXBUFFER; }
+    DWORD STDMETHODCALLTYPE SetPriority(DWORD) override { return 0; }
+    void STDMETHODCALLTYPE PreLoad() override {}
+    BufferData data;
+    DWORD fvf = 0;
+};
+
+class IndexBuffer final : public Com<Stub_IDirect3DIndexBuffer9, IDirect3DIndexBuffer9> {
+public:
+    HRESULT STDMETHODCALLTYPE Lock(UINT offset, UINT size, void** out, DWORD flags) override
+    { return data.lock(offset, size, out, flags); }
+    HRESULT STDMETHODCALLTYPE Unlock() override { return data.unlock(); }
+    HRESULT STDMETHODCALLTYPE GetDesc(D3DINDEXBUFFER_DESC* out) override;
+    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
+    D3DRESOURCETYPE STDMETHODCALLTYPE GetType() override { return D3DRTYPE_INDEXBUFFER; }
+    DWORD STDMETHODCALLTYPE SetPriority(DWORD) override { return 0; }
+    void STDMETHODCALLTYPE PreLoad() override {}
+    BufferData data;
+    D3DFORMAT format = D3DFMT_INDEX16;
+};
+
+} // namespace bf2d9

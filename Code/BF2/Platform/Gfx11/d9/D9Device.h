@@ -1,0 +1,298 @@
+// [CHOSEN, not recovered] DX11 renderer: IDirect3D9 and IDirect3DDevice9 of the D3D9 shaped layer.
+#pragma once
+#include "D9Internal.h"
+#include "../fx/Sm5Compiler.h"
+#include <array>
+
+namespace bf2d9 {
+
+// ------------------------------------------------------------------------------------------------ shaders
+
+struct InputElement { std::string semantic; uint32_t index; };
+
+class VertexShader final : public Com<Stub_IDirect3DVertexShader9, IDirect3DVertexShader9> {
+public:
+    bf2fx::Bytes code;                        // DXBC
+    bf2rhi::ShaderRef shader;
+    std::vector<bf2gfx11::Varying> outputs;
+    std::vector<InputElement> inputs;
+    std::string layout;                       // identifies the output signature for pixel shader linking
+    // Constant buffer filled by an effect. Without one the device registers are the buffer (register(cN) source).
+    bool effectConstants = false;
+    std::vector<uint8_t> constants;
+    uint32_t constantSize = 0;
+};
+
+class PixelShader final : public Com<Stub_IDirect3DPixelShader9, IDirect3DPixelShader9> {
+public:
+    bf2fx::Bytes code;                        // DXBC as compiled
+    std::shared_ptr<const bf2gfx11::PixelSource> source;
+    bool effectConstants = false;
+    std::vector<uint8_t> constants;
+
+    struct Linked {
+        bf2rhi::ShaderRef shader;
+        std::vector<std::pair<uint32_t, uint32_t>> slots; // (D3D9 stage, texture register)
+        uint32_t constantSize = 0;
+        bool usesDeviceRegisters = false;     // asm block: cbuffer bf2_c is c0..c7
+    };
+    std::map<std::string, Linked> linked;     // vertex layout + post process
+};
+
+class VertexDeclaration final : public Com<Stub_IDirect3DVertexDeclaration9, IDirect3DVertexDeclaration9> {
+public:
+    std::vector<D3DVERTEXELEMENT9> elements;  // without the end marker
+    HRESULT STDMETHODCALLTYPE GetDeclaration(D3DVERTEXELEMENT9* out, UINT* count) override;
+    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
+    Device* device = nullptr;
+};
+
+class Query final : public Com<Stub_IDirect3DQuery9, IDirect3DQuery9> {
+public:
+    D3DQUERYTYPE type = D3DQUERYTYPE_EVENT;
+    bf2rhi::QueryRef query;
+    Device* device = nullptr;
+    bool flushed = false;
+    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override;
+    D3DQUERYTYPE STDMETHODCALLTYPE GetType() override { return type; }
+    DWORD STDMETHODCALLTYPE GetDataSize() override;
+    HRESULT STDMETHODCALLTYPE Issue(DWORD flags) override;
+    HRESULT STDMETHODCALLTYPE GetData(void* out, DWORD size, DWORD flags) override;
+};
+
+// ------------------------------------------------------------------------------------------------ state
+
+enum : uint32_t { kStages = 20, kVertexStage0 = 16, kStreams = 8 };
+
+struct State {
+    DWORD render[256] = {};
+    DWORD sampler[kStages][14] = {};
+    DWORD stage[8][33] = {};
+    IDirect3DBaseTexture9* textures[kStages] = {};
+    VertexBuffer* streams[kStreams] = {};
+    UINT streamOffset[kStreams] = {}, streamStride[kStreams] = {};
+    IndexBuffer* indices = nullptr;
+    VertexDeclaration* declaration = nullptr;
+    DWORD fvf = 0;
+    VertexShader* vertexShader = nullptr;
+    PixelShader* pixelShader = nullptr;
+    float vertexF[256][4] = {};
+    float pixelF[224][4] = {};
+    int vertexI[16][4] = {}, pixelI[16][4] = {};
+    BOOL vertexB[16] = {}, pixelB[16] = {};
+    D3DVIEWPORT9 viewport = {};
+    RECT scissor = {};
+    float clipPlane[6][4] = {};
+    D3DMATERIAL9 material = {};
+    std::map<DWORD, D3DMATRIX> transforms;
+    std::map<DWORD, D3DLIGHT9> lights;
+    std::map<DWORD, BOOL> lightEnabled;
+};
+
+class StateBlock final : public Com<Stub_IDirect3DStateBlock9, IDirect3DStateBlock9> {
+public:
+    StateBlock(Device* device);
+    ~StateBlock() override;
+    HRESULT STDMETHODCALLTYPE Capture() override;
+    HRESULT STDMETHODCALLTYPE Apply() override;
+
+private:
+    Device* device_;
+    State state_;
+};
+
+// ------------------------------------------------------------------------------------------------ device
+
+// Shaders the layer's D3DXCompileShader produced. CreateVertexShader/CreatePixelShader receive the same bytes.
+void registerCompiled(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
+bool findCompiled(const DWORD* function, bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource>& source);
+
+class Direct3D final : public Com<Stub_IDirect3D9, IDirect3D9> {
+public:
+    UINT STDMETHODCALLTYPE GetAdapterCount() override { return 1; }
+    HRESULT STDMETHODCALLTYPE GetAdapterIdentifier(UINT adapter, DWORD flags, D3DADAPTER_IDENTIFIER9* out) override;
+    UINT STDMETHODCALLTYPE GetAdapterModeCount(UINT adapter, D3DFORMAT format) override;
+    HRESULT STDMETHODCALLTYPE EnumAdapterModes(UINT adapter, D3DFORMAT format, UINT mode, D3DDISPLAYMODE* out) override;
+    HRESULT STDMETHODCALLTYPE GetAdapterDisplayMode(UINT adapter, D3DDISPLAYMODE* out) override;
+    HRESULT STDMETHODCALLTYPE CheckDeviceType(UINT, D3DDEVTYPE, D3DFORMAT, D3DFORMAT, BOOL) override;
+    HRESULT STDMETHODCALLTYPE CheckDeviceFormat(UINT, D3DDEVTYPE, D3DFORMAT, DWORD usage, D3DRESOURCETYPE type,
+                                                D3DFORMAT format) override;
+    HRESULT STDMETHODCALLTYPE CheckDeviceMultiSampleType(UINT, D3DDEVTYPE, D3DFORMAT, BOOL, D3DMULTISAMPLE_TYPE type,
+                                                         DWORD* quality) override;
+    HRESULT STDMETHODCALLTYPE CheckDepthStencilMatch(UINT, D3DDEVTYPE, D3DFORMAT, D3DFORMAT, D3DFORMAT) override;
+    HRESULT STDMETHODCALLTYPE CheckDeviceFormatConversion(UINT, D3DDEVTYPE, D3DFORMAT, D3DFORMAT) override;
+    HRESULT STDMETHODCALLTYPE GetDeviceCaps(UINT, D3DDEVTYPE, D3DCAPS9* out) override;
+    HMONITOR STDMETHODCALLTYPE GetAdapterMonitor(UINT) override;
+    HRESULT STDMETHODCALLTYPE CreateDevice(UINT adapter, D3DDEVTYPE type, HWND window, DWORD behavior,
+                                           D3DPRESENT_PARAMETERS* parameters, IDirect3DDevice9** out) override;
+    bool debugLayer = false;
+};
+
+class SwapChain;
+
+class Device final : public Com<Stub_IDirect3DDevice9, IDirect3DDevice9> {
+public:
+    Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu);
+    ~Device() override;
+    bool init(HWND window, D3DPRESENT_PARAMETERS& parameters);
+
+    bf2rhi::Device& gpu() { return *gpu_; }
+    bf2rhi::CommandList& commands() { return list_; }
+    void flush(); // sends the recorded commands to the GPU
+
+    // For the effect layer: bind shaders and their constant blocks.
+    State state;
+
+    HRESULT STDMETHODCALLTYPE TestCooperativeLevel() override { return D3D_OK; }
+    UINT STDMETHODCALLTYPE GetAvailableTextureMem() override { return 0xFFF00000u; }
+    HRESULT STDMETHODCALLTYPE EvictManagedResources() override { return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE GetDirect3D(IDirect3D9** out) override;
+    HRESULT STDMETHODCALLTYPE GetDeviceCaps(D3DCAPS9* out) override { return parent_->GetDeviceCaps(0, D3DDEVTYPE_HAL, out); }
+    HRESULT STDMETHODCALLTYPE GetDisplayMode(UINT, D3DDISPLAYMODE* out) override;
+    HRESULT STDMETHODCALLTYPE GetCreationParameters(D3DDEVICE_CREATION_PARAMETERS* out) override;
+    HRESULT STDMETHODCALLTYPE SetCursorProperties(UINT, UINT, IDirect3DSurface9*) override { return D3D_OK; }
+    void STDMETHODCALLTYPE SetCursorPosition(int, int, DWORD) override {}
+    BOOL STDMETHODCALLTYPE ShowCursor(BOOL show) override;
+    HRESULT STDMETHODCALLTYPE CreateAdditionalSwapChain(D3DPRESENT_PARAMETERS*, IDirect3DSwapChain9**) override;
+    HRESULT STDMETHODCALLTYPE GetSwapChain(UINT index, IDirect3DSwapChain9** out) override;
+    UINT STDMETHODCALLTYPE GetNumberOfSwapChains() override { return 1; }
+    HRESULT STDMETHODCALLTYPE Reset(D3DPRESENT_PARAMETERS* parameters) override;
+    HRESULT STDMETHODCALLTYPE Present(const RECT*, const RECT*, HWND, const RGNDATA*) override;
+    HRESULT STDMETHODCALLTYPE GetBackBuffer(UINT, UINT, D3DBACKBUFFER_TYPE, IDirect3DSurface9** out) override;
+    HRESULT STDMETHODCALLTYPE GetRasterStatus(UINT, D3DRASTER_STATUS* out) override;
+    void STDMETHODCALLTYPE SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP*) override;
+    void STDMETHODCALLTYPE GetGammaRamp(UINT, D3DGAMMARAMP* out) override;
+
+    HRESULT STDMETHODCALLTYPE CreateTexture(UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DTexture9**, HANDLE*) override;
+    HRESULT STDMETHODCALLTYPE CreateVolumeTexture(UINT, UINT, UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DVolumeTexture9**, HANDLE*) override;
+    HRESULT STDMETHODCALLTYPE CreateCubeTexture(UINT, UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DCubeTexture9**, HANDLE*) override;
+    HRESULT STDMETHODCALLTYPE CreateVertexBuffer(UINT, DWORD, DWORD, D3DPOOL, IDirect3DVertexBuffer9**, HANDLE*) override;
+    HRESULT STDMETHODCALLTYPE CreateIndexBuffer(UINT, DWORD, D3DFORMAT, D3DPOOL, IDirect3DIndexBuffer9**, HANDLE*) override;
+    HRESULT STDMETHODCALLTYPE CreateRenderTarget(UINT, UINT, D3DFORMAT, D3DMULTISAMPLE_TYPE, DWORD, BOOL, IDirect3DSurface9**, HANDLE*) override;
+    HRESULT STDMETHODCALLTYPE CreateDepthStencilSurface(UINT, UINT, D3DFORMAT, D3DMULTISAMPLE_TYPE, DWORD, BOOL, IDirect3DSurface9**, HANDLE*) override;
+    HRESULT STDMETHODCALLTYPE CreateOffscreenPlainSurface(UINT, UINT, D3DFORMAT, D3DPOOL, IDirect3DSurface9**, HANDLE*) override;
+    HRESULT STDMETHODCALLTYPE UpdateSurface(IDirect3DSurface9*, const RECT*, IDirect3DSurface9*, const POINT*) override;
+    HRESULT STDMETHODCALLTYPE UpdateTexture(IDirect3DBaseTexture9*, IDirect3DBaseTexture9*) override;
+    HRESULT STDMETHODCALLTYPE GetRenderTargetData(IDirect3DSurface9*, IDirect3DSurface9*) override;
+    HRESULT STDMETHODCALLTYPE GetFrontBufferData(UINT, IDirect3DSurface9*) override;
+    HRESULT STDMETHODCALLTYPE StretchRect(IDirect3DSurface9*, const RECT*, IDirect3DSurface9*, const RECT*, D3DTEXTUREFILTERTYPE) override;
+    HRESULT STDMETHODCALLTYPE ColorFill(IDirect3DSurface9*, const RECT*, D3DCOLOR) override;
+
+    HRESULT STDMETHODCALLTYPE SetRenderTarget(DWORD, IDirect3DSurface9*) override;
+    HRESULT STDMETHODCALLTYPE GetRenderTarget(DWORD, IDirect3DSurface9**) override;
+    HRESULT STDMETHODCALLTYPE SetDepthStencilSurface(IDirect3DSurface9*) override;
+    HRESULT STDMETHODCALLTYPE GetDepthStencilSurface(IDirect3DSurface9**) override;
+    HRESULT STDMETHODCALLTYPE BeginScene() override { return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE EndScene() override { return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE Clear(DWORD, const D3DRECT*, DWORD, D3DCOLOR, float, DWORD) override;
+    HRESULT STDMETHODCALLTYPE SetTransform(D3DTRANSFORMSTATETYPE, const D3DMATRIX*) override;
+    HRESULT STDMETHODCALLTYPE GetTransform(D3DTRANSFORMSTATETYPE, D3DMATRIX*) override;
+    HRESULT STDMETHODCALLTYPE SetViewport(const D3DVIEWPORT9*) override;
+    HRESULT STDMETHODCALLTYPE GetViewport(D3DVIEWPORT9*) override;
+    HRESULT STDMETHODCALLTYPE SetMaterial(const D3DMATERIAL9* m) override { if (m) state.material = *m; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE GetMaterial(D3DMATERIAL9* m) override { if (m) *m = state.material; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE SetLight(DWORD i, const D3DLIGHT9* l) override { if (l) state.lights[i] = *l; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE GetLight(DWORD i, D3DLIGHT9* l) override { if (l) *l = state.lights[i]; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE LightEnable(DWORD i, BOOL on) override { state.lightEnabled[i] = on; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE GetLightEnable(DWORD i, BOOL* on) override { if (on) *on = state.lightEnabled[i]; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE SetClipPlane(DWORD, const float*) override;
+    HRESULT STDMETHODCALLTYPE GetClipPlane(DWORD, float*) override;
+    HRESULT STDMETHODCALLTYPE SetRenderState(D3DRENDERSTATETYPE, DWORD) override;
+    HRESULT STDMETHODCALLTYPE GetRenderState(D3DRENDERSTATETYPE, DWORD*) override;
+    HRESULT STDMETHODCALLTYPE CreateStateBlock(D3DSTATEBLOCKTYPE, IDirect3DStateBlock9**) override;
+    HRESULT STDMETHODCALLTYPE GetTexture(DWORD, IDirect3DBaseTexture9**) override;
+    HRESULT STDMETHODCALLTYPE SetTexture(DWORD, IDirect3DBaseTexture9*) override;
+    HRESULT STDMETHODCALLTYPE GetTextureStageState(DWORD, D3DTEXTURESTAGESTATETYPE, DWORD*) override;
+    HRESULT STDMETHODCALLTYPE SetTextureStageState(DWORD, D3DTEXTURESTAGESTATETYPE, DWORD) override;
+    HRESULT STDMETHODCALLTYPE GetSamplerState(DWORD, D3DSAMPLERSTATETYPE, DWORD*) override;
+    HRESULT STDMETHODCALLTYPE SetSamplerState(DWORD, D3DSAMPLERSTATETYPE, DWORD) override;
+    HRESULT STDMETHODCALLTYPE ValidateDevice(DWORD* passes) override { if (passes) *passes = 1; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE SetScissorRect(const RECT*) override;
+    HRESULT STDMETHODCALLTYPE GetScissorRect(RECT*) override;
+    HRESULT STDMETHODCALLTYPE SetSoftwareVertexProcessing(BOOL) override { return D3D_OK; }
+    BOOL STDMETHODCALLTYPE GetSoftwareVertexProcessing() override { return FALSE; }
+    HRESULT STDMETHODCALLTYPE SetNPatchMode(float) override { return D3D_OK; }
+    float STDMETHODCALLTYPE GetNPatchMode() override { return 0.0f; }
+    HRESULT STDMETHODCALLTYPE DrawPrimitive(D3DPRIMITIVETYPE, UINT, UINT) override;
+    HRESULT STDMETHODCALLTYPE DrawIndexedPrimitive(D3DPRIMITIVETYPE, INT, UINT, UINT, UINT, UINT) override;
+    HRESULT STDMETHODCALLTYPE DrawPrimitiveUP(D3DPRIMITIVETYPE, UINT, const void*, UINT) override;
+    HRESULT STDMETHODCALLTYPE DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE, UINT, UINT, UINT, const void*, D3DFORMAT, const void*, UINT) override;
+    HRESULT STDMETHODCALLTYPE CreateVertexDeclaration(const D3DVERTEXELEMENT9*, IDirect3DVertexDeclaration9**) override;
+    HRESULT STDMETHODCALLTYPE SetVertexDeclaration(IDirect3DVertexDeclaration9*) override;
+    HRESULT STDMETHODCALLTYPE GetVertexDeclaration(IDirect3DVertexDeclaration9**) override;
+    HRESULT STDMETHODCALLTYPE SetFVF(DWORD) override;
+    HRESULT STDMETHODCALLTYPE GetFVF(DWORD* out) override { if (out) *out = state.fvf; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE CreateVertexShader(const DWORD*, IDirect3DVertexShader9**) override;
+    HRESULT STDMETHODCALLTYPE SetVertexShader(IDirect3DVertexShader9*) override;
+    HRESULT STDMETHODCALLTYPE GetVertexShader(IDirect3DVertexShader9**) override;
+    HRESULT STDMETHODCALLTYPE SetVertexShaderConstantF(UINT, const float*, UINT) override;
+    HRESULT STDMETHODCALLTYPE GetVertexShaderConstantF(UINT, float*, UINT) override;
+    HRESULT STDMETHODCALLTYPE SetVertexShaderConstantI(UINT, const int*, UINT) override;
+    HRESULT STDMETHODCALLTYPE GetVertexShaderConstantI(UINT, int*, UINT) override;
+    HRESULT STDMETHODCALLTYPE SetVertexShaderConstantB(UINT, const BOOL*, UINT) override;
+    HRESULT STDMETHODCALLTYPE GetVertexShaderConstantB(UINT, BOOL*, UINT) override;
+    HRESULT STDMETHODCALLTYPE SetStreamSource(UINT, IDirect3DVertexBuffer9*, UINT, UINT) override;
+    HRESULT STDMETHODCALLTYPE GetStreamSource(UINT, IDirect3DVertexBuffer9**, UINT*, UINT*) override;
+    HRESULT STDMETHODCALLTYPE SetStreamSourceFreq(UINT, UINT setting) override;
+    HRESULT STDMETHODCALLTYPE SetIndices(IDirect3DIndexBuffer9*) override;
+    HRESULT STDMETHODCALLTYPE GetIndices(IDirect3DIndexBuffer9**) override;
+    HRESULT STDMETHODCALLTYPE CreatePixelShader(const DWORD*, IDirect3DPixelShader9**) override;
+    HRESULT STDMETHODCALLTYPE SetPixelShader(IDirect3DPixelShader9*) override;
+    HRESULT STDMETHODCALLTYPE GetPixelShader(IDirect3DPixelShader9**) override;
+    HRESULT STDMETHODCALLTYPE SetPixelShaderConstantF(UINT, const float*, UINT) override;
+    HRESULT STDMETHODCALLTYPE GetPixelShaderConstantF(UINT, float*, UINT) override;
+    HRESULT STDMETHODCALLTYPE SetPixelShaderConstantI(UINT, const int*, UINT) override;
+    HRESULT STDMETHODCALLTYPE GetPixelShaderConstantI(UINT, int*, UINT) override;
+    HRESULT STDMETHODCALLTYPE SetPixelShaderConstantB(UINT, const BOOL*, UINT) override;
+    HRESULT STDMETHODCALLTYPE GetPixelShaderConstantB(UINT, BOOL*, UINT) override;
+    HRESULT STDMETHODCALLTYPE CreateQuery(D3DQUERYTYPE, IDirect3DQuery9**) override;
+
+    // Shaders from DXBC the layer's compiler made. `source` is needed for pixel shaders to be linked.
+    VertexShader* createVertex(const bf2fx::Bytes& code);
+    PixelShader* createPixel(const bf2fx::Bytes& code, std::shared_ptr<const bf2gfx11::PixelSource> source);
+
+private:
+    struct Target { ImageRef image; uint32_t face = 0, level = 0; Surface* surface = nullptr; };
+    Surface* standaloneSurface(UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DPOOL pool);
+    ImageRef createImage(UINT width, UINT height, UINT depth, UINT faces, UINT levels, DWORD usage, D3DFORMAT format,
+                         D3DPOOL pool);
+    void setTarget(Target& target, IDirect3DSurface9* surface);
+    void defaults();
+    bool prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, DWORD fvf);
+    VertexDeclaration* declarationForFvf(DWORD fvf);
+    bf2rhi::SamplerRef samplerFor(const DWORD (&s)[14]);
+    PixelShader::Linked* linkPixel(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post);
+    VertexShader* fixedVertex(const VertexDeclaration& declaration);
+    PixelShader* fixedPixel();
+    bf2rhi::BufferRef scratch(bf2rhi::BufferKind kind, const void* data, uint32_t size, uint32_t& offset);
+    bool blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, Target& to, const RECT& toRect, bool linear);
+
+    Direct3D* parent_;
+    std::unique_ptr<bf2rhi::Device> gpu_;
+    bf2rhi::CommandList list_;
+    HWND window_ = nullptr;
+    D3DPRESENT_PARAMETERS parameters_ = {};
+    Surface* backBuffer_ = nullptr;
+    Surface* autoDepth_ = nullptr;
+    bf2rhi::TextureRef swapTexture_;
+    SwapChain* swapChain_ = nullptr;
+    Target targets_[4];
+    Target depth_;
+    D3DGAMMARAMP gamma_ = {};
+    std::map<std::string, bf2rhi::PipelineRef> pipelines_;
+    std::map<std::string, bf2rhi::SamplerRef> samplers_;
+    std::map<std::string, std::unique_ptr<VertexDeclaration>> fvfDeclarations_;
+    std::map<std::string, VertexShader*> fixedVertex_;
+    std::map<std::string, PixelShader*> fixedPixel_;
+    bf2rhi::BufferRef scratch_[2];
+    uint32_t scratchSize_[2] = {}, scratchUsed_[2] = {};
+    bf2rhi::BufferRef zeros_;
+    bf2rhi::TextureRef black_;
+    bf2rhi::ShaderRef blitVertex_, blitPixel_;
+    bf2rhi::SamplerRef blitSampler_[2];
+    std::map<std::string, bf2rhi::PipelineRef> blitPipelines_;
+    std::vector<uint8_t> fixedConstants_;
+    bf2gfx11::Sm5Backend compiler_;
+};
+
+} // namespace bf2d9

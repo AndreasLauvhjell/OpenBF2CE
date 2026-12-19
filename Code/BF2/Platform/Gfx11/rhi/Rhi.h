@@ -20,7 +20,7 @@ enum class Format : uint8_t {
     Unknown, RGBA8, BGRA8, BGRX8, B5G6R5, BGR5A1, BGRA4, R8, RG8, A8, R16, RG16, RGBA16, R16F, RG16F, RGBA16F,
     R32F, RG32F, RGBA32F, RG8Snorm, RGBA8Snorm, BC1, BC2, BC3, D16, D24S8, D32F,
     // vertex attribute formats
-    Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4
+    Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N
 };
 
 enum class Stage : uint8_t { Vertex, Pixel };
@@ -113,7 +113,7 @@ struct Region { uint32_t level = 0, face = 0, x = 0, y = 0, z = 0, width = 0, he
 struct Viewport { float x = 0, y = 0, width = 0, height = 0, minDepth = 0, maxDepth = 1; };
 struct Rect { int32_t left = 0, top = 0, right = 0, bottom = 0; };
 
-enum : uint32_t { MaxTargets = 4, MaxStreams = 8, MaxTextures = 16, MaxConstantSlots = 4 };
+enum : uint32_t { MaxTargets = 4, MaxStreams = 9, MaxTextures = 16, MaxConstantSlots = 4 };
 enum : uint32_t { ClearColor = 1, ClearDepth = 2, ClearStencil = 4 };
 
 class CommandList {
