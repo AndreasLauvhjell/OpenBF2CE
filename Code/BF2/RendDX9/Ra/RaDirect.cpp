@@ -26,6 +26,7 @@ namespace {
 
 const unsigned short kNoSource = 0xFFFF;
 const unsigned int   kMaxFloats = 4096;
+const unsigned int   kSharedParameter = 1;          // D3DX_PARAMETER_SHARED, missing from D3dx9Fallback.h
 
 bool s_passActive = false;
 bool s_commitNeeded = true;
@@ -158,7 +159,7 @@ bool makeRuns(RaDirectBinding& b, const ProbeStateManager& probe, unsigned int f
 void bindOne(RaDirectBinding& b, ProbeStateManager& probe, IDirect3DBaseTexture9* texture, D3DXHANDLE technique)
 {
     ID3DXEffect* const effect = b.effect;
-    if (FAILED(effect->GetParameterDesc(b.handle, &b.desc)) || (b.desc.Flags & D3DX_PARAMETER_SHARED))
+    if (FAILED(effect->GetParameterDesc(b.handle, &b.desc)) || (b.desc.Flags & kSharedParameter))
         return;                     // a shared parameter is read by other effects too
     if (!effect->IsParameterUsed(b.handle, technique))
     {
