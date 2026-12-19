@@ -1,5 +1,16 @@
 # OpenBF2
 
+## This branch: finer mouse steps (optional)
+
+Battlefield 2 sends every player input axis in steps of 0.01 and drops the rest, so slow mouse
+movements are lost. This branch can use steps of 1/2048 instead. It is off by default and is used
+only when the client and the server both run this code and both switch it on. A retail client or a
+retail server keeps the retail steps, and the network layout does not change. The client and server
+agree through a small OpenBF2 handshake that retail programs drop unread.
+
+To use it, set `openbf2.fineMouse 1` on the server (for example in `ServerSettings.con`) and on the
+client. `openbf2.fineMouse 0` switches it off again, also during a game.
+
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
 It should be indistinguishable from retail and provide all the features retail did.

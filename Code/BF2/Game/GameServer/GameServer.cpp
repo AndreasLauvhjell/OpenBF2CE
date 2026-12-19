@@ -36,6 +36,7 @@
 #include "../Python/PythonHost.h"              // pythonHost() / initializeGameMode
 #include "../Python/PyRef.h"                   // the buildArgs result
 #include "../Common/PlayerAction.h"             // processLocalPlayersInputs
+#include "../Common/OpenBF2Channel.h"           // [CHOSEN, not recovered] the extension channel
 #include "../GameLogic/ActionBuffer.h"          // ditto - pushBack
 #include "../../Core/System.h"                  // WorldPref::getTickCount
 #include "../GameEvents/CreatePlayerEvent.h"   // createPlayer's broadcast
@@ -1962,6 +1963,7 @@ void GameServer::shutdown()
     eventManager->unregisterEventHandler(ECNetwork, this);
     eventManager->unregisterEventHandler(ECCore, this);
     eventManager->unregisterEventHandler(ECHud, this);
+    openbf2_channel::serverUnregisterListener();   // [CHOSEN, not recovered]
 }
 
 GameServer::GameServer()
@@ -2012,6 +2014,7 @@ GameServer::GameServer()
     eventManager->registerEventHandler(ECCore, this, 0);
     eventManager->registerEventHandler(ECHud, this, 0);
     eventManager->registerEventHandler(ECGameLogic, this, 0);
+    openbf2_channel::serverRegisterListener();     // [CHOSEN, not recovered]
 
     (void)new world::StickyProjectileManager;
     m_networkableStats = new io::BasicNetworkStats;
@@ -2754,7 +2757,8 @@ void GameServer::processLocalPlayersInputs(int steps)
         }
 
         PlayerAction action;
-        action.set(input);
+        // [CHOSEN, not recovered] A host's own input never crosses the wire.
+        action.set(input, openbf2_channel::fineAxisEnabled());
         action.m_inputIndex = WorldPref::getTickCount();
         localPlayer->getActionBuffer()->pushBack(action);
     }
@@ -4069,6 +4073,7 @@ void GameServer::closeClientConnection(int connectionId, unsigned int reason, co
     m_connections.erase(static_cast<unsigned char>(connectionId));            // +0x74
     delete connection;
 
+    openbf2_channel::serverForgetConnection(connectionId);                    // [CHOSEN, not recovered]
     m_netServer->closeConnection(connectionId, reason, text);                 // +0x64 -> +0x5C
     m_matchMakingServer->getAuthenticator()->disconnectPlayer(gamespy::g_gameID, connectionId);   // +0x14
     if (gameId != -1)

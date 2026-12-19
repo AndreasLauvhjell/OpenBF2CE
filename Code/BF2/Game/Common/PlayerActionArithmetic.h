@@ -13,19 +13,19 @@ using ActionAxisResult=float;
 namespace dice { namespace hfe { namespace action_arithmetic {
 using namespace bf2x87;
 // ELF 08087E80..08087ECE: clamp before the float store and SSE truncation.
-inline Real quantize(float value)
+inline Real quantize(float value, float stepsPerUnit = 100.0f)
 {
-    Real scaled=mul(wide(value),wide(100));
+    Real scaled=mul(wide(value),wide(stepsPerUnit));
     if (greater(scaled,wide(32767))) scaled=wide(32767);
     else if (greater(wide(-32767),scaled)) scaled=wide(-32767);
     const int integerValue=toIntTruncate(wide(store(scaled)));
     const short word=static_cast<short>(integerValue);
-    return div(wide(word),wide(100));
+    return div(wide(word),wide(stepsPerUnit));
 }
 // ELF 08087F38..08087F53: no float store between the quotient and multiply.
-inline short encodeQuantized(Real quotient)
+inline short encodeQuantized(Real quotient, float stepsPerUnit = 100.0f)
 {
-    return static_cast<short>(toIntTruncate(wide(store(mul(quotient,wide(100))))));
+    return static_cast<short>(toIntTruncate(wide(store(mul(quotient,wide(stepsPerUnit))))));
 }
 } } }
 #endif

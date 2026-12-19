@@ -41,6 +41,7 @@
 #include "../GameLogic/ActionBuffer.h"           // connectionWatchdog: the buffer size gate
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
+#include "../Common/OpenBF2Channel.h"             // [CHOSEN, not recovered] the extension channel
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"  // preHandlePlayerInput
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../Objects/IPlayer.h"
@@ -192,6 +193,7 @@ GameClient::GameClient()
     // IEventListener sub-object (+0xAC) is what is registered, as in GameServer's constructor.
     eventManager->registerEventHandler(ECNetwork, this, 0);
     eventManager->registerEventHandler(ECCore, this, 0);
+    openbf2_channel::clientRegisterListener();   // [CHOSEN, not recovered]
     // : operator new(1) with no constructor - IGame::getStatsMonitor (504C70) hands this out.
     // The client has no StatsMonitor; a one-byte object stands where the server keeps its monitor.
     m_statsMonitor = reinterpret_cast<StatsMonitor*>(new char);
@@ -270,6 +272,7 @@ void GameClient::shutdown()
     disconnect();
     eventManager->unregisterEventHandler(ECNetwork, this);
     eventManager->unregisterEventHandler(ECCore, this);
+    openbf2_channel::clientUnregisterListener();   // [CHOSEN, not recovered]
 }
 
 // requestDisconnect - 4D1C90, 23 B, the +0x120 slot: the flag (a dword 1) and the reason. update()
@@ -593,7 +596,8 @@ bool GameClient::sampleLocalInput(float dt)
 
     // the round trip - see the note above.
     PlayerAction action;
-    action.set(input);
+    // [CHOSEN, not recovered] Finer axis steps once the server agreed; add() below stamps this index.
+    action.set(input, openbf2_channel::clientFineAxis(local->getActionBuffer()->m_lastInputIndex));
     action.get(input);
 
     traceLocalSpawnCamera(local, false, m_useClientSidePrediction, m_connectionProblem);
@@ -2325,6 +2329,9 @@ void GameClient::handleEvent(EventCategory category, unsigned int id, EventNode*
         }
         // The store runs on both paths - the lightmap test's `je` jumps straight to it.
         m_isReady = true;                                                          // +0x158
+        // [CHOSEN, not recovered] the OpenBF2 extension-channel hello, in the same event stream
+        // right behind the ready event. A vanilla server drops it.
+        openbf2_channel::clientSendHello();
         break;
     }
     case 5:
