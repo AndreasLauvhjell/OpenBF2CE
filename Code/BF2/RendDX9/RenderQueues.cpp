@@ -9,6 +9,7 @@
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "ObjectPassJobs.h" // openbf2.mt.objectJobs
+#include "DrawList.h"       // openbf2.mt.terrainList
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -2104,9 +2105,39 @@ const std::vector<std::string>& raShaderConstantsParameterNames()
 } // namespace Ra
 
 // The native address of a retail offset inside the published block (block + offset on x86).
+static thread_local void* t_raConstantsImage = 0;
 unsigned char* raShaderConstantsAt(unsigned int retailByteOffset)
 {
+    if (t_raConstantsImage)
+        return raBytes(t_raConstantsImage, retailByteOffset);
     return raBytes(g_raShaderConstants, retailByteOffset);
+}
+
+// [CHOSEN, not recovered] RaConstantsImage, DrawList.h.
+RaConstantsImage::RaConstantsImage() : m_previous(t_raConstantsImage)
+{
+    // A plain copy: the textures of the block are not counted and may only be read.
+    static thread_local std::vector<double> image((sizeof(RaShaderConstants) + sizeof(double) - 1) / sizeof(double));
+    std::memcpy(image.data(), g_raShaderConstants, sizeof(RaShaderConstants));
+    t_raConstantsImage = image.data();
+}
+
+RaConstantsImage::~RaConstantsImage() { t_raConstantsImage = m_previous; }
+
+void RaConstantsImage::recordValue(DrawList& list, unsigned int retailByteOffset)
+{
+    struct Call
+    {
+        unsigned int offset; unsigned int bits;
+        static void run(const void* p)
+        {
+            const Call& c = *static_cast<const Call*>(p);
+            std::memcpy(raShaderConstantsAt(c.offset), &c.bits, sizeof(c.bits));
+        }
+    };
+    Call call = { retailByteOffset, 0 };
+    std::memcpy(&call.bits, raShaderConstantsAt(retailByteOffset), sizeof(call.bits));
+    drawListAdd(list, call);
 }
 
 // [CHOSEN, not recovered] True for an address inside the published block (DrawList.h: the draw fills the block, so a recorded
@@ -2170,6 +2201,15 @@ void raShaderConstantsSetTexture(unsigned int holderOffset, IDirect3DBaseTexture
 // vptrs live at +0x2B8/+0x2C0 and whose owned pointers live four bytes later.
 void raShaderConstantsSetEngineTexture(unsigned int holderOffset, EngineTexture* texture)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { unsigned int holder; EngineTexture* texture; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); raShaderConstantsSetEngineTexture(c.holder, c.texture); } };
+        const Call call = { holderOffset, texture };
+        drawListAdd(*list, call);
+        if (t_raConstantsImage)             // what follows in the recorded pass reads it
+            *reinterpret_cast<EngineTexture**>(raShaderConstantsAt(holderOffset + 4)) = texture;
+        return;
+    }
     setEngineTextureRecord(
         static_cast<RaShaderConstants*>(g_raShaderConstants), holderOffset, texture);
 }
@@ -2520,6 +2560,13 @@ void createRenderQueues()
 // flush(), otherwise flushWithArg(arg); no positional vtable dispatch escapes this owner TU.
 void renderQueueFlush(unsigned int slotByteOffset, int flushArg)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { unsigned int slot; int argument; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); renderQueueFlush(c.slot, c.argument); } };
+        const Call call = { slotByteOffset, flushArg };
+        drawListAdd(*list, call);
+        return;
+    }
     RenderQueueTable* t = static_cast<RenderQueueTable*>(g_renderQueues);
     if (!t)
         return;

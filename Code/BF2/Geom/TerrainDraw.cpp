@@ -29,6 +29,7 @@
 #include "../Physics/HeightmapCluster.h"
 #include "../Game/Main/IVideoOptions.h"
 #include "../RendDX9/RendDX9Base.h"
+#include "../RendDX9/DrawList.h"         // openbf2.mt.terrainList
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "../RendDX9/ShaderParameter.h"
 #include "../RendDX9/Texture.h"
@@ -255,6 +256,34 @@ void Terrain::renderWorldPassBegin()
         drawWater();                                                      // vslot +0xD8
     tempLap.add(::dice::hfe::measure::TerrWater);
     dx9rend::stateManagerPop();
+}
+
+// [CHOSEN, not recovered] openbf2.mt.terrainList, Terrain.h.
+bool Terrain::recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end)
+{
+    begin.clear();
+    end.clear();
+    // These frames create device objects or reload effects: left to the draw.
+    const bool rereadQuality = m_waterQuality == -1 || (m_waterQuality == m_waterQualityApplied && !terrainWaterQualityLatched());
+    const int waterQuality = rereadQuality ? dx9rend::rendererGetVideoOptions()->getQuality(0) : m_waterQuality;
+    if (waterQuality != m_waterQualityApplied
+        || (!m_lowQuality && !dx9rend::effectHasTechnique(m_effect, terrainTechniqueName(true)))
+        || (m_flag35A && !m_waterGridGeometry && !(m_waterDistantTechnique && *m_waterDistantTechnique->shaderVersion() == 1)))
+        return false;
+    const dx9rend::RaConstantsImage image;
+    {
+        const dx9rend::DrawListRecorder recorder(begin);
+        renderWorldPassBegin();
+        // What updateWaterConstants and applyFrameConstants computed for the water shaders.
+        static const unsigned short written[] = { 392, 396, 400, 404, 412, 444, 452, 456, 460, 464, 472, 480, 488, 496 };
+        for (unsigned int i = 0; i < sizeof(written) / sizeof(written[0]); ++i)
+            dx9rend::RaConstantsImage::recordValue(begin, written[i]);
+    }
+    {
+        const dx9rend::DrawListRecorder recorder(end);
+        renderWorldPassEnd();
+    }
+    return true;
 }
 
 // Draws the terrain colour passes and surrounding ring after world objects (PE 0x100E10C0).
@@ -906,6 +935,16 @@ void Terrain::drawTechniquePass(Frustum* source, int pass, int preserveColorMask
 // the main draw. The shadow-range gather, the accumulation target, the technique,
 // pass 7 for the gathered ranges, pass 0 per visible node, the light pass, the target restore.
 
+// [CHOSEN, not recovered] drawMain's multisample copy as a function, so it can be a recorded call.
+static void terrainCopyBackBuffer()
+{
+    IDirect3DSurface9* const surface = dx9rend::textureGetLevelSurface(
+        dx9rend::rendererGetHemiScratchTexture(), 0, 0x7FFFFFFFu);
+    IDirect3DSurface9* const backBuffer = dx9rend::rendererBackBufferSurface();   // Renderer +0x76C
+    dx9rend::Ra::raRendererDevice()->StretchRect(backBuffer, 0, surface, 0, D3DTEXF_NONE);   // device +0x88
+    surface->Release();
+}
+
 // PE 0x100E0940.
 void Terrain::drawMain()
 {
@@ -1032,11 +1071,14 @@ void Terrain::drawMain()
     tempLap.add(::dice::hfe::measure::TerrDetail);
     if (isMultisampleActive())
     {
-        IDirect3DSurface9* const surface = dx9rend::textureGetLevelSurface(
-            dx9rend::rendererGetHemiScratchTexture(), 0, 0x7FFFFFFFu);
-        IDirect3DSurface9* const backBuffer = dx9rend::rendererBackBufferSurface();   // Renderer +0x76C
-        dx9rend::Ra::raRendererDevice()->StretchRect(backBuffer, 0, surface, 0, D3DTEXF_NONE);   // device +0x88
-        surface->Release();
+        if (dx9rend::DrawList* const list = dx9rend::drawListRecording())
+        {
+            struct Call { int unused; static void run(const void*) { terrainCopyBackBuffer(); } };
+            const Call call = { 0 };
+            dx9rend::drawListAdd(*list, call);
+        }
+        else
+            terrainCopyBackBuffer();
         dx9rend::stateManagerClear(1u, 0u, 0.0f, 0u);
     }
     else

@@ -99,6 +99,21 @@ private:
 extern volatile long g_drawListRecorders;
 extern thread_local DrawList* t_drawList;
 
+/// While it lives, raShaderConstantsAt on this thread names a private copy of the shader constant block, so a pass that computes
+/// constants can be recorded beside a running draw. What the draw needs from the copy is recorded with recordValue.
+class RaConstantsImage                          // RenderQueues.cpp
+{
+public:
+    RaConstantsImage();
+    ~RaConstantsImage();
+    /// The four bytes at a retail offset of the copy; playing the list writes them to the real block.
+    static void recordValue(DrawList& list, unsigned int retailByteOffset);
+private:
+    RaConstantsImage(const RaConstantsImage&);
+    RaConstantsImage& operator=(const RaConstantsImage&);
+    void* m_previous;
+};
+
 /// The draw that runs now walks the live particle instances (no openbf2.mt.particleList). Written by the game thread.
 extern bool g_drawReadsParticles;
 

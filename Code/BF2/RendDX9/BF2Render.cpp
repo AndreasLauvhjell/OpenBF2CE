@@ -350,6 +350,7 @@ struct DrawFrameValues
     const DrawList* particles;      // openbf2.mt.particleList: three lists (water side, above, first person) or null
     const DrawList* sky;            // openbf2.mt.skyList: three lists (dome, lightning, rain) or null
     const DrawList* roads;          // openbf2.mt.roadList, the compiled roads or null
+    const DrawList* terrain;        // openbf2.mt.terrainList, two lists (begin, end of the world pass) or null
 };
 static thread_local const DrawFrameValues* g_drawFrame = 0;
 static ViewSnapshot g_view2Snapshot[2];
@@ -2740,7 +2741,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
             // Terrain is available after the level's terrain.create command.
             IBase* terrain = geom::g_Terrain;
-            if (sw(1701) && terrain)
+            const DrawList* const terrainLists = g_drawFrame ? g_drawFrame->terrain : 0;
+            if (terrainLists)
+                terrainLists[0].play();
+            else if (sw(1701) && terrain)
             {
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassBegin();   // +0xB8
                 terrain = geom::g_Terrain;
@@ -2817,7 +2821,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
 
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
-            if (sw(1701) && terrain)
+            if (terrainLists)
+                terrainLists[1].play();
+            else if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpTerrainEnd);   // [TEMP]
 
@@ -3689,6 +3695,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         const DrawList* particleCalls = 0;
         const DrawList* skyCalls = 0;
         const DrawList* roadCalls = 0;
+        const DrawList* terrainCalls = 0;
         const auto postOverlappedDraw = [&](bool closeGate)
         {
             struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
@@ -3735,6 +3742,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     oc.values.particles = particleCalls;
                     oc.values.sky = skyCalls;
                     oc.values.roads = roadCalls;
+                    oc.values.terrain = terrainCalls;
                     if (!shadowCalls)           // else counted before the shadow maps were built
                         ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
                     oc.values.ordinal = reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
@@ -3911,6 +3919,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 const DrawListRecorder recorder(roads);
                 geom::roadCompiledRendererDraw();
                 roadCalls = &roads;
+            }
+            static DrawList terrainLists[2][2];
+            if (sw(1701) && geom::g_Terrain && g_ringTerrainDone && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList))
+            {
+                DrawList* const passes = terrainLists[renderRingSide()];
+                if (static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(passes[0], passes[1]))
+                    terrainCalls = passes;
             }
             static long long s_sum = 0; static unsigned int s_frames = 0;       // [TEMP]
             s_sum += ::dice::hfe::mt::nowNs() - start;

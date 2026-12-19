@@ -99,6 +99,7 @@ enum Item
     SkyList,            // 0|1  client, with shadowList: the sky dome, the lightning and the rain are built as lists of calls too (default 1)
     RoadList,           // 0|1  client, with shadowList: the compiled roads are built as a list of calls too (default 1)
     PacketMaterials,    // 0|1  client, with packet: each queued entry reads a per frame copy of its material block, so the next object pass may write the live block (default 1)
+    TerrainList,        // 0|1  client, with shadowList: both terrain passes (ground, water, light passes) are built as lists of calls too (default 1)
     ItemCount
 };
 
@@ -106,7 +107,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList" };
     return names[item];
 }
 
@@ -219,6 +220,7 @@ inline void initialise(Table& t)
     t.value[SkyList] = 1;
     t.value[RoadList] = 1;
     t.value[PacketMaterials] = 1;
+    t.value[TerrainList] = 1;
     t.value[HudJob] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)

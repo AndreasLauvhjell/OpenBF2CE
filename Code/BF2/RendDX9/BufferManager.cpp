@@ -727,6 +727,27 @@ void* indexBufferLock(void* wrapper, unsigned int offsetIndices, unsigned int co
     IndexBuffer* self = static_cast<IndexBuffer*>(wrapper);
     const unsigned int bytesPerIndex =
         static_cast<unsigned int>(bitsPerPixel(self->desc.Format)) / 8u;
+    if (DrawList* const list = drawListRecording())             // the caller fills list memory; playing copies it
+    {
+        struct Call
+        {
+            void* wrapper; unsigned int offset; unsigned int count; unsigned int flags; unsigned int bytes;
+            static void run(const void* p)
+            {
+                const Call& c = *static_cast<const Call*>(p);
+                if (void* const target = indexBufferLock(c.wrapper, c.offset, c.count, c.flags))
+                    std::memcpy(target, drawListData<Call>(p), c.bytes);
+                indexBufferUnlock(c.wrapper);
+            }
+        };
+        // Like D3D: a count of zero is the rest of the buffer.
+        const unsigned int bytes = countIndices ? countIndices * bytesPerIndex : self->desc.Size - offsetIndices * bytesPerIndex;
+        const Call call = { wrapper, offsetIndices, countIndices, flags, bytes };
+        const std::size_t head = (sizeof(Call) + 7u) & ~static_cast<std::size_t>(7u);
+        char* const target = static_cast<char*>(list->add(&Call::run, head + bytes));
+        std::memcpy(target, &call, sizeof(call));
+        return target + head;
+    }
     void* mapped = 0;
     self->buffer->Lock(offsetIndices * bytesPerIndex, countIndices * bytesPerIndex,
                        &mapped, flags);
@@ -737,6 +758,8 @@ void* indexBufferLock(void* wrapper, unsigned int offsetIndices, unsigned int co
 // PE 0x10014480.
 bool indexBufferUnlock(void* wrapper)
 {
+    if (drawListRecording())
+        return true;                        // the recorded lock unlocks
     IndexBuffer* self = static_cast<IndexBuffer*>(wrapper);
     self->buffer->Unlock();
     --self->lockCount;

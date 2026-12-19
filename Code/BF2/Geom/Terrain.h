@@ -21,6 +21,7 @@ namespace hfe {
 
 class Frustum;                                                        // Math/Frustum.h
 namespace world { class IHeightmap; class IHeightmapCluster; class LightSource; }   // Physics/, Game/Objects/Visual/
+namespace dx9rend { class DrawList; }                                 // RendDX9/DrawList.h
 namespace dx9rend { struct EngineTexture; namespace Ra { class RaShader; class RaStreamDataEditable; } }   // RendDX9/Texture.h, RendDX9/Ra/
 
 namespace geom {
@@ -384,6 +385,9 @@ public:
     virtual float getWaterSpecularPower();                           // +0xA8 0x100E29A0  materialBlock->+0x84   console `waterSpecularPower` get
     virtual void  setWaterSpecularPower(float v);                    // +0xAC 0x100E29B0  materialBlock->+0x84
     virtual void* deletingDestructor(int flags);                     // +0xB0 0x100E2C60  ~Terrain (sub_100DD6C0), the free when bit 0, returns this (`mov eax, esi`); release() invokes it with 1
+    // [CHOSEN, not recovered] openbf2.mt.terrainList. Game thread, after the cull of the frame: builds both world passes as lists
+    // of calls. False: this frame has to create resources, the draw must do the passes itself. Not virtual.
+    bool          recordWorldPasses(dx9rend::DrawList& begin, dx9rend::DrawList& end);
     virtual void  drawDepthComplexity(int);                          // +0xB4 0x100DB2F0  the obsolete RPDirectX9DepthComplexity draw
     virtual void  renderWorldPassBegin();                            // +0xB8 0x100E0E50  Renderer::renderFrame's first Terrain arm
     virtual void  renderWorldPassEnd();                              // +0xBC 0x100E10C0  Renderer::renderFrame's closing Terrain arm
