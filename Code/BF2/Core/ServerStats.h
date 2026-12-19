@@ -12,6 +12,10 @@
 #ifndef CORE_SERVERSTATS_H
 #define CORE_SERVERSTATS_H
 
+#include <algorithm>
+#include <cstdarg>
+#include <cstdio>
+#include <string>
 #include "Mt/MtSwitches.h"     // [TEMP] the job trace
 
 // No <windows.h> on purpose: its macros would change names in the engine files that include this.
@@ -185,8 +189,21 @@ private:
     std::chrono::steady_clock::time_point m_start;
 };
 
+/// printf to the end of a string. Every fprintf to stderr is a write of its own (stderr has no buffer): the 80 of one report held the
+/// server for 70 ms once a minute.
+inline void append(std::string& out, const char* format, ...)
+{
+    char text[2048];
+    va_list arguments;
+    va_start(arguments, format);
+    const int length = std::vsnprintf(text, sizeof(text), format, arguments);
+    va_end(arguments);
+    if (length > 0)
+        out.append(text, (std::min)(static_cast<std::size_t>(length), sizeof(text) - 1));
+}
+
 /// "[TEMP botper]": AI time of all bots and one line for each of the eight most expensive ones.
-inline void reportBots(const char* at, Table* t)
+inline void reportBots(std::string& out, const char* at, Table* t)
 {
     int    bots = 0;
     double total = 0.0;
@@ -196,7 +213,7 @@ inline void reportBots(const char* at, Table* t)
             ++bots;
             total += t->botMs[i];
         }
-    std::fprintf(stderr, "[TEMP botper] at %s | bots %d aiMs %.0f\n", at, bots, total);
+    append(out, "[TEMP botper] at %s | bots %d aiMs %.0f\n", at, bots, total);
     bool shown[kBots] = {};
     for (int n = 0; n < 8; ++n)
     {
@@ -207,38 +224,37 @@ inline void reportBots(const char* at, Table* t)
         if (best < 0)
             break;
         shown[best] = true;
-        std::fprintf(stderr, "[TEMP botper] at %s | id %d aiMs %.0f planChange %u seatChange %u radio %u\n", at,
+        append(out, "[TEMP botper] at %s | id %d aiMs %.0f planChange %u seatChange %u radio %u\n", at,
                      best, t->botMs[best], t->botCount[best][PlanChange], t->botCount[best][SeatChange],
                      t->botCount[best][RadioMessage]);
     }
 }
 
-/// Writes the two summary lines of the window (when `write`) and starts a new window.
-inline void report(const char* at, double windowSeconds, bool write)
+/// Adds the summary lines of the window to `out` (null: no text) and starts a new window.
+inline void report(const char* at, double windowSeconds, std::string* out)
 {
     Table* const t = table();
     if (!t)
         return;
-    if (write)
+    if (out)
     {
-        std::fprintf(stderr, "[TEMP botstats] at %s window %.1f s |", at, windowSeconds);
+        append(*out, "[TEMP botstats] at %s window %.1f s |", at, windowSeconds);
         for (int i = 0; i < CountCount; ++i)
-            std::fprintf(stderr, " %s %llu", countName(i), t->count[i]);
-        std::fprintf(stderr, "\n[TEMP srvtime] at %s window %.1f s | total ms (worst single) | net receive %.0f (%.1f), "
+            append(*out, " %s %llu", countName(i), t->count[i]);
+        append(*out, "\n[TEMP srvtime] at %s window %.1f s | total ms (worst single) | net receive %.0f (%.1f), "
                              "net send %.0f (%.1f), python %.0f (%.1f), ai beside send %.0f (%.1f), wait for send %.0f (%.1f), state masks %.0f (%.1f)\n",
                      at, windowSeconds, t->ms[TimeNetReceive], t->maxMs[TimeNetReceive], t->ms[TimeNetSend],
                      t->maxMs[TimeNetSend], t->ms[TimePython], t->maxMs[TimePython],
                      t->ms[TimeAiAhead], t->maxMs[TimeAiAhead], t->ms[TimeSendWait], t->maxMs[TimeSendWait],
                      t->ms[TimeStateMasks], t->maxMs[TimeStateMasks]);
-        std::fprintf(stderr, "[TEMP gametime] at %s window %.1f s | total ms (worst single) | managers %.0f (%.2f), players %.0f (%.2f), "
+        append(*out, "[TEMP gametime] at %s window %.1f s | total ms (worst single) | managers %.0f (%.2f), players %.0f (%.2f), "
                              "spawning %.0f (%.2f), explosions %.0f (%.2f), combat area %.0f (%.2f), tickets %.0f (%.2f), ability %.0f (%.2f), mines %.0f (%.2f)\n",
                      at, windowSeconds, t->ms[TimeGameManagers], t->maxMs[TimeGameManagers], t->ms[TimeGamePlayers],
                      t->maxMs[TimeGamePlayers], t->ms[TimeGameSpawning], t->maxMs[TimeGameSpawning],
                      t->ms[TimeGameExplosions], t->maxMs[TimeGameExplosions], t->ms[TimeGameArea], t->maxMs[TimeGameArea],
                      t->ms[TimeGameTickets], t->maxMs[TimeGameTickets], t->ms[TimeAbility], t->maxMs[TimeAbility],
                      t->ms[TimeMines], t->maxMs[TimeMines]);
-        reportBots(at, t);
-        std::fflush(stderr);
+        reportBots(*out, at, t);
     }
     std::memset(t->botCount, 0, sizeof(t->botCount));
     std::memset(t->botMs, 0, sizeof(t->botMs));
@@ -263,7 +279,7 @@ class ScopedTime
 public:
     explicit ScopedTime(Time) {}
 };
-inline void report(const char*, double, bool) {}
+inline void report(const char*, double, std::string*) {}
 
 #endif
 

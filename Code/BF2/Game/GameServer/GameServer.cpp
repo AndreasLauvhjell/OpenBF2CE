@@ -34,6 +34,9 @@
 
 #include <algorithm>                       // std::sort - the fairness queue
 #include <cmath>                           // [TEMP] 004L std::sqrt
+#include <string>                          // [TEMP] the minute report
+#include <thread>
+#include <unordered_map>
 #include <vector>                          // [TEMP] 004L tick distribution
 #include "../GameEvents/ChallengeEvent.h"  // the first thing a server ever sends
 #include "../Common/GameEvent.h"
@@ -2780,6 +2783,11 @@ namespace {
 class TickHealth
 {
 public:
+    ~TickHealth()
+    {
+        if (m_writer.joinable())
+            m_writer.join();
+    }
     enum { kTicksPerSecond = 30 };   // the fork's fixed simulation rate
 
     enum Stage { StGame, StAi, StEvents, StPlayers, StTriggers, StObjects, StPhysics, StCollision,
@@ -2895,7 +2903,8 @@ public:
         if (window < 60.0)
             return;
         const std::chrono::steady_clock::time_point reportStart = std::chrono::steady_clock::now();   // what this report itself costs
-        double reportWorldMs = 0.0, reportDistMs = 0.0;
+        double reportWorldMs = 0.0;
+        std::string report;                     // one write at the end, on a thread of its own
         if (logOn)
         {
             const double n = m_playing ? static_cast<double>(m_playing) : 1.0;
@@ -2903,6 +2912,7 @@ public:
             unsigned int objects = 0, projectiles = 0, soldiers = 0, vehicles = 0, alive = 0;
             if (world::objectManager)
             {
+                std::unordered_map<const void*, char> kinds;               // per template
                 const std::map<unsigned int, world::IObject*>& all =
                     world::objectManager->getAllObjectsFromGrid();
                 objects = static_cast<unsigned int>(all.size());
@@ -2912,12 +2922,19 @@ public:
                     world::IObject* const object = it->second;
                     if (!object)
                         continue;
-                    if (object->queryInterface(world::IID_IProjectileObject))
+                    // The kind is the same for all objects of a template: ask once.
+                    const void* const objectTemplate = object->getTemplate();
+                    std::pair<std::unordered_map<const void*, char>::iterator, bool> kind =
+                        kinds.insert(std::make_pair(objectTemplate, '-'));
+                    if (kind.second || !objectTemplate)
+                        kind.first->second = object->queryInterface(world::IID_IProjectileObject) ? 'p'
+                            : objectTemplate && object->getTemplate()->getClassID() == world::CID_SoldierTemplate ? 's'
+                            : object->queryInterface(world::IID_IPlayerControlObject) ? 'v' : '-';
+                    if (kind.first->second == 'p')
                         ++projectiles;
-                    else if (object->getTemplate()
-                             && object->getTemplate()->getClassID() == world::CID_SoldierTemplate)
+                    else if (kind.first->second == 's')
                         ++soldiers;
-                    else if (object->queryInterface(world::IID_IPlayerControlObject))
+                    else if (kind.first->second == 'v')
                         ++vehicles;
                 }
             }
@@ -2928,7 +2945,7 @@ public:
             reportWorldMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reportStart).count();
             char now[16];
             clockText(now, sizeof(now));
-            std::fprintf(stderr,
+            ::dice::hfe::serverstats::append(report,
                          "[TEMP tick] %.1f s: %.1f ticks/s (target %d), map %s, players %u | playing %u ticks: "
                          "avg %.2f ms, max %.2f ms, over budget %u | ai %.2f, game %.2f, events %.2f, "
                          "players %.2f, triggers %.2f, objects %.2f, physics %.2f, collision %.2f, other %.2f | "
@@ -2947,28 +2964,29 @@ public:
                          m_lowRate, m_lowAt[0] ? m_lowAt : "-",
                          m_stageSum[StPlayers] / n, m_stageSum[StPlayersPhysics] / n,
                          m_stageSum[StPlayersCollision] / n);
-            std::fflush(stderr);
         }
-        if (logOn)
-        {
-            const std::chrono::steady_clock::time_point distStart = std::chrono::steady_clock::now();
-            reportDistribution();                                          // [TEMP] 004L
-            reportDistMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - distStart).count();
-        }
-        m_tickMs.clear();
-        m_gapMs.clear();
+        std::string stats;
         {
             char at[16];
             clockText(at, sizeof(at));
-            ::dice::hfe::serverstats::report(at, window, logOn);
+            ::dice::hfe::serverstats::report(at, window, logOn ? &stats : 0);
         }
         if (logOn)
         {
-            std::fprintf(stderr, "[TEMP tick] the report took %.1f ms: world count %.1f, tick spread %.1f\n",
+            MinuteText* const text = new MinuteText;
+            text->head.swap(report);
+            text->tail.swap(stats);
+            text->tick.swap(m_tickMs);
+            text->gap.swap(m_gapMs);
+            ::dice::hfe::serverstats::append(text->tail, "[TEMP tick] the report took %.1f ms of the server's time: world count %.1f\n",
                          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reportStart).count(),
-                         reportWorldMs, reportDistMs);
-            std::fflush(stderr);
+                         reportWorldMs);
+            if (m_writer.joinable())
+                m_writer.join();                                           // a minute ago: ended long since
+            m_writer = std::thread(&TickHealth::writeMinute, text);
         }
+        m_tickMs.clear();
+        m_gapMs.clear();
         m_windowStart = end;
         m_ticks = 0;
         m_playing = 0;
@@ -2992,9 +3010,17 @@ private:
         const size_t index = static_cast<size_t>(fraction * static_cast<double>(sorted.size() - 1) + 0.5);
         return static_cast<double>(sorted[index]);
     }
-    void reportDistribution()
+    struct MinuteText { std::string head, tail; std::vector<float> tick, gap; };
+    static void writeMinute(MinuteText* text)
     {
-        std::vector<float> tick(m_tickMs), gap(m_gapMs);
+        reportDistribution(text->head, text->tick, text->gap);
+        text->head += text->tail;
+        std::fwrite(text->head.data(), 1, text->head.size(), stderr);
+        std::fflush(stderr);
+        delete text;
+    }
+    static void reportDistribution(std::string& out, std::vector<float>& tick, std::vector<float>& gap)
+    {
         std::sort(tick.begin(), tick.end());
         std::sort(gap.begin(), gap.end());
         double gapMean = 0.0, gapDeviation = 0.0;
@@ -3008,14 +3034,13 @@ private:
             gapDeviation = std::sqrt(gapDeviation / static_cast<double>(gap.size()));
         char now[16];
         clockText(now, sizeof(now));
-        std::fprintf(stderr,
+        ::dice::hfe::serverstats::append(out,
                      "[TEMP tickdist] %u playing ticks: tick ms p50 %.2f p95 %.2f p99 %.2f p99.9 %.2f max %.2f | "
                      "start interval ms mean %.2f sd %.2f p50 %.2f p99 %.2f p99.9 %.2f max %.2f | at %s\n",
                      static_cast<unsigned int>(tick.size()), percentile(tick, 0.50), percentile(tick, 0.95),
                      percentile(tick, 0.99), percentile(tick, 0.999), percentile(tick, 1.0),
                      gapMean, gapDeviation, percentile(gap, 0.50), percentile(gap, 0.99), percentile(gap, 0.999),
                      percentile(gap, 1.0), now);
-        std::fflush(stderr);
     }
 
     /// Local wall-clock time as HH:MM:SS, to match a line with what was seen in the game.
@@ -3054,6 +3079,7 @@ private:
     std::chrono::steady_clock::time_point m_previousBegin;
     bool         m_havePrevious = false;
     double       m_pendingGap = -1.0;
+    std::thread  m_writer;                                 // writes the minute report
 };
 
 TickHealth& tickHealth()
