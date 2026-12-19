@@ -13,9 +13,11 @@
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 
 namespace modernmenu {
@@ -182,6 +184,9 @@ public:
     {
         Rml::SetSystemInterface(&m_system);
         Rml::SetRenderInterface(&m_renderer);
+        m_renderer.setGameFileReader([this](const std::string& path, std::string& data) {
+            return m_backend.readGameFile(path, data);
+        });
         if (!Rml::Initialise())
         {
             m_backend.log("modern menu: RmlUi did not start");
@@ -480,6 +485,8 @@ private:
             fillUnlocks();
         if (panel->GetId() == "awards")
             fillAwards();
+        if (panel->GetId() == "leaderboard")
+            fillLeaderboard(0);
     }
 
     static std::string escape(const std::string& text) { return Rml::StringUtilities::EncodeRml(text); }
@@ -593,7 +600,8 @@ private:
             rml = "<p>" + escape(reason) + "</p>";
         for (const ListItem& row : rows)
         {
-            rml += "<div class=\"row\">" + cells(row.columns);
+            rml += "<div class=\"row\"><span class=\"weaponcell\">" + picture(row.image, "weapon") + "</span>"
+                 + cells(row.columns);
             if (row.enabled)
                 rml += action("Unlock", "confirm unlock " + std::to_string(row.id));
             rml += "</div>";
@@ -609,10 +617,11 @@ private:
         if (!answered || rows.empty())
             rml = "<p>" + escape(reason) + "</p>";
         else
-            rml = "<div class=\"row header\"><span class=\"name\">Award</span><span class=\"num\">Level</span>"
+            rml = "<div class=\"row header\"><span class=\"iconcell\"></span><span class=\"name\">Award</span><span class=\"num\">Level</span>"
                   "<span class=\"num\">Date</span></div>";
         for (const ListItem& row : rows)
-            rml += "<div class=\"row\">" + cells(row.columns) + "</div>";
+            rml += "<div class=\"row\"><span class=\"iconcell\">" + picture(row.image, "icon") + "</span>"
+                 + cells(row.columns) + "</div>";
         setRows("awardlist", rml);
     }
 
@@ -718,6 +727,44 @@ private:
         list->SetInnerRML(rml);
     }
 
+    // An <img> for a "game:" picture; nothing when the game does not have the file.
+    std::string picture(const std::string& source, const char* kind)
+    {
+        if (source.compare(0, 5, "game:") != 0)
+            return std::string();
+        auto known = m_pictures.find(source);
+        if (known == m_pictures.end())
+        {
+            std::string data;
+            known = m_pictures.emplace(source, m_backend.readGameFile(source.substr(5), data)).first;
+        }
+        if (!known->second)
+            return std::string();
+        return "<img class=\"" + std::string(kind) + "\" src=\"" + Rml::StringUtilities::EncodeRml(source) + "\"/>";
+    }
+
+    void fillLeaderboard(int board)
+    {
+        std::vector<ListItem> rows;
+        std::string reason, rml;
+        if (!m_backend.leaderboard(board, rows, reason))
+            rml = "<p>" + Rml::StringUtilities::EncodeRml(reason) + "</p>";
+        else
+            rml = "<div class=\"row header\"><span class=\"num\">#</span><span class=\"iconcell\"></span>"
+                  "<span class=\"name\">Player</span><span class=\"num\">Score</span><span class=\"num\">Time</span></div>";
+        for (const ListItem& row : rows)
+        {
+            if (row.columns.size() < 4)
+                continue;
+            rml += "<div class=\"row\"><span class=\"num\">" + Rml::StringUtilities::EncodeRml(row.columns[0])
+                 + "</span><span class=\"iconcell\">" + picture(row.image, "icon") + "</span><span class=\"name\">"
+                 + Rml::StringUtilities::EncodeRml(row.columns[1]) + "</span><span class=\"num\">"
+                 + Rml::StringUtilities::EncodeRml(row.columns[2]) + "</span><span class=\"num\">"
+                 + Rml::StringUtilities::EncodeRml(row.columns[3]) + "</span></div>";
+        }
+        setRows("leaders", rml);
+    }
+
     void fillStats()
     {
         Rml::Element* table = m_document->GetElementById("stats");
@@ -728,15 +775,19 @@ private:
         Rml::String rml;
         if (!m_backend.playerStats(stats, reason))
             rml = "<p>" + Rml::StringUtilities::EncodeRml(reason) + "</p>";
+        rml += picture(stats.rankImage, "rank");
         for (const StatLine& line : stats.general)
             rml += "<div class=\"row\"><span class=\"name\">" + Rml::StringUtilities::EncodeRml(line.label)
                  + "</span><span class=\"num\">" + Rml::StringUtilities::EncodeRml(line.value) + "</span></div>";
         if (!stats.kits.empty())
-            rml += "<div class=\"row header\"><span class=\"name\">Kit</span><span class=\"num\">Time</span>"
+            rml += "<div class=\"row header\"><span class=\"iconcell\"></span><span class=\"name\">Kit</span><span class=\"num\">Time</span>"
                    "<span class=\"num\">Kills</span><span class=\"num\">Deaths</span></div>";
-        for (const std::vector<std::string>& kit : stats.kits)
+        for (size_t row = 0; row < stats.kits.size(); ++row)
         {
+            const std::vector<std::string>& kit = stats.kits[row];
             rml += "<div class=\"row\">";
+            rml += "<span class=\"iconcell\">"
+                 + picture(row < stats.kitImages.size() ? stats.kitImages[row] : std::string(), "icon") + "</span>";
             for (size_t i = 0; i < kit.size(); ++i)
                 rml += (i ? "<span class=\"num\">" : "<span class=\"name\">")
                      + Rml::StringUtilities::EncodeRml(kit[i]) + "</span>";
@@ -745,17 +796,46 @@ private:
         table->SetInnerRML(rml);
     }
 
+    // The list filters work on the rows that are already here.
+    bool serverShown(const ServerRow& server) const
+    {
+        if (m_hideFull && server.maxPlayers > 0 && server.players >= server.maxPlayers)
+            return false;
+        if (m_hideEmpty && server.players == 0)
+            return false;
+        if (m_hideLocked && server.password)
+            return false;
+        if (m_favouritesOnly && !server.favourite)
+            return false;
+        if (m_maxPing > 0 && server.ping > m_maxPing)
+            return false;
+        if (m_search.empty())
+            return true;
+        const auto lower = [](std::string text) {
+            for (char& c : text)
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return text;
+        };
+        return lower(server.name + " " + server.map + " " + server.mode + " " + server.mod).find(lower(m_search))
+            != std::string::npos;
+    }
+
     void fillServers()
     {
         Rml::Element* list = m_document->GetElementById("servers");
         if (!list)
             return;
         Rml::String rml;
-        for (size_t i = 0; i < m_servers.size(); ++i)
+        m_shown = 0;
+        for (size_t i = 0; i < m_servers.size() && m_shown < 200; ++i)
         {
             const ServerRow& server = m_servers[i];
+            if (!serverShown(server))
+                continue;
+            ++m_shown;
             rml += static_cast<int>(i) == m_selected ? "<button class=\"row selected\"" : "<button class=\"row\"";
             rml += " onclick=\"select " + std::to_string(i) + "\">";
+            rml += std::string("<span class=\"star\">") + (server.favourite ? "*" : "") + "</span>";
             rml += "<span class=\"name\">" + Rml::StringUtilities::EncodeRml(server.name)
                  + (server.password ? " (password)" : "") + "</span>";
             rml += "<span class=\"map\">" + Rml::StringUtilities::EncodeRml(server.map) + "</span>";
@@ -764,6 +844,49 @@ private:
             rml += "<span class=\"num\">" + std::to_string(server.ping) + "</span></button>";
         }
         list->SetInnerRML(rml);
+    }
+
+    // The panel under the list: the answer of the selected server, and the favourite button.
+    void fillDetails(bool ask)
+    {
+        Rml::Element* box = m_document->GetElementById("details");
+        if (!box)
+            return;
+        if (m_selected < 0 || m_selected >= static_cast<int>(m_servers.size()))
+        {
+            box->SetInnerRML("");
+            return;
+        }
+        const ServerRow& server = m_servers[m_selected];
+        if (ask)
+        {
+            m_detailLines.clear();
+            m_detailPlayers.clear();
+            m_detailPicture.clear();
+            m_detailAnswered = m_backend.serverDetails(server, m_detailLines, m_detailPlayers, m_detailPicture);
+        }
+        Rml::String rml = std::string("<div class=\"tools\"><button onclick=\"favourite\">")
+            + (server.favourite ? "Remove from favourites" : "Add to favourites") + "</button></div>";
+        if (!m_detailAnswered)
+            rml += "<p>The server does not answer.</p>";
+        rml += "<div class=\"columns\"><div class=\"column\">";
+        for (const StatLine& line : m_detailLines)
+            rml += "<div class=\"row\"><span class=\"key\">" + Rml::StringUtilities::EncodeRml(line.label)
+                 + "</span><span class=\"name\">" + Rml::StringUtilities::EncodeRml(line.value) + "</span></div>";
+        rml += "</div><div class=\"picture\">" + picture(m_detailPicture, "map") + "</div></div>";
+        if (!m_detailPlayers.empty())
+            rml += "<div class=\"row header\"><span class=\"name\">Player</span><span class=\"map\">Team</span>"
+                   "<span class=\"num\">Score</span><span class=\"num\">Deaths</span></div>";
+        for (const std::vector<std::string>& player : m_detailPlayers)
+        {
+            if (player.size() < 4)
+                continue;
+            rml += "<div class=\"row\"><span class=\"name\">" + Rml::StringUtilities::EncodeRml(player[0])
+                 + "</span><span class=\"map\">" + Rml::StringUtilities::EncodeRml(player[1])
+                 + "</span><span class=\"num\">" + Rml::StringUtilities::EncodeRml(player[2])
+                 + "</span><span class=\"num\">" + Rml::StringUtilities::EncodeRml(player[3]) + "</span></div>";
+        }
+        box->SetInnerRML(rml);
     }
 
     bool panelCommand(Rml::ElementDocument* document, const Rml::String& name, const Rml::String& argument)
@@ -801,6 +924,7 @@ private:
             m_selected = -1;
             m_revision = -1;
             fillServers();
+            fillDetails(false);
             m_backend.browse(argument == "internet" ? std::string("inet") : std::string(argument));
             m_browsingStarted = true;
         }
@@ -813,6 +937,33 @@ private:
                 m_selectedPort = m_servers[m_selected].queryPort;
             }
             fillServers();
+            fillDetails(true);
+        }
+        else if (name == "board")
+            fillLeaderboard(std::atoi(argument.c_str()));
+        else if (name == "favourite")
+        {
+            if (m_selected >= 0 && m_selected < static_cast<int>(m_servers.size()))
+            {
+                m_backend.setFavourite(m_servers[m_selected], !m_servers[m_selected].favourite);
+                m_servers[m_selected].favourite = !m_servers[m_selected].favourite;
+                m_revision = -1;                   // the favourites list itself may change
+                fillServers();
+                fillDetails(false);
+            }
+        }
+        else if (name == "filter")
+        {
+            bool* flag = argument == "full" ? &m_hideFull : argument == "empty" ? &m_hideEmpty
+                       : argument == "password" ? &m_hideLocked : argument == "favourites" ? &m_favouritesOnly
+                       : nullptr;
+            if (flag)
+            {
+                *flag = !*flag;
+                if (Rml::Element* button = document->GetElementById("filter-" + argument))
+                    button->SetClass("on", *flag);
+                fillServers();
+            }
         }
         else if (name == "joinselected")
         {
@@ -865,8 +1016,16 @@ private:
         }
         if (!m_browsingStarted)
             return;
+        const std::string search = valueOf(m_document, "search");
+        const int maxPing = std::atoi(valueOf(m_document, "maxping").c_str());
+        if (search != m_search || maxPing != m_maxPing)
+        {
+            m_search = search;
+            m_maxPing = maxPing;
+            fillServers();
+        }
         setText("browsing", m_backend.browsing() ? std::string("Searching...")
-                                                 : std::to_string(m_servers.size()) + " servers");
+            : std::to_string(m_shown) + " of " + std::to_string(m_servers.size()) + " servers");
         const ULONGLONG now = GetTickCount64();
         if (now - m_lastServers >= 500 && m_backend.serverList(m_servers, m_revision))
         {
@@ -1124,6 +1283,18 @@ private:
     long long                m_revision = -1;
     ULONGLONG                m_lastServers = 0;
     bool                     m_browsingStarted = false;
+    std::string              m_search;
+    int                      m_maxPing = 0;
+    int                      m_shown = 0;
+    bool                     m_hideFull = false;
+    bool                     m_hideEmpty = false;
+    bool                     m_hideLocked = false;
+    bool                     m_favouritesOnly = false;
+    bool                     m_detailAnswered = false;
+    std::vector<StatLine>    m_detailLines;
+    std::vector<std::vector<std::string>> m_detailPlayers;
+    std::string              m_detailPicture;
+    std::map<std::string, bool> m_pictures;             // "game:" sources that exist or not
     bool                     m_wasLoggedIn = true;
     bool                     m_downloading = false;
     std::vector<BindingRow>  m_bindings;                // the rows of the controls page

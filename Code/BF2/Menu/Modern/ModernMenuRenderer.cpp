@@ -231,7 +231,10 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
     CreateTextureFromMemory load = imageLoader();
     Rml::FileInterface* files = Rml::GetFileInterface();
     Rml::String data;
-    if (!load || !files || !files->LoadFile(source, data) || data.empty())
+    const bool fromGame = source.compare(0, 5, "game:") == 0;
+    const bool found = fromGame ? m_gameFiles && m_gameFiles(source.substr(5), data)
+                                : files && files->LoadFile(source, data);
+    if (!load || !found || data.empty())
     {
         Rml::Log::Message(Rml::Log::LT_WARNING, "modern menu: cannot read image %s", source.c_str());
         return 0;

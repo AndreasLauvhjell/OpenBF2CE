@@ -6,6 +6,9 @@
 
 #include "../ISwiffHost.h"
 #include "../IServerBrowser.h"
+#include "../../Game/IModInfo.h"
+#include "../../IO/File/FileManager.h"
+#include "../../IO/Stream/IStream.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/SmartItf.h"               // classManager
 #include "../../Game/AudioSettings.h"
@@ -145,6 +148,8 @@ bool available(const std::string& key)
 // ---- server browser ----
 
 std::string s_source = "inet";
+std::vector<std::pair<std::string, int>> s_queries;    // saved servers still to be asked
+int s_savedRevision = 0;                               // favourites added or removed here
 
 ui::IServerBrowser* browserList()
 {
@@ -153,6 +158,12 @@ ui::IServerBrowser* browserList()
 }
 
 const char* const kKitNames[7] = { "Anti-tank", "Assault", "Engineer", "Medic", "Spec Ops", "Support", "Sniper" };
+const char* const kKitFiles[7] = { "antitank", "assault", "engineer", "medic", "specops", "support", "sniper" };
+
+std::string rankImage(int rank)
+{
+    return "game:Menu/External/FlashMenu/images/ranks/front/rank_" + std::to_string(rank) + ".png";
+}
 
 } // namespace
 
@@ -337,55 +348,187 @@ void videoPreset(int scheme)
     video()->applyVideoOptionScheme(0);        // pending values only; Apply takes them into use
 }
 
+namespace {
+
+// The saved servers of the favourites or history list.
+std::vector<GeneralServerEntry> savedServers(const std::string& source)
+{
+    std::vector<GeneralServerEntry> result;
+    IGeneralSettings* settings = general();
+    if (!settings)
+        return result;
+    if (source == "favourites")
+        for (int i = 0; i < settings->getNumFavouriteServers(); ++i)
+            result.push_back(*settings->getFavouriteServer(i));
+    else if (source == "history")
+        for (int i = 0; i < settings->getServerHistoryCount(); ++i)
+            result.push_back(*settings->getServerHistory(i));
+    return result;
+}
+
+void fillRow(const ui::ServerBrowserEntry& entry, modernmenu::ServerRow& row)
+{
+    row.name = entry.hostName;
+    row.map = entry.mapName;
+    row.mode = entry.gameMode;
+    row.address = entry.address;
+    row.players = entry.numPlayers;
+    row.maxPlayers = entry.maxPlayers;
+    row.ping = entry.ping;
+    row.queryPort = entry.queryPort;
+    row.hostPort = entry.hostPort;
+    row.password = entry.password;
+    row.mod = entry.gameVariant;
+}
+
+} // namespace
+
+void setFavourite(const modernmenu::ServerRow& server, bool favourite)
+{
+    IGeneralSettings* settings = general();
+    if (!settings)
+        return;
+    if (favourite)
+        settings->addFavouriteServer(server.address, server.queryPort, server.name);
+    else
+        settings->removeFavouriteServer(server.address, server.queryPort);
+    ++s_savedRevision;
+    saveProfile();
+}
+
+bool serverDetails(const modernmenu::ServerRow& server, std::vector<modernmenu::StatLine>& lines,
+                   std::vector<std::vector<std::string>>& players, std::string& mapImage)
+{
+    ui::ISwiffHost* h = host();
+    ui::IServerBrowser* list = h ? h->getServerList(std::string("serverInfo")) : 0;
+    if (!list)
+        return false;
+    list->reset();
+    list->queryAddress(server.address, server.queryPort, false);
+    list->update();
+    const ui::ServerBrowserRecord* record = list->getRecord(server.address, server.queryPort, true, true);
+    if (!record || record->entry.hostName.empty())
+        return false;
+    const ui::ServerBrowserEntry& entry = record->entry;
+    const ui::ServerBrowserDetails& details = record->details;
+    const auto add = [&lines](const char* label, const std::string& value) {
+        modernmenu::StatLine line;
+        line.label = label;
+        line.value = value;
+        lines.push_back(line);
+    };
+    const auto yes = [](bool value) { return std::string(value ? "Yes" : "No"); };
+    // The level's own picture, when the map is installed.
+    std::string directory = entry.mapName;
+    for (char& c : directory)
+        c = c == ' ' ? '_' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (!directory.empty())
+        mapImage = "game:Levels/" + directory + "/Info/loadmap.png";
+    add("Server", entry.hostName);
+    add("Address", entry.address + ":" + std::to_string(entry.hostPort));
+    add("Map", entry.mapName + (entry.mapSize ? " (" + std::to_string(entry.mapSize) + ")" : std::string()));
+    add("Mode", entry.gameMode);
+    add("Mod", entry.gameVariant);
+    add("Players", std::to_string(entry.numPlayers) + " / " + std::to_string(entry.maxPlayers));
+    if (details.coopBotCount > 0)
+        add("Bots", std::to_string(details.coopBotCount));
+    add("Ping", std::to_string(server.ping));
+    add("Version", entry.gameVersion);
+    add("Password", yes(entry.password));
+    add("Ranked", yes(entry.ranked));
+    add("Dedicated", yes(entry.dedicated));
+    add("Friendly fire", yes(details.friendlyFire));
+    add("Time limit", details.timeLimit ? std::to_string(details.timeLimit / 60) + " min" : std::string("None"));
+    add("Score limit", details.scoreLimit ? std::to_string(details.scoreLimit) : std::string("None"));
+    add("Ticket ratio", std::to_string(details.ticketRatio) + " %");
+    for (const ui::ServerBrowserPlayer& player : details.players)
+    {
+        std::vector<std::string> row;
+        row.push_back(player.name);
+        row.push_back(player.team == "1" ? details.team1 : player.team == "2" ? details.team2 : player.team);
+        row.push_back(std::to_string(player.score));
+        row.push_back(std::to_string(player.deaths));
+        players.push_back(row);
+    }
+    return true;
+}
+
 void browse(const std::string& source)
 {
     if (ui::IServerBrowser* list = browserList())
         list->stopUpdate();
     s_source = source;
+    s_queries.clear();
     if (ui::IServerBrowser* list = browserList())
     {
         list->reset();
-        list->startUpdate(true);               // SwiffHost::update drives it from here
+        if (source == "favourites" || source == "history")
+            for (const GeneralServerEntry& entry : savedServers(source))
+                s_queries.push_back(std::make_pair(entry.address, entry.queryPort));
+        else
+            list->startUpdate(true);           // SwiffHost::update drives it from here
     }
 }
 
 bool browsing()
 {
     ui::IServerBrowser* list = browserList();
-    return list && list->isBrowsing();
+    return list && (!s_queries.empty() || list->isBrowsing());
 }
 
 bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision)
 {
     ui::IServerBrowser* list = browserList();
-    ui::ServerBrowserRecordList* records = list ? list->getRecords() : 0;
+    if (!list)
+        return false;
+    // Saved servers are asked one per call: the query waits for the answer of that server.
+    if (!s_queries.empty())
+    {
+        list->queryAddress(s_queries.back().first, s_queries.back().second, false);
+        list->update();
+        s_queries.pop_back();
+    }
+    ui::ServerBrowserRecordList* records = list->getRecords();
     if (!records)
         return false;
-    const long long current = static_cast<long long>(records->revision) * 8 + static_cast<long long>(s_source.size() % 8);
+    const long long current = static_cast<long long>(records->revision) * 1000000
+        + static_cast<long long>(s_savedRevision) * 1000 + static_cast<long long>(s_queries.size()) * 8
+        + static_cast<long long>(s_source.size() % 8);
     if (current == revision)
         return false;
     revision = current;
     out.clear();
-    for (const ui::ServerBrowserRecord& record : records->records)
+    IGeneralSettings* settings = general();
+    if (s_source == "favourites" || s_source == "history")
     {
-        modernmenu::ServerRow row;
-        row.name = record.entry.hostName;
-        row.map = record.entry.mapName;
-        row.mode = record.entry.gameMode;
-        row.address = record.entry.address;
-        row.players = record.entry.numPlayers;
-        row.maxPlayers = record.entry.maxPlayers;
-        row.ping = record.entry.ping;
-        row.queryPort = record.entry.queryPort;
-        row.hostPort = record.entry.hostPort;
-        row.password = record.entry.password;
-        out.push_back(row);
+        // Every saved server has a row, also one that does not answer.
+        for (const GeneralServerEntry& saved : savedServers(s_source))
+        {
+            modernmenu::ServerRow row;
+            row.name = saved.name;
+            row.address = saved.address;
+            row.queryPort = saved.queryPort;
+            for (const ui::ServerBrowserRecord& record : records->records)
+                if (record.entry.address == saved.address && record.entry.queryPort == saved.queryPort
+                    && record.entry.maxPlayers > 0)
+                    fillRow(record.entry, row);
+            out.push_back(row);
+        }
     }
+    else
+    {
+        for (const ui::ServerBrowserRecord& record : records->records)
+        {
+            modernmenu::ServerRow row;
+            fillRow(record.entry, row);
+            out.push_back(row);
+        }
+    }
+    for (modernmenu::ServerRow& row : out)
+        row.favourite = settings && settings->isFavouriteServer(row.address, row.queryPort);
     std::stable_sort(out.begin(), out.end(), [](const modernmenu::ServerRow& a, const modernmenu::ServerRow& b) {
         return a.players != b.players ? a.players > b.players : a.ping < b.ping;
     });
-    if (out.size() > 200)
-        out.resize(200);
     return true;
 }
 
@@ -445,6 +588,56 @@ void logOut()
     }
 }
 
+bool leaderboard(int board, std::vector<modernmenu::ListItem>& out, std::string& reason)
+{
+    ui::ISwiffHost* h = host();
+    if (!h || (board != 0 && board != 2 && board != 3))
+        return false;
+    std::unique_ptr<SwiffLeaderboardCache> cache(new SwiffLeaderboardCache());
+    h->getLeaderboard(cache.get(), board, 1);
+    const SwiffLeaderboardGroup<SwiffLeaderboardScoreRow>& group =
+        board == 0 ? cache->overall : board == 2 ? cache->commander : cache->teamwork;
+    for (const SwiffLeaderboardScoreRow& entry : group.rows)
+    {
+        modernmenu::ListItem row;
+        row.id = entry.pid;
+        row.image = rankImage(entry.playerRank);
+        row.columns = { std::to_string(entry.n), entry.nick, std::to_string(entry.values[0]),
+                        std::to_string(entry.values[1] / 3600) + " h " + std::to_string(entry.values[1] / 60 % 60) + " min" };
+        out.push_back(row);
+    }
+    if (out.empty())
+        reason = "The statistics server sent no list.";
+    return !out.empty();
+}
+
+bool readGameFile(const std::string& path, std::string& data)
+{
+    std::string name = path;
+    if (!io::fileManager->fileExists(name))
+    {
+        IBase* info = classManager->getSingleton(std::string("ModInfo"));
+        const IModInfo::Mod* mod = info ? static_cast<IModInfo*>(info)->getCurrentMod() : 0;
+        if (!mod)
+            return false;
+        name = mod->path + "/" + path;
+        if (!io::fileManager->fileExists(name))
+            return false;
+    }
+    io::IStream* stream = io::fileManager->open(name, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0);
+    if (!stream)
+        return false;
+    const int size = stream->getAvailableBytes();
+    bool read = size > 0 && size < 16 * 1024 * 1024;
+    if (read)
+    {
+        data.resize(static_cast<size_t>(size));
+        read = stream->read(&data[0], static_cast<unsigned int>(size)) == static_cast<unsigned int>(size);
+    }
+    stream->release();
+    return read;
+}
+
 bool playerStats(modernmenu::StatTable& out, std::string& reason)
 {
     IBase* base = classManager->getSingleton(std::string("ProfileManager"));
@@ -481,8 +674,12 @@ bool playerStats(modernmenu::StatTable& out, std::string& reason)
         { "Last battle", record.lbtl },
     };
     for (int kit = 0; kit < 7; ++kit)
+    {
         out.kits.push_back({ kKitNames[kit], record.kits[kit].time, text(record.kits[kit].kills),
                              text(record.kits[kit].deaths) });
+        out.kitImages.push_back(std::string("game:Menu/External/FlashMenu/images/kits/kit_") + kKitFiles[kit] + ".png");
+    }
+    out.rankImage = rankImage(record.rank);
     return true;
 }
 

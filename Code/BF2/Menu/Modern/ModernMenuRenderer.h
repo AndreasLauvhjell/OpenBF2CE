@@ -2,6 +2,8 @@
 #ifndef MENU_MODERN_RENDERER_H
 #define MENU_MODERN_RENDERER_H
 
+#include <functional>
+#include <string>
 #include <RmlUi/Core/RenderInterface.h>
 
 #include <d3d9.h>
@@ -15,6 +17,9 @@ namespace modernmenu {
 class RendererD3D9 : public Rml::RenderInterface
 {
 public:
+    // Reads "game:<path>" image sources (files from the game's archives).
+    void setGameFileReader(std::function<bool(const std::string&, std::string&)> reader) { m_gameFiles = reader; }
+
     explicit RendererD3D9(IDirect3DDevice9* device);
     ~RendererD3D9() override;
 
@@ -44,6 +49,7 @@ public:
     void SetTransform(const Rml::Matrix4f* transform) override;
 
 private:
+    std::function<bool(const std::string&, std::string&)> m_gameFiles;
     struct Vertex
     {
         float    x, y, z;

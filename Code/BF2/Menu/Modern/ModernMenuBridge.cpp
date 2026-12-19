@@ -312,6 +312,23 @@ public:
         return data::awards(out, reason);
     }
     void browse(const std::string& source) override { data::browse(source); }
+    void setFavourite(const modernmenu::ServerRow& server, bool favourite) override
+    {
+        data::setFavourite(server, favourite);
+    }
+    bool serverDetails(const modernmenu::ServerRow& server, std::vector<modernmenu::StatLine>& lines,
+                       std::vector<std::vector<std::string>>& players, std::string& mapImage) override
+    {
+        return data::serverDetails(server, lines, players, mapImage);
+    }
+    bool leaderboard(int board, std::vector<modernmenu::ListItem>& out, std::string& reason) override
+    {
+        return data::leaderboard(board, out, reason);
+    }
+    bool readGameFile(const std::string& path, std::string& data) override
+    {
+        return data::readGameFile(path, data);
+    }
     bool browsing() override { return data::browsing(); }
     bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision) override
     {

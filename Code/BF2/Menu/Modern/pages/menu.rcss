@@ -124,4 +124,18 @@ button.key { width: 260dp; margin: 0dp 0dp 0dp 8dp; padding: 2dp 8dp; background
 .row button.small { width: auto; margin: 0dp 0dp 0dp 8dp; padding: 2dp 10dp; background-color: #ffffff18; }
 .row button.small:hover { background-color: #ffffff30; }
 .row button.sure { background-color: #c0392b; }
+.row .star { width: 30dp; color: #f2a81d; }
+.tools button.on { background-color: #f2a81d; color: #101418; }
+input.text.tiny { width: 90dp; margin: 0dp 12dp 0dp 0dp; }
+.row .iconcell { width: 44dp; }
+.row .weaponcell { width: 140dp; }
+img { display: block; }
+img.icon { width: 36dp; }
+img.weapon { width: 128dp; }
+img.rank { width: 96dp; margin: 4dp 8dp; }
+img.map { width: 340dp; margin: 4dp 8dp; }
+.columns { display: flex; }
+.columns .column { display: block; flex: 1 1 0; }
+.columns .picture { display: block; flex: 0 0 356dp; }
+#multiplayer #servers { max-height: 240dp; }
 #demolist .num, #bookmarklist .num { width: 210dp; white-space: nowrap; overflow: hidden; }

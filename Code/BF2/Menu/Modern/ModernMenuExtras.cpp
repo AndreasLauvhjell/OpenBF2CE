@@ -470,6 +470,7 @@ bool unlocks(std::vector<modernmenu::ListItem>& out, int& available, std::string
                 modernmenu::ListItem row;
                 row.id = item.id;
                 row.enabled = item.status == 0 && cache.available > 0;
+                row.image = "game:Menu/HUD/Texture/Ingame/Weapons/Icons/Hud/Selection/" + definition.name + ".tga";
                 row.columns = { localised(definition.name, definition.name),
                                 item.status == 1 ? "Unlocked" : "Locked" };
                 out.push_back(row);
@@ -509,6 +510,8 @@ bool awards(std::vector<modernmenu::ListItem>& out, std::string& reason)
         const time_t when = static_cast<time_t>(award.when);
         modernmenu::ListItem row;
         row.id = award.id;
+        row.image = "game:Menu/External/FlashMenu/images/awards/front/AWARD_NAME_" + std::to_string(award.id)
+                  + (award.type == 1 ? "_" + std::to_string(award.level) : std::string()) + ".png";
         row.columns = { localised(award.name, award.name.empty() ? std::to_string(award.id) : award.name),
                         award.type == 1 ? std::to_string(award.level) : std::string(), h->formatDate(&when) };
         out.push_back(row);

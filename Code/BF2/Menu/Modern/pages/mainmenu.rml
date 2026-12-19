@@ -18,6 +18,7 @@
         <button class="account-only" onclick="show statistics">Statistics</button>
         <button class="account-only" onclick="show unlocks">Unlocks</button>
         <button class="account-only" onclick="show awards">Awards</button>
+        <button class="account-only" onclick="show leaderboard">Leaderboard</button>
         <button class="account-only" onclick="show demos">Demos</button>
         <button class="account-only" onclick="show mods">Mods</button>
         <button onclick="show profile">Profile</button>
@@ -100,10 +101,23 @@
             <button onclick="browse favourites">Favourites</button>
             <span id="browsing"></span>
         </div>
-        <div class="row header">
-            <span class="name">Server</span><span class="map">Map</span><span class="num">Players</span><span class="num">Ping</span>
+        <div class="tools">
+            <span>Search:</span>
+            <input type="text" class="text short" id="search"/>
+            <span>Max ping:</span>
+            <input type="text" class="text tiny" id="maxping"/>
         </div>
-        <div id="servers" class="scroll"></div>
+        <div class="tools">
+            <span>Hide:</span>
+            <button id="filter-full" onclick="filter full">Full</button>
+            <button id="filter-empty" onclick="filter empty">Empty</button>
+            <button id="filter-password" onclick="filter password">Password</button>
+            <button id="filter-favourites" onclick="filter favourites">Not favourites</button>
+        </div>
+        <div class="row header">
+            <span class="star"></span><span class="name">Server</span><span class="map">Map</span><span class="num">Players</span><span class="num">Ping</span>
+        </div>
+        <div id="servers" class="scroll short"></div>
         <div class="tools">
             <span>Password:</span>
             <input type="password" class="text short" id="password"/>
@@ -114,6 +128,7 @@
             <input type="text" class="text short" id="address"/>
             <button onclick="join" sound="playNow">Join address</button>
         </div>
+        <div id="details" class="scroll short"></div>
     </div>
 
     <div class="panel" id="video" settings="video">
@@ -201,6 +216,16 @@
         </div>
         <div class="row header"><span class="name">Action</span><span class="key">Key</span><span class="key">Second key</span></div>
         <div id="bindings"></div>
+    </div>
+
+    <div class="panel wide" id="leaderboard">
+        <h2>Leaderboard</h2>
+        <div class="tools">
+            <button onclick="board 0">Overall</button>
+            <button onclick="board 2">Commander</button>
+            <button onclick="board 3">Teamwork</button>
+        </div>
+        <div id="leaders" class="scroll"></div>
     </div>
 
     <div class="panel" id="statistics">

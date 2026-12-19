@@ -64,6 +64,8 @@ struct ServerRow
     int         queryPort = 0;
     int         hostPort = 0;
     bool        password = false;
+    bool        favourite = false;
+    std::string mod;                                   // empty until the server answers
 };
 
 struct ProfileRow
@@ -83,6 +85,8 @@ struct StatTable
 {
     std::vector<StatLine>                 general;
     std::vector<std::vector<std::string>> kits;        // name, time, kills, deaths
+    std::vector<std::string>              kitImages;   // one per kits row
+    std::string                           rankImage;
 };
 
 // One action on the key binding page. negative is the second direction of an axis (left, back, down).
@@ -102,6 +106,7 @@ struct ListItem
     std::vector<std::string> columns;
     bool                     enabled = true;           // the row's action can be used
     bool                     extra = false;            // demos: none; mods: has a home page
+    std::string              image;                    // "game:<file of the game>", may be empty
 };
 
 // A frame of a movie that the renderer plugin plays. u and v bound the picture inside the texture.
@@ -187,6 +192,11 @@ public:
     virtual bool browsing() = 0;
     virtual bool serverList(std::vector<ServerRow>& out, long long& revision) = 0;
     virtual void joinListed(const ServerRow& server, const std::string& password) = 0;
+    // Favourite servers are saved in the profile.
+    virtual void setFavourite(const ServerRow& server, bool favourite) = 0;
+    // Asks the server itself (waits for the answer). players: name, team, score, deaths.
+    virtual bool serverDetails(const ServerRow& server, std::vector<StatLine>& lines,
+                               std::vector<std::vector<std::string>>& players, std::string& mapImage) = 0;
 
     // Profiles.
     virtual bool loggedIn() = 0;
@@ -197,6 +207,12 @@ public:
 
     // Statistics of the logged in online account. False: reason says why.
     virtual bool playerStats(StatTable& out, std::string& reason) = 0;
+    // One board of the statistics server: 0 overall, 2 commander, 3 teamwork (top 20).
+    // columns: place, name, score, time; image: the rank icon.
+    virtual bool leaderboard(int board, std::vector<ListItem>& out, std::string& reason) = 0;
+
+    // A file from the game's search paths and archives, for "game:" image sources.
+    virtual bool readGameFile(const std::string& path, std::string& data) = 0;
 
     // A menu sound by its name in MenuSounds.con.
     virtual void playSound(const std::string& name) = 0;

@@ -17,6 +17,11 @@ void browse(const std::string& source);
 bool browsing();
 bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision);
 void joinListed(const modernmenu::ServerRow& server, const std::string& password);
+void setFavourite(const modernmenu::ServerRow& server, bool favourite);
+bool serverDetails(const modernmenu::ServerRow& server, std::vector<modernmenu::StatLine>& lines,
+                   std::vector<std::vector<std::string>>& players, std::string& mapImage);
+bool leaderboard(int board, std::vector<modernmenu::ListItem>& out, std::string& reason);
+bool readGameFile(const std::string& path, std::string& data);
 
 std::vector<modernmenu::ProfileRow> profiles();
 bool login(int index, const std::string& password);
