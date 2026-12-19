@@ -47,6 +47,7 @@
 #include <cstdlib>
 #include "../Core/Mt/MtSwitches.h"
 #include "../Core/Mt/RenderThread.h"   // [TEMP] 005 step 4b: openbf2.mt.render 3 needs a multithreaded device
+#include "DeviceStream.h"    // openbf2.mt.deviceThread
 
 namespace dice {
 namespace hfe {
@@ -991,6 +992,8 @@ bool createPrimaryD3DDevice(void* renderer)
         }
     }
 
+    b->device = deviceStreamWrap(b->device);        // [CHOSEN, not recovered] openbf2.mt.deviceThread
+
     // GetSwapChain is IDirect3DDevice9 vtable +56 (slot 14). The original checks `>= 0`, i.e.
     // succeeded, not `== D3D_OK`.
     IDirect3DSwapChain9* swapChain = 0;
@@ -1074,6 +1077,8 @@ bool createD3DDeviceAndSwapChains(void* renderer)
             return false;
         }
     }
+
+    b->device = deviceStreamWrap(b->device);        // [CHOSEN, not recovered] openbf2.mt.deviceThread
 
     // IDirect3DDevice9::GetSwapChain - vtable +56, slot 14.
     IDirect3DSwapChain9* swapChain0 = 0;

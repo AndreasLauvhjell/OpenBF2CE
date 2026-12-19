@@ -53,6 +53,7 @@
 #include <cstdlib>
 #include <stddef.h>
 #include <string.h>
+#include "DeviceStream.h"    // openbf2.mt.deviceThread
 
 #if defined(_MSC_VER)
 extern "C" int __cdecl _purecall();
@@ -896,6 +897,7 @@ void* postProductionCreateSineTexture()
     D3DXCreateTexture(device, 0x100, 0x100, 1, D3DUSAGE_DYNAMIC, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT,
                       &texture);
     D3DLOCKED_RECT locked;
+    deviceStreamSync();
     texture->LockRect(0, &locked, 0, D3DLOCK_DISCARD);
     const float kStep = 0.0245436933f;                       // 0x3CC90FDB, 2pi / 256
     for (int y = 0; y < 0x100; ++y)

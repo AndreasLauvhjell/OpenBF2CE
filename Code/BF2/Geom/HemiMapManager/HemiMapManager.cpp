@@ -21,6 +21,7 @@
 #include <cstring>
 #include <new>
 #include <vector>
+#include "../../RendDX9/DeviceStream.h"    // openbf2.mt.deviceThread
 
 namespace dice {
 namespace hfe {
@@ -428,6 +429,7 @@ bool HemiMapManager::makeHemiMap(unsigned long resolution, HemiMapName outputNam
         dx9rend::textureGetLevelSurface(conversionTexture, 0u, 0x7FFFFFFFu);
     IDirect3DSurface9* const lightingSurface =
         dx9rend::textureGetLevelSurface(lightingTexture, 0u, 0x7FFFFFFFu);
+    dx9rend::deviceStreamSync();
     D3DXLoadSurfaceFromSurface(
         conversionSurface, 0, 0, lightingSurface, 0, 0, 4u, 1u);
     conversionSurface->Release();

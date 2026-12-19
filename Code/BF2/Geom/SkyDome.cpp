@@ -34,6 +34,7 @@
 #include <cstddef>
 #include <new>
 #include <vector>
+#include "../RendDX9/DeviceStream.h"    // openbf2.mt.deviceThread
 
 namespace dice {
 namespace hfe {
@@ -193,7 +194,7 @@ int queryReadOcclusionResult(void* query)
     if (issued)
     {
         const int previous = *samples;
-        if (d3d->GetData(samples, 4, 0) == D3D_OK)
+        if (dx9rend::deviceQueryGetData(d3d, samples, 4, 0) == D3D_OK)
         {
             queryField<unsigned int>(query, 0x10) = dx9rend::rendererFrameOrdinal();
             const int result = *samples;
@@ -225,7 +226,7 @@ void queryToggleBeginEnd(void* query)
         return;
     unsigned char& toggle = queryField<unsigned char>(query, 0x18);
     const bool wasEnd = (toggle != 0);
-    d3d->Issue(static_cast<DWORD>((wasEnd ? 0 : 1) + 1));
+    dx9rend::deviceQueryIssue(d3d, static_cast<DWORD>((wasEnd ? 0 : 1) + 1));
     toggle = static_cast<unsigned char>(wasEnd ? 0 : 1);
     if (wasEnd)
         issued = 1;

@@ -109,6 +109,8 @@ enum Item
     DirectParams,       // 0|1  client: the Ra shaders' parameters go to the registers they feed, not through the D3DX effect (default 1)
     WorldBeside,        // 0|1  client, with listJob, listStages and overgrowthList: the draw flushes the world queues while the plants are recorded and draws the plants after them (default 1)
     FrameRest,          // 0|1  client, with frameValues and tailOverlap: the draw gets post-processing, the sun flare and the light colours as values of its own frame (default 1)
+    DeviceThread,       // 0|1  client, render 6: the Direct3D calls of the draw are made by the thread bf2-device (default 0: under test)
+    FewCores,           // 0|1  client: with fewer than 4 physical cores the switches that need a core of their own are held down (default 1)
     ItemCount
 };
 
@@ -116,7 +118,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "worldBeside", "frameRest" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "worldBeside", "frameRest", "deviceThread", "fewCores" };
     return names[item];
 }
 
@@ -142,7 +144,8 @@ struct TraceThread
 
 struct Table
 {
-    int value[ItemCount];
+    int value[ItemCount];   // in use now; applyLimits can hold it below the chosen value
+    int chosen[ItemCount];  // from BF2_MT or the console
     int generation;         // incremented by every console change; threads compare it to notice a change
     // The fields below change while the threads run; they start a new cache line so that the read-mostly switch values above
     // are not invalidated in the other cores (false sharing).
@@ -245,6 +248,9 @@ inline void initialise(Table& t)
     t.value[WorldBeside] = 1;
     t.value[FrameRest] = 1;
     t.value[HudJob] = 1;
+    t.value[DeviceThread] = 0;
+    t.value[FewCores] = 1;
+    std::memcpy(t.chosen, t.value, sizeof(t.chosen));
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
@@ -263,6 +269,7 @@ inline void initialise(Table& t)
             p += n;
         }
     }
+    std::memcpy(t.chosen, t.value, sizeof(t.chosen));
 }
 
 inline Table& table()
@@ -306,7 +313,29 @@ template <int N> void set(int v)
     if (N == FramesInFlight) { if (v < 1) v = 1; if (v > 3) v = 3; }
     if (N == Workers && v > 16) v = 16;
     table().value[N] = v;
+    table().chosen[N] = v;
     ++table().generation;
+}
+
+/// The values the next frame uses: the chosen ones, held down where this computer has too few cores for them. Returns whether a
+/// value changes. `physicalCores` are those the process may use. Game thread, at a frame boundary. Where nothing is held down
+/// the values are left alone.
+inline bool limitedValues(int physicalCores, int (&wanted)[ItemCount])
+{
+    const Table& t = table();
+    static bool held = false;
+    const bool few = t.chosen[FewCores] && physicalCores < 4;
+    if (!few && !held)
+        return false;
+    held = few;
+    std::memcpy(wanted, t.chosen, sizeof(wanted));
+    if (few)
+    {
+        wanted[Workers] = 0;
+        if (physicalCores <= 1)
+            wanted[Render] = 0;
+    }
+    return std::memcmp(wanted, t.value, sizeof(wanted)) != 0;
 }
 
 inline int value(Item item)                 { return table().value[item]; }

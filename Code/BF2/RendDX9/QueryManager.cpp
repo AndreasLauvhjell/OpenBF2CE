@@ -19,6 +19,7 @@
 #include <new>
 #include <set>
 #include <stddef.h>
+#include "DeviceStream.h"    // openbf2.mt.deviceThread
 
 namespace dice {
 namespace hfe {
@@ -397,7 +398,7 @@ void queryIssueEnd(void* query)
     *issued = 0;
     if (q->d3dQuery())
     {
-        q->d3dQuery()->Issue(D3DISSUE_END);
+        deviceQueryIssue(q->d3dQuery(), D3DISSUE_END);
         *issued = 1;
     }
 }
@@ -409,7 +410,7 @@ void queryWaitDone(void* query)
     unsigned char* issued = &q->issued();                  // +0x19
     if (*issued)
     {
-        while (q->d3dQuery()->GetData(0, 0, D3DGETDATA_FLUSH) == S_FALSE)
+        while (deviceQueryGetData(q->d3dQuery(), 0, 0, D3DGETDATA_FLUSH) == S_FALSE)
         {
         }
         *issued = 0;

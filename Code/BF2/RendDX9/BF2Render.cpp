@@ -118,6 +118,7 @@
 #include "../Core/Mt/MtSwitches.h"
 #include "../Core/Mt/AnimProbe.h"          // [TEMP] render block split
 #include "../Core/PerfCache.h"           // [TEMP] 004F
+#include "DeviceStream.h"    // openbf2.mt.deviceThread
 
 namespace dice {
 namespace hfe {
@@ -4323,12 +4324,19 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     static long long s_lastEnd = 0;     // [TEMP] Q2 draw thread timeline
                     const long long q0 = ::dice::hfe::mt::nowNs();
                     g_drawTP1 = g_drawTP2 = 0;
+                    struct Stream                                   // openbf2.mt.deviceThread; also when the draw throws
+                    {
+                        Stream()  { deviceStreamBegin(); }
+                        ~Stream() { deviceStreamEnd(); }
+                        void end() { deviceStreamEnd(); }
+                    } stream;
                     if (c->multisample)
                         stateManagerSetRenderStatePersistent(161, 1);
                     if (c->postPrepare)
                         postProductionPrepare();
                     ::dice::hfe::frametiming::quietThread() = true;
                     c->self->drawStage(c->time, c->timeF, 0);
+                    stream.end();
                     ::dice::hfe::frametiming::quietThread() = false;
                     const long long q1 = ::dice::hfe::mt::nowNs();
                     ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
@@ -7949,6 +7957,7 @@ bool Renderer::slot_0x5C(const std::string& name, void* bitmap, bool reupload, b
         *width = dims[0];
     if (height)
         *height = dims[1];
+    deviceStreamSync();
     D3DXLoadSurfaceFromSurface(scratch, 0, 0, level, 0, 0, 0x80004u, 0);
     level->Release();
     if (::renddx9ref::refDec(texture->refCount) == 0)

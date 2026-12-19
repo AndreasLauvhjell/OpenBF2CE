@@ -27,6 +27,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include "DeviceStream.h"    // openbf2.mt.deviceThread
 
 namespace dice {
 namespace hfe {
@@ -426,6 +427,7 @@ void rendererCaptureScreen(RendDX9Base* b)
                                            captureFormat, D3DPOOL_SCRATCH, &capture, 0);   // +0x90
     IDirect3DSurface9* backBuffer = 0;
     b->swapChains[0]->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &backBuffer);               // +0x14
+    deviceStreamSync();
     D3DXLoadSurfaceFromSurface(capture, 0, 0, backBuffer, 0, 0, D3DX_FILTER_NONE, 0);
 
     std::string pngName;

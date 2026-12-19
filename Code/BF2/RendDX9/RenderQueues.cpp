@@ -48,6 +48,7 @@
 #include "../Core/Mt/MtSwitches.h"   // [TEMP] 005 openbf2.mt.packet
 #include "../Core/Mt/JobPool.h"      // openbf2.mt.objectJobs
 #include "../Core/Mt/RenderThread.h"   // [TEMP] 005 step 4: shutdown before the image unloads
+#include "DeviceStream.h"    // openbf2.mt.deviceThread
 
 namespace dice {
 namespace hfe {
@@ -2391,6 +2392,7 @@ void destroyRenderEntryPool()
 {
     ::dice::hfe::mt::RenderThread::instance().shutdown();   // [TEMP] 005 step 4: the render thread ends with the pool
     ::dice::hfe::mt::RenderThread::extract().shutdown();
+    deviceStreamShutdown();
     for (unsigned int side = 0; side < 2; ++side)
     {
     RenderEntryPool* const pool = static_cast<RenderEntryPool*>(side ? g_renderEntryPoolSide1 : g_renderEntryPool);
