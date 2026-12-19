@@ -423,6 +423,7 @@ BF2_MT_CONSOLE("mt.tailJobs", TailJobs)
 BF2_MT_CONSOLE("mt.worldAnimJobs", WorldAnimJobs)
 BF2_MT_CONSOLE("mt.aiThread", AiThread)
 BF2_MT_CONSOLE("mt.interpFast", InterpFast)
+BF2_MT_CONSOLE("mt.shadowEarly", ShadowEarly)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

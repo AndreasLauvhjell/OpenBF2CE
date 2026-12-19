@@ -1647,7 +1647,10 @@ void shiftShadowFrustumTowardLight(Frustum& frustum, float distance)
 // PE 0x10164DC0, candidate gather at 0x10164E33.
 // Gathers directional-shadow candidates using the camera frustum and light basis.
 // Caller-owned basis and sweep classifier remain valid through the entire shadow pass.
-void buildShadowCandidateSet(void* self, Mat4& lightBasis, ShadowSweepClassifier& classifier)
+// cameraFrustum, shadowFrustum and candidates are the manager's own, or those of the early search (shadowGatherEarly).
+void buildShadowCandidateSet(void* self, Mat4& lightBasis, ShadowSweepClassifier& classifier,
+                             Frustum& cameraFrustum, Frustum& shadowFrustum,
+                             std::vector<world::IObject*>& candidates)
 {
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();   // renderer +0x48
     const Mat4& viewMatrix = *view->getViewMatrixPtr();                     // view +0x64
@@ -1656,16 +1659,14 @@ void buildShadowCandidateSet(void* self, Mat4& lightBasis, ShadowSweepClassifier
     world::LightSource* const sky = lm(self).skyLight;
     (void)sky->getAbsoluteDirection();                                      // +0x180, discarded
 
-    Frustum& cameraFrustum = lm(self).cameraFrustum;
     rendmath::frustumAssign(cameraFrustum, *view->getFrustumPtr());                                 // +0x74,
     rendmath::frustumSetFarDist(cameraFrustum, lm(self).shadowDistance);
 
     buildShadowLightBasis(sky, lightBasis);
-    lightBasis.m[12] = lightBasis.m[12] + lm(self).cameraFrustum.m_transformation.m[12];
-    lightBasis.m[13] = lightBasis.m[13] + lm(self).cameraFrustum.m_transformation.m[13];
-    lightBasis.m[14] = lightBasis.m[14] + lm(self).cameraFrustum.m_transformation.m[14];
+    lightBasis.m[12] = lightBasis.m[12] + cameraFrustum.m_transformation.m[12];
+    lightBasis.m[13] = lightBasis.m[13] + cameraFrustum.m_transformation.m[13];
+    lightBasis.m[14] = lightBasis.m[14] + cameraFrustum.m_transformation.m[14];
 
-    Frustum& shadowFrustum = lm(self).shadowFrustum;
     rendmath::frustumSetOrtho(shadowFrustum, 1.0f, 1.0f, 0.01f, 1.0f, lightBasis);
     fitShadowFrustumAllPlanes(shadowFrustum, cameraFrustum.m_corners, false);
 
@@ -1697,7 +1698,6 @@ void buildShadowCandidateSet(void* self, Mat4& lightBasis, ShadowSweepClassifier
         static_cast<IDebugRenderer*>(g_DebugRenderer)->queueFrustum(debugCamera, 0xFFFFFFu, 0);
     }
 
-    std::vector<world::IObject*>& candidates = lm(self).shadowCandidates;
     LocalBoundingBox bounds;                                                // [ebp-0x2B8]
     constructShadowSweepClassifier(classifier, cameraFrustum,
                                    sky->getDirection());
@@ -5046,9 +5046,8 @@ void constructDestroyableShadowPredicator(DestroyableShadowPredicator& predicate
 // ({vptr 0x1021EC58, 0}; slot 0, 0x10169A70, is the object template's +0x4C implementation test) -
 // both with null bounds, type 2 and `true`. The sweep filter belongs to the followers alone; the
 // quality-three map queries without it.
-void queryStaticShadowCasters(void* manager, const Frustum& frustum)
+void queryStaticShadowCasters(const Frustum& frustum, std::vector<world::IObject*>& destination)
 {
-    std::vector<world::IObject*>& destination = lm(manager).staticShadowCasters;
     destination.clear();
     DestroyableShadowPredicator predicate;
     constructDestroyableShadowPredicator(predicate);
@@ -5060,6 +5059,51 @@ void queryStaticShadowCasters(void* manager, const Frustum& frustum)
     for (std::vector<world::IObject*>::const_iterator it = hostObjects.begin();
          it != hostObjects.end(); ++it)
         destination.push_back(*it);
+}
+
+void queryStaticShadowCasters(void* manager, const Frustum& frustum)
+{
+    queryStaticShadowCasters(frustum, lm(manager).staticShadowCasters);
+}
+
+// [CHOSEN, not recovered] openbf2.mt.shadowEarly: the two grid searches of the directional pass (candidates and followers), made by
+// a job beside the object pass of the same frame. The game thread resets it when the previous shadow pass is over; the job
+// fills it and has ended before the draw is posted; the shadow pass takes it once. Without it the pass searches itself.
+struct ShadowGather
+{
+    ShadowGather() : ready(false) {}
+    bool                         ready;
+    Mat4                         lightBasis;
+    Frustum                      cameraFrustum;
+    Frustum                      shadowFrustum;
+    ShadowSweepClassifier        classifier;        // points into cameraFrustum
+    std::vector<world::IObject*> candidates;
+    std::vector<world::IObject*> followers;
+};
+
+ShadowGather& shadowGather()
+{
+    static ShadowGather gather;
+    return gather;
+}
+
+void fillShadowGather(void* manager, ShadowGather& gather)
+{
+    gather.classifier.away.clear();
+    gather.classifier.toward.clear();
+    gather.candidates.clear();
+    gather.followers.clear();
+    buildShadowCandidateSet(manager, gather.lightBasis, gather.classifier, gather.cameraFrustum,
+                            gather.shadowFrustum, gather.candidates);
+    if (!gather.candidates.empty())
+    {
+        Frustum shifted(gather.shadowFrustum);
+        shiftShadowFrustumTowardLight(shifted, lm(manager).shadowPullbackDistance);
+        queryStaticShadowCasters(shifted, gather.followers);
+        if (lm(manager).shadowUseSweepTest)
+            filterShadowCandidates(gather.classifier, gather.followers);
+    }
+    gather.ready = true;
 }
 
 // 0x101652CF..0x10165310 (after the TSM target is bound) and 0x101669A2..0x10166A60 (per record in
@@ -5342,15 +5386,21 @@ void buildDirectionalRecord(void* manager, world::IObject* object, Mat4& lightBa
 // Attaches geometry to the first shadow record and extends the caster near plane over
 // collision bounds. shifted remains available for quality-three collection.
 void attachDirectionalFollowers(void* manager, Frustum& shifted, Frustum& casterFrustum,
-                                const ShadowSweepClassifier& classifier)
+                                const ShadowSweepClassifier& classifier,
+                                const std::vector<world::IObject*>* found)
 {
     std::vector<LightShadowRecord>& records = lm(manager).directionalRecords;
     LightShadowRecord* const firstRecord = records.data();                // [ebp-0x24]
     shiftShadowFrustumTowardLight(shifted, lm(manager).shadowPullbackDistance);
-    queryStaticShadowCasters(manager, shifted);
     std::vector<world::IObject*>& followers = lm(manager).staticShadowCasters;
-    if (lm(manager).shadowUseSweepTest)
-        filterShadowCandidates(classifier, followers);
+    if (found)
+        followers = *found;                                                // openbf2.mt.shadowEarly: the same search and filter
+    else
+    {
+        queryStaticShadowCasters(manager, shifted);
+        if (lm(manager).shadowUseSweepTest)
+            filterShadowCandidates(classifier, followers);
+    }
 
     for (world::IObject** it = followers.data();
          it != followers.data() + followers.size(); ++it)
@@ -5519,7 +5569,7 @@ void renderHighQualityShadowMap(void* manager, const Frustum& casterFrustum,
 // Builds directional-shadow candidates, transforms, records, and TSM draws, then attaches
 // followers and renders the quality-three static map. Resets viewport/scissor afterward.
 
-void renderDirectionalShadowMaps(void* manager)
+void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
 {
     // renderer +0x74, then VideoOptions +0x04 with 4 - asked once, kept in
     // [ebp-0xAC] for the four quality-three tests. Every test is unsigned (`jb`).
@@ -5537,7 +5587,16 @@ void renderDirectionalShadowMaps(void* manager)
 
     Mat4 lightBasis;                                                       // [ebp-0x228]
     ShadowSweepClassifier classifier;                                      // [ebp-0x27C]
-    buildShadowCandidateSet(manager, lightBasis, classifier);
+    if (gather)
+    {
+        lightBasis = gather->lightBasis;
+        lm(manager).cameraFrustum = gather->cameraFrustum;
+        lm(manager).shadowFrustum = gather->shadowFrustum;
+        lm(manager).shadowCandidates = gather->candidates;                 // the classifier is not needed: the followers are found
+    }
+    else
+        buildShadowCandidateSet(manager, lightBasis, classifier, lm(manager).cameraFrustum,
+                                lm(manager).shadowFrustum, lm(manager).shadowCandidates);
 
     // the records `resize(0, Record())`. no
     // candidate, no pass - the classifier's two vectors are released on the way out.
@@ -5591,7 +5650,8 @@ void renderDirectionalShadowMaps(void* manager)
     {
         Frustum shifted(lm(manager).shadowFrustum);                 // [ebp-0x688], 0x100F58A0
         long long tempFollow = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 3
-        attachDirectionalFollowers(manager, shifted, casterFrustum, classifier);
+        attachDirectionalFollowers(manager, shifted, casterFrustum, classifier,
+                                   gather ? &gather->followers : 0);
         tempFollow = ::dice::hfe::frametiming::probeSince(
             ::dice::hfe::frametiming::PrShAttach, tempFollow);   // [TEMP]
         ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShFollowerCount,
@@ -6821,6 +6881,9 @@ bool RD9_THUNK lm_getShadowStaticFeature(void* self RD9_THUNK_EDX)
 void RD9_THUNK lm_renderShadowMaps(void* self RD9_THUNK_EDX)
 {
     LightSetLock lightSetLock;
+    ShadowGather& gather = shadowGather();
+    const bool gathered = gather.ready;         // openbf2.mt.shadowEarly: good for this frame only
+    gather.ready = false;
     if (!lm(self).skyLight
         || !lm(self).dynamicShadowsEnabled
         || !lm(self).shadowUpdatesEnabled)
@@ -6831,7 +6894,7 @@ void RD9_THUNK lm_renderShadowMaps(void* self RD9_THUNK_EDX)
     dx9rend::stateManagerSetRenderState(161, 0);
     // ONE call, the candidate half now runs inside it (G3).
     if (!dx9rend::rendererPerformanceFlag(20))
-        renderDirectionalShadowMaps(self);
+        renderDirectionalShadowMaps(self, gathered ? &gather : 0);
     g_shadowRecordOrdinal = 0;
 
     long long tempProbe = ::dice::hfe::frametiming::probeStart();   // [TEMP] split probe 2
@@ -10291,6 +10354,21 @@ void xpClearAndResetCoordinator()
 // collectors, emits geometry->LightSource pairs into coordinator +0xA4, then finalizes the
 // LightMerger (+0xB0). The merger's input map has no producer in the shipped image, so the
 // finalizer only clears its dirty byte; it does not consume or clear the +0xA4 pairs.
+void shadowGatherReset()
+{
+    shadowGather().ready = false;
+}
+
+// openbf2.mt.shadowEarly, a side job of the object pass. The same tests as the shadow pass; the debug frustums stay with it.
+void shadowGatherEarly()
+{
+    void* const manager = g_LightManager;
+    if (!manager || !lm(manager).skyLight || !lm(manager).dynamicShadowsEnabled || !lm(manager).shadowUpdatesEnabled
+        || lm(manager).showFrustums || dx9rend::rendererPerformanceFlag(20))
+        return;
+    fillShadowGather(manager, shadowGather());
+}
+
 void prepareLightFrame(double time)
 {
     resetXpTransientState();

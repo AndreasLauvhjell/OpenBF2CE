@@ -247,6 +247,7 @@ void roadCompiledRendererSetDepthBias(float value);
 void* roadCompiledRendererListener();
 }
 
+namespace geom { void shadowGatherReset(); void shadowGatherEarly(); }          // openbf2.mt.shadowEarly, Geom/XpLightManager.cpp
 namespace geom { void nametagManagerUpdateEarly(); void terrainCullEarly(); }   // [TEMP] 005 step 6, Geom/NametagManager.cpp
 
 namespace dx9rend {
@@ -306,6 +307,9 @@ static bool g_ringTerrainDone = false;
 static void tailNametags(void*)         { geom::nametagManagerUpdateEarly(); }
 static void tailParticles(void* time)   { geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(*static_cast<const float*>(time)); }
 static void tailTerrain(void*)          { geom::terrainCullEarly(); }
+// openbf2.mt.shadowEarly [CHOSEN, not recovered]: the object searches of the shadow maps, beside the object pass too.
+static void tailShadows(void*)          { geom::shadowGatherEarly(); }
+static bool g_hudPrepLate = false;      // openbf2.mt.shadowEarly: viewUpdateStage leaves the HUD update to renderFrame
 static bool g_drawParticleEndDone = false; // draw thread only: particleSystemManagerEndFrame already ran at phase 2
 static bool g_ringWeatherDone = false;   // render 6 / G2
 static bool g_ringUndergrowthDone = false;
@@ -2542,7 +2546,8 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         // BF2Engine +0x38, the clamped mainLoop delta (see RendMisc/IRenderer.h). The old carrier
         // here bit-cast an int "frame index", which reached the HUD as a denormal ~0 and froze
         // every HUD easing - most visibly the spawn map, which never grew to full size.
-        hudManagerFramePrep(deltaTime);
+        if (!g_hudPrepLate)
+            hudManagerFramePrep(deltaTime);
         ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpHudPrep);   // [TEMP]
 
         // PE 0x1002FDF8..0x1002FE03: the environment-map selection step, the same call
@@ -2586,6 +2591,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRShadows);   // [CHOSEN, not recovered] frame timing
             g_drawTP1 = ::dice::hfe::mt::nowNs();   // [TEMP] Q2
             ::dice::hfe::mt::setDrawPhase(1);    // [TEMP] 005 render 5: the shadow maps were the last part to read the object poses
+            if (::dice::hfe::mt::onOverlappedDrawThread())
+                ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
 
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
             flushRenderTargetsSeam();
@@ -3262,7 +3269,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (sw(1693) && m_objectDrawer)
             {
                 typedef void (__thiscall* TimeFn)(void*, float);
-                passjobs::SideJob tail[3];
+                passjobs::SideJob tail[4];
                 unsigned int tailCount = 0;
                 const bool tailOn = ::dice::hfe::mt::value(::dice::hfe::mt::TailJobs) != 0;
                 const bool tailTags = tailOn && ::dice::hfe::mt::value(::dice::hfe::mt::RingNametags)
@@ -3277,6 +3284,16 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 if (tailTags)   { const passjobs::SideJob job = { tailNametags, 0 };       tail[tailCount++] = job; }
                 if (tailFx)     { const passjobs::SideJob job = { tailParticles, const_cast<float*>(&timeF) }; tail[tailCount++] = job; }
                 if (tailGround) { const passjobs::SideJob job = { tailTerrain, 0 };        tail[tailCount++] = job; }
+                // The previous draw has used its own search results: ringSafe holds this thread until its shadow maps are done.
+                if (ringSafeMode && ::dice::hfe::mt::drawHasPassed(1))
+                {
+                    geom::shadowGatherReset();
+                    if (tailOn && ::dice::hfe::mt::value(::dice::hfe::mt::ShadowEarly))
+                    {
+                        const passjobs::SideJob job = { tailShadows, 0 };
+                        tail[tailCount++] = job;
+                    }
+                }
                 passjobs::setSideJobs(tail, tailCount);
                 passjobs::setAllowed(true);     // openbf2.mt.objectJobs: renderPacketExtractBegin below ends the pass
                 reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(m_objectDrawer, timeF);
@@ -3480,7 +3497,90 @@ bool Renderer::renderFrame(double time, float deltaTime)
         postProductionModeSelectorUpdate(g_renderTargetSystem);
 
         ::dice::hfe::mt::segMark(::dice::hfe::mt::SegFrameSetup);   // [TEMP]
+        // Hands the draw to the render thread. With openbf2.mt.shadowEarly before the HUD update, else after everything.
+        const auto postOverlappedDraw = [&]()
+        {
+            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; };
+            static OverlapCall oc;                // lives on: the render thread reads it after this function returns
+            oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
+            oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1;
+            oc.inputStamp = ::dice::hfe::frametiming::currentInputStamp();   // [TEMP]
+            if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
+            {
+                // render 6 row 1: hand the draw its own copy of the view. The draw before this one has ended (the game thread waits
+                // for it before it writes the camera), so the slot is free; the slots alternate for the later rows.
+                const unsigned int slotIndex = g_viewSnapshotNext++ & 1u;
+                ViewSnapshot& slot = g_viewSnapshot[slotIndex];
+                oc.view = Rend::renderViewCopyConstruct(slot.bytes, *getRenderView());
+                // row 3: the ObjectDrawer's sets and flags as this frame's cull left them.
+                if (m_objectDrawer)
+                {
+                    geom::ObjectDrawer* const real = static_cast<geom::ObjectDrawer*>(m_objectDrawer);
+                    if (!g_drawerSnapshot[slotIndex])
+                        g_drawerSnapshot[slotIndex] = new geom::ObjectDrawer(*real);   // never freed, never released
+                    else
+                        *g_drawerSnapshot[slotIndex] = *real;
+                    g_drawerSnapshot[slotIndex]->m_renderView = oc.view;     // the copy must not name the live view
+                    oc.drawer = g_drawerSnapshot[slotIndex];
+                }
+                oc.side = renderRingSide();
+                oc.arena = renderRingNewestArena();
+            }
+            ::dice::hfe::mt::setDrawInFlight(true);
+            ::dice::hfe::mt::RenderThread::instance().post(
+                [](void* p)
+                {
+                    OverlapCall* c = static_cast<OverlapCall*>(p);
+                    ::dice::hfe::mt::setDrawThread();
+                    ::dice::hfe::frametiming::drawInputStamp() = c->inputStamp;   // [TEMP]
+                    g_drawViewOverride = c->view;
+                    g_drawDrawerOverride = c->drawer;
+                    if (c->view)
+                        renderRingSetSide(c->side, c->arena);
+                    static long long s_lastEnd = 0;     // [TEMP] Q2 draw thread timeline
+                    const long long q0 = ::dice::hfe::mt::nowNs();
+                    g_drawTP1 = g_drawTP2 = 0;
+                    c->self->drawStage(c->time, c->timeF, 0);
+                    const long long q1 = ::dice::hfe::mt::nowNs();
+                    ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
+                    c->self->presentTail(c->doPresent);
+                    const long long q2 = ::dice::hfe::mt::nowNs();
+                    if (g_drawTP1 && g_drawTP2 && s_lastEnd)
+                    {
+                        ::dice::hfe::mt::addDrawNs(0, g_drawTP1 - q0);
+                        ::dice::hfe::mt::addDrawNs(1, g_drawTP2 - g_drawTP1);
+                        ::dice::hfe::mt::addDrawNs(2, q1 - g_drawTP2);
+                        ::dice::hfe::mt::addDrawNs(3, q2 - q1);
+                        ::dice::hfe::mt::addDrawNs(4, q0 - s_lastEnd);
+                        ::dice::hfe::mt::addDrawNs(5, q1 - q0);
+                        ::dice::hfe::mt::addDrawNs(6, 1);
+                    }
+                    s_lastEnd = q2;
+                    g_drawViewOverride = 0;
+                    g_drawDrawerOverride = 0;
+                    renderRingSetSide(0, -1);
+                },
+                &oc);
+        };
+        // [CHOSEN, not recovered] openbf2.mt.shadowEarly: the render thread has nothing to do at this time and the game thread would
+        // wait for its shadow maps afterwards (they read the object poses). So the draw is posted now with the gate closed: it
+        // draws the shadow maps while this thread updates the HUD, and goes on when the frame is complete. Only when the early
+        // phase has done everything else that the code below does for the draw.
+        const bool shadowEarly = overlap && ringFrame && g_ringExtractDone && g_ringUpdateDone && g_ringNametagsDone && g_ringTerrainDone
+                              && g_ringParticlesDone && g_ringWeatherDone && g_ringUndergrowthDone
+                              && ::dice::hfe::mt::value(::dice::hfe::mt::ShadowEarly);
+        bool drawPosted = false;
+        g_hudPrepLate = shadowEarly;
         viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
+        g_hudPrepLate = false;
+        if (shadowEarly)
+        {
+            const ::dice::hfe::mt::ParallelRegion region;       // both threads ask the objects now: lazy caches take their lock
+            ::dice::hfe::mt::closeDrawGate();
+            postOverlappedDraw();
+            drawPosted = true;
+            hudManagerFramePrep(deltaTime);
+        }
         ::dice::hfe::mt::segMark(::dice::hfe::mt::SegUpdateStage);   // [TEMP]
         g_ringUpdateDone = false;
         g_ringParticlesDone = false;
@@ -3513,67 +3613,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
             StageCall call = { this, time, timeF, movie };
             if (overlap)
             {
-                struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; };
-                static OverlapCall oc;                // lives on: the render thread reads it after this function returns
-                oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
-                oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1;
-                oc.inputStamp = ::dice::hfe::frametiming::currentInputStamp();   // [TEMP]
-                if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
-                {
-                    // render 6 row 1: hand the draw its own copy of the view. The draw before this one has ended (the game thread waits
-                    // for it before it writes the camera), so the slot is free; the slots alternate for the later rows.
-                    const unsigned int slotIndex = g_viewSnapshotNext++ & 1u;
-                    ViewSnapshot& slot = g_viewSnapshot[slotIndex];
-                    oc.view = Rend::renderViewCopyConstruct(slot.bytes, *getRenderView());
-                    // row 3: the ObjectDrawer's sets and flags as this frame's cull left them.
-                    if (m_objectDrawer)
-                    {
-                        geom::ObjectDrawer* const real = static_cast<geom::ObjectDrawer*>(m_objectDrawer);
-                        if (!g_drawerSnapshot[slotIndex])
-                            g_drawerSnapshot[slotIndex] = new geom::ObjectDrawer(*real);   // never freed, never released
-                        else
-                            *g_drawerSnapshot[slotIndex] = *real;
-                        g_drawerSnapshot[slotIndex]->m_renderView = oc.view;     // the copy must not name the live view
-                        oc.drawer = g_drawerSnapshot[slotIndex];
-                    }
-                    oc.side = renderRingSide();
-                    oc.arena = renderRingNewestArena();
-                }
-                ::dice::hfe::mt::setDrawInFlight(true);
-                ::dice::hfe::mt::RenderThread::instance().post(
-                    [](void* p)
-                    {
-                        OverlapCall* c = static_cast<OverlapCall*>(p);
-                        ::dice::hfe::mt::setDrawThread();
-                        ::dice::hfe::frametiming::drawInputStamp() = c->inputStamp;   // [TEMP]
-                        g_drawViewOverride = c->view;
-                        g_drawDrawerOverride = c->drawer;
-                        if (c->view)
-                            renderRingSetSide(c->side, c->arena);
-                        static long long s_lastEnd = 0;     // [TEMP] Q2 draw thread timeline
-                        const long long q0 = ::dice::hfe::mt::nowNs();
-                        g_drawTP1 = g_drawTP2 = 0;
-                        c->self->drawStage(c->time, c->timeF, 0);
-                        const long long q1 = ::dice::hfe::mt::nowNs();
-                        ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
-                        c->self->presentTail(c->doPresent);
-                        const long long q2 = ::dice::hfe::mt::nowNs();
-                        if (g_drawTP1 && g_drawTP2 && s_lastEnd)
-                        {
-                            ::dice::hfe::mt::addDrawNs(0, g_drawTP1 - q0);
-                            ::dice::hfe::mt::addDrawNs(1, g_drawTP2 - g_drawTP1);
-                            ::dice::hfe::mt::addDrawNs(2, q1 - g_drawTP2);
-                            ::dice::hfe::mt::addDrawNs(3, q2 - q1);
-                            ::dice::hfe::mt::addDrawNs(4, q0 - s_lastEnd);
-                            ::dice::hfe::mt::addDrawNs(5, q1 - q0);
-                            ::dice::hfe::mt::addDrawNs(6, 1);
-                        }
-                        s_lastEnd = q2;
-                        g_drawViewOverride = 0;
-                        g_drawDrawerOverride = 0;
-                        renderRingSetSide(0, -1);
-                    },
-                    &oc);
+                if (!drawPosted)
+                    postOverlappedDraw();
+                ::dice::hfe::mt::openDrawGate();
             }
             else if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 2)
             {

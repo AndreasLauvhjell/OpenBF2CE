@@ -69,6 +69,7 @@ enum Item
     WorldAnimJobs,      // 0|1  client: the soldiers' animation systems are updated on the job pool in the world stage (default 1)
     AiThread,           // 0|1  server: the AI of the next tick runs on its own thread while this tick's packets are sent (default 1)
     InterpFast,         // 0|1  client: the frame interpolation handles the objects of the last snapshot, one job per object tree, and leaves the grid alone (default 1)
+    ShadowEarly,        // 0|1  client, render 6: the shadow maps are drawn while the game thread updates the HUD, and their object searches run beside the object pass (default 1)
     ItemCount
 };
 
@@ -76,7 +77,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly" };
     return names[item];
 }
 
@@ -95,6 +96,8 @@ struct Table
     // render 5: how far the overlapped draw has come. 0 = still reads the game objects' poses (shadow maps), 1 = the object poses are
     // no longer read (what follows uses the packet and the render-side data). Reset to 0 by setDrawInFlight(true).
     alignas(64) std::atomic<int> drawPhase;
+    // openbf2.mt.shadowEarly: 1 = the posted draw stops after the shadow maps (phase 1) until the game thread opens the gate.
+    std::atomic<int> drawGate;
     // render 6 (frame ring): nanoseconds the game thread spent in the early cull, and waiting for the previous draw, since the last log line.
     alignas(64) std::atomic<long long> drawNs[7];     // [TEMP] Q2 draw thread: start to phase 1, phase 1 to 2, phase 2 to end, present+fence, idle before the draw, whole drawStage, draws
     alignas(64) std::atomic<long long> extractCount[4];   // [TEMP] Q2 packet extract per frame: entries, object blocks copied, bone arrays copied, extract calls
@@ -137,6 +140,7 @@ inline void initialise(Table& t)
     t.value[WorldAnimJobs] = 1;
     t.value[AiThread] = 1;
     t.value[InterpFast] = 1;
+    t.value[ShadowEarly] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
@@ -252,6 +256,24 @@ private:
     ParallelRegion& operator=(const ParallelRegion&);
 };
 
+/// openbf2.mt.shadowEarly. The game thread closes the gate before it posts the draw and opens it when the frame is complete.
+inline void closeDrawGate()                 { table().drawGate.store(1, std::memory_order_release); }
+inline void openDrawGate()                  { table().drawGate.store(0, std::memory_order_release); }
+/// True while the draw stands at the closed gate. It reads and writes nothing then, so there is nothing to wait for.
+inline bool drawStandsAtGate()
+{
+    Table& t = table();
+    return t.drawGate.load(std::memory_order_acquire) != 0 && t.drawPhase.load(std::memory_order_acquire) >= 1;
+}
+/// Draw thread, after the shadow maps.
+inline void waitAtDrawGate()
+{
+#if BF2_MT_SHARED
+    while (table().drawGate.load(std::memory_order_acquire) != 0)
+        SwitchToThread();
+#endif
+}
+
 /// For a structural change of data the overlapped draw iterates (particle instance lists): the game thread waits here until the
 /// draw has left the game objects. No wait on the draw's own thread, none when no draw is in flight; gives up after 200 ms.
 inline void waitForDraw()
@@ -262,7 +284,7 @@ inline void waitForDraw()
         return;
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
-    while (t.drawInFlight.load(std::memory_order_acquire) && GetTickCount() - start < 200)
+    while (t.drawInFlight.load(std::memory_order_acquire) && !drawStandsAtGate() && GetTickCount() - start < 200)
         SwitchToThread();
 #endif
 }
@@ -278,7 +300,7 @@ inline void waitForDrawPhase(int phase)
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
     while (t.drawInFlight.load(std::memory_order_acquire) && t.drawPhase.load(std::memory_order_acquire) < phase
-           && GetTickCount() - start < 200)
+           && !drawStandsAtGate() && GetTickCount() - start < 200)
         SwitchToThread();
 #else
     (void)phase;

@@ -12,6 +12,7 @@
 #ifndef CORE_MT_RENDERTHREAD_H
 #define CORE_MT_RENDERTHREAD_H
 
+#include "MtSwitches.h"     // openDrawGate
 #include "MtThread.h"
 
 #include <atomic>
@@ -85,6 +86,7 @@ public:
     {
         if (!m_pending.load(std::memory_order_acquire))
             return;
+        openDrawGate();                             // a draw that stands at the gate would never end
         waitFor(Done);
         m_state.store(Idle, std::memory_order_relaxed);
         m_pending.store(false, std::memory_order_release);
