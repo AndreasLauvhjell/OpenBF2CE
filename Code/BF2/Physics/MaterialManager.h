@@ -123,6 +123,12 @@ private:
     // Material-pair cells use 10000 hash buckets; preserve that explicit size rather than
     // the engine hash default of 3011.
     Hash<unsigned int, IMMCell*, UIntHashFunc> m_cells;
+
+    // [CHOSEN, not recovered] openbf2.mt.materialTable: the same pointers as m_materials and m_cells for ids below
+    // FlatIds. Every change of the two containers writes here too, so null means that the id is missing. The collision pass and the terrain lookups ask for materials some ten thousand times a tick.
+    enum { FlatIds = 256 };
+    Material* m_flatMaterials[FlatIds];
+    IMMCell*  m_flatCells[FlatIds * FlatIds];           // [attacker * FlatIds + defender]
 };
 
 } // namespace world

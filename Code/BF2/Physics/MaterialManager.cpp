@@ -4,11 +4,13 @@
 #include "MaterialManager.h"
 #include "MMCell.h"                 // removeAll destroys cells - killMMCell lives there
 #include "Material.h"               // the per-material property getters
+#include "../Core/Mt/MtSwitches.h"          // openbf2.mt.materialTable
 #include "../Core/StringUtil.h"
 #include "../IO/Stream/IStream.h"
 #include "../Game/Objects/IObjectTemplate.h"
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #if defined(_MSC_VER)
 #include <intrin.h>                 // __debugbreak, retail's int 3 for an id >= 10000
 #endif
@@ -69,6 +71,8 @@ MaterialManager::MaterialManager()
     , m_speedDamage(0.1f)
     , m_defaultDamage(1.0f)
     , m_cells(10000)            // not the 3011 default - see above
+    , m_flatMaterials()
+    , m_flatCells()
 {
     // m_materials is empty-constructed, which is what the binary's allocate(24) self-linked header
     // amounts to.
@@ -94,6 +98,7 @@ Material* MaterialManager::createMaterial(const std::string& name)
             return 0;
     }
     m_materials.insert(std::make_pair(id, material));
+    m_flatMaterials[id] = material;                      // id is below 255 here
     material->setName(name);
     return material;
 }
@@ -116,6 +121,8 @@ void MaterialManager::removeMaterial(unsigned int id)
     {
         delete it->second;
         m_materials.erase(it);
+        if (id < FlatIds)
+            m_flatMaterials[id] = 0;
     }
 }
 
@@ -233,6 +240,12 @@ Material* MaterialManager::getMaterialPtr()
 // A missing default material returns null.
 Material* MaterialManager::getMaterialPtr(unsigned int id)
 {
+    if (id < FlatIds && ::dice::hfe::mt::value(::dice::hfe::mt::MaterialTable))
+    {
+        if (Material* const material = m_flatMaterials[id])
+            return material;
+        return id ? getMaterialPtr(0u) : 0;
+    }
     std::map<unsigned int, Material*>::iterator it = m_materials.find(id);
     if (it != m_materials.end())
         return it->second;
@@ -294,6 +307,7 @@ void MaterialManager::removeAll()
             delete i->second;                            // vtable +0x04, the D0 slot
     }
     m_materials.clear();                                 // 0x810EB33 - _M_erase + header reset
+    std::memset(m_flatMaterials, 0, sizeof(m_flatMaterials));
 
     typedef Hash<unsigned int, IMMCell*, UIntHashFunc> CellTable;
     for (unsigned int bucket = 0; bucket < m_cells.m_maxSize; ++bucket)
@@ -302,6 +316,7 @@ void MaterialManager::removeAll()
             killMMCell(n->value);                        // node->value is at +0x08
     }
     m_cells.clear();                                     // frees the nodes
+    std::memset(m_flatCells, 0, sizeof(m_flatCells));
 }
 
 // Computes the ordered material-pair key as a * 10000 + b.
@@ -333,6 +348,8 @@ void MaterialManager::setAttMaterial(unsigned int id)
         if (!m)
             return;
         m_materials.insert(std::make_pair(id, m));
+        if (id < FlatIds)
+            m_flatMaterials[id] = m;
     }
     m_attMaterial = id;
 }
@@ -370,6 +387,8 @@ IMMCell* MaterialManager::getCreateCell(unsigned int a, unsigned int b)
     {
         cell = new MMCell();
         m_cells.insert(key, cell);
+        if (a < FlatIds && b < FlatIds)
+            m_flatCells[a * FlatIds + b] = cell;
     }
     return cell;
 }
@@ -385,6 +404,8 @@ IMMCell* MaterialManager::getCreateCell()
 
 IMMCell* MaterialManager::getCell(unsigned int a, unsigned int b)
 {
+    if (a < FlatIds && b < FlatIds && ::dice::hfe::mt::value(::dice::hfe::mt::MaterialTable))
+        return m_flatCells[a * FlatIds + b];
     if (a > 9999u || b > 9999u)
         return 0;
     const unsigned int key = getMaterialHashKey(a, b);

@@ -79,6 +79,7 @@ enum Item
     SpawnGroupTicks,    // 0|1  server: whether a spawn group is open is looked up 30 times a second as in retail, not on every tick of a faster server (default 1)
     EffectInputs,       // 0|1  an effect bundle finds only the speed, height and engine values that its own table uses, and none without a particle system or sound (default 1)
     HistoryAsync,       // 0|1  client: the saved favourite and history servers are asked without waiting for their answers (default 1; 0 = retail: up to 2.5 s for each server that does not answer, at program start)
+    MaterialTable,      // 0|1  materials and material pairs with ids below 256 are read from a flat table, not from the map and the hash (default 1)
     ItemCount
 };
 
@@ -86,7 +87,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable" };
     return names[item];
 }
 
@@ -159,6 +160,7 @@ inline void initialise(Table& t)
     t.value[SpawnGroupTicks] = 1;
     t.value[EffectInputs] = 1;
     t.value[HistoryAsync] = 1;
+    t.value[MaterialTable] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
