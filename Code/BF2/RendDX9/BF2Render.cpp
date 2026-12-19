@@ -6161,7 +6161,7 @@ void Renderer::prepareLens(bool ready)
     s_sum += ::dice::hfe::mt::nowNs() - start;
     if (++s_frames == 2000u)
     {
-        std::fprintf(stderr, "[lens] cull and objects %.3f ms on the game thread\n", s_sum / 2000.0 / 1e6);
+        ::renddx9abi::logf("[lens] cull and objects %.3f ms on the game thread", s_sum / 2000.0 / 1e6);
         s_sum = 0;
         s_frames = 0;
     }
