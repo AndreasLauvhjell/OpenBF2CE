@@ -93,7 +93,7 @@ enum Item
     ShadowFresh,        // 0|1  client, render 6: objects get the sun shadow matrices of the shadow map drawn in the same frame; the object pass ran before it and copied those of the frame before (default 1)
     FrameValues,        // 0|1  client, render 6: the draw gets its own copy of the second view, the camera constants, the frame times and the frame number, so the game thread may set those of the next frame (default 1)
     NametagFrame,       // 0|1  client: the nametag draw reads finished values and does the texts itself; add and remove of tags then need not wait for the draw (default 1)
-    ShadowList,         // 0|1  client, render 6 with frameValues: the game thread builds the shadow maps as a list of calls with their values and the draw only plays it, so the tick need not wait for the shadow maps (default 0: the same speed with D3D9; the base for another renderer. All *List switches need it)
+    ShadowList,         // 0|1  client, render 6 with frameValues: the game thread builds the shadow maps as a list of calls with their values and the draw only plays it, so the tick need not wait for the shadow maps (default 1: with worldBeside about 15 % shorter frames, 2026-12-19)
     DecalList,          // 0|1  client, with shadowList: the game thread also builds the decals (bullet holes, blood) as a list of calls, so decals and their owners may change while the draw runs (default 1)
     ParticleList,       // 0|1  client, with shadowList: the game thread also builds the particle passes as lists of calls, so effects may start, end and move while the draw runs (default 1)
     SkyList,            // 0|1  client, with shadowList: the sky dome, the lightning and the rain are built as lists of calls too (default 1)
@@ -222,7 +222,7 @@ inline void initialise(Table& t)
     t.value[ShadowFresh] = 1;
     t.value[FrameValues] = 1;
     t.value[NametagFrame] = 1;
-    t.value[ShadowList] = 0;
+    t.value[ShadowList] = 1;
     t.value[DecalList] = 1;
     t.value[ParticleList] = 1;
     t.value[SkyList] = 1;
