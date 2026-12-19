@@ -170,6 +170,9 @@ struct Table
     // Above 0 while several threads run engine code that is normally serial (the object pass jobs). Lazy caches then
     // take their lock, and the measurement tables are left alone.
     alignas(64) std::atomic<int> parallelRegion;
+    // [CHOSEN, not recovered] PiP scope: where the weapon's animation has moved the scope, as tangents in the first-person view
+    // (right, up), and its size against that at rest.
+    std::atomic<float> lensModel[3];
     int localServer;                    // 1 when this process also simulates the server (set by the program module)
 };
 
@@ -198,6 +201,7 @@ inline void initialise(Table& t)
     t.value[RingView] = 1;
     t.value[RingNametags] = 1;
 #endif
+    t.lensModel[2].store(1.0f);
     t.value[RingExtractAsync] = 1;
     t.value[TerrainPrefill] = 1;
     t.value[CullJobs] = 1;
