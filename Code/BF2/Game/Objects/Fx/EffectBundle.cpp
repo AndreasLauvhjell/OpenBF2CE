@@ -26,6 +26,7 @@
 #include "../../../Sound/NullSound.h"
 #include "../../Main/Game.h"
 #include "FxTrace.h"                                  // [TEMP] BF2_TRACE_FX - the timed-bundle path
+#include "../../../Core/Mt/MtSwitches.h"      // openbf2.mt.effectInputs
 #include <cmath>
 #include <cfloat>
 #include <cstring>
@@ -750,6 +751,11 @@ void EffectBundle::handleUpdate(float deltaTime, unsigned int flags)
 void EffectBundle::updateEffectProperties()
 {
     EffectBundleTemplate* t = const_cast<EffectBundleTemplate*>(static_cast<const EffectBundleTemplate*>(L::objectTemplate(this)));
+    // [CHOSEN, not recovered] openbf2.mt.effectInputs. The values below go to the particle systems and to the start sound only.
+    // Without both, the work has no effect. Retail always does it, and always finds every input.
+    const bool ownInputs = ::dice::hfe::mt::value(::dice::hfe::mt::EffectInputs) != 0;
+    if (ownInputs && m_instances.empty() && !m_startSound)
+        return;
     if (!t->effectPropertiesUsed())
     {
         for (unsigned int i = 0; i != 6; ++i)
@@ -781,7 +787,19 @@ void EffectBundle::updateEffectProperties()
     }
     Vec3 speed = Vec3::getZero(), acceleration = Vec3::getZero(), rotational = Vec3::getZero();
     (void)Vec3::getZero(); (void)Vec3::getZero();
-    if (m_hasSpeed) speed = m_speed;
+    unsigned int affectors = 0x3Fu;         // bit a: some property uses affector a
+    if (ownInputs)
+    {
+        affectors = 0;
+        for (unsigned int i = 0; i != 6; ++i)
+            for (unsigned int a = 0; a != 6; ++a)
+                if (t->m_property[i][a].x != 0 || t->m_property[i][a].y != 0)
+                    affectors |= 1u << a;
+        if (!affectors)
+            return;
+    }
+    if ((affectors & 0x27u) == 0) {}        // 0 speed, 1 rotation, 2 acceleration, 5 forward speed: none is used
+    else if (m_hasSpeed) speed = m_speed;
     else
     {
         IObject* root = getRootParent(this);
@@ -828,7 +846,8 @@ void EffectBundle::updateEffectProperties()
     m_maxAcceleration = accelerationLength > m_maxAcceleration ? accelerationLength : m_maxAcceleration;
     float altitude = getAbsolutePosition().y;
 #endif
-    if (t->m_field2D8 >= 0)
+    if ((affectors & 0x08u) == 0) {}        // 3 height is not used
+    else if (t->m_field2D8 >= 0)
     {
 #if DEDICATED && !defined(_MSC_VER)
         const Vec3& position=getAbsolutePosition();
