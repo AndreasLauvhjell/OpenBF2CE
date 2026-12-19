@@ -415,6 +415,7 @@ void  registerRenderPathListener(void* listener);
 void  unregisterRenderPathListener(void* listener);
 bool  rendererPerformanceFlag(unsigned int bit);
 unsigned int rendererFrameOrdinal();
+bool rendererDrawHasOwnOrdinal();          // [CHOSEN, not recovered] openbf2.mt.frameValues, BF2Render.cpp
 int   readIntSetting(const char* name, int defaultValue);
 bool  readBoolSetting(const char* name, bool defaultValue);
 // Settings vslot +0x40 - const std::string& getString(name, default), read from

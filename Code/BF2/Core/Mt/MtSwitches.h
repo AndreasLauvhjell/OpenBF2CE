@@ -91,6 +91,7 @@ enum Item
     HudJob,             // 0|1  client: the HUD is updated and painted right after the cull, on the spare thread beside the object pass, into a list of quad batches; the render thread only sends that list (default 1)
     FrustumMemo,        // 0|1  client: an orthographic frustum with the same size, distances and transformation as one of the last eight is copied, not calculated again (default 1)
     ShadowFresh,        // 0|1  client, render 6: objects get the sun shadow matrices of the shadow map drawn in the same frame; the object pass ran before it and copied those of the frame before (default 1)
+    FrameValues,        // 0|1  client, render 6: the draw gets its own copy of the second view, the camera constants, the frame times and the frame number, so the game thread may set those of the next frame (default 1)
     ItemCount
 };
 
@@ -98,7 +99,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues" };
     return names[item];
 }
 
@@ -203,6 +204,7 @@ inline void initialise(Table& t)
     t.value[QueueList] = 1;
     t.value[FrustumMemo] = 1;
     t.value[ShadowFresh] = 1;
+    t.value[FrameValues] = 1;
     t.value[HudJob] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)

@@ -333,6 +333,20 @@ static bool g_eventsDeferred = false;     // set by the game thread before it po
 static thread_local IRenderView* g_drawViewOverride = 0;
 static union ViewSnapshot { double alignment; unsigned char bytes[dx9rend::kRenderViewObjectBytes]; } g_viewSnapshot[2];
 static unsigned int g_viewSnapshotNext = 0;
+
+// [CHOSEN, not recovered] openbf2.mt.frameValues: what one frame of the ring hands to its draw by value. The draw thread reads these
+// through g_drawFrame; without it (switch off, no ring, any other thread) the members of the renderer count, as before.
+struct DrawFrameValues
+{
+    double       frameTime;         // m_frameTime
+    double       frameWallTime;     // m_frameWallTime
+    unsigned int ordinal;           // frame number while and after this frame is drawn
+    IRenderView* view2;             // copy of the second view
+};
+static thread_local const DrawFrameValues* g_drawFrame = 0;
+static ViewSnapshot g_view2Snapshot[2];
+/// True on the draw thread while it draws a frame that carries its own number (RendDX9Draw.cpp: beginScene does not count then).
+bool rendererDrawHasOwnOrdinal() { return g_drawFrame != 0; }
 // render 6 row 3: the draw thread reads a copy of the ObjectDrawer made at the hand-off (its visible and draw sets, occluders, flags), so the game
 // thread may cull the next frame into the real drawer while the draw still runs.
 static thread_local void* g_drawDrawerOverride = 0;
@@ -2000,6 +2014,8 @@ IRenderView* Renderer::getRenderViewDup()
 }
 IRenderView* Renderer::getRenderView2()
 {
+    if (g_drawFrame && g_drawFrame->view2)                    // openbf2.mt.frameValues
+        return g_drawFrame->view2;
     return static_cast<IRenderView*>(reinterpret_cast<RendDX9Base*>(this)->renderView2);
 }
 
@@ -2295,8 +2311,9 @@ void Renderer::roadQueuePass()
 
     IRenderView* const view = rendererGetRenderViewDup();                                   // +0x50
     // The Ra constants block by retail offset (raShaderConstantsAt maps it on x64, issue #7).
-    *reinterpret_cast<float*>(raShaderConstantsAt(0x94)) += static_cast<float>(m_frameTime);
-    g_waterClock += static_cast<float>(m_frameTime);
+    const double frameTime = g_drawFrame ? g_drawFrame->frameTime : m_frameTime;             // openbf2.mt.frameValues
+    *reinterpret_cast<float*>(raShaderConstantsAt(0x94)) += static_cast<float>(frameTime);
+    g_waterClock += static_cast<float>(frameTime);
 
     {
         const float* const m = view->getViewMatrixPtr()->m;                                  // +0x64
@@ -2586,6 +2603,8 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
 // render thread while the caller waits (Core/Mt/RenderThread.h). Present and the GPU fence stay with the caller.
 void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 {
+        const double frameTime = g_drawFrame ? g_drawFrame->frameTime : m_frameTime;                // openbf2.mt.frameValues
+        const double frameWallTime = g_drawFrame ? g_drawFrame->frameWallTime : m_frameWallTime;
         const bool sceneBegun = beginScene(0, 0);
         if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())
             ::dice::hfe::mt::waitAtDrawGate();          // openbf2.mt.shadowEarly: a lost device is handled after the HUD update
@@ -2634,8 +2653,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 *reinterpret_cast<float*>(
                     raShaderConstantsAt(148)) +=
-                    static_cast<float>(m_frameTime);
-                g_waterClock += static_cast<float>(m_frameTime);
+                    static_cast<float>(frameTime);
+                g_waterClock += static_cast<float>(frameTime);
             }
 
             // The constants block is still unpublished in this
@@ -3015,10 +3034,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 void* gDraw   = m_debugGraphs[2];
                 if (gRender)
                     reinterpret_cast<SampleFn>((*static_cast<void***>(gRender))[16])(
-                        gRender, static_cast<float>(m_frameWallTime * 1000.0));
+                        gRender, static_cast<float>(frameWallTime * 1000.0));
                 if (gFps)
                     reinterpret_cast<SampleFn>((*static_cast<void***>(gFps))[16])(
-                        gFps, static_cast<float>(1.0 / m_frameTime));
+                        gFps, static_cast<float>(1.0 / frameTime));
                 if (gDraw)
                     reinterpret_cast<SampleFn>((*static_cast<void***>(gDraw))[16])(
                         gDraw, static_cast<float>(g_totalQueueProfiler->counter(0)));
@@ -3064,7 +3083,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 // The FPS average: accumulate frame time and publish frames/seconds once the
                 // total is ordered and strictly greater than the binary64 0.33 at 0x101E09B0.
                 // Equal, less and unordered all skip publication (`fcom`; test C3|C0).
-                m_fpsAccumulatedTime += m_frameTime;
+                m_fpsAccumulatedTime += frameTime;
                 ++m_fpsAccumulatedFrames;
                 if (m_fpsAccumulatedTime > 0.33)
                 {
@@ -3073,7 +3092,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     m_fpsAccumulatedTime = 0.0;
                 }
                 if (m_frameRate == 0.0)
-                    m_frameRate = 1.0 / m_frameTime;
+                    m_frameRate = 1.0 / frameTime;
                 for (int bucket = 9; bucket >= 0; --bucket)
                 {
                     if (static_cast<double>(bucket) * m_fpsBucketScale < m_frameRate)
@@ -3189,6 +3208,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
     static unsigned int s_ringFrame = 0;
     const bool ringFrame = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6
                         && static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer == 0 && geom::g_Terrain != 0;
+    // openbf2.mt.frameValues: the draw sets the camera constants itself, from its copy of the view.
+    const bool frameValues = ringFrame && ::dice::hfe::mt::value(::dice::hfe::mt::FrameValues) != 0;
     ::dice::hfe::mt::segMark(::dice::hfe::mt::SegRenderSetup);   // [TEMP]
     renderRingSetSide(ringFrame ? (++s_ringFrame & 1u) : 0u, -1);
     renderPacketNewShadowNotes();                      // openbf2.mt.shadowFresh
@@ -3214,12 +3235,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
         struct RingViewSetup
         {
             Renderer* self;
+            bool constants;
             void apply() const
             {
             viewSetNearPlane(self->getRenderView2(),   self->m_near);
             viewSetFarPlane(self->getRenderView2(),    self->m_far - self->m_near);
             viewSetViewMatrix(self->getRenderView2(),  viewGetMatrixPtr(self->getRenderViewDup()));
-            if (g_raShaderConstants)
+            if (constants && g_raShaderConstants)
             {
                 float* dst = reinterpret_cast<float*>(raShaderConstantsAt(28));
                 float* src = viewGetMatrixPtr(self->getRenderViewDup());
@@ -3230,7 +3252,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             }
         };
-        const RingViewSetup ringViewSetup = { this };
+        const RingViewSetup ringViewSetup = { this, !frameValues };
         const bool ringViewOn = ::dice::hfe::mt::value(::dice::hfe::mt::RingView) && ringSafeMode;
         if (ringViewOn && ringSafeMode == 1)
             ringViewSetup.apply();
@@ -3537,7 +3559,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
     viewSetNearPlane(getRenderView2(),   m_near);
     viewSetFarPlane(getRenderView2(),    m_far - m_near);
     viewSetViewMatrix(getRenderView2(),  viewGetMatrixPtr(getRenderViewDup()));
-    if (g_raShaderConstants)
+    if (g_raShaderConstants && !frameValues)
     {
         // sub_10037EE0: view matrix into block+28, camera position into block+96 (WorldSpaceCamPos)
         float* dst = reinterpret_cast<float*>(raShaderConstantsAt(28));
@@ -3630,13 +3652,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // Hands the draw to the render thread. With openbf2.mt.shadowEarly before the HUD update, else after everything.
         const auto postOverlappedDraw = [&](bool closeGate)
         {
-            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; int hudList; };
+            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
             static OverlapCall calls[2];          // live on: the render thread reads its call until the present is done
             static unsigned int nextCall = 0;
             OverlapCall& oc = calls[nextCall++ & 1u];
             oc.deviceWork = deviceWorkToDraw; oc.multisample = deviceWorkToDraw && isMultisampleActive(); oc.postPrepare = g_postPrepareToDraw;
             oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
-            oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1;
+            oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1; oc.ownValues = false;
             oc.hudList = g_hudListNext;
             g_hudListNext = -1;
             if (oc.hudList >= 0)
@@ -3662,6 +3684,15 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 }
                 oc.side = renderRingSide();
                 oc.arena = renderRingNewestArena();
+                if (frameValues)
+                {
+                    oc.ownValues = true;
+                    oc.values.frameTime = m_frameTime;
+                    oc.values.frameWallTime = m_frameWallTime;
+                    oc.values.view2 = Rend::renderViewCopyConstruct(g_view2Snapshot[slotIndex].bytes, *getRenderView2());
+                    // beginScene counted the frame on the draw thread; here the game thread counts it when it hands the frame over.
+                    oc.values.ordinal = ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
+                }
             }
             // tailOverlap: the present of the previous frame may still run. The gate is closed (if at all) after this wait.
             {
@@ -3684,6 +3715,17 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     g_drawHudList = c->hudList;
                     if (c->view)
                         renderRingSetSide(c->side, c->arena);
+                    g_drawFrame = c->ownValues ? &c->values : 0;
+                    if (c->ownValues && g_raShaderConstants)
+                    {
+                        // As the view setup of renderFrame: view matrix into block+28, camera position into block+96.
+                        const float* const src = viewGetMatrixPtr(c->view);
+                        float* const dst = reinterpret_cast<float*>(raShaderConstantsAt(28));
+                        for (int i = 0; i < 16; ++i)
+                            dst[i] = src[i];
+                        float* const cam = reinterpret_cast<float*>(raShaderConstantsAt(96));
+                        cam[0] = src[12]; cam[1] = src[13]; cam[2] = src[14];
+                    }
                     static long long s_lastEnd = 0;     // [TEMP] Q2 draw thread timeline
                     const long long q0 = ::dice::hfe::mt::nowNs();
                     g_drawTP1 = g_drawTP2 = 0;
@@ -3717,6 +3759,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     g_drawViewOverride = 0;
                     g_drawDrawerOverride = 0;
                     g_drawHudList = -1;
+                    g_drawFrame = 0;
                     renderRingSetSide(0, -1);
                 },
                 &oc);
@@ -4004,7 +4047,7 @@ void Renderer::drawStatisticsOverlay()
         RD9_PROF_INT(profilerCounterRate(g_totalQueueProfiler, 1)) / 1024));
     profilerText(200, 60, formatString("numOfVerticesPerSecond:   %dk",
         RD9_PROF_INT(profilerCounterRate(g_totalQueueProfiler, 2)) / 1024));
-    m_frameTimeHistory[m_frameTimeHistoryIndex] = static_cast<float>(m_frameTime);
+    m_frameTimeHistory[m_frameTimeHistoryIndex] = static_cast<float>(g_drawFrame ? g_drawFrame->frameTime : m_frameTime);
     m_frameTimeHistoryIndex = (m_frameTimeHistoryIndex + 1) % 32;
     profilerText(10, 40, formatString("fps: %f", static_cast<double>(g_totalQueueProfiler->framesPerSecond)));
     profilerText(10, 50, formatString("frame tot time: %.2f ms", RD9_PROF_DOUBLE(
@@ -6789,6 +6832,8 @@ bool Renderer::slot_0x40(unsigned int index)
 // dword at +0x104, and the directional LightManager forwards it to IGeometry +0xAC.
 unsigned int Renderer::getFrameOrdinal()
 {
+    if (g_drawFrame)                                          // openbf2.mt.frameValues
+        return g_drawFrame->ordinal;
     return reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
 }
 

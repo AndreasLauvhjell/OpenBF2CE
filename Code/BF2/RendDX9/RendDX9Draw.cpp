@@ -332,7 +332,8 @@ bool rendererBeginScene(const unsigned int* clearRgb, bool doClear)
         ::renddx9abi::Debug(DebugTypeError, kDrawFile, 86, "") << "Failed to begin scene";
         return false;
     }
-    ++b->frameOrdinal;                                           // +0x104
+    if (!rendererDrawHasOwnOrdinal())                            // openbf2.mt.frameValues: counted at the hand-over
+        ++b->frameOrdinal;                                           // +0x104
 
     if (doClear)
     {
