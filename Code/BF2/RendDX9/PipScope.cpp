@@ -214,8 +214,7 @@ struct ShadeVertex
     D3DCOLOR colour;
 };
 const DWORD kShadeFvf = D3DFVF_XYZRHW | D3DFVF_DIFFUSE;
-// openbf2.renderer.pipScopeWeapons. [TEMP] BF2_PIP_WEAPONS=<list> for the tests.
-std::string g_weapons(std::getenv("BF2_PIP_WEAPONS") ? std::getenv("BF2_PIP_WEAPONS") : "sasrif_fn2000=0.3");
+std::string g_weapons("sasrif_fn2000=0.3");     // openbf2.renderer.pipScopeWeapons
 
 // [CHOSEN, not recovered] The lens filter's switches (openbf2.renderer.pipScopeTransmission ...).
 struct LensFilterSettings
