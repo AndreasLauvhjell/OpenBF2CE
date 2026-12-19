@@ -5,9 +5,10 @@
 This branch can draw the main menu, loading and end-of-round screens with RmlUi instead of Flash.
 The switch is `openbf2.menu.modern 0` (default, Flash menu) or `1` (new menu). Put it in
 `mods/<mod>/settings/openbf2-clientsettings.con`, or type it in the console. The new menu has profiles,
-singleplayer, a server browser, settings, key bindings, online accounts, statistics, unlocks, awards,
-demos, mods and sounds. Its pages are text files in `ModernMenu/` and reload when you save them.
-The engine has no friends list, so the new menu has none. Requires: no other branch.
+a server list with search, filters, details and favourites, settings, key bindings, statistics with
+pictures, leaderboard, demos and mods. The engine has no friends list, so the new menu has none.
+The menu also opens without the retail 2 s and 3 s waits (`openbf2.menu.openDelay`, `closeDelay`,
+`skipFlashLoad`). Requires: no other branch.
 See `Code/BF2/Menu/Modern/README.md`.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux

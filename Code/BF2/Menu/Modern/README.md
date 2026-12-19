@@ -4,11 +4,33 @@ A replacement for the Flash menus, drawn by [RmlUi](https://github.com/mikke89/R
 Direct3D 9 renderer. Windows client only. Off by default.
 
 It has a main menu (profile, online account, singleplayer, multiplayer with server browser, video,
-audio, game and control settings, key bindings, statistics, unlocks, awards, demos, mods, resume,
+audio, game and control settings, key bindings, statistics, unlocks, awards, leaderboard, demos, mods, resume,
 disconnect, quit), a loading page with the Join button and an end-of-round page (winner and scores).
 
-Not there: a friends list (this engine has none; the Flash lists are empty too), adding a server to
-the favourites, server details and filters, and the picture views of the Flash statistics pages.
+Not there: a friends list (this engine has none; the Flash lists are empty too) and the detailed
+statistics views of the Flash pages (per weapon, vehicle and map).
+
+### Server list
+
+Internet, LAN, History and Favourites. Search (name, map, mode, mod), a ping limit and filters for
+full, empty, locked and not favourite servers; the list shows at most 200 rows. A click on a row asks
+that server for its details (map picture, rules, players) and offers "Add to favourites". Favourites
+are the list in the player's profile, the same one the Flash menu uses. The engine's server query
+waits for the answer: a server that is off makes the menu stand still for a few seconds.
+
+### Menu timing
+
+Retail waits 2 s after the menu key before it builds the menu, lets Escape close it only after more
+than 3 s, and reads `mainMenu.swf` again on every open. These switches change that:
+
+| Value | Default | Effect |
+|---|---|---|
+| `openbf2.menu.openDelay` | 0 | seconds between the menu key and the menu (retail 2) |
+| `openbf2.menu.closeDelay` | 0.5 | seconds before Escape can close the menu again (retail 3) |
+| `openbf2.menu.skipFlashLoad` | 1 | with the modern menu, do not read `mainMenu.swf` again |
+
+The first two also apply to the Flash menu. `menutiming.log`, beside `modernmenu.log`, has one line
+per opened menu: menu key to start of the menu, start to first drawn frame.
 
 ### Controls page
 
@@ -26,8 +48,8 @@ Console, or a line in `mods/<mod>/settings/openbf2-clientsettings.con`:
 
     openbf2.menu.modern 1
 
-`0` is the Flash menu (default). The modern main menu takes over only when a profile is logged in;
-log in with the Flash menu first. The button "Classic menu" sets the value back to 0.
+`0` is the Flash menu (default). Without a logged in profile the modern menu shows its profile page.
+The button "Classic menu" sets the value back to 0.
 
 A new value from the console is used the next time the menu is drawn. The environment variable
 `OPENBF2_MODERN_MENU` (1 or 0) sets the value at start, after the settings file.
@@ -37,7 +59,9 @@ A new value from the console is used the next time the menu is drawn. The enviro
 The files are `mainmenu.rml`, `loading.rml`, `endofround.rml` and `menu.rcss`. The game takes them from
 `<mod>/ModernMenu/` when that folder has a `mainmenu.rml`, else from `ModernMenu/` beside
 `BF2.exe` (copied there by the build). A changed file is loaded again within one second.
-Extra fonts: `ModernMenu/fonts/*.ttf`. Images: png, jpg, tga, dds.
+Extra fonts: `ModernMenu/fonts/*.ttf`. Images: png, jpg, tga, dds, from the page folder, or
+`game:<path>` for a file of the game and its archives (for example
+`game:Menu/External/FlashMenu/images/ranks/front/rank_3.png`).
 
 Sizes in `dp` are for a 1080 line screen and scale with the video mode.
 
@@ -80,11 +104,12 @@ with `setting="group.name"` inside a panel with `settings="group"` is filled wit
 The setting names are in `ModernMenuData.cpp`. Other ids: `profiles`, `loginpassword`, `profilename`,
 `servers`, `browsing`, `password`, `address`, `stats`, `bindings`, `demolist`, `bookmarklist`,
 `download`, `modlist`, `unlocklist`, `awardlist`, `onlineid`, `onlinepassword`, `onlineremember`,
-`newnick`, `newemail`, `newpassword`, `newpassword2`, `newcountry`, `newremember`. The panels
-`controls`, `demos`, `mods`, `unlocks`, `awards` and `statistics` are filled when they open, so keep
+`search`, `maxping`, `details`, `leaders`, `newnick`, `newemail`, `newpassword`, `newpassword2`, `newcountry`, `newremember`. The panels
+`controls`, `demos`, `mods`, `unlocks`, `awards`, `leaderboard` and `statistics` are filled when they open, so keep
 those ids. Page commands: `browse internet|lan|history|favourites`, `joinselected`, `join`,
 `preset 0|1|2`, `controlmap <name>`, `create`, `logout`, `joingame`, `loginonline`, `createonline`,
-`resetcontrols`, `canceldownload`. `confirm <command>` runs the command on the second click.
+`resetcontrols`, `canceldownload`, `favourite`, `filter full|empty|password|favourites`,
+`board 0|2|3`. `confirm <command>` runs the command on the second click.
 The `body` has the class `loggedout` without a profile, and `ready` on the loading page when the
 game can be joined.
 
