@@ -2894,6 +2894,8 @@ public:
         const double window = std::chrono::duration<double>(end - m_windowStart).count();
         if (window < 60.0)
             return;
+        const std::chrono::steady_clock::time_point reportStart = std::chrono::steady_clock::now();   // what this report itself costs
+        double reportWorldMs = 0.0, reportDistMs = 0.0;
         if (logOn)
         {
             const double n = m_playing ? static_cast<double>(m_playing) : 1.0;
@@ -2923,6 +2925,7 @@ public:
             for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
                 if (*it && (*it)->getIsAlive())
                     ++alive;
+            reportWorldMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reportStart).count();
             char now[16];
             clockText(now, sizeof(now));
             std::fprintf(stderr,
@@ -2947,13 +2950,24 @@ public:
             std::fflush(stderr);
         }
         if (logOn)
+        {
+            const std::chrono::steady_clock::time_point distStart = std::chrono::steady_clock::now();
             reportDistribution();                                          // [TEMP] 004L
+            reportDistMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - distStart).count();
+        }
         m_tickMs.clear();
         m_gapMs.clear();
         {
             char at[16];
             clockText(at, sizeof(at));
             ::dice::hfe::serverstats::report(at, window, logOn);
+        }
+        if (logOn)
+        {
+            std::fprintf(stderr, "[TEMP tick] the report took %.1f ms: world count %.1f, tick spread %.1f\n",
+                         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reportStart).count(),
+                         reportWorldMs, reportDistMs);
+            std::fflush(stderr);
         }
         m_windowStart = end;
         m_ticks = 0;
