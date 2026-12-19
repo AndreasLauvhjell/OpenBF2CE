@@ -126,7 +126,34 @@ SCENARIOS = [
     ("run, chest", "run", 15, (0, 0, -1), 2),
     ("stand, leg from front", "stand", 2, (0, 0, -1), 2),
     ("stand, arm from side", "stand", 16, (-1, 0, 0), 4),
+    ("stand, chest from side", "stand", 15, (1, 0, 0), 2),
+    ("crouch, chest from behind", "crouch", 31, (0, 0, 1), 2),
+    ("crouch, head from side", "crouch", 47, (1, 0, 0), 2),
+    ("run, chest from front, sniper", "run", 15, (0, 0, -1), 4),
+    ("run, head", "run", 47, (0, 0, -1), 2),
 ]
+
+
+def measure(frames):
+    """(highest knee or ankle above the hips after 0.6 s, its time above 0.25 m, rest time, end length).
+
+    End length is head to the middle of the ankles: a folded or bunched body is short.
+    """
+    high, above, rest = 0.0, 0.0, 0.0
+    previous = None
+    for t, p in frames:
+        hips = (p[1][1] + p[6][1]) / 2
+        up = max(p[b][1] for b in (2, 4, 7, 9)) - hips
+        if t > 0.6:
+            high = max(high, up)
+            if up > 0.25:
+                above += 1 / 30
+        if previous and max(math.dist(p[b], previous[b]) for b in p) > 0.02:
+            rest = t
+        previous = p
+    end = frames[-1][1]
+    feet = [(a + b) / 2 for a, b in zip(end[4], end[9])]
+    return high, above, rest, math.dist(end[47], feet)
 
 
 def main():
@@ -141,6 +168,8 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     exe = build(args.engine_build.resolve(), output, args.source)
     rows = [(s[0], run(exe, args.scripts.resolve(), *s[1:])) for s in SCENARIOS]
+    for label, frames in rows:
+        print("METRIC %-28s legsUp=%.2f m for %.2f s, rest %.2f s, length %.2f m" % ((label,) + measure(frames)))
     draw(rows, output / (args.name + ".png"))
     draw(rows, output / (args.name + "_top.png"), top=True)
     print(output / (args.name + ".png"))
