@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] Port implementation using the local MojoShader FX2/CTAB contract.
-#if defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))
+#if defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_GFX_DX11)
 #include "Runtime.h"
 #include "../Unsupported.h"
 #include <algorithm>

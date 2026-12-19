@@ -15,7 +15,12 @@ const char* sm5Profile(uint32_t stage);
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
                 bf2fx::Bytes& bytecode, std::string& error);
 
-// ShaderBackend for bf2fx::build. asm { } blocks are not translated yet and report an error.
+// Constant buffer bytes of a shader this backend reflected, from the runtime's register values.
+// Shader::uniforms holds one entry per variable: kind = FX type (1 bool, 2 int, 3 float), index = byte offset in
+// the buffer, count = bytes, constant = first register in Registers::f.
+std::vector<uint8_t> packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers);
+
+// ShaderBackend for bf2fx::build. asm vertex shaders are not translated yet and report an error.
 class Sm5Backend : public bf2fx::ShaderBackend {
 public:
     bool compile(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,

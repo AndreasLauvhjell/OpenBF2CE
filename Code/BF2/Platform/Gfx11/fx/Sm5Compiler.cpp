@@ -1,8 +1,18 @@
 // [CHOSEN, not recovered] DX11 renderer: SM5 shader backend. See Sm5Compiler.h.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "Sm5Compiler.h"
 #include "Ps1Translate.h"
 #include "../../Gfx/Effect/D3DAsm.h"
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <d3d11shader.h>
 #include <d3dcompiler.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <cstring>
 
 namespace bf2gfx11 {
 
@@ -131,6 +141,158 @@ bool Sm5Backend::link(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, bf2
     return true;
 }
 
-bool Sm5Backend::reflect(bf2fx::Shader&, const std::vector<bf2fx::SamplerSlot>&, std::string&) { return true; }
+namespace {
+
+// D3D_SHADER_VARIABLE_CLASS and _TYPE use the same numbers as the effect's Type::cls and Type::type.
+bool describe(ID3D11ShaderReflectionType* from, const char* name, bf2fx::Type& to, int depth)
+{
+    D3D11_SHADER_TYPE_DESC d;
+    if (depth > 4 || FAILED(from->GetDesc(&d))) return false;
+    to.name = name;
+    to.type = d.Type;
+    to.cls = d.Class;
+    to.rows = d.Rows;
+    to.columns = d.Columns;
+    to.elements = d.Elements;
+    for (UINT i = 0; d.Class == D3D_SVC_STRUCT && i < d.Members; ++i) {
+        to.members.emplace_back();
+        if (!describe(from->GetMemberTypeByIndex(i), from->GetMemberTypeName(i), to.members.back(), depth + 1))
+            return false;
+    }
+    return true;
+}
+
+// The effect runtime gives every struct member vector its own register, as Direct3D 9 did; SM5 packs members of a
+// constant buffer. One uniform per vector moves the values to where the shader reads them.
+bool structUniforms(ID3D11ShaderReflectionType* type, const bf2fx::Type& t, uint32_t offset, uint32_t& reg,
+                    const char* name, std::vector<bf2fx::Uniform>& out)
+{
+    for (size_t m = 0; m < t.members.size(); ++m) {
+        ID3D11ShaderReflectionType* memberType = type->GetMemberTypeByIndex(static_cast<UINT>(m));
+        D3D11_SHADER_TYPE_DESC d;
+        if (FAILED(memberType->GetDesc(&d)) || d.Class == D3D_SVC_STRUCT) return false; // no nested structs
+        const bf2fx::Type& member = t.members[m];
+        const bool columns = member.cls == D3D_SVC_MATRIX_COLUMNS;
+        const uint32_t vectors = columns ? member.columns : member.rows;
+        const uint32_t width = columns ? member.rows : member.columns;
+        const uint32_t elements = std::max(1u, member.elements);
+        for (uint32_t i = 0; i < elements * vectors; ++i, ++reg) {
+            bf2fx::Uniform u;
+            u.kind = member.type;
+            u.index = offset + d.Offset + i * 16;
+            u.count = width * 4;
+            u.constant = reg;
+            u.name = name;
+            out.push_back(u);
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+bool Sm5Backend::reflect(bf2fx::Shader& shader, const std::vector<bf2fx::SamplerSlot>&, std::string& error)
+{
+    Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
+    D3D11_SHADER_DESC desc;
+    if (FAILED(D3DReflect(shader.bytecode.data(), shader.bytecode.size(), IID_ID3D11ShaderReflection,
+                          reinterpret_cast<void**>(reflection.GetAddressOf()))) ||
+        FAILED(reflection->GetDesc(&desc))) {
+        error = "reflection failed";
+        return false;
+    }
+    std::map<std::string, UINT> textures;
+    for (UINT i = 0; i < desc.BoundResources; ++i) {
+        D3D11_SHADER_INPUT_BIND_DESC bind;
+        if (SUCCEEDED(reflection->GetResourceBindingDesc(i, &bind)) && bind.Type == D3D_SIT_TEXTURE)
+            textures[bind.Name] = bind.BindPoint;
+    }
+    for (UINT i = 0; i < desc.BoundResources; ++i) {
+        D3D11_SHADER_INPUT_BIND_DESC bind;
+        if (FAILED(reflection->GetResourceBindingDesc(i, &bind)) || bind.Type != D3D_SIT_SAMPLER) continue;
+        const std::string name = bind.Name;
+        if (name.compare(0, 6, "bf2_s") == 0 || name.compare(0, 6, "bf2_t") == 0) continue; // asm blocks: by stage
+        const auto texture = textures.find(name);
+        if (texture != textures.end() && texture->second != bind.BindPoint) {
+            error = "sampler and texture registers differ for " + name;
+            return false;
+        }
+        bf2fx::Binding b;
+        b.type.name = name;
+        b.set = 3;
+        b.index = bind.BindPoint;
+        b.count = 1;
+        shader.bindings.push_back(b);
+    }
+    uint32_t next = 0;
+    for (UINT i = 0; i < desc.ConstantBuffers; ++i) {
+        ID3D11ShaderReflectionConstantBuffer* buffer = reflection->GetConstantBufferByIndex(i);
+        D3D11_SHADER_BUFFER_DESC bd;
+        if (FAILED(buffer->GetDesc(&bd)) || std::strcmp(bd.Name, "$Globals") != 0) continue;
+        for (UINT v = 0; v < bd.Variables; ++v) {
+            ID3D11ShaderReflectionVariable* variable = buffer->GetVariableByIndex(v);
+            D3D11_SHADER_VARIABLE_DESC vd;
+            if (FAILED(variable->GetDesc(&vd)) || !(vd.uFlags & D3D_SVF_USED)) continue;
+            bf2fx::Binding b;
+            if (!describe(variable->GetType(), vd.Name, b.type, 0)) {
+                error = std::string("unsupported constant ") + vd.Name;
+                return false;
+            }
+            b.set = 2;
+            b.index = next;
+            if (b.type.cls == D3D_SVC_STRUCT) {
+                uint32_t reg = next;
+                const uint32_t elements = std::max(1u, b.type.elements);
+                // elements of a struct array are 16 byte aligned
+                const uint32_t stride = elements > 1 ? (vd.Size + 15) / elements / 16 * 16 : 0;
+                for (uint32_t e = 0; e < elements; ++e) {
+                    if (!structUniforms(variable->GetType(), b.type, vd.StartOffset + e * stride, reg, vd.Name,
+                                        shader.uniforms)) {
+                        error = std::string("unsupported struct constant ") + vd.Name;
+                        return false;
+                    }
+                }
+                b.count = reg - next;
+                next = reg;
+                shader.bindings.push_back(b);
+                continue;
+            }
+            b.count = (vd.Size + 15) / 16;
+            next += b.count;
+            shader.bindings.push_back(b);
+            bf2fx::Uniform u;
+            u.kind = b.type.type;
+            u.index = vd.StartOffset;
+            u.count = vd.Size;
+            u.constant = b.index;
+            u.name = vd.Name;
+            shader.uniforms.push_back(u);
+        }
+    }
+    return true;
+}
+
+std::vector<uint8_t> packConstantBuffer(const bf2fx::Shader& shader, const std::vector<float>& registers)
+{
+    uint32_t size = 0;
+    for (const bf2fx::Uniform& u : shader.uniforms) size = std::max(size, u.index + u.count);
+    std::vector<uint8_t> out((size + 15) & ~15u);
+    for (const bf2fx::Uniform& u : shader.uniforms) {
+        for (uint32_t at = 0; at + 4 <= u.count; at += 4) {
+            const size_t source = static_cast<size_t>(u.constant) * 4 + at / 4;
+            if (source >= registers.size()) break;
+            uint32_t bits;
+            if (u.kind == bf2fx::Float) {
+                std::memcpy(&bits, &registers[source], 4);
+            } else if (u.kind == bf2fx::Bool) {
+                bits = registers[source] != 0.0f;
+            } else {
+                bits = static_cast<uint32_t>(static_cast<int32_t>(registers[source]));
+            }
+            std::memcpy(out.data() + u.index + at, &bits, 4);
+        }
+    }
+    return out;
+}
 
 } // namespace bf2gfx11
