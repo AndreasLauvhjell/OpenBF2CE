@@ -1319,7 +1319,7 @@ void RaShader::applyTemplateParameters(RenderQueueEntry* entry)
 // sub_1004B210, PE 0x1004B210.  One five-vector set against the entry's blocks, in the shipped
 // order: the material block, the object block, the process-wide RaShaderConstants, the light
 // array, the lighting block.
-void RaShader::applyParameterSet(std::vector<RaBoundParameter>* set, RenderQueueEntry* entry, std::vector<RaDirectBinding>* bindings)
+void RaShader::applyParameterSet(std::vector<RaBoundParameter>* set, RenderQueueEntry* entry, RaDirectSet* bindings)
 {
     applyParameterVector(entry->materialParameters, set[0], bindings ? &bindings[0] : 0);
     applyParameterVector(entry->objectParameters,   set[1], bindings ? &bindings[1] : 0);
@@ -1332,7 +1332,7 @@ void RaShader::applyParameterSet(std::vector<RaBoundParameter>* set, RenderQueue
 // block's own offset vector (the word after the block's vptr -> std::vector<int>), names the byte
 // offset of the holder inside the block; the holder's slot 0 applies it to this shader's effect
 // under the bound D3DXHANDLE.  No null test on the block, the registry or the holder, as shipped.
-void RaShader::applyParameterVector(void* block, const std::vector<RaBoundParameter>& parameters, std::vector<RaDirectBinding>* bindings)
+void RaShader::applyParameterVector(void* block, const std::vector<RaBoundParameter>& parameters, RaDirectSet* bindings)
 {
     const unsigned int count = static_cast<unsigned int>(parameters.size());
     if (!count)
@@ -1345,16 +1345,7 @@ void RaShader::applyParameterVector(void* block, const std::vector<RaBoundParame
     const std::vector<int>& offsets = *reinterpret_cast<const BlockHeader*>(bytes)->registry;
     if (bindings)       // [CHOSEN, not recovered] openbf2.mt.directParams
     {
-        const RaBoundParameter* bound = &parameters[0];
-        RaDirectBinding* binding = &(*bindings)[0];
-        const int* const offset = &offsets[0];
-        for (unsigned int i = 0; i < count; ++i, ++bound, ++binding)
-        {
-            if (binding->kind == RaDirectBinding::Unused)
-                continue;
-            unsigned char* const holder = bytes + offset[bound->offset];
-            reinterpret_cast<ApplyFn>((*reinterpret_cast<void***>(holder))[0])(holder, 0, binding);
-        }
+        raDirectApply(*bindings, bytes, parameters, offsets);
         return;
     }
     for (unsigned int i = 0; i < count; ++i)

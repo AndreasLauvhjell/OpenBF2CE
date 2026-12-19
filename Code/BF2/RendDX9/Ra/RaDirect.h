@@ -19,6 +19,7 @@ namespace dx9rend {
 namespace Ra {
 
 class RaShader;
+struct RaBoundParameter;
 
 /// One contiguous range of float registers fed by one parameter.
 struct RaRegisterRun
@@ -45,11 +46,52 @@ struct RaDirectBinding
     std::vector<unsigned char>  last;
 };
 
+/// One step of the flat list a parameter set is applied with: one register range, or one parameter that goes the long way.
+/// The x86 build is not optimised, so the common holders are read here in one loop and not through their own calls.
+struct RaFastStep
+{
+    enum From { Payload, Pointer, Splat, RawTexture, Holder };      // where the value is, seen from the holder
+    enum Shape { Straight, Transposed, Gathered };
+
+    void*                 table;        // the holder's binder table this step was made for
+    unsigned int          holder;       // byte offset of the holder in its parameter block
+    unsigned char         from;
+    unsigned char         shape;
+    unsigned char         pixel;
+    unsigned int          reg;          // register, or the texture stage
+    unsigned int          count;        // registers
+    unsigned int          first;        // first source float
+    const unsigned short* source;       // Gathered
+    RaDirectBinding*      binding;
+};
+
+/// One of the five vectors of a set, with its flat list. The list is made at the first apply.
+struct RaDirectSet
+{
+    std::vector<RaDirectBinding> bindings;
+    std::vector<RaFastStep>      steps;
+    bool                         ready;
+    RaDirectSet() : ready(false) {}
+};
+
 /// The bindings of one technique, parallel to the shader's template and instance parameter sets.
 struct RaTechniqueBindings
 {
-    std::vector<RaDirectBinding> templates[5];
-    std::vector<RaDirectBinding> instances[5];
+    RaDirectSet templates[5];
+    RaDirectSet instances[5];
+};
+
+/// Applies one set to the state manager. `offsets` is the registry of the block: holder offsets by parameter index.
+void raDirectApply(RaDirectSet& set, unsigned char* block, const std::vector<RaBoundParameter>& parameters, const std::vector<int>& offsets);
+
+/// The state manager's copy of one register file (StateManager.cpp).
+struct ConstantMirror
+{
+    float               (*data)[4];
+    unsigned char*       dirty;
+    const unsigned char* sent;
+    unsigned int*        minReg;
+    unsigned int*        maxReg;
 };
 
 /// The bindings of `shader` with its active technique, made on first use. Call it outside Begin/End.

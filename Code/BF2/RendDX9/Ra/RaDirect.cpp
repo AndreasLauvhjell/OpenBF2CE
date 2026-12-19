@@ -11,14 +11,20 @@
 #include "../../../RendDX9Abi/PluginEntry.h"
 #include "../../../RendDX9Abi/Frontier.h"
 
+#include "../../Core/PerfCache.h"
+
 #include <map>
 #include <string.h>
+#if defined(_M_IX86) || defined(_M_X64)
+#include <xmmintrin.h>
+#endif
 
 namespace dice {
 namespace hfe {
 namespace dx9rend {
 
 extern void* g_stateManager;
+void stateManagerConstantMirror(bool pixel, Ra::ConstantMirror& out);     // StateManager.cpp
 
 namespace Ra {
 
@@ -211,7 +217,7 @@ void bindOne(RaDirectBinding& b, ProbeStateManager& probe, IDirect3DBaseTexture9
     effect->CommitChanges();
 }
 
-void bindSet(std::vector<RaDirectBinding>* out, const std::vector<RaBoundParameter>* set, ID3DXEffect* effect, ProbeStateManager& probe,
+void bindSet(RaDirectSet* out, const std::vector<RaBoundParameter>* set, ID3DXEffect* effect, ProbeStateManager& probe,
              IDirect3DBaseTexture9* texture, D3DXHANDLE technique, unsigned int* kinds, std::string& slow)
 {
     for (int part = 0; part < 5; ++part)
@@ -228,7 +234,7 @@ void bindSet(std::vector<RaDirectBinding>* out, const std::vector<RaBoundParamet
             ++kinds[b.kind];
             if (b.kind == RaDirectBinding::Effect)
                 slow += " " + set[part][i].name;
-            out[part].push_back(b);
+            out[part].bindings.push_back(b);
         }
 }
 
@@ -239,11 +245,11 @@ struct CachedBindings
     CachedBindings() : serial(-1), bindings(0) {}
 };
 
-void forget(std::vector<RaDirectBinding>* set)
+void forget(RaDirectSet* set)
 {
     for (int part = 0; part < 5; ++part)
-        for (size_t i = 0; i < set[part].size(); ++i)
-            set[part][i].lastValid = false;
+        for (size_t i = 0; i < set[part].bindings.size(); ++i)
+            set[part].bindings[i].lastValid = false;
 }
 
 RaDirectBinding* binding(void* handle) { return static_cast<RaDirectBinding*>(handle); }
@@ -331,7 +337,180 @@ bool writeValues(RaDirectBinding* b, bool fits, const float* values, unsigned in
 ID3DXEffect* target(void* effect, const RaDirectBinding* b) { return b ? b->effect : static_cast<ID3DXEffect*>(effect); }
 D3DXHANDLE targetHandle(void* handle, const RaDirectBinding* b) { return b ? b->handle : ::renddx9abi::d3dxHandle(handle); }
 
+// Adds the steps for one parameter whose holder is `holder`.
+void addSteps(std::vector<RaFastStep>& steps, RaDirectBinding* b, unsigned char* holder, unsigned int offset)
+{
+    if (b->kind == RaDirectBinding::Unused)
+        return;
+    void* const table = *reinterpret_cast<void**>(holder);
+    RaFastStep step;
+    ::memset(&step, 0, sizeof(step));
+    step.table = table;
+    step.holder = offset;
+    step.from = RaFastStep::Holder;
+    step.binding = b;
+
+    const bool single = !b->desc.Elements;
+    const bool vector = single && b->desc.Class == D3DXPC_VECTOR;
+    unsigned int floats = 0;
+    if (b->kind == RaDirectBinding::Registers)
+    {
+        if (table == raHolderVec4() && vector)                                       { step.from = RaFastStep::Payload; floats = 4; }
+        else if (table == raHolderFloatSplat() && vector)                            { step.from = RaFastStep::Splat;   floats = 4; }
+        else if (table == raHolderFloat() && single && b->desc.Class == D3DXPC_SCALAR) { step.from = RaFastStep::Payload; floats = 1; }
+        else if (table == raHolderVec3() && single && !isMatrix(b))                  { step.from = RaFastStep::Payload; floats = 3; }
+        else if (table == raHolderVec2() && single && !isMatrix(b))                  { step.from = RaFastStep::Payload; floats = 2; }
+        else if (table == raHolderMat4() && single && isMatrix(b))                   { step.from = RaFastStep::Payload; floats = 16; }
+        else if (table == raHolderLightRecordPointer() && b->desc.Class == D3DXPC_STRUCT) { step.from = RaFastStep::Pointer; floats = 17; }
+    }
+    else if (b->kind == RaDirectBinding::Stages && table == raHolderTexture())
+    {
+        step.from = RaFastStep::RawTexture;
+        for (size_t i = 0; i < b->stages.size(); ++i)
+        {
+            step.reg = b->stages[i];
+            steps.push_back(step);
+        }
+        return;
+    }
+    if (step.from == RaFastStep::Holder || b->floatsNeeded > floats)
+    {
+        step.from = RaFastStep::Holder;
+        steps.push_back(step);
+        return;
+    }
+    for (size_t r = 0; r < b->runs.size(); ++r)
+    {
+        const RaRegisterRun& run = b->runs[r];
+        step.pixel = run.pixel;
+        step.reg = run.first;
+        step.count = run.count;
+        step.first = run.source[0];
+        step.source = &run.source[0];
+        step.shape = run.straight ? RaFastStep::Straight : RaFastStep::Gathered;
+#if defined(_M_IX86) || defined(_M_X64)
+        if (floats == 16u && run.count <= 4u && run.source[0] == 0)
+        {
+            bool transposed = true;
+            for (unsigned int k = 0; k < 4u * run.count; ++k)
+                transposed = transposed && run.source[k] == k / 4u + 4u * (k % 4u);
+            if (transposed)
+                step.shape = RaFastStep::Transposed;
+        }
+#endif
+        steps.push_back(step);
+    }
+}
+
 } // anonymous namespace
+
+void raDirectApply(RaDirectSet& set, unsigned char* block, const std::vector<RaBoundParameter>& parameters, const std::vector<int>& offsets)
+{
+    if (!set.ready)
+    {
+        set.ready = true;
+        set.steps.clear();
+        for (size_t i = 0; i < set.bindings.size(); ++i)
+        {
+            const unsigned int offset = static_cast<unsigned int>(offsets[parameters[i].offset]);
+            addSteps(set.steps, &set.bindings[i], block + offset, offset);
+        }
+    }
+    const size_t stepCount = set.steps.size();
+    if (!stepCount)
+        return;
+
+    static ConstantMirror s_mirror[2];
+    static void* s_owner = 0;
+    if (s_owner != g_stateManager)
+    {
+        s_owner = g_stateManager;
+        stateManagerConstantMirror(false, s_mirror[0]);
+        stateManagerConstantMirror(true, s_mirror[1]);
+    }
+    namespace pc = ::dice::hfe::perfcache;
+    const bool skipEqual = pc::on(pc::Constants) && !pc::verify();      // openbf2.perf.cache.constants
+
+    const RaFastStep* step = &set.steps[0];
+    const RaFastStep* const end = step + stepCount;
+    for (; step != end; ++step)
+    {
+        unsigned char* const holder = block + step->holder;
+        if (step->table != *reinterpret_cast<void**>(holder))
+        {
+            set.ready = false;      // another kind of holder at this place: make the list again and apply all of it
+            raDirectApply(set, block, parameters, offsets);
+            return;
+        }
+        const float* value;
+        float splat[4];
+        switch (step->from)
+        {
+        case RaFastStep::Payload:
+            value = reinterpret_cast<const float*>(holder + sizeof(void*));
+            break;
+        case RaFastStep::Pointer:
+            value = *reinterpret_cast<const float* const*>(holder + sizeof(void*));
+            break;
+        case RaFastStep::Splat:
+            splat[0] = splat[1] = splat[2] = splat[3] = *reinterpret_cast<const float*>(holder + sizeof(void*));
+            value = splat;
+            break;
+        case RaFastStep::RawTexture:
+            stateManager()->SetTexture(step->reg, *reinterpret_cast<IDirect3DBaseTexture9**>(holder + sizeof(void*)));
+            continue;
+        default:
+            typedef int (__thiscall* ApplyFn)(void*, void*, void*);
+            reinterpret_cast<ApplyFn>((*reinterpret_cast<void***>(holder))[0])(holder, 0, step->binding);
+            continue;
+        }
+
+        const unsigned int count = step->count;
+        float made[4 * 17];
+        if (step->shape == RaFastStep::Straight)
+            value += step->first;
+#if defined(_M_IX86) || defined(_M_X64)
+        else if (step->shape == RaFastStep::Transposed)
+        {
+            __m128 row0 = _mm_loadu_ps(value), row1 = _mm_loadu_ps(value + 4), row2 = _mm_loadu_ps(value + 8), row3 = _mm_loadu_ps(value + 12);
+            _MM_TRANSPOSE4_PS(row0, row1, row2, row3);
+            _mm_storeu_ps(made, row0);
+            _mm_storeu_ps(made + 4, row1);
+            _mm_storeu_ps(made + 8, row2);
+            _mm_storeu_ps(made + 12, row3);
+            value = made;
+        }
+#endif
+        else
+        {
+            const unsigned short* source = step->source;
+            for (float* out = made, *const last = made + 4 * count; out != last; ++out, ++source)
+                *out = *source == kNoSource ? 0.0f : value[*source];
+            value = made;
+        }
+
+        // As the state manager's own write (constFileWrite).
+        ConstantMirror* const mirror = &s_mirror[step->pixel];
+        const unsigned int reg = step->reg;
+        float* const kept = mirror->data[reg];
+        unsigned char* const dirty = mirror->dirty + reg;
+        if (skipEqual && ::memcmp(kept, value, 16u * count) == 0)
+        {
+            const unsigned char* const sent = mirror->sent + reg;
+            unsigned int i = 0;
+            while (i < count && (sent[i] | dirty[i]))
+                ++i;
+            if (i == count)
+                continue;
+        }
+        ::memcpy(kept, value, 16u * count);
+        ::memset(dirty, 0xFF, count);
+        if (*mirror->minReg > reg)
+            *mirror->minReg = reg;
+        if (*mirror->maxReg < reg + count)
+            *mirror->maxReg = reg + count;
+    }
+}
 
 RaTechniqueBindings* raDirectBindings(RaShader* shader)
 {
@@ -347,8 +526,8 @@ RaTechniqueBindings* raDirectBindings(RaShader* shader)
         cached.bindings = new RaTechniqueBindings;
     for (int part = 0; part < 5; ++part)
     {
-        cached.bindings->templates[part].clear();
-        cached.bindings->instances[part].clear();
+        cached.bindings->templates[part] = RaDirectSet();
+        cached.bindings->instances[part] = RaDirectSet();
     }
     cached.serial = shader->m_buildSerial;
 

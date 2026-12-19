@@ -9,6 +9,7 @@
 #if defined(_MSC_VER)
 #include <intrin.h>         // _ReturnAddress
 #endif
+#include "Ra/RaDirect.h"
 #include "DrawList.h"
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
@@ -1535,6 +1536,17 @@ void stateManagerCopyMirrors(float (*constants)[4], void** textures)
     ::memcpy(constants + 256, self->psConst, sizeof(self->psConst));
     for (unsigned int i = 0; i < 16; ++i)
         textures[i] = reinterpret_cast<void*>(self->textures.cells[i].flags & 2u ? self->textures.cells[i].f2Wanted : self->textures.cells[i].f0Device);
+}
+
+// [CHOSEN, not recovered] For Ra/RaDirect.cpp, which writes a register file as constFileWrite does.
+void stateManagerConstantMirror(bool pixel, Ra::ConstantMirror& out)
+{
+    StateManager* const self = static_cast<StateManager*>(g_stateManager);
+    out.data   = pixel ? self->psConst : self->vsConst;
+    out.dirty  = pixel ? self->psConstDirty : self->vsConstDirty;
+    out.sent   = pixel ? s_psConstSent : s_vsConstSent;
+    out.minReg = pixel ? &self->psConstMin : &self->vsConstMin;
+    out.maxReg = pixel ? &self->psConstMax : &self->vsConstMax;
 }
 
 void stateManagerPreDrawApply()
