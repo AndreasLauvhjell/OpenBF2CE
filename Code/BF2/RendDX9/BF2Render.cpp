@@ -3373,24 +3373,25 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
         && (lists.hasRoads || !self->sw(1700) || !geom::g_RoadCompiledRenderer)
         && (lists.hasTerrain || !self->sw(1701) || !geom::g_Terrain)
         && (lists.hasGrass || !self->sw(1702) || !geom::g_UndergrowthSystem)
-        && (lists.hasOvergrowth || !self->sw(1703) || !g_OverGrowth)
-        && !geom::g_RoadEditableRenderer;
+        && (lists.hasOvergrowth || !self->sw(1703) || !g_OverGrowth);     // editable roads are fixed once the map is loaded
     lists.ready.store(2, std::memory_order_release);
     if (lists.complete && !::dice::hfe::mt::onGameThread())
         ::dice::hfe::mt::setDrawPhase(2);
 
-    static long long s_shadows = 0, s_sum = 0; static unsigned int s_frames = 0;       // [TEMP]
+    static long long s_shadows = 0, s_sum = 0; static unsigned int s_frames = 0, s_complete = 0, s_lights = 0;       // [TEMP]
+    s_complete += lists.complete ? 1u : 0u;
+    s_lights += lists.noLights ? 0u : 1u;
     s_sum += ::dice::hfe::mt::nowNs() - start;
     s_shadows += shadowsEnd - start;
     if (++s_frames == 2000u)
     {
-        ::renddx9abi::logf("[drawList] build %.3f ms (shadows %.3f, %u calls %u bytes), decals %u, particles %u %u %u, sky %u, roads %u, terrain %u %u, grass %u, overgrowth %u, %s%s",
+        ::renddx9abi::logf("[drawList] build %.3f ms (shadows %.3f, %u calls %u bytes), decals %u, particles %u %u %u, sky %u, roads %u, terrain %u %u, grass %u, overgrowth %u, complete %u, with lights %u (has %d%d%d%d%d%d%d)%s",
             s_sum / 2000.0 / 1e6, s_shadows / 2000.0 / 1e6, lists.shadows.calls(), static_cast<unsigned int>(lists.shadows.bytes()),
             lists.hasDecals ? lists.decals.calls() : 0u, lists.particles[0].calls(), lists.particles[1].calls(), lists.particles[2].calls(),
             lists.sky[0].calls(), lists.roads.calls(), lists.hasTerrain ? lists.terrain[0].calls() : 0u, lists.hasTerrain ? lists.terrain[1].calls() : 0u, lists.hasGrass ? lists.grass.calls() : 0u, lists.hasOvergrowth ? lists.overgrowth.calls() : 0u,
-            lists.complete ? "complete" : "not complete",
+            s_complete, s_lights, lists.hasSky, lists.hasParticles, lists.hasDecals, lists.hasRoads, lists.hasTerrain, lists.hasGrass, lists.hasOvergrowth,
             ::dice::hfe::mt::onGameThread() ? "" : ", spare thread");
-        s_sum = s_shadows = 0; s_frames = 0;
+        s_sum = s_shadows = 0; s_frames = s_complete = s_lights = 0;
     }
 }
 
