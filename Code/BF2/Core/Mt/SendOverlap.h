@@ -40,13 +40,15 @@ public:
         return overlap;
     }
 
-    /// Game thread. Runs fn(context) on the send thread; wait() must follow before `context` dies.
-    void start(Fn fn, void* context)
+    /// Game thread. Runs fn(context) on the send thread; wait() must follow before `context` dies. readsWorld false: fn reads only
+    /// its own copies, so beforeWorldChange() does not wait for it.
+    void start(Fn fn, void* context, bool readsWorld = true)
     {
         if (!m_thread.joinable())
             m_thread = startEngineThread("bf2-send", [this]() { threadMain(); });
         m_fn = fn;
         m_context = context;
+        m_readsWorld = readsWorld;
         m_running.store(true, std::memory_order_release);
         {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -56,6 +58,7 @@ public:
     }
 
     bool running() const        { return m_running.load(std::memory_order_acquire); }
+    bool readsWorld() const     { return m_readsWorld; }        // game thread only
     static bool onSendThread()  { return sendThreadFlag(); }
 
     /// Game thread. Returns when the send stage is done; its writes are visible then.
@@ -70,7 +73,7 @@ public:
     }
 
 private:
-    SendOverlap() : m_fn(0), m_context(0), m_running(false), m_posted(false), m_stop(false) {}
+    SendOverlap() : m_fn(0), m_context(0), m_readsWorld(true), m_running(false), m_posted(false), m_stop(false) {}
     ~SendOverlap()
     {
         if (!m_thread.joinable())
@@ -106,6 +109,7 @@ private:
 
     Fn                      m_fn;
     void*                   m_context;
+    bool                    m_readsWorld;   // game thread only
     std::atomic<bool>       m_running;
     bool                    m_posted;       // under m_mutex
     bool                    m_stop;         // under m_mutex
@@ -122,7 +126,7 @@ inline bool onSendThread() { return SendOverlap::onSendThread(); }
 inline void beforeWorldChange()
 {
     SendOverlap& overlap = SendOverlap::instance();
-    if (overlap.running() && !SendOverlap::onSendThread())
+    if (overlap.running() && !SendOverlap::onSendThread() && overlap.readsWorld())
     {
         table().lockWaits.fetch_add(1, std::memory_order_relaxed);
         overlap.wait();

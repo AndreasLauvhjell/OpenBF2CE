@@ -71,6 +71,7 @@ enum Item
     InterpFast,         // 0|1  client: the frame interpolation handles the objects of the last snapshot, one job per object tree, and leaves the grid alone (default 1)
     ShadowEarly,        // 0|1  client, render 6: the shadow maps are drawn while the game thread updates the HUD, and their object searches run beside the object pass (default 1)
     AbilityTicks,       // 0|1  server: the heal, repair and ammo aura of a vehicle runs 30 times a second as in retail, not on every tick of a faster server (default 1)
+    TerrainAside,       // 0|1  server: with terrainPrefill, the terrain lookups run on bf2-send beside the collision pass, and a part that is clear of the ground skips its vertex loop (default 1; 2 = also run the loop and count differences)
     ItemCount
 };
 
@@ -78,7 +79,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside" };
     return names[item];
 }
 
@@ -143,6 +144,7 @@ inline void initialise(Table& t)
     t.value[InterpFast] = 1;
     t.value[ShadowEarly] = 1;
     t.value[AbilityTicks] = 1;
+    t.value[TerrainAside] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;

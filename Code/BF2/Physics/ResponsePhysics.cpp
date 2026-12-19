@@ -53,6 +53,9 @@
 #  define NOMINMAX
 #endif
 #include "../Core/Mt/JobPool.h"
+#include "../Core/Mt/SendOverlap.h"                 // openbf2.mt.terrainAside
+
+#include <atomic>
 
 namespace dice {
 namespace hfe {
@@ -635,13 +638,18 @@ struct PrefillEntry
     std::size_t    count;
     const float*   vertices;            // copied on the game thread: what the job needs to place the vertices
     float          m[16];
-    float          x, z;                // object position
+    float          x, y, z;             // object position
+    TerrainPartResult result;           // terrainAside only
 };
 
 std::vector<PrefillEntry>  s_prefillEntries;
 std::vector<TerrainSample> s_prefillSamples;
 unsigned long long         s_prefillUsed = 0;
 unsigned long long         s_prefillMissed = 0;
+std::size_t                s_prefillCursor = 0;         // the pass meets the entries in the order they were noted
+// openbf2.mt.terrainAside: entries [0, ready) are complete. The send thread writes it, the game thread reads it.
+std::atomic<std::size_t>   s_prefillReady(0);
+std::atomic<bool>          s_prefillStop(false);
 
 void prefillJob(void* context, unsigned begin, unsigned end)
 {
@@ -663,12 +671,63 @@ void prefillJob(void* context, unsigned begin, unsigned end)
     }
 }
 
+#if DEDICATED
+// openbf2.mt.terrainAside, on the send thread: reads the copied transforms, the mesh vertices and the heightmap only.
+void prefillAside(void* context)
+{
+    const IHeightmapCluster* const constCluster = static_cast<const IHeightmapCluster*>(context);
+    IHeightmapCluster* const cluster = const_cast<IHeightmapCluster*>(constCluster);
+    for (std::size_t e = 0; e < s_prefillEntries.size() && !s_prefillStop.load(std::memory_order_relaxed); ++e)
+    {
+        PrefillEntry& entry = s_prefillEntries[e];
+        prefillJob(context, static_cast<unsigned>(entry.first), static_cast<unsigned>(entry.first + entry.count));
+        const float* const m = entry.m;
+        bool clear = true;
+        float lowestY = 3.4028235e38f;
+        for (std::size_t i = 0; i < entry.count; ++i)
+        {
+            const float* const v = entry.vertices + i * 3;
+            const TerrainSample& s = s_prefillSamples[entry.first + i];
+            // the same expression as checkVsTerrain
+            const float y = m[9] * v[2] + (m[5] * v[1] + m[1] * v[0]) + entry.y;
+            const float depth = y - s.surface;
+            if (!(0.0f < depth) || !(cluster->getWaterLevelInWorldCoords(s.x, s.z) < y))
+                clear = false;
+            if (lowestY > y)
+                lowestY = y;
+        }
+        entry.result.clear = clear;
+        entry.result.lowestY = lowestY;
+        s_prefillReady.store(e + 1, std::memory_order_release);
+    }
+}
+#endif
+
 const PrefillEntry* findPrefill(const IObject* object)
 {
-    for (std::size_t i = 0; i < s_prefillEntries.size(); ++i)
+    const std::size_t count = s_prefillEntries.size();
+    for (std::size_t n = 0; n < count; ++n)
+    {
+        std::size_t i = s_prefillCursor + n;
+        if (i >= count)
+            i -= count;
         if (s_prefillEntries[i].object == object)
+        {
+            s_prefillCursor = i + 1 < count ? i + 1 : 0;
             return &s_prefillEntries[i];
+        }
+    }
     return 0;
+}
+
+// The whole part is clear of ground and water, computed from exactly this transform and position.
+bool prefillClear(const PrefillEntry& entry, const float* m, const Vec3& position, const float* vertices)
+{
+    return entry.result.clear && entry.vertices == vertices
+        && std::memcmp(entry.m, m, 3 * sizeof(float)) == 0 && std::memcmp(entry.m + 4, m + 4, 3 * sizeof(float)) == 0
+        && std::memcmp(entry.m + 8, m + 8, 3 * sizeof(float)) == 0
+        && std::memcmp(&entry.x, &position.x, sizeof(float)) == 0 && std::memcmp(&entry.y, &position.y, sizeof(float)) == 0
+        && std::memcmp(&entry.z, &position.z, sizeof(float)) == 0;
 }
 
 void prefillOne(IObject* object)
@@ -683,8 +742,11 @@ void prefillOne(IObject* object)
         return;
     ICollisionMesh* const mesh = static_cast<ICollisionMesh*>(L::collisionMesh(object));
     const int vertexCount = mesh->getVertexCount(1);
-    if (!vertexCount || findPrefill(object))
+    if (!vertexCount)
         return;
+    for (std::size_t i = s_prefillEntries.size(); i-- > 0; )
+        if (s_prefillEntries[i].object == object)
+            return;
 
     // Only x and z are needed, as checkVsTerrain computes them. A difference of any kind only means a miss there.
     const Vec3& position = object->getAbsolutePosition();
@@ -700,7 +762,10 @@ void prefillOne(IObject* object)
     entry.vertices = vertices;
     std::memcpy(entry.m, m, sizeof(entry.m));
     entry.x = position.x;
+    entry.y = position.y;
     entry.z = position.z;
+    entry.result.clear = false;
+    entry.result.lowestY = 0.0f;
     s_prefillSamples.resize(entry.first + entry.count);     // filled by the jobs
     s_prefillEntries.push_back(entry);
 }
@@ -729,8 +794,18 @@ void terrainPrefillAdd(IObject* object)
 
 void terrainPrefillRun()
 {
+    s_prefillCursor = 0;
     if (s_prefillSamples.empty())
         return;
+#if DEDICATED
+    if (::dice::hfe::mt::value(::dice::hfe::mt::TerrainAside))
+    {
+        s_prefillReady.store(0, std::memory_order_relaxed);
+        s_prefillStop.store(false, std::memory_order_relaxed);
+        ::dice::hfe::mt::SendOverlap::instance().start(prefillAside, static_cast<IHeightmapCluster*>(heightmapCluster), false);
+        return;
+    }
+#endif
     ::dice::hfe::mt::JobPool& pool = ::dice::hfe::mt::JobPool::instance();
     if (!pool.workers())        // start once: configure() with a count asks the system about the processors every time
     {
@@ -739,10 +814,15 @@ void terrainPrefillRun()
     }
     pool.parallelFor(static_cast<unsigned>(s_prefillSamples.size()), 64u, prefillJob,
                      static_cast<IHeightmapCluster*>(heightmapCluster));
+    s_prefillReady.store(s_prefillEntries.size(), std::memory_order_relaxed);
 }
 
 void terrainPrefillClear()
 {
+#if DEDICATED
+    s_prefillStop.store(true, std::memory_order_relaxed);
+    ::dice::hfe::mt::SendOverlap::instance().wait();        // at most the part it is at; no wait when nothing was started
+#endif
     s_prefillEntries.clear();
     s_prefillSamples.clear();
 }
@@ -888,13 +968,27 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
 
     const PrefillEntry* const prefill = findPrefill(object);
     const TerrainSample* const samples =
-        prefill && prefill->count == static_cast<std::size_t>(vertexCount) ? &s_prefillSamples[prefill->first] : 0;
+        prefill && prefill->count == static_cast<std::size_t>(vertexCount)
+            && static_cast<std::size_t>(prefill - &s_prefillEntries[0]) < s_prefillReady.load(std::memory_order_acquire)
+        ? &s_prefillSamples[prefill->first] : 0;
 
     // 6. the vertices
     int material = 0;
     int contactCount = 0;
     const float* vertices = static_cast<const float*>(mesh->getVertexVector(1));   // slot 17
-    for (int i = 0; i < vertexCount; ++i)
+    int firstVertex = 0;
+    const bool clearPart = samples && prefillClear(*prefill, m, position, vertices);
+    const bool checkClear = clearPart && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainAside) >= 2;   // [TEMP] self check
+    if (clearPart && !checkClear)
+    {
+        // openbf2.mt.terrainAside: no vertex makes a contact, so the loop would only leave these two values.
+        if (testVertices)
+            material = mesh->getMaterialForVertex(1, vertexCount - 1) & 0xFFFF;
+        lowestY = prefill->result.lowestY;
+        s_prefillUsed += static_cast<unsigned long long>(vertexCount);
+        firstVertex = vertexCount;
+    }
+    for (int i = firstVertex; i < vertexCount; ++i)
     {
         const float* const v = vertices + i * 3;
         Vec3 world;
@@ -965,6 +1059,15 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
         }
         if (lowestY > world.y)
             lowestY = world.y;
+    }
+
+    if (checkClear)     // [TEMP] terrainAside 2: the loop ran although the part is clear; it must have found the same
+    {
+        static unsigned long long s_checked = 0, s_wrong = 0;
+        if (contactCount != 0 || intersecting || std::memcmp(&lowestY, &prefill->result.lowestY, sizeof(float)) != 0)
+            ++s_wrong;
+        if (++s_checked % 200000 == 0)
+            std::fprintf(stderr, "[TEMP terrainAside] clear parts checked %llu, different %llu\n", s_checked, s_wrong);
     }
 
     // 7. the water

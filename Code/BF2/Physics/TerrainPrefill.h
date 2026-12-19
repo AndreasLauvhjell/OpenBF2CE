@@ -26,12 +26,21 @@ struct TerrainSample
     unsigned char material;
 };
 
+/// What terrainAside knows about a whole part: no vertex touches the ground or the water.
+struct TerrainPartResult
+{
+    bool  clear;
+    float lowestY;
+};
+
 /// Game thread, before the player collision pass: note the mesh objects of one player vehicle (same walk as
 /// performMobileCollisionUpdate with includeControlObjects false).
 void terrainPrefillAdd(IObject* vehicle);
-/// Computes the noted lookups on the job pool and returns when all are done.
+/// Computes the noted lookups. With openbf2.mt.terrainAside (default 1) it only starts them on the send thread, which is free
+/// during the pass: the check uses the parts that are ready and computes the others itself. Else the job pool computes them
+/// and this returns when all are done.
 void terrainPrefillRun();
-/// After the pass: drops everything, so no other pass can see it.
+/// After the pass: stops what still runs and drops everything, so no other pass can see it.
 void terrainPrefillClear();
 /// [TEMP] lookups served from the prefill and lookups computed in place, since the last call.
 void terrainPrefillTakeCounts(unsigned long long& used, unsigned long long& missed);
