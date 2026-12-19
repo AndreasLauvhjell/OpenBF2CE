@@ -1296,6 +1296,10 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
 #endif
         // [CHOSEN, not recovered] OpenBF2 option: Raw Input mouse backend (IO/Input/MouseDevice.cpp).
         parser.add( 77, "rawMouse",               "Use Raw Input (WM_INPUT) for the mouse instead of DirectInput");
+#if defined(_WIN32) && !DEDICATED
+        // [CHOSEN, not recovered] OpenBF2 option: the renderer (Platform/Gfx11/Switch.h).
+        parser.add( 92, "dx11",                   "Render with Direct3D 11 (1) or Direct3D 9 (0, default)");
+#endif
 
         // Only registered parser IDs reach these sparse switch cases.
         std::list<std::pair<int, std::string> > keyList;        // var_C8
@@ -1531,6 +1535,12 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                         return false;
                     }
                     settings->boolSet("GSCommandLineShowTutorialMessages", value == "1");
+                    break;
+#endif
+#if defined(_WIN32) && !DEDICATED
+                case 92:    // +dx11 0|1 - [CHOSEN, not recovered]. Read by RendDX9.dll when it starts, through the
+                            // environment, so that the option wins over a BF2_GFX_DX11 set outside.
+                    SetEnvironmentVariableA("BF2_GFX_DX11", value.compare("1") == 0 ? "1" : "0");
                     break;
 #endif
                 case 77:    // +rawMouse - [CHOSEN, not recovered], value-gated on "1" like +ai
