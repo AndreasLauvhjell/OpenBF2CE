@@ -181,7 +181,8 @@ struct TreeWork
     std::vector<TreePose> poses;
 };
 
-std::vector<WeakPtr<world::IObject> > s_snapshotRoots;      // game thread only: the objects of the last update()
+// Game thread only: the objects of the last update(). Never freed: the handles would go back to the allocator at exit.
+std::vector<WeakPtr<world::IObject> >& s_snapshotRoots = *new std::vector<WeakPtr<world::IObject> >;
 std::vector<TreeWork>                 s_trees;              // kept for their memory; the first s_treeCount are in use
 unsigned                              s_treeCount = 0;
 
