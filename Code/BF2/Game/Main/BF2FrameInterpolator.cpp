@@ -177,8 +177,9 @@ struct TreePose
 
 struct TreeWork
 {
-    world::IObject*       root;
-    std::vector<TreePose> poses;
+    world::IObject*         root;
+    WeakPtr<world::IObject> alive;      // game thread only
+    std::vector<TreePose>   poses;
 };
 
 // Game thread only: the objects of the last update(). Never freed: the handles would go back to the allocator at exit.
@@ -266,6 +267,7 @@ void poseSnapshotRoots(const world::IObject* localVehicleRoot, float fraction)
         if (s_treeCount == s_trees.size())
             s_trees.push_back(TreeWork());
         s_trees[s_treeCount].root = root;
+        s_trees[s_treeCount].alive = *it;
         s_trees[s_treeCount].poses.clear();
         ++s_treeCount;
     }
@@ -280,6 +282,14 @@ void restoreSnapshotRoots()
 {
     if (!s_treeCount)
         return;
+    // An object that a tick put on the destroy list while a draw was in flight is parked in its pool by renderFrame, after the
+    // pose and before this. The park sets the pose itself and may free children: leave such a tree alone.
+    for (unsigned i = 0; i < s_treeCount; ++i)
+    {
+        const world::IObject* const root = s_trees[i].alive.get();
+        if (!root || (root->getFlags() & world::IObject::OFIsDisabled) != 0)
+            s_trees[i].poses.clear();
+    }
     runTrees(restoreTreesJob, 0);
     for (unsigned i = 0; i < s_treeCount; ++i)
         for (std::vector<TreePose>::const_iterator it = s_trees[i].poses.begin(); it != s_trees[i].poses.end(); ++it)

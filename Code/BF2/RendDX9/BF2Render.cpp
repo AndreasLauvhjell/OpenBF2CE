@@ -2569,7 +2569,10 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
 // render thread while the caller waits (Core/Mt/RenderThread.h). Present and the GPU fence stay with the caller.
 void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 {
-        if (beginScene(0, 0))
+        const bool sceneBegun = beginScene(0, 0);
+        if (!sceneBegun && ::dice::hfe::mt::onOverlappedDrawThread())
+            ::dice::hfe::mt::waitAtDrawGate();          // openbf2.mt.shadowEarly: a lost device is handled after the HUD update
+        if (sceneBegun)
         {
             ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
             // PE 0x1002FE52 passes XpLightManager.cpp's coordinator at 0x10259B20, not the
@@ -3594,6 +3597,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
         if (::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701) && !movie && !g_ringTerrainDone)
             geom::terrainCullEarly();
         g_ringTerrainDone = false;
+        if (!g_ringExtractDone)
+            geom::shadowGatherReset();      // no early phase in this frame: searches of an older frame are not good (no draw runs now)
         if (::dice::hfe::mt::value(::dice::hfe::mt::ObjectsEarly) && !movie && !g_ringExtractDone)
         {
             geom::prepareLightFrame(time);
