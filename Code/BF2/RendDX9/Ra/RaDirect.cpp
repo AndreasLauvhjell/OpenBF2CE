@@ -8,6 +8,8 @@
 
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/PluginAbi.h"
+#include "../../../RendDX9Abi/PluginEntry.h"
+#include "../../../RendDX9Abi/Frontier.h"
 
 #include <map>
 #include <string.h>
@@ -156,7 +158,7 @@ bool makeRuns(RaDirectBinding& b, const ProbeStateManager& probe, unsigned int f
 void bindOne(RaDirectBinding& b, ProbeStateManager& probe, IDirect3DBaseTexture9* texture, D3DXHANDLE technique)
 {
     ID3DXEffect* const effect = b.effect;
-    if (FAILED(effect->GetParameterDesc(b.handle, &b.desc)) || (b.desc.Flags & D3DXPARAMETER_SHARED))
+    if (FAILED(effect->GetParameterDesc(b.handle, &b.desc)) || (b.desc.Flags & D3DX_PARAMETER_SHARED))
         return;                     // a shared parameter is read by other effects too
     if (!effect->IsParameterUsed(b.handle, technique))
     {
@@ -355,8 +357,6 @@ RaTechniqueBindings* raDirectBindings(RaShader* shader)
     IDirect3DTexture9* texture = 0;
     shader->m_device->CreateTexture(1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &texture, 0);
 
-    ID3DXEffectStateManager* previous = 0;
-    effect->GetStateManager(&previous);
     effect->SetStateManager(&probe);
     effect->SetTechnique(technique);
     unsigned int passes = 0, kinds[4] = { 0, 0, 0, 0 };
@@ -370,9 +370,7 @@ RaTechniqueBindings* raDirectBindings(RaShader* shader)
         effect->EndPass();
     if (begun)
         effect->End();
-    effect->SetStateManager(previous);
-    if (previous)
-        previous->Release();
+    effect->SetStateManager(stateManager());        // what effectManagerGetEffect gave it
     if (texture)
         texture->Release();
 
