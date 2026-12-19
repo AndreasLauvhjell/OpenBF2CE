@@ -11,6 +11,7 @@
 #include <vector>
 #include "../../Code/BF2/Platform/Gfx11/d9/D9.h"
 #include "../../Code/BF2/Platform/Gfx11/d9/D9Device.h"
+#include "../../Code/BF2/Platform/Gfx11/d9/D9Asm.h"
 
 namespace {
 
@@ -671,6 +672,145 @@ void d3dxCases(Backend& real, Backend& ours, IDirect3DStateBlock9* rs, IDirect3D
     }, 3, 40);
 }
 
+// ------------------------------------------------------------------------------------------------ assembly
+
+// The lens filter of RendDX9/PipScope.cpp, with c2 moved to a register: ps_2_0 allows one constant register per
+// instruction, so D3DXAssembleShader refuses the text as it is in PipScope.cpp (X5213).
+const char kLensFilterShader[] =
+    "ps_2_0\n"
+    "def c4, 0.299, 0.587, 0.114, 0.0\n"
+    "def c5, 0.0, 1.0, 0.5, 2.0\n"
+    "dcl t0.xy\n"
+    "dcl_2d s0\n"
+    "sub r0.xy, t0, c3\n"
+    "mul r1.xy, r0, c3.z\n"
+    "dp2add r1.z, r1, r1, c5.x\n"
+    "mul r2.xy, r0, r1.z\n"
+    "mul r2.xy, r2, c2.w\n"
+    "add r3.xy, t0, r2\n"
+    "sub r4.xy, t0, r2\n"
+    "texld r5, t0, s0\n"
+    "texld r6, r3, s0\n"
+    "texld r7, r4, s0\n"
+    "mov r5.x, r6.x\n"
+    "mov r5.z, r7.z\n"
+    "dp3 r8.x, r5, c4\n"
+    "lrp r5.xyz, c2.x, r5, r8.x\n"
+    "sub r5.xyz, r5, c5.z\n"
+    "mov r10, c2\n"
+    "mad r5.xyz, r5, r10.y, c5.z\n"
+    "lrp r11.xyz, c1.w, c1, r5\n"
+    "mov r5.xyz, r11\n"
+    "mul r9.x, r1.z, r1.z\n"
+    "mad r9.x, -r9.x, r10.z, c5.y\n"
+    "mul r5.xyz, r5, r9.x\n"
+    "mul r5.xyz, r5, c0\n"
+    "mov r5.w, c5.y\n"
+    "mov oC0, r5\n";
+
+// Assembles with d3dx9_43 for Direct3D 9 and with the layer's translator for ours.
+std::vector<DWORD> assemble(Backend& b, const char* source)
+{
+    if (b.ours) {
+        bf2fx::Bytes code;
+        std::string error;
+        if (!bf2d9::assembleShader(source, code, error)) {
+            std::printf("      assemble: %s\n", error.c_str());
+            return {};
+        }
+        std::vector<DWORD> out(code.size() / 4);
+        std::memcpy(out.data(), code.data(), out.size() * 4);
+        return out;
+    }
+    typedef HRESULT(WINAPI * Assemble)(LPCSTR, UINT, const D3DXMACRO*, ID3DXInclude*, DWORD, ID3DXBuffer**, ID3DXBuffer**);
+    ID3DXBuffer* code = nullptr;
+    ID3DXBuffer* errors = nullptr;
+    if (FAILED(d3dx<Assemble>("D3DXAssembleShader")(source, static_cast<UINT>(std::strlen(source)), nullptr, nullptr, 0,
+                                                    &code, &errors))) {
+        std::printf("      d3dx9 assemble: %s\n", errors ? static_cast<const char*>(errors->GetBufferPointer()) : "?");
+        return {};
+    }
+    std::vector<DWORD> out(code->GetBufferSize() / 4);
+    std::memcpy(out.data(), code->GetBufferPointer(), out.size() * 4);
+    code->Release();
+    return out;
+}
+
+void asmScene(Backend& b, const char* pixel)
+{
+    clear(b);
+    const std::vector<DWORD> vsCode = assemble(b, "vs.1.1\n dcl_position0 v0\n dcl_texcoord0 v1\n mov oPos, v0\n mov oT0, v1\n");
+    const std::vector<DWORD> psCode = assemble(b, pixel);
+    IDirect3DVertexShader9* vs = nullptr;
+    IDirect3DPixelShader9* ps = nullptr;
+    if (!vsCode.empty()) b.device->CreateVertexShader(vsCode.data(), &vs);
+    if (!psCode.empty()) b.device->CreatePixelShader(psCode.data(), &ps);
+    if (!vs || !ps) { std::printf("      no shader (%s)\n", b.ours ? "ours" : "d3d9"); clear(b, 0xFFFF00FF); return; }
+    IDirect3DTexture9* t = texture(b, D3DFMT_A8R8G8B8, 32, checker);
+    b.device->SetTexture(0, t);
+    b.device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR); // the filter samples between texels
+    b.device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+    const float c[5][4] = { { 1.0f, 0.9f, 0.8f, 1 }, { 0.2f, 0.4f, 0.6f, 0.25f }, { 0.5f, 1.2f, 0.8f, 0.05f },
+                            { 0.5f, 0.5f, 2.0f, 0 }, { 0, 0, 0, 0 } };
+    b.device->SetPixelShaderConstantF(0, c[0], 4);
+    const float v[4][5] = { { -0.9f, 0.9f, 0.5f, 0, 0 }, { 0.9f, 0.9f, 0.5f, 1, 0 }, { -0.9f, -0.9f, 0.5f, 0, 1 },
+                            { 0.9f, -0.9f, 0.5f, 1, 1 } };
+    b.device->SetFVF(D3DFVF_XYZ | D3DFVF_TEX1);
+    b.device->SetVertexShader(vs);
+    b.device->SetPixelShader(ps);
+    b.device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof v[0]);
+    b.device->SetVertexShader(nullptr);
+    b.device->SetPixelShader(nullptr);
+    b.device->SetTexture(0, nullptr);
+    t->Release(); vs->Release(); ps->Release();
+}
+
+void asmCases(Backend& real, Backend& ours, IDirect3DStateBlock9* rs, IDirect3DStateBlock9* os)
+{
+    run(real, ours, rs, os, "asm-ps20-lens-filter", [](Backend& b) { asmScene(b, kLensFilterShader); }, 3, 40);
+    run(real, ours, rs, os, "asm-ps11-def", [](Backend& b) {
+        asmScene(b, "ps.1.1\n def c0, 1, 1, 1, 0.5\n mov r0, c0\n");
+    });
+}
+
+// ------------------------------------------------------------------------------------------------ window
+
+// A device with a window, as the game makes it: present, resize with Reset, present again.
+void windowCase(HWND window)
+{
+    IDirect3D9* d3d = bf2d9::createDirect3D9(true);
+    D3DPRESENT_PARAMETERS p = {};
+    p.Windowed = TRUE;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.BackBufferFormat = D3DFMT_X8R8G8B8;
+    p.BackBufferWidth = 160;
+    p.BackBufferHeight = 120;
+    p.EnableAutoDepthStencil = TRUE;
+    p.AutoDepthStencilFormat = D3DFMT_D24S8;
+    p.hDeviceWindow = window;
+    IDirect3DDevice9* device = nullptr;
+    bool ok = SUCCEEDED(d3d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_HARDWARE_VERTEXPROCESSING, &p, &device));
+    for (int round = 0; ok && round < 2; ++round) {
+        for (int frame = 0; ok && frame < 3; ++frame) {
+            device->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xFF336699, 1.0f, 0);
+            ok = SUCCEEDED(device->Present(nullptr, nullptr, nullptr, nullptr));
+        }
+        IDirect3DSurface9* back = nullptr;
+        ok = ok && SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back));
+        if (back) back->Release();
+        p.BackBufferWidth = 320;
+        p.BackBufferHeight = 200;
+        if (round == 0) ok = ok && SUCCEEDED(device->Reset(&p));
+    }
+    const std::vector<std::string> messages = device ? bf2d9::debugMessages(device) : std::vector<std::string>();
+    ok = ok && messages.empty();
+    std::printf("%s window-present-reset\n", ok ? "PASS" : "FAIL");
+    for (size_t i = 0; i < messages.size() && i < 4; ++i) std::printf("      %s\n", messages[i].c_str());
+    if (!ok) ++g_failures;
+    if (device) device->Release();
+    d3d->Release();
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -689,6 +829,8 @@ int main(int argc, char** argv)
     cases(real, ours, realState, ourState);
     effectCases(real, ours, realState, ourState);
     d3dxCases(real, ours, realState, ourState);
+    asmCases(real, ours, realState, ourState);
+    windowCase(window);
     std::printf("%d failure(s), %u unimplemented call(s)\n", g_failures, bf2d9::stubCount());
     return g_failures ? 1 : 0;
 }
