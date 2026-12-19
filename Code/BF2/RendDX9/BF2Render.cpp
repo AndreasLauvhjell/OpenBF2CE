@@ -4918,7 +4918,7 @@ IRenderView* rendererGetRenderViewDup()
     return static_cast<IRenderView*>(static_cast<Renderer*>(g_rendererBase)->getRenderViewDup());
 }
 
-IRenderView* rendererGetRenderView2()
+IRenderView* getRenderView2()
 {
     return static_cast<Renderer*>(g_rendererBase)->getRenderView2();
 }
