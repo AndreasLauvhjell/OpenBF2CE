@@ -24,6 +24,7 @@
 #include "../Core/Ids.h"
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/ObjectLayoutAccess.h"
+#include "../Game/Objects/GeometryPartAccess.h" // the named geometry slots
 #include "../Math/LocalBoundingBox.h"
 #include "../Math/Mat4.h"
 #include "../Math/Plane3.h"
@@ -324,12 +325,10 @@ void objectDrawerVisualDistanceUpdate(ObjectDrawer* self, ObjectDrawerSet& set, 
     g_objectDrawerVisualTick = self->m_byte0C ? 0u : 1u;
 }
 
-// The geometry's sort key (PE slot +0x38).
+// The geometry's sort key: the address of its template (PE slot +0x38).
 unsigned int objectDrawerGeometryKey(void* geometry)
 {
-    typedef unsigned int (__thiscall* KeyFn)(void*);
-    void** const table = *reinterpret_cast<void***>(geometry);
-    return reinterpret_cast<KeyFn>(table[0x38 / 4])(geometry);
+    return static_cast<unsigned int>(reinterpret_cast<std::size_t>(world::geometry_part::getTemplate(geometry)));
 }
 
 // Compares geometry sort keys; missing geometry compares false against every object.
@@ -511,9 +510,7 @@ void objectDrawerCollectGeometries(world::IObject* object, std::vector<void*>& o
     while (geometry)
     {
         out.push_back(geometry);
-        typedef void* (__thiscall* NextFn)(void*);
-        void** const vtbl = objectDrawerGeometryTable(geometry);
-        geometry = reinterpret_cast<NextFn>(vtbl[0xCC / 4])(geometry);
+        geometry = world::geometry_part::getNextGeometry(geometry);
     }
 }
 
@@ -540,9 +537,8 @@ bool objectPassTest(void* user, unsigned int index)
             if (current == items.ownSoldier)
                 return false;
 
-    typedef void* (__thiscall* NextFn)(void*);
     for (void* geometry = world::object_detail::LayoutAccess::geometry(object); geometry;
-         geometry = reinterpret_cast<NextFn>(objectDrawerGeometryTable(geometry)[0xCC / 4])(geometry))
+         geometry = world::geometry_part::getNextGeometry(geometry))
     {
         JobDraw answer = staticMeshJobDraw(geometry);
         if (answer == JobDrawNotMine)
