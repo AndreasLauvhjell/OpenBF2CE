@@ -47,6 +47,7 @@
 #include "Terrain.h"                          // the water arm's techniques and envmap
 #include "XpLightManager.h"                   // the light gather and the five colour getters
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -930,11 +931,14 @@ struct StaticMeshBoundsCorners : BoxCorners
 
 // [CHOSEN, not recovered] 004F "lookups": retail asks the class manager for the wind manager by name for every
 // vegetation entry. With the switch on it asks once per frame.
-world::WindManager* staticMeshWindManager()
+// `prepare`: the game thread asks before it hands work out. It looks up even while another thread still runs a job of the frame before;
+// otherwise the first frame of a map could hand out a null.
+world::WindManager* staticMeshWindManager(bool prepare = false)
 {
-    static world::WindManager* kept = 0;
+    static std::atomic<world::WindManager*> shared(0);
     static unsigned int keptFrame = 0;
-    if (::dice::hfe::mt::inParallelRegion())
+    world::WindManager* const kept = shared.load(std::memory_order_acquire);
+    if (!prepare && ::dice::hfe::mt::inParallelRegion())
         return kept;                        // staticMeshPrepareJobPass has just asked
     const unsigned int frame = static_cast<unsigned int>(dx9rend::rendererFrameOrdinal());
     const bool use = ::dice::hfe::perfcache::on(::dice::hfe::perfcache::Lookups);
@@ -948,7 +952,7 @@ world::WindManager* staticMeshWindManager()
     if (use && kept && keptFrame == frame && kept != wind)
         ::dice::hfe::perfcache::mismatch(::dice::hfe::perfcache::Lookups);
     ::dice::hfe::perfcache::done(::dice::hfe::perfcache::Lookups);
-    kept = wind;
+    shared.store(wind, std::memory_order_release);
     keptFrame = frame;
     return wind;
 }
@@ -2386,7 +2390,7 @@ void staticMeshPrepareJobPass()
         view->getViewProjectionMatrixPtr();
         view->getFrustumPtr();
     }
-    if (world::WindManager* const wind = staticMeshWindManager())
+    if (world::WindManager* const wind = staticMeshWindManager(true))
         wind->getWindSpeed(Vec3(rendmath::zeroVector()));
 }
 
