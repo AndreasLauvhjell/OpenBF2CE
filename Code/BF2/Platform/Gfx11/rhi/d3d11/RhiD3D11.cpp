@@ -11,6 +11,7 @@
 #include <dxgi1_2.h>
 #include <wrl/client.h>
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -144,7 +145,7 @@ private:
     ComPtr<ID3D11Buffer> ringBuffer_;
     UploadRing ring_;
     bool ringFresh_ = true;
-    uint64_t frame_ = 0;
+    std::atomic<uint64_t> frame_{ 0 }; // recording threads read it
     bool validate_ = false;
     std::vector<std::string> invalid_;
     std::string adapter_;
