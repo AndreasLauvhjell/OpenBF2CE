@@ -81,6 +81,13 @@ struct Tuning
     float hipStiffness;     // share of a hip error removed per 1/90 s, 0..1
     float kneeRate;         // fastest correction of a knee error
     float kneeGroundRate;   // the same while the body touches the ground, if larger
+    float deathModel;       // 1 = the death model (RagDollDeath.cpp) with its own limits, 0 = old
+    float deathTime;        // seconds during which the dying body still acts
+    float buckleSpeed;      // speed the knees give way with, m/s
+    float buckleTime;       // over how many seconds
+    float armStrength;      // how fast the hands move to the wound or the ground, per second
+    float jointDamping;     // joint friction while falling, per second
+    float jointDampingDown; // the same once the body lies
     float kneeLie;          // largest knee bend of a lying body's raised leg, kneeFlex or more = off
     float kneeLieTime;      // seconds over which the bound comes down from kneeFlex
     float kneeMin;          // smallest knee bend of a dead body (retail: about 30), 0 = may be straight
@@ -131,6 +138,13 @@ inline Tuning makeDefaultTuning()
     t.kneeMin = 30.0f;                // retail: ragDollConstraints.inc 1 2 4 -150 is a largest angle of 150
     t.kneeMinTime = 0.5f;             // a body that dies with straight legs is not kicked
     t.kneeGroundRate = 1440.0f;
+    t.deathModel = 1.0f;
+    t.deathTime = 0.9f;
+    t.buckleSpeed = 1.6f;
+    t.buckleTime = 0.2f;
+    t.armStrength = 9.0f;
+    t.jointDamping = 3.0f;
+    t.jointDampingDown = 9.0f;
     t.kneeLie = 60.0f;                // knees or feet left in the air on the back or face down
     t.kneeLieTime = 1.0f;             // about 80 degrees per second: seen to sink, not to jump       // the ground and the distance limits undo a slow correction
     t.elbowRate = 360.0f;
@@ -281,6 +295,18 @@ inline void setKneeMin(float bend, float time)
 {
     tuning().kneeMin = clamped(bend, 0.0f, 90.0f);
     tuning().kneeMinTime = clamped(time, 0.0f, 5.0f);
+}
+inline void setDeathModel(float on) { tuning().deathModel = clamped(on, 0.0f, 1.0f); }
+inline void setDeathMotion(float time, float buckle, float arms)
+{
+    tuning().deathTime = clamped(time, 0.0f, 5.0f);
+    tuning().buckleSpeed = clamped(buckle, 0.0f, 6.0f);
+    tuning().armStrength = clamped(arms, 0.0f, 40.0f);
+}
+inline void setJointDamping(float falling, float down)
+{
+    tuning().jointDamping = clamped(falling, 0.0f, 50.0f);
+    tuning().jointDampingDown = clamped(down, 0.0f, 50.0f);
 }
 inline void setKneeLie(float bend, float time)
 {

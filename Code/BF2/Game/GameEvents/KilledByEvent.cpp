@@ -15,6 +15,8 @@
 #include "../../Core/Ids.h"                      // IID_IGameServer, CID_SoldierTemplate
 #include "../../IO/BitStream.h"                  // readBits / writeBits / the compressed vector
 #include "../../Scene/Object/PlayerManager.h"    // getPlayerFromId
+#include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"   // [CHOSEN] weapon name
+#include "../../Animation/BoneAnimation/RagDoll.h"   // [CHOSEN] ragdoll_death::noteKill
 
 namespace dice {
 namespace hfe {
@@ -75,6 +77,12 @@ void KilledByEvent::executeClient()
 
     armor->setLastHitBoneIndex(m_data.lastHitBoneIndex, true);                    // +0xB4
     armor->setLastHitDirection(m_data.lastHitDirection, true);                    // +0xBC
+
+    // [CHOSEN, not recovered] The ragdoll death model wants the weapon's strength; the body is made later.
+    world::IObjectTemplate* const used = world::objectTemplateManager
+        ? world::objectTemplateManager->getTemplate(m_data.someObjTemplateId) : 0;
+    if (used)
+        anim::ragdoll_death::noteKill(vehicle, anim::ragdoll_death::weaponPower(used->getName().c_str()));
 
     // [CHOSEN, not recovered] A killing head hit knocks the victim's helmet off.
     world::armHeadKillHelmetDrop(victim, m_data.field04, m_data.lastHitDirection);

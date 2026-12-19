@@ -2286,6 +2286,35 @@ void Soldier::triggerDieAnimation()
         return;
 
     IArmorGLComp* const armor = static_cast<IArmorGLComp*>(getArmorComponent());     // +0x3C
+
+    // [CHOSEN, not recovered] The death model takes the hit itself: the bone, the way the bullet
+    // travelled and the weapon's strength.
+    if (ragDoll->deathModelOn())
+    {
+        float power = anim::ragdoll_death::takeKill(static_cast<IObject*>(this));   // a client
+        if (power <= 0.0f)
+        {
+            IObject* const used = armor->getLastHitWeapon();                        // the server
+            power = used && used->getTemplate()
+                        ? anim::ragdoll_death::weaponPower(used->getTemplate()->getName().c_str()) : 1.0f;
+        }
+        int struck = -1;
+        switch (armor->getLastHitBoneIndex())
+        {
+        case 1:                   struck = 1;  break;
+        case 2:  case 3:          struck = 2;  break;
+        case 6:                   struck = 6;  break;
+        case 7:  case 8:          struck = 7;  break;
+        case 11: case 12: case 47: struck = 47; break;
+        case 15:                  struck = 15; break;
+        case 17:                  struck = 16; break;
+        case 31:                  struck = 31; break;
+        case 33:                  struck = 32; break;
+        default:                               break;
+        }
+        ragDoll->startDeath(struck, armor->getLastHitDirection(), power);
+        return;
+    }
     armor->getLastHitDirection();
     Vec3 direction = armor->getLastHitDirection();
 

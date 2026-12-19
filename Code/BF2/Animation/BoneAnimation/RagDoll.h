@@ -24,6 +24,15 @@ namespace anim {
 class RagDollTemplate;
 class Skeleton;
 
+// [CHOSEN, not recovered] What the death model knows about weapons (RagDollDeath.cpp).
+namespace ragdoll_death {
+// Strength of a killing hit from the weapon's template name: 1 = an assault rifle.
+float weaponPower(const char* weaponName);
+// A client learns the weapon from the kill event, before the body is made: kept until then.
+void noteKill(const void* victim, float power);
+float takeKill(const void* victim);                  // 0 = nothing noted
+}
+
 class RagDoll
 {
 public:
@@ -71,6 +80,11 @@ public:
     // [CHOSEN, not recovered] The killing hit as a speed change: the bone's particle gains `speed`
     // (m/s), its neighbours half of it. Shares addForce's one-shot latch and ragdoll_enableForce.
     void addDeathKick(int bone, const hfe::Vec3& speed);
+
+    // [CHOSEN, not recovered] The death model (RagDollDeath.cpp): true when it runs, and the killing
+    // hit with the way the bullet travels, the soldier's speed and the weapon's strength (1 = rifle).
+    bool deathModelOn() const;
+    void startDeath(int bone, const hfe::Vec3& direction, float power);
     // The verlet velocity (position - old position) of a bone's particle, or the shared zero.
     // Returned through a function-local static, as in the ELF.
     const hfe::Vec3& getParticleSpeed(int bone);
@@ -292,7 +306,21 @@ public:
     // an unknown hit bone). The soldier sets it before the death force; true otherwise.
     bool m_headHit;
 
+    // [CHOSEN, not recovered] The death model's memory of the hit.
+    enum DeathKind { DEATH_NONE, DEATH_TRUNK, DEATH_HEAD, DEATH_ARM, DEATH_LEG, DEATH_LYING };
+    DeathKind m_deathKind;
+    int m_deathBone;
+    float m_deathAge;
+    bool m_deathRunning;
+    hfe::Vec3 m_deathDir;                        // horizontal, the way the hit pushes
+    hfe::Vec3 m_deathRun;                        // horizontal, the way the soldier moved
+
 private:
+    void applyDeathMotion(float step);
+    void applyJointDamping(float rate, float step);
+    void buckleLeg(int hipBone, const hfe::Vec3& forward, float speed, float step);
+    void reachFor(int handBone, const hfe::Vec3& place, float rate, float step);
+    void addSpeed(Particle& p, const hfe::Vec3& speed, float step);
     void applyPins();
     // [CHOSEN, not recovered] SW_POSE_FIT, before the first step (see the .cpp).
     void fitStartPose();

@@ -291,6 +291,12 @@ RagDoll::RagDoll(RagDollTemplate& templ)
     m_muscleAge = 0.0f;
     m_muscleOn = false;
     m_headHit = true;
+    m_deathKind = DEATH_NONE;
+    m_deathBone = -1;
+    m_deathAge = 0.0f;
+    m_deathRunning = false;
+    setVec(m_deathDir, 0.0f, 0.0f, 0.0f);
+    setVec(m_deathRun, 0.0f, 0.0f, 0.0f);
     m_age = 0.0f;
     m_touching = 0;
     m_ignoreObject = hfe::WeakPtr<hfe::world::IObject>();
@@ -1567,7 +1573,7 @@ void RagDoll::drawConstraints()
 
 void RagDoll::checkAngularConstraints()
 {
-    if (!*rd_useAngularConstraints)
+    if (!*rd_useAngularConstraints || deathModelOn())     // [CHOSEN] the anatomical limits replace them
         return;
 
 #if DEDICATED && !defined(_MSC_VER)
@@ -1830,6 +1836,8 @@ void RagDoll::checkLegAngularConstraints()
 
 void RagDoll::checkDihedralAngleConstraints()
 {
+    if (deathModelOn())                             // [CHOSEN] they throw a lying body up
+        return;
     if (!*rd_useAngularConstraints)
         return;
 
@@ -3534,6 +3542,8 @@ void RagDoll::reset(const Mat4& transform, const Vec3& velocity)
     m_muscleAge = 0.0f;
     m_muscleOn = false;
     m_headHit = true;
+    m_deathKind = DEATH_NONE;
+    m_deathAge = 0.0f;
     m_age = 0.0f;
     m_touching = 0;
     m_tempArmSwing = m_tempArmTwist = m_tempLegCalm = 0;          // [TEMP]
@@ -3722,7 +3732,10 @@ const Vec3& RagDoll::update(float dt)
                 if (!hasPins())                     // [CHOSEN, not recovered] a hung body swings as before
                     dampRelativeMotion(step);
                 applyLegFriction(step);             // [CHOSEN, not recovered] SW_LEG_FRICTION
-                applyMuscle(step);                  // [CHOSEN, not recovered] step 3
+                if (deathModelOn() && !hasPins())
+                    applyDeathMotion(step);         // [CHOSEN, not recovered] RagDollDeath.cpp
+                else
+                    applyMuscle(step);              // [CHOSEN, not recovered] step 3
                 m_touching = 0;
                 satisfyConstraints();
                 applyLegCalm(step);                 // [CHOSEN, not recovered] SW_LEG_CALM
