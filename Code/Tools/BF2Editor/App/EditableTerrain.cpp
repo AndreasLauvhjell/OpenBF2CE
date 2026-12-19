@@ -273,6 +273,17 @@ bool readWholeFile(const std::string& path, std::string& data)
     return ok && read == size;
 }
 
+// One pool job per item (switch `name` of BF2_EDITOR_MT); in order on this thread when it is off.
+void forEachItem(const char* name, size_t count, const std::function<void(size_t)>& work)
+{
+    dice::hfe::mt::editorEach(dice::hfe::mt::editorJobs(name), static_cast<unsigned>(count),
+                              [](void* context, unsigned begin, unsigned end) {
+                                  for (unsigned p = begin; p < end; ++p)
+                                      (*static_cast<const std::function<void(size_t)>*>(context))(p);
+                              },
+                              const_cast<std::function<void(size_t)>*>(&work), "terrain items");
+}
+
 // The .dds files of a folder by name, with their last-write times.
 std::map<std::string, unsigned long long> ddsWriteTimes(const std::string& folder)
 {
@@ -315,7 +326,7 @@ int stageEditorCopies(const std::string& base, const char* folder, const std::st
     const std::string editorFolder = folderOf(editorBase);
     const std::string prefix = lowered(colormapBase.substr(gameFolder.size()));
     stageFolder(editorFolder, staging, failed);
-    int present = 0;
+    std::vector<std::string> names;
     WIN32_FIND_DATAA found;
     const HANDLE search = FindFirstFileA((staging + "/" + gameFolder + "*.dds").c_str(), &found);
     if (search == INVALID_HANDLE_VALUE)
@@ -326,6 +337,12 @@ int stageEditorCopies(const std::string& base, const char* folder, const std::st
         if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || lowered(name).compare(0, prefix.size(), prefix) != 0
             || (only && lowered(name).find(only) == std::string::npos))
             continue;
+        names.push_back(name);
+    } while (FindNextFileA(search, &found));
+    FindClose(search);
+    std::vector<unsigned char> bad(names.size(), 0);
+    forEachItem("stage", names.size(), [&](size_t n) {
+        const std::string& name = names[n];
         const std::string target = staging + "/" + editorFolder + name;
         if (!fileExists(target))
         {
@@ -349,15 +366,17 @@ int stageEditorCopies(const std::string& base, const char* folder, const std::st
             {
                 made = CopyFileA((staging + "/" + gameFolder + name).c_str(), target.c_str(), TRUE) != 0;
             }
-            if (!made)
-            {
-                failed += (failed.empty() ? "" : ", ") + editorFolder + name;
-                continue;
-            }
+            bad[n] = made ? 0 : 1;
         }
-        ++present;
-    } while (FindNextFileA(search, &found));
-    FindClose(search);
+    });
+    int present = 0;
+    for (size_t n = 0; n < names.size(); ++n)
+    {
+        if (bad[n])
+            failed += (failed.empty() ? "" : ", ") + editorFolder + names[n];
+        else
+            ++present;
+    }
     return present;
 }
 
@@ -940,22 +959,6 @@ bool EditableTerrain::saveMaps(std::vector<std::pair<std::string, std::string> >
     return true;
 }
 
-namespace
-{
-
-// One pool job per patch (switch `name` of BF2_EDITOR_MT); in order on this thread when it is off.
-void forEachPatch(const char* name, size_t count, const std::function<void(size_t)>& work)
-{
-    dice::hfe::mt::editorEach(dice::hfe::mt::editorJobs(name), static_cast<unsigned>(count),
-                              [](void* context, unsigned begin, unsigned end) {
-                                  for (unsigned p = begin; p < end; ++p)
-                                      (*static_cast<const std::function<void(size_t)>*>(context))(p);
-                              },
-                              const_cast<std::function<void(size_t)>*>(&work), "terrain patches");
-}
-
-} // namespace
-
 bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::string> >& files, std::string& result)
 {
     using namespace dice::hfe;
@@ -1038,7 +1041,7 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
             }
         }
     };
-    forEachPatch("textures", read.size(), readWeights);
+    forEachItem("textures", read.size(), readWeights);
     int maps = 0;
     for (size_t p = 0; p < read.size(); ++p)
     {
@@ -1254,7 +1257,7 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
             ++out.lowDetailMaps;
         }
     };
-    forEachPatch("textures", textures.size(), patchTextures);
+    forEachItem("textures", textures.size(), patchTextures);
     int detailMaps = 0, colormaps = 0, lowDetailMaps = 0;
     for (size_t p = 0; p < textures.size(); ++p)
     {
