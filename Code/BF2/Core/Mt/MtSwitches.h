@@ -175,6 +175,9 @@ struct Table
     // take their lock, and the measurement tables are left alone.
     alignas(64) std::atomic<int> parallelRegion;
     alignas(64) std::atomic<long long> passCount[4];    // [TEMP] object pass jobs: passes, objects, objects drawn by the game thread, serial passes
+    // [CHOSEN, not recovered] PiP scope: where the weapon's animation has moved the scope, as tangents in the first-person view
+    // (right, up), and its size against that at rest.
+    std::atomic<float> lensModel[3];
     int localServer;                    // 1 when this process also simulates the server (set by the program module)
     // [TEMP] timers of AnimProbe.h.
     alignas(64) std::atomic<long long> probeNs[16];
@@ -190,6 +193,7 @@ inline void initialise(Table& t)
 {
     std::memset(&t, 0, sizeof(t));
     t.value[FramesInFlight] = 2;
+    t.lensModel[2].store(1.0f);
     t.value[RingExtractAsync] = 1;
     t.value[TerrainPrefill] = 1;
     t.value[CullJobs] = 1;
