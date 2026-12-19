@@ -123,6 +123,41 @@ bool RendererD3D9::beginFrame(int width, int height)
     return true;
 }
 
+void RendererD3D9::drawBackground(IDirect3DTexture9* texture, int width, int height, float u, float v,
+                                  int screenWidth, int screenHeight)
+{
+    if (!texture || width <= 0 || height <= 0)
+        return;
+    const float sx = static_cast<float>(screenWidth) / width;
+    const float sy = static_cast<float>(screenHeight) / height;
+    const float scale = sx > sy ? sx : sy;
+    const float w = width * scale;
+    const float h = height * scale;
+    const float x = (screenWidth - w) * 0.5f;
+    const float y = (screenHeight - h) * 0.5f;
+    const D3DCOLOR white = 0xFFFFFFFF;
+    const Vertex quad[4] = {
+        { x,     y,     0.0f, white, 0.0f, 0.0f },
+        { x + w, y,     0.0f, white, u,    0.0f },
+        { x,     y + h, 0.0f, white, 0.0f, v    },
+        { x + w, y + h, 0.0f, white, u,    v    },
+    };
+    const D3DMATRIX unit = identity();
+    m_device->SetTransform(D3DTS_WORLD, &unit);
+    m_device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+    m_device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+    m_device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+    m_device->SetTexture(0, texture);
+    m_device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    m_device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+    m_device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+    m_device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+    m_device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, quad, sizeof(Vertex));
+    m_device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+    m_device->SetSamplerState(0, D3DSAMP_ADDRESSU, D3DTADDRESS_WRAP);
+    m_device->SetSamplerState(0, D3DSAMP_ADDRESSV, D3DTADDRESS_WRAP);
+}
+
 void RendererD3D9::endFrame()
 {
     if (!m_saved)

@@ -30,7 +30,8 @@ file(GLOB bf2_rmlui_sources
 add_library(bf2_modernmenu_ui STATIC EXCLUDE_FROM_ALL
     ${bf2_rmlui_sources}
     "${BF2_MODERN_MENU_DIR}/ModernMenuRenderer.cpp"
-    "${BF2_MODERN_MENU_DIR}/ModernMenuUi.cpp")
+    "${BF2_MODERN_MENU_DIR}/ModernMenuUi.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuVideoFile.cpp")
 target_include_directories(bf2_modernmenu_ui PRIVATE "${BF2_RMLUI_DIR}/Include")
 target_compile_features(bf2_modernmenu_ui PRIVATE cxx_std_17)
 # The same iterator level as the client: std::string crosses ModernMenuUi.h.
@@ -38,7 +39,8 @@ target_compile_definitions(bf2_modernmenu_ui PRIVATE
     RMLUI_STATIC_LIB RMLUI_FONT_ENGINE_FREETYPE "RMLUI_VERSION=\"6.3\""
     _ITERATOR_DEBUG_LEVEL=0 _CRT_SECURE_NO_WARNINGS)
 target_compile_options(bf2_modernmenu_ui PRIVATE /EHsc /bigobj /utf-8 /wd4996)
-target_link_libraries(bf2_modernmenu_ui PRIVATE bf2_freetype)
+# Media Foundation itself is loaded at run time; mfuuid holds only GUID values.
+target_link_libraries(bf2_modernmenu_ui PRIVATE bf2_freetype mfuuid ole32)
 foreach(target bf2_freetype bf2_modernmenu_ui)
     bf2_add_compile_debug_info(${target})
     bf2_use_static_msvc_runtime(${target})

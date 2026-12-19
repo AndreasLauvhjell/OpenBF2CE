@@ -1,0 +1,23 @@
+<rml>
+<head>
+    <link type="text/rcss" href="menu.rcss"/>
+    <title>End of round</title>
+</head>
+<body class="result">
+    <div class="head">
+        <h1 id="winner"></h1>
+        <div id="map"></div>
+    </div>
+    <div class="team left">
+        <h2 id="team1name"></h2>
+        <div class="row header"><span class="name">Name</span><span class="num">Score</span><span class="num">Kills</span><span class="num">Deaths</span></div>
+        <div id="team1"></div>
+    </div>
+    <div class="team right">
+        <h2 id="team2name"></h2>
+        <div class="row header"><span class="name">Name</span><span class="num">Score</span><span class="num">Kills</span><span class="num">Deaths</span></div>
+        <div id="team2"></div>
+    </div>
+    <button class="leave" onclick="disconnect" sound="decline">Disconnect</button>
+</body>
+</rml>

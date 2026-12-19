@@ -44,3 +44,20 @@ body.loading { background-color: #10161d; }
 .bar { height: 14dp; background-color: #ffffff20; margin: 16dp 0dp; }
 #bar_fill { height: 14dp; width: 0%; background-color: #f2a81d; }
 #file { font-size: 16dp; color: #8fa3b8; }
+
+/* A movie is drawn behind the page. */
+body.main.video { background-color: #00000000; }
+
+body.result { background-color: #10161d; }
+.head { position: absolute; left: 160dp; top: 60dp; }
+#map { color: #8fa3b8; }
+.team { position: absolute; top: 200dp; width: 760dp; padding: 24dp; box-sizing: border-box; background-color: #000000a0; }
+.team.left { left: 160dp; }
+.team.right { right: 160dp; }
+.row { display: flex; padding: 4dp 8dp; }
+.row span { display: block; }
+.row .name { flex: 1 1 0; overflow: hidden; white-space: nowrap; }
+.row .num { width: 110dp; text-align: right; }
+.row.header { color: #8fa3b8; }
+.row.local { background-color: #f2a81d40; }
+button.leave { position: absolute; left: 160dp; bottom: 60dp; width: 260dp; }

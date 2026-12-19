@@ -24,7 +24,7 @@
         <h2>Join by address</h2>
         <p>Address, or address:port. The default port is 16567.</p>
         <input type="text" class="text" id="address"/>
-        <button onclick="join">Join</button>
+        <button onclick="join" sound="playNow">Join</button>
         <p>Server browser, options and statistics are in the classic menu for now.</p>
     </div>
 

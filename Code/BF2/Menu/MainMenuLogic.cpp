@@ -200,6 +200,7 @@ bool MainMenuLogic::init()
 // BF2.exe 0x004A2B90.
 void MainMenuLogic::deactivate()
 {
+    modern::onMainMenuClose();                                                // modern menu hook
     io::IInputDevice* mouse = static_cast<io::IInputDeviceManager*>(io::inputDeviceManager)->getInputDevice(io::IDFMouse);
     mouse->activate();                                                        // +0x1C
     static_cast<IControlSettings*>(g_controlSettings)->deleteControlMapBackups();   // +0x7C

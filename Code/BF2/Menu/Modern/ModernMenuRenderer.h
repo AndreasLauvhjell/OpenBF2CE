@@ -24,6 +24,11 @@ public:
     bool beginFrame(int width, int height);
     void endFrame();
 
+    // Fills the screen with a picture, cropped to keep its shape. u and v bound it in the texture.
+    // Call between beginFrame and endFrame, before the pages.
+    void drawBackground(IDirect3DTexture9* texture, int width, int height, float u, float v,
+                        int screenWidth, int screenHeight);
+
     Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices,
                                                 Rml::Span<const int> indices) override;
     void RenderGeometry(Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation,

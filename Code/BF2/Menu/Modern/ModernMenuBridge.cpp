@@ -42,11 +42,19 @@ std::string executableDirectory()
     return slash == std::string::npos ? std::string(".") : result.substr(0, slash);
 }
 
-// One log file beside the executable, started again on every run.
+std::string environment(const char* name)
+{
+    char value[MAX_PATH] = {};
+    const DWORD length = GetEnvironmentVariableA(name, value, MAX_PATH);
+    return length > 0 && length < MAX_PATH ? std::string(value, length) : std::string();
+}
+
+// One log file, started again on every run: OPENBF2_MODERN_MENU_LOG, else beside the executable.
 void logLine(const std::string& line)
 {
     static bool started = false;
-    static const std::string path = executableDirectory() + "\\modernmenu.log";
+    static const std::string path = environment("OPENBF2_MODERN_MENU_LOG").empty()
+        ? executableDirectory() + "\\modernmenu.log" : environment("OPENBF2_MODERN_MENU_LOG");
     if (FILE* file = std::fopen(path.c_str(), started ? "a" : "w"))
     {
         std::fprintf(file, "%s\n", line.c_str());
@@ -58,6 +66,47 @@ void logLine(const std::string& line)
 ui::ISwiffHost* swiffHost()
 {
     return static_cast<ui::ISwiffHost*>(classManager->getSingleton(std::string("SwiffHost")));
+}
+
+// RendDX9.dll owns the device and the Bink player; see RendDX9/ModernMenuDevice.cpp.
+template <class Function>
+Function rendererExport(const char* name)
+{
+    HMODULE renderer = GetModuleHandleA("RendDX9.dll");
+    return renderer ? reinterpret_cast<Function>(GetProcAddress(renderer, name)) : 0;
+}
+
+// The retail menu movie of the mod, else of base BF2; silent. Held while the main menu exists, so
+// that its texture is gone before a level loads or the game exits.
+void* s_movie = 0;
+bool  s_movieTried = false;
+
+void closeMenuMovie()
+{
+    typedef void (*Close)(void*);
+    const Close close = rendererExport<Close>("bf2ModernVideoClose");
+    if (s_movie && close)
+        close(s_movie);
+    s_movie = 0;
+    s_movieTried = false;
+}
+
+void* menuMovie()
+{
+    if (s_movieTried)
+        return s_movie;
+    s_movieTried = true;
+    typedef void* (*Open)(const char*);
+    const Open open = rendererExport<Open>("bf2ModernVideoOpen");
+    if (!open)
+        return 0;
+    const std::string mod = settings->stringGet(std::string("GSModDirectory"), std::string("mods/bf2"));
+    s_movie = open((mod + "/Movies/menu_loggedin.bik").c_str());
+    if (!s_movie)
+        s_movie = open("mods/bf2/Movies/menu_loggedin.bik");
+    if (!s_movie)
+        logLine("modern menu: no menu movie");
+    return s_movie;
 }
 
 LocalProfile* currentProfile()
@@ -159,6 +208,46 @@ public:
         const std::string* name = host ? host->getServerNameString() : 0;
         return name ? *name : std::string();
     }
+    modernmenu::RoundResult roundResult() override
+    {
+        modernmenu::RoundResult result;
+        ui::ISwiffHost* host = swiffHost();
+        const SwiffEndOfRoundInfo* info = host ? host->getEndOfRoundInfo() : 0;
+        if (!info)
+            return result;
+        result.mapName = info->mapName;
+        result.winner = info->winner;
+        for (int t = 0; t < 2; ++t)
+        {
+            result.teams[t].name = info->teams[t].name;
+            for (const SwiffEndOfRoundPlayer& player : info->teams[t].players)
+            {
+                modernmenu::RoundPlayer row;
+                row.name = player.name;
+                row.score = player.score;
+                row.kills = player.kills;
+                row.deaths = player.deaths;
+                row.local = player.isLocalPlayer;
+                result.teams[t].players.push_back(row);
+            }
+        }
+        return result;
+    }
+    void playSound(const std::string& name) override
+    {
+        if (ui::ISwiffHost* host = swiffHost())
+            host->playSound(name);
+    }
+    bool gameVideoFrame(modernmenu::VideoFrame& out) override
+    {
+        typedef void* (*Frame)(void*, int*, int*, float*, float*);
+        const Frame frame = rendererExport<Frame>("bf2ModernVideoFrame");
+        void* movie = frame ? menuMovie() : 0;
+        if (!movie)
+            return false;
+        out.texture = frame(movie, &out.width, &out.height, &out.u, &out.v);
+        return out.texture != 0;
+    }
     void log(const std::string& line) override { logLine(line); }
 };
 
@@ -181,9 +270,7 @@ std::string pageDirectory()
 void* renderDevice()
 {
     typedef void* (*GetDevice)();
-    HMODULE renderer = GetModuleHandleA("RendDX9.dll");
-    GetDevice get = renderer
-        ? reinterpret_cast<GetDevice>(GetProcAddress(renderer, "bf2GetRenderDevice")) : 0;
+    const GetDevice get = rendererExport<GetDevice>("bf2GetRenderDevice");
     return get ? get() : 0;
 }
 
@@ -223,6 +310,10 @@ bool draw(modernmenu::Page page)
     return s_ui->draw(page, device);
 }
 
+// The between-rounds menu serves level loading and the end of a round.
+bool s_endOfRound = false;
+bool s_roundsDrawn = false;    // the modern page has the screen and the mouse
+
 } // namespace
 
 int& enabledSetting() { return s_enabled; }
@@ -241,6 +332,15 @@ void onMainMenuInit()
         io::mainConsole->run(settingsFile, std::string(""), std::string(""), std::string(""),
                              std::string(""), std::string(""), std::string(""), std::string(""),
                              std::string(""), io::Console::ignoredString_);
+    // A start script can turn the menu on without editing a settings file.
+    const std::string forced = environment("OPENBF2_MODERN_MENU");
+    if (!forced.empty())
+        s_enabled = forced == "1";
+}
+
+void onMainMenuClose()
+{
+    closeMenuMovie();
 }
 
 bool mainMenuActive()
@@ -254,12 +354,29 @@ bool drawMainMenu()
     return mainMenuActive() && draw(modernmenu::Page::MainMenu);
 }
 
-bool drawLoading()
+void onBetweenRoundsInit()
 {
-    if (!s_enabled || s_failed || s_backend.loadingProgress() >= 0.999f)
-        return false;                          // the swf shows the Join button and the round result
-    return draw(modernmenu::Page::Loading);
+    // A level load raises the flag before it opens this menu; the end of a round does not, and it
+    // has filled in the team names.
+    ui::ISwiffHost* host = swiffHost();
+    const SwiffEndOfRoundInfo* info = host ? host->getEndOfRoundInfo() : 0;
+    s_endOfRound = info && !host->getFlag7B8() && !info->teams[0].name.empty();
+    s_roundsDrawn = false;
 }
+
+bool drawBetweenRounds()
+{
+    s_roundsDrawn = false;
+    if (!s_enabled || s_failed)
+        return false;
+    if (s_endOfRound)
+        s_roundsDrawn = draw(modernmenu::Page::EndOfRound);
+    else if (s_backend.loadingProgress() < 0.999f)
+        s_roundsDrawn = draw(modernmenu::Page::Loading);
+    return s_roundsDrawn;                      // false: the swf shows the Join button
+}
+
+bool betweenRoundsHasMouse() { return s_roundsDrawn; }
 
 void mouseMove(int x, int y)
 {

@@ -2,10 +2,10 @@
 
 ## Branch: ce/feature/modern-menu-rmlui
 
-This branch can draw the main menu and the loading screen with RmlUi instead of the Flash files. The switch is
+This branch can draw the main menu, loading and end-of-round screens with RmlUi instead of Flash. The switch is
 `openbf2.menu.modern 0` (default, Flash menu) or `openbf2.menu.modern 1` (new menu). Put it in
 `mods/<mod>/settings/openbf2-clientsettings.con`, or type it in the console. The new main menu only runs when a
-profile is logged in. It has singleplayer, join by address, resume, disconnect, classic menu and quit.
+profile is logged in. It has singleplayer, join by address, resume, disconnect, a background movie and sounds.
 The pages are text files in `ModernMenu/` and reload when you save them. Login, server browser, options and
 statistics are still in the Flash menu. Requires: no other branch. See `Code/BF2/Menu/Modern/README.md`.
 

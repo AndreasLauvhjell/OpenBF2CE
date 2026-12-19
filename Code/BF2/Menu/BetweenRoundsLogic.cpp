@@ -155,6 +155,7 @@ bool BetweenRoundsLogic::init()
     ShowCursor(TRUE);
     SetCursor(static_cast<HCURSOR>(m_host->getCursor(0)));                    // +0x6C
 #endif
+    modern::onBetweenRoundsInit();                                            // modern menu hook
     // Retail also sets the Falcon's mouse mode here (ds:0x978FC4); it is archived with the device
     // (Code/Archive/NovintFalcon).
     return true;
@@ -227,7 +228,7 @@ bool BetweenRoundsLogic::beginFrame()
 // BF2.exe 0x004A2C50.
 void BetweenRoundsLogic::display()
 {
-    if (modern::drawLoading())                                                // modern menu hook
+    if (modern::drawBetweenRounds())                                                // modern menu hook
         return;
     m_player->display();                                                      // +0x1C
 }
@@ -324,10 +325,17 @@ void BetweenRoundsLogic::onMouseMove(int x, int y)
 {
     m_mouseX = x;
     m_mouseY = y;
+    if (modern::betweenRoundsHasMouse())                                      // modern menu hook
+        modern::mouseMove(x, y);
 }
 // BF2.exe 0x004A3B60.
 void BetweenRoundsLogic::onMouseButtonDown()
 {
+    if (modern::betweenRoundsHasMouse())                                      // modern menu hook
+    {
+        modern::mouseButton(true);
+        return;
+    }
     if (m_host->getBusy())                                                    // +0x2B8
         return;
     m_mouseDown = true;
@@ -336,11 +344,21 @@ void BetweenRoundsLogic::onMouseButtonDown()
 // BF2.exe 0x004A40A0.
 void BetweenRoundsLogic::onMouseButtonUp()
 {
+    if (modern::betweenRoundsHasMouse())                                      // modern menu hook
+    {
+        modern::mouseButton(false);
+        return;
+    }
     m_mouseDown = false;
 }
 // BF2.exe 0x004A3B90.
 void BetweenRoundsLogic::onMouseDoubleClick()
 {
+    if (modern::betweenRoundsHasMouse())                                      // modern menu hook
+    {
+        modern::mouseButton(true);
+        return;
+    }
     if (m_host->getBusy())                                                    // +0x2B8
         return;
     m_player->legacyModeOn();                                                 // +0x78

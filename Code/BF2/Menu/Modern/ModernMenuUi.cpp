@@ -8,6 +8,7 @@
 
 #include "ModernMenuUi.h"
 #include "ModernMenuRenderer.h"
+#include "ModernMenuVideoFile.h"
 
 #include <RmlUi/Core.h>
 
@@ -115,11 +116,46 @@ private:
     UiImpl& m_ui;
 };
 
+// Button sounds: toggleFieldPress on hover, buttonPress on click. A button's sound="name"
+// attribute replaces the click sound; sound="" makes it silent.
+class SoundListener : public Rml::EventListener
+{
+public:
+    explicit SoundListener(Backend& backend) : m_backend(backend) {}
+    void ProcessEvent(Rml::Event& event) override
+    {
+        Rml::Element* element = event.GetTargetElement();
+        while (element && element->GetTagName() != "button")
+            element = element->GetParentNode();
+        if (event.GetId() == Rml::EventId::Click)
+        {
+            if (element)
+                play(element->GetAttribute<Rml::String>("sound", "buttonPress"));
+            return;
+        }
+        if (element && element != m_hovered)
+            play("toggleFieldPress");
+        m_hovered = element;
+    }
+    void forget() { m_hovered = nullptr; }
+
+private:
+    void play(const Rml::String& name)
+    {
+        if (!name.empty())
+            m_backend.playSound(name);
+    }
+
+    Backend&      m_backend;
+    Rml::Element* m_hovered = nullptr;          // only compared, never read
+};
+
 class UiImpl : public Ui
 {
 public:
     UiImpl(Backend& backend, IDirect3DDevice9* device, const std::string& pages)
-        : m_backend(backend), m_pages(pages), m_system(backend), m_renderer(device), m_instancer(*this)
+        : m_backend(backend), m_pages(pages), m_system(backend), m_renderer(device), m_instancer(*this),
+          m_sounds(backend)
     {
     }
 
@@ -177,10 +213,29 @@ public:
         if (!show(page))
             return false;
         refresh(page);
+
+        // A movie behind the main menu (not over a running game). The page's body gets the class
+        // "video" so that its style sheet can drop the solid background.
+        IDirect3DTexture9* movie = nullptr;
+        VideoFrame frame;
+        if (page == Page::MainMenu && !m_backend.isGameRunning())
+        {
+            if (m_file.width() > 0)
+            {
+                movie = m_file.frame(device);
+                frame.width = m_file.width();
+                frame.height = m_file.height();
+            }
+            else if (m_backend.gameVideoFrame(frame))
+                movie = static_cast<IDirect3DTexture9*>(frame.texture);
+        }
+        m_document->SetClass("video", movie != nullptr);
         m_context->Update();
 
         if (!m_renderer.beginFrame(m_width, m_height))
             return false;
+        if (movie)
+            m_renderer.drawBackground(movie, frame.width, frame.height, frame.u, frame.v, m_width, m_height);
         m_context->Render();
         m_renderer.endFrame();
         return true;
@@ -319,6 +374,23 @@ private:
         Rml::Factory::ClearTemplateCache();
         m_document = nullptr;
         m_failedPages = 0;
+        m_sounds.forget();
+        openVideoFile();
+    }
+
+    // background.mp4 or background.wmv in the page folder replaces the retail menu movie.
+    void openVideoFile()
+    {
+        m_file.close();
+        for (const char* name : { "/background.mp4", "/background.wmv" })
+        {
+            const std::string file = m_pages + name;
+            if (GetFileAttributesA(file.c_str()) == INVALID_FILE_ATTRIBUTES)
+                continue;
+            if (m_file.open(file))
+                return;
+            m_backend.log("modern menu: " + file + ": " + m_file.error());
+        }
     }
 
     bool show(Page page)
@@ -333,7 +405,8 @@ private:
             m_context->UnloadDocument(m_document);
             m_document = nullptr;
         }
-        const std::string file = m_pages + (page == Page::MainMenu ? "/mainmenu.rml" : "/loading.rml");
+        const std::string file = m_pages + (page == Page::MainMenu ? "/mainmenu.rml"
+                                           : page == Page::Loading ? "/loading.rml" : "/endofround.rml");
         m_document = m_context->LoadDocument(file);
         if (!m_document)
         {
@@ -341,8 +414,12 @@ private:
             m_backend.log("modern menu: cannot load " + file);
             return false;
         }
+        m_document->AddEventListener(Rml::EventId::Mouseover, &m_sounds);
+        m_document->AddEventListener(Rml::EventId::Click, &m_sounds);
+        m_sounds.forget();
         m_document->Show();
         m_page = page;
+        m_resultFilled = false;
         m_levelsFilled = false;
         return true;
     }
@@ -358,8 +435,45 @@ private:
             element->SetInnerRML(encoded);
     }
 
+    // The scores are fixed when the round ends, so the page is filled once.
+    void fillResult()
+    {
+        const RoundResult result = m_backend.roundResult();
+        const bool hasWinner = result.winner == 1 || result.winner == 2;
+        setText("winner", hasWinner ? result.teams[result.winner - 1].name + " wins" : std::string("Draw"));
+        setText("map", result.mapName);
+        for (int t = 0; t < 2; ++t)
+        {
+            const std::string id = "team" + std::to_string(t + 1);
+            setText((id + "name").c_str(), result.teams[t].name);
+            Rml::Element* list = m_document->GetElementById(id);
+            if (!list)
+                continue;
+            Rml::String rml;
+            int rows = 0;
+            for (const RoundPlayer& player : result.teams[t].players)
+            {
+                if (++rows > 16 && !player.local)
+                    continue;
+                rml += player.local ? "<div class=\"row local\">" : "<div class=\"row\">";
+                rml += "<span class=\"name\">" + Rml::StringUtilities::EncodeRml(player.name) + "</span>";
+                for (const int value : { player.score, player.kills, player.deaths })
+                    rml += "<span class=\"num\">" + std::to_string(value) + "</span>";
+                rml += "</div>";
+            }
+            list->SetInnerRML(rml);
+        }
+        m_resultFilled = true;
+    }
+
     void refresh(Page page)
     {
+        if (page == Page::EndOfRound)
+        {
+            if (!m_resultFilled)
+                fillResult();
+            return;
+        }
         if (page == Page::Loading)
         {
             float progress = m_backend.loadingProgress();
@@ -387,7 +501,7 @@ private:
                 for (const SinglePlayerEntry& entry : m_backend.singlePlayerLevels())
                 {
                     char open[64];
-                    std::snprintf(open, sizeof(open), "<button onclick=\"singleplayer %d\">", entry.index);
+                    std::snprintf(open, sizeof(open), "<button sound=\"playNow\" onclick=\"singleplayer %d\">", entry.index);
                     rml += open + Rml::StringUtilities::EncodeRml(entry.title) + "</button>";
                 }
                 list->SetInnerRML(rml);
@@ -427,6 +541,8 @@ private:
     SystemInterface          m_system;
     RendererD3D9             m_renderer;
     CommandListenerInstancer m_instancer;
+    SoundListener            m_sounds;
+    VideoFile                m_file;
     Rml::Context*            m_context = nullptr;
     Rml::ElementDocument*    m_document = nullptr;
     Page                     m_page = Page::MainMenu;
@@ -439,6 +555,7 @@ private:
     bool                     m_initialised = false;
     bool                     m_reload = false;
     bool                     m_levelsFilled = false;
+    bool                     m_resultFilled = false;
 };
 
 void CommandListener::ProcessEvent(Rml::Event& event)
