@@ -29,6 +29,7 @@
 #include "../Geom/Terrain.h"             // apply's lighting-dirty store
 #include "../Geom/GeometryTemplateManager.h"   // the ECCore arm's template clear and re-arm
 #include "RendDX9Base.h"
+#include "../Core/Mt/MtSwitches.h"      // fastStart
 #include "../RendMisc/IRenderer.h"     // sub_1000F8D0's typed Renderer calls
 #include "../RendMisc/IRenderView.h"   //   (+0x10 setDisplayMode, +0x48 / +0x50 and the views' +0x40 / +0x10)
 #include "../RendMisc/DisplayModePolicy.h"   // [CHOSEN] the native hosts' default-size choice
@@ -1348,7 +1349,8 @@ double cpuBenchmarkSpeed()
     const unsigned __int64 startTsc = cpuTimestamp();
     if (!startTsc)
         return 0.0;
-    Sleep(1000);
+    // [CHOSEN, not recovered] openbf2.mt.fastStart: the result is ticks per measured second, so a shorter wait gives the same speed.
+    Sleep(::dice::hfe::mt::value(::dice::hfe::mt::FastStart) ? 50 : 1000);
     const unsigned __int64 tscDelta = cpuTimestamp() - startTsc;
     if (!QueryPerformanceCounter(&endQpc))
         return 0.0;

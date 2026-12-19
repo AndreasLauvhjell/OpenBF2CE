@@ -6,6 +6,7 @@
 
 #include "System.h"
 #include "SystemInfo.h"
+#include "Mt/MtSwitches.h"     // fastStart
 #include "StringUtil.h"
 #include "../Math/EventValueArithmetic.h"
 #include "../Platform/ObjectTickLibrary.h"
@@ -246,8 +247,14 @@ void System::resetExactTime()
     {
         // Calibrate the TSC against one wall-clock second, then subtract the cost of a single
         // getWallClockTime() call. getWallClockTime is dispatched virtually ([vptr+0x1C]).
+        // [CHOSEN, not recovered] openbf2.mt.fastStart (client and editor): 50 ms, then scaled to the second.
+#if !DEDICATED
+        const int parts = mt::value(mt::FastStart) ? 20 : 1;
+#else
+        const int parts = 1;
+#endif
         unsigned long long start = rdtsc();
-        double endTime = getWallClockTime() + 1.0;          // 0x83D2114 call; +dbl_8884C58 (1.0)
+        double endTime = getWallClockTime() + 1.0 / parts;  // 0x83D2114 call; +dbl_8884C58 (1.0)
         while (endTime > getWallClockTime())                // busy-spin, 0x83D2120-0x83D212F
         {
         }
@@ -255,6 +262,7 @@ void System::resetExactTime()
         unsigned long long callStart = rdtsc();
         getWallClockTime();                                 // 0x83D215C, result dropped (fstp st)
         m_cpuTicksPerSecond -= rdtsc() - callStart;         // 0x83D2161-0x83D2176 sub/sbb in place
+        m_cpuTicksPerSecond *= parts;
     }
 }
 

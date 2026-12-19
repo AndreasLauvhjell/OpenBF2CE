@@ -1643,7 +1643,16 @@ bool initializeD3DSubsystems(void* renderer)
     // PE 0x1000B17C..0x1000B1C2, refusal at 0x1000B7BD..0x1000B7FB.
     DWORD major = 0, minor = 0;
     char letter = 0;
-    const bool available = queryInstalledDirectX(b RD9_THUNK_ARG, &major, &minor, &letter);
+    // [CHOSEN, not recovered] openbf2.mt.fastStart. The diagnostics service loads every display driver, starts a test of each and
+    // takes seconds. Retail uses three of its answers: the DirectX version (every Windows this program runs on has 9.0c), the
+    // display memory (asked from the device below) and a description string that nothing reads.
+    const bool fastStart = ::dice::hfe::mt::value(::dice::hfe::mt::FastStart) != 0;
+    if (fastStart)
+    {
+        major = 9;
+        letter = 'c';
+    }
+    const bool available = fastStart || queryInstalledDirectX(b RD9_THUNK_ARG, &major, &minor, &letter);
     if (!available || major < 9u || (major == 9u && static_cast<signed char>(letter) < 'c'))
     {
         char message[1024];
@@ -1677,7 +1686,10 @@ bool initializeD3DSubsystems(void* renderer)
         initDeviceError(210, "Failed to init D3D device.");
         return false;
     }
-#if !defined(_WIN32)
+#if defined(_WIN32)
+    if (fastStart && b->device)         // in MB; the presets only ask whether it is under 240
+        b->opaque08C = static_cast<unsigned int>(b->device->GetAvailableTextureMem() >> 20);
+#else
     // [PLATFORM] [CHOSEN, not recovered] Retail fills +0x08C with the DxDiag display memory in MB
     // (szDisplayMemoryEnglish, queryInstalledDirectX above); createDeviceCaps copies it to
     // DeviceCaps +0x584, where the presets' texture rule (PE 0x1000F310) drops a level under
