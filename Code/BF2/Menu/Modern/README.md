@@ -131,3 +131,7 @@ the local player also `local`).
 | `../../RendDX9/ModernMenuDevice.cpp` | exports: the D3D9 device and the Bink player for the executable |
 
 Not supported by the renderer: clip masks (rounded clipping), layers, filters and shaders.
+
+- `ModernMenuPlay.cpp`: games on this computer (create game, instant battle), the command line's join
+  or host request, disconnect reasons and the loading screen's texts.
+- `Code/Tests/ModernMenu/run-journeys.cmd`: [TEMP] user journeys through the pages, outside the game.
