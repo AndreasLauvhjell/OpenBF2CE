@@ -44,7 +44,7 @@ enum Item
     Pacing,             // 0|1  step 4: late input sampling for the game thread
     FramesInFlight,     // 1..3 step 4: packets in the ring
     Workers,            // -1|0..N step 5: job pool size, 0 = every job runs serially, -1 = auto (physical cores minus 2, at most 3, none below 4 cores)
-    Domain,             // 0|1  1: the threads stay on one group of cores with a shared L3 cache, CoreGroup.h (default 0: under test)
+    Domain,             // 0|1  1: the threads stay on one group of cores with a shared L3 cache, CoreGroup.h (default 1)
     Shuffle,            // 0|1  step 5 debug: run jobs in random order
     NametagUpdate,      // 0|1  step 6: NametagManager::update() (game logic) runs on the game thread before the draw stage
     TerrainCullEarly,   // 0|1  step 6: the terrain culler update (camera only) runs on the game thread before the draw stage
@@ -252,6 +252,7 @@ inline void initialise(Table& t)
     t.value[HudJob] = 1;
     t.value[DeviceThread] = 0;
     t.value[LensSerial] = 1;
+    t.value[Domain] = 1;
     t.value[FewCores] = 1;
     std::memcpy(t.chosen, t.value, sizeof(t.chosen));
     const char* const start = std::getenv("BF2_MT");
