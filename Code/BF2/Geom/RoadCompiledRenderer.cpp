@@ -823,6 +823,11 @@ float& roadCompiledRendererConsoleLodDistanceModifier(void* receiver)
 }
 
 // renderFrame's `g_RoadCompiledRenderer + 36`: the listener subobject whose +0x0C it calls with 0.
+void roadCompiledRendererDraw()
+{
+    static_cast<RoadCompiledRenderer*>(static_cast<void*>(g_RoadCompiledRenderer))->onRenderPathNotification();
+}
+
 void* roadCompiledRendererListener()
 {
     return &static_cast<RoadCompiledRenderer*>(static_cast<void*>(g_RoadCompiledRenderer))

@@ -104,6 +104,8 @@ float roadCompiledRendererViewDistanceScale();
 // RoadCompiledRenderer.cpp - the singleton's RenderPathListener subobject (retail +0x24), whose +0x0C
 // renderFrame calls directly each frame. Unguarded: the caller tests the singleton.
 void* roadCompiledRendererListener();
+/// [CHOSEN, not recovered] Draws the queued roads, as the listener does. Needs the renderer singleton. Also used to record the pass.
+void roadCompiledRendererDraw();
 
 } // namespace geom
 } // namespace hfe

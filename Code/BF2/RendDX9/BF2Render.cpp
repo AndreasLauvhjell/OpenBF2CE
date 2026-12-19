@@ -246,6 +246,7 @@ void roadCompiledRendererSetViewDistanceScale(float value);
 void roadCompiledRendererSetDepthBias(float value);
 // The singleton's RenderPathListener subobject (retail +0x24), whose +0x0C renderFrame calls.
 void* roadCompiledRendererListener();
+void roadCompiledRendererDraw();             // the same file
 }
 
 namespace geom { void shadowGatherReset(); void shadowGatherEarly(); }          // openbf2.mt.shadowEarly, Geom/XpLightManager.cpp
@@ -347,6 +348,8 @@ struct DrawFrameValues
     const DrawList* shadows;        // openbf2.mt.shadowList: the finished shadow maps as calls, null: the draw builds them itself
     const DrawList* decals;         // openbf2.mt.decalList, the same
     const DrawList* particles;      // openbf2.mt.particleList: three lists (water side, above, first person) or null
+    const DrawList* sky;            // openbf2.mt.skyList: three lists (dome, lightning, rain) or null
+    const DrawList* roads;          // openbf2.mt.roadList, the compiled roads or null
 };
 static thread_local const DrawFrameValues* g_drawFrame = 0;
 static ViewSnapshot g_view2Snapshot[2];
@@ -2822,7 +2825,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 roadQueuePass();
             if (sw(1700))
             {
-                if (geom::g_RoadCompiledRenderer)
+                if (g_drawFrame && g_drawFrame->roads)
+                    g_drawFrame->roads->play();
+                else if (geom::g_RoadCompiledRenderer)
                 {
                     unsigned char* roadListener = static_cast<unsigned char*>(
                         geom::roadCompiledRendererListener());                   // retail +0x24
@@ -2846,7 +2851,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     // The SkyDome's RenderPathListener subobject (retail +0x04), slot +0x0C.
                     RenderPathListener* const skyListener =
                         static_cast<geom::SkyDome*>(geom::g_SkyDome);
-                    skyListener->onRenderPathNotification(0);
+                    if (g_drawFrame && g_drawFrame->sky)
+                        g_drawFrame->sky[0].play();             // openbf2.mt.skyList
+                    else
+                        skyListener->onRenderPathNotification(0);
                     if (sw(1715))
                     {
                         typedef void (__thiscall* SkyFn)(void*, int);
@@ -2910,9 +2918,14 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, false);
             }
             renderQueueFlush(0x40, 1);                       // RSMTFogTransparentPass
-            if (m_weatherManager && sw(1695))
+            const DrawList* const skyLists = g_drawFrame ? g_drawFrame->sky : 0;
+            if (skyLists)
+                skyLists[1].play();
+            else if (m_weatherManager && sw(1695))
                 geom::asWeatherManager(m_weatherManager)->render();                      // +0x1C
-            if (m_rainManager && sw(1695))
+            if (skyLists)
+                skyLists[2].play();
+            else if (m_rainManager && sw(1695))
                 geom::asRainManager(m_rainManager)->render();                            // +0x1C
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
             {
@@ -3674,6 +3687,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
         const DrawList* shadowCalls = 0;
         const DrawList* decalCalls = 0;
         const DrawList* particleCalls = 0;
+        const DrawList* skyCalls = 0;
+        const DrawList* roadCalls = 0;
         const auto postOverlappedDraw = [&](bool closeGate)
         {
             struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
@@ -3718,6 +3733,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     oc.values.shadows = shadowCalls;
                     oc.values.decals = decalCalls;
                     oc.values.particles = particleCalls;
+                    oc.values.sky = skyCalls;
+                    oc.values.roads = roadCalls;
                     if (!shadowCalls)           // else counted before the shadow maps were built
                         ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
                     oc.values.ordinal = reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
@@ -3860,6 +3877,40 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 }
                 geom::particleSystemManagerEndFrame(particles);
                 particleCalls = passes;
+            }
+            static DrawList skyLists[2][3];
+            if (::dice::hfe::mt::value(::dice::hfe::mt::SkyList))
+            {
+                DrawList* const lists3 = skyLists[renderRingSide()];
+                for (int i = 0; i < 3; ++i)
+                    lists3[i].clear();
+                if (sw(1714) && geom::g_SkyDome)
+                {
+                    const DrawListRecorder recorder(lists3[0]);
+                    RenderPathListener* const skyListener = static_cast<geom::SkyDome*>(geom::g_SkyDome);
+                    skyListener->onRenderPathNotification(0);
+                }
+                if (m_weatherManager && sw(1695))
+                {
+                    const DrawListRecorder recorder(lists3[1]);
+                    geom::asWeatherManager(m_weatherManager)->render();
+                }
+                if (m_rainManager && sw(1695))
+                {
+                    const DrawListRecorder recorder(lists3[2]);
+                    geom::asRainManager(m_rainManager)->render();
+                }
+                skyCalls = lists3;
+            }
+            static DrawList roadLists[2];
+            if (sw(1700) && geom::g_RoadCompiledRenderer && ::dice::hfe::mt::value(::dice::hfe::mt::RoadList))
+            {
+                // The object pass of this frame has queued its roads on this ring side.
+                DrawList& roads = roadLists[renderRingSide()];
+                roads.clear();
+                const DrawListRecorder recorder(roads);
+                geom::roadCompiledRendererDraw();
+                roadCalls = &roads;
             }
             static long long s_sum = 0; static unsigned int s_frames = 0;       // [TEMP]
             s_sum += ::dice::hfe::mt::nowNs() - start;

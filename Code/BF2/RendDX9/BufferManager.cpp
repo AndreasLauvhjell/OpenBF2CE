@@ -512,7 +512,9 @@ void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int cou
                               vertexBufferUnlock(c.wrapper);
                           }
                       } };
-        const Call call = { wrapper, offsetVerts, countVerts, flags, countVerts * self->stride };
+        // Like D3D: a count of zero is the rest of the buffer.
+        const unsigned int bytes = countVerts ? countVerts * self->stride : self->desc.size - offsetVerts * self->stride;
+        const Call call = { wrapper, offsetVerts, countVerts, flags, bytes };
         const std::size_t head = (sizeof(Call) + 7u) & ~static_cast<std::size_t>(7u);
         char* const target = static_cast<char*>(list->add(&Call::run, head + call.bytes));
         std::memcpy(target, &call, sizeof(call));

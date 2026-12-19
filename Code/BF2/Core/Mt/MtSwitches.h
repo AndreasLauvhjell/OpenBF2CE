@@ -96,6 +96,8 @@ enum Item
     ShadowList,         // 0|1  client, render 6 with frameValues: the game thread builds the shadow maps as a list of calls with their values and the draw only plays it, so the tick need not wait for the shadow maps (default 1)
     DecalList,          // 0|1  client, with shadowList: the game thread also builds the decals (bullet holes, blood) as a list of calls, so decals and their owners may change while the draw runs (default 1)
     ParticleList,       // 0|1  client, with shadowList: the game thread also builds the particle passes as lists of calls, so effects may start, end and move while the draw runs (default 1)
+    SkyList,            // 0|1  client, with shadowList: the sky dome, the lightning and the rain are built as lists of calls too (default 1)
+    RoadList,           // 0|1  client, with shadowList: the compiled roads are built as a list of calls too (default 1)
     ItemCount
 };
 
@@ -103,7 +105,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList" };
     return names[item];
 }
 
@@ -213,6 +215,8 @@ inline void initialise(Table& t)
     t.value[ShadowList] = 1;
     t.value[DecalList] = 1;
     t.value[ParticleList] = 1;
+    t.value[SkyList] = 1;
+    t.value[RoadList] = 1;
     t.value[HudJob] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)

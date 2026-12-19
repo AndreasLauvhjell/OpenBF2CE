@@ -1378,6 +1378,13 @@ void stateManagerSetSamplerState(unsigned int stage, unsigned int type, unsigned
 // device calls until flushRenderTargets, exactly like the primary-vtable entry points.
 void stateManagerSetRenderTarget(unsigned int index, IDirect3DSurface9* surface)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { unsigned int index; IDirect3DSurface9* surface; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); stateManagerSetRenderTarget(c.index, c.surface); } };
+        const Call call = { index, surface };
+        drawListAdd(*list, call);
+        return;
+    }
     smSetRenderTarget(sm(), index, surface);
 }
 
