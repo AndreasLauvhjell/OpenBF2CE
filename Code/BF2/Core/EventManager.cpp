@@ -7,9 +7,9 @@
 #include "EventManager.h"
 #include "../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 #include "LoadLog.h"    // [TEMP] BF2_LOAD_LOG
-#include <typeinfo>     // [TEMP] names of the load listeners
 #include <cstdio>       // [TEMP] the leak probe
 #include <cstdlib>      // [TEMP] getenv
+#include <cstring>      // [TEMP] strrchr
 #if defined(_WIN32)
 #  include <windows.h>  // [TEMP] IsBadReadPtr - the leak probe's dangling-pointer guard
 #endif
@@ -413,9 +413,24 @@ void EventManager::dispatchEvent(EventNode* node)
         if (logLoad)
         {
             char name[200];
-            const char* type = "?";
-            try { type = typeid(*h->m_listener).name(); } catch (...) {}
-            std::snprintf(name, sizeof(name), "core event %u: %s", id, type);
+            // The virtual table tells the class (look it up in the .map file). No typeid: the listeners of the
+            // DLLs are built without type information, and the client crashed on one of them.
+            char module[64] = "?";
+            void* const table = *reinterpret_cast<void**>(h->m_listener);
+            unsigned long offset = 0;
+#if defined(_WIN32)
+            HMODULE owner = 0;
+            char path[MAX_PATH] = "";
+            if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                   static_cast<const char*>(table), &owner)
+                && GetModuleFileNameA(owner, path, MAX_PATH))
+            {
+                const char* const slash = std::strrchr(path, '\\');
+                std::snprintf(module, sizeof(module), "%s", slash ? slash + 1 : path);
+                offset = static_cast<unsigned long>(static_cast<char*>(table) - reinterpret_cast<char*>(owner));
+            }
+#endif
+            std::snprintf(name, sizeof(name), "core event %u: priority %d %s+%lx", id, h->m_priority, module, offset);
             loadlog::Zone zone(name);
             h->m_listener->handleEvent(node->m_category, id, node, userData);
         }
