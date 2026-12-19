@@ -1548,6 +1548,18 @@ void fitShadowFrustumNearPlane(Frustum& frustum, const Vec3* corners)
     refitShadowFrustumExtents(frustum, false);
 }
 
+// [CHOSEN, not recovered] openbf2.mt.frustumMemo: the same for a row of boxes. A box that does not move the near plane leaves a frustum that
+// is already fitted as it is (retail derives the same corners, extents and planes again for each box, up to the last float digit).
+void fitShadowFrustumNearPlaneNext(Frustum& frustum, const Vec3* corners, bool& fitted)
+{
+    const float before = frustum.m_planes[4].d;
+    fitShadowPlaneToCorners(frustum.m_planes[4], corners, false);
+    if (fitted && frustum.m_planes[4].d == before && ::dice::hfe::mt::value(::dice::hfe::mt::FrustumMemo))
+        return;
+    refitShadowFrustumExtents(frustum, false);
+    fitted = true;
+}
+
 // sub_100E7180 - an axis-aligned box's corner i: x from max when bit 2, y when bit 1, z when bit 0
 // (an index past 7 answers zero; nothing here asks one). 0x1016B3C0 / 0x1016B660 ask it twice per
 // corner and once more for the re-seat; the answers cannot differ, so the eight are taken once.
@@ -5402,6 +5414,7 @@ void attachDirectionalFollowers(void* manager, Frustum& shifted, Frustum& caster
             filterShadowCandidates(classifier, followers);
     }
 
+    bool fitted = false;
     for (world::IObject** it = followers.data();
          it != followers.data() + followers.size(); ++it)
     {
@@ -5417,7 +5430,7 @@ void attachDirectionalFollowers(void* manager, Frustum& shifted, Frustum& caster
             const Mat4& transform = objectAbsoluteTransformation(object);  // +0x80, first
             const LocalBoundingBox* const local = collisionBoundingBox(collision, 0);   // +0x54(0)
             const BoxCorners followerBox(*local, transform);
-            fitShadowFrustumNearPlane(casterFrustum, followerBox.corner);
+            fitShadowFrustumNearPlaneNext(casterFrustum, followerBox.corner, fitted);
         }
     }
 }

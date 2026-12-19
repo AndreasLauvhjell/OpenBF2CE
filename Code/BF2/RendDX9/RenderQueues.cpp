@@ -1466,6 +1466,7 @@ extern void* const kRenderQueueVtable[8];
 // side. Each side is used by one thread at a time, as the entry lists are. Queues are destroyed only while no frame is drawn.
 struct RenderQueue;
 std::vector<RenderQueue*> g_filledQueues[2];
+bool g_queueRanksValid = false;      // false: flushWorldPass numbers its queues again
 
 // Render queue with draw/sort modes, reusable entry storage, and a shared technique key.
 // Transparent passes temporarily apply the six alpha-state overrides.
@@ -1475,7 +1476,7 @@ struct RenderQueue
     // PE 0x1003B330.
     explicit RenderQueue(const std::string& title)
         : vptr(kRenderQueueVtable), drawMode(0), sortMode(1), profiler(title)
-        , enabled(1), name(title), transparentPass(0), sharedKey(0) { listed[0] = listed[1] = false; }
+        , enabled(1), name(title), transparentPass(0), sharedKey(0), worldRank(0) { listed[0] = listed[1] = false; g_queueRanksValid = false; }
 
     // PE 0x1003B2E0; member destruction releases name, entries, then profiler.
     ~RenderQueue()
@@ -1497,6 +1498,7 @@ struct RenderQueue
     std::vector<RenderQueueEntry*> entriesSide[2];
     std::vector<RenderQueueEntry*>& entriesNow() { return entriesSide[t_ringSide & 1u]; }
     bool listed[2];                  // in g_filledQueues of the side
+    unsigned int worldRank;          // openbf2.mt.queueList: 1 + the place in the order of flushWorldPass, 0 = not one of its queues
     /// Appends an entry and lists the queue for the packet sweep.
     void append(RenderQueueEntry* entry)
     {
@@ -2533,6 +2535,37 @@ bool renderQueueHasEntries(unsigned int slotByteOffset)
 void RenderQueueTable::flushWorldPass()
 {
     std::vector<void*>* const collections[2] = { &worldQueues, &pointLightQueues };
+    // [CHOSEN, not recovered] openbf2.mt.queueList: there are thousands of shader queues and a frame fills about a hundred. Take those
+    // from the list and flush them in the order of the two collections.
+    if (::dice::hfe::mt::value(::dice::hfe::mt::QueueList))
+    {
+        static std::vector<void*> s_ranked;                     // the queues as they were numbered last
+        const std::size_t worldCount = worldQueues.size();
+        if (s_ranked.size() != worldCount + pointLightQueues.size()
+            || !std::equal(worldQueues.begin(), worldQueues.end(), s_ranked.begin())
+            || !std::equal(pointLightQueues.begin(), pointLightQueues.end(), s_ranked.begin() + worldCount))
+        {
+            s_ranked.assign(worldQueues.begin(), worldQueues.end());
+            s_ranked.insert(s_ranked.end(), pointLightQueues.begin(), pointLightQueues.end());
+            g_queueRanksValid = false;
+        }
+        if (!g_queueRanksValid)                                 // also after a queue was built at the address of a deleted one
+        {
+            for (std::size_t i = 0; i < s_ranked.size(); ++i)
+                static_cast<RenderQueue*>(s_ranked[i])->worldRank = static_cast<unsigned int>(i + 1);
+            g_queueRanksValid = true;
+        }
+        static std::vector<std::pair<unsigned int, RenderQueue*> > order;
+        order.clear();
+        const std::vector<RenderQueue*>& filled = g_filledQueues[t_ringSide & 1u];
+        for (std::size_t i = 0; i < filled.size(); ++i)
+            if (filled[i]->worldRank && filled[i]->enabled && !filled[i]->entriesNow().empty())
+                order.push_back(std::make_pair(filled[i]->worldRank, filled[i]));
+        std::sort(order.begin(), order.end());
+        for (std::size_t i = 0; i < order.size(); ++i)
+            order[i].second->flushWithArg(1);
+    }
+    else
     for (unsigned int collectionIndex = 0; collectionIndex != 2; ++collectionIndex)
     {
         std::vector<void*>& collection = *collections[collectionIndex];
