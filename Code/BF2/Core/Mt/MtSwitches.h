@@ -82,6 +82,7 @@ enum Item
     MaterialTable,      // 0|1  materials and material pairs with ids below 256 are read from a flat table, not from the map and the hash (default 1)
     QueryFast,          // 0|1  object searches test the distance before the filter, and the filters of the vehicle aura, the mine warning and the flag triggers stop at the first answer (default 1)
     TargetTicks,        // 0|1  server: a wire-guided launcher without a missile in the air refreshes its target 30 times a second as in retail, not on every tick of a faster server; a shot refreshes it at once (default 1)
+    GroupMasksAside,    // 0|1  server, with masksBeside and maskJobs: the state masks of the spawn groups are built on the job pool, so their object searches run beside the AI (default 1)
     ItemCount
 };
 
@@ -89,7 +90,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside" };
     return names[item];
 }
 
@@ -165,6 +166,7 @@ inline void initialise(Table& t)
     t.value[MaterialTable] = 1;
     t.value[QueryFast] = 1;
     t.value[TargetTicks] = 1;
+    t.value[GroupMasksAside] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
@@ -269,6 +271,9 @@ inline bool onOverlappedDrawThread()
 }
 
 /// True while the object pass jobs run. Thread safe, one load.
+/// True on a thread that builds state masks beside the AI (openbf2.mt.groupMasksAside).
+inline bool& onMaskJob()                    { static thread_local bool flag = false; return flag; }
+
 inline bool inParallelRegion()              { return table().parallelRegion.load(std::memory_order_acquire) > 0; }
 
 struct ParallelRegion

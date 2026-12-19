@@ -2477,7 +2477,18 @@ bool ObjectManager::raycast(const Vec3& from, const Vec3& direction, ObjectPredi
     return false;
 }
 
-std::vector<IObject*>& ObjectManager::getObjectTempVector() { return m_objectTempVector; }
+std::vector<IObject*>& ObjectManager::getObjectTempVector()
+{
+#if DEDICATED
+    // [CHOSEN, not recovered] openbf2.mt.groupMasksAside: a job has its own list; the shared one belongs to the game thread.
+    if (::dice::hfe::mt::inParallelRegion() && ::dice::hfe::mt::onMaskJob())
+    {
+        static thread_local std::vector<IObject*> t_objects;
+        return t_objects;
+    }
+#endif
+    return m_objectTempVector;
+}
 
 // Ignores null; destroys uncached objects immediately or queues cached objects for deferred destruction.
 // PE 0x00724590; ELF 0x08311280. Cached soldiers must have no kit before queueing.

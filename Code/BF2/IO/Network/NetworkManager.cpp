@@ -28,6 +28,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX                                  // JobPool.h includes windows.h
 #endif
+#include "../../Game/GameLogic/SpawnSystem/SpawnGroup.h"   // openbf2.mt.groupMasksAside
 #include "../../Core/Mt/JobPool.h"                // openbf2.mt.lazyScope, openbf2.mt.maskJobs
 
 namespace dice {
@@ -754,8 +755,10 @@ struct MaskJob
 void maskJob(void* context, unsigned begin, unsigned end)
 {
     const MaskJob& job = *static_cast<const MaskJob*>(context);
+    ::dice::hfe::mt::onMaskJob() = true;
     for (unsigned i = begin; i < end; ++i)
         buildStateMask(job.descriptors[i], job.masks[i]);
+    ::dice::hfe::mt::onMaskJob() = false;
 }
 
 } // namespace
@@ -813,13 +816,16 @@ void NetworkManager::buildScopableRoots()
     }
 }
 
-void NetworkManager::updateStaticStateMasks()
+// [CHOSEN, not recovered] groupsLater (openbf2.mt.groupMasksAside): a spawn group keeps its place in the list and gets its
+// mask from a job in updateStateMasks. Its position is settled here, because the AI reads it, too.
+void NetworkManager::updateStaticStateMasks(bool groupsLater)
 {
     typedef std::map<unsigned short, NetworkableDescriptor*>::iterator DescIt;
 
     // 1. both outputs are rebuilt from scratch every frame
     m_networkableStateMasks.clear();
     m_scopableRootDescriptors.clear();
+    m_groupsLater.clear();
 
     // 2. the static descriptors (+0x2C)
     for (DescIt it = m_staticDescriptors.begin(); it != m_staticDescriptors.end(); ++it)
@@ -827,6 +833,25 @@ void NetworkManager::updateStaticStateMasks()
         NetworkableDescriptor* const descriptor = it->second;
 
         NetworkableStateMask mask;
+        if (groupsLater)
+        {
+            SpawnGroup* group = 0;
+            if (descriptor->maskKind != 2)
+            {
+                INetworkable* const networkable = *descriptor->properties.begin()->networkables.begin();
+                group = descriptor->maskKind == 1 ? static_cast<SpawnGroup*>(networkable) : dynamic_cast<SpawnGroup*>(networkable);
+                descriptor->maskKind = group ? 1 : 2;
+            }
+            if (group)
+            {
+                group->getPos();
+                std::memset(&mask, 0, sizeof(mask));
+                m_groupsLater.push_back(std::make_pair(m_networkableStateMasks.size(), descriptor));
+                m_networkableStateMasks.push_back(
+                    std::make_pair(static_cast<const NetworkableDescriptor*>(descriptor), mask));
+                continue;
+            }
+        }
         buildStateMask(descriptor, mask);
 
         if (stateMaskIsNonZero(mask))
@@ -860,6 +885,10 @@ NetworkManager::updateStateMasks()
         usePool = pool.workers() > 0;
     }
 #endif
+    // The spawn groups come first: their searches take the longest, and the calling thread starts with them.
+    const std::size_t groupCount = m_groupsLater.size();
+    for (std::size_t i = 0; i < groupCount; ++i)
+        pooled.push_back(m_groupsLater[i].second);
 
     DescIt it = m_scopableDescriptors.begin();
     while (it != m_scopableDescriptors.end())
@@ -907,7 +936,23 @@ NetworkManager::updateStateMasks()
         std::vector<NetworkableStateMask> masks(pooled.size());
         MaskJob job = { &pooled[0], &masks[0] };
         ::dice::hfe::mt::JobPool::instance().parallelFor(static_cast<unsigned>(pooled.size()), 64, maskJob, &job);
-        for (size_t i = 0; i < pooled.size(); ++i)
+        for (size_t i = 0; i < groupCount; ++i)
+            m_networkableStateMasks[m_groupsLater[i].first].second = masks[i];
+        if (groupCount)                                 // take out the groups without a change; the order stays
+        {
+            std::size_t kept = m_groupsLater[0].first;
+            for (std::size_t i = kept; i < m_networkableStateMasks.size(); ++i)
+            {
+                if (!stateMaskIsNonZero(m_networkableStateMasks[i].second))
+                    continue;
+                if (kept != i)
+                    m_networkableStateMasks[kept] = m_networkableStateMasks[i];
+                ++kept;
+            }
+            m_networkableStateMasks.resize(kept);
+        }
+        m_groupsLater.clear();
+        for (size_t i = groupCount; i < pooled.size(); ++i)
         {
             if (stateMaskIsNonZero(masks[i]))
                 m_networkableStateMasks.push_back(

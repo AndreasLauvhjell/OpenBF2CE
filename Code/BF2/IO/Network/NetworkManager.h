@@ -72,6 +72,7 @@ struct NetworkableDescriptor                     // 0x20
     /* +0x1B */ bool           byte1B;          // [UNRESOLVED]
     /* +0x1C */ int            minimumBitSize;  // IDA "someCount": the sum of the networkables'
                                                 //   getMinimumBitSize()
+    unsigned char maskKind = 0;                 // [CHOSEN, not recovered] openbf2.mt.groupMasksAside: 0 unknown, 1 spawn group, 2 other
 };
 
 class NetworkManager : public IEventListener
@@ -153,7 +154,7 @@ public:
     // [CHOSEN, not recovered] openbf2.mt.masksBeside: the first part of updateStateMasks (players, spawn groups, score), run
     // early on the game thread. A spawn group searches the object grid, which shares its buffers with the AI. The next
     // updateStateMasks then does the scopable objects only.
-    void updateStaticStateMasks();
+    void updateStaticStateMasks(bool groupsLater = false);
     // Writes replication data using the selected precision and ghost-mask policy.
     // Delta updates also use a baseline and may rewind its cursor. Implementations live with GhostManager.
     bool getNetUpdate(io::BitStream& stream, NetworkableDescriptor* descriptor,
@@ -209,6 +210,8 @@ private:
     // about 10 Hz per client; updateStateMasks runs every send. So the groups are built when they are asked for.
     void buildScopableRoots();
     bool m_scopableRootsStale;
+    // openbf2.mt.groupMasksAside: spawn groups whose masks updateStateMasks still has to build, with their place in the list
+    std::vector<std::pair<std::size_t, NetworkableDescriptor*> > m_groupsLater;
     bool m_staticMasksBuilt = false;    // updateStaticStateMasks ran for this tick
 };
 

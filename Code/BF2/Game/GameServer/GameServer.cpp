@@ -2607,13 +2607,18 @@ bool GameServer::update(int steps, float dt)
             && gameLogic->getGameStatus() == 1 && ai::g_aiInstance && ai::aiInstance()->isBotsGame();
         // The masks of objects read what the packets read, and every change that the AI makes to the game waits for the stage.
         // So they can be built there, too. The records and ghost masks belong to the send stage alone. The masks without an
-        // object stay here: a spawn group searches the object grid, as the AI does.
+        // object stay here, but with openbf2.mt.groupMasksAside those of the spawn groups go to the stage, too: the object
+        // searches take a lock then.
         const bool masksInStage = aiBesideSend && ::dice::hfe::mt::value(::dice::hfe::mt::MasksBeside) != 0;
 #else
         const bool masksInStage = false;
 #endif
         if (masksInStage)
+#if DEDICATED
+            io::networkManager->updateStaticStateMasks(::dice::hfe::mt::value(::dice::hfe::mt::GroupMasksAside) != 0);
+#else
             io::networkManager->updateStaticStateMasks();
+#endif
         else
         {
             const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeStateMasks);    // [TEMP]
