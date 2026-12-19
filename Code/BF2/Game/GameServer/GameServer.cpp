@@ -2599,13 +2599,16 @@ bool GameServer::update(int steps, float dt)
 #if DEDICATED
         const bool aiBesideSend = ::dice::hfe::mt::value(::dice::hfe::mt::AiThread) && steps > 0 && !g_aiRanAhead && !m_connections.empty()
             && gameLogic->getGameStatus() == 1 && ai::g_aiInstance && ai::aiInstance()->isBotsGame();
-        // The masks read what the packets read, and every change that the AI makes to the game waits for the stage. So they
-        // can be built there, too. The records and ghost masks belong to the send stage alone.
+        // The masks of objects read what the packets read, and every change that the AI makes to the game waits for the stage.
+        // So they can be built there, too. The records and ghost masks belong to the send stage alone. The masks without an
+        // object stay here: a spawn group searches the object grid, as the AI does.
         const bool masksInStage = aiBesideSend && ::dice::hfe::mt::value(::dice::hfe::mt::MasksBeside) != 0;
 #else
         const bool masksInStage = false;
 #endif
-        if (!masksInStage)
+        if (masksInStage)
+            io::networkManager->updateStaticStateMasks();
+        else
         {
             const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeStateMasks);    // [TEMP]
             updateStateMasks();

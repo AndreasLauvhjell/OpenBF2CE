@@ -150,6 +150,10 @@ public:
 
     // Returns a borrowed pointer to the collected descriptor/state-mask vector for connection updates.
     std::vector<std::pair<const NetworkableDescriptor*, NetworkableStateMask> >* updateStateMasks();
+    // [CHOSEN, not recovered] openbf2.mt.masksBeside: the first part of updateStateMasks (players, spawn groups, score), run
+    // early on the game thread. A spawn group searches the object grid, which shares its buffers with the AI. The next
+    // updateStateMasks then does the scopable objects only.
+    void updateStaticStateMasks();
     // Writes replication data using the selected precision and ghost-mask policy.
     // Delta updates also use a baseline and may rewind its cursor. Implementations live with GhostManager.
     bool getNetUpdate(io::BitStream& stream, NetworkableDescriptor* descriptor,
@@ -205,6 +209,7 @@ private:
     // about 10 Hz per client; updateStateMasks runs every send. So the groups are built when they are asked for.
     void buildScopableRoots();
     bool m_scopableRootsStale;
+    bool m_staticMasksBuilt = false;    // updateStaticStateMasks ran for this tick
 };
 
 extern NetworkManager* networkManager;           // ds:0x8AC3D1C - Core/Globals.cpp

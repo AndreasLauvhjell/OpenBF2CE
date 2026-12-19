@@ -813,11 +813,9 @@ void NetworkManager::buildScopableRoots()
     }
 }
 
-std::vector<std::pair<const NetworkableDescriptor*, NetworkableStateMask> >*
-NetworkManager::updateStateMasks()
+void NetworkManager::updateStaticStateMasks()
 {
     typedef std::map<unsigned short, NetworkableDescriptor*>::iterator DescIt;
-    typedef std::list<std::pair<INetworkableObject*, NetworkableDescriptor*> > RootList;
 
     // 1. both outputs are rebuilt from scratch every frame
     m_networkableStateMasks.clear();
@@ -835,6 +833,17 @@ NetworkManager::updateStateMasks()
             m_networkableStateMasks.push_back(
                 std::make_pair(static_cast<const NetworkableDescriptor*>(descriptor), mask));
     }
+    m_staticMasksBuilt = true;
+}
+
+std::vector<std::pair<const NetworkableDescriptor*, NetworkableStateMask> >*
+NetworkManager::updateStateMasks()
+{
+    typedef std::map<unsigned short, NetworkableDescriptor*>::iterator DescIt;
+
+    if (!m_staticMasksBuilt)
+        updateStaticStateMasks();       // parts 1 and 2
+    m_staticMasksBuilt = false;
 
     // 3. the scopable descriptors (+0x38)
     std::vector<NetworkableDescriptor*> pooled;     // openbf2.mt.maskJobs: masks built after the walk
