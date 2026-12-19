@@ -8448,6 +8448,10 @@ void hostSystemSleep(int milliseconds)
 // PE 0x100055B0.
 bool Renderer::waitWhileAppInactive()
 {
+    // [CHOSEN, not recovered] openbf2.mt.deviceRestore: every effect load asks this. The messages and the device belong to the game
+    // thread; on the spare thread the event below would wait for a draw that waits for the spare thread.
+    if (::dice::hfe::mt::value(::dice::hfe::mt::DeviceRestore) && !::dice::hfe::mt::onGameThread())
+        return true;
     RendDX9Base* const b = reinterpret_cast<RendDX9Base*>(this);
 
     bool inactive = false;      // bl

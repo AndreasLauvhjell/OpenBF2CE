@@ -2804,6 +2804,14 @@ void renderQueuesBuildShaders(RenderQueueTable* table)
         node->second->slot04();
 }
 
+// [CHOSEN, not recovered] openbf2.mt.deviceRestore: a device loss drops every compiled effect, and the next use compiles it again.
+// With the frame lists that use can be on a thread that must not touch the device, so the game thread builds them all at once.
+void renderQueuesRebuildAfterRestore()
+{
+    if (g_renderQueues)
+        renderQueuesBuildShaders(static_cast<RenderQueueTable*>(g_renderQueues));
+}
+
 
 
 // ---------------------------------------------------------------------------------------------------------------

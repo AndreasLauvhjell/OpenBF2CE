@@ -40,6 +40,7 @@ namespace dx9rend {
 
 extern void* g_rendererBase;    // dword_1023B970 - RendDX9Init.cpp
 extern void* g_stateManager;    // dword_1023B984 - StateManager.cpp
+void renderQueuesRebuildAfterRestore();     // RenderQueues.cpp
 void flushRenderTargetsSeam();  // StateManager.cpp - sub_10026240, run before a Clear
 
 namespace {
@@ -267,6 +268,7 @@ bool restoreLostDevice(void* renderer)
     if (restored)
     {
         g_deviceRestoreWanted.store(false, std::memory_order_release);
+        renderQueuesRebuildAfterRestore();
         ::renddx9abi::logf("restoreLostDevice: the graphics device is back");
     }
     return restored;
