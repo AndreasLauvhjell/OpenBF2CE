@@ -159,6 +159,7 @@
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "../../Physics/TerrainPrefill.h"   // [CHOSEN, not recovered] openbf2.mt.terrainPrefill
 #include "../../Core/TempLog.h"   // [TEMP] openbf2.sv.debug.log - the [TEMP tick] health line
+#include "../../Core/PerfData003Server.h"   // [TEMP] openbf2.sv.debug.perfData
 #include <chrono>                 // [TEMP] the [TEMP tick] health line
 #include <ctime>                  // [TEMP] the [TEMP tick] health line: wall clock
 #include "TempPhysBatchLog.h"      // [TEMP] physics log for the tick-rate batch test (BF2_LOG_PHYSBATCH)
@@ -2718,8 +2719,21 @@ bool GameServer::update(int steps, float dt)
     if (steps > 1)
         m_numberOvershotFrames += steps - 1;
 
+    // [TEMP] 003 performance data log: the whole update, receive and send.
+    struct PerfDataUpdate
+    {
+        ~PerfDataUpdate()
+        {
+            perfdata003::serverMinute().endUpdate(gameLogic && gameLogic->getGameStatus() == 1,
+                game ? game->getCurrentMapName() : std::string("?"),
+                world::playerManager ? static_cast<unsigned int>(world::playerManager->getPlayers().size()) : 0u);
+        }
+    } perfDataUpdate;
+    const perfdata003::ServerScope perfDataWhole(perfdata003::ServerMinute::Update);
+
     processLocalPlayersInputs(steps);
     {
+        const perfdata003::ServerScope perfData(perfdata003::ServerMinute::Receive);   // [TEMP]
         processReceivedPackets();
     }
     if (steps > 0)
@@ -2752,6 +2766,7 @@ bool GameServer::update(int steps, float dt)
     // Its identity remains unread.
     if (!isRecordingDemo())
     {
+        const perfdata003::ServerScope perfData(perfdata003::ServerMinute::Send);   // [TEMP]
 #if DEDICATED
         const bool aiBesideSend = ::dice::hfe::mt::value(::dice::hfe::mt::AiThread) && steps > 0 && !g_aiRanAhead && !m_connections.empty()
             && gameLogic->getGameStatus() == 1 && ai::g_aiInstance && ai::aiInstance()->isBotsGame();
@@ -2979,6 +2994,9 @@ public:
                 ++m_over;
             for (int i = 0; i < StCount; ++i)
                 m_stageSum[i] += m_current[i];
+            perfdata003::serverMinute().add(perfdata003::ServerMinute::Tick, ms);   // [TEMP] 003 performance data log
+            perfdata003::serverMinute().add(perfdata003::ServerMinute::WorldCollision, m_current[StCollision]);
+            perfdata003::serverMinute().add(perfdata003::ServerMinute::PlayerCollision, m_current[StPlayersCollision]);
         }
         else
         {
