@@ -7,6 +7,7 @@
 #include "../Platform/Host/ClientHost.h"   // [CHOSEN, not recovered] cursor, modifiers, clipboard
 #endif
 #include "MainMenuLogic.h"
+#include "Modern/ModernMenuBridge.h"
 #include "MenuViewport.h"
 #include "IMenuTeamManager.h"
 #include "ISwiffHost.h"
@@ -187,6 +188,7 @@ bool MainMenuLogic::init()
         runMenuScript("menu/external/flashmenu/precache.con");
         s_firstInitDone = true;
     }
+    modern::onMainMenuInit();                                                 // modern menu hook
     time(&m_activatedAt);
     // 0x4A3490..0x4A3535 zeroes the Falcon's force effects; none exists without the archived device
     // (Code/Archive/NovintFalcon).
@@ -225,6 +227,11 @@ ui::ISwiffRender* MainMenuLogic::getSwiffRender() const { return m_render; }
 // BF2.exe 0x004A4050.
 void MainMenuLogic::update(double wallDelta)
 {
+    if (modern::mainMenuActive())                                             // modern menu hook
+    {
+        m_host->update();                                                     // the player's update does this
+        return;
+    }
     m_player->update(static_cast<float>(wallDelta));                          // +0x18
 }
 
@@ -246,7 +253,12 @@ bool MainMenuLogic::beginFrame()
     return true;
 }
 // BF2.exe 0x004A2C50.
-void MainMenuLogic::display() { m_player->display(); }                        // +0x1C
+void MainMenuLogic::display()
+{
+    if (modern::drawMainMenu())                                               // modern menu hook
+        return;
+    m_player->display();                                                      // +0x1C
+}
 // BF2.exe 0x004A4530.
 void MainMenuLogic::endFrame()
 {
@@ -263,6 +275,11 @@ void MainMenuLogic::handleInput(io::GameInput&)
     if (!keyboard)
         return;
     const char character = popMenuKey();
+    if (modern::mainMenuActive())                                             // modern menu hook
+    {
+        modern::character(character);
+        return;
+    }
     bool releaseSweep = false;
     switch (static_cast<unsigned char>(character))
     {
@@ -446,12 +463,22 @@ void MainMenuLogic::onMouseMove(int x, int y)
 {
     m_mouseX = x;
     m_mouseY = y;
+    if (modern::mainMenuActive())                                             // modern menu hook
+    {
+        modern::mouseMove(x, y);
+        return;
+    }
     if (m_player)
         m_player->queueMouseState(x, y, m_mouseButtonState);                  // +0x30
 }
 // BF2.exe 0x004A2D60.
 void MainMenuLogic::onMouseButtonDown()
 {
+    if (modern::mainMenuActive())                                             // modern menu hook
+    {
+        modern::mouseButton(true);
+        return;
+    }
     if (m_host->getBusy())
         return;
     if (m_player)
@@ -461,6 +488,12 @@ void MainMenuLogic::onMouseButtonDown()
 // BF2.exe 0x004A2DA0.
 void MainMenuLogic::onMouseButtonUp()
 {
+    if (modern::mainMenuActive())                                             // modern menu hook
+    {
+        modern::mouseButton(false);
+        m_mouseButtonState = 0;
+        return;
+    }
     if (m_player)
         m_player->queueMouseState(m_mouseX, m_mouseY, 0);
     m_mouseButtonState = 0;
@@ -468,6 +501,11 @@ void MainMenuLogic::onMouseButtonUp()
 // BF2.exe 0x004A2DD0.
 void MainMenuLogic::onMouseDoubleClick()
 {
+    if (modern::mainMenuActive())                                             // modern menu hook
+    {
+        modern::mouseButton(true);
+        return;
+    }
     if (m_host->getBusy())
         return;
     if (m_player)

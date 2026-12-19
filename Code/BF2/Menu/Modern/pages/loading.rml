@@ -1,0 +1,15 @@
+<rml>
+<head>
+    <link type="text/rcss" href="menu.rcss"/>
+    <title>Loading</title>
+</head>
+<body class="loading">
+    <div class="loadbox">
+        <h1>Loading</h1>
+        <div id="server"></div>
+        <div class="bar"><div id="bar_fill"></div></div>
+        <div id="percent"></div>
+        <div id="file"></div>
+    </div>
+</body>
+</rml>

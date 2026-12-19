@@ -1,0 +1,33 @@
+<rml>
+<head>
+    <link type="text/rcss" href="menu.rcss"/>
+    <title>Main menu</title>
+</head>
+<body class="main">
+    <div class="side">
+        <h1>OpenBF2</h1>
+        <div id="player"></div>
+        <button class="ingame-only" onclick="resume">Resume</button>
+        <button class="ingame-only" onclick="disconnect">Disconnect</button>
+        <button onclick="show singleplayer">Singleplayer</button>
+        <button onclick="show multiplayer">Join by address</button>
+        <button onclick="classic">Classic menu</button>
+        <button onclick="quit">Quit</button>
+    </div>
+
+    <div class="panel" id="singleplayer">
+        <h2>Singleplayer</h2>
+        <div id="levels"></div>
+    </div>
+
+    <div class="panel" id="multiplayer">
+        <h2>Join by address</h2>
+        <p>Address, or address:port. The default port is 16567.</p>
+        <input type="text" class="text" id="address"/>
+        <button onclick="join">Join</button>
+        <p>Server browser, options and statistics are in the classic menu for now.</p>
+    </div>
+
+    <div id="message"></div>
+</body>
+</rml>

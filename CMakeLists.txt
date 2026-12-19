@@ -182,6 +182,8 @@ foreach(component_path IN LISTS bf2_component_paths)
         list(APPEND bf2_engine_headers ${component_headers})
     endif()
 endforeach()
+# The modern menu is client only and partly C++17; Menu/Modern/ModernMenu.cmake adds it.
+list(FILTER bf2_engine_sources EXCLUDE REGEX "/Menu/Modern/")
 list(SORT bf2_engine_sources)
 # [CHOSEN, not recovered] The CPU effect library has its own image and source manifest.
 list(REMOVE_ITEM bf2_engine_sources
@@ -1769,6 +1771,9 @@ if(TRUE)
     set_property(TARGET bf2_bf2audio_native PROPERTY FOLDER "BF2")
     add_dependencies(bf2_bf2audio_native bf2_swiffplayer_native)
 endif()
+
+# Modern menu (RmlUi): its libraries, the client objects' switch and the page files.
+include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 
 set(BF2_PLUGIN_STAGE_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/Code/Build/stage_plugin.cmake")
 add_custom_target(bf2_client_plugins

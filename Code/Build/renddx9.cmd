@@ -193,6 +193,7 @@ set SOURCES=^
  "%BF2%\RendDX9\Ra\RaShader.cpp" ^
  "%BF2%\RendDX9\Ra\RaVertexStreams.cpp" ^
  "%BF2%\RendDX9\Ra\RaStreamDataEditable.cpp" ^
+ "%BF2%\RendDX9\ModernMenuDevice.cpp" ^
  "%BF2%\RendMisc\RendModule.cpp" ^
  "%BF2%\RendMisc\RenderView.cpp" ^
  "%BF2%\RendMisc\EnvMapSystem\EnvMapManager.cpp" ^

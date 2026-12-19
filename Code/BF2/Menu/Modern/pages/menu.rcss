@@ -1,0 +1,46 @@
+/* Sizes are in dp: the pages are drawn for 1080 lines and scale with the video mode. */
+body { font-family: "Segoe UI"; font-size: 20dp; color: #e8edf2; width: 100%; height: 100%; }
+div, h1, h2, p, button, input, progress { display: block; }
+input { font-size: 20dp; }
+
+body.main { background-color: #10161d; }
+.side {
+    position: absolute; left: 0dp; top: 0dp; bottom: 0dp; width: 420dp;
+    padding: 60dp 40dp; box-sizing: border-box; background-color: #000000a0;
+}
+h1 { font-size: 46dp; font-weight: bold; margin-bottom: 4dp; }
+h2 { font-size: 28dp; font-weight: bold; margin-bottom: 20dp; }
+#player { color: #8fa3b8; margin-bottom: 40dp; }
+
+button {
+    padding: 12dp 20dp; margin-bottom: 8dp; background-color: #ffffff14;
+    border-left: 4dp #00000000; cursor: pointer;
+}
+button:hover { background-color: #ffffff30; border-left: 4dp #f2a81d; }
+button:active { background-color: #f2a81d; color: #10161d; }
+
+/* Entries that only make sense while a game is running. */
+.ingame-only { display: none; }
+body.ingame .ingame-only { display: block; }
+
+.panel {
+    display: none; position: absolute; left: 460dp; top: 110dp; width: 640dp;
+    padding: 30dp; background-color: #000000b0;
+}
+.panel.open { display: block; }
+.panel p { margin-bottom: 14dp; color: #8fa3b8; }
+
+input.text {
+    display: block; width: 580dp; height: 30dp; padding: 8dp 12dp; margin-bottom: 14dp;
+    background-color: #ffffff; color: #10161d; cursor: text;
+}
+
+#message {
+    position: absolute; left: 460dp; right: 40dp; bottom: 40dp; color: #f2a81d;
+}
+
+body.loading { background-color: #10161d; }
+.loadbox { position: absolute; left: 160dp; right: 160dp; bottom: 140dp; }
+.bar { height: 14dp; background-color: #ffffff20; margin: 16dp 0dp; }
+#bar_fill { height: 14dp; width: 0%; background-color: #f2a81d; }
+#file { font-size: 16dp; color: #8fa3b8; }
