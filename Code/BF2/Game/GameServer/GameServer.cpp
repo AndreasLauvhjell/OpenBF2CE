@@ -2521,9 +2521,15 @@ struct SendStage
 {
     GameServer* server;
     float       elapsed;
+    bool        masks;      // openbf2.mt.masksBeside: build the state masks here first
     static void run(void* self)
     {
         SendStage& stage = *static_cast<SendStage*>(self);
+        if (stage.masks)
+        {
+            const ::dice::hfe::serverstats::ScopedTime maskTimer(::dice::hfe::serverstats::TimeStateMasks);    // [TEMP]
+            stage.server->updateStateMasks();
+        }
         const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeNetSend);       // [TEMP] own slot
         stage.server->updateConnections(stage.elapsed);
         stage.server->processGameStateAndSendPackets(stage.elapsed);
@@ -2590,18 +2596,27 @@ bool GameServer::update(int steps, float dt)
     // Its identity remains unread.
     if (!isRecordingDemo())
     {
+#if DEDICATED
+        const bool aiBesideSend = ::dice::hfe::mt::value(::dice::hfe::mt::AiThread) && steps > 0 && !g_aiRanAhead && !m_connections.empty()
+            && gameLogic->getGameStatus() == 1 && ai::g_aiInstance && ai::aiInstance()->isBotsGame();
+        // The masks read what the packets read, and every change that the AI makes to the game waits for the stage. So they
+        // can be built there, too. The records and ghost masks belong to the send stage alone.
+        const bool masksInStage = aiBesideSend && ::dice::hfe::mt::value(::dice::hfe::mt::MasksBeside) != 0;
+#else
+        const bool masksInStage = false;
+#endif
+        if (!masksInStage)
         {
             const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeStateMasks);    // [TEMP]
             updateStateMasks();
         }
         const float elapsed = getDeltaTime();
 #if DEDICATED
-        if (::dice::hfe::mt::value(::dice::hfe::mt::AiThread) && steps > 0 && !g_aiRanAhead && !m_connections.empty()
-            && gameLogic->getGameStatus() == 1 && ai::g_aiInstance && ai::aiInstance()->isBotsGame())
+        if (aiBesideSend)
         {
             const ::dice::hfe::mt::ParallelRegion region;       // first-use caches take their lock
             ::dice::hfe::mt::SendOverlap& overlap = ::dice::hfe::mt::SendOverlap::instance();
-            SendStage stage = { this, elapsed };
+            SendStage stage = { this, elapsed, masksInStage };
             overlap.start(&SendStage::run, &stage);
             {
                 const ::dice::hfe::serverstats::ScopedTime aiTimer(::dice::hfe::serverstats::TimeAiAhead);    // [TEMP]

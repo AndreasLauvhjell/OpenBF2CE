@@ -75,6 +75,7 @@ enum Item
     PassEarly,          // 0|1  client, render 6 with ringSafe 2: the jobs of the object pass run while the previous frame is still drawn; only what the draw reads (queues, material blocks, the second view) waits for draw phase 2 (default 1)
     TailOverlap,        // 0|1  client, render 6: the rest of the frame work (deferred destroys, update stage, HUD update) runs while the previous frame is presented, and the two threads spin longer before they sleep at the hand-off (default 1)
     PlayerFrameOnce,    // 0|1  the per-frame player update asks once per frame, not once per player, whether the commander screen is up and whether any particle system is a gas cloud (default 1)
+    MasksBeside,        // 0|1  server, with aiThread: the state masks of the tick are built by the send stage, so they run beside the AI too (default 1)
     ItemCount
 };
 
@@ -82,7 +83,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside" };
     return names[item];
 }
 
@@ -151,6 +152,7 @@ inline void initialise(Table& t)
     t.value[PassEarly] = 1;
     t.value[TailOverlap] = 1;
     t.value[PlayerFrameOnce] = 1;
+    t.value[MasksBeside] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
