@@ -376,6 +376,8 @@ struct FrameDrawLists
     unsigned int     side;
     int              arena;
     std::atomic<int> ready;             // 1: the shadow maps, 2: all
+    bool             ahead;             // openbf2.mt.listAhead: posted before the frame is handed over
+    std::atomic<int> handed;            // then: 1 the frame is handed over, -1 it never will be
     DrawList         shadows;
     DrawList         decals;            // openbf2.mt.decalList
     DrawList         particles[3];      // openbf2.mt.particleList: water side, above, first person
@@ -3292,6 +3294,21 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     }
     const long long shadowsEnd = ::dice::hfe::mt::nowNs();
     lists.ready.store(1, std::memory_order_release);
+    if (lists.ahead)
+    {
+        // The rest needs what the hand-off prepares: the constants, the copy of the drawer, the values of the frame.
+        for (unsigned int spin = 0; lists.handed.load(std::memory_order_acquire) == 0; ++spin)
+        {
+            if (spin < 20000)
+                ::dice::hfe::mt::cpuRelax();
+            else
+                std::this_thread::yield();
+        }
+        if (lists.handed.load(std::memory_order_acquire) < 0)
+            return;
+        g_drawFrame = lists.values;
+        g_drawDrawerOverride = lists.drawer;
+    }
     if (!::dice::hfe::mt::onGameThread())
         ::dice::hfe::mt::setDrawPhase(1);               // nothing after this reads the poses
 
@@ -3901,6 +3918,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // openbf2.mt.shadowList: filled below, after the update stage.
         FrameDrawLists* drawLists = 0;
         bool listJob = false;
+        bool listAhead = false;
         const auto postOverlappedDraw = [&](bool closeGate)
         {
             struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
@@ -3912,7 +3930,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1; oc.ownValues = false;
             oc.hudList = g_hudListNext;
             g_hudListNext = -1;
-            if (oc.hudList >= 0)
+            if (oc.hudList >= 0 && !listAhead)      // listAhead: the paint had ended when the lists were posted
                 ::dice::hfe::mt::RenderThread::extract().waitIdle();
             oc.inputStamp = ::dice::hfe::frametiming::currentInputStamp();   // [TEMP]
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
@@ -3968,12 +3986,16 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 // particles change the far plane for a moment.
                 RaConstantsImage::capture();
                 static ViewSnapshot s_listView;
-                drawLists->view = Rend::renderViewCopyConstruct(s_listView.bytes, *getRenderView());
+                if (!listAhead)
+                    drawLists->view = Rend::renderViewCopyConstruct(s_listView.bytes, *getRenderView());
                 drawLists->values = &oc.values;
                 drawLists->drawer = oc.drawer;
                 drawLists->side = renderRingSide();
                 drawLists->arena = renderRingNewestArena();
-                ::dice::hfe::mt::RenderThread::extract().post(&buildDrawListsJob, drawLists);
+                if (listAhead)
+                    drawLists->handed.store(1, std::memory_order_release);
+                else
+                    ::dice::hfe::mt::RenderThread::extract().post(&buildDrawListsJob, drawLists);
             }
             ::dice::hfe::mt::RenderThread::instance().post(
                 [](void* p)
@@ -4048,14 +4070,67 @@ bool Renderer::renderFrame(double time, float deltaTime)
         g_hudPrepLate = shadowEarly;
         g_postPrepareLate = deviceWorkToDraw && overlap;
         g_postPrepareToDraw = false;
-        viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
+        // [CHOSEN, not recovered] openbf2.mt.listAhead: the poses, the camera and the visible objects are those of this frame, the
+        // deferred frees are done. When the draw before has ended too (with its present), nothing else is missing for the
+        // shadow maps, so their list is built beside the update stage below.
+        struct HandOver         // the thread that builds the lists must not wait for ever
+        {
+            FrameDrawLists* lists;
+            ~HandOver() { if (lists && lists->handed.load(std::memory_order_acquire) == 0) lists->handed.store(-1, std::memory_order_release); }
+        } handOver = { 0 };
+        static unsigned int s_aheadYes = 0, s_aheadDraw = 0, s_aheadHud = 0;        // [TEMP]
+        if (listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ListAhead))
+        {
+            const bool drawDone = ::dice::hfe::mt::RenderThread::instance().finished();
+            const bool paintDone = ::dice::hfe::mt::RenderThread::extract().finished();
+            listAhead = drawDone && paintDone;
+            ++(listAhead ? s_aheadYes : !drawDone ? s_aheadDraw : s_aheadHud);
+            if (s_aheadYes + s_aheadDraw + s_aheadHud == 4000u)
+            {
+                ::renddx9abi::logf("[drawList] ahead %u, draw not done %u, HUD paint not done %u", s_aheadYes, s_aheadDraw, s_aheadHud);
+                s_aheadYes = s_aheadDraw = s_aheadHud = 0;
+            }
+        }
+        if (listAhead)
+        {
+            ::dice::hfe::mt::RenderThread::instance().waitIdle();       // ended: takes over its error, if any
+            ::dice::hfe::mt::RenderThread::extract().waitIdle();
+            pendingStreamTick();                                        // may free textures: before anything is recorded
+            ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;       // the shadow frame stamps carry the number of this frame
+            drawLists = &s_frameDrawLists[renderRingSide()];
+            static ViewSnapshot s_aheadView, s_aheadView2;
+            static DrawFrameValues s_aheadValues;
+            s_aheadValues.frameTime = m_frameTime;
+            s_aheadValues.frameWallTime = m_frameWallTime;
+            s_aheadValues.ordinal = reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
+            s_aheadValues.view2 = Rend::renderViewCopyConstruct(s_aheadView2.bytes, *getRenderView2());
+            s_aheadValues.lists = 0;
+            drawLists->self = this;
+            drawLists->terrainCulled = g_ringTerrainDone;
+            drawLists->time = timeF;
+            drawLists->noLights = geom::lightFrameIsEmpty();
+            drawLists->view = Rend::renderViewCopyConstruct(s_aheadView.bytes, *getRenderView());
+            drawLists->values = &s_aheadValues;
+            drawLists->drawer = m_objectDrawer;
+            drawLists->side = renderRingSide();
+            drawLists->arena = renderRingNewestArena();
+            drawLists->ahead = true;
+            drawLists->handed.store(0, std::memory_order_relaxed);
+            drawLists->ready.store(0, std::memory_order_relaxed);
+            handOver.lists = drawLists;
+            ::dice::hfe::mt::RenderThread::extract().post(&buildDrawListsJob, drawLists);
+            const ::dice::hfe::mt::ParallelRegion region;
+            viewUpdateStage(time, timeF, deltaTime);
+        }
+        else
+            viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
         g_hudPrepLate = false;
         g_postPrepareLate = false;
         // tailOverlap: while the previous present still runs, the HUD update runs beside that instead of beside the shadow maps.
         const bool hudFirst = shadowEarly && tailOverlap && !::dice::hfe::mt::RenderThread::instance().finished();
         if (hudFirst)
             hudManagerFramePrep(deltaTime);
-        if (shadowList)
+        if (shadowList && !listAhead)
         {
             // The last draw has left the world (waited for above), the poses and the camera are those of this frame.
             ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;       // the shadow frame stamps carry the number of this frame
@@ -4064,6 +4139,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists->terrainCulled = g_ringTerrainDone;
             drawLists->time = timeF;
             drawLists->noLights = geom::lightFrameIsEmpty();
+            drawLists->ahead = false;
             drawLists->ready.store(0, std::memory_order_relaxed);
             if (!listJob)
                 buildDrawLists(*drawLists);
