@@ -1,11 +1,14 @@
 // [CHOSEN, not recovered] DX11 renderer: the render hardware interface between the D3D9-shaped layer (and later the
 // render passes themselves) and the graphics API. D3D11 implements it now, D3D12 later.
 //
-// Rules that keep multithreading and D3D12 possible:
+// Rules that keep multithreading and D3D12 possible (notes: META dx12-readiness.md):
 //  - A CommandList is plain recorded data. It can be filled on any thread, one thread per list, and holds no API
 //    object. Constants are copied into the list when they are set.
 //  - All state a draw needs is in the list or in an immutable object. A list starts from the default state, so lists
 //    can be recorded independently and submitted in any chosen order.
+//  - Draws and clears happen inside a pass. Copies and texture updates happen outside; recording one ends the pass.
+//  - Every texture rests in the shader-read state (the back buffer in the present state) between passes and copies,
+//    so a backend derives all barriers from one list alone, in any submission order.
 //  - Only Device::submit and Device::present touch the immediate context. One thread calls them.
 //  - Creating resources and state objects is allowed from any thread.
 #pragma once
@@ -70,15 +73,32 @@ struct SamplerState {
     float border[4] = { 0, 0, 0, 0 };
 };
 
-// Immutable objects. Release by dropping the last reference; a command list keeps what it uses alive.
-struct Object { virtual ~Object() = default; };
+// Objects behind opaque, reference counted handles. Release by dropping the last reference; a command list keeps what
+// it uses alive (a D3D12 backend additionally keeps them until the GPU fence of the frame passes).
+// `id` is never reused, so caches can key on it.
+struct Object {
+    Object();
+    virtual ~Object() = default;
+    Object(const Object&) = delete;
+    Object& operator=(const Object&) = delete;
+    const uint64_t id;
+};
 struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
+// What a texture is for, declared at creation. Copying from and to it is always allowed.
+enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
+
 struct Texture : Object {
     uint32_t width = 0, height = 0, depth = 1, levels = 1;
     Format format = Format::Unknown;
-    bool cube = false, renderTarget = false, depthStencil = false;
+    bool cube = false;
+    uint32_t usage = UsageSampled;
 };
-struct Shader : Object { Stage stage = Stage::Vertex; };
+// The registers a shader reads, one bit per slot. A D3D12 backend builds its descriptor tables from this.
+struct ShaderBindings { uint32_t constants = 0, textures = 0, samplers = 0; };
+struct Shader : Object {
+    Stage stage = Stage::Vertex;
+    ShaderBindings bindings;
+};
 using BufferRef = std::shared_ptr<Buffer>;
 using TextureRef = std::shared_ptr<Texture>;
 using ShaderRef = std::shared_ptr<Shader>;
@@ -95,8 +115,15 @@ struct PipelineDesc {
     DepthState depth;
     BlendState blend;
     Topology topology = Topology::TriangleList;
+    // formats of the pass the pipeline draws into
+    Format colorFormats[4] = { Format::Unknown, Format::Unknown, Format::Unknown, Format::Unknown };
+    Format depthFormat = Format::Unknown;
 };
-struct Pipeline : Object {};
+struct Pipeline : Object {
+    Format colorFormats[4] = { Format::Unknown, Format::Unknown, Format::Unknown, Format::Unknown };
+    Format depthFormat = Format::Unknown;
+    ShaderBindings vertexBindings, pixelBindings;
+};
 enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint };
 struct Query : Object { QueryKind kind = QueryKind::Event; };
 using QueryRef = std::shared_ptr<Query>;
@@ -107,14 +134,36 @@ using SamplerRef = std::shared_ptr<Sampler>;
 struct TextureDesc {
     uint32_t width = 1, height = 1, depth = 1, levels = 1;
     Format format = Format::RGBA8;
-    bool cube = false, renderTarget = false, depthStencil = false;
+    bool cube = false;
+    uint32_t usage = UsageSampled;
 };
 struct Region { uint32_t level = 0, face = 0, x = 0, y = 0, z = 0, width = 0, height = 0, depth = 1; };
 struct Viewport { float x = 0, y = 0, width = 0, height = 0, minDepth = 0, maxDepth = 1; };
 struct Rect { int32_t left = 0, top = 0, right = 0, bottom = 0; };
 
+enum : uint32_t { FramesInFlight = 2 };
 enum : uint32_t { MaxTargets = 4, MaxStreams = 9, MaxTextures = 16, MaxConstantSlots = 4 };
 enum : uint32_t { ClearColor = 1, ClearDepth = 2, ClearStencil = 4 };
+
+enum class LoadOp : uint8_t { Load, Clear, DontCare };
+enum class StoreOp : uint8_t { Store, DontCare };
+
+struct PassColor {
+    TextureRef texture; // may be empty
+    uint32_t face = 0, level = 0;
+    LoadOp load = LoadOp::Load;
+    StoreOp store = StoreOp::Store;
+    float clear[4] = { 0, 0, 0, 0 };
+};
+struct PassDesc {
+    PassColor color[MaxTargets];
+    uint32_t colorCount = 0;
+    TextureRef depth; // may be empty
+    LoadOp depthLoad = LoadOp::Load;
+    StoreOp depthStore = StoreOp::Store;
+    float clearDepth = 1.0f;
+    uint8_t clearStencil = 0;
+};
 
 class CommandList {
 public:
@@ -125,12 +174,14 @@ public:
     void reset();
     bool empty() const { return data_.empty(); }
 
-    // Empty `colors` entries and an empty depth are allowed. level/face select the surface inside the texture.
-    void setRenderTargets(const TextureRef* colors, const uint32_t* faces, const uint32_t* levels, uint32_t count,
-                          const TextureRef& depth);
+    // A pass binds its targets and ends an open pass. It clears the texture bindings; pipeline, buffers, samplers and
+    // constants survive it.
+    void beginPass(const PassDesc& pass);
+    void endPass();
+    bool inPass() const { return inPass_; }
     void setViewport(const Viewport& viewport);
     void setScissor(const Rect& rect);
-    // Clears the bound targets completely, restricted by nothing.
+    // Clears the targets of the pass completely, restricted by nothing.
     void clear(uint32_t flags, const float rgba[4], float depth, uint8_t stencil);
     void setPipeline(const PipelineRef& pipeline);
     void setStencilReference(uint8_t value);
@@ -158,6 +209,7 @@ private:
     int32_t keep(const std::shared_ptr<Object>& object);
     std::vector<uint8_t> data_;
     std::vector<std::shared_ptr<Object>> objects_;
+    bool inPass_ = false;
 };
 
 struct DeviceDesc {
@@ -171,6 +223,8 @@ public:
 
     virtual BufferRef createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial) = 0;
     virtual TextureRef createTexture(const TextureDesc& desc) = 0;
+    // Presented frames so far. A backend keeps FramesInFlight frames of transient data apart.
+    virtual uint64_t frameNumber() const = 0;
     virtual ShaderRef createShader(Stage stage, const void* bytecode, size_t size) = 0;
     virtual PipelineRef createPipeline(const PipelineDesc& desc) = 0;
     virtual SamplerRef createSampler(const SamplerState& state) = 0;

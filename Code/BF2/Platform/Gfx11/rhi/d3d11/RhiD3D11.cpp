@@ -4,6 +4,9 @@
 #define NOMINMAX
 #endif
 #include "../RhiCommandStream.h"
+#include "../RhiReflect.h"
+#include "../RhiUploadRing.h"
+#include "../RhiValidate.h"
 #include <d3d11_1.h>
 #include <dxgi1_2.h>
 #include <wrl/client.h>
@@ -91,7 +94,7 @@ struct D3D11Shader : Shader {
     std::vector<uint8_t> code;
 };
 struct D3D11Pipeline : Pipeline {
-    ShaderRef vertex, pixel;
+    ShaderRef vertexShader, pixelShader;
     ComPtr<ID3D11InputLayout> layout;
     ComPtr<ID3D11RasterizerState> raster;
     ComPtr<ID3D11DepthStencilState> depth;
@@ -107,6 +110,7 @@ public:
 
     BufferRef createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial) override;
     TextureRef createTexture(const TextureDesc& desc) override;
+    uint64_t frameNumber() const override { return frame_; }
     ShaderRef createShader(Stage stage, const void* bytecode, size_t size) override;
     PipelineRef createPipeline(const PipelineDesc& desc) override;
     SamplerRef createSampler(const SamplerState& state) override;
@@ -123,6 +127,8 @@ public:
     std::vector<std::string> debugMessages() override;
 
 private:
+    friend struct Replayer;
+    void setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size);
     bool check(HRESULT hr, const char* what);
     TextureRef wrap(ID3D11Texture2D* texture, const TextureDesc& desc);
     bool createViews(D3D11Texture& texture);
@@ -133,6 +139,14 @@ private:
     ComPtr<ID3D11InfoQueue> messages_;
     ComPtr<ID3D11Buffer> constants_[2][MaxConstantSlots];
     uint32_t constantSize_[2][MaxConstantSlots] = {};
+    // All constants go into one buffer when the driver can bind a range of it (D3D11.1).
+    ComPtr<ID3D11DeviceContext1> context1_;
+    ComPtr<ID3D11Buffer> ringBuffer_;
+    UploadRing ring_;
+    bool ringFresh_ = true;
+    uint64_t frame_ = 0;
+    bool validate_ = false;
+    std::vector<std::string> invalid_;
     std::string adapter_;
     mutable std::mutex errorLock_;
     std::string error_;
@@ -182,7 +196,17 @@ bool D3D11Device::init(const DeviceDesc& desc, std::string& error)
     if (SUCCEEDED(device_.As(&dxgi)) && SUCCEEDED(dxgi->GetAdapter(&adapter)) && SUCCEEDED(adapter->GetDesc(&info))) {
         for (const wchar_t* c = info.Description; *c; ++c) adapter_ += *c < 128 ? static_cast<char>(*c) : '?';
     }
+    validate_ = desc.debugLayer;
     if (desc.debugLayer) device_.As(&messages_);
+    D3D11_FEATURE_DATA_D3D11_OPTIONS options = {};
+    if (SUCCEEDED(context_.As(&context1_)) &&
+        SUCCEEDED(device_->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &options, sizeof options)) &&
+        options.ConstantBufferOffsetting && options.MapNoOverwriteOnDynamicConstantBuffer) {
+        const uint32_t capacity = 4u << 20;
+        const D3D11_BUFFER_DESC d = { capacity, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER,
+                                      D3D11_CPU_ACCESS_WRITE, 0, 0 };
+        if (SUCCEEDED(device_->CreateBuffer(&d, nullptr, &ringBuffer_))) ring_.init(capacity, 256);
+    }
     return true;
 }
 
@@ -219,7 +243,7 @@ bool D3D11Device::createViews(D3D11Texture& t)
         return false;
     for (uint32_t face = 0; face < faces; ++face) {
         for (uint32_t level = 0; level < t.levels; ++level) {
-            if (t.renderTarget) {
+            if (t.usage & UsageRenderTarget) {
                 D3D11_RENDER_TARGET_VIEW_DESC v = {};
                 v.Format = f.view;
                 if (t.cube) {
@@ -235,7 +259,7 @@ bool D3D11Device::createViews(D3D11Texture& t)
                 if (!check(device_->CreateRenderTargetView(t.resource.Get(), &v, &t.targets.back()),
                            "CreateRenderTargetView")) return false;
             }
-            if (t.depthStencil) {
+            if (t.usage & UsageDepthStencil) {
                 D3D11_DEPTH_STENCIL_VIEW_DESC v = {};
                 v.Format = f.depth;
                 if (t.cube) {
@@ -270,11 +294,10 @@ TextureRef D3D11Device::createTexture(const TextureDesc& desc)
     out->levels = desc.levels;
     out->format = desc.format;
     out->cube = desc.cube;
-    out->renderTarget = desc.renderTarget;
-    out->depthStencil = desc.depthStencil;
+    out->usage = desc.usage;
     UINT bind = D3D11_BIND_SHADER_RESOURCE;
-    if (desc.renderTarget) bind |= D3D11_BIND_RENDER_TARGET;
-    if (desc.depthStencil) bind |= D3D11_BIND_DEPTH_STENCIL;
+    if (desc.usage & UsageRenderTarget) bind |= D3D11_BIND_RENDER_TARGET;
+    if (desc.usage & UsageDepthStencil) bind |= D3D11_BIND_DEPTH_STENCIL;
     if (desc.depth > 1) {
         D3D11_TEXTURE3D_DESC d = { desc.width, desc.height, desc.depth, desc.levels, f.resource,
                                    D3D11_USAGE_DEFAULT, bind, 0, 0 };
@@ -308,6 +331,7 @@ ShaderRef D3D11Device::createShader(Stage stage, const void* bytecode, size_t si
     const HRESULT hr = stage == Stage::Vertex ? device_->CreateVertexShader(bytecode, size, nullptr, &out->vertex)
                                               : device_->CreatePixelShader(bytecode, size, nullptr, &out->pixel);
     if (!check(hr, "CreateShader")) return nullptr;
+    out->bindings = reflectBindings(bytecode, size);
     return out;
 }
 
@@ -316,8 +340,12 @@ PipelineRef D3D11Device::createPipeline(const PipelineDesc& desc)
     auto vertex = std::static_pointer_cast<D3D11Shader>(desc.vertex);
     if (!vertex) return nullptr;
     auto out = std::make_shared<D3D11Pipeline>();
-    out->vertex = desc.vertex;
-    out->pixel = desc.pixel;
+    out->vertexShader = desc.vertex;
+    out->pixelShader = desc.pixel;
+    out->vertexBindings = desc.vertex->bindings;
+    if (desc.pixel) out->pixelBindings = desc.pixel->bindings;
+    std::memcpy(out->colorFormats, desc.colorFormats, sizeof out->colorFormats);
+    out->depthFormat = desc.depthFormat;
 
     std::vector<D3D11_INPUT_ELEMENT_DESC> elements;
     for (const VertexElement& e : desc.elements) {
@@ -440,242 +468,224 @@ bool D3D11Device::queryData(const QueryRef& query, void* out, uint32_t size, boo
     return true;
 }
 
-void D3D11Device::submit(const CommandList& list)
-{
-    ID3D11DeviceContext* c = context_.Get();
-    c->ClearState();
+// Turns the commands of one list into immediate context calls.
+struct Replayer final : CommandSink {
+    D3D11Device& device;
+    ID3D11DeviceContext* c;
     ID3D11RenderTargetView* targets[MaxTargets] = {};
     ID3D11DepthStencilView* depth = nullptr;
     uint32_t targetCount = 0;
-    const D3D11Pipeline* pipeline = nullptr;
+    const D3D11Pipeline* bound = nullptr;
     UINT stencil = 0;
     float factor[4] = { 1, 1, 1, 1 };
 
-    const std::vector<uint8_t>& data = list.data();
-    const auto& objects = list.objects();
-    auto object = [&](int32_t index) { return index < 0 ? nullptr : objects[index].get(); };
-    auto buffer = [&](int32_t i) { auto* b = static_cast<D3D11Buffer*>(object(i)); return b ? b->buffer.Get() : nullptr; };
-    auto texture = [&](int32_t i) { return static_cast<D3D11Texture*>(object(i)); };
-    auto subresource = [](const D3D11Texture& t, const Region& r) { return r.face * t.levels + r.level; };
+    explicit Replayer(D3D11Device& d) : device(d), c(d.context_.Get()) {}
 
-    for (size_t at = 0; at < data.size();) {
-        const uint8_t op = data[at++];
-        uint32_t size;
-        std::memcpy(&size, &data[at], sizeof size);
-        at += sizeof size;
-        auto read = [&](auto& arguments) -> const uint8_t* {
-            std::memcpy(&arguments, &data[at], sizeof arguments);
-            const uint8_t* payload = data.data() + at + sizeof arguments;
-            at += sizeof arguments + size;
-            return payload;
-        };
-        switch (op) {
-        case OpRenderTargets: {
-            RenderTargets a;
-            read(a);
-            targetCount = a.count;
-            for (uint32_t i = 0; i < MaxTargets; ++i) {
-                D3D11Texture* t = texture(a.color[i]);
-                targets[i] = t ? t->targets[a.face[i] * t->levels + a.level[i]].Get() : nullptr;
-            }
-            D3D11Texture* d = texture(a.depth);
-            depth = d ? d->depths[0].Get() : nullptr;
-            // a resource must not stay bound for reading while it is a target
-            ID3D11ShaderResourceView* none[MaxTextures] = {};
-            c->PSSetShaderResources(0, MaxTextures, none);
-            c->VSSetShaderResources(0, MaxTextures, none);
-            c->OMSetRenderTargets(targetCount, targets, depth);
-            break;
+    static UINT subresource(const D3D11Texture& t, const Region& r) { return r.face * t.levels + r.level; }
+    static ID3D11Buffer* native(Buffer* b) { return b ? static_cast<D3D11Buffer*>(b)->buffer.Get() : nullptr; }
+
+    void beginPass(const PassTargets& pass) override
+    {
+        targetCount = pass.colorCount;
+        for (uint32_t i = 0; i < MaxTargets; ++i) {
+            D3D11Texture* t = static_cast<D3D11Texture*>(pass.color[i].texture);
+            targets[i] = t ? t->targets[pass.color[i].face * t->levels + pass.color[i].level].Get() : nullptr;
         }
-        case OpViewport: {
-            Viewport v;
-            read(v);
-            const D3D11_VIEWPORT out = { v.x, v.y, v.width, v.height, v.minDepth, v.maxDepth };
-            c->RSSetViewports(1, &out);
-            break;
-        }
-        case OpScissor: {
-            Rect r;
-            read(r);
-            const D3D11_RECT out = { r.left, r.top, r.right, r.bottom };
-            c->RSSetScissorRects(1, &out);
-            break;
-        }
-        case OpClear: {
-            Clear a;
-            read(a);
-            if (a.flags & ClearColor)
-                for (uint32_t i = 0; i < targetCount; ++i)
-                    if (targets[i]) c->ClearRenderTargetView(targets[i], a.rgba);
-            UINT flags = 0;
-            if (a.flags & ClearDepth) flags |= D3D11_CLEAR_DEPTH;
-            if (a.flags & ClearStencil) flags |= D3D11_CLEAR_STENCIL;
-            if (flags && depth) c->ClearDepthStencilView(depth, flags, a.depth, a.stencil);
-            break;
-        }
-        case OpPipeline: {
-            Bind a;
-            read(a);
-            pipeline = static_cast<D3D11Pipeline*>(object(a.object));
-            if (!pipeline) break;
-            auto* vs = static_cast<D3D11Shader*>(pipeline->vertex.get());
-            auto* ps = static_cast<D3D11Shader*>(pipeline->pixel.get());
-            c->IASetInputLayout(pipeline->layout.Get());
-            c->IASetPrimitiveTopology(pipeline->topology);
-            c->VSSetShader(vs->vertex.Get(), nullptr, 0);
-            c->PSSetShader(ps ? ps->pixel.Get() : nullptr, nullptr, 0);
-            c->RSSetState(pipeline->raster.Get());
-            c->OMSetDepthStencilState(pipeline->depth.Get(), stencil);
-            c->OMSetBlendState(pipeline->blend.Get(), factor, 0xFFFFFFFF);
-            break;
-        }
-        case OpStencilReference: {
-            uint8_t value;
-            read(value);
-            stencil = value;
-            if (pipeline) c->OMSetDepthStencilState(pipeline->depth.Get(), stencil);
-            break;
-        }
-        case OpBlendFactor: {
-            read(factor);
-            if (pipeline) c->OMSetBlendState(pipeline->blend.Get(), factor, 0xFFFFFFFF);
-            break;
-        }
-        case OpVertexBuffer: {
-            VertexBuffer a;
-            read(a);
-            ID3D11Buffer* b = buffer(a.object);
-            c->IASetVertexBuffers(a.stream, 1, &b, &a.stride, &a.offset);
-            break;
-        }
-        case OpIndexBuffer: {
-            IndexBuffer a;
-            read(a);
-            c->IASetIndexBuffer(buffer(a.object), a.wide ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT, a.offset);
-            break;
-        }
-        case OpConstants: {
-            Slot a;
-            const uint32_t length = size;
-            const uint8_t* payload = read(a);
-            if (a.slot >= MaxConstantSlots || !length) break;
-            ComPtr<ID3D11Buffer>& cb = constants_[a.stage][a.slot];
-            const uint32_t rounded = (length + 15u) & ~15u;
-            if (constantSize_[a.stage][a.slot] < rounded) {
-                const D3D11_BUFFER_DESC d = { rounded, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER,
-                                              D3D11_CPU_ACCESS_WRITE, 0, 0 };
-                if (!check(device_->CreateBuffer(&d, nullptr, cb.ReleaseAndGetAddressOf()), "constant buffer")) break;
-                constantSize_[a.stage][a.slot] = rounded;
-            }
+        D3D11Texture* d = static_cast<D3D11Texture*>(pass.depth);
+        depth = d ? d->depths[0].Get() : nullptr;
+        // a resource must not stay bound for reading while it is a target
+        ID3D11ShaderResourceView* none[MaxTextures] = {};
+        c->PSSetShaderResources(0, MaxTextures, none);
+        c->VSSetShaderResources(0, MaxTextures, none);
+        c->OMSetRenderTargets(targetCount, targets, depth);
+        for (uint32_t i = 0; i < targetCount; ++i)
+            if (targets[i] && pass.color[i].load == LoadOp::Clear)
+                c->ClearRenderTargetView(targets[i], pass.color[i].clear);
+        if (depth && pass.depthLoad == LoadOp::Clear)
+            c->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, pass.clearDepth, pass.clearStencil);
+    }
+    // D3D11 has no resource states: the targets stay bound until the next pass or copy.
+    void endPass() override {}
+    void viewport(const Viewport& v) override
+    {
+        const D3D11_VIEWPORT out = { v.x, v.y, v.width, v.height, v.minDepth, v.maxDepth };
+        c->RSSetViewports(1, &out);
+    }
+    void scissor(const Rect& r) override
+    {
+        const D3D11_RECT out = { r.left, r.top, r.right, r.bottom };
+        c->RSSetScissorRects(1, &out);
+    }
+    void clear(uint32_t flags, const float rgba[4], float z, uint8_t s) override
+    {
+        if (flags & ClearColor)
+            for (uint32_t i = 0; i < targetCount; ++i)
+                if (targets[i]) c->ClearRenderTargetView(targets[i], rgba);
+        UINT what = 0;
+        if (flags & ClearDepth) what |= D3D11_CLEAR_DEPTH;
+        if (flags & ClearStencil) what |= D3D11_CLEAR_STENCIL;
+        if (what && depth) c->ClearDepthStencilView(depth, what, z, s);
+    }
+    void pipeline(Pipeline* p) override
+    {
+        bound = static_cast<D3D11Pipeline*>(p);
+        if (!bound) return;
+        auto* vs = static_cast<D3D11Shader*>(bound->vertexShader.get());
+        auto* ps = static_cast<D3D11Shader*>(bound->pixelShader.get());
+        c->IASetInputLayout(bound->layout.Get());
+        c->IASetPrimitiveTopology(bound->topology);
+        c->VSSetShader(vs->vertex.Get(), nullptr, 0);
+        c->PSSetShader(ps ? ps->pixel.Get() : nullptr, nullptr, 0);
+        c->RSSetState(bound->raster.Get());
+        c->OMSetDepthStencilState(bound->depth.Get(), stencil);
+        c->OMSetBlendState(bound->blend.Get(), factor, 0xFFFFFFFF);
+    }
+    void stencilReference(uint8_t value) override
+    {
+        stencil = value;
+        if (bound) c->OMSetDepthStencilState(bound->depth.Get(), stencil);
+    }
+    void blendFactor(const float rgba[4]) override
+    {
+        std::memcpy(factor, rgba, sizeof factor);
+        if (bound) c->OMSetBlendState(bound->blend.Get(), factor, 0xFFFFFFFF);
+    }
+    void vertexBuffer(uint32_t stream, Buffer* buffer, uint32_t offset, uint32_t stride) override
+    {
+        ID3D11Buffer* b = native(buffer);
+        c->IASetVertexBuffers(stream, 1, &b, &stride, &offset);
+    }
+    void indexBuffer(Buffer* buffer, bool wide, uint32_t offset) override
+    {
+        c->IASetIndexBuffer(native(buffer), wide ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT, offset);
+    }
+    void constants(Stage stage, uint32_t slot, const void* data, uint32_t size) override
+    {
+        device.setConstants(stage, slot, data, size);
+    }
+    void texture(Stage stage, uint32_t slot, Texture* t) override
+    {
+        ID3D11ShaderResourceView* view = t ? static_cast<D3D11Texture*>(t)->view.Get() : nullptr;
+        if (stage == Stage::Vertex) c->VSSetShaderResources(slot, 1, &view);
+        else c->PSSetShaderResources(slot, 1, &view);
+    }
+    void sampler(Stage stage, uint32_t slot, Sampler* s) override
+    {
+        ID3D11SamplerState* state = s ? static_cast<D3D11Sampler*>(s)->state.Get() : nullptr;
+        if (stage == Stage::Vertex) c->VSSetSamplers(slot, 1, &state);
+        else c->PSSetSamplers(slot, 1, &state);
+    }
+    void draw(uint32_t vertices, uint32_t firstVertex) override { c->Draw(vertices, firstVertex); }
+    void drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex) override
+    {
+        c->DrawIndexed(indices, firstIndex, baseVertex);
+    }
+    void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override
+    {
+        auto* b = static_cast<D3D11Buffer*>(buffer);
+        if (!b || !size || offset + size > b->size) return;
+        if (b->dynamic) {
             D3D11_MAPPED_SUBRESOURCE map;
-            if (!check(c->Map(cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map), "Map constants")) break;
-            std::memcpy(map.pData, payload, length);
-            c->Unmap(cb.Get(), 0);
-            if (a.stage == static_cast<uint8_t>(Stage::Vertex)) c->VSSetConstantBuffers(a.slot, 1, cb.GetAddressOf());
-            else c->PSSetConstantBuffers(a.slot, 1, cb.GetAddressOf());
-            break;
-        }
-        case OpTexture: {
-            Slot a;
-            read(a);
-            D3D11Texture* t = texture(a.object);
-            ID3D11ShaderResourceView* view = t ? t->view.Get() : nullptr;
-            if (a.stage == static_cast<uint8_t>(Stage::Vertex)) c->VSSetShaderResources(a.slot, 1, &view);
-            else c->PSSetShaderResources(a.slot, 1, &view);
-            break;
-        }
-        case OpSampler: {
-            Slot a;
-            read(a);
-            auto* s = static_cast<D3D11Sampler*>(object(a.object));
-            ID3D11SamplerState* state = s ? s->state.Get() : nullptr;
-            if (a.stage == static_cast<uint8_t>(Stage::Vertex)) c->VSSetSamplers(a.slot, 1, &state);
-            else c->PSSetSamplers(a.slot, 1, &state);
-            break;
-        }
-        case OpDraw: {
-            Draw a;
-            read(a);
-            c->Draw(a.count, a.first);
-            break;
-        }
-        case OpDrawIndexed: {
-            Draw a;
-            read(a);
-            c->DrawIndexed(a.count, a.first, a.baseVertex);
-            break;
-        }
-        case OpUpdateBuffer: {
-            UpdateBuffer a;
-            const uint32_t length = size;
-            const uint8_t* payload = read(a);
-            auto* b = static_cast<D3D11Buffer*>(object(a.object));
-            if (!b || !length || a.offset + length > b->size) break;
-            if (b->dynamic) {
-                D3D11_MAPPED_SUBRESOURCE map;
-                const D3D11_MAP mode = a.discard ? D3D11_MAP_WRITE_DISCARD : D3D11_MAP_WRITE_NO_OVERWRITE;
-                if (!check(c->Map(b->buffer.Get(), 0, mode, 0, &map), "Map buffer")) break;
-                std::memcpy(static_cast<uint8_t*>(map.pData) + a.offset, payload, length);
-                c->Unmap(b->buffer.Get(), 0);
-            } else {
-                const D3D11_BOX box = { a.offset, 0, 0, a.offset + length, 1, 1 };
-                c->UpdateSubresource(b->buffer.Get(), 0, b->kind == BufferKind::Constant ? nullptr : &box, payload, 0, 0);
-            }
-            break;
-        }
-        case OpUpdateTexture: {
-            UpdateTexture a;
-            const uint8_t* payload = read(a);
-            D3D11Texture* t = texture(a.object);
-            if (!t) break;
-            const Region& r = a.region;
-            const bool block = formatInfo(t->format).block;
-            const UINT right = block ? (r.x + r.width + 3) & ~3u : r.x + r.width;
-            const UINT bottom = block ? (r.y + r.height + 3) & ~3u : r.y + r.height;
-            const D3D11_BOX box = { r.x, r.y, r.z, right, bottom, r.z + r.depth };
-            const bool whole = !r.x && !r.y && !r.z && r.width == std::max(1u, t->width >> r.level) &&
-                               r.height == std::max(1u, t->height >> r.level);
-            c->UpdateSubresource(t->resource.Get(), subresource(*t, r), whole ? nullptr : &box, payload, a.rowPitch,
-                                 a.slicePitch);
-            break;
-        }
-        case OpCopyTexture: {
-            CopyTexture a;
-            read(a);
-            D3D11Texture* to = texture(a.destination);
-            D3D11Texture* from = texture(a.source);
-            if (!to || !from) break;
-            if (!a.from.width) {
-                c->CopySubresourceRegion(to->resource.Get(), subresource(*to, a.to), 0, 0, 0, from->resource.Get(),
-                                         subresource(*from, a.from), nullptr);
-            } else {
-                const D3D11_BOX box = { a.from.x, a.from.y, a.from.z, a.from.x + a.from.width,
-                                        a.from.y + a.from.height, a.from.z + a.from.depth };
-                c->CopySubresourceRegion(to->resource.Get(), subresource(*to, a.to), a.to.x, a.to.y, a.to.z,
-                                         from->resource.Get(), subresource(*from, a.from), &box);
-            }
-            break;
-        }
-        case OpBeginQuery:
-        case OpEndQuery: {
-            Bind a;
-            read(a);
-            auto* q = static_cast<D3D11Query*>(object(a.object));
-            if (!q) break;
-            if (op == OpBeginQuery) {
-                q->ended = false;
-                c->Begin(q->query.Get());
-            } else {
-                c->End(q->query.Get());
-                q->ended = true;
-            }
-            break;
-        }
-        default:
-            check(E_FAIL, "unknown command");
-            return;
+            const D3D11_MAP mode = discard ? D3D11_MAP_WRITE_DISCARD : D3D11_MAP_WRITE_NO_OVERWRITE;
+            if (!device.check(c->Map(b->buffer.Get(), 0, mode, 0, &map), "Map buffer")) return;
+            std::memcpy(static_cast<uint8_t*>(map.pData) + offset, data, size);
+            c->Unmap(b->buffer.Get(), 0);
+        } else {
+            const D3D11_BOX box = { offset, 0, 0, offset + size, 1, 1 };
+            c->UpdateSubresource(b->buffer.Get(), 0, b->kind == BufferKind::Constant ? nullptr : &box, data, 0, 0);
         }
     }
+    void updateTexture(Texture* texture, const Region& r, const void* data, uint32_t rowPitch,
+                       uint32_t slicePitch) override
+    {
+        auto* t = static_cast<D3D11Texture*>(texture);
+        if (!t) return;
+        const bool block = formatInfo(t->format).block;
+        const UINT right = block ? (r.x + r.width + 3) & ~3u : r.x + r.width;
+        const UINT bottom = block ? (r.y + r.height + 3) & ~3u : r.y + r.height;
+        const D3D11_BOX box = { r.x, r.y, r.z, right, bottom, r.z + r.depth };
+        const bool whole = !r.x && !r.y && !r.z && r.width == std::max(1u, t->width >> r.level) &&
+                           r.height == std::max(1u, t->height >> r.level);
+        c->UpdateSubresource(t->resource.Get(), subresource(*t, r), whole ? nullptr : &box, data, rowPitch, slicePitch);
+    }
+    void copyTexture(Texture* destination, const Region& to, Texture* source, const Region& from) override
+    {
+        auto* out = static_cast<D3D11Texture*>(destination);
+        auto* in = static_cast<D3D11Texture*>(source);
+        if (!out || !in) return;
+        if (!from.width) {
+            c->CopySubresourceRegion(out->resource.Get(), subresource(*out, to), 0, 0, 0, in->resource.Get(),
+                                     subresource(*in, from), nullptr);
+        } else {
+            const D3D11_BOX box = { from.x, from.y, from.z, from.x + from.width, from.y + from.height,
+                                    from.z + from.depth };
+            c->CopySubresourceRegion(out->resource.Get(), subresource(*out, to), to.x, to.y, to.z, in->resource.Get(),
+                                     subresource(*in, from), &box);
+        }
+    }
+    void beginQuery(Query* query) override
+    {
+        auto* q = static_cast<D3D11Query*>(query);
+        if (!q) return;
+        q->ended = false;
+        c->Begin(q->query.Get());
+    }
+    void endQuery(Query* query) override
+    {
+        auto* q = static_cast<D3D11Query*>(query);
+        if (!q) return;
+        c->End(q->query.Get());
+        q->ended = true;
+    }
+};
+
+void D3D11Device::setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size)
+{
+    if (slot >= MaxConstantSlots || !size) return;
+    ID3D11DeviceContext* c = context_.Get();
+    const bool vertex = stage == Stage::Vertex;
+    D3D11_MAPPED_SUBRESOURCE map;
+    // a shader sees at most 4096 constants of 16 bytes
+    if (ringBuffer_ && size <= 65536) {
+        uint32_t offset = 0;
+        if (!ring_.allocate(size, offset)) {
+            ring_.reset();
+            ringFresh_ = true;
+            ring_.allocate(size, offset);
+        }
+        const D3D11_MAP mode = ringFresh_ ? D3D11_MAP_WRITE_DISCARD : D3D11_MAP_WRITE_NO_OVERWRITE;
+        if (!check(c->Map(ringBuffer_.Get(), 0, mode, 0, &map), "Map constant ring")) return;
+        std::memcpy(static_cast<uint8_t*>(map.pData) + offset, data, size);
+        c->Unmap(ringBuffer_.Get(), 0);
+        ringFresh_ = false;
+        const UINT first = offset / 16, count = ((size + 255u) & ~255u) / 16;
+        if (vertex) context1_->VSSetConstantBuffers1(slot, 1, ringBuffer_.GetAddressOf(), &first, &count);
+        else context1_->PSSetConstantBuffers1(slot, 1, ringBuffer_.GetAddressOf(), &first, &count);
+        return;
+    }
+    // drivers without D3D11.1 buffer ranges: one renamed buffer per slot
+    ComPtr<ID3D11Buffer>& cb = constants_[static_cast<int>(stage)][slot];
+    uint32_t& have = constantSize_[static_cast<int>(stage)][slot];
+    const uint32_t rounded = (size + 15u) & ~15u;
+    if (have < rounded) {
+        const D3D11_BUFFER_DESC d = { rounded, D3D11_USAGE_DYNAMIC, D3D11_BIND_CONSTANT_BUFFER, D3D11_CPU_ACCESS_WRITE,
+                                      0, 0 };
+        if (!check(device_->CreateBuffer(&d, nullptr, cb.ReleaseAndGetAddressOf()), "constant buffer")) return;
+        have = rounded;
+    }
+    if (!check(c->Map(cb.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &map), "Map constants")) return;
+    std::memcpy(map.pData, data, size);
+    c->Unmap(cb.Get(), 0);
+    if (vertex) c->VSSetConstantBuffers(slot, 1, cb.GetAddressOf());
+    else c->PSSetConstantBuffers(slot, 1, cb.GetAddressOf());
+}
+
+void D3D11Device::submit(const CommandList& list)
+{
+    if (validate_) validate(list, invalid_);
+    context_->ClearState();
+    Replayer replayer(*this);
+    if (!replay(list, replayer)) check(E_FAIL, "unknown command");
 }
 
 bool D3D11Device::readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out)
@@ -731,7 +741,7 @@ TextureRef D3D11Device::wrap(ID3D11Texture2D* texture, const TextureDesc& desc)
     out->width = desc.width;
     out->height = desc.height;
     out->format = desc.format;
-    out->renderTarget = true;
+    out->usage = UsageRenderTarget | UsagePresent;
     out->resource = texture;
     out->targets.emplace_back();
     if (!check(device_->CreateRenderTargetView(texture, nullptr, &out->targets.back()), "back buffer view"))
@@ -782,12 +792,14 @@ TextureRef D3D11Device::resizeSwapChain(uint32_t width, uint32_t height, bool fu
 
 bool D3D11Device::present(uint32_t interval)
 {
+    ++frame_;
     return chain_ && check(chain_->Present(interval, 0), "Present");
 }
 
 std::vector<std::string> D3D11Device::debugMessages()
 {
     std::vector<std::string> out;
+    out.swap(invalid_);
     if (!messages_) return out;
     const UINT64 count = messages_->GetNumStoredMessages();
     for (UINT64 i = 0; i < count; ++i) {

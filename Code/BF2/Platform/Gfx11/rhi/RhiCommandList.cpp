@@ -1,15 +1,19 @@
 // [CHOSEN, not recovered] DX11 renderer: recording side of bf2rhi::CommandList. No graphics API here.
 #include "RhiCommandStream.h"
+#include <atomic>
 #include <cstring>
 
 namespace bf2rhi {
 
 using namespace stream;
 
+Object::Object() : id([] { static std::atomic<uint64_t> next(1); return next.fetch_add(1); }()) {}
+
 void CommandList::reset()
 {
     data_.clear();
     objects_.clear();
+    inPass_ = false;
 }
 
 template<class T> void CommandList::put(uint8_t op, const T& arguments, const void* payload, uint32_t size)
@@ -33,18 +37,35 @@ int32_t CommandList::keep(const std::shared_ptr<Object>& object)
     return static_cast<int32_t>(objects_.size() - 1);
 }
 
-void CommandList::setRenderTargets(const TextureRef* colors, const uint32_t* faces, const uint32_t* levels,
-                                   uint32_t count, const TextureRef& depth)
+void CommandList::beginPass(const PassDesc& pass)
 {
-    RenderTargets a = {};
-    a.count = count < MaxTargets ? count : MaxTargets;
+    endPass();
+    Pass a = {};
+    a.colorCount = pass.colorCount < MaxTargets ? pass.colorCount : MaxTargets;
     for (uint32_t i = 0; i < MaxTargets; ++i) {
-        a.color[i] = i < a.count ? keep(colors[i]) : -1;
-        a.face[i] = i < a.count && faces ? faces[i] : 0;
-        a.level[i] = i < a.count && levels ? levels[i] : 0;
+        const PassColor& c = pass.color[i];
+        const bool used = i < a.colorCount;
+        a.color[i] = used ? keep(c.texture) : -1;
+        a.face[i] = used ? c.face : 0;
+        a.level[i] = used ? c.level : 0;
+        a.load[i] = static_cast<uint8_t>(c.load);
+        a.store[i] = static_cast<uint8_t>(c.store);
+        std::memcpy(a.clear[i], c.clear, sizeof c.clear);
     }
-    a.depth = keep(depth);
-    put(OpRenderTargets, a);
+    a.depth = keep(pass.depth);
+    a.depthLoad = static_cast<uint8_t>(pass.depthLoad);
+    a.depthStore = static_cast<uint8_t>(pass.depthStore);
+    a.clearDepth = pass.clearDepth;
+    a.clearStencil = pass.clearStencil;
+    put(OpBeginPass, a);
+    inPass_ = true;
+}
+
+void CommandList::endPass()
+{
+    if (!inPass_) return;
+    put(OpEndPass, uint8_t(0));
+    inPass_ = false;
 }
 
 void CommandList::setViewport(const Viewport& viewport) { put(OpViewport, viewport); }
@@ -104,18 +125,22 @@ void CommandList::drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t bas
 
 void CommandList::updateBuffer(const BufferRef& buffer, uint32_t offset, const void* data, uint32_t size, bool discard)
 {
+    // a dynamic buffer is written through upload memory and may change inside a pass
+    if (buffer && !buffer->dynamic) endPass();
     put(OpUpdateBuffer, UpdateBuffer{ keep(buffer), offset, discard ? 1u : 0u }, data, size);
 }
 
 void CommandList::updateTexture(const TextureRef& texture, const Region& region, const void* data, uint32_t rowPitch,
                                 uint32_t slicePitch, uint32_t size)
 {
+    endPass();
     put(OpUpdateTexture, UpdateTexture{ keep(texture), region, rowPitch, slicePitch }, data, size);
 }
 
 void CommandList::copyTexture(const TextureRef& destination, const Region& to, const TextureRef& source,
                               const Region& from)
 {
+    endPass();
     put(OpCopyTexture, CopyTexture{ keep(destination), keep(source), to, from });
 }
 

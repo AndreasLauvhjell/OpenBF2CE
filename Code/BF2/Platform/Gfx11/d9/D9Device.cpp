@@ -293,10 +293,10 @@ ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UI
         d.levels = levels;
         d.format = f->rhi;
         d.cube = faces == 6;
-        d.renderTarget = (usage & D3DUSAGE_RENDERTARGET) != 0;
-        d.depthStencil = (usage & D3DUSAGE_DEPTHSTENCIL) != 0;
+        if (usage & D3DUSAGE_RENDERTARGET) d.usage |= bf2rhi::UsageRenderTarget;
+        if (usage & D3DUSAGE_DEPTHSTENCIL) d.usage |= bf2rhi::UsageDepthStencil;
         // StretchRect may need to draw into an image that was not created as a target (none so far).
-        if (d.renderTarget && d.format == Format::BGRX8) d.format = Format::BGRA8; // copy compatible with the back buffer
+        if ((d.usage & bf2rhi::UsageRenderTarget) && d.format == Format::BGRX8) d.format = Format::BGRA8; // copy compatible with the back buffer
         image->texture = gpu_->createTexture(d);
         if (!image->texture) {
             log("texture creation failed: %s", gpu_->lastError().c_str());
@@ -532,10 +532,16 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
 HRESULT Device::ColorFill(IDirect3DSurface9* surface, const RECT* rect, D3DCOLOR color)
 {
     Surface* s = static_cast<Surface*>(surface);
-    if (!s || rect || !s->image->texture || !s->image->texture->renderTarget) return D3DERR_INVALIDCALL;
+    if (!s || rect || !s->image->texture ||
+        !(s->image->texture->usage & bf2rhi::UsageRenderTarget)) return D3DERR_INVALIDCALL;
     const float rgba[4] = { ((color >> 16) & 255) / 255.0f, ((color >> 8) & 255) / 255.0f, (color & 255) / 255.0f,
                             (color >> 24) / 255.0f };
-    list_.setRenderTargets(&s->image->texture, &s->face, &s->level, 1, nullptr);
+    bf2rhi::PassDesc pass;
+    pass.colorCount = 1;
+    pass.color[0].texture = s->image->texture;
+    pass.color[0].face = s->face;
+    pass.color[0].level = s->level;
+    usePass(pass);
     list_.clear(bf2rhi::ClearColor, rgba, 1.0f, 0);
     return D3D_OK;
 }
@@ -591,17 +597,33 @@ HRESULT Device::GetDepthStencilSurface(IDirect3DSurface9** out)
     return D3D_OK;
 }
 
-HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
+bf2rhi::PassDesc Device::targetPass() const
 {
-    bf2rhi::TextureRef colors[4];
-    uint32_t faces[4] = {}, levels[4] = {}, targets = 0;
+    bf2rhi::PassDesc pass;
     for (uint32_t i = 0; i < 4; ++i) {
         if (!targets_[i].image) continue;
-        colors[i] = targets_[i].image->texture;
-        faces[i] = targets_[i].face;
-        levels[i] = targets_[i].level;
-        targets = i + 1;
+        pass.color[i].texture = targets_[i].image->texture;
+        pass.color[i].face = targets_[i].face;
+        pass.color[i].level = targets_[i].level;
+        pass.colorCount = i + 1;
     }
+    if (depth_.image) pass.depth = depth_.image->texture;
+    return pass;
+}
+
+void Device::usePass(const bf2rhi::PassDesc& pass)
+{
+    bool same = list_.inPass() && pass.colorCount == pass_.colorCount && pass.depth == pass_.depth;
+    for (uint32_t i = 0; same && i < pass.colorCount; ++i)
+        same = pass.color[i].texture == pass_.color[i].texture && pass.color[i].face == pass_.color[i].face &&
+               pass.color[i].level == pass_.color[i].level;
+    if (same) return;
+    pass_ = pass;
+    list_.beginPass(pass);
+}
+
+HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
+{
     const float rgba[4] = { ((color >> 16) & 255) / 255.0f, ((color >> 8) & 255) / 255.0f, (color & 255) / 255.0f,
                             (color >> 24) / 255.0f };
     // D3D9 rejects the whole clear when it names a buffer that is not there
@@ -610,8 +632,9 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
     if (flags & D3DCLEAR_TARGET) what |= bf2rhi::ClearColor;
     if (flags & D3DCLEAR_ZBUFFER) what |= bf2rhi::ClearDepth;
     if (flags & D3DCLEAR_STENCIL) what |= bf2rhi::ClearStencil;
-    bf2rhi::TextureRef depth = depth_.image ? depth_.image->texture : nullptr;
-    list_.setRenderTargets(colors, faces, levels, targets, depth);
+    const bf2rhi::PassDesc pass = targetPass();
+    const bf2rhi::TextureRef& depth = pass.depth;
+    usePass(pass);
     // D3D9 clears only the viewport, D3D11 the whole image. A partial clear is drawn.
     const Level* l = targets_[0].image ? &targets_[0].image->at(targets_[0].face, targets_[0].level) : nullptr;
     const D3DVIEWPORT9& v = state.viewport;

@@ -352,6 +352,10 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\d9\D3dxDispatch.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9Matrices.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiCommandList.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiReplay.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiValidate.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiPipelineCache.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiReflect.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\d3d11\RhiD3D11.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm5Compiler.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Ps1Translate.cpp" ^

@@ -2,6 +2,7 @@
 #pragma once
 #include "D9Internal.h"
 #include "../fx/Sm5Compiler.h"
+#include "../rhi/RhiPipelineCache.h"
 #include <array>
 
 namespace bf2d9 {
@@ -313,7 +314,11 @@ private:
     Target targets_[4];
     Target depth_;
     D3DGAMMARAMP gamma_ = {};
-    std::map<std::string, bf2rhi::PipelineRef> pipelines_;
+    bf2rhi::PipelineCache pipelines_;
+    // Opens a pass for these targets unless the open pass already has them.
+    void usePass(const bf2rhi::PassDesc& pass);
+    bf2rhi::PassDesc targetPass() const; // the pass of SetRenderTarget and SetDepthStencilSurface
+    bf2rhi::PassDesc pass_;              // the targets of the pass last opened
     std::map<std::string, bf2rhi::SamplerRef> samplers_;
     std::map<std::string, std::unique_ptr<VertexDeclaration>> fvfDeclarations_;
     std::map<std::string, VertexShader*> fixedVertex_;
@@ -324,7 +329,6 @@ private:
     bf2rhi::TextureRef black_;
     bf2rhi::ShaderRef blitVertex_, blitPixel_;
     bf2rhi::SamplerRef blitSampler_[2];
-    std::map<std::string, bf2rhi::PipelineRef> blitPipelines_;
     std::vector<uint8_t> fixedConstants_;
     bf2gfx11::Sm5Backend compiler_;
 };

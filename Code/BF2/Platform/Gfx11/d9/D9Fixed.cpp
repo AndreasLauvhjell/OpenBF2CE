@@ -279,7 +279,7 @@ PixelShader* Device::fixedPixel()
 bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, Target& to, const RECT& toRect,
                   bool linear)
 {
-    if (!to.image->texture->renderTarget || from->faces != 1) {
+    if (!(to.image->texture->usage & bf2rhi::UsageRenderTarget) || from->faces != 1) {
         stub("IDirect3DDevice9::StretchRect (target is not a render target, or a cube source)");
         return false;
     }
@@ -307,24 +307,27 @@ bool Device::blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, 
             blitSampler_[i] = gpu_->createSampler(s);
         }
     }
-    bf2rhi::PipelineRef& pipeline = blitPipelines_["quad"];
-    if (!pipeline) {
-        bf2rhi::PipelineDesc d;
-        d.vertex = blitVertex_;
-        d.pixel = blitPixel_;
-        d.topology = bf2rhi::Topology::TriangleStrip;
-        d.raster.cull = bf2rhi::Cull::None;
-        d.depth.test = d.depth.write = false;
-        pipeline = gpu_->createPipeline(d);
-        if (!pipeline) return false;
-    }
+    bf2rhi::PipelineDesc d;
+    d.vertex = blitVertex_;
+    d.pixel = blitPixel_;
+    d.topology = bf2rhi::Topology::TriangleStrip;
+    d.raster.cull = bf2rhi::Cull::None;
+    d.depth.test = d.depth.write = false;
+    d.colorFormats[0] = to.image->texture->format;
+    const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpu_, d);
+    if (!pipeline) return false;
     const Level& source = from->data[fromSub];
     const float constants[8] = {
         static_cast<float>(fromRect.left) / source.width, static_cast<float>(fromRect.top) / source.height,
         static_cast<float>(fromRect.right - fromRect.left) / source.width,
         static_cast<float>(fromRect.bottom - fromRect.top) / source.height,
         static_cast<float>(fromSub % from->levels), 0, 0, 0 };
-    list_.setRenderTargets(&to.image->texture, &to.face, &to.level, 1, nullptr);
+    bf2rhi::PassDesc pass;
+    pass.colorCount = 1;
+    pass.color[0].texture = to.image->texture;
+    pass.color[0].face = to.face;
+    pass.color[0].level = to.level;
+    usePass(pass);
     bf2rhi::Viewport v;
     v.x = static_cast<float>(toRect.left);
     v.y = static_cast<float>(toRect.top);

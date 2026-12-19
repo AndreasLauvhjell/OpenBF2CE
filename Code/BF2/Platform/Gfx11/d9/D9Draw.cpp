@@ -440,17 +440,9 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     if (!linked) return false;
 
     // targets
-    bf2rhi::TextureRef colors[4];
-    uint32_t faces[4] = {}, levels[4] = {}, count = 0;
-    for (uint32_t i = 0; i < 4; ++i) {
-        if (!targets_[i].image) continue;
-        colors[i] = targets_[i].image->texture;
-        faces[i] = targets_[i].face;
-        levels[i] = targets_[i].level;
-        count = i + 1;
-    }
-    const bf2rhi::TextureRef depth = depth_.image ? depth_.image->texture : nullptr;
-    list_.setRenderTargets(colors, faces, levels, count, depth);
+    const bf2rhi::PassDesc pass = targetPass();
+    const bf2rhi::TextureRef& depth = pass.depth;
+    usePass(pass);
 
     // pipeline
     bf2rhi::PipelineDesc d;
@@ -525,33 +517,13 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         if (targets_[i].image && targets_[i].image->d3dFormat == D3DFMT_X8R8G8B8) d.blend.writeMask[i] &= 7;
     }
 
-    std::string key;
-    append(key, vs->shader.get());
-    append(key, linked->shader.get());
-    append(key, d.topology);
-    for (const auto& e : d.elements) {
-        key += e.semantic;
-        append(key, e.semanticIndex);
-        append(key, e.stream);
-        append(key, e.offset);
-        append(key, e.format);
-    }
-    const DWORD states[] = { rs[D3DRS_FILLMODE], rs[D3DRS_CULLMODE], rs[D3DRS_SCISSORTESTENABLE], rs[D3DRS_DEPTHBIAS],
-        rs[D3DRS_SLOPESCALEDEPTHBIAS], d.depth.test, d.depth.write, rs[D3DRS_ZFUNC], d.depth.stencil,
-        rs[D3DRS_STENCILMASK], rs[D3DRS_STENCILWRITEMASK], rs[D3DRS_STENCILFAIL], rs[D3DRS_STENCILZFAIL],
-        rs[D3DRS_STENCILPASS], rs[D3DRS_STENCILFUNC], rs[D3DRS_TWOSIDEDSTENCILMODE], rs[D3DRS_CCW_STENCILFAIL],
-        rs[D3DRS_CCW_STENCILZFAIL], rs[D3DRS_CCW_STENCILPASS], rs[D3DRS_CCW_STENCILFUNC], d.blend.enable,
-        rs[D3DRS_SRCBLEND], rs[D3DRS_DESTBLEND], rs[D3DRS_BLENDOP], rs[D3DRS_SEPARATEALPHABLENDENABLE],
-        rs[D3DRS_SRCBLENDALPHA], rs[D3DRS_DESTBLENDALPHA], rs[D3DRS_BLENDOPALPHA], d.blend.writeMask[0],
-        d.blend.writeMask[1], d.blend.writeMask[2], d.blend.writeMask[3] };
-    append(key, states);
-    bf2rhi::PipelineRef& pipeline = pipelines_[key];
+    for (uint32_t i = 0; i < pass.colorCount; ++i)
+        if (pass.color[i].texture) d.colorFormats[i] = pass.color[i].texture->format;
+    if (depth) d.depthFormat = depth->format;
+    const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpu_, d);
     if (!pipeline) {
-        pipeline = gpu_->createPipeline(d);
-        if (!pipeline) {
-            log("pipeline: %s", gpu_->lastError().c_str());
-            return false;
-        }
+        log("pipeline: %s", gpu_->lastError().c_str());
+        return false;
     }
     list_.setPipeline(pipeline);
     list_.setStencilReference(static_cast<uint8_t>(rs[D3DRS_STENCILREF]));
@@ -607,17 +579,23 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         list_.setConstants(bf2rhi::Stage::Pixel, 1, &p, sizeof p);
     }
 
-    // textures
-    auto bind = [this](bf2rhi::Stage stage, uint32_t slot, uint32_t d3dStage) {
+    // textures. One that is a target of the pass cannot be read at the same time and reads as zero.
+    auto readable = [&pass](const bf2rhi::TextureRef& t) -> bf2rhi::TextureRef {
+        for (uint32_t i = 0; i < pass.colorCount; ++i)
+            if (t && pass.color[i].texture == t) return nullptr;
+        return t == pass.depth ? nullptr : t;
+    };
+    auto bind = [this, &readable](bf2rhi::Stage stage, uint32_t slot, uint32_t d3dStage) {
         BaseTexture* t = fromInterface(state.textures[d3dStage]);
         const bf2rhi::TextureRef texture = t && t->image->texture ? t->image->texture : nullptr;
-        list_.setTexture(stage, slot, texture);
+        list_.setTexture(stage, slot, readable(texture));
         list_.setSampler(stage, slot, samplerFor(state.sampler[d3dStage]));
     };
     for (const auto& s : linked->slots) {
         if (s.first >= 16) continue;
         BaseTexture* t = fromInterface(state.textures[s.first]);
-        list_.setTexture(bf2rhi::Stage::Pixel, s.second, t && t->image->texture ? t->image->texture : black_);
+        list_.setTexture(bf2rhi::Stage::Pixel, s.second,
+                         readable(t && t->image->texture ? t->image->texture : black_));
         list_.setSampler(bf2rhi::Stage::Pixel, s.first, samplerFor(state.sampler[s.first]));
     }
     for (uint32_t i = 0; i < 4; ++i)
