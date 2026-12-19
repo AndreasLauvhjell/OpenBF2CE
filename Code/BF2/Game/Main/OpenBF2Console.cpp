@@ -443,6 +443,7 @@ BF2_MT_CONSOLE("mt.frustumMemo", FrustumMemo)
 BF2_MT_CONSOLE("mt.hudJob", HudJob)
 BF2_MT_CONSOLE("mt.frameRest", FrameRest)
 BF2_MT_CONSOLE("mt.lensSerial", LensSerial)
+BF2_MT_CONSOLE("mt.lensRing", LensRing)
 BF2_MT_CONSOLE("mt.fewCores", FewCores)
 BF2_MT_CONSOLE("mt.deviceThread", DeviceThread)
 

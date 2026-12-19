@@ -100,7 +100,9 @@
 #include "PipScope.h"
 #include "PostProductionFrameWork.h"     // rendererPostSelectBackBuffer
 
+#include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <cstdio>
@@ -154,6 +156,27 @@ struct PipScopeSettings
 PipScopeSettings g_settings = { false, 0.0f, 0.18f, 2048, true, false, false, 1.0f, 0.15f, 0.5f,
                                0.5f, 0.2f, 1, 1, false, 0.5f, false, 0.0f, 2, 0.0f, 1.0f, true, 1,
                                0.1f, 2, 0.0f, 0.0f, 0 };
+
+// openbf2.mt.lensRing: the draw thread reads the settings as they were when the game thread prepared its frame.
+PipScopeSettings g_frameSettings[2];
+thread_local const PipScopeSettings* t_drawnSettings = 0;
+inline const PipScopeSettings& drawn() { return t_drawnSettings ? *t_drawnSettings : g_settings; }
+std::atomic<bool> g_pictureMissing(false);      // the draw was told to reuse a picture it does not have
+
+// [TEMP] BF2_PIP=1 turns the lens on and BF2_PIP_INTERVAL=<n> sets pipScopeInterval, for the numbered start bats.
+struct PipScopeEnvironment
+{
+    PipScopeEnvironment()
+    {
+        if (const char* const on = std::getenv("BF2_PIP"))
+            g_settings.enabled = std::atoi(on) != 0;
+        if (const char* const interval = std::getenv("BF2_PIP_INTERVAL"))
+        {
+            const int n = std::atoi(interval);
+            g_settings.interval = n < 1 ? 1 : (n > 4 ? 4 : n);
+        }
+    }
+} g_environment;
 
 // Picture size relative to the lens while pictures are reused (openbf2.renderer.pipScopeInterval).
 const float kReuseMargin = 1.15f;
@@ -287,7 +310,7 @@ SuppressionLevel g_suppressionListener = { 0.0f };
 // world that is already blurred; darkness still does.
 float suppressionShare()
 {
-    return g_settings.suppression * g_suppressionListener.shown;
+    return drawn().suppression * g_suppressionListener.shown;
 }
 
 float clampRadius(float v)
@@ -346,7 +369,8 @@ public:
     virtual void onDeviceDestroy();
 
     bool begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix,
-               const PipScopePlace& place);
+               const PipScopePlace& place, const PipScopeFrame* planned);
+    void skip();
     void endAndComposite();
     void compositeOverWeapon();
     void reportPassTime(double milliseconds);
@@ -571,7 +595,7 @@ void PipScopePass::logTransition(bool active, const PipScopeFrame* frame)
     m_wasActive = active;
     if (!active)
         flushTimeLog();
-    if (!g_settings.log)
+    if (!drawn().log)
         return;
     if (active && frame)
     {
@@ -594,50 +618,50 @@ void PipScopePass::logTransition(bool active, const PipScopeFrame* frame)
 // [TEMP] one line per window: frames, average and worst scope-pass CPU time.
 void PipScopePass::flushTimeLog()
 {
-    if (m_timeCount != 0 && g_settings.log)
+    if (m_timeCount != 0 && drawn().log)
         ::renddx9abi::logf("[TEMP pipScope] scope pass %u frames, avg %.3f ms, max %.3f ms",
                            m_timeCount, m_timeSum / m_timeCount, m_timeMax);
     // [TEMP] the scope shadow over the same window (openbf2.renderer.pipScopeShadow).
-    if (m_timeCount != 0 && g_settings.log && g_settings.shadow)
+    if (m_timeCount != 0 && drawn().log && drawn().shadow)
         ::renddx9abi::logf("[TEMP pipScope] shadow strength %.2f, size %.2f, hardness %.2f, sway %.2f, "
                            "walk %.2f, max shift %.3f lens radii, now %.3f / %.3f, ground speed %.2f m/s",
-                           g_settings.shadowStrength, g_settings.shadowSize,
-                           g_settings.shadowHardness, g_settings.shadowSway, g_settings.shadowWalk,
+                           drawn().shadowStrength, drawn().shadowSize,
+                           drawn().shadowHardness, drawn().shadowSway, drawn().shadowWalk,
                            m_shadowLogMax, m_shadowX, m_shadowY, m_walkSpeed);
     // [TEMP] the frame-rate switches over the same window.
-    if (m_timeCount != 0 && g_settings.log)
+    if (m_timeCount != 0 && drawn().log)
         ::renddx9abi::logf("[TEMP pipScope] interval %d: %u pictures drawn, %u frames reused one, %u "
                            "drawn early by a turn; cheap main %u (detail %.2f, grass %u), outer blur "
                            "%.2f size %d%s",
-                           g_settings.interval, m_timeCount, m_logReused, m_logTurned,
-                           g_settings.cheapMain ? 1u : 0u, g_settings.cheapDetail,
-                           g_settings.cheapGrass ? 1u : 0u, g_settings.outerBlur,
-                           g_settings.outerBlurSize, m_blurFailed ? " (failed)" : "");
+                           drawn().interval, m_timeCount, m_logReused, m_logTurned,
+                           drawn().cheapMain ? 1u : 0u, drawn().cheapDetail,
+                           drawn().cheapGrass ? 1u : 0u, drawn().outerBlur,
+                           drawn().outerBlurSize, m_blurFailed ? " (failed)" : "");
     // [TEMP] where the lens was over the same window (screen halves; 0, 0 is the middle).
-    if (m_timeCount != 0 && g_settings.log)
+    if (m_timeCount != 0 && drawn().log)
         ::renddx9abi::logf("[TEMP pipScope] place: follow aim %u, follow model %d (%.2f m), hold breath "
                            "zoom %d; max off centre %.3f / %.3f, now %.3f / %.3f, max view scale %.3f, "
                            "max scope size change %.3f, zoom FOV now %.2f deg",
-                           g_settings.followAim ? 1u : 0u, g_settings.followModel,
-                           g_settings.followDistance, g_settings.holdBreathZoom,
+                           drawn().followAim ? 1u : 0u, drawn().followModel,
+                           drawn().followDistance, drawn().holdBreathZoom,
                            m_logPlace.x, m_logPlace.y, m_lensX, m_lensY, m_logPlace.viewScale,
-                           m_logPlace.modelScale, g_settings.zoomFov * 180.0f / kPi);
+                           m_logPlace.modelScale, drawn().zoomFov * 180.0f / kPi);
     // [TEMP] the world outside the lens over the same window.
-    if (m_timeCount != 0 && g_settings.log)
+    if (m_timeCount != 0 && drawn().log)
         ::renddx9abi::logf("[TEMP pipScope] main interval %d: world drawn %u times, shown again %u "
                            "times, drawn early %u by a turn and %u by a move%s; outer dark %.2f, "
                            "suppression setting %.2f, highest level %.2f",
-                           g_settings.mainInterval, m_logWorldDrawn, m_logWorldHeld,
+                           drawn().mainInterval, m_logWorldDrawn, m_logWorldHeld,
                            m_logWorldTurned, m_logWorldMoved, m_worldFailed ? " (failed)" : "",
-                           g_settings.outerDark, g_settings.suppression, m_logSuppression);
+                           drawn().outerDark, drawn().suppression, m_logSuppression);
     // [TEMP] tree cells rebuilt (openbf2.renderer.pipScopeTreeDetail), per lens frame.
-    if (m_timeCount != 0 && g_settings.log)
+    if (m_timeCount != 0 && drawn().log)
         ::renddx9abi::logf("[TEMP pipScope] trees: tree detail %d, cells rebuilt per frame %.2f in the "
                            "main view, %.2f in the lens, most in one frame %u",
-                           g_settings.treeDetail, static_cast<double>(m_logTreeMain) / m_timeCount,
+                           drawn().treeDetail, static_cast<double>(m_logTreeMain) / m_timeCount,
                            static_cast<double>(m_logTreeLens) / m_timeCount, m_logTreeMax);
     // [TEMP] the lens filter over the same window.
-    if (m_timeCount != 0 && g_settings.log)
+    if (m_timeCount != 0 && drawn().log)
         ::renddx9abi::logf("[TEMP pipScope] lens filter preset %d: transmission %.2f, haze %.2f, "
                            "saturation %.2f, contrast %.2f, tint %.2f %.2f %.2f, fringe %.2f, vignette "
                            "%.2f, dusk %.2f; %u of %u frames filtered, magnification %.2f%s",
@@ -677,22 +701,92 @@ void PipScopePass::reportPassTime(double milliseconds)
         flushTimeLog();
 }
 
+// The numbers of a lens picture for a screen of `height` pixels; `lensTan` is the tangent at the rim.
+void measureLens(const PipScopeSettings& settings, float referenceFov, float viewScale, unsigned int height,
+                 PipScopeFrame& frame, float& lensTan)
+{
+    const float radius = settings.lensRadius > 0.0f ? clampRadius(settings.lensRadius) : settings.radius;
+    const float margin = settings.interval > 1 ? kReuseMargin : 1.0f;
+    unsigned int size = static_cast<unsigned int>(2.0f * radius * margin * static_cast<float>(height) + 0.5f);
+    if (size > static_cast<unsigned int>(settings.maxSize))
+        size = static_cast<unsigned int>(settings.maxSize);
+    if (size < 16u)
+        size = 16u;
+    const float zoomTan = std::tan(0.5f * settings.zoomFov);
+    lensTan = zoomTan * 2.0f * radius * viewScale;
+    frame.targetSize = size;
+    frame.zoomFov = settings.zoomFov;
+    frame.lensRadius = radius;
+    frame.scopeFov = 2.0f * std::atan(lensTan * margin);
+    // The zoom RenderView::setFov would give the vanilla zoomed view: cot(zoom/2) / cot(ref/2).
+    frame.lodZoom = (referenceFov > 0.0f && zoomTan > 0.0f) ? std::tan(0.5f * referenceFov) / zoomTan : 0.0f;
+    frame.reuse = false;
+}
+
+// The rotation from the camera axes of `viewMatrix` to those a picture was drawn with.
+void turnToPicture(const float* imageAxes, const float* viewMatrix, float* m)
+{
+    for (int to = 0; to < 3; ++to)
+        for (int from = 0; from < 3; ++from)
+            m[to * 3 + from] = imageAxes[to * 3] * viewMatrix[from * 4]
+                + imageAxes[to * 3 + 1] * viewMatrix[from * 4 + 1]
+                + imageAxes[to * 3 + 2] * viewMatrix[from * 4 + 2];
+}
+
+// Where the lens point (x right, y up, -1..1 at the rim) is in the picture. False when it lies
+// behind the picture's camera or outside its border.
+bool lensPointInPicture(const float* m, float lensTan, float imageTan, float x, float y, float& u, float& v)
+{
+    const float rx = x * lensTan;
+    const float ry = y * lensTan;
+    const float depth = m[6] * rx + m[7] * ry + m[8];
+    if (!(depth > 0.01f))
+    {
+        u = 0.5f;
+        v = 0.5f;
+        return false;
+    }
+    u = 0.5f + 0.5f * (m[0] * rx + m[1] * ry + m[2]) / (depth * imageTan);
+    v = 0.5f - 0.5f * (m[3] * rx + m[4] * ry + m[5]) / (depth * imageTan);
+    return u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f;
+}
+
+bool pictureCovers(const float* m, float lensTan, float imageTan)
+{
+    for (int i = 0; i < 16; ++i)
+    {
+        const float angle = 2.0f * kPi * static_cast<float>(i) / 16.0f;
+        float u;
+        float v;
+        if (!lensPointInPicture(m, lensTan, imageTan, std::cos(angle), std::sin(angle), u, v))
+            return false;
+    }
+    return true;
+}
+
+void PipScopePass::skip()
+{
+    m_active = false;
+    m_reuse = false;
+    m_haveLastView = false;
+    m_haveImage = false;
+    m_shadowX = 0.0f;
+    m_shadowY = 0.0f;
+    m_walkSpeed = 0.0f;
+    logTransition(false, 0);
+}
+
 bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* viewMatrix,
-                         const PipScopePlace& place)
+                         const PipScopePlace& place, const PipScopeFrame* planned)
 {
     registerListeners();
     m_active = false;
     m_reuse = false;
     frame.reuse = false;
-    const float zoomFov = g_settings.zoomFov;
-    if (!g_settings.enabled || !(zoomFov > 0.0f) || !(zoomFov < kPi))
+    const float zoomFov = drawn().zoomFov;
+    if (!drawn().enabled || !(zoomFov > 0.0f) || !(zoomFov < kPi))
     {
-        m_haveLastView = false;
-        m_haveImage = false;
-        m_shadowX = 0.0f;
-        m_shadowY = 0.0f;
-        m_walkSpeed = 0.0f;
-        logTransition(false, 0);
+        skip();
         return false;
     }
 
@@ -719,8 +813,12 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     m_screenWidth = desc.Width;
     m_screenHeight = desc.Height;
 
-    const float radius = g_settings.lensRadius > 0.0f ? clampRadius(g_settings.lensRadius)
-                                                      : g_settings.radius;
+    float lensTan = 0.0f;
+    measureLens(drawn(), referenceFov, place.viewScale, desc.Height, frame, lensTan);
+    if (planned)
+        frame.targetSize = planned->targetSize;
+    const unsigned int size = frame.targetSize;
+    const float radius = frame.lensRadius;
     // The target keeps the size of the lens at rest, so that a growing lens does not make a new
     // target every frame; the disc is drawn larger instead.
     m_lensRadius = radius * place.viewScale * place.modelScale;
@@ -732,13 +830,7 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
     if (place.viewScale > m_logPlace.viewScale) m_logPlace.viewScale = place.viewScale;
     if (std::fabs(place.modelScale - 1.0f) > m_logPlace.modelScale)
         m_logPlace.modelScale = std::fabs(place.modelScale - 1.0f);
-    const float margin = g_settings.interval > 1 ? kReuseMargin : 1.0f;
-    unsigned int size = static_cast<unsigned int>(2.0f * radius * margin
-                                                  * static_cast<float>(desc.Height) + 0.5f);
-    if (size > static_cast<unsigned int>(g_settings.maxSize))
-        size = static_cast<unsigned int>(g_settings.maxSize);
-    if (size < 16u)
-        size = 16u;
+    const float margin = drawn().interval > 1 ? kReuseMargin : 1.0f;
     // The scope target has no multisampling; keep the main target's colour format. Its depth
     // surface is at least screen sized: inside the pass Terrain::drawMain (PE 0x100E0940) binds the
     // screen-sized accumulation target (Renderer +0x774) while this depth surface stays bound.
@@ -750,15 +842,7 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
         return false;
     }
 
-    frame.targetSize = size;
-    frame.zoomFov = zoomFov;
-    frame.lensRadius = radius;
-    m_lensTan = std::tan(0.5f * zoomFov) * 2.0f * radius * place.viewScale;
-    frame.scopeFov = 2.0f * std::atan(m_lensTan * margin);
-    // The zoom RenderView::setFov would give the vanilla zoomed view: cot(zoom/2) / cot(ref/2).
-    const float zoomTan = std::tan(0.5f * zoomFov);
-    frame.lodZoom = (referenceFov > 0.0f && zoomTan > 0.0f)
-        ? std::tan(0.5f * referenceFov) / zoomTan : 0.0f;
+    m_lensTan = lensTan;
     m_magnification = frame.lodZoom > 1.0f ? frame.lodZoom : 1.0f;
 
     updateShadow(viewMatrix);
@@ -767,11 +851,12 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
 
     // Keep the last picture when it is young enough, shows the same zoom and still covers the whole
     // lens after the camera's turn.
-    if (m_haveImage && m_imageAge + 1 < g_settings.interval && m_imageZoomFov == zoomFov
-        && m_imageRadius == radius)
+    const bool reuse = planned ? planned->reuse
+        : m_imageAge + 1 < drawn().interval && m_imageZoomFov == zoomFov && m_imageRadius == radius;
+    if (reuse && m_haveImage)
     {
         aimPicture(viewMatrix);
-        if (pictureCoversLens())
+        if (planned || pictureCoversLens())
         {
             ++m_imageAge;
             ++m_logReused;   // [TEMP]
@@ -780,6 +865,12 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
             return true;
         }
         ++m_logTurned;   // [TEMP]
+    }
+    else if (planned && planned->reuse)
+    {
+        g_pictureMissing.store(true);       // nothing was queued for this lens: the next one is drawn
+        releaseSaved();
+        return false;
     }
     m_imageAge = 0;
     m_imageZoomFov = zoomFov;
@@ -808,43 +899,19 @@ bool PipScopePass::begin(PipScopeFrame& frame, float referenceFov, const float* 
 // Sets the rotation from this frame's camera axes to those the picture was drawn with.
 void PipScopePass::aimPicture(const float* viewMatrix)
 {
-    for (int to = 0; to < 3; ++to)
-        for (int from = 0; from < 3; ++from)
-            m_lensToImage[to * 3 + from] = m_imageAxes[to * 3] * viewMatrix[from * 4]
-                + m_imageAxes[to * 3 + 1] * viewMatrix[from * 4 + 1]
-                + m_imageAxes[to * 3 + 2] * viewMatrix[from * 4 + 2];
+    turnToPicture(m_imageAxes, viewMatrix, m_lensToImage);
 }
 
 // Where the lens point (x right, y up, -1..1 at the rim) is in the picture. False when it lies
 // behind the picture's camera or outside its border.
 bool PipScopePass::lensToPicture(float x, float y, float& u, float& v) const
 {
-    const float rx = x * m_lensTan;
-    const float ry = y * m_lensTan;
-    const float* const m = m_lensToImage;
-    const float depth = m[6] * rx + m[7] * ry + m[8];
-    if (!(depth > 0.01f))
-    {
-        u = 0.5f;
-        v = 0.5f;
-        return false;
-    }
-    u = 0.5f + 0.5f * (m[0] * rx + m[1] * ry + m[2]) / (depth * m_imageTan);
-    v = 0.5f - 0.5f * (m[3] * rx + m[4] * ry + m[5]) / (depth * m_imageTan);
-    return u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f;
+    return lensPointInPicture(m_lensToImage, m_lensTan, m_imageTan, x, y, u, v);
 }
 
 bool PipScopePass::pictureCoversLens() const
 {
-    for (int i = 0; i < 16; ++i)
-    {
-        const float angle = 2.0f * kPi * static_cast<float>(i) / 16.0f;
-        float u;
-        float v;
-        if (!lensToPicture(std::cos(angle), std::sin(angle), u, v))
-            return false;
-    }
-    return true;
+    return pictureCovers(m_lensToImage, m_lensTan, m_imageTan);
 }
 
 void PipScopePass::releaseWorld()
@@ -860,8 +927,8 @@ void PipScopePass::releaseWorld()
 // Decides whether the last world picture can stand in for this frame's world, and where its parts go.
 bool PipScopePass::holdsWorld(const float* viewMatrix, const float* projection)
 {
-    const bool wanted = g_settings.enabled && g_settings.mainInterval > 1
-        && g_settings.zoomFov > 0.0f && g_settings.zoomFov < kPi;
+    const bool wanted = drawn().enabled && drawn().mainInterval > 1
+        && drawn().zoomFov > 0.0f && drawn().zoomFov < kPi;
     if (!wanted)
     {
         m_haveWorld = false;
@@ -873,7 +940,7 @@ bool PipScopePass::holdsWorld(const float* viewMatrix, const float* projection)
     const bool sameLens = m_worldProjX == projX && m_worldProjY == projY;
     m_worldProjX = projX;
     m_worldProjY = projY;
-    if (!m_haveWorld || !sameLens || !m_stateBlock || m_worldAge + 1 >= g_settings.mainInterval)
+    if (!m_haveWorld || !sameLens || !m_stateBlock || m_worldAge + 1 >= drawn().mainInterval)
         return false;
 
     const float moveX = viewMatrix[12] - m_worldView[12];
@@ -918,8 +985,8 @@ bool PipScopePass::holdsWorld(const float* viewMatrix, const float* projection)
 // target. The copy also resolves multisampling, as the first copy of the outer blur.
 void PipScopePass::worldPicture(bool held)
 {
-    const bool wanted = g_settings.enabled && g_settings.mainInterval > 1
-        && g_settings.zoomFov > 0.0f && g_settings.zoomFov < kPi;
+    const bool wanted = drawn().enabled && drawn().mainInterval > 1
+        && drawn().zoomFov > 0.0f && drawn().zoomFov < kPi;
     IDirect3DDevice9* const dev = device();
     if (!dev || (!held && (!wanted || m_worldFailed)))
         return;
@@ -1076,13 +1143,13 @@ bool PipScopePass::ensureBlur(IDirect3DDevice9* dev, const D3DSURFACE_DESC& desc
 // The main target must be bound and committed.
 void PipScopePass::drawOuterBlur(IDirect3DDevice9* dev)
 {
-    if (!(g_settings.outerBlur > 0.0f) || m_blurFailed || !m_savedTarget || !m_stateBlock)
+    if (!(drawn().outerBlur > 0.0f) || m_blurFailed || !m_savedTarget || !m_stateBlock)
         return;
     D3DSURFACE_DESC desc;
     if (FAILED(m_savedTarget->GetDesc(&desc)))
         return;
 
-    const int steps = g_settings.outerBlurSize + 1;
+    const int steps = drawn().outerBlurSize + 1;
     bool ok = ensureBlur(dev, desc, steps);
     // The first copy keeps the size, because a multisampled surface is resolved that way.
     ok = ok && SUCCEEDED(dev->StretchRect(m_savedTarget, 0, m_blurDown[0].surface, 0, D3DTEXF_NONE));
@@ -1111,7 +1178,7 @@ void PipScopePass::drawOuterBlur(IDirect3DDevice9* dev)
         { right, bottom, 0.0f, 1.0f, 1.0f, 1.0f },
         { left,  bottom, 0.0f, 1.0f, 0.0f, 1.0f },
     };
-    const float share = g_settings.outerBlur + (1.0f - g_settings.outerBlur) * suppressionShare();
+    const float share = drawn().outerBlur + (1.0f - drawn().outerBlur) * suppressionShare();
     const unsigned int alpha = static_cast<unsigned int>(share * 255.0f + 0.5f);
 
     m_stateBlock->Capture();
@@ -1132,7 +1199,7 @@ void PipScopePass::drawOuterBlur(IDirect3DDevice9* dev)
 // share of the light that is left. The main target must be bound and committed.
 void PipScopePass::drawOuterDark(IDirect3DDevice9* dev)
 {
-    const float light = (1.0f - g_settings.outerDark) * (1.0f - kSuppressedDark * suppressionShare());
+    const float light = (1.0f - drawn().outerDark) * (1.0f - kSuppressedDark * suppressionShare());
     const unsigned int alpha = static_cast<unsigned int>((1.0f - light) * 255.0f + 0.5f);
     if (alpha == 0 || !m_stateBlock)
         return;
@@ -1186,7 +1253,7 @@ void PipScopePass::drawDisc(IDirect3DDevice9* dev)
     dev->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, kDiscSegments, fan, sizeof(DiscVertex));
     if (filtered)
         dev->SetPixelShader(0);
-    if (g_settings.shadow || suppressionShare() > 0.0f)
+    if (drawn().shadow || suppressionShare() > 0.0f)
         drawShadow(dev, cx, cy, r);
 
     m_stateBlock->Apply();
@@ -1274,8 +1341,8 @@ void PipScopePass::updateShadow(const float* viewMatrix)
                 (dx * viewMatrix[0] + dy * viewMatrix[1] + dz * viewMatrix[2]) / clampedDt;
             const float pitchRate =
                 (dx * viewMatrix[4] + dy * viewMatrix[5] + dz * viewMatrix[6]) / clampedDt;
-            targetX = -yawRate * g_settings.shadowSway;
-            targetY = -pitchRate * g_settings.shadowSway;
+            targetX = -yawRate * drawn().shadowSway;
+            targetY = -pitchRate * drawn().shadowSway;
 
             const float moveX = viewMatrix[12] - m_lastPosition[0];
             const float moveZ = viewMatrix[14] - m_lastPosition[2];
@@ -1290,8 +1357,8 @@ void PipScopePass::updateShadow(const float* viewMatrix)
                 m_walkPhase = std::fmod(m_walkPhase, 2.0f * kPi);
             }
             const float share = m_walkSpeed < kWalkFullSpeed ? m_walkSpeed / kWalkFullSpeed : 1.0f;
-            targetX += std::sin(m_walkPhase) * share * g_settings.shadowWalk;
-            targetY += 0.5f * std::sin(2.0f * m_walkPhase) * share * g_settings.shadowWalk;
+            targetX += std::sin(m_walkPhase) * share * drawn().shadowWalk;
+            targetY += 0.5f * std::sin(2.0f * m_walkPhase) * share * drawn().shadowWalk;
             const float length = std::sqrt(targetX * targetX + targetY * targetY);
             if (length > kShadowMaxOffset)
             {
@@ -1326,8 +1393,8 @@ void PipScopePass::updateShadow(const float* viewMatrix)
 void PipScopePass::drawShadow(IDirect3DDevice9* dev, float cx, float cy, float radius)
 {
     const float suppressed = suppressionShare();
-    const float strength = g_settings.shadowStrength * (g_settings.shadow ? 1.0f : suppressed);
-    float size = g_settings.shadowSize;
+    const float strength = drawn().shadowStrength * (drawn().shadow ? 1.0f : suppressed);
+    float size = drawn().shadowSize;
     if (size < kSuppressedBand)
         size += (kSuppressedBand - size) * suppressed;
     if (!(strength > 0.0f) || !(radius > 1.0f))
@@ -1338,7 +1405,7 @@ void PipScopePass::drawShadow(IDirect3DDevice9* dev, float cx, float cy, float r
     const float wy = sy - cy;
     const float inner = radius * (1.0f - size);
     // At least a pixel of ramp, so a hard edge stays a valid division below.
-    float ramp = radius * size * (1.0f - g_settings.shadowHardness);
+    float ramp = radius * size * (1.0f - drawn().shadowHardness);
     if (ramp < 1.0f)
         ramp = 1.0f;
     const float outer = inner + ramp;
@@ -1449,7 +1516,7 @@ void PipScopePass::endAndComposite()
         drawOuterBlur(dev);
         drawOuterDark(dev);
     }
-    if (g_settings.overWeapon)
+    if (drawn().overWeapon)
         m_overlayPending = true;
     else if (dev)
         drawDisc(dev);
@@ -1671,9 +1738,54 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.pipScopeLensRadius", float, true, getLen
 } // anonymous namespace
 
 bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* aimMatrix,
-                   const PipScopePlace& place)
+                   const PipScopePlace& place, const PipScopeFrame* planned)
 {
-    return g_pass.begin(frame, referenceFov, aimMatrix, place);
+    return g_pass.begin(frame, referenceFov, aimMatrix, place, planned);
+}
+
+bool pipScopeRingOk() { return g_settings.mainInterval <= 1 && !g_settings.cheapMain; }
+
+void pipScopeKeepSettings(unsigned int side) { g_frameSettings[side & 1u] = g_settings; }
+
+void pipScopeUseSettings(int side) { t_drawnSettings = side < 0 ? 0 : &g_frameSettings[side & 1]; }
+
+void pipScopeSkip() { g_pass.skip(); }
+
+bool pipScopePlan(PipScopeFrame& frame, float referenceFov, const float* aimMatrix, const PipScopePlace& place,
+                  unsigned int screenHeight)
+{
+    // The last picture that was ordered, as PipScopePass keeps the last one drawn.
+    static struct { bool have; int age; float zoomFov, radius, tangent; float axes[9]; } s_last = { false };
+    if (!g_settings.enabled || !(g_settings.zoomFov > 0.0f) || !(g_settings.zoomFov < kPi) || screenHeight == 0)
+    {
+        s_last.have = false;
+        return false;
+    }
+    float lensTan = 0.0f;
+    measureLens(g_settings, referenceFov, place.viewScale, screenHeight, frame, lensTan);
+    if (g_pictureMissing.exchange(false))
+        s_last.have = false;
+    if (s_last.have && s_last.age + 1 < g_settings.interval && s_last.zoomFov == frame.zoomFov
+        && s_last.radius == frame.lensRadius)
+    {
+        float turn[9];
+        turnToPicture(s_last.axes, aimMatrix, turn);
+        if (pictureCovers(turn, lensTan, s_last.tangent))
+        {
+            ++s_last.age;
+            frame.reuse = true;
+            return true;
+        }
+    }
+    s_last.have = true;
+    s_last.age = 0;
+    s_last.zoomFov = frame.zoomFov;
+    s_last.radius = frame.lensRadius;
+    s_last.tangent = lensTan * (g_settings.interval > 1 ? kReuseMargin : 1.0f);
+    for (int axis = 0; axis < 3; ++axis)
+        for (int i = 0; i < 3; ++i)
+            s_last.axes[axis * 3 + i] = aimMatrix[axis * 4 + i];
+    return true;
 }
 
 bool pipScopeGetFollowAim()

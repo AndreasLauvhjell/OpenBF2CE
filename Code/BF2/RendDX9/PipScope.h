@@ -52,8 +52,23 @@ bool pipScopeGetTreeDetail();
 // cleared, and `frame` is filled. `aimMatrix` is the camera matrix of the aim (16 floats; the main
 // view's without free aim), used for the scope shadow and to turn a reused picture with the aim.
 // Returns false (nothing bound) otherwise.
+// `planned` is pipScopePlan's answer for this frame (openbf2.mt.lensRing), or null.
 bool pipScopeBegin(PipScopeFrame& frame, float referenceFov, const float* aimMatrix,
-                   const PipScopePlace& place);
+                   const PipScopePlace& place, const PipScopeFrame* planned);
+
+// openbf2.mt.lensRing: the game thread decides the lens of a frame and culls for it; the draw thread draws it later, while the
+// game thread prepares the next one. Game thread:
+// True when the settings allow it (no pipScopeMainInterval, no pipScopeCheapMain: those change the main view).
+bool pipScopeRingOk();
+// Keeps the settings of this frame for its draw. `side` is the ring side, 0 or 1.
+void pipScopeKeepSettings(unsigned int side);
+// What pipScopeBegin will decide for a screen of this height. False: no lens in this frame.
+bool pipScopePlan(PipScopeFrame& frame, float referenceFov, const float* aimMatrix, const PipScopePlace& place,
+                  unsigned int screenHeight);
+// Draw thread: the settings kept for `side`, -1 = the live ones.
+void pipScopeUseSettings(int side);
+// Draw thread: a frame without a lens.
+void pipScopeSkip();
 
 // Rebinds the saved render target and depth surface and draws the scope target as a disc at its
 // place on the screen (or leaves it for pipScopeCompositeOverWeapon). Only after a successful

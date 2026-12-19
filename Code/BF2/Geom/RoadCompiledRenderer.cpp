@@ -46,7 +46,7 @@ namespace dx9rend {
 extern void*  g_shaderManager;      // dword_1023B97C - ShaderManager.cpp
 extern void*  g_raShaderConstants;  // dword_1023DDBC - RenderQueues.cpp (created at initialize)
 extern IBase* g_Renderer;           // dword_1023D098 - BF2Render.cpp
-unsigned int renderRingSide();      // RenderQueues.cpp (render 6: the ring side of the calling thread)
+unsigned int renderRingView();      // RenderQueues.cpp (render 6: the ring side of the calling thread)
 }
 
 namespace geom {
@@ -473,12 +473,13 @@ void* RoadCompiledRenderer::queryInterface(unsigned int iid) const
 // ring side picks the list, so both stay apart. Side 0 (and every mode below render 6) uses the retail member.
 static RoadList& ringRoads(RoadList& live)
 {
-    static RoadList* side1 = 0;
-    if ((dx9rend::renderRingSide() & 1u) == 0)
+    static RoadList* others[4] = { 0, 0, 0, 0 };        // 2 and 3: the lens of a PiP scope
+    const unsigned int view = dx9rend::renderRingView();
+    if (view == 0)
         return live;
-    if (!side1)
-        side1 = new RoadList();
-    return *side1;
+    if (!others[view])
+        others[view] = new RoadList();
+    return *others[view];
 }
 
 // PE 0x10145210
