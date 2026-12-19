@@ -2252,11 +2252,29 @@ void raShaderConstantsSetHemiMapInfo(const float constants[4])
              constants, 4u * sizeof(float));
 }
 
+// [CHOSEN, not recovered] Writes floats of the constant block. A recording thread puts the write on its list and, when it works
+// with an image of the block (DrawList.h), writes the image too: the rest of the pass reads it.
+static void setConstantFloats(unsigned int retailByteOffset, const float* values, unsigned int count)
+{
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { unsigned int offset; unsigned int count; float values[4];
+                      static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); setConstantFloats(c.offset, c.values, c.count); } };
+        Call call = { retailByteOffset, count, { 0.0f, 0.0f, 0.0f, 0.0f } };
+        ::memcpy(call.values, values, count * sizeof(float));
+        drawListAdd(*list, call);
+        if (t_raConstantsImage)
+            ::memcpy(raSpan(t_raConstantsImage, retailByteOffset, count * sizeof(float)), values, count * sizeof(float));
+        return;
+    }
+    ::memcpy(raSpan(g_raShaderConstants, retailByteOffset, count * sizeof(float)), values, count * sizeof(float));
+}
+
 // Updates shader fog color and persistent fixed-function fog state.
 // RGB bytes truncate toward zero; packed alpha is always opaque.
 void raShaderConstantsSetFogColor(const float rgbw[4])
 {
-    ::memcpy(raSpan(g_raShaderConstants, 0xBC, 4u * sizeof(float)), rgbw, 4u * sizeof(float));
+    setConstantFloats(0xBC, rgbw, 4u);
 
     unsigned int packed =
         static_cast<unsigned int>(static_cast<int>(rgbw[0] * 255.0f)) | 0xFFFFFF00u;
@@ -2270,22 +2288,19 @@ void raShaderConstantsSetFogColor(const float rgbw[4])
 // sub_10037F60 - FogRange (+0xA8..+0xB4): the four calcFog coefficients, `w*xy + zw`.
 void raShaderConstantsSetFogRange(const float range[4])
 {
-    ::memcpy(raSpan(g_raShaderConstants, 0xA8, 4u * sizeof(float)),
-             range, 4u * sizeof(float));
+    setConstantFloats(0xA8, range, 4u);
 }
 
 // sub_10038110 - WaterFogRange (+0xF8..+0x104).
 void raShaderConstantsSetWaterFogRange(const float range[4])
 {
-    ::memcpy(raSpan(g_raShaderConstants, 0xF8, 4u * sizeof(float)),
-             range, 4u * sizeof(float));
+    setConstantFloats(0xF8, range, 4u);
 }
 
 // sub_10038140 - WaterFogColor (+0x10C..+0x114), a Vec3 holder.
 void raShaderConstantsSetWaterFogColor(const float rgb[3])
 {
-    ::memcpy(raSpan(g_raShaderConstants, 0x10C, 3u * sizeof(float)),
-             rgb, 3u * sizeof(float));
+    setConstantFloats(0x10C, rgb, 3u);
 }
 
 // Terrain::setupWater (0x100DA210) stores four floats at +0x168, +0x170, +0x178 and +0x180: the

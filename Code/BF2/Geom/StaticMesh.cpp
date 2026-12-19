@@ -847,7 +847,8 @@ StaticMeshRenderer* staticMeshRenderer()
 // guards a one-time zeroing of the static with a flag bit; a zero-initialised static is that.
 const float* staticMeshPackVec4(const float v[3], float w)
 {
-    static float s_packed[4] = { 0.0f, 0.0f, 0.0f, 0.0f };   // unk_1024B100
+    // [CHOSEN, not recovered] per thread: passes are built on more than one thread.
+    static thread_local float s_packed[4] = { 0.0f, 0.0f, 0.0f, 0.0f };   // unk_1024B100
     s_packed[0] = v[0];
     s_packed[1] = v[1];
     s_packed[2] = v[2];

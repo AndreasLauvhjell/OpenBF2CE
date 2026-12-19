@@ -6,6 +6,9 @@
 // See Code/BF2/RendDX9/BF2Render.cpp for the BF2_IMAGE_RENDDX9 guard and why it is here.
 #ifdef BF2_IMAGE_RENDDX9
 
+#if defined(_MSC_VER)
+#include <intrin.h>         // _ReturnAddress
+#endif
 #include "DrawList.h"
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
@@ -210,7 +213,28 @@ inline IDirect3DDevice9* rendererDevice()
     return static_cast<RendDX9Base*>(g_rendererBase)->device;
 }
 
+// [TEMP] A thread that records a list (DrawList.h) must not reach the device: each place that does is named once in the log.
+void noteDeviceCallWhileRecording(const void* caller)
+{
+    static const void* s_seen[16];
+    static volatile long s_count = 0;
+    for (long i = 0; i < s_count && i < 16; ++i)
+        if (s_seen[i] == caller)
+            return;
+    const long slot = InterlockedIncrement(&s_count) - 1;
+    if (slot >= 16)
+        return;
+    s_seen[slot] = caller;
+    HMODULE module = 0;
+    ::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<const char*>(caller), &module);
+    ::renddx9abi::logf("[drawList] DEVICE CALL WHILE RECORDING from module offset 0x%X",
+                       static_cast<unsigned int>(static_cast<const char*>(caller) - reinterpret_cast<const char*>(module)));
+}
+#if defined(_MSC_VER)
+#define sm() (drawListRecording() ? noteDeviceCallWhileRecording(_ReturnAddress()) : (void)0, static_cast<StateManager*>(g_stateManager))
+#else
 inline StateManager* sm() { return static_cast<StateManager*>(g_stateManager); }
+#endif
 
 
 // The block vtable slot bodies.
@@ -1468,6 +1492,13 @@ void StateManager::setRenderStatePersistent(unsigned int state, unsigned int val
 
 void stateManagerSetRenderStatePersistent(unsigned int state, unsigned int value)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { unsigned int state; unsigned int value; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); stateManagerSetRenderStatePersistent(c.state, c.value); } };
+        const Call call = { state, value };
+        drawListAdd(*list, call);
+        return;
+    }
     sm()->setRenderStatePersistent(state, value);
 }
 

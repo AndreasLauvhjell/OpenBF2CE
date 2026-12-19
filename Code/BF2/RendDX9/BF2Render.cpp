@@ -371,6 +371,7 @@ struct FrameDrawLists
     class Renderer*  self;
     bool             terrainCulled;
     IRenderView*     view;              // openbf2.mt.listJob: what the spare thread works with
+    void*            drawer;
     const DrawFrameValues* values;
     unsigned int     side;
     int              arena;
@@ -381,7 +382,8 @@ struct FrameDrawLists
     DrawList         sky[3];            // openbf2.mt.skyList: dome, lightning, rain
     DrawList         roads;             // openbf2.mt.roadList
     DrawList         terrain[2];        // openbf2.mt.terrainList: begin, end of the world pass
-    bool             hasDecals, hasParticles, hasSky, hasRoads, hasTerrain;
+    DrawList         grass;             // openbf2.mt.grassList
+    bool             hasGrass, hasDecals, hasParticles, hasSky, hasRoads, hasTerrain;
 
     /// Draw thread: returns when the lists of this stage are finished.
     void waitReady(int stage) const
@@ -2862,7 +2864,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     stateManagerSetTransparencyAA(true);
 
                 // Draw grass inside the transparency-AA bracket.
-                if (sw(1702) && geom::g_UndergrowthSystem)
+                if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasGrass)
+                    g_drawFrame->lists->grass.play();
+                else if (sw(1702) && geom::g_UndergrowthSystem)
                     static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(timeF);
                 ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpUndergrowth);   // [TEMP]
 
@@ -3344,6 +3348,8 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     }
     lists.hasTerrain = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
                     && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1]);
+    lists.hasGrass = self->sw(1693) && self->sw(1702) && geom::g_UndergrowthSystem && ::dice::hfe::mt::value(::dice::hfe::mt::GrassList)
+                  && static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->recordRender(lists.grass, 0.0f);
     lists.ready.store(2, std::memory_order_release);
 
     static long long s_shadows = 0, s_sum = 0; static unsigned int s_frames = 0;       // [TEMP]
@@ -3351,10 +3357,10 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     s_shadows += shadowsEnd - start;
     if (++s_frames == 2000u)
     {
-        ::renddx9abi::logf("[drawList] build %.3f ms (shadows %.3f, %u calls %u bytes), decals %u, particles %u %u %u, sky %u, roads %u, terrain %u %u%s",
+        ::renddx9abi::logf("[drawList] build %.3f ms (shadows %.3f, %u calls %u bytes), decals %u, particles %u %u %u, sky %u, roads %u, terrain %u %u, grass %u%s",
             s_sum / 2000.0 / 1e6, s_shadows / 2000.0 / 1e6, lists.shadows.calls(), static_cast<unsigned int>(lists.shadows.bytes()),
             lists.hasDecals ? lists.decals.calls() : 0u, lists.particles[0].calls(), lists.particles[1].calls(), lists.particles[2].calls(),
-            lists.sky[0].calls(), lists.roads.calls(), lists.hasTerrain ? lists.terrain[0].calls() : 0u, lists.hasTerrain ? lists.terrain[1].calls() : 0u,
+            lists.sky[0].calls(), lists.roads.calls(), lists.hasTerrain ? lists.terrain[0].calls() : 0u, lists.hasTerrain ? lists.terrain[1].calls() : 0u, lists.hasGrass ? lists.grass.calls() : 0u,
             ::dice::hfe::mt::onGameThread() ? "" : ", spare thread");
         s_sum = s_shadows = 0; s_frames = 0;
     }
@@ -3371,7 +3377,7 @@ void Renderer::buildDrawListsJob(void* p)
         {
             if (lists.ready.load(std::memory_order_acquire) == 2)
                 return;
-            lists.hasDecals = lists.hasParticles = lists.hasSky = lists.hasRoads = lists.hasTerrain = false;
+            lists.hasGrass = lists.hasDecals = lists.hasParticles = lists.hasSky = lists.hasRoads = lists.hasTerrain = false;
             ::dice::hfe::mt::setDrawPhase(1);
             lists.ready.store(2, std::memory_order_release);
         }
@@ -3380,11 +3386,13 @@ void Renderer::buildDrawListsJob(void* p)
     ::dice::hfe::mt::onHudJob() = true;
     g_drawViewOverride = lists.view;
     g_drawFrame = lists.values;
+    g_drawDrawerOverride = lists.drawer;
     renderRingSetSide(lists.side, lists.arena);
     buildDrawLists(lists);
     renderRingSetSide(0, -1);
     g_drawViewOverride = 0;
     g_drawFrame = 0;
+    g_drawDrawerOverride = 0;
     ::dice::hfe::mt::onHudJob() = false;
 }
 
@@ -3933,6 +3941,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 static ViewSnapshot s_listView;
                 drawLists->view = Rend::renderViewCopyConstruct(s_listView.bytes, *getRenderView());
                 drawLists->values = &oc.values;
+                drawLists->drawer = oc.drawer;
                 drawLists->side = renderRingSide();
                 drawLists->arena = renderRingNewestArena();
                 ::dice::hfe::mt::RenderThread::extract().post(&buildDrawListsJob, drawLists);

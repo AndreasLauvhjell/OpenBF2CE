@@ -32,6 +32,7 @@
 #include "../Math/Mat4.h"
 #include "../Math/Vec3.h"
 #include "../Physics/HeightmapCluster.h"
+#include "../RendDX9/DrawList.h"          // openbf2.mt.grassList
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/ShaderParameter.h"
 #include "../RendDX9/Texture.h"
@@ -1377,6 +1378,18 @@ unlock:
 
 // Streams and draws visible grass patches; time is unused.
 // Skips unloaded/disabled systems and rebuilds the cache after large camera moves.
+// [CHOSEN, not recovered] openbf2.mt.grassList, UndergrowthSystem.h. A patch built on the way goes on the list as two buffer fills.
+bool UndergrowthSystem::recordRender(dx9rend::DrawList& list, float time)
+{
+    if (m_simpleShaderEnable)           // buildPatch locks the patch textures on the device then
+        return false;
+    list.clear();
+    const dx9rend::RaConstantsImage image;
+    const dx9rend::DrawListRecorder recorder(list);
+    render(time);
+    return true;
+}
+
 // Draws near patches in a depth prepass, then batches lighting/shadow techniques.
 // Preserve origin-based light-gather radius and the existing camera/water-fog constant behavior.
 // PE 0x10149880

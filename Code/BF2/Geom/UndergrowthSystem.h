@@ -31,6 +31,7 @@ class Effect;
 class ShaderParameter;
 struct EngineTexture;
 struct TextureAtlas;
+class DrawList;
 }
 
 namespace geom {
@@ -285,6 +286,9 @@ public:
     // The engine heap: the factory allocates with engineAlloc and the deleting destructor frees
     // with engineFree (0x10151FB0 -> sub_1005F360).
     static void operator delete(void* memory);
+
+    // [CHOSEN, not recovered] openbf2.mt.grassList: render() as a list of calls. False when this frame must be drawn by the draw thread.
+    bool recordRender(dx9rend::DrawList& list, float time);
 
     // Console direct fields (no slot exists for any of them - the rows read and write the members).
     unsigned int testValue() const { return m_test; }
