@@ -10,6 +10,19 @@ namespace bf2d9 {
 
 struct InputElement { std::string semantic; uint32_t index; };
 
+// GetFunction of the shader interfaces: the D3D11 byte code.
+inline HRESULT functionBytes(const bf2fx::Bytes& code, void* out, UINT* size)
+{
+    if (!size) return D3DERR_INVALIDCALL;
+    if (!out) {
+        *size = static_cast<UINT>(code.size());
+        return D3D_OK;
+    }
+    if (*size < code.size()) return D3DERR_INVALIDCALL;
+    std::memcpy(out, code.data(), code.size());
+    return D3D_OK;
+}
+
 class VertexShader final : public Com<Stub_IDirect3DVertexShader9, IDirect3DVertexShader9> {
 public:
     bf2fx::Bytes code;                        // DXBC
@@ -21,6 +34,7 @@ public:
     bool effectConstants = false;
     std::vector<uint8_t> constants;
     uint32_t constantSize = 0;
+    HRESULT STDMETHODCALLTYPE GetFunction(void* out, UINT* size) override { return functionBytes(code, out, size); }
 };
 
 class PixelShader final : public Com<Stub_IDirect3DPixelShader9, IDirect3DPixelShader9> {
@@ -37,6 +51,7 @@ public:
         bool usesDeviceRegisters = false;     // asm block: cbuffer bf2_c is c0..c7
     };
     std::map<std::string, Linked> linked;     // vertex layout + post process
+    HRESULT STDMETHODCALLTYPE GetFunction(void* out, UINT* size) override { return functionBytes(code, out, size); }
 };
 
 class VertexDeclaration final : public Com<Stub_IDirect3DVertexDeclaration9, IDirect3DVertexDeclaration9> {

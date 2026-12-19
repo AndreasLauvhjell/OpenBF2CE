@@ -2,6 +2,9 @@
 
 #ifdef BF2_IMAGE_RENDDX9
 
+#if defined(BF2_GFX_DX11)
+#include "../../Platform/Gfx11/Switch.h"
+#endif
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "../AtomicRef.h"      // render 4: locked reference counts
 #include "../../../RendDX9Abi/HfeAbi.h"
@@ -1723,6 +1726,12 @@ ID3DXBuffer* EffectManager::compileEffectSource(const char* source, unsigned int
 
         // PE 0x100345C4..0x100345FF: preserve the flag and the shipped macro-index test.
         // The compatibility test reads entry 3, rather than PSVERSION at entry 5.
+
+#if defined(BF2_GFX_DX11)
+        // [CHOSEN, not recovered] The rewrite below patches D3D9 assembly; shader model 5 code needs none.
+        if (bf2gfx11::active())
+            break;
+#endif
 
         if (!m_byte61
             || ::strcmp(defines[3].Name, "PSVERSION") != 0

@@ -105,6 +105,13 @@ if defined BF2_D3DX_FALLBACK set FLAGS=%FLAGS% /I"%ABI%\D3dxFallbackInclude"
 rem Effect.cpp asks for the SDK's dxerr9.lib by #pragma; the fallback compiles DxErr9StandIn.cpp instead.
 set "D3DX_LINK="
 if defined BF2_D3DX_FALLBACK set "D3DX_LINK=/NODEFAULTLIB:dxerr9.lib"
+rem [CHOSEN, not recovered] The D3D11 renderer is built in beside D3D9 and chosen at start-up (BF2_GFX_DX11=1).
+rem d3dcompiler_47 is delay-loaded and d3d11 is loaded at run time: the D3D9 renderer does not load them.
+set "DX11_LINK="
+if /i not "%BF2_GFX_SEAM%"=="ON" (
+    set FLAGS=!FLAGS! /DBF2_GFX_DX11=1
+    set "DX11_LINK=d3dcompiler.lib dxguid.lib /DELAYLOAD:d3dcompiler_47.dll /DELAYLOAD:d3d9.dll delayimp.lib"
+)
 rem [CHOSEN, not recovered] G2w: renderer TUs see the subset headers (FLAGS); the forwarding TUs do
 rem not (FWD_FLAGS keeps the unmodified flags, so <d3d9.h> is the SDK's there).
 set FWD_FLAGS=%FLAGS% /DBF2_GFX_FORWARD_TU=1 /I"%BF2%\Platform\Gfx\D3D9Forward"
@@ -321,6 +328,26 @@ set SOURCES2=^
  "%BF2%\GeomMisc\DebugBlockGraphD3D.cpp" ^
  "%BF2%\GeomMisc\LoadingScreen\LoadingScreen.cpp"
 
+rem [CHOSEN, not recovered] The D3D11 renderer (Platform\Gfx11): the D3D9 shaped layer, its effects and backend.
+set SOURCES3=^
+ "%BF2%\Platform\Gfx11\d9\D9Device.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Resources.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Draw.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Fixed.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Effect.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Asm.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D3dxDispatch.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiCommandList.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\d3d11\RhiD3D11.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\Sm5Compiler.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\Ps1Translate.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\Sm5Link.cpp" ^
+ "%BF2%\Platform\Gfx\Effect\FxBuild.cpp" ^
+ "%BF2%\Platform\Gfx\Effect\FxParser.cpp" ^
+ "%BF2%\Platform\Gfx\Effect\FxStates.cpp" ^
+ "%BF2%\Platform\Gfx\Effect\D3DAsm.cpp" ^
+ "%BF2%\Platform\Gfx\Effect\Runtime.cpp"
+
 rem These sources use the rebuilt host's native std::string/list/map ABI.
 rem Keep them in a separate list and loop: appending them to SOURCES made that one `set` line
 rem exceed cmd.exe's 8191-character limit at deeper checkout paths, which silently dropped the
@@ -382,6 +409,17 @@ for %%F in (%SOURCES2%) do (
     )
 )
 rem Second loop continues the same OBJN so object numbering stays unique across both lists.
+for %%F in (%SOURCES3%) do (
+    set /a OBJN+=1
+    cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
+    if errorlevel 1 (
+        set /a BAD+=1
+        echo   COMPILE FAIL %%~nxF
+        type "%OUT%\cl_%%~nF.log"
+    ) else (
+        set /a OK+=1
+    )
+)
 for %%F in (%CONSOLE_SOURCES%) do (
     set /a OBJN+=1
     cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
@@ -451,7 +489,7 @@ link /nologo /DLL /MACHINE:%ARCH% %LINK_BASE% /DEBUG %D3DX_LINK% ^
      /PDB:"%BIN%\RendDX9.pdb" ^
      /IMPLIB:"%OUT%\RendDX9.lib" ^
      /MAP:"%OUT%\RendDX9.map" ^
-     "%OUT%\*.obj" %GFX_LIBS% %BINK_LIB% "%OUT%\TextureAtlasBuilder.lib" kernel32.lib user32.lib gdi32.lib %GFX_LIBS_TAIL% %D3DX_DELAY% > "%OUT%\link.log" 2>&1
+     "%OUT%\*.obj" %GFX_LIBS% %BINK_LIB% "%OUT%\TextureAtlasBuilder.lib" kernel32.lib user32.lib gdi32.lib %GFX_LIBS_TAIL% %D3DX_DELAY% %DX11_LINK% > "%OUT%\link.log" 2>&1
 if errorlevel 1 (
     echo   LINK FAILED - see "%OUT%\link.log"
     type "%OUT%\link.log"

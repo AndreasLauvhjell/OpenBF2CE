@@ -19,6 +19,9 @@
 #include "Texture.h"                   // textureGetLevelSurface (sub_10014950)
 #include "../RendMisc/IRenderView.h"   // the transparency-AA probe's getViewport
 #include "../Game/VideoSettings.h"     // IVideoSettings - initializeD3DSubsystems' options handoff
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"
+#endif
 #if defined(__APPLE__)
 #include "../Platform/Gfx/Metal/RefTrace.h" // [TEMP] [RETIRE-WHEN: rend-deinit-reftrace]
 #endif
@@ -2490,7 +2493,12 @@ void constructD3DHalf(void* renderer)
     // reach the D3D device through it as `dword_1023B970->[+0x0C]`.
     g_rendererBase = renderer;
 
+#if defined(BF2_GFX_DX11)
+    // [CHOSEN, not recovered] Direct3D 9, or the D3D11 layer with the same interface (Platform/Gfx11/Switch.h).
+    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION);
+#else
     b->d3d9 = ::Direct3DCreate9(D3D_SDK_VERSION);   // the original passes 0x20 == D3D_SDK_VERSION
+#endif
     ::renddx9abi::logf("RendDX9_base_ctor: Direct3DCreate9(0x20) -> 0x%08X",
                        ::renddx9abi::addr(b->d3d9));
 
