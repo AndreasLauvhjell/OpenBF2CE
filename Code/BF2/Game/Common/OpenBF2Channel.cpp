@@ -34,12 +34,12 @@ static_assert(sizeof(FineAxisFrom) == 8, "FineAxisFrom is an 8-byte wire payload
 
 namespace {
 
-// openbf2.fineMouse. Off by default (retail steps); the environment variable OPENBF2_FINE_MOUSE=1 starts
-// the client or the server with 1.
+// openbf2.fineMouse. On when both ends agree; 0 forces retail steps, as does the environment variable
+// OPENBF2_FINE_MOUSE=0 at the start of the client or the server.
 bool fineAxisAtStart()
 {
     const char* const text = std::getenv("OPENBF2_FINE_MOUSE");
-    return text && std::strcmp(text, "1") == 0;
+    return !text || std::strcmp(text, "0") != 0;
 }
 
 bool g_fineAxisEnabled = fineAxisAtStart();

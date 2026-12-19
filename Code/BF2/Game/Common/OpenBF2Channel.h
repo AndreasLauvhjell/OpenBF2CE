@@ -134,8 +134,8 @@ struct FineAxisFrom
 };
 const unsigned char kFineAxisVersion = 1;
 
-// openbf2.fineMouse, default 0. Client: use finer steps when the server accepts them. Server: offer
-// them. Both sides can change it while connected.
+// openbf2.fineMouse, default 1: active only when both ends announce CAP_FINE_AXIS. Client: use finer
+// steps when the server accepts them. Server: offer them. Both sides can change it while connected.
 bool fineAxisEnabled();
 void setFineAxisEnabled(bool enabled);
 
