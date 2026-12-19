@@ -12,6 +12,7 @@ Run from a Visual Studio x86 prompt (Code/Build/vsdevcmd.cmd x86).
 import argparse
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -21,7 +22,7 @@ BONES = [1, 2, 4, 6, 7, 9, 15, 16, 19, 31, 32, 34, 47]
 LINES = [(1, 2), (2, 4), (6, 7), (7, 9), (1, 6), (1, 15), (6, 31), (15, 31), (15, 16), (16, 19),
          (31, 32), (32, 34), (15, 47), (31, 47)]
 RIGHT = {1, 2, 4, 15, 16, 19}
-EXTRA = ["Code/BF2/Animation/BoneAnimation/RagDollDeath.cpp", "Code/BF2/Math/Mat4.cpp", "Code/BF2/Math/Vec3.cpp", "Code/BF2/Physics/GeomUtil.cpp",
+EXTRA = ["Code/BF2/IO/BitStream.cpp", "Code/BF2/Animation/BoneAnimation/RagDollDeath.cpp", "Code/BF2/Math/Mat4.cpp", "Code/BF2/Math/Vec3.cpp", "Code/BF2/Physics/GeomUtil.cpp",
          "Code/BF2/Game/Utility/Vars.cpp"]
 
 
@@ -73,16 +74,28 @@ def build(engine_build, output, extra_sources):
     return exe
 
 
-def run(exe, scripts, pose, bone, direction, cause):
-    text = subprocess.check_output([str(exe), str(scripts), pose, str(bone)] +
-                                   [str(v) for v in direction] + [str(cause)], text=True)
+def run(exe, scripts, pose, bone, direction, cause, terrain=0, speed=None, move=0, seconds=4.0,
+        net=0, seed=0, yaw=0, tune="", server=False):
+    """One death: a list of (time, {bone: (x, y, z)}). With net, the client's body (or the server's)."""
+    power = {1: 0.6, 2: 1.0, 4: 1.7}.get(cause, cause)
+    if speed is None:
+        speed = 6.0 if pose == "run" else 0.0
+    command = [str(exe), str(scripts), pose, str(bone)] + [str(v) for v in direction] + [
+        str(v) for v in (power, terrain, speed, move, seconds, net, seed, yaw)]
+    text = subprocess.check_output(command, text=True, env=dict(os.environ, SIM_TUNE=tune))
     frames = []
     for line in text.splitlines():
         v = line.split()
-        if len(v) != 1 + 13 * 4 or not v[0][0].isdigit():
+        if len(v) != 1 + 13 * 4:
             continue
-        frames.append((float(v[0]), {int(v[i]): tuple(map(float, v[i + 1:i + 4]))
-                                     for i in range(1, len(v), 4)}))
+        stamp = v[0]
+        if stamp.startswith("S") != server:
+            continue
+        stamp = stamp.lstrip("S")
+        if not stamp[0].isdigit():
+            continue
+        frames.append((float(stamp), {int(v[i]): tuple(map(float, v[i + 1:i + 4]))
+                                      for i in range(1, len(v), 4)}))
     return frames
 
 
