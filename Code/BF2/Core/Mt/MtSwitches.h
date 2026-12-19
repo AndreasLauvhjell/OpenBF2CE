@@ -104,7 +104,7 @@ enum Item
     GrassList,          // 0|1  client, with shadowList: the undergrowth is built as a list of calls too, not with its simple shader (default 1)
     OvergrowthList,     // 0|1  client, with shadowList: the overgrowth queues its plants when the lists are built, not during the draw (default 1)
     PhaseEarly,         // 0|1  client: draw phase 2 is reported when the lists are finished, if the rest of the draw reads nothing that the game changes (default 1)
-    ListAhead,          // 0|1  client, with listJob: the shadow maps are built during the update stage already, when the draw before has ended by then (default 1)
+    ListAhead,          // 0|1  client, with listJob: the shadow maps are built during the update stage already, when the draw before has ended by then (default 0: no gain measured, the draw is rarely done by then)
     ItemCount
 };
 
@@ -230,7 +230,7 @@ inline void initialise(Table& t)
     t.value[GrassList] = 1;
     t.value[OvergrowthList] = 1;
     t.value[PhaseEarly] = 1;
-    t.value[ListAhead] = 1;
+    t.value[ListAhead] = 0;
     t.value[HudJob] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
