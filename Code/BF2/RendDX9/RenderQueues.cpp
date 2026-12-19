@@ -1461,6 +1461,7 @@ extern void* const kRenderQueueVtable[8];
 // side. Each side is used by one thread at a time, as the entry lists are. Queues are destroyed only while no frame is drawn.
 struct RenderQueue;
 std::vector<RenderQueue*> g_filledQueues[2];
+thread_local std::vector<LateQueueEntry>* t_lateEntries = 0;      // openbf2.mt.worldBeside: where add() puts entries instead of in the queue
 bool g_queueRanksValid = false;      // false: flushWorldPass numbers its queues again
 
 // Render queue with draw/sort modes, reusable entry storage, and a shared technique key.
@@ -1880,6 +1881,12 @@ void RenderQueue::add(RenderQueueEntry* entry)
     if (g_renderPacketActiveSide[t_ringSide & 1u] && entry->objectParameters)
         renderPacketLateEntry(entry);
 
+    if (t_lateEntries)      // the draw thread is flushing the queues now
+    {
+        const LateQueueEntry late = { this, entry };
+        t_lateEntries->push_back(late);
+        return;
+    }
     renderStatsCountDraw();
 
     append(entry);
@@ -2567,6 +2574,18 @@ void createRenderQueues()
     ::renddx9abi::logf("RenderQueues: table at 0x%08X - 22 queues built, all empty; the draw-call "
                        "stats block at 0x%08X", ::renddx9abi::addr(t),
                        ::renddx9abi::addr(g_renderEntryPool));
+}
+
+// [CHOSEN, not recovered] openbf2.mt.worldBeside, see RendDX9Base.h.
+void renderQueuesCollectLate(std::vector<LateQueueEntry>* into) { t_lateEntries = into; }
+
+void renderQueuesAddLate(const std::vector<LateQueueEntry>& entries)
+{
+    for (std::size_t i = 0; i < entries.size(); ++i)
+    {
+        renderStatsCountDraw();
+        static_cast<RenderQueue*>(entries[i].queue)->append(entries[i].entry);
+    }
 }
 
 // The per-frame flush seam renderFrame uses: select the queue at the shipped table offset

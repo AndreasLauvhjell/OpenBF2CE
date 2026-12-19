@@ -382,6 +382,8 @@ struct FrameDrawLists
     int              arena;
     std::atomic<int> ready;             // 1: the shadow maps, 2: particles and overgrowth, 3: terrain, 4: grass, 5 (kListsDone): all
     bool             stages;            // openbf2.mt.listStages
+    bool             beside;            // openbf2.mt.worldBeside: 2 is the terrain and 3 the plants and particles, the draw flushes the world queues meanwhile
+    std::vector<LateQueueEntry> plants; // then: the queue entries of the overgrowth
     bool             ahead;             // openbf2.mt.listAhead: posted before the frame is handed over
     std::atomic<int> handed;            // then: 1 the frame is handed over, -1 it never will be
     DrawList         shadows;
@@ -2711,7 +2713,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
 
             if (g_drawFrame && g_drawFrame->lists)
-                g_drawFrame->lists->waitReady(2);       // the overgrowth adds entries to the queues that are flushed next
+                if (!g_drawFrame->lists->beside) g_drawFrame->lists->waitReady(2);       // the overgrowth adds entries to the queues that are flushed next
             const auto waitList = [](int stage) { if (g_drawFrame && g_drawFrame->lists) g_drawFrame->lists->waitReady(stage); };
 
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
@@ -2810,7 +2812,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
             // Terrain is available after the level's terrain.create command.
             IBase* terrain = geom::g_Terrain;
-            waitList(3);
+            const bool worldBeside = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->beside;
+            waitList(worldBeside ? 2 : 3);
             const DrawList* const terrainLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasTerrain ? g_drawFrame->lists->terrain : 0;
             if (terrainLists)
                 terrainLists[0].play();
@@ -2863,7 +2866,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
                 // fetch the view independently, then call +0x34.
                 // Its genuine empty-path return is recovered in OverGrowth.cpp.
-                if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasOvergrowth)
+                if (worldBeside)
+                    ;       // below, after the world queues
+                else if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasOvergrowth)
                     g_drawFrame->lists->overgrowth.play();
                 else if (sw(1703) && g_OverGrowth)
                 {
@@ -2876,6 +2881,18 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     stateManagerSetTransparencyAA(false);
 
                 renderQueuesFlushWorldPass();
+                if (worldBeside)
+                {
+                    // The same queues again with the plants only. All of it is opaque with depth test and write.
+                    waitList(3);
+                    if (g_drawFrame->lists->hasOvergrowth)
+                        g_drawFrame->lists->overgrowth.play();
+                    if (!g_drawFrame->lists->plants.empty())
+                    {
+                        renderQueuesAddLate(g_drawFrame->lists->plants);
+                        renderQueuesFlushWorldPass();
+                    }
+                }
                 ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpWorldQueues);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
@@ -3299,6 +3316,8 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     Renderer* const self = lists.self;
     const ::dice::hfe::mt::TraceScope trace("draw lists");
     const long long start = ::dice::hfe::mt::nowNs();
+    // Known before anything is published: the draw asks for it early.
+    lists.hasParticles = self->sw(1695) && geom::g_ParticleSystemManager && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList);
     lists.shadows.clear();
     {
         const DrawListRecorder recorder(lists.shadows);
@@ -3324,35 +3343,62 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     if (!::dice::hfe::mt::onGameThread())
         ::dice::hfe::mt::setDrawPhase(1);               // nothing after this reads the poses
 
-    lists.hasParticles = self->sw(1695) && geom::g_ParticleSystemManager && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList);
-    if (lists.hasParticles)
+    const auto recordParticles = [&]()
     {
-        geom::IParticleSystemManager* const particles = geom::asParticleSystemManager(geom::g_ParticleSystemManager);
-        geom::particleSystemManagerBeginFrame(particles);
-        for (int i = 0; i < 3; ++i)
+        if (lists.hasParticles)
         {
-            lists.particles[i].clear();
-            if (i == 2 && !self->m_clearDepthBeforeFirstPerson)
-                break;
-            const DrawListRecorder recorder(lists.particles[i]);
-            particles->onPathDraw(i == 2, i == 0);
+            geom::IParticleSystemManager* const particles = geom::asParticleSystemManager(geom::g_ParticleSystemManager);
+            geom::particleSystemManagerBeginFrame(particles);
+            for (int i = 0; i < 3; ++i)
+            {
+                lists.particles[i].clear();
+                if (i == 2 && !self->m_clearDepthBeforeFirstPerson)
+                    break;
+                const DrawListRecorder recorder(lists.particles[i]);
+                particles->onPathDraw(i == 2, i == 0);
+            }
+            geom::particleSystemManagerEndFrame(particles);
+            if (!::dice::hfe::mt::onGameThread())
+                g_drawReadsParticles.store(false, std::memory_order_release);
         }
-        geom::particleSystemManagerEndFrame(particles);
-        if (!::dice::hfe::mt::onGameThread())
-            g_drawReadsParticles.store(false, std::memory_order_release);
-    }
-    // Its plants become queue entries of this ring side, which the draw reads after stage 2 only. After the decals, as in the draw.
-    lists.hasOvergrowth = self->sw(1693) && self->sw(1703) && g_OverGrowth && ::dice::hfe::mt::value(::dice::hfe::mt::OvergrowthList);
-    if (lists.hasOvergrowth)
+    };
+    const auto recordPlants = [&]()
     {
-        lists.overgrowth.clear();
-        const DrawListRecorder recorder(lists.overgrowth);
-        static_cast<geom::OverGrowth*>(g_OverGrowth)->render(rendererGetRenderView(), lists.time);
+        // Its plants become queue entries of this ring side, which the draw reads after stage 2 only. After the decals, as in the draw.
+        lists.hasOvergrowth = self->sw(1693) && self->sw(1703) && g_OverGrowth && ::dice::hfe::mt::value(::dice::hfe::mt::OvergrowthList);
+        if (lists.hasOvergrowth)
+        {
+            lists.overgrowth.clear();
+            const DrawListRecorder recorder(lists.overgrowth);
+            struct Collect
+            {
+                explicit Collect(std::vector<LateQueueEntry>* into) { renderQueuesCollectLate(into); }
+                ~Collect() { renderQueuesCollectLate(0); }
+            } const collect(lists.beside ? &lists.plants : 0);
+            static_cast<geom::OverGrowth*>(g_OverGrowth)->render(rendererGetRenderView(), lists.time);
+        }
+    };
+    const auto recordTerrain = [&]()
+    {
+        lists.hasTerrain = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
+                        && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1]);
+    };
+    lists.plants.clear();
+    if (lists.beside)
+    {
+        recordTerrain();
+        lists.ready.store(2, std::memory_order_release);
+        recordPlants();
+        recordParticles();
     }
-    // openbf2.mt.listStages: from here the draw runs beside this and waits for each part when it gets there.
-    lists.ready.store(2, std::memory_order_release);
-    lists.hasTerrain = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
-                    && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1]);
+    else
+    {
+        recordParticles();
+        recordPlants();
+        // openbf2.mt.listStages: from here the draw runs beside this and waits for each part when it gets there.
+        lists.ready.store(2, std::memory_order_release);
+        recordTerrain();
+    }
     lists.ready.store(3, std::memory_order_release);
     lists.hasGrass = self->sw(1693) && self->sw(1702) && geom::g_UndergrowthSystem && ::dice::hfe::mt::value(::dice::hfe::mt::GrassList)
                   && static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->recordRender(lists.grass, 0.0f);
@@ -4191,6 +4237,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             s_aheadValues.lists = 0;
             drawLists->self = this;
             drawLists->stages = ::dice::hfe::mt::value(::dice::hfe::mt::ListStages) != 0;
+            drawLists->beside = drawLists->stages && listJob && ::dice::hfe::mt::value(::dice::hfe::mt::WorldBeside) && ::dice::hfe::mt::value(::dice::hfe::mt::OvergrowthList);
             drawLists->terrainCulled = g_ringTerrainDone;
             drawLists->time = timeF;
             drawLists->noLights = geom::lightFrameIsEmpty();
@@ -4222,6 +4269,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists = &s_frameDrawLists[renderRingSide()];
             drawLists->self = this;
             drawLists->stages = ::dice::hfe::mt::value(::dice::hfe::mt::ListStages) != 0;
+            drawLists->beside = drawLists->stages && listJob && ::dice::hfe::mt::value(::dice::hfe::mt::WorldBeside) && ::dice::hfe::mt::value(::dice::hfe::mt::OvergrowthList);
             drawLists->terrainCulled = g_ringTerrainDone;
             drawLists->time = timeF;
             drawLists->noLights = geom::lightFrameIsEmpty();

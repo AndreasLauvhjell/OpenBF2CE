@@ -631,6 +631,13 @@ void stateManagerSetRenderStatePersistent(unsigned int state, unsigned int value
 // sub_10026880 - the pre-draw apply, published for the Ra shader's draw (RaShader::draw calls it
 // on the state manager before the device draw).  StateManager.cpp.
 void stateManagerPreDrawApply();
+
+// [CHOSEN, not recovered] openbf2.mt.worldBeside: queue entries made beside the draw. While a collector is set, every queue
+// add of the calling thread goes there; the draw thread puts them in their queues when it has no flush running.
+struct RenderQueueEntry;
+struct LateQueueEntry { void* queue; RenderQueueEntry* entry; };
+void renderQueuesCollectLate(std::vector<LateQueueEntry>* into);
+void renderQueuesAddLate(const std::vector<LateQueueEntry>& entries);
 void stateManagerCopyMirrors(float (*constants)[4], void** textures);     // [TEMP]
 // sub_10022420 - ShaderManager +0xA0, the active Ra effect the pre-draw apply commits first.
 // RaShader::begin installs it, RaShader::end clears it.  ShaderManager.cpp.
