@@ -21,7 +21,7 @@ static_assert(sizeof(FineAxisFrom) == 8, "FineAxisFrom is an 8-byte wire payload
 
 namespace {
 
-bool g_fineAxisEnabled = false;          // default: retail steps
+bool g_fineAxisEnabled = true;           // on when both ends agree; 0 forces retail steps
 
 // The step size announced from an input index on; before that index it is the other one. Both sides
 // hold this and apply ruleFine, so they agree on every action.
