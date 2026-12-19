@@ -20,6 +20,7 @@
 #include "../Game/Objects/Visual/LightSource.h"  // the gathered lights
 #include "../Math/Vec3.h"
 #include "../RendDX9/Ra/RaShader.h"           // raObjectParametersConstruct
+#include "../RendDX9/DrawList.h"
 #include "../RendDX9/RendDX9Base.h"           // rendererFrameOrdinal, the render view
 #include "../RendDX9/ShaderParameter.h"      // the shadow-state parameters' release
 #include "../RendDX9/QueueProfiler.h"
@@ -614,8 +615,7 @@ void shaderParameterSetMatrixArray(void* parameter, Mat4* const* palette, unsign
 // The only caller passes skinnedMeshShadowState()->effect, which that accessor has proven non-null.
 void skinnedMeshEffectCommitChanges(void* effect)
 {
-    ID3DXEffect* const d3dx = static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(effect));
-    d3dx->CommitChanges();
+    dx9rend::effectCommitChanges(effect);
 }
 
 // The renderer's statistics block, its +0x23C word. Every shadow draw adds the material's primitive
@@ -1368,6 +1368,8 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
         reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, -1);
         --m_paletteFrameStamp;   // forces the next updateBonePalettes to rebuild. Shipped.
     }
+    else if (dx9rend::drawListRecording())
+        --m_paletteFrameStamp;   // [CHOSEN] openbf2.mt.shadowList: the next object pass has the same frame number but moves the bones
 }
 
 

@@ -84,6 +84,9 @@ struct OverGrowthGeometryRecord
                                                 //        NOT constructed (render resets it)
     std::vector<void*>       pool;              // +0x3C  the instances the pool owns
     float                    distanceScale;     // +0x4C  1.0; postLoad clamp((radius * 0.2)^2, 0.3, 1)
+    // [CHOSEN, not recovered] openbf2.mt.shadowList: the geometries of the shadow walk. The shared pool belongs to the draw.
+    unsigned int             shadowUsed = 0;
+    std::vector<void*>       shadowPool;
 
 private:
     OverGrowthGeometryRecord& operator=(const OverGrowthGeometryRecord&);

@@ -50,6 +50,7 @@
 #include "../Game/Main/IVideoOptions.h"
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/ShaderParameter.h"
+#include "../RendDX9/DrawList.h"
 #include "../RendDX9/ObjectPassJobs.h"     // passjobs::active
 #include "../RendDX9/Texture.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
@@ -180,6 +181,15 @@ std::recursive_mutex& lightSetMutex()
     static std::recursive_mutex mutex;
     return mutex;
 }
+// [CHOSEN, not recovered] openbf2.mt.shadowList: the shadow records of a frame live per ring side, so the records of the next frame
+// can be built while the draw still reads those of this one. The draw reads its own side, everyone else the newest built one.
+unsigned int g_shadowNewestSide = 0;
+unsigned int shadowRecordSide()
+{
+    return ::dice::hfe::mt::onOverlappedDrawThread() ? dx9rend::renderRingSide() : g_shadowNewestSide;
+}
+std::vector<LightShadowRecord> g_side1Records[3];        // directional, point, spot
+
 struct LightSetLock
 {
     LightSetLock() : m_locked(true) { lightSetMutex().lock(); }
@@ -424,6 +434,20 @@ inline LightManagerData& lm(void* self)
 inline const LightManagerData& lm(const void* self)
 {
     return *static_cast<const LightManagerData*>(self);
+}
+
+// The records of the ring side the calling thread builds.
+inline std::vector<LightShadowRecord>& directionalRecords(void* self)
+{
+    return dx9rend::renderRingSide() ? g_side1Records[0] : lm(self).directionalRecords;
+}
+inline std::vector<LightShadowRecord>& pointRecords(void* self)
+{
+    return dx9rend::renderRingSide() ? g_side1Records[1] : lm(self).pointRecords;
+}
+inline std::vector<LightShadowRecord>& spotShadowRecords(void* self)
+{
+    return dx9rend::renderRingSide() ? g_side1Records[2] : lm(self).spotRecords;
 }
 
 // The two listener subobjects hand their own address to the callbacks; the owner is that address
@@ -819,8 +843,34 @@ bool releaseShadowResources(void* self, bool result)
 // PE 0x100057A0: substitutes Renderer +0x770 when passed null (this is not equivalent to handing a
 // literal null to StateManager +0x64), then calls StateManager +0x64 and returns true (al = 1);
 // every caller discards the result.
+// [CHOSEN, not recovered] The viewport (may be null) and the scissor of a shadow target, as a call a DrawList can take.
+void setShadowDeviceArea(IDirect3DDevice9* device, const D3DVIEWPORT9* viewport, const RECT& scissor)
+{
+    if (dx9rend::DrawList* const list = dx9rend::drawListRecording())
+    {
+        struct Call { IDirect3DDevice9* device; D3DVIEWPORT9 viewport; RECT scissor; bool whole;
+                      static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); setShadowDeviceArea(c.device, c.whole ? &c.viewport : 0, c.scissor); } };
+        Call call = { device, {}, scissor, viewport != 0 };
+        if (viewport)
+            call.viewport = *viewport;
+        dx9rend::drawListAdd(*list, call);
+        return;
+    }
+    if (viewport)
+        device->SetViewport(viewport);
+    device->SetScissorRect(&scissor);
+}
+
+// A null surface means the renderer's own one, read when the call is carried out.
 bool setLightManagerDepthStencil(IDirect3DSurface9* surface)
 {
+    if (dx9rend::DrawList* const list = dx9rend::drawListRecording())
+    {
+        struct Call { IDirect3DSurface9* surface; static void run(const void* p) { setLightManagerDepthStencil(static_cast<const Call*>(p)->surface); } };
+        const Call call = { surface };
+        dx9rend::drawListAdd(*list, call);
+        return true;
+    }
     if (!surface)
         surface = dx9rend::rendererDepthStencilSurface();                  // +0x770
     dx9rend::stateManagerSetDepthStencilSurface(surface);
@@ -829,6 +879,13 @@ bool setLightManagerDepthStencil(IDirect3DSurface9* surface)
 
 void restoreRendererTarget0()
 {
+    if (dx9rend::DrawList* const list = dx9rend::drawListRecording())
+    {
+        struct Call { int unused; static void run(const void*) { restoreRendererTarget0(); } };
+        const Call call = { 0 };
+        dx9rend::drawListAdd(*list, call);
+        return;
+    }
     // PE 0x10028070 first restores Renderer +0x7D4's EngineTexture. Only a null texture takes
     // the generic 0x10005920 back-buffer fallback of lightManagerSelectRenderTarget.
     dx9rend::EngineTexture* const texture = dx9rend::rendererPathTarget(0x7D4);
@@ -1771,7 +1828,7 @@ struct XpLight
         pad2A[0] = pad2A[1] = 0;
     }
 
-    /* +0x00 */ std::vector<LightShadowRecord> records;
+    /* +0x00 */ std::vector<LightShadowRecord> records;   // ring side 0
     /* +0x10 */ unsigned char       releaseWarning;
     /* +0x11 */ unsigned char       pad11[3];
     /* +0x14 */ std::vector<world::IObject*> candidates;
@@ -1782,13 +1839,15 @@ struct XpLight
     /* +0x2C */ float               cameraDistance;
     /* +0x30 */ int                 category;       // 0 dynamic, 1 static
     /* +0x34 */ XpCuller*           culler;
+    std::vector<LightShadowRecord>   recordsSide1;   // [CHOSEN, not recovered] openbf2.mt.shadowList
+    std::vector<LightShadowRecord>& recordsOf(unsigned int side) { return side ? recordsSide1 : records; }
 
     // PE 0x10190090 (thiscall, `retn 4`): the record is kept only under a non-zero policy byte,
     // then push_back (0x10169990, a tail jump). [INFERRED] name.
     void addRecord(const LightShadowRecord& record)
     {
         if (policy)
-            records.push_back(record);
+            recordsOf(dx9rend::renderRingSide()).push_back(record);
     }
 
 private:
@@ -2998,7 +3057,7 @@ void updateXpLight(XpLight* light)
 
 void clearXpRecords(XpLight* light)
 {
-    light->records.clear();
+    light->recordsOf(dx9rend::renderRingSide()).clear();
 }
 
 // PE 0x101900B0: empties the candidate list (the pointer-vector clear, PE 0x10032330 with
@@ -3937,9 +3996,8 @@ void assignPointShadowAtlas(void* manager, LightShadowRecord& record)
     viewport.MaxZ = 1.0f;
     IDirect3DDevice9* const device =
         lm(manager).device;
-    device->SetViewport(&viewport);
-    RECT scissor = { x + 3, y + 3, x + tileSize - 3, y + tileSize - 3 };
-    device->SetScissorRect(&scissor);
+    const RECT scissor = { x + 3, y + 3, x + tileSize - 3, y + tileSize - 3 };
+    setShadowDeviceArea(device, &viewport, scissor);
 
     const float inverseAtlas = 1.0f / static_cast<float>(atlasSize);
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
@@ -4024,8 +4082,9 @@ void submitShadowCaster(void* manager, LightShadowRecord& record,
 void renderXpLightRecords(void* manager, XpLight* light, void* localPlayer,
                           bool applyPointFilter)
 {
-    LightShadowRecord* const records = light->records.data();
-    const unsigned int count = static_cast<unsigned int>(light->records.size());
+    std::vector<LightShadowRecord>& own = light->recordsOf(dx9rend::renderRingSide());
+    LightShadowRecord* const records = own.data();
+    const unsigned int count = static_cast<unsigned int>(own.size());
     for (unsigned int i = 0; i < count; ++i)
     {
         LightShadowRecord& record = records[i];
@@ -4047,7 +4106,7 @@ void renderPointShadowMaps(void* manager)
     // PE 0x10166DB0 stock selector 2: dynamic lights use the five-face fan,
     // static lights use the adaptive builder, and submission orders static
     // records before dynamic records.  +0x7DC remains empty in this mode.
-    clearShadowRecordVector(lm(manager).pointRecords);
+    clearShadowRecordVector(pointRecords(manager));
     if (!dx9rend::rendererPerformanceFlag(0))
     {
         for (std::vector<XpLight*>::iterator it = g_xpCoordinator.dynamicFrame.begin();
@@ -4063,7 +4122,7 @@ void renderPointShadowMaps(void* manager)
 
     void* const localPlayer = localHumanPlayerRaw();
     if (dx9rend::rendererPerformanceFlag(5))
-        destroyShadowRecordVector(lm(manager).pointRecords);
+        destroyShadowRecordVector(pointRecords(manager));
 
     for (std::vector<XpLight*>::iterator it = g_xpCoordinator.staticFrame.begin();
          it != g_xpCoordinator.staticFrame.end(); ++it)
@@ -4073,7 +4132,7 @@ void renderPointShadowMaps(void* manager)
         renderXpLightRecords(manager, *it, localPlayer, true);
 
     if (dx9rend::rendererPerformanceFlag(6))
-        destroyShadowRecordVector(lm(manager).pointRecords);
+        destroyShadowRecordVector(pointRecords(manager));
     lm(manager).unresolvedTree8CC.clear();
 }
 
@@ -4095,7 +4154,7 @@ void renderSpotShadowMaps(void* manager)
     if (skipSpotPass > 0)
         return;
 
-    std::vector<LightShadowRecord>& spotRecords = lm(manager).spotRecords;
+    std::vector<LightShadowRecord>& spotRecords = spotShadowRecords(manager);
     clearShadowRecordVector(spotRecords);
     if (!g_xpCoordinator.dynamicFrame.empty())
     {
@@ -4123,7 +4182,7 @@ void renderSpotShadowMaps(void* manager)
     // In the observed stock path +0x7CC has no producer, so this appends an
     // empty range.  Keep the range operation rather than synthesising spot
     // records into the manager vector.
-    appendShadowRecords(lm(manager).pointRecords, spotRecords);
+    appendShadowRecords(pointRecords(manager), spotRecords);
 }
 
 // The directional path below is PE 0x10164DC0 and its TSM fitter at 0x101626B0.  Keep the
@@ -5127,7 +5186,7 @@ void setShadowInsetScissor(void* manager)
     const int size = lm(manager).shadowMapSize;
     RECT rectangle = { 0, 0, size, size };
     ::InflateRect(&rectangle, -3, -3);
-    lm(manager).device->SetScissorRect(&rectangle);
+    setShadowDeviceArea(lm(manager).device, 0, rectangle);
 }
 
 // the full-size viewport (0, 0, size, size, 0, 1) and the full-size scissor,
@@ -5144,9 +5203,8 @@ void setShadowViewportAndScissor(void* manager)
     viewport.MinZ = 0.0f;
     viewport.MaxZ = 1.0f;
     IDirect3DDevice9* const device = lm(manager).device;
-    device->SetViewport(&viewport);
-    RECT rectangle = { 0, 0, size, size };
-    device->SetScissorRect(&rectangle);
+    const RECT rectangle = { 0, 0, size, size };
+    setShadowDeviceArea(device, &viewport, rectangle);
 }
 
 // the TSM target. G3: the PE sets NO viewport here, only the inset
@@ -5301,7 +5359,7 @@ void buildDirectionalRecord(void* manager, world::IObject* object, Mat4& lightBa
     if (!rootGeometry)
         return;
 
-    std::vector<LightShadowRecord>& records = lm(manager).directionalRecords;
+    std::vector<LightShadowRecord>& records = directionalRecords(manager);
     records.push_back(LightShadowRecord());
     LightShadowRecord* const record = &records.back();
     record->geometry = rootGeometry;
@@ -5402,7 +5460,7 @@ void attachDirectionalFollowers(void* manager, Frustum& shifted, Frustum& caster
                                 const ShadowSweepClassifier& classifier,
                                 const std::vector<world::IObject*>* found)
 {
-    std::vector<LightShadowRecord>& records = lm(manager).directionalRecords;
+    std::vector<LightShadowRecord>& records = directionalRecords(manager);
     LightShadowRecord* const firstRecord = records.data();                // [ebp-0x24]
     shiftShadowFrustumTowardLight(shifted, lm(manager).shadowPullbackDistance);
     std::vector<world::IObject*>& followers = lm(manager).staticShadowCasters;
@@ -5491,7 +5549,7 @@ void collectHighQualityShadowCasters(void* manager, Frustum& shifted, Frustum& c
         return;
     if (rendererSuppressesHighQualityShadows())
         return;
-    std::vector<LightShadowRecord>& records = lm(manager).directionalRecords;
+    std::vector<LightShadowRecord>& records = directionalRecords(manager);
     // dword_10258F38 is dereferenced with no null test (0x101665E0), as shipped: the ECCore
     // CEPreLoad arm creates it before any level renders and CEUnloadLevel nulls it.
     static_cast<OverGrowth*>(dx9rend::g_OverGrowth)->collectShadowGeometry(
@@ -5537,7 +5595,7 @@ void renderHighQualityShadowMap(void* manager, const Frustum& casterFrustum,
     dx9rend::effectBegin(staticMeshShadowEffect());
     dx9rend::effectBeginPass(staticMeshShadowEffect(), 1);
 
-    std::vector<LightShadowRecord>& records = lm(manager).directionalRecords;
+    std::vector<LightShadowRecord>& records = directionalRecords(manager);
     std::vector<world::IObject*>& occluders = lm(manager).staticShadowCasters;
     for (LightShadowRecord* record = records.data();
          record != records.data() + records.size(); ++record)
@@ -5614,7 +5672,7 @@ void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
 
     // the records `resize(0, Record())`. no
     // candidate, no pass - the classifier's two vectors are released on the way out.
-    clearShadowRecordVector(lm(manager).directionalRecords);
+    clearShadowRecordVector(directionalRecords(manager));
     std::vector<world::IObject*>& candidates = lm(manager).shadowCandidates;
     tempProbe = ::dice::hfe::frametiming::probeSince(
         ::dice::hfe::frametiming::PrShDirCandidates, tempProbe);   // [TEMP]
@@ -5654,12 +5712,12 @@ void renderDirectionalShadowMaps(void* manager, const ShadowGather* gather)
     tempProbe = ::dice::hfe::frametiming::probeSince(
         ::dice::hfe::frametiming::PrShDirRecords, tempProbe);   // [TEMP]
     ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrShRecordCount,
-        static_cast<long long>(lm(manager).directionalRecords.size()));   // [TEMP]
+        static_cast<long long>(directionalRecords(manager).size()));   // [TEMP]
 
     // only with records - a null or empty vector resumes at 0x10166621.
     // So without records (every candidate lacked a geometry) the followers and the OverGrowth
     // query are skipped but the static map below still binds, clears and begins its Effect.
-    std::vector<LightShadowRecord>& records = lm(manager).directionalRecords;
+    std::vector<LightShadowRecord>& records = directionalRecords(manager);
     if (records.size() != 0)
     {
         Frustum shifted(lm(manager).shadowFrustum);                 // [ebp-0x688], 0x100F58A0
@@ -5712,7 +5770,7 @@ void rebuildRecordAtlasMatrix(LightShadowRecord& record)
 void finalizeShadowRecords(void* manager)
 {
     const Mat4 bias = shadowClipBias();
-    std::vector<LightShadowRecord>& directional = lm(manager).directionalRecords;
+    std::vector<LightShadowRecord>& directional = directionalRecords(manager);
     LightShadowRecord* records = directional.data();
     unsigned int count = static_cast<unsigned int>(directional.size());
     for (unsigned int i = 0; i < count; ++i)
@@ -6826,6 +6884,8 @@ void RD9_THUNK lm_setDynamicShadowsEnabled(void* self RD9_THUNK_EDX, bool enable
         clearShadowRecordVector(lm(self).directionalRecords);
         clearShadowRecordVector(lm(self).spotRecords);
         clearShadowRecordVector(lm(self).pointRecords);
+        for (std::vector<LightShadowRecord>& side1 : g_side1Records)
+            clearShadowRecordVector(side1);
         current = 0;
         releaseShadowResources(self, true);
     }
@@ -6904,6 +6964,7 @@ bool RD9_THUNK lm_getShadowStaticFeature(void* self RD9_THUNK_EDX)
 void RD9_THUNK lm_renderShadowMaps(void* self RD9_THUNK_EDX)
 {
     LightSetLock lightSetLock;
+    g_shadowNewestSide = dx9rend::renderRingSide();
     ShadowGather& gather = shadowGather();
     const bool gathered = gather.ready;         // openbf2.mt.shadowEarly: good for this frame only
     gather.ready = false;
@@ -7137,14 +7198,14 @@ std::vector<const void*> lightManagerEmptyList(const void* receiver, int argumen
 // PE 0x1015C550: answers the address of the +0x79C vector.
 std::vector<LightShadowRecord>& lightManagerShadowRecords(LightManager* manager)
 {
-    return lm(manager).directionalRecords;
+    return shadowRecordSide() ? g_side1Records[0] : lm(manager).directionalRecords;
 }
 
 // PE 0x1015C570: answers the address of the +0x7DC vector (the point records). [INFERRED] name; callers
 // 0x100DB610 and 0x100FBFA0 are themselves unreachable in 1.50. Terrain::findOwnedShadowRecord walks them.
 std::vector<LightShadowRecord>& lightManagerPointShadowRecords(LightManager* manager)
 {
-    return lm(manager).pointRecords;
+    return shadowRecordSide() ? g_side1Records[1] : lm(manager).pointRecords;
 }
 
 // The terrain culler's shadow gather (TerrainCuller::gatherShadowFrustumNode) hands a node's
@@ -7235,6 +7296,14 @@ bool lightManagerSelectRenderTarget(dx9rend::RendDX9Base* base, unsigned int ind
 // pushes. Published for those callers (XpLightManager.h).
 void lightManagerSetRenderTargetTexture(unsigned int index, dx9rend::EngineTexture* texture)
 {
+    if (dx9rend::DrawList* const list = dx9rend::drawListRecording())
+    {
+        struct Call { unsigned int index; dx9rend::EngineTexture* texture;
+                      static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); lightManagerSetRenderTargetTexture(c.index, c.texture); } };
+        const Call call = { index, texture };
+        dx9rend::drawListAdd(*list, call);
+        return;
+    }
     lightManagerSelectRenderTarget(static_cast<dx9rend::RendDX9Base*>(dx9rend::g_rendererBase),
                                    index, texture, 0, 0x7FFFFFFFu);
 }
@@ -10232,7 +10301,7 @@ int xpLightCategory(const XpLight* light)
 const std::vector<LightShadowRecord>& xpLightShadowRecords(const XpLight* light)
 {
     // PE 0x1018F9F0. The leading member is the render-record vector.
-    return light->records;
+    return const_cast<XpLight*>(light)->recordsOf(shadowRecordSide());
 }
 
 int xpLightType(const XpLight* light)

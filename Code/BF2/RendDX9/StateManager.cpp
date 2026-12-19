@@ -6,6 +6,7 @@
 // See Code/BF2/RendDX9/BF2Render.cpp for the BF2_IMAGE_RENDDX9 guard and why it is here.
 #ifdef BF2_IMAGE_RENDDX9
 
+#include "DrawList.h"
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../Core/DetailLog.h"    // [TEMP] 004
@@ -1301,13 +1302,41 @@ void releaseStateManager()
         static_cast<IUnknown*>(g_stateManager)->Release();
 }
 
+// [CHOSEN, not recovered] DrawList.h
+volatile long g_drawListRecorders = 0;
+thread_local DrawList* t_drawList = 0;
+DrawListRecorder::DrawListRecorder(DrawList& list)
+{
+    t_drawList = &list;
+    InterlockedIncrement(&g_drawListRecorders);
+}
+DrawListRecorder::~DrawListRecorder()
+{
+    InterlockedDecrement(&g_drawListRecorders);
+    t_drawList = 0;
+}
+
 void stateManagerPush()
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { int unused; static void run(const void*) { stateManagerPush(); } };
+        const Call call = { 0 };
+        drawListAdd(*list, call);
+        return;
+    }
     pushBracket(sm());
 }
 
 void stateManagerPop()
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { int unused; static void run(const void*) { stateManagerPop(); } };
+        const Call call = { 0 };
+        drawListAdd(*list, call);
+        return;
+    }
     popBracket(sm());
 }
 
@@ -1321,6 +1350,13 @@ void* stateManagerCurrentPixelShader()
 // D3DRS_COLORWRITEENABLE-style shadow-pass state; it is not the persistent/base-changing helper.
 void stateManagerSetRenderState(unsigned int state, unsigned int value)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { unsigned int state; unsigned int value; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); stateManagerSetRenderState(c.state, c.value); } };
+        const Call call = { state, value };
+        drawListAdd(*list, call);
+        return;
+    }
     smSetRenderState(sm(), state, value);
 }
 
@@ -1328,6 +1364,13 @@ void stateManagerSetRenderState(unsigned int state, unsigned int value)
 // console's point-filtered font draw (FontSystem.cpp); no retail caller outside the effect path.
 void stateManagerSetSamplerState(unsigned int stage, unsigned int type, unsigned int value)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { unsigned int stage; unsigned int type; unsigned int value; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); stateManagerSetSamplerState(c.stage, c.type, c.value); } };
+        const Call call = { stage, type, value };
+        drawListAdd(*list, call);
+        return;
+    }
     smSetSamplerState(sm(), stage, type, value);
 }
 
@@ -1373,6 +1416,14 @@ DeviceLostResetListener* stateManagerDeviceLostListener()
 void stateManagerClear(unsigned int flags, unsigned int colour, float depth,
                        unsigned int stencil, unsigned int rectCount, const D3DRECT* rects)
 {
+    if (DrawList* const list = drawListRecording())         // recorders clear whole targets only: no rectangles
+    {
+        struct Call { unsigned int flags; unsigned int colour; float depth; unsigned int stencil;
+                      static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); stateManagerClear(c.flags, c.colour, c.depth, c.stencil, 0, 0); } };
+        const Call call = { flags, colour, depth, stencil };
+        drawListAdd(*list, call);
+        return;
+    }
     flushRenderTargets(sm());
     rendererDevice()->Clear(rectCount, rects, flags, colour, depth, stencil);
 }
@@ -1491,6 +1542,13 @@ void rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned i
 {
     if (!primCount)
         return;
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { unsigned int primCount; unsigned int type; unsigned int startVertex; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); rendererDrawPrimitive(c.primCount, c.type, c.startVertex); } };
+        const Call call = { primCount, type, startVertex };
+        drawListAdd(*list, call);
+        return;
+    }
     ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrOtherDraw);   // [TEMP]
     preDrawApply(sm());
     const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::Clock::now();   // [TEMP]
@@ -1519,6 +1577,13 @@ void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int
 {
     if (!primCount)
         return;
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { unsigned int primCount; unsigned int type; int baseVertex; unsigned int minIndex; unsigned int numVertices; unsigned int startIndex; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); rendererDrawIndexedPrimitive(c.primCount, c.type, c.baseVertex, c.minIndex, c.numVertices, c.startIndex); } };
+        const Call call = { primCount, type, baseVertex, minIndex, numVertices, startIndex };
+        drawListAdd(*list, call);
+        return;
+    }
     ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrOtherDraw);   // [TEMP]
     preDrawApply(sm());
     const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::Clock::now();   // [TEMP]

@@ -208,6 +208,8 @@ OverGrowthGeometryRecord::~OverGrowthGeometryRecord()
         geometryRelease(geometry);
     for (unsigned int i = 0; i < pool.size(); ++i)
         geometryRelease(pool[i]);
+    for (unsigned int i = 0; i < shadowPool.size(); ++i)
+        geometryRelease(shadowPool[i]);
 }
 
 namespace {

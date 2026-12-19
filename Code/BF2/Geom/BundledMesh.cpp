@@ -18,6 +18,7 @@
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "../../RendDX9Abi/PluginEntry.h"
+#include "../RendDX9/DrawList.h"
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/QueueProfiler.h"
 #include "../RendDX9/ShaderParameter.h"
@@ -471,11 +472,7 @@ void BundledMesh::drawShadowMap(void* light,void*,void*,void*,void*,void*)
         geometryRendererMatrixProduct(combined,record->matrices[1],record->matrices[2]);  // +0x238, +0x278 (0x10077A30)
         dx9rend::effectGetShaderParameterBorrowedTyped(g_bundledShadowEffect,std::string("vpLightMat"))->setValue(&combined,0);
         dx9rend::effectGetShaderParameterBorrowedTyped(g_bundledShadowEffect,std::string("vpLightTrapezMat"))->setValue(&combined,0);
-        // The effect's +0x08 D3DX interface. g_bundledShadowEffect is non-null here: the
-        // POSUNPACK and vpLightMat lookups above already dereferenced it.
-        void* d3dx=dx9rend::effectD3dxHandle(g_bundledShadowEffect);
-        typedef void(__stdcall* Commit)(void*);
-        reinterpret_cast<Commit>((*static_cast<void***>(d3dx))[0x104/4])(d3dx);
+        dx9rend::effectCommitChanges(g_bundledShadowEffect);          // ID3DXEffect +0x104
     }
     else
     {

@@ -32,6 +32,7 @@
 #include "../Math/Vec3.h"
 #include "../Platform/X87Compat.h"
 #include "../RendDX9/Ra/RaShader.h"           // raObjectParametersConstruct, RenderQueueEntry
+#include "../RendDX9/DrawList.h"
 #include "../RendDX9/RendDX9Base.h"
 #include "../RendDX9/Texture.h"               // textureReleaseRef - the lightmap cache
 #include "../RendMisc/IRenderView.h"
@@ -3626,8 +3627,7 @@ void staticMeshCountShadowPrimitives(unsigned int primitives)
 // already dereferenced the effect in its parameter lookups, so it is non-null here.
 void staticMeshEffectCommitChanges(dx9rend::Effect* effect)
 {
-    ID3DXEffect* const d3dx = static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(effect));
-    d3dx->CommitChanges();
+    dx9rend::effectCommitChanges(effect);
 }
 
 dx9rend::ShaderParameter* staticMeshShadowParameter(dx9rend::Effect* effect, const char* name)

@@ -415,6 +415,8 @@ void  registerRenderPathListener(void* listener);
 void  unregisterRenderPathListener(void* listener);
 bool  rendererPerformanceFlag(unsigned int bit);
 unsigned int rendererFrameOrdinal();
+void effectCommitChanges(void* effect);     // [CHOSEN, not recovered] Effect.cpp
+unsigned int renderRingSide();             // [CHOSEN, not recovered] RenderQueues.cpp: the ring side of the calling thread
 bool rendererDrawHasOwnOrdinal();          // [CHOSEN, not recovered] openbf2.mt.frameValues, BF2Render.cpp
 int   readIntSetting(const char* name, int defaultValue);
 bool  readBoolSetting(const char* name, bool defaultValue);

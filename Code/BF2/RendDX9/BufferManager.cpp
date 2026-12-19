@@ -2,6 +2,7 @@
 
 #ifdef BF2_IMAGE_RENDDX9
 
+#include "DrawList.h"
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../RendDX9Abi/HfeAbi.h"
@@ -525,6 +526,13 @@ bool vertexBufferUnlock(void* wrapper)
 // device; the binding is issued by the next draw's pre-draw apply.
 void vertexBufferBindStream(void* wrapper, unsigned int stream)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { void* wrapper; unsigned int stream; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); vertexBufferBindStream(c.wrapper, c.stream); } };
+        const Call call = { wrapper, stream };
+        drawListAdd(*list, call);
+        return;
+    }
     VertexBuffer* self = static_cast<VertexBuffer*>(wrapper);
     stateManagerSetStreamSource(stream, self->buffer, 0, self->stride);
 }
@@ -720,6 +728,13 @@ void indexBufferSetD3D(void* wrapper, IDirect3DIndexBuffer9* buffer)
 // sub_100144A0: bind the wrapped D3D object through StateManager slot +0x54.
 void indexBufferBind(void* wrapper)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { void* wrapper; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); indexBufferBind(c.wrapper); } };
+        const Call call = { wrapper };
+        drawListAdd(*list, call);
+        return;
+    }
     IndexBuffer* self = static_cast<IndexBuffer*>(wrapper);
     stateManagerSetIndices(self->buffer);
 }
@@ -829,6 +844,13 @@ void* vertexDeclarationCreate(const void* elements)
 // sub_100147C0 - one instruction of dispatch: StateManager dice slot +0x5C with the D3D object.
 void vertexDeclarationBind(void* wrapper)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { void* wrapper; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); vertexDeclarationBind(c.wrapper); } };
+        const Call call = { wrapper };
+        drawListAdd(*list, call);
+        return;
+    }
     VertexDeclaration* self = static_cast<VertexDeclaration*>(wrapper);
     stateManagerSetVertexDeclaration(self->decl);
 }

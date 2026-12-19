@@ -1,4 +1,5 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
+#include "DrawList.h"
 #include "../Platform/NumericPolicyCheck.h"
 #endif
 
@@ -342,6 +343,7 @@ struct DrawFrameValues
     double       frameWallTime;     // m_frameWallTime
     unsigned int ordinal;           // frame number while and after this frame is drawn
     IRenderView* view2;             // copy of the second view
+    const DrawList* shadows;        // openbf2.mt.shadowList: the finished shadow maps as calls, null: the draw builds them itself
 };
 static thread_local const DrawFrameValues* g_drawFrame = 0;
 static ViewSnapshot g_view2Snapshot[2];
@@ -2622,7 +2624,10 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
             if (geom::g_LightManager)
             {
-                geom::g_LightManager->renderShadowMaps();
+                if (g_drawFrame && g_drawFrame->shadows)
+                    g_drawFrame->shadows->play();               // openbf2.mt.shadowList
+                else
+                    geom::g_LightManager->renderShadowMaps();
             }
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
@@ -3650,6 +3655,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
         ::dice::hfe::mt::segMark(::dice::hfe::mt::SegFrameSetup);   // [TEMP]
         // Hands the draw to the render thread. With openbf2.mt.shadowEarly before the HUD update, else after everything.
+        // openbf2.mt.shadowList: filled below, after the update stage.
+        const DrawList* shadowCalls = 0;
         const auto postOverlappedDraw = [&](bool closeGate)
         {
             struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
@@ -3691,7 +3698,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     oc.values.frameWallTime = m_frameWallTime;
                     oc.values.view2 = Rend::renderViewCopyConstruct(g_view2Snapshot[slotIndex].bytes, *getRenderView2());
                     // beginScene counted the frame on the draw thread; here the game thread counts it when it hands the frame over.
-                    oc.values.ordinal = ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
+                    oc.values.shadows = shadowCalls;
+                    if (!shadowCalls)           // else counted before the shadow maps were built
+                        ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
+                    oc.values.ordinal = reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
                 }
             }
             // tailOverlap: the present of the previous frame may still run. The gate is closed (if at all) after this wait.
@@ -3704,6 +3714,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (closeGate)
                 ::dice::hfe::mt::closeDrawGate();
             ::dice::hfe::mt::setDrawInFlight(true);
+            if (shadowCalls)
+                ::dice::hfe::mt::setDrawPhase(1);       // this draw never reads the poses: the tick may start at once
             ::dice::hfe::mt::RenderThread::instance().post(
                 [](void* p)
                 {
@@ -3768,7 +3780,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // wait for its shadow maps afterwards (they read the object poses). So the draw is posted now with the gate closed: it
         // draws the shadow maps while this thread updates the HUD, and goes on when the frame is complete. Only when the early
         // phase has done everything else that the code below does for the draw.
-        const bool shadowEarly = overlap && ringFrame && g_ringExtractDone && g_ringUpdateDone && g_ringNametagsDone && g_ringTerrainDone
+        const bool shadowList = overlap && ringFrame && frameValues && g_ringExtractDone && geom::g_LightManager && ::dice::hfe::mt::value(::dice::hfe::mt::ShadowList);
+        const bool shadowEarly = !shadowList && overlap && ringFrame && g_ringExtractDone && g_ringUpdateDone && g_ringNametagsDone && g_ringTerrainDone
                               && g_ringParticlesDone && g_ringWeatherDone && g_ringUndergrowthDone
                               && ::dice::hfe::mt::value(::dice::hfe::mt::ShadowEarly);
         bool drawPosted = false;
@@ -3782,6 +3795,29 @@ bool Renderer::renderFrame(double time, float deltaTime)
         const bool hudFirst = shadowEarly && tailOverlap && !::dice::hfe::mt::RenderThread::instance().finished();
         if (hudFirst)
             hudManagerFramePrep(deltaTime);
+        if (shadowList)
+        {
+            // The last draw has left the world (waited for above), the poses and the camera are those of this frame. The records go
+            // to this ring side, the calls to the list; the draw thread plays it.
+            const ::dice::hfe::mt::TraceScope trace("shadow list");
+            const long long start = ::dice::hfe::mt::nowNs();
+            static DrawList lists[2];
+            DrawList& list = lists[renderRingSide()];
+            list.clear();
+            ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;       // the shadow frame stamps carry the number of this frame
+            {
+                const DrawListRecorder recorder(list);
+                geom::g_LightManager->renderShadowMaps();
+            }
+            shadowCalls = &list;
+            static long long s_sum = 0; static unsigned int s_frames = 0;       // [TEMP]
+            s_sum += ::dice::hfe::mt::nowNs() - start;
+            if (++s_frames == 2000u)
+            {
+                ::renddx9abi::logf("[shadowList] build %.3f ms  %u calls %u bytes", s_sum / 2000.0 / 1e6, list.calls(), static_cast<unsigned int>(list.bytes()));
+                s_sum = 0; s_frames = 0;
+            }
+        }
         if (shadowEarly)
         {
             const ::dice::hfe::mt::ParallelRegion region;       // both threads ask the objects now: lazy caches take their lock

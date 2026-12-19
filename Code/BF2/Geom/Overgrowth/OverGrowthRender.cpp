@@ -689,6 +689,11 @@ void OverGrowth::collectShadowGeometry(const std::vector<LightShadowRecord>* rec
                                        const Frustum* lightFrustum, Frustum* casterFrustumPointer,
                                        std::vector<void*>* geometries)
 {
+    for (unsigned int index = 0; index < m_geometries.size(); ++index)
+    {
+        m_geometries[index].lod.shadowUsed = 0;
+        m_geometries[index].full.shadowUsed = 0;
+    }
     if (!m_enabled)
         return;
     if (!m_patches)
@@ -743,7 +748,10 @@ void OverGrowth::collectShadowGeometry(const std::vector<LightShadowRecord>* rec
                     continue;
 
                 OverGrowthGeometryRecord* const pool = type->lod.geometry ? &type->lod : &type->full;
-                void* geometry = acquireGeometry(pool, instance);
+                if (pool->shadowUsed == pool->shadowPool.size())
+                    pool->shadowPool.push_back(pool->geometryTemplate->createInstance());
+                void* geometry = pool->shadowPool[pool->shadowUsed++];
+                geometrySetTransformation(geometry, &instance->transform);
                 output.push_back(geometry);                                 // 0x1009A340
                 fitShadowFrustumNearPlane(casterFrustum, box.corner);
             }

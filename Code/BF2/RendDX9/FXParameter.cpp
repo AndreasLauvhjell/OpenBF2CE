@@ -3,6 +3,7 @@
 
 #ifdef BF2_IMAGE_RENDDX9
 
+#include "DrawList.h"
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "../../RendDX9Abi/ModuleCommon.h"
@@ -234,6 +235,23 @@ void parameterValueError(int line, const char* message)
 // PE 0x10021A10.
 void FXParameterImpl::setValue(const void* data, unsigned int count)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        // The copy has the size the arms below read; a texture is passed on as the pointer it is.
+        const unsigned int kind = m_typeCode & 0xFFFFFF00u;
+        const unsigned int many = m_elements ? (count ? count : m_elements) : 1u;
+        const unsigned int bytes = kind == 0x10000u ? m_bytes : kind == 0x400u ? many * 64u
+                                 : kind == 0x200u ? many * 16u : kind == 0x100u ? many * 4u : 0u;
+        struct Call { FXParameterImpl* self; const void* pointer; unsigned int count; bool copied;
+                      static void run(const void* p)
+                      {
+                          const Call& c = *static_cast<const Call*>(p);
+                          c.self->setValue(c.copied ? drawListData<Call>(p) : c.pointer, c.count);
+                      } };
+        const Call call = { this, data, count, bytes != 0 && data != 0 };
+        drawListAdd(*list, call, data, call.copied ? bytes : 0u);
+        return;
+    }
     ID3DXEffect* const fx = static_cast<ID3DXEffect*>(effectD3dxHandle(m_effect));
     const D3DXHANDLE handle = ::renddx9abi::d3dxHandle(m_handle);
     if (!count)
@@ -383,6 +401,14 @@ void FXParameterImpl::setValue(const void* data, unsigned int count)
 // PE 0x100215E0.
 void FXParameterImpl::setBool(unsigned char value)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { FXParameterImpl* self; unsigned char value;
+                      static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); c.self->setBool(c.value); } };
+        const Call call = { this, value };
+        drawListAdd(*list, call);
+        return;
+    }
     ID3DXEffect* const fx = static_cast<ID3DXEffect*>(effectD3dxHandle(m_effect));
     fx->SetBool(::renddx9abi::d3dxHandle(m_handle), value);
 }
@@ -391,6 +417,14 @@ void FXParameterImpl::setBool(unsigned char value)
 // PE 0x10021600.
 void FXParameterImpl::setInt(int value)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { FXParameterImpl* self; int value;
+                      static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); c.self->setInt(c.value); } };
+        const Call call = { this, value };
+        drawListAdd(*list, call);
+        return;
+    }
     ID3DXEffect* const fx = static_cast<ID3DXEffect*>(effectD3dxHandle(m_effect));
     fx->SetInt(::renddx9abi::d3dxHandle(m_handle), value);
 }
@@ -399,6 +433,14 @@ void FXParameterImpl::setInt(int value)
 // PE 0x10021620.
 void FXParameterImpl::setFloat(float value)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { FXParameterImpl* self; float value;
+                      static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); c.self->setFloat(c.value); } };
+        const Call call = { this, value };
+        drawListAdd(*list, call);
+        return;
+    }
     ID3DXEffect* const fx = static_cast<ID3DXEffect*>(effectD3dxHandle(m_effect));
     fx->SetFloat(::renddx9abi::d3dxHandle(m_handle), value);
 }
@@ -408,6 +450,27 @@ void FXParameterImpl::setFloat(float value)
 // the ordinary path selects the range before calling D3DX SetMatrixPointerArray (+0xA8).
 void FXParameterImpl::setMatrixPointerArray(const void* const* matrices, unsigned int count)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { FXParameterImpl* self; unsigned int count;
+                      static void run(const void* p)
+                      {
+                          const Call& c = *static_cast<const Call*>(p);
+                          static thread_local std::vector<const void*> pointers;
+                          const char* const first = static_cast<const char*>(drawListData<Call>(p));
+                          pointers.resize(c.count);
+                          for (unsigned int i = 0; i < c.count; ++i)
+                              pointers[i] = first + 64u * i;
+                          c.self->setMatrixPointerArray(pointers.data(), c.count);
+                      } };
+        const Call call = { this, count };
+        const std::size_t offset = (sizeof(Call) + 7u) & ~static_cast<std::size_t>(7u);
+        char* const target = static_cast<char*>(list->add(&Call::run, offset + 64u * count));
+        std::memcpy(target, &call, sizeof(call));
+        for (unsigned int i = 0; i < count; ++i)
+            std::memcpy(target + offset + 64u * i, matrices[i], 64u);
+        return;
+    }
     if (m_sparseArray)
     {
         float* dst = s_sparseMatrixStaging;

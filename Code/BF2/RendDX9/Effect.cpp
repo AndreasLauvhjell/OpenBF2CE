@@ -3,6 +3,7 @@
 
 #ifdef BF2_IMAGE_RENDDX9
 
+#include "DrawList.h"
 #include "ShaderSource.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
 
@@ -386,19 +387,30 @@ void* Effect::queryInterface(unsigned int iid) const
 // Returns a borrowed semantic handle, creating and caching it on a miss.
 // Allocation failure is cached as null, so later lookups do not retry.
 
+// [CHOSEN, not recovered] A recording thread (DrawList.h) and the draw thread look up handles of the same effect.
+static SRWLOCK s_parameterMapLock = SRWLOCK_INIT;
+
 void* Effect::getShaderParameter(const std::string& name)
 {
     // The find, and then the create-and-cache.
+    AcquireSRWLockShared(&s_parameterMapLock);
     const std::map<std::string, ShaderParameter*>::const_iterator node = m_parameters.find(name);
-    if (node != m_parameters.end())
-        return node->second;
+    ShaderParameter* const found = node != m_parameters.end() ? node->second : 0;
+    const bool known = node != m_parameters.end();
+    ReleaseSRWLockShared(&s_parameterMapLock);
+    if (known)
+        return found;
 
-    void* const storage = ::renddx9abi::engineAlloc(sizeof(ShaderParameter));
-    ShaderParameter* const p = storage ? new (storage) ShaderParameter(g_parameterOwner) : 0;
-
+    AcquireSRWLockExclusive(&s_parameterMapLock);
+    ShaderParameter*& entry = m_parameters[name];
+    if (!entry)
+    {
+        void* const storage = ::renddx9abi::engineAlloc(sizeof(ShaderParameter));
+        entry = storage ? new (storage) ShaderParameter(g_parameterOwner) : 0;
+    }
     // Cache allocation failures as null entries; later lookups do not retry.
-    m_parameters.insert(std::make_pair(name, p));
-
+    ShaderParameter* const p = entry;
+    ReleaseSRWLockExclusive(&s_parameterMapLock);
     return p;
 }
 
@@ -953,6 +965,14 @@ void effectSetTechniqueRecord(void* effect, void* record)
 // PE 0x1001DB80.
 bool Effect::setTechniqueRecord(unsigned char* record)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { Effect* effect; unsigned char* record;
+                      static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); c.effect->setTechniqueRecord(c.record); } };
+        const Call call = { this, record };
+        drawListAdd(*list, call);
+        return true;
+    }
     EffectTechnique* technique = reinterpret_cast<EffectTechnique*>(record);
     m_currentTechnique = technique;
     m_string38 = technique->name;
@@ -1040,17 +1060,53 @@ void effectEndCurrentTechniqueStates(void* effect)
   self->currentTechniqueRecord(); if (record) effectEndTechniqueStateRecord(self, record); }
 
 // The seams the QuadDrawer flush calls.
+// [CHOSEN, not recovered] ID3DXEffect::CommitChanges on the wrapper's effect, as a call a DrawList can take.
+void effectCommitChanges(void* effect)
+{
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { void* effect; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); effectCommitChanges(c.effect); } };
+        const Call call = { effect };
+        drawListAdd(*list, call);
+        return;
+    }
+    static_cast<ID3DXEffect*>(effectD3dxHandle(effect))->CommitChanges();
+}
+
 unsigned int effectBegin(void* effect)
 {
+    if (!effect)
+        return 0;
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { void* effect; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); effectBegin(c.effect); } };
+        const Call call = { effect };
+        drawListAdd(*list, call);
+        return effectCurrentPassCount(effect);
+    }
     return effect ? static_cast<Effect*>(effect)->begin() : 0;
 }
 void effectBeginPass(void* effect, unsigned int index)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { void* effect; unsigned int index; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); effectBeginPass(c.effect, c.index); } };
+        const Call call = { effect, index };
+        drawListAdd(*list, call);
+        return;
+    }
     if (effect)
         static_cast<Effect*>(effect)->beginPass(index);
 }
 void effectEnd(void* effect)
 {
+    if (DrawList* const list = drawListRecording())
+    {
+        struct Call { void* effect; static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); effectEnd(c.effect); } };
+        const Call call = { effect };
+        drawListAdd(*list, call);
+        return;
+    }
     if (effect)
         static_cast<Effect*>(effect)->end();
 }
