@@ -138,8 +138,23 @@
             <button id="filter-password" onclick="filter password">Password</button>
             <button id="filter-favourites" onclick="filter favourites">Not favourites</button>
         </div>
+        <div class="tools">
+            <span>Only:</span>
+            <button id="require-conquest" onclick="require conquest">Conquest</button>
+            <button id="require-coop" onclick="require coop">Co-op</button>
+            <button id="require-size16" onclick="require size16">16</button>
+            <button id="require-size32" onclick="require size32">32</button>
+            <button id="require-size64" onclick="require size64">64</button>
+            <button id="require-ranked" onclick="require ranked">Ranked</button>
+            <button id="require-dedicated" onclick="require dedicated">Dedicated</button>
+            <button id="require-punkbuster" onclick="require punkbuster">PunkBuster</button>
+            <button id="require-voip" onclick="require voip">Voice</button>
+            <button id="require-bots" onclick="require bots">Bots</button>
+            <button id="require-pure" onclick="require pure">Pure</button>
+            <button id="require-autorecord" onclick="require autorecord">Records demos</button>
+        </div>
         <div class="row header">
-            <span class="star"></span><span class="name">Server</span><span class="map">Map</span><span class="num">Players</span><span class="num">Ping</span>
+            <span class="star"></span><button class="name" onclick="sort name">Server</button><button class="map" onclick="sort map">Map</button><button class="num" onclick="sort players">Players</button><button class="num" onclick="sort ping">Ping</button>
         </div>
         <div id="servers" class="scroll short"></div>
         <div class="tools">

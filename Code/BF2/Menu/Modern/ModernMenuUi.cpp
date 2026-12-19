@@ -18,6 +18,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
+#include <algorithm>
 #include <memory>
 
 namespace modernmenu {
@@ -953,6 +955,28 @@ private:
     }
 
     // The list filters work on the rows that are already here.
+    // The engine side delivers players first; a clicked column header overrides that. The selection
+    // follows its server.
+    void sortServers()
+    {
+        if (!m_sort.empty())
+        {
+            std::stable_sort(m_servers.begin(), m_servers.end(), [this](const ServerRow& a, const ServerRow& b) {
+                const ServerRow& x = m_sortDescending ? b : a;
+                const ServerRow& y = m_sortDescending ? a : b;
+                if (m_sort == "name") return x.name < y.name;
+                if (m_sort == "map") return x.map < y.map;
+                if (m_sort == "mode") return x.mode < y.mode;
+                if (m_sort == "players") return x.players < y.players;
+                return x.ping < y.ping;
+            });
+        }
+        m_selected = -1;
+        for (size_t i = 0; i < m_servers.size(); ++i)
+            if (m_servers[i].address == m_selectedAddress && m_servers[i].queryPort == m_selectedPort)
+                m_selected = static_cast<int>(i);
+    }
+
     bool serverShown(const ServerRow& server) const
     {
         if (m_hideFull && server.maxPlayers > 0 && server.players >= server.maxPlayers)
@@ -964,6 +988,23 @@ private:
         if (m_favouritesOnly && !server.favourite)
             return false;
         if (m_maxPing > 0 && server.ping > m_maxPing)
+            return false;
+        // "Only" filters, as the retail menu's toggles.
+        static const std::pair<const char*, bool ServerRow::*> kRequired[] = {
+            { "ranked", &ServerRow::ranked }, { "dedicated", &ServerRow::dedicated },
+            { "punkbuster", &ServerRow::punkbuster }, { "voip", &ServerRow::voip },
+            { "bots", &ServerRow::bots }, { "pure", &ServerRow::pure },
+            { "autorecord", &ServerRow::autoRecord } };
+        for (const auto& filter : kRequired)
+            if (m_required.count(filter.first) && !(server.*filter.second))
+                return false;
+        const bool size16 = m_required.count("size16") != 0, size32 = m_required.count("size32") != 0,
+                   size64 = m_required.count("size64") != 0;
+        if ((size16 || size32 || size64) && !((size16 && server.mapSize == 16) || (size32 && server.mapSize == 32)
+                                              || (size64 && server.mapSize == 64)))
+            return false;
+        const bool conquest = m_required.count("conquest") != 0, coop = m_required.count("coop") != 0;
+        if ((conquest || coop) && !((conquest && server.mode == "gpm_cq") || (coop && server.mode == "gpm_coop")))
             return false;
         if (m_search.empty())
             return true;
@@ -1121,6 +1162,25 @@ private:
                 fillServers();
             }
         }
+        else if (name == "require")
+        {
+            const bool on = m_required.count(argument) == 0;
+            if (on)
+                m_required.insert(argument);
+            else
+                m_required.erase(argument);
+            if (Rml::Element* button = document->GetElementById("require-" + argument))
+                button->SetClass("on", on);
+            fillServers();
+        }
+        else if (name == "sort")
+        {
+            // A second click on the same column turns the order around.
+            m_sortDescending = m_sort == argument ? !m_sortDescending : argument == "players";
+            m_sort = argument;
+            sortServers();
+            fillServers();
+        }
         else if (name == "joinselected")
         {
             if (m_selected >= 0 && m_selected < static_cast<int>(m_servers.size()))
@@ -1220,6 +1280,7 @@ private:
         if (now - m_lastServers >= wait && m_backend.serverList(m_servers, m_revision))
         {
             m_lastServers = now;
+            sortServers();
             // The rows move while results arrive: the selection follows its server.
             m_selected = -1;
             for (size_t i = 0; i < m_servers.size(); ++i)
@@ -1492,6 +1553,9 @@ private:
     std::string              m_mapKey;
     std::vector<MapChoice>   m_maps;
     std::vector<ServerRow>   m_servers;
+    std::set<std::string>    m_required;               // the "only" filters that are on
+    std::string              m_sort;                   // empty: as delivered
+    bool                     m_sortDescending = false;
     int                      m_selected = -1;
     std::string              m_selectedAddress;
     int                      m_selectedPort = 0;

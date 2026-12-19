@@ -143,6 +143,13 @@ struct Recorder : Backend
         r.queryPort = 29900;
         r.hostPort = 16567;
         out.assign(static_cast<size_t>(servers), r);
+        if (servers == 2)
+        {
+            out[1].name = "Bravo";
+            out[1].address = "10.0.0.2";
+            out[1].players = 9;
+            out[1].ranked = true;
+        }
         return true;
     }
     void joinListed(const ServerRow& r, const std::string& pw) override { note("joinListed %s:%d pw=%s", r.address.c_str(), r.hostPort, pw.c_str()); }
@@ -176,6 +183,31 @@ struct Recorder : Backend
             note("ERROR %s", line.c_str());
     }
 };
+
+static void save(IDirect3DDevice9* d, const std::string& name, int w, int h)
+{
+    IDirect3DSurface9 *back = 0, *copy = 0;
+    d->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back);
+    d->CreateOffscreenPlainSurface(w, h, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &copy, 0);
+    if (FAILED(d->GetRenderTargetData(back, copy)))
+        printf("  shot: the back buffer could not be read\n");
+    D3DLOCKED_RECT rect;
+    copy->LockRect(&rect, 0, D3DLOCK_READONLY);
+    BITMAPFILEHEADER file = { 0x4D42, static_cast<DWORD>(54 + w * h * 4), 0, 0, 54 };
+    BITMAPINFOHEADER info = { 40, w, -h, 1, 32, BI_RGB };
+    FILE* out = fopen(name.c_str(), "wb");
+    if (out)
+    {
+        fwrite(&file, 14, 1, out);
+        fwrite(&info, 40, 1, out);
+        for (int y = 0; y < h; ++y)
+            fwrite(static_cast<char*>(rect.pBits) + y * rect.Pitch, 4, w, out);
+        fclose(out);
+    }
+    copy->UnlockRect();
+    copy->Release();
+    back->Release();
+}
 
 int main(int argc, char** argv)
 {
@@ -318,6 +350,13 @@ int main(int argc, char** argv)
                 printf("  bench %s: frame %d %.1f ms\n", rest.c_str(), i + 1,
                        1000.0 * (to.QuadPart - from.QuadPart) / rate.QuadPart);
             }
+        }
+        else if (verb == "shot")                   // saves the shown page as a .bmp, for a look at it
+        {
+            device->Clear(0, 0, D3DCLEAR_TARGET, 0x00400000, 1.0f, 0);
+            frame();
+            frame();
+            save(device, rest, W, H);
         }
         else if (verb == "expect")
         {

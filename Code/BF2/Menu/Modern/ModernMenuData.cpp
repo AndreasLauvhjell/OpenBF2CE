@@ -382,6 +382,14 @@ void fillRow(const ui::ServerBrowserEntry& entry, modernmenu::ServerRow& row)
     row.hostPort = entry.hostPort;
     row.password = entry.password;
     row.mod = entry.gameVariant;
+    row.mapSize = entry.mapSize;
+    row.ranked = entry.ranked;
+    row.dedicated = entry.dedicated;
+    row.punkbuster = entry.antiCheat;
+    row.voip = entry.voip;
+    row.bots = entry.bots;
+    row.pure = entry.pure;
+    row.autoRecord = entry.autoRecord;
 }
 
 } // namespace

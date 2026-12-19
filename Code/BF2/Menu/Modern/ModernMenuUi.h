@@ -66,6 +66,15 @@ struct ServerRow
     bool        password = false;
     bool        favourite = false;
     std::string mod;                                   // empty until the server answers
+    int         mapSize = 0;
+    // What the retail menu can filter on.
+    bool        ranked = false;
+    bool        dedicated = false;
+    bool        punkbuster = false;
+    bool        voip = false;
+    bool        bots = false;
+    bool        pure = false;
+    bool        autoRecord = false;
 };
 
 struct ProfileRow

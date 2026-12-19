@@ -202,3 +202,18 @@ click confirm activatemod 1
 expect activateMod 1
 click quit
 expect quit
+
+journey server filters and column sorting
+state logged 1
+state servers 2
+click show multiplayer
+click browse internet
+expect browse inet
+wait
+click require ranked
+shows servers Bravo
+click require ranked
+click sort players
+click sort name
+click select 0
+expect serverDetails 10.0.0.1
