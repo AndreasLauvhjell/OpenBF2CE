@@ -4,6 +4,7 @@
 #include "D9Device.h"
 #include "D9.h"
 #include "D9Asm.h"
+#include "../fx/Sm5Compiler.h"
 #include "../Switch.h"
 #include <cstdlib>
 #include <cstring>
@@ -24,6 +25,13 @@ IDirect3D9* createDirect3D(unsigned sdkVersion)
 {
     if (active()) {
         bf2d9::log("renderer: Direct3D 11");
+        // compiled shaders are kept beside the game executable
+        char path[MAX_PATH] = {};
+        const DWORD length = GetModuleFileNameA(nullptr, path, sizeof path);
+        if (length && length < sizeof path) {
+            std::string folder(path, length);
+            setShaderCache(folder.substr(0, folder.find_last_of("\\/")) + "\\dx11-shader-cache");
+        }
         char debug[8] = {};
         GetEnvironmentVariableA("BF2_GFX_DX11_DEBUG", debug, sizeof debug);
         return bf2d9::createDirect3D9(debug[0] == '1');

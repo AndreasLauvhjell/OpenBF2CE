@@ -12,6 +12,10 @@ namespace bf2gfx11 {
 // Shader model 5 stage profile for a D3D9 profile name (vs_1_1 ... ps_3_0).
 const char* sm5Profile(uint32_t stage);
 
+// Folder for compiled byte code, so that a shader is compiled once per machine. Empty (the default) turns the
+// cache off. Call before the first compile.
+void setShaderCache(const std::string& folder);
+
 // Compiles `source` (effect text plus wrapper) at `entry`. Returns false with the compiler log.
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
                 bf2fx::Bytes& bytecode, std::string& error);

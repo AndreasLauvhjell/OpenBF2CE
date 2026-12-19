@@ -817,6 +817,8 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     if (argc > 1) g_out = argv[1];
+    // a second run of the test with the same folder takes every shader from the cache
+    if (argc > 2) bf2gfx11::setShaderCache(argv[2]);
     HWND window = CreateWindowA("STATIC", "d9test", WS_OVERLAPPEDWINDOW, 0, 0, 200, 200, nullptr, nullptr,
                                 GetModuleHandleA(nullptr), nullptr);
     Backend real, ours;

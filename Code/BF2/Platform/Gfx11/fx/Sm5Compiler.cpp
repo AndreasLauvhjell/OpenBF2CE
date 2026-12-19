@@ -12,20 +12,80 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 
 namespace bf2gfx11 {
 
 const char* sm5Profile(uint32_t stage) { return stage == bf2fx::VertexShader ? "vs_5_0" : "ps_5_0"; }
 
+namespace {
+
+std::string g_cache;
+const UINT kCompileFlags = D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | D3DCOMPILE_IEEE_STRICTNESS;
+
+// Two FNV-1a runs with different offsets: the file name of one compile.
+std::string cacheName(const std::string& source, const std::string& entry, uint32_t stage)
+{
+    const std::string key = std::string(sm5Profile(stage)) + ' ' + entry + ' ' + std::to_string(kCompileFlags) + ' ' +
+                            std::to_string(D3D_COMPILER_VERSION) + '\n' + source;
+    uint64_t a = 14695981039346656037ull, b = 0x9E3779B97F4A7C15ull;
+    for (unsigned char c : key) {
+        a = (a ^ c) * 1099511628211ull;
+        b = (b ^ c) * 1099511628211ull;
+    }
+    char name[40];
+    std::snprintf(name, sizeof name, "%016llx%016llx.dxbc", static_cast<unsigned long long>(a),
+                  static_cast<unsigned long long>(b));
+    return g_cache + "\\" + name;
+}
+
+bool readCached(const std::string& path, bf2fx::Bytes& bytecode)
+{
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return false;
+    bf2fx::Bytes data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    // a DXBC container carries its size at byte 24
+    uint32_t size = 0;
+    if (data.size() < 32 || std::memcmp(data.data(), "DXBC", 4) != 0) return false;
+    std::memcpy(&size, data.data() + 24, 4);
+    if (size != data.size()) return false;
+    bytecode = std::move(data);
+    return true;
+}
+
+void writeCached(const std::string& path, const bf2fx::Bytes& bytecode)
+{
+    // written under another name first: a killed game leaves no half file behind
+    const std::string temporary = path + "." + std::to_string(GetCurrentProcessId());
+    {
+        std::ofstream file(temporary, std::ios::binary);
+        file.write(reinterpret_cast<const char*>(bytecode.data()), static_cast<std::streamsize>(bytecode.size()));
+        if (!file) return;
+    }
+    if (!MoveFileExA(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) DeleteFileA(temporary.c_str());
+}
+
+} // namespace
+
+void setShaderCache(const std::string& folder)
+{
+    g_cache = folder;
+    if (!g_cache.empty()) CreateDirectoryA(g_cache.c_str(), nullptr);
+}
+
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
                 bf2fx::Bytes& bytecode, std::string& error)
 {
+    const std::string cached = g_cache.empty() ? std::string() : cacheName(source, entry, stage);
+    if (!cached.empty() && readCached(cached, bytecode)) return true;
     ID3DBlob* code = nullptr;
     ID3DBlob* log = nullptr;
     // Backwards compatibility lets the SM1-SM3 source (tex2D, COLOR/POSITION semantics) compile as SM5.
     const HRESULT hr = D3DCompile(source.data(), source.size(), "effect", nullptr, nullptr, entry.c_str(),
-                                  sm5Profile(stage), D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | D3DCOMPILE_IEEE_STRICTNESS, 0, &code, &log);
+                                  sm5Profile(stage), kCompileFlags, 0, &code, &log);
     if (log) {
         error.assign(static_cast<const char*>(log->GetBufferPointer()), log->GetBufferSize());
         log->Release();
@@ -37,6 +97,7 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
     const uint8_t* begin = static_cast<const uint8_t*>(code->GetBufferPointer());
     bytecode.assign(begin, begin + code->GetBufferSize());
     code->Release();
+    if (!cached.empty()) writeCached(cached, bytecode);
     return true;
 }
 
