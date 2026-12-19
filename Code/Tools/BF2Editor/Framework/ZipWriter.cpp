@@ -87,16 +87,27 @@ bool ZipWriter::add(const std::string& name, const unsigned char* data, size_t s
         error = "'" + name + "' does not fit a ZIP archive without ZIP64";
         return false;
     }
-    Entry entry;
-    entry.name = name;
-    entry.dosTime = dosTime & 0xFFFF;
-    entry.dosDate = dosDate & 0xFFFF;
-    entry.size = static_cast<unsigned long>(size);
-    entry.crc = crc32(crc32(0L, Z_NULL, 0), size ? data : Z_NULL, static_cast<uInt>(size));
-    entry.offset = static_cast<unsigned long>(m_offset);
+    std::vector<unsigned char> packed;
+    unsigned method = 0;
+    unsigned long crc = 0;
+    if (!pack(name, data, size, packed, method, crc, error))
+        return false;
+    return method ? addRaw(name, method, crc, static_cast<unsigned long>(size), &packed[0], packed.size(), dosTime, dosDate, error)
+                  : addRaw(name, 0, crc, static_cast<unsigned long>(size), data, size, dosTime, dosDate, error);
+}
+
+bool ZipWriter::pack(const std::string& name, const unsigned char* data, size_t size, std::vector<unsigned char>& packed,
+                     unsigned& method, unsigned long& crc, std::string& error)
+{
+    if (size > 0xFFFFFFF0UL)
+    {
+        error = "'" + name + "' does not fit a ZIP archive without ZIP64";
+        return false;
+    }
+    crc = crc32(crc32(0L, Z_NULL, 0), size ? data : Z_NULL, static_cast<uInt>(size));
+    packed.clear();
 
     // Deflated (raw, no zlib header) unless that is no smaller.
-    std::vector<unsigned char> packed;
     if (size)
     {
         z_stream z;
@@ -121,11 +132,10 @@ bool ZipWriter::add(const std::string& name, const unsigned char* data, size_t s
         }
         packed.resize(produced);
     }
-    const bool stored = !size || packed.size() >= size;
-    entry.method = stored ? 0 : 8;
-    entry.compressedSize = stored ? entry.size : static_cast<unsigned long>(packed.size());
-    return writeEntry(entry, stored ? static_cast<const void*>(data)
-                                    : static_cast<const void*>(packed.empty() ? 0 : &packed[0]), error);
+    method = !size || packed.size() >= size ? 0 : 8;
+    if (!method)
+        packed.clear();
+    return true;
 }
 
 bool ZipWriter::addRaw(const std::string& name, unsigned method, unsigned long crc, unsigned long size,

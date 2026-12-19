@@ -29,6 +29,10 @@ public:
     // `name` as the archive stores it ('/' separators); `dosTime`/`dosDate` the entry's time (0 for none).
     bool add(const std::string& name, const unsigned char* data, size_t size, unsigned dosTime, unsigned dosDate,
              std::string& error);
+    // The packing half of add(), without an archive: `packed` is the deflated form, empty when the data is better stored
+    // (`method` 0). No shared state, so several threads may pack entries while one thread adds them with addRaw.
+    static bool pack(const std::string& name, const unsigned char* data, size_t size, std::vector<unsigned char>& packed,
+                     unsigned& method, unsigned long& crc, std::string& error);
     // An entry copied as another archive stores it: its compressed bytes (`method` 0 stored or 8 deflated), CRC-32,
     // size and time unchanged - an archive written again keeps the entries it does not change byte for byte.
     bool addRaw(const std::string& name, unsigned method, unsigned long crc, unsigned long size,

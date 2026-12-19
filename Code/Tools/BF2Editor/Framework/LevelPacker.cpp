@@ -4,6 +4,8 @@
 
 #include "Framework/ZipWriter.h"
 
+#include "Core/Mt/EditorJobs.h"
+
 #include <windows.h>
 
 #include <algorithm>
@@ -126,32 +128,92 @@ bool makeFolders(const std::string& path)
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+// One file of the archive, read and deflated by a job; written by the main thread in the archive's order.
+struct PackedFile
+{
+    const FoundFile*           file;
+    std::vector<unsigned char> data;
+    std::vector<unsigned char> packed;
+    unsigned                   method;
+    unsigned long              crc;
+    bool                       ok;
+    std::string                error;
+};
+
+struct PackWindow
+{
+    const std::string*       source;
+    std::vector<PackedFile>  files;         // in the archive's order
+    std::vector<unsigned>    order;         // the largest first, so that no long one starts last
+};
+
+bool largerFirst(const std::pair<unsigned long long, unsigned>& a, const std::pair<unsigned long long, unsigned>& b)
+{
+    return a.first != b.first ? a.first > b.first : a.second < b.second;
+}
+
+void packFiles(void* context, unsigned begin, unsigned end)
+{
+    PackWindow& window = *static_cast<PackWindow*>(context);
+    for (unsigned i = begin; i < end; ++i)
+    {
+        PackedFile& f = window.files[window.order[i]];
+        if (!readWhole(*window.source + "/" + f.file->relative, f.data))
+        {
+            f.ok = false;
+            f.error = "cannot read " + f.file->relative;
+            continue;
+        }
+        f.ok = ZipWriter::pack(f.file->relative, f.data.empty() ? 0 : &f.data[0], f.data.size(), f.packed, f.method, f.crc,
+                               f.error);
+    }
+}
+
 bool packInto(const std::string& source, const std::vector<const FoundFile*>& files, const std::string& target,
               unsigned long long& bytes, std::string& error)
 {
     ZipWriter zip;
     if (!zip.open(target, error))
         return false;
-    std::vector<unsigned char> data;
-    for (size_t i = 0; i < files.size(); ++i)
+    const bool jobs = dice::hfe::mt::editorJobs("pack");
+    const unsigned long long windowBytes = jobs ? 256ull << 20 : 1;     // what is held in memory at a time; serial: one file
+    for (size_t next = 0; next < files.size();)
     {
-        const FoundFile& f = *files[i];
-        if (!readWhole(source + "/" + f.relative, data))
+        PackWindow window;
+        window.source = &source;
+        std::vector<std::pair<unsigned long long, unsigned> > sizes;
+        unsigned long long held = 0;
+        for (; next < files.size() && (window.files.empty() || held + files[next]->size <= windowBytes); ++next)
         {
-            std::string ignored;
-            zip.close(ignored);
-            DeleteFileA(target.c_str());
-            error = "cannot read " + f.relative;
-            return false;
+            PackedFile f;
+            f.file = files[next];
+            f.method = 0;
+            f.crc = 0;
+            f.ok = false;
+            sizes.push_back(std::make_pair(f.file->size, static_cast<unsigned>(window.files.size())));
+            window.files.push_back(f);
+            held += f.file->size;
         }
-        unsigned dosTime = 0, dosDate = 0;
-        dosTimeOf(f.written, dosTime, dosDate);
-        if (!zip.add(f.relative, data.empty() ? 0 : &data[0], data.size(), dosTime, dosDate, error))
+        std::sort(sizes.begin(), sizes.end(), largerFirst);
+        for (size_t i = 0; i < sizes.size(); ++i)
+            window.order.push_back(sizes[i].second);
+        dice::hfe::mt::editorEach(jobs, static_cast<unsigned>(window.files.size()), &packFiles, &window, "pack files");
+        for (size_t i = 0; i < window.files.size(); ++i)
         {
-            std::string ignored;
-            zip.close(ignored);
-            DeleteFileA(target.c_str());
-            return false;
+            const PackedFile& f = window.files[i];
+            unsigned dosTime = 0, dosDate = 0;
+            dosTimeOf(f.file->written, dosTime, dosDate);
+            const std::vector<unsigned char>& stored = f.method ? f.packed : f.data;
+            if (!f.ok)
+                error = f.error;
+            if (!f.ok || !zip.addRaw(f.file->relative, f.method, f.crc, static_cast<unsigned long>(f.data.size()),
+                                     stored.empty() ? 0 : &stored[0], stored.size(), dosTime, dosDate, error))
+            {
+                std::string ignored;
+                zip.close(ignored);
+                DeleteFileA(target.c_str());
+                return false;
+            }
         }
     }
     if (!zip.close(error))
