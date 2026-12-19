@@ -1,5 +1,6 @@
 // Player action buffering and network transmission.
 #include "PlayerActionManager.h"
+#include "OpenBF2Channel.h"                    // [CHOSEN, not recovered] finer axis steps
 #include "ClientConnection.h"                 // PacketStatus's typed stream-manager mask
 
 #include "../../Core/Ids.h"                      // IID_IBase, IID_IStreamManager
@@ -151,6 +152,9 @@ bool PlayerActionManager::processReceivedPacket(io::BitStream* stream)
             return false;                                // > GameServer disconnects, reason 29
         }
         m_recvActions[i].m_inputIndex = static_cast<int>(i) + baseIndex;
+        // [CHOSEN, not recovered] The sender announced from which index its axes use finer steps.
+        m_recvActions[i].setFineAxis(
+            openbf2_channel::serverFineAxis(m_connectionId, m_recvActions[i].m_inputIndex));
     }
 
     processRcvdPlayerActions(static_cast<int>(count));
@@ -312,6 +316,7 @@ bool PlayerAction::readFromStream(io::BitStream* stream)
 
     unsigned int flag = 0;
     stream->readBits(&flag, 1);
+    m_pad19[0] = 0;                                      // [CHOSEN, not recovered] retail steps
     m_flag = (flag == 1);                                //  setz [+0x18]
 
     if (stream->hasError())                              //  cmp [+0x1C]

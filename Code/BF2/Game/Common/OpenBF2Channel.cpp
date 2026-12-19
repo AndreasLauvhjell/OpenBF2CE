@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake, hit details and real shots). See
+// [CHOSEN, not recovered] The OpenBF2 extension channel (handshake, hit details, real shots and finer axis steps). See
 // OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
@@ -7,14 +7,18 @@
 #include "../IGame.h"
 #include "../GameServer/NetTuning.h"                   // openbf2.sv.hitConfirmDetails -> CAP_HIT_DETAILS
 #include "../Main/PendingHitEffects.h"                 // the client's use of MSG_HIT_DETAILS
+#include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/EventManager.h"
+#include "../../Core/SimulationTickRate.h"             // the lead of the finer axis steps
 #include "../../Core/System.h"                         // the welcome timeout clock
 #include "../Objects/IPlayer.h"                        // sendRealShot: the viewer's position
 #include "../IGameLogic.h"                             // clientReceivesRealShots: pure client only
 #include "../Objects/IObject.h"
 #include "../../Scene/Object/PlayerManager.h"
 
+#include <climits>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 
@@ -26,8 +30,41 @@ namespace openbf2_channel {
 static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 static_assert(sizeof(HitDetails) == 0x34, "HitDetails is the 52-byte PostRemoteEvent payload");
 static_assert(sizeof(RealShot) == 32, "RealShot is a 32-byte wire payload");
+static_assert(sizeof(FineAxisFrom) == 8, "FineAxisFrom is an 8-byte wire payload");
 
 namespace {
+
+// openbf2.fineMouse. Off by default (retail steps); the environment variable OPENBF2_FINE_MOUSE=1 starts
+// the client or the server with 1.
+bool fineAxisAtStart()
+{
+    const char* const text = std::getenv("OPENBF2_FINE_MOUSE");
+    return text && std::strcmp(text, "1") == 0;
+}
+
+bool g_fineAxisEnabled = fineAxisAtStart();
+
+// The step size announced from an input index on; before that index it is the other one. Both sides
+// hold this and apply ruleFine, so they agree on every action.
+struct FineRule
+{
+    bool fine;
+    int  firstIndex;
+};
+
+const FineRule kRetailRule = { false, INT_MIN };
+
+bool ruleFine(const FineRule& rule, int inputIndex)
+{
+    return inputIndex >= rule.firstIndex ? rule.fine : !rule.fine;
+}
+
+// Input indices between the announcement and the switch: 3 s, so the reliable message reaches the
+// server before the first action it applies to.
+int fineAxisLeadIndices()
+{
+    return tickrate::scaledRetailTicks(90);
+}
 
 // Reads a handshake from a received 52-byte event buffer. False for a foreign layout.
 bool readHandshake(const void* payload, Handshake& out)
@@ -63,6 +100,7 @@ struct Peer
     unsigned int protocolVersion;
     unsigned int capabilities;           // what the client announced
     unsigned int announcedCapabilities;  // what the last welcome to it said
+    FineRule     fineRule;
 };
 
 std::map<int, Peer>& peers()
@@ -80,20 +118,42 @@ void serverHandleHello(int connectionId, const void* payload)
     peer.protocolVersion       = hello.protocolVersion;
     peer.capabilities          = hello.capabilities;
     peer.announcedCapabilities = serverCapabilities();
+    peer.fineRule              = kRetailRule;
     peers()[connectionId] = peer;
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
 }
 
-// The server's category 7 listener. Only MSG_HELLO is meant for it; everything else is ignored.
+// The client decides what it sends, so the server follows the announcement.
+void serverHandleFineAxisFrom(int connectionId, const void* payload)
+{
+    std::map<int, Peer>::iterator it = peers().find(connectionId);
+    if (it == peers().end() || !(it->second.capabilities & CAP_FINE_AXIS) || !payload)
+        return;
+    FineAxisFrom message;
+    std::memcpy(&message, payload, sizeof(message));
+    if (message.version != kFineAxisVersion)
+        return;
+    it->second.fineRule.fine       = message.fine == 1;
+    it->second.fineRule.firstIndex = message.firstIndex;
+    std::fprintf(stderr, "[openbf2.sv] connection %d: %s axis steps from input %d\n", connectionId,
+                 message.fine == 1 ? "fine" : "retail", message.firstIndex);
+}
+
+// The server's category 7 listener. MSG_HELLO and MSG_FINE_AXIS_FROM are meant for it; everything
+// else is ignored.
 class ServerListener : public IEventListener
 {
 public:
     virtual void handleEvent(EventCategory category, unsigned int id, EventNode* node, void* userData)
     {
-        if (category != kCategory || id != MSG_HELLO || !node)
+        if (category != kCategory || !node)
             return;
         // PostRemoteEvent::executeServer posts a RemoteEvent carrying the sender's connection id.
-        serverHandleHello(static_cast<RemoteEvent*>(node)->m_connectionId, userData);
+        const int connectionId = static_cast<RemoteEvent*>(node)->m_connectionId;
+        if (id == MSG_HELLO)
+            serverHandleHello(connectionId, userData);
+        else if (id == MSG_FINE_AXIS_FROM)
+            serverHandleFineAxisFrom(connectionId, userData);
     }
 };
 
@@ -111,11 +171,12 @@ struct ClientState
     double       helloTime;
     unsigned int serverProtocol;
     unsigned int serverCaps;
+    FineRule     fineRule;
 };
 
 ClientState& client()
 {
-    static ClientState value = { CLIENT_NOT_CONNECTED, 0.0, 0, 0 };
+    static ClientState value = { CLIENT_NOT_CONNECTED, 0.0, 0, 0, kRetailRule };
     return value;
 }
 
@@ -212,6 +273,8 @@ unsigned int serverCapabilities()
     }
     if (net_tuning::realShots())
         caps |= CAP_REAL_SHOTS;
+    if (g_fineAxisEnabled)
+        caps |= CAP_FINE_AXIS;
     return caps;
 }
 
@@ -225,6 +288,25 @@ void serverCapabilitiesChanged()
         it->second.announcedCapabilities = caps;
         sendHandshake(static_cast<unsigned int>(it->first), MSG_WELCOME, caps, false);
     }
+}
+
+bool fineAxisEnabled()
+{
+    return g_fineAxisEnabled;
+}
+
+void setFineAxisEnabled(bool enabled)
+{
+    if (g_fineAxisEnabled == enabled)
+        return;
+    g_fineAxisEnabled = enabled;
+    serverCapabilitiesChanged();         // tells connected clients what the server accepts now
+}
+
+bool serverFineAxis(int connectionId, int inputIndex)
+{
+    std::map<int, Peer>::const_iterator it = peers().find(connectionId);
+    return it != peers().end() && ruleFine(it->second.fineRule, inputIndex);
 }
 
 void sendHitDetails(int playerId, const HitDetails& details, bool teammate)
@@ -316,9 +398,10 @@ void clientSendHello()
     c.helloTime      = clientNow();
     c.serverProtocol = 0;
     c.serverCaps     = 0;
+    c.fineRule       = kRetailRule;
     // The client can use every message this build knows.
     sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_HIT_DETAILS | CAP_TEAM_HIT_DETAILS | CAP_OTHERS_HIT_DETAILS
-                                          | CAP_REAL_SHOTS, true);
+                                          | CAP_REAL_SHOTS | CAP_FINE_AXIS, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -339,6 +422,7 @@ void clientReset()
     c.helloTime      = 0.0;
     c.serverProtocol = 0;
     c.serverCaps     = 0;
+    c.fineRule       = kRetailRule;
 }
 
 ClientHandshakeState clientState()
@@ -370,6 +454,47 @@ bool clientReceivesRealShots(const world::IPlayer* shooter)
     return (clientServerCapabilities() & CAP_REAL_SHOTS) != 0;
 }
 
+bool clientFineAxis(int inputIndex)
+{
+    ClientState& c = client();
+    const bool wanted = g_fineAxisEnabled && (clientServerCapabilities() & CAP_FINE_AXIS) != 0;
+    // One change at a time: the previous one must have taken effect.
+    if (game && wanted != c.fineRule.fine && inputIndex >= c.fineRule.firstIndex)
+    {
+        c.fineRule.fine       = wanted;
+        c.fineRule.firstIndex = inputIndex + fineAxisLeadIndices();
+        FineAxisFrom message = { kFineAxisVersion, static_cast<unsigned char>(wanted ? 1 : 0),
+                                 { 0, 0 }, c.fineRule.firstIndex };
+        game->sendGameEvent(0xFFFFFFFFu,
+                            new PostRemoteEvent(kCategory, MSG_FINE_AXIS_FROM, false, &message,
+                                                sizeof(message), 0.0f));
+        std::fprintf(stderr, "[openbf2] %s axis steps from input %d\n", wanted ? "fine" : "retail",
+                     message.firstIndex);
+    }
+    return ruleFine(c.fineRule, inputIndex);
+}
+
 } // namespace openbf2_channel
+
+namespace {
+const char* const kOpenBf2ChannelConsoleTag = "openbf2.channel";
+
+struct FineMouseSetting
+{
+    void set(bool enabled) { openbf2_channel::setFineAxisEnabled(enabled); }
+    bool get() const { return openbf2_channel::fineAxisEnabled(); }
+};
+
+FineMouseSetting g_fineMouseSetting;
+} // namespace
+
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY(fineMouse, bool, &g_fineMouseSetting, set, get, kOpenBf2ChannelConsoleTag)
+
+std::list<ConsoleObject*>& openBf2ChannelConsoleObjects()
+{
+    return consoleBindingList(kOpenBf2ChannelConsoleTag);
+}
+
 } // namespace hfe
 } // namespace dice

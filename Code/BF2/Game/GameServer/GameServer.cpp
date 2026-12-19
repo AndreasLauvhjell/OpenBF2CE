@@ -47,6 +47,7 @@
 #include "../Python/PythonHost.h"              // pythonHost() / initializeGameMode
 #include "../Python/PyRef.h"                   // the buildArgs result
 #include "../Common/PlayerAction.h"             // processLocalPlayersInputs
+#include "../Common/OpenBF2Channel.h"           // [CHOSEN, not recovered] the extension channel
 #include "../GameLogic/ActionBuffer.h"          // ditto - pushBack
 #include "../../Core/System.h"                  // WorldPref::getTickCount
 #include "../GameEvents/CreatePlayerEvent.h"   // createPlayer's broadcast
@@ -3221,7 +3222,8 @@ void GameServer::processLocalPlayersInputs(int steps)
         }
 
         PlayerAction action;
-        action.set(input);
+        // [CHOSEN, not recovered] A host's own input never crosses the wire.
+        action.set(input, openbf2_channel::fineAxisEnabled());
         action.m_inputIndex = WorldPref::getTickCount();
         localPlayer->getActionBuffer()->pushBack(action);
     }

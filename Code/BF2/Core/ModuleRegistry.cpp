@@ -21,6 +21,7 @@ std::list<ConsoleObject*>& moduleGameConsoleObjects();      // Game/Module.cpp
 std::list<ConsoleObject*>& openBf2ConsoleObjects();         // Game/Main/OpenBF2Console.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& serverSettingsConsoleObjects();  // Game/Module.cpp
 std::list<ConsoleObject*>& mapListConsoleObjects();         // Game/Module.cpp
+std::list<ConsoleObject*>& openBf2ChannelConsoleObjects();  // Game/Common/OpenBF2Channel.cpp [CHOSEN, not recovered]
 std::list<ConsoleObject*>& gameLogicConsoleObjects();       // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& combatAreaConsoleObjects();      // Game/GameLogic/GameLogicConsole.cpp
 std::list<ConsoleObject*>& bf2RenderConsoleObjects();       // Game/Module.cpp, renderer.*
@@ -990,6 +991,7 @@ bool ModuleBF2::init()
 #endif
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
+    consoleObjects()->registerConsoleObjects(openBf2ChannelConsoleObjects());   // [CHOSEN, not recovered] openbf2.fineMouse
     // [CHOSEN, not recovered] OpenBF2's own openbf2.* console object (Game/Main/OpenBF2Console.cpp):
     // addModDll in the dedicated image (B2BF/OpenBF2#39), the [TEMP] debug.log switch in the
     // client. Not a recovered retail registration.
@@ -1004,6 +1006,7 @@ bool ModuleBF2::close()
 #endif
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());
+    consoleObjects()->unregisterConsoleObjects(openBf2ChannelConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(openBf2ConsoleObjects());
     return true;
 }

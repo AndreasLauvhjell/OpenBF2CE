@@ -47,6 +47,7 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "../GameLogic/ActionBuffer.h"           // connectionWatchdog: the buffer size gate
 #include "../Common/PlayerActionManager.h"        // queueLocalAction: the send array
 #include "../Common/PlayerAction.h"               // sampleLocalInput: the set/get round trip
+#include "../Common/OpenBF2Channel.h"             // [CHOSEN, not recovered] the extension channel
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"  // preHandlePlayerInput
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../Objects/IPlayer.h"
@@ -616,7 +617,8 @@ bool GameClient::sampleLocalInput(float dt)
 
     // the round trip - see the note above.
     PlayerAction action;
-    action.set(input);
+    // [CHOSEN, not recovered] Finer axis steps once the server agreed; add() below stamps this index.
+    action.set(input, openbf2_channel::clientFineAxis(local->getActionBuffer()->m_lastInputIndex));
     action.get(input);
 
     traceLocalSpawnCamera(local, false, m_useClientSidePrediction, m_connectionProblem);

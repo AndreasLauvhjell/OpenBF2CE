@@ -28,21 +28,21 @@ const float kPressedThreshold = 0.5f;   // ds:0x888B170, compared with fucomip -
 
 } // anonymous namespace
 
-// Quantizes an axis to hundredths by truncating through a signed short. Clamps the
-// scaled value symmetrically to ±32767, excluding the most-negative short value.
-ActionAxisResult convertAxisToInternalResolution(float value)
+// Quantizes an axis to stepsPerUnit steps (retail: hundredths) by truncating through a signed
+// short. Clamps the scaled value symmetrically to ±32767, excluding the most-negative short value.
+ActionAxisResult convertAxisToInternalResolution(float value, float stepsPerUnit)
 {
 #if DEDICATED && !defined(_MSC_VER)
-    return action_arithmetic::quantize(value);
+    return action_arithmetic::quantize(value, stepsPerUnit);
 #else
-    float scaled = value * 100.0f;                  // ds:0x88844B8 = 100.0f
+    float scaled = value * stepsPerUnit;
 
     if (scaled > 32767.0f)                          // ds:0x888B3A0
         scaled = 32767.0f;
     else if (!(scaled >= -32767.0f))                // ds:0x888B3A4, via fcmovbe
         scaled = -32767.0f;
 
-    return (float)(short)(int)scaled / 100.0f;
+    return (float)(short)(int)scaled / stepsPerUnit;
 #endif
 }
 
@@ -64,10 +64,11 @@ void PlayerAction::setAxis(const io::PlayerInput& input, int axis)
             value = input.inputs[axis];
     }
 
+    const float steps = axisStepsPerUnit();
 #if DEDICATED && !defined(_MSC_VER)
-    m_axis[axis] = action_arithmetic::encodeQuantized(convertAxisToInternalResolution(value));
+    m_axis[axis] = action_arithmetic::encodeQuantized(convertAxisToInternalResolution(value, steps), steps);
 #else
-    m_axis[axis] = (short)(int)(convertAxisToInternalResolution(value) * 100.0f);
+    m_axis[axis] = (short)(int)(convertAxisToInternalResolution(value, steps) * steps);
 #endif
 }
 
@@ -79,10 +80,13 @@ void PlayerAction::set(const PlayerAction& other)
     m_buttonMaskLow  = other.m_buttonMaskLow;    // +0x10
     m_buttonMaskHigh = other.m_buttonMaskHigh;   // +0x14
     m_inputIndex = other.m_inputIndex;   // +0x00, copied last
-    m_flag       = other.m_flag;         // +0x18; m_pad19 is NOT copied
+    m_flag       = other.m_flag;         // +0x18; padding is not copied
+    m_pad19[0]   = other.m_pad19[0];     // [CHOSEN, not recovered] the axis step size
 }
-void PlayerAction::set(const io::PlayerInput& input)
+void PlayerAction::set(const io::PlayerInput& input, bool fineAxis)
 {
+    setFineAxis(fineAxis);                       // [CHOSEN, not recovered] before the axes are stored
+
     for (int axis = 0; axis <= 5; ++axis)
         setAxis(input, axis);
 
@@ -187,9 +191,9 @@ void PlayerAction::getAxis(io::PlayerInput& out, int axis) const
 {
     setInputIsMapped(out, axis, true);
 #if DEDICATED && !defined(_MSC_VER)
-    setInput(out,axis,bf2x87::store(bf2x87::div(bf2x87::wide(m_axis[axis]),bf2x87::wide(100))));
+    setInput(out,axis,bf2x87::store(bf2x87::div(bf2x87::wide(m_axis[axis]),bf2x87::wide(axisStepsPerUnit()))));
 #else
-    setInput(out, axis, (float)m_axis[axis] / 100.0f);   // ds:0x88844B8 = 100.0f
+    setInput(out, axis, (float)m_axis[axis] / axisStepsPerUnit());
 #endif
 }
 

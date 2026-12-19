@@ -5,6 +5,7 @@
 // the numbers below are taken, so builds with different feature sets stay wire compatible:
 //   message ids  1, 6 and capability bits 0, 1, 5, 6: hit registration (server-confirmed hits)
 //   message ids  2, 4, 5, 7 and capability bits 2, 3, 4, 7: kill feed details
+//   message id   21         and capability bit  21:         finer axis steps (openbf2.fineMouse)
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
 // bf2_w32ded.exe, the Linux bf2) registers a category 7 handler, and EventManager::postEvent releases
@@ -19,6 +20,10 @@
 // connection that announced the matching capability; the client uses a server feature only when the
 // welcome announced it. A vanilla server never answers: after kWelcomeTimeoutSeconds the client
 // treats the server as vanilla.
+//
+// Finer axis steps: player actions travel outside the event stream, so the client names the first
+// input index that uses the new step size (MSG_FINE_AXIS_FROM), a few seconds ahead. Both sides
+// apply the same rule to the index of each action.
 #ifndef GAME_COMMON_OPENBF2CHANNEL_H
 #define GAME_COMMON_OPENBF2CHANNEL_H
 
@@ -40,7 +45,8 @@ enum MessageType
     MSG_HIT_DETAILS   = 1,   // server -> shooter (and others, CAP_OTHERS_HIT_DETAILS): a projectile
                              //   hit on a soldier, HitDetails
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
-    MSG_REAL_SHOT     = 6    // server -> every CAP_REAL_SHOTS client but the shooter: RealShot
+    MSG_REAL_SHOT     = 6,   // server -> every CAP_REAL_SHOTS client but the shooter: RealShot
+    MSG_FINE_AXIS_FROM = 21  // client -> server: FineAxisFrom
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
@@ -60,7 +66,9 @@ enum Capability
     // MSG_REAL_SHOT: the server's own position and velocity of every non-networked projectile another
     // shooter fires near the client. A client that holds this bit from the server's welcome creates
     // no projectiles of its own for other shooters and launches these instead.
-    CAP_REAL_SHOTS = 1u << 6
+    CAP_REAL_SHOTS = 1u << 6,
+    // Client: can send finer axis steps. Server: accepts them now.
+    CAP_FINE_AXIS = 1u << 21
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -116,6 +124,21 @@ struct RealShot
 };
 const unsigned char kRealShotVersion = 1;
 
+// MSG_FINE_AXIS_FROM payload, 8 bytes.
+struct FineAxisFrom
+{
+    unsigned char version;            // kFineAxisVersion
+    unsigned char fine;               // 1 = finer steps from firstIndex on, 0 = retail steps
+    unsigned char reserved[2];        // 0
+    int           firstIndex;         // PlayerAction input index
+};
+const unsigned char kFineAxisVersion = 1;
+
+// openbf2.fineMouse, default 0. Client: use finer steps when the server accepts them. Server: offer
+// them. Both sides can change it while connected.
+bool fineAxisEnabled();
+void setFineAxisEnabled(bool enabled);
+
 // ---- Server ----
 
 // Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
@@ -135,6 +158,9 @@ unsigned int serverCapabilities();
 
 // Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
 void serverCapabilitiesChanged();
+
+// True when the action with this input index from this connection uses finer steps.
+bool serverFineAxis(int connectionId, int inputIndex);
 
 // The soldier collision test records the lag-compensated transform it hit a soldier with
 // (Physics/SoldierResponse.cpp); the hit-details sender reads it back for the same soldier. Only the
@@ -192,6 +218,10 @@ unsigned int clientServerCapabilities();
 // True on a pure client when shooter is another player (remote, or null) and the server's welcome
 // announced CAP_REAL_SHOTS: that shooter's non-networked projectiles come from MSG_REAL_SHOT.
 bool clientReceivesRealShots(const world::IPlayer* shooter);
+
+// Whether the local action with this input index uses finer steps. Call once per sampled action;
+// it sends the announcement when the wanted step size changes.
+bool clientFineAxis(int inputIndex);
 
 } // namespace openbf2_channel
 } // namespace hfe
