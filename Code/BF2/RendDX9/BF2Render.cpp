@@ -105,6 +105,10 @@
 #include <algorithm>
 #include <cstring>
 #include <new>
+#include <memory>
+#if defined(_WIN32)
+#include <dbghelp.h>        // [TEMP] HangWatch
+#endif
 #include <math.h>
 #include <stddef.h>
 #include "../Core/FrameTiming.h"         // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
@@ -3479,8 +3483,70 @@ void Renderer::presentTail(bool doPresent)
 }
 
 
+// [TEMP] A frame that does not end: after 15 s one small dump of all threads, beside the log of openbf2.mt (BF2_MT_LOG) or in the
+// working folder. The client hung twice on 2026-12-19 inside renderFrame. [RETIRE-WHEN: client-hang-explained]
+namespace {
+class HangWatch
+{
+public:
+    struct Frame
+    {
+        Frame()  { start(); s_inside.fetch_add(1, std::memory_order_acq_rel); }
+        ~Frame() { s_inside.fetch_add(1, std::memory_order_acq_rel); }
+    };
+private:
+    static std::atomic<unsigned int> s_inside;      // odd while renderFrame runs
+    static void start()
+    {
+#if defined(_WIN32)
+        static bool s_started = false;
+        if (s_started)
+            return;
+        s_started = true;
+        HMODULE pinned = 0;                         // the thread runs until the process ends
+        ::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<const char*>(&s_inside), &pinned);
+        std::thread(&HangWatch::watch).detach();
+#endif
+    }
+#if defined(_WIN32)
+    static void watch()
+    {
+        unsigned int last = 0, seconds = 0;
+        for (;;)
+        {
+            ::Sleep(1000);
+            const unsigned int now = s_inside.load(std::memory_order_acquire);
+            seconds = (now & 1u) && now == last ? seconds + 1u : 0u;
+            last = now;
+            if (seconds == 15u)
+                write();
+        }
+    }
+    static void write()
+    {
+        char path[MAX_PATH + 32] = { 0 };
+        const DWORD length = ::GetEnvironmentVariableA("BF2_MT_LOG", path, MAX_PATH);
+        char* const slash = length && length < MAX_PATH ? std::strrchr(path, '\\') : 0;
+        std::sprintf(slash ? slash + 1 : path, "client-hang-%lu.dmp", ::GetTickCount());
+        const HMODULE library = ::LoadLibraryA("dbghelp.dll");
+        typedef BOOL (WINAPI* WriteFn)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION, PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
+        const WriteFn writeDump = library ? reinterpret_cast<WriteFn>(::GetProcAddress(library, "MiniDumpWriteDump")) : 0;
+        const HANDLE file = writeDump ? ::CreateFileA(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0) : INVALID_HANDLE_VALUE;
+        if (file == INVALID_HANDLE_VALUE)
+            return;
+        const BOOL done = writeDump(::GetCurrentProcess(), ::GetCurrentProcessId(), file,
+            static_cast<MINIDUMP_TYPE>(MiniDumpWithThreadInfo | MiniDumpWithDataSegs | MiniDumpWithIndirectlyReferencedMemory), 0, 0, 0);
+        ::CloseHandle(file);
+        ::renddx9abi::logf("[hang] a frame has run for 15 s; dump %s: %s", done ? "written" : "failed", path);
+    }
+#endif
+};
+std::atomic<unsigned int> HangWatch::s_inside(0);
+}
+
 bool Renderer::renderFrame(double time, float deltaTime)
 {
+    const HangWatch::Frame hangWatch;
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
 
     // [CHOSEN, not recovered] 005 render 6 (frame ring): the previous frame's draw may still run. This frame starts with the work that touches
