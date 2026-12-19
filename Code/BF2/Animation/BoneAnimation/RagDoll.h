@@ -312,6 +312,7 @@ public:
     int m_deathBone;
     float m_deathAge;
     bool m_deathRunning;
+    bool m_deathCrouched;
     hfe::Vec3 m_deathDir;                        // horizontal, the way the hit pushes
     hfe::Vec3 m_deathRun;                        // horizontal, the way the soldier moved
 

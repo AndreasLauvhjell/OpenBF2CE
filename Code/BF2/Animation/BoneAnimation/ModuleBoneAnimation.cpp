@@ -403,6 +403,7 @@ void rdOpenBf2DeathMotion(float time, float buckle, float arms)
     anim::ragdoll_settings::setDeathMotion(time, buckle, arms);
 }
 void rdOpenBf2JointDamping(float falling, float down) { anim::ragdoll_settings::setJointDamping(falling, down); }
+void rdOpenBf2LegKickDamping(float rate) { anim::ragdoll_settings::setLegKickDamping(rate); }
 void rdOpenBf2KneeLie(float bend, float time) { anim::ragdoll_settings::setKneeLie(bend, time); }
 void rdOpenBf2KneeGroundRate(float v) { anim::ragdoll_settings::setKneeGroundRate(v); }
 void rdOpenBf2LimitPasses(int n)       { anim::ragdoll_settings::setLimitPasses(n); }
@@ -503,6 +504,7 @@ BF2_CONSOLE_METHOD_2_ACTIVE(openbf2KneeMin, rdOpenBf2KneeMin, ragDollTemplate() 
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2DeathModel, rdOpenBf2DeathModel, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_3(openbf2DeathMotion, rdOpenBf2DeathMotion, ragDollTemplate() != 0, float, float, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_2_ACTIVE(openbf2JointDamping, rdOpenBf2JointDamping, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_1_ACTIVE(openbf2LegKickDamping, rdOpenBf2LegKickDamping, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_2_ACTIVE(openbf2KneeLie, rdOpenBf2KneeLie, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2KneeGroundRate, rdOpenBf2KneeGroundRate, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2LimitPasses, rdOpenBf2LimitPasses, ragDollTemplate() != 0, int, kBoneAnimConsoleTag)

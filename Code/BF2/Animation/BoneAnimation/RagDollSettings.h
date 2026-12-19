@@ -87,6 +87,7 @@ struct Tuning
     float buckleTime;       // over how many seconds
     float armStrength;      // how fast the hands move to the wound or the ground, per second
     float jointDamping;     // joint friction while falling, per second
+    float legKickDamping;   // per second, on lower legs that rise above a lying trunk (0 = off)
     float jointDampingDown; // the same once the body lies
     float kneeLie;          // largest knee bend of a lying body's raised leg, kneeFlex or more = off
     float kneeLieTime;      // seconds over which the bound comes down from kneeFlex
@@ -145,6 +146,7 @@ inline Tuning makeDefaultTuning()
     t.armStrength = 9.0f;
     t.jointDamping = 3.0f;
     t.jointDampingDown = 9.0f;
+    t.legKickDamping = 20.0f;
     t.kneeLie = 60.0f;                // knees or feet left in the air on the back or face down
     t.kneeLieTime = 1.0f;             // about 80 degrees per second: seen to sink, not to jump       // the ground and the distance limits undo a slow correction
     t.elbowRate = 360.0f;
@@ -308,6 +310,7 @@ inline void setJointDamping(float falling, float down)
     tuning().jointDamping = clamped(falling, 0.0f, 50.0f);
     tuning().jointDampingDown = clamped(down, 0.0f, 50.0f);
 }
+inline void setLegKickDamping(float rate) { tuning().legKickDamping = clamped(rate, 0.0f, 100.0f); }
 inline void setKneeLie(float bend, float time)
 {
     tuning().kneeLie = clamped(bend, 30.0f, 160.0f);

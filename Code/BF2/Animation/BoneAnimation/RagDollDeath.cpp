@@ -194,6 +194,25 @@ void RagDoll::startDeath(int bone, const Vec3& direction, float power)
         }
     }
 
+    // A crouched body has nothing left to buckle and folds down on its own legs: topple the trunk.
+    const int hipIndex = m_template->findParticleIndex(1);
+    const int ankleIndex = m_template->findParticleIndex(4);
+    const bool crouched = framed && !lying && hipIndex >= 0 && ankleIndex >= 0
+                          && m_particles[hipIndex].m_position.y - m_particles[ankleIndex].m_position.y < 0.65f;
+    m_deathCrouched = crouched;
+    if (crouched)
+    {
+        const Vec3 ahead = unit(make(forward.x, 0.0f, forward.z), forward);
+        const Vec3 topple = unit(add(m_deathDir, mul(right, bone == 31 || bone == 6 || bone == 7 ? -0.6f : 0.6f)), ahead);
+        static const int trunk[] = { 15, 31, 47 };
+        for (int i = 0; i < 3; ++i)
+        {
+            const int index = m_template->findParticleIndex(trunk[i]);
+            if (index >= 0 && !(m_isClient && m_particles[index].m_netControlled))
+                addSpeed(m_particles[index], mul(topple, 1.3f), step);
+        }
+    }
+
     // A runner whose legs stop: the feet stay behind and the trunk keeps going.
     if (m_deathRunning && (m_deathKind == DEATH_LEG || m_deathKind == DEATH_TRUNK))
     {
@@ -289,6 +308,29 @@ void RagDoll::applyDeathMotion(float step)
         ++touching;
     applyJointDamping(down && touching >= 3 ? tune.jointDampingDown : tune.jointDamping, step);
 
+    // Lower legs that flip up after the trunk has landed lose that speed: limp legs do not kick.
+    if (down && touching >= 2 && tune.legKickDamping > 0.0f)
+    {
+        static const int legs[4] = { 2, 4, 7, 9 };
+        const float keep = expf(-tune.legKickDamping * step);
+        for (int i = 0; i < 4; ++i)
+        {
+            const int index = m_template->findParticleIndex(legs[i]);
+            if (index < 0 || (m_isClient && m_particles[index].m_netControlled))
+                continue;
+            Particle& p = m_particles[index];
+            const float rising = p.m_position.y - p.m_oldPosition.y;
+            if (rising > 0.0f && p.m_position.y > hips.y + 0.05f)
+                p.m_oldPosition.y += rising * (1.0f - keep);
+            // A thigh that stands up from a lying trunk balances there: tip it back toward the feet.
+            if ((legs[i] == 2 || legs[i] == 7) && p.m_position.y > hips.y + 0.2f)
+            {
+                const Vec3 feetward = unit(make(-up.x, 0.0f, -up.z), make(0.0f, 0.0f, 0.0f));
+                addSpeed(p, mul(add(mul(feetward, 8.0f), make(0.0f, -4.0f, 0.0f)), step), step);
+            }
+        }
+    }
+
     // A lying body and a head shot get no motion of their own: they are limp.
     const float time = tune.deathTime;
     if (m_deathKind == DEATH_LYING || time <= 0.0f || t >= time)
@@ -301,7 +343,7 @@ void RagDoll::applyDeathMotion(float step)
     const float frontal = dot(fall, ahead);          // 1 = falls on its face
 
     // The legs give way first.
-    if (t < tune.buckleTime && !down)
+    if (t < tune.buckleTime && !down && !m_deathCrouched)
     {
         const float give = tune.buckleSpeed * step / tune.buckleTime;
         float left = 1.0f, rightLeg = 1.0f;

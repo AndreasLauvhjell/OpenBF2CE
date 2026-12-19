@@ -295,6 +295,7 @@ RagDoll::RagDoll(RagDollTemplate& templ)
     m_deathBone = -1;
     m_deathAge = 0.0f;
     m_deathRunning = false;
+    m_deathCrouched = false;
     setVec(m_deathDir, 0.0f, 0.0f, 0.0f);
     setVec(m_deathRun, 0.0f, 0.0f, 0.0f);
     m_age = 0.0f;
