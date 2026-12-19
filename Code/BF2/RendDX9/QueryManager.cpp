@@ -20,6 +20,7 @@
 #include <set>
 #include <stddef.h>
 #include "DeviceStream.h"    // openbf2.mt.deviceThread
+#include "../Core/Mt/MtSwitches.h"
 
 namespace dice {
 namespace hfe {
@@ -403,6 +404,45 @@ void queryIssueEnd(void* query)
     }
 }
 
+// [CHOSEN, not recovered] openbf2.mt.fenceLimit: the wait below ends when the graphics card has not answered for a second. Retail waits
+// for ever: on 2026-12-19 the client froze there at the moment Windows woke the screen. After one wait that ran out, the
+// next ones are short until the card answers again. What the device says about itself is logged.
+static bool fenceWaitOver(long long start)
+{
+    static bool s_silent = false;       // the last wait ran out
+    static unsigned int s_count = 0;
+    if (!start)
+    {
+        s_silent = false;
+        return false;
+    }
+    const long long waited = ::dice::hfe::mt::nowNs() - start;
+    if (waited > 20000000ll)
+        ::Sleep(1);
+    if (waited < (s_silent ? 50000000ll : 1000000000ll) || !::dice::hfe::mt::value(::dice::hfe::mt::FenceLimit))
+        return false;
+    s_silent = true;
+    if (++s_count <= 5u || s_count % 200u == 0u)
+    {
+        IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
+        ::renddx9abi::logf("[fence] no answer from the graphics card for %.0f ms (time %u), device state %08lx", waited * 1e-6, s_count,
+                           device ? static_cast<unsigned long>(device->TestCooperativeLevel()) : 0ul);
+    }
+    return true;
+}
+
+// [TEMP] BF2_TEST_FENCE=<n>: from fence n on, 40 fences get no answer.
+static bool fenceTestSilent()
+{
+    static const char* const from = std::getenv("BF2_TEST_FENCE");
+    static const unsigned int first = from ? static_cast<unsigned int>(std::atoi(from)) : 0u;
+    static unsigned int s_fence = 0;
+    if (!first)
+        return false;
+    ++s_fence;
+    return s_fence >= first && s_fence < first + 40u;
+}
+
 // PE 0x100040F0
 void queryWaitDone(void* query)
 {
@@ -410,9 +450,17 @@ void queryWaitDone(void* query)
     unsigned char* issued = &q->issued();                  // +0x19
     if (*issued)
     {
-        while (deviceQueryGetData(q->d3dQuery(), 0, 0, D3DGETDATA_FLUSH) == S_FALSE)
+        const bool testSilent = fenceTestSilent();
+        long long start = 0;
+        bool over = false;
+        while (!over && (deviceQueryGetData(q->d3dQuery(), 0, 0, D3DGETDATA_FLUSH) == S_FALSE || testSilent))
         {
+            if (!start)
+                start = ::dice::hfe::mt::nowNs();
+            over = fenceWaitOver(start);
         }
+        if (!over)
+            fenceWaitOver(0);
         *issued = 0;
     }
 }
