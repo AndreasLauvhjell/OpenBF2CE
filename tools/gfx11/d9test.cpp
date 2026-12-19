@@ -19,6 +19,7 @@ namespace {
 const UINT kSize = 64;
 std::string g_out = ".";
 int g_failures = 0;
+int g_compared = 0, g_changed = 0;
 
 struct Backend {
     bool ours = false;
@@ -166,6 +167,29 @@ int difference(uint32_t a, uint32_t b)
     return out;
 }
 
+// BF2_D9TEST_KEEP=<folder> stores every picture of the layer; BF2_D9TEST_SAME=<folder> requires the same bytes.
+void keepOrCompare(const std::string& name, const std::vector<uint32_t>& picture)
+{
+    const size_t bytes = picture.size() * 4;
+    if (const char* folder = std::getenv("BF2_D9TEST_KEEP")) {
+        FILE* f = nullptr;
+        fopen_s(&f, (std::string(folder) + "\\" + name + ".raw").c_str(), "wb");
+        if (f) { fwrite(picture.data(), 1, bytes, f); fclose(f); }
+    }
+    if (const char* folder = std::getenv("BF2_D9TEST_SAME")) {
+        FILE* f = nullptr;
+        fopen_s(&f, (std::string(folder) + "\\" + name + ".raw").c_str(), "rb");
+        std::vector<uint32_t> old(picture.size());
+        const bool read = f && fread(old.data(), 1, bytes, f) == bytes;
+        if (f) fclose(f);
+        ++g_compared;
+        if (!read || old != picture) {
+            std::printf("CHANGED %s\n", name.c_str());
+            ++g_changed;
+        }
+    }
+}
+
 typedef std::function<void(Backend&)> Case;
 
 // `allowed` is the number of pixels that may differ by more than `tolerance`.
@@ -182,6 +206,7 @@ void run(Backend& real, Backend& ours, IDirect3DStateBlock9* realState, IDirect3
     scene(ours);
     ours.device->EndScene();
     const std::vector<uint32_t> a = read(real), b = read(ours);
+    keepOrCompare(name, b);
     int count = 0, worst = 0, first = -1;
     for (UINT i = 0; i < kSize * kSize; ++i) {
         const int d = difference(a[i], b[i]);
@@ -960,6 +985,7 @@ int main(int argc, char** argv)
     imageCases(real, ours, realState, ourState);
     asmCases(real, ours, realState, ourState);
     windowCase(window);
+    if (g_compared) std::printf("%d picture(s) compared with the reference, %d changed\n", g_compared, g_changed);
     std::printf("%d failure(s), %u unimplemented call(s)\n", g_failures, bf2d9::stubCount());
     return g_failures ? 1 : 0;
 }
