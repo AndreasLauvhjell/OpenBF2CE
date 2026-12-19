@@ -492,6 +492,7 @@ void vertexBufferSetD3D(void* wrapper, IDirect3DVertexBuffer9* buffer)
 }
 
 bool vertexBufferUnlock(void* wrapper);
+bool indexBufferUnlock(void* wrapper);
 
 // Locks in vertex units and returns null on failure. Dynamic discard locks pass byte size zero.
 // Successful locks increment the wrapper's lock count.
