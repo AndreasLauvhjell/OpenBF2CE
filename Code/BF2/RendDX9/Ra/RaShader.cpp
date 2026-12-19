@@ -8,6 +8,7 @@
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "RaShader.h"
+#include "RaDirect.h"
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
 #include "../Texture.h"                    // EngineTexture - the engine-texture holder apply
 #include "../../Geom/MeshTemplate.h"       // geom::RaMaterialParameters - the constructor's temporary
@@ -23,7 +24,9 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include "../../Core/Mt/MtSwitches.h"
 #include "../../Core/FrameTiming.h"      // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
 
 namespace dice {
@@ -225,46 +228,38 @@ inline unsigned char* holderPayload(void* self)
 // off_101E1480 slot 0 - sub_10037E20: SetVector(handle, &value).
 int RD9_THUNK raApplyVec4(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetVector(
-        ::renddx9abi::d3dxHandle(handle),
-        reinterpret_cast<const D3DXVECTOR4*>(holderPayload(self))));
+    return raSetVector(effect, handle, reinterpret_cast<const float*>(holderPayload(self)));
 }
 
 // off_101E1488 slot 0 - sub_10037E40: SetTexture(handle, value) - the value IS the D3D base texture.
 int RD9_THUNK raApplyTexture(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetTexture(
-        ::renddx9abi::d3dxHandle(handle),
-        *reinterpret_cast<IDirect3DBaseTexture9**>(holderPayload(self))));
+    return raSetTexture(effect, handle, *reinterpret_cast<IDirect3DBaseTexture9**>(holderPayload(self)));
 }
 
 // off_101E148C slot 0 - sub_1003A170: SetFloat(handle, value).
 int RD9_THUNK raApplyFloat(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetFloat(
-        ::renddx9abi::d3dxHandle(handle), *reinterpret_cast<const float*>(holderPayload(self))));
+    return raSetFloat(effect, handle, *reinterpret_cast<const float*>(holderPayload(self)));
 }
 
 // off_101E1494 slot 0 - sub_1003A1A0: SetFloatArray(handle, value, 3).
 int RD9_THUNK raApplyVec3(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetFloatArray(
-        ::renddx9abi::d3dxHandle(handle), reinterpret_cast<const float*>(holderPayload(self)), 3u));
+    return raSetFloats(effect, handle, reinterpret_cast<const float*>(holderPayload(self)), 3u);
 }
 
 // off_101E149C slot 0 - sub_1003A1C0: SetFloatArray(handle, value, 2).  This is the table the
 // material block installs at its +0x140 ("NormalUnpack"), so that holder is a TWO-float one.
 int RD9_THUNK raApplyVec2(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetFloatArray(
-        ::renddx9abi::d3dxHandle(handle), reinterpret_cast<const float*>(holderPayload(self)), 2u));
+    return raSetFloats(effect, handle, reinterpret_cast<const float*>(holderPayload(self)), 2u);
 }
 
 // off_101E14A8 slot 0 - sub_1003A1E0: SetInt(handle, value).
 int RD9_THUNK raApplyInt(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetInt(
-        ::renddx9abi::d3dxHandle(handle), *reinterpret_cast<const int*>(holderPayload(self))));
+    return raSetInt(effect, handle, *reinterpret_cast<const int*>(holderPayload(self)));
 }
 
 // off_101E14BC slot 0 - sub_1003A140: nothing (and 0) for a null texture, else SetTexture(handle,
@@ -274,15 +269,13 @@ int RD9_THUNK raApplyEngineTexture(void* self RD9_THUNK_EDX, void* effect, void*
     EngineTexture* const texture = *reinterpret_cast<EngineTexture**>(holderPayload(self));
     if (!texture)
         return 0;
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetTexture(
-        ::renddx9abi::d3dxHandle(handle), texture->baseTexture));
+    return raSetTexture(effect, handle, texture->baseTexture);
 }
 
 // off_101E1E78 slot 0 - sub_10046580: SetBool(handle, byte).
 int RD9_THUNK raApplyBool(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetBool(
-        ::renddx9abi::d3dxHandle(handle), static_cast<BOOL>(*holderPayload(self))));
+    return raSetBool(effect, handle, *holderPayload(self));
 }
 
 // off_101E1E80 slot 0 - sub_100465A0 -> sub_100465C0: SetVector(handle, {f, f, f, f}).
@@ -291,8 +284,7 @@ int RD9_THUNK raApplyFloatSplat(void* self RD9_THUNK_EDX, void* effect, void* ha
 {
     const float f = *reinterpret_cast<const float*>(holderPayload(self));
     const float splat[4] = { f, f, f, f };
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetVector(
-        ::renddx9abi::d3dxHandle(handle), reinterpret_cast<const D3DXVECTOR4*>(splat)));
+    return raSetVector(effect, handle, splat);
 }
 
 // off_101E1E88 slot 0 - sub_10046450.  The holder is {vptr, lightsHolder, resolver}: the resolver
@@ -304,8 +296,7 @@ int RD9_THUNK raApplyLightRecordResolved(void* self RD9_THUNK_EDX, void* effect,
     void** const words = static_cast<void**>(self);
     void* const record = reinterpret_cast<ResolveFn>(words[2])(
         static_cast<unsigned char*>(words[1]) + offsetof(RaParamRef, value));   // +0x04
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetValue(
-        ::renddx9abi::d3dxHandle(handle), record, 68u));
+    return raSetValue(effect, handle, record, 68u);
 }
 
 // off_101E1E8C slot 0 - sub_100465F0: SetMatrixPointerArray(handle, pointers, count), the pair's
@@ -313,16 +304,13 @@ int RD9_THUNK raApplyLightRecordResolved(void* self RD9_THUNK_EDX, void* effect,
 int RD9_THUNK raApplyMatrixPointerArray(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
     const RaParamPair* const pair = static_cast<const RaParamPair*>(self);
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetMatrixPointerArray(
-        ::renddx9abi::d3dxHandle(handle), reinterpret_cast<const D3DXMATRIX**>(pair->a), pair->b));
+    return raSetMatrixPointers(effect, handle, reinterpret_cast<const float* const*>(pair->a), static_cast<unsigned int>(pair->b));
 }
 
 // off_101E1E94 slot 0 - sub_10046620: SetMatrix(handle, &value).
 int RD9_THUNK raApplyMat4(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetMatrix(
-        ::renddx9abi::d3dxHandle(handle),
-        reinterpret_cast<const D3DXMATRIX*>(holderPayload(self))));
+    return raSetMatrix(effect, handle, reinterpret_cast<const float*>(holderPayload(self)));
 }
 
 // off_101E1E9C slot 0 - sub_100469F0 -> sub_10046A10: SetValue(handle, bytes, count), and
@@ -332,11 +320,8 @@ int RD9_THUNK raApplyBytes(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
     const std::vector<unsigned char>& v = static_cast<const RaParamVector*>(self)->value;
     if (v.data())
-        return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetValue(
-            ::renddx9abi::d3dxHandle(handle), v.data(),
-            static_cast<unsigned int>(v.size())));
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetValue(
-        ::renddx9abi::d3dxHandle(handle), 0, 0u));
+        return raSetValue(effect, handle, v.data(), static_cast<unsigned int>(v.size()));
+    return raSetValue(effect, handle, 0, 0u);
 }
 
 // off_101E1EA4 slot 0 - sub_10046BC0: SetMatrixArray(handle, first, bytes / 64) (sub_10046410).
@@ -344,8 +329,7 @@ int RD9_THUNK raApplyMat4Array(void* self RD9_THUNK_EDX, void* effect, void* han
 {
     const std::vector<unsigned char>& v = static_cast<const RaParamVector*>(self)->value;
     const unsigned int count = static_cast<unsigned int>(v.size()) >> 6;
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetMatrixArray(
-        ::renddx9abi::d3dxHandle(handle), reinterpret_cast<const D3DXMATRIX*>(v.data()), count));
+    return raSetMatrixArray(effect, handle, reinterpret_cast<const float*>(v.data()), count);
 }
 
 // off_101E1EAC slot 0 - sub_10046BF0: SetVectorArray(handle, first, bytes / 16) (sub_10046430).
@@ -353,15 +337,13 @@ int RD9_THUNK raApplyVec4Array(void* self RD9_THUNK_EDX, void* effect, void* han
 {
     const std::vector<unsigned char>& v = static_cast<const RaParamVector*>(self)->value;
     const unsigned int count = static_cast<unsigned int>(v.size()) >> 4;
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetVectorArray(
-        ::renddx9abi::d3dxHandle(handle), reinterpret_cast<const D3DXVECTOR4*>(v.data()), count));
+    return raSetVectorArray(effect, handle, reinterpret_cast<const float*>(v.data()), count);
 }
 
 // off_101DD3FC slot 0 - sub_1000BE00: SetValue(handle, pointer, 68) - the pointed-at RaLightRecord.
 int RD9_THUNK raApplyLightRecordPointer(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<int>(static_cast<ID3DXEffect*>(effect)->SetValue(
-        ::renddx9abi::d3dxHandle(handle), *reinterpret_cast<void**>(holderPayload(self)), 68u));
+    return raSetValue(effect, handle, *reinterpret_cast<void**>(holderPayload(self)), 68u);
 }
 
 #define RD9_RA_HOLDER_TABLE(name, apply, destroy)                        \
@@ -1208,6 +1190,9 @@ namespace {
 // clip planes are never released after use in retail.  Kept as the word it is.
 unsigned int g_raReleaseClipPlanesAfterUse = 0;
 
+// [CHOSEN, not recovered] The bindings of the shader between begin and end, null while its parameters go through the effect.
+RaTechniqueBindings* g_raBindings = 0;
+
 } // anonymous namespace
 
 // Maps each valid effect technique's case-insensitive name hash to its handle.
@@ -1262,12 +1247,15 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
         {
             m_activeTechnique = m_technique;
         }
+        g_raBindings = ::dice::hfe::mt::value(::dice::hfe::mt::DirectParams) ? raDirectBindings(this) : 0;   // [CHOSEN, not recovered]
         stateManagerPush();
         shaderManagerSetActiveRaEffect(m_effect);
         static_cast<ID3DXEffect*>(m_effect)->SetTechnique(
             ::renddx9abi::d3dxHandle(m_activeTechnique));
         static_cast<ID3DXEffect*>(m_effect)->Begin(&passes, 7u);
-        applyParameterSet(m_globalParameters, entry);            // sub_1004B210(this + 0x58)
+        applyParameterSet(m_globalParameters, entry, 0);         // sub_1004B210(this + 0x58)
+        if (passes != 1)
+            g_raBindings = 0;       // only pass 0 was asked about
     }
 
     return passes;
@@ -1291,12 +1279,14 @@ void RaShader::beginPass(unsigned int pass)
     ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrRaPasses);              // [TEMP]
     if (m_effect)
         static_cast<ID3DXEffect*>(m_effect)->BeginPass(pass);
+    raDirectPassActive(m_effect && g_raBindings);
 }
 
 // PE 0x1004AF10.
 void RaShader::endPass()
 {
     ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaEnd);   // [TEMP]
+    raDirectPassActive(false);
     if (m_effect)
         static_cast<ID3DXEffect*>(m_effect)->EndPass();
 }
@@ -1307,7 +1297,7 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
 {
     ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaApplyInstance);   // [TEMP]
     if (m_effect)
-        applyParameterSet(m_instanceParameters, entry);           // sub_1004B210(this + 0x08)
+        applyParameterSet(m_instanceParameters, entry, g_raBindings ? g_raBindings->instances : 0);           // sub_1004B210(this + 0x08)
 
     std::vector<unsigned char>& planes = entry->lighting.tail0FC;
     const unsigned int planeCount = static_cast<unsigned int>(planes.size()) / 16;
@@ -1323,26 +1313,26 @@ void RaShader::applyTemplateParameters(RenderQueueEntry* entry)
 {
     ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaApplyTemplate);   // [TEMP]
     if (m_effect)
-        applyParameterSet(m_templateParameters, entry);           // sub_1004B210(this + 0xA8)
+        applyParameterSet(m_templateParameters, entry, g_raBindings ? g_raBindings->templates : 0);           // sub_1004B210(this + 0xA8)
 }
 
 // sub_1004B210, PE 0x1004B210.  One five-vector set against the entry's blocks, in the shipped
 // order: the material block, the object block, the process-wide RaShaderConstants, the light
 // array, the lighting block.
-void RaShader::applyParameterSet(std::vector<RaBoundParameter>* set, RenderQueueEntry* entry)
+void RaShader::applyParameterSet(std::vector<RaBoundParameter>* set, RenderQueueEntry* entry, std::vector<RaDirectBinding>* bindings)
 {
-    applyParameterVector(entry->materialParameters, set[0]);
-    applyParameterVector(entry->objectParameters,   set[1]);
-    applyParameterVector(g_raShaderConstants,       set[2]);      // dword_1023DDBC
-    applyParameterVector(&entry->lightArray,        set[4]);
-    applyParameterVector(&entry->lighting,          set[3]);
+    applyParameterVector(entry->materialParameters, set[0], bindings ? &bindings[0] : 0);
+    applyParameterVector(entry->objectParameters,   set[1], bindings ? &bindings[1] : 0);
+    applyParameterVector(g_raShaderConstants,       set[2], bindings ? &bindings[2] : 0);      // dword_1023DDBC
+    applyParameterVector(&entry->lightArray,        set[4], bindings ? &bindings[4] : 0);
+    applyParameterVector(&entry->lighting,          set[3], bindings ? &bindings[3] : 0);
 }
 
 // sub_1004D280, PE 0x1004D280.  For every 80-byte bound parameter: its registry index, through the
 // block's own offset vector (the word after the block's vptr -> std::vector<int>), names the byte
 // offset of the holder inside the block; the holder's slot 0 applies it to this shader's effect
 // under the bound D3DXHANDLE.  No null test on the block, the registry or the holder, as shipped.
-void RaShader::applyParameterVector(void* block, const std::vector<RaBoundParameter>& parameters)
+void RaShader::applyParameterVector(void* block, const std::vector<RaBoundParameter>& parameters, std::vector<RaDirectBinding>* bindings)
 {
     const unsigned int count = static_cast<unsigned int>(parameters.size());
     if (!count)
@@ -1353,6 +1343,20 @@ void RaShader::applyParameterVector(void* block, const std::vector<RaBoundParame
     struct BlockHeader { void* vptr; const std::vector<int>* registry; };
     unsigned char* const bytes = static_cast<unsigned char*>(block);
     const std::vector<int>& offsets = *reinterpret_cast<const BlockHeader*>(bytes)->registry;
+    if (bindings)       // [CHOSEN, not recovered] openbf2.mt.directParams
+    {
+        const RaBoundParameter* bound = &parameters[0];
+        RaDirectBinding* binding = &(*bindings)[0];
+        const int* const offset = &offsets[0];
+        for (unsigned int i = 0; i < count; ++i, ++bound, ++binding)
+        {
+            if (binding->kind == RaDirectBinding::Unused)
+                continue;
+            unsigned char* const holder = bytes + offset[bound->offset];
+            reinterpret_cast<ApplyFn>((*reinterpret_cast<void***>(holder))[0])(holder, 0, binding);
+        }
+        return;
+    }
     for (unsigned int i = 0; i < count; ++i)
     {
         const RaBoundParameter& bound = parameters[i];
@@ -1360,6 +1364,40 @@ void RaShader::applyParameterVector(void* block, const std::vector<RaBoundParame
         reinterpret_cast<ApplyFn>((*reinterpret_cast<void***>(holder))[0])(
             holder, m_effect, bound.handle);
     }
+}
+
+// [TEMP] BF2_RA_VERIFY: sets the same entry through the effect as well and names every register and stage that then differs.
+void RaShader::verifyDirect(RenderQueueEntry* entry)
+{
+    static float before[480][4], after[480][4];
+    static unsigned long long s_draws = 0, s_bad = 0;
+    void* texturesBefore[16];
+    void* texturesAfter[16];
+    stateManagerCopyMirrors(before, texturesBefore);
+    applyParameterSet(m_templateParameters, entry, 0);
+    applyParameterSet(m_instanceParameters, entry, 0);
+    static_cast<ID3DXEffect*>(m_effect)->CommitChanges();
+    stateManagerCopyMirrors(after, texturesAfter);
+    bool bad = false;
+    for (int i = 0; i < 480; ++i)
+        if (::memcmp(before[i], after[i], 16) != 0)
+        {
+            if (!bad && s_bad < 60)
+                ::renddx9abi::logf("[raDirect] DIFFERS %s %c%d: direct %g %g %g %g, effect %g %g %g %g", m_name.c_str(), i < 256 ? 'c' : 'p', i < 256 ? i : i - 256,
+                                   before[i][0], before[i][1], before[i][2], before[i][3], after[i][0], after[i][1], after[i][2], after[i][3]);
+            bad = true;
+        }
+    for (int i = 0; i < 16; ++i)
+        if (texturesBefore[i] != texturesAfter[i])
+        {
+            if (!bad && s_bad < 60)
+                ::renddx9abi::logf("[raDirect] DIFFERS %s stage %d: direct %p, effect %p", m_name.c_str(), i, texturesBefore[i], texturesAfter[i]);
+            bad = true;
+        }
+    s_bad += bad;
+    if (++s_draws % 200000 == 0)
+        ::renddx9abi::logf("[raDirect] verified %llu draws, %llu differ", s_draws, s_bad);
+    stateManagerPreDrawApply();
 }
 
 // +0x18, sub_1004AF30 (0x8C B).  The material's primitive count decides everything; the vertex
@@ -1383,8 +1421,12 @@ void RaShader::draw(RenderQueueEntry* entry)
         ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaPreDraw);   // [TEMP]
         stateManagerPreDrawApply();
     }
+    static const bool s_verify = ::getenv("BF2_RA_VERIFY") != 0;                 // [TEMP]
+    if (s_verify && g_raBindings)
+        verifyDirect(entry);
     ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrRaDraws);   // [TEMP]
-    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::Clock::now();   // [TEMP]
+    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::file()
+        ? ::dice::hfe::detaillog::Clock::now() : ::dice::hfe::detaillog::Clock::time_point();   // [TEMP]
 
     const int startIndex  = reinterpret_cast<IntSlotFn>(slots[0x20 / 4])(material)
                           + static_cast<int>(entry->lighting.tail10C);

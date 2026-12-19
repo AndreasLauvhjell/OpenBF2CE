@@ -18,6 +18,7 @@
 #include "RendDX9Base.h"
 #include "Texture.h"
 #include "QueueProfiler.h"
+#include "Ra/RaDirect.h"
 #include "Ra/RaShader.h"
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/DebugMeshCommon.h"   // geom::debugmesh::equalVector, PE 0x10037DC0
@@ -257,37 +258,31 @@ inline unsigned char* raRecordPayload(void* self)
 // as the two stack arguments RaShader::applyParameterVector passes to every holder's slot 0.
 int RD9_THUNK raBindVec4(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<ID3DXEffect*>(effect)->SetVector(
-        ::renddx9abi::d3dxHandle(handle), reinterpret_cast<const D3DXVECTOR4*>(
-            raRecordPayload(self)));
+    return Ra::raSetVector(effect, handle, reinterpret_cast<const float*>(raRecordPayload(self)));
 }
 
 int RD9_THUNK raBindTexture(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
     IDirect3DBaseTexture9* const texture = *reinterpret_cast<IDirect3DBaseTexture9**>(
         raRecordPayload(self));
-    return static_cast<ID3DXEffect*>(effect)->SetTexture(
-        ::renddx9abi::d3dxHandle(handle), texture);
+    return Ra::raSetTexture(effect, handle, texture);
 }
 
 int RD9_THUNK raBindFloat(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
     const FLOAT value = *reinterpret_cast<const FLOAT*>(raRecordPayload(self));
-    return static_cast<ID3DXEffect*>(effect)->SetFloat(
-        ::renddx9abi::d3dxHandle(handle), value);
+    return Ra::raSetFloat(effect, handle, value);
 }
 
 int RD9_THUNK raBindVec3(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<ID3DXEffect*>(effect)->SetFloatArray(
-        ::renddx9abi::d3dxHandle(handle), reinterpret_cast<const float*>(
+    return Ra::raSetFloats(effect, handle, reinterpret_cast<const float*>(
             raRecordPayload(self)), 3);
 }
 
 int RD9_THUNK raBindVec2(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
-    return static_cast<ID3DXEffect*>(effect)->SetFloatArray(
-        ::renddx9abi::d3dxHandle(handle), reinterpret_cast<const float*>(
+    return Ra::raSetFloats(effect, handle, reinterpret_cast<const float*>(
             raRecordPayload(self)), 2);
 }
 
@@ -315,15 +310,13 @@ int RD9_THUNK raBindTransformedVec3(void* self RD9_THUNK_EDX, void* effect, void
     const float* const source = reinterpret_cast<const float*>(raRecordPayload(record->source));
     float transformed[3];
     const float* const value = record->transform(transformed, source);
-    return static_cast<ID3DXEffect*>(effect)->SetFloatArray(
-        ::renddx9abi::d3dxHandle(handle), value, 3);
+    return Ra::raSetFloats(effect, handle, value, 3);
 }
 
 int RD9_THUNK raBindInt(void* self RD9_THUNK_EDX, void* effect, void* handle)
 {
     const INT value = *reinterpret_cast<const INT*>(raRecordPayload(self));
-    return static_cast<ID3DXEffect*>(effect)->SetInt(
-        ::renddx9abi::d3dxHandle(handle), value);
+    return Ra::raSetInt(effect, handle, value);
 }
 
 int RD9_THUNK raBindEngineTexture(void* self RD9_THUNK_EDX, void* effect, void* handle)
@@ -331,8 +324,7 @@ int RD9_THUNK raBindEngineTexture(void* self RD9_THUNK_EDX, void* effect, void* 
     EngineTexture* const texture = *reinterpret_cast<EngineTexture**>(raRecordPayload(self));
     if (!texture)
         return 0;
-    return static_cast<ID3DXEffect*>(effect)->SetTexture(
-        ::renddx9abi::d3dxHandle(handle), texture->baseTexture);
+    return Ra::raSetTexture(effect, handle, texture->baseTexture);
 }
 
 float* __fastcall raScaleHalf(float* out, const float* value)

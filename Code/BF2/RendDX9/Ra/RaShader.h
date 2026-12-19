@@ -96,6 +96,7 @@ struct RaBoundParameter
 
 // RaShader's +0x134 byte is set on construction/build but its purpose is [UNRESOLVED].
 // The unused dword at +0x164 is also [UNRESOLVED].
+struct RaDirectBinding;
 class RaShader
 {
 public:
@@ -146,10 +147,12 @@ public:
     void fillTechniqueMap();
     // sub_1004B210: one five-vector set against the entry's blocks - material, object, the
     // process-wide constants, light array, lighting, in that order.
-    void applyParameterSet(std::vector<RaBoundParameter>* set, RenderQueueEntry* entry);
+    // [CHOSEN, not recovered] `bindings`: the five vectors that belong to `set` (RaDirect.h), or null for the effect.
+    void applyParameterSet(std::vector<RaBoundParameter>* set, RenderQueueEntry* entry, std::vector<RaDirectBinding>* bindings);
     // sub_1004D280: every bound parameter of one vector, resolved through the block's registry to
     // its holder and dispatched through the holder's slot 0 (the typed apply).
-    void applyParameterVector(void* block, const std::vector<RaBoundParameter>& parameters);
+    void applyParameterVector(void* block, const std::vector<RaBoundParameter>& parameters, std::vector<RaDirectBinding>* bindings);
+    void verifyDirect(RenderQueueEntry* entry);     // [TEMP]
 
     void*                m_vptr;                     // +0x000
     void*                m_queue;                    // +0x004

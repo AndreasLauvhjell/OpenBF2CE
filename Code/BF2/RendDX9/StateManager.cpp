@@ -1047,8 +1047,11 @@ void preDrawApply(StateManager* self)
     blockIssuePending(&self->textures);
     for (unsigned int stage = 0; stage <= self->maxStageTouched; ++stage)
     {
-        blockIssuePending(&self->samplers[stage]);
-        blockIssuePending(&self->textureTransforms[stage]);
+        // [CHOSEN, not recovered] The test blockIssuePending starts with, before the call: most draws change no sampler.
+        if (self->samplers[stage].countPending)
+            blockIssuePending(&self->samplers[stage]);
+        if (self->textureTransforms[stage].countPending)
+            blockIssuePending(&self->textureTransforms[stage]);
     }
 
     for (unsigned int stream = 0; stream <= self->maxStreamTouched; ++stream)
@@ -1524,6 +1527,16 @@ void flushRenderTargetsSeam()
     flushRenderTargets(sm());
 }
 
+// [TEMP] For RaShader::verifyDirect: 256 vertex and 224 pixel constants, and the wanted texture of each stage.
+void stateManagerCopyMirrors(float (*constants)[4], void** textures)
+{
+    StateManager* const self = static_cast<StateManager*>(g_stateManager);
+    ::memcpy(constants, self->vsConst, sizeof(self->vsConst));
+    ::memcpy(constants + 256, self->psConst, sizeof(self->psConst));
+    for (unsigned int i = 0; i < 16; ++i)
+        textures[i] = reinterpret_cast<void*>(self->textures.cells[i].flags & 2u ? self->textures.cells[i].f2Wanted : self->textures.cells[i].f0Device);
+}
+
 void stateManagerPreDrawApply()
 {
     preDrawApply(sm());
@@ -1589,7 +1602,7 @@ void rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned i
     }
     ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrOtherDraw);   // [TEMP]
     preDrawApply(sm());
-    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::Clock::now();   // [TEMP]
+    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::file() ? ::dice::hfe::detaillog::Clock::now() : ::dice::hfe::detaillog::Clock::time_point();   // [TEMP]
     rendererDevice()->DrawPrimitive(static_cast<D3DPRIMITIVETYPE>(type), startVertex, primCount);
     ::dice::hfe::frametiming::countDraw(primCount);     // [CHOSEN, not recovered]
     if (::dice::hfe::detaillog::file())   // [TEMP]
@@ -1624,7 +1637,7 @@ void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int
     }
     ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrOtherDraw);   // [TEMP]
     preDrawApply(sm());
-    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::Clock::now();   // [TEMP]
+    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::file() ? ::dice::hfe::detaillog::Clock::now() : ::dice::hfe::detaillog::Clock::time_point();   // [TEMP]
     rendererDevice()->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
                                            minIndex, numVertices, startIndex, primCount);
     ::dice::hfe::frametiming::countDraw(primCount);     // [CHOSEN, not recovered]
@@ -1654,7 +1667,7 @@ void rendererDrawPrimitiveUP(unsigned int primCount, const void* data,
         return;
     stateManagerSetStreamSource(0, 0, 0, 0);
     preDrawApply(sm());
-    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::Clock::now();   // [TEMP]
+    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::file() ? ::dice::hfe::detaillog::Clock::now() : ::dice::hfe::detaillog::Clock::time_point();   // [TEMP]
     rendererDevice()->DrawPrimitiveUP(static_cast<D3DPRIMITIVETYPE>(type), primCount, data,
                                       stride);
     ::dice::hfe::frametiming::countDraw(primCount);     // [CHOSEN, not recovered]

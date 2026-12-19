@@ -1275,10 +1275,12 @@ void shaderManagerSetCurrentDiceEffect(void* effect)
 // The states-effect getter deliberately returns null when no technique is selected;
 // the shipped commit dereferences that result without another guard.
 
+namespace Ra { bool raDirectCommitNeeded(); }        // Ra/RaDirect.cpp
+
 void shaderManagerCommitCurrentEffects()
 {
     ShaderManager* sm = static_cast<ShaderManager*>(g_shaderManager);
-    if (sm->rawEffectA0)
+    if (sm->rawEffectA0 && Ra::raDirectCommitNeeded())      // [CHOSEN, not recovered] openbf2.mt.directParams
     {
         ID3DXEffect* fx = static_cast<ID3DXEffect*>(sm->rawEffectA0);
         fx->CommitChanges();

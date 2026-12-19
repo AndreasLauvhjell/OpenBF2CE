@@ -106,6 +106,7 @@ enum Item
     PhaseEarly,         // 0|1  client: draw phase 2 is reported when the lists are finished, if the rest of the draw reads nothing that the game changes (default 0: slower in 14 runs)
     ListAhead,          // 0|1  client, with listJob: the shadow maps are built during the update stage already, when the draw before has ended by then (default 0: no gain measured, the draw is rarely done by then)
     ListStages,         // 0|1  client, with listJob: the draw waits for each list when it gets to it, not for all of them after the shadow maps (default 1)
+    DirectParams,       // 0|1  client: the Ra shaders' parameters go to the registers they feed, not through the D3DX effect (default 1)
     ItemCount
 };
 
@@ -113,7 +114,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams" };
     return names[item];
 }
 
@@ -233,6 +234,7 @@ inline void initialise(Table& t)
     t.value[PhaseEarly] = 0;
     t.value[ListAhead] = 0;
     t.value[ListStages] = 1;
+    t.value[DirectParams] = 1;
     t.value[HudJob] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
