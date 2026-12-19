@@ -3818,7 +3818,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // draws the shadow maps while this thread updates the HUD, and goes on when the frame is complete. Only when the early
         // phase has done everything else that the code below does for the draw.
         const bool shadowList = overlap && ringFrame && frameValues && g_ringExtractDone && geom::g_LightManager && ::dice::hfe::mt::value(::dice::hfe::mt::ShadowList);
-        const bool shadowEarly = !shadowList && overlap && ringFrame && g_ringExtractDone && g_ringUpdateDone && g_ringNametagsDone && g_ringTerrainDone
+        const bool shadowEarly = overlap && ringFrame && g_ringExtractDone && g_ringUpdateDone && g_ringNametagsDone && g_ringTerrainDone
                               && g_ringParticlesDone && g_ringWeatherDone && g_ringUndergrowthDone
                               && ::dice::hfe::mt::value(::dice::hfe::mt::ShadowEarly);
         bool drawPosted = false;

@@ -20,6 +20,7 @@
 #include "Ra/RaShader.h"
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/DebugMeshCommon.h"   // geom::debugmesh::equalVector, PE 0x10037DC0
+#include "../Geom/MeshTemplate.h"           // geom::RaMaterialParameters, openbf2.mt.packetMaterials
 #include "../Platform/X87Compat.h"         // [CHOSEN, not recovered] x87 conversion results
 #include "../Core/StringUtil.h"             // formatString (PE 0x10074AB0), the profiler reports
 
@@ -31,6 +32,7 @@
 #include <set>
 #include <unordered_map>   // [CHOSEN, not recovered] Q2: packet bookkeeping lookups (lookup only, order never used)
 #include <unordered_set>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <stddef.h>
@@ -2676,8 +2678,78 @@ struct PacketShadowBlock
     bool  withWorld;
 };
 
+// openbf2.mt.packetMaterials: one copy of every material block of the frame. A plain copy: the textures are not counted, the
+// material owns them, as for the live block. The addresses stay valid until the next clear().
+class PacketMaterialCopies
+{
+public:
+    PacketMaterialCopies() : m_slots(1024), m_stamp(0), m_used(0) {}
+
+    void clear()
+    {
+        ++m_stamp;
+        if (!m_stamp)           // wrapped: no old slot may look new
+        {
+            m_slots.assign(m_slots.size(), Slot());
+            m_stamp = 1;
+        }
+        m_used = 0;
+    }
+
+    void* copyOf(const void* live)
+    {
+        if (m_used * 2 >= m_slots.size())
+            grow();
+        Slot& slot = find(live);
+        if (slot.stamp != m_stamp)
+        {
+            if (m_used == m_blocks.size())
+                m_blocks.push_back(std::unique_ptr<Block>(new Block));
+            Block* const block = m_blocks[m_used++].get();
+            std::memcpy(block->bytes, live, sizeof(block->bytes));
+            slot.live = live;
+            slot.copy = block->bytes;
+            slot.stamp = m_stamp;
+        }
+        return slot.copy;
+    }
+
+private:
+    struct Block { alignas(8) unsigned char bytes[sizeof(geom::RaMaterialParameters)]; };
+    struct Slot
+    {
+        Slot() : live(0), copy(0), stamp(0) {}
+        const void*  live;
+        void*        copy;
+        unsigned int stamp;     // m_stamp of the frame that filled it
+    };
+
+    Slot& find(const void* live)
+    {
+        const std::size_t mask = m_slots.size() - 1;
+        std::size_t at = ((reinterpret_cast<uintptr_t>(live) >> 4) * 2654435761u >> 8) & mask;
+        while (m_slots[at].stamp == m_stamp && m_slots[at].live != live)
+            at = (at + 1) & mask;
+        return m_slots[at];
+    }
+    void grow()
+    {
+        std::vector<Slot> old(m_slots.size() * 2);
+        old.swap(m_slots);
+        for (std::size_t i = 0; i < old.size(); ++i)
+            if (old[i].stamp == m_stamp)
+                find(old[i].live) = old[i];
+    }
+
+    std::vector<Slot>                   m_slots;    // a power of two
+    std::vector<std::unique_ptr<Block>> m_blocks;
+    unsigned int                        m_stamp;
+    std::size_t                         m_used;
+};
+
 struct PacketArena
 {
+    PacketMaterialCopies       materials;
     std::vector<PacketShadowBlock> shadowBlocks;    // of this frame
     std::vector<void*>         blocks;      // constructed Ra::RaObjectParameters, kept for reuse
     unsigned int               used;        // handed out this frame
@@ -2851,6 +2923,8 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
     if (!entry)
         return;
     ::dice::hfe::mt::addExtractCount(0, 1);   // [TEMP] Q2
+    if (sweep && entry->materialParameters && ::dice::hfe::mt::value(::dice::hfe::mt::PacketMaterials))
+        entry->materialParameters = g_packetArena[packetArenaIndex()].materials.copyOf(entry->materialParameters);
     const PacketBoneUse& use = packetBoneUse(entry, g_packetBoneUse);
     if (entry->objectParameters && !g_packetBlocks.count(entry->objectParameters))
     {
@@ -2937,6 +3011,7 @@ void renderPacketExtractQueues()
     g_packetArena[g_packetFrame & 1u].used = 0;
     g_packetArena[g_packetFrame & 1u].bonesUsed = 0;
     g_packetArena[g_packetFrame & 1u].shadowBlocks.clear();
+    g_packetArena[g_packetFrame & 1u].materials.clear();
     passJobsNewPacketFrame(g_packetFrame & 1u);
     // Serial packet: the previous frame is finished, so its bone arrays are no longer packet copies in use.
     // (A render thread will need a per-arena set instead.)
