@@ -991,7 +991,7 @@ bool ModuleBF2::init()
 #endif
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
-    consoleObjects()->registerConsoleObjects(openBf2ChannelConsoleObjects());   // [CHOSEN, not recovered] openbf2.fineMouse
+    consoleObjects()->registerConsoleObjects(openBf2ChannelConsoleObjects());   // [CHOSEN, not recovered] openbf2(.sv).fineMouse
     // [CHOSEN, not recovered] OpenBF2's own openbf2.* console object (Game/Main/OpenBF2Console.cpp):
     // addModDll in the dedicated image (B2BF/OpenBF2#39), the [TEMP] debug.log switch in the
     // client. Not a recovered retail registration.
