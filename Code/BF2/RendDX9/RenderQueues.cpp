@@ -3470,7 +3470,11 @@ struct Pass
     unsigned int side;
     int          ringArena;     // t_ringArena of the game thread
     unsigned int arena;
+    unsigned int count;
+    bool         slices;        // openbf2.mt.passSlices
 };
+enum { Slice = 8 };
+std::atomic<unsigned int> g_itemNext(0);
 
 Context* lease(const Pass& pass)
 {
@@ -3604,12 +3608,26 @@ void passJob(void* argument, unsigned int begin, unsigned int end)
     t_ringArena = pass.ringArena;
     runSideJob();               // one per chunk: the next chunks take the others
     Context* const context = lease(pass);
-    for (unsigned int i = begin; i < end; ++i)
+    const bool slices = pass.slices;            // then begin and end say nothing: every thread takes slices until none is left
+    for (;;)
     {
-        if (pass.test(pass.user, i))
-            drawItem(pass, *context, i);
-        else
-            g_items[i].context = 0;
+        if (slices)
+        {
+            begin = g_itemNext.fetch_add(Slice, std::memory_order_relaxed);
+            if (begin >= pass.count)
+                break;
+            end = (std::min)(begin + static_cast<unsigned int>(Slice), pass.count);
+        }
+        for (unsigned int i = begin; i < end; ++i)
+        {
+            if (pass.test(pass.user, i))
+                drawItem(pass, *context, i);
+            else
+                g_items[i].context = 0;
+        }
+        if (!slices)
+            break;
+        runSideJob();
     }
     context->busy.store(false, std::memory_order_release);
     t_ringSide = savedSide;
@@ -3854,6 +3872,9 @@ void run(unsigned int count, TestFn test, DrawFn draw, void* user)
     pass.side = t_ringSide & 1u;
     pass.ringArena = t_ringArena;
     pass.arena = packetArenaIndex();
+    pass.count = count;
+    pass.slices = ::dice::hfe::mt::value(::dice::hfe::mt::PassSlices) != 0;
+    g_itemNext.store(0, std::memory_order_relaxed);
     for (unsigned int i = 0; i < kContexts; ++i)
     {
         g_contexts[i].ops.clear();
@@ -3864,7 +3885,8 @@ void run(unsigned int count, TestFn test, DrawFn draw, void* user)
 
     {
         ::dice::hfe::mt::ParallelRegion region;
-        ::dice::hfe::mt::sharedParallelFor(count, 4, passJob, &pass, "job: object pass");
+        ::dice::hfe::mt::sharedParallelFor(pass.slices ? static_cast<unsigned int>(::dice::hfe::mt::sharedPoolWorkers()) + 1u : count,
+                                           pass.slices ? 1u : 4u, passJob, &pass, "job: object pass");
         while (runSideJob()) {}                     // fewer chunks than side jobs
     }
     g_sideDone = !g_sideJobs.empty();

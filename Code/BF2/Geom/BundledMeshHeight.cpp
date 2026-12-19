@@ -108,6 +108,8 @@ void BundledMesh::updateHeightOverTerrain()
 {
     if (!m_heightmapCluster || !m_ownerObject)
         return;
+    if (!m_heightClock.due(this, meshPosition(this)))
+        return;
 
     // Retail uses process-wide scratch, resets hitObject only before the first
     // probe, and shares the root filter between the first and third probes.

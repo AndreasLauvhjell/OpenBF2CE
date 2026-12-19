@@ -5,6 +5,8 @@
 #ifndef BF2_GEOM_GEOMETRYINSTANCEDATA_H
 #define BF2_GEOM_GEOMETRYINSTANCEDATA_H
 
+#include "../Core/Mt/MtSwitches.h"
+#include "../Math/Vec3.h"
 #include <cstddef>
 #if defined(_MSC_VER) && !defined(_WIN64)
 #include <string>
@@ -13,6 +15,32 @@
 #endif
 
 namespace dice { namespace hfe { namespace geom {
+
+/// openbf2.mt.heightClock [CHOSEN, not recovered]: when the three height rays of a skinned or bundled mesh are due again. Retail asks
+/// in every frame (skinned) or every second frame (bundled). The rays take the lock of the object trees, so they hold up the
+/// other threads of the object pass.
+struct HeightProbeClock
+{
+    long long last;         // nowNs() of the last rays, 0 = never
+    Vec3      position;
+
+    HeightProbeClock() : last(0) { position.x = position.y = position.z = 0.0f; }
+    /// True: send the rays now. The interval differs a little per mesh, so they spread over the frames.
+    bool due(const void* mesh, const Vec3& now)
+    {
+        const long long time = ::dice::hfe::mt::nowNs();
+        if (last && ::dice::hfe::mt::value(::dice::hfe::mt::HeightClock))
+        {
+            const long long interval = 13000000ll + static_cast<long long>((reinterpret_cast<std::size_t>(mesh) >> 5) & 7u) * 1000000ll;
+            const float dx = now.x - position.x, dy = now.y - position.y, dz = now.z - position.z;
+            if (time - last < interval && dx * dx + dy * dy + dz * dz < 0.25f)
+                return false;
+        }
+        last = time;
+        position = now;
+        return true;
+    }
+};
 
 struct GeometryInstanceData
 {

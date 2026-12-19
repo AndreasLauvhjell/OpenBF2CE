@@ -5350,6 +5350,14 @@ void* Renderer::tailField(unsigned int retailOffset, TailKind kind, unsigned int
     // [CHOSEN, not recovered] Native member access for fields already attested in the PE.
     // The base constructor writes the occlusion ages at 0x1000BA72 / 0x1000BA78;
     // xpLightBlendTick (0x1002B8E0) reads and writes the blend and its three times.
+    // An offset that was found once is read from a table: the list below is long, and the object pass asks for every mesh. Two
+    // threads may write the same entry, with the same value.
+    static std::atomic<unsigned int> s_known[4][0x900];             // native offset + 1
+    static_assert(TailByte < 4 && TailInt < 4 && TailFloat < 4 && TailDouble < 4, "one row per kind");
+    std::atomic<unsigned int>* const known = retailOffset < 0x900 ? &s_known[kind][retailOffset] : 0;
+    if (known)
+        if (const unsigned int found = known->load(std::memory_order_relaxed))
+            return reinterpret_cast<unsigned char*>(this) + (found - 1u);
     if (kind == TailInt && bytes == 4)
     {
         RendDX9Base* const base = reinterpret_cast<RendDX9Base*>(this);
@@ -5374,6 +5382,8 @@ void* Renderer::tailField(unsigned int retailOffset, TailKind kind, unsigned int
         const unsigned int within = retailOffset - first;
         if (row.kind != kind || row.elementBytes != bytes || (within % bytes) != 0)
             return 0;
+        if (known)
+            known->store(static_cast<unsigned int>(row.nativeOffset) + within + 1u, std::memory_order_relaxed);
         return reinterpret_cast<unsigned char*>(this) + row.nativeOffset + within;
     }
     return 0;

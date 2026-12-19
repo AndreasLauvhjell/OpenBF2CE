@@ -215,6 +215,8 @@ public:
     // +0x584: the draw sizes this to one 68-byte record per gathered light.
     std::vector< ::dice::hfe::dx9rend::Ra::RaLightRecord> m_lightRecords;   // +0x584
     unsigned int        m_dword594;             // +0x594  NOT written by the constructor
+
+    HeightProbeClock    m_heightClock;          // [CHOSEN, not recovered] openbf2.mt.heightClock, behind the retail fields
 };
 
 #if defined(_M_IX86)

@@ -1545,6 +1545,8 @@ void SkinnedMesh::updateHeightOverTerrain()
     const auto position = [this]() -> const Vec3& {
         return *reinterpret_cast<const Vec3*>(&m_transform->m[12]);
     };
+    if (!m_heightClock.due(this, position()))
+        return;
     // [CHOSEN, not recovered] Local scratch, as in BundledMeshHeight.cpp: the object pass jobs run this on several threads.
     Vec3 down = {0.0f, 0.0f, 0.0f};
     Vec3 up = {0.0f, 0.0f, 0.0f};

@@ -142,6 +142,15 @@ private:
     SeatMap::const_iterator m_it;
 };
 
+// openbf2.mt.tagCamera [CHOSEN, not recovered]: the viewer's camera during one update(). The answer is the same for every tag.
+struct ViewerCamera
+{
+    bool            valid;
+    world::IPlayer* viewer;
+    Mat4            matrix;
+};
+ViewerCamera s_viewerCamera;
+
 } // anonymous namespace
 
 
@@ -154,7 +163,8 @@ void NametagManager::update()
     if (!m_bufferingEnabled)
         return;
     namespace ft = ::dice::hfe::frametiming;   // [TEMP] split probe 3
-    long long tempProbe = ft::probeStart();   // [TEMP]
+    long long tempProbe = 0;   // [TEMP] the split costs 20 us a frame: ft::probeStart() to measure again
+    s_viewerCamera.valid = false;
 
     IGame* const gameSingleton = static_cast<IGame*>(
         classManager->getSingleton(renddx9abi::HostString("Game")));        // ClassManager +0x48
@@ -288,6 +298,7 @@ void NametagManager::update()
         tempProbe = ft::probeSince(ft::PrNtText, tempProbe);   // [TEMP]
     }
 
+    s_viewerCamera.valid = false;
     if (m_time - m_lastTargetCheckTime > 0.5)
         m_lastTargetCheckTime = m_time;
 }
@@ -858,9 +869,18 @@ void NametagManager::updatePlayerItemPosition(NametagItem* item)
     {
         world::IObject* const vehicle = player->getVehicle();               // PE +0x44
         Mat4 cameraMatrix;
-        rendmath::constructIdentity(cameraMatrix);                           // 0x1012E55E
-        if (viewer->getCamera())                                             // PE +0x17C
-            cameraMatrix = viewer->getCamera()->getTransformation(0.0f);
+        if (s_viewerCamera.valid && s_viewerCamera.viewer == viewer
+            && ::dice::hfe::mt::value(::dice::hfe::mt::TagCamera))
+            cameraMatrix = s_viewerCamera.matrix;
+        else
+        {
+            rendmath::constructIdentity(cameraMatrix);                       // 0x1012E55E
+            if (viewer->getCamera())                                         // PE +0x17C
+                cameraMatrix = viewer->getCamera()->getTransformation(0.0f);
+            s_viewerCamera.valid = true;
+            s_viewerCamera.viewer = viewer;
+            s_viewerCamera.matrix = cameraMatrix;
+        }
         if (vehicle)
         {
             const Vec3& vehiclePosition = vehicle->getAbsolutePosition();    // PE +0x68
