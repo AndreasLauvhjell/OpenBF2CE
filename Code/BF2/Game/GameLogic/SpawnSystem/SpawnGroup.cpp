@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "../../../Core/Ids.h"
+#include "../../../Core/Mt/MtSwitches.h"           // openbf2.mt.spawnGroupTicks
 #include "../../../Core/SettingsRepostitory.h"      // settings - GLSWorldSizeX/Z
 #include "../../../Core/System.h"                   // WorldPref::getTickCount
 #include "../../IGame.h"                            // game->queryInterface(IID_IGameServer)
@@ -277,6 +278,20 @@ void SpawnGroup::getUnsignedWorldPosition(unsigned char* outX, unsigned char* ou
         *outZ = 0;
 }
 
+namespace {
+// [CHOSEN, not recovered] openbf2.mt.spawnGroupTicks. The open state for the spawn map costs a search of the object grid for
+// each spawn point. Retail looks 30 times a second. A faster server looks on every fourth (120 Hz) or second (60 Hz) tick;
+// the groups take turns. A spawn itself always asks again, so this changes the map icon only.
+bool activeLookupDue(int groupId)
+{
+    if (!::dice::hfe::mt::value(::dice::hfe::mt::SpawnGroupTicks))
+        return true;
+    const double tick = WorldPref::getTickTime();
+    const int stride = tick > 0.0 ? static_cast<int>(1.0 / (30.0 * tick) + 0.5) : 1;
+    return stride <= 1 || static_cast<unsigned int>(WorldPref::getTickCount() + groupId) % static_cast<unsigned int>(stride) == 0;
+}
+} // namespace
+
 // Snapshots spawn-group state into the next baseline and sets six dirty bits.
 // Quantized X/Z share one bit; active state is sampled for humans even on AI-only groups.
 void SpawnGroup::updateStateMask(unsigned int* mask)
@@ -290,7 +305,12 @@ void SpawnGroup::updateStateMask(unsigned int* mask)
 
     next.hasSpawnPoints = m_hasSpawnPoints;          // written first, tested fourth
     next.team           = getTeam();
-    next.active         = static_cast<unsigned char>(getActive(false));   // the human variant
+    if (!m_activeSampled || !m_active || next.team != prev.team || next.hasSpawnPoints != prev.hasSpawnPoints || m_onlyForAI != prev.onlyForAI
+        || activeLookupDue(m_spawnGroupId))
+        next.active     = static_cast<unsigned char>(getActive(false));   // the human variant
+    else
+        next.active     = prev.active;
+    m_activeSampled     = true;
     next.onlyForAI      = m_onlyForAI;
     next.squad          = getSquad();
     getUnsignedWorldPosition(&next.posX, &next.posZ);

@@ -109,7 +109,8 @@ protected:
     /* 0x6F */ bool  m_onlyForHuman;                 // ctor false - set/getOnlyForHuman
     /* 0x70 */ unsigned int m_controlPointId;        // ctor -1
     /* 0x74 */ bool  m_hasSpawnPoints;               // ctor false - addSpawnPoint sets, remove recomputes
-    /* 0x75 */ char  _pad75[3];
+    /* 0x75 */ bool  m_activeSampled = false;        // [CHOSEN, not recovered] openbf2.mt.spawnGroupTicks; padding in retail
+    /* 0x76 */ char  _pad76[2];
     /* 0x78 */ int   m_spawnGroupId;                 // ctor -1 - the manager stamps it (getCreateSpawnGroup)
     /* 0x7C */ int   m_tickCount;                    // ctor 0 - getPos's per-tick re-average stamp
     // Replication baseline mirrors the six CreateSpawnGroupEvent wire fields.

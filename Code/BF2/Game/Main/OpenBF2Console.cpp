@@ -430,6 +430,7 @@ BF2_MT_CONSOLE("mt.passEarly", PassEarly)
 BF2_MT_CONSOLE("mt.tailOverlap", TailOverlap)
 BF2_MT_CONSOLE("mt.playerFrameOnce", PlayerFrameOnce)
 BF2_MT_CONSOLE("mt.masksBeside", MasksBeside)
+BF2_MT_CONSOLE("mt.spawnGroupTicks", SpawnGroupTicks)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
