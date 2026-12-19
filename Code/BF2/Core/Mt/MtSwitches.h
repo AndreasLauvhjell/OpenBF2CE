@@ -111,7 +111,7 @@ enum Item
     FrameRest,          // 0|1  client, with frameValues and tailOverlap: the draw gets post-processing, the sun flare and the light colours as values of its own frame (default 1)
     DeviceThread,       // 0|1  client, render 6: the Direct3D calls of the draw are made by the thread bf2-device (default 0: under test)
     LensSerial,         // 0|1  client: while a PiP scope lens shows, the game thread waits for the draw (render 2), because the lens culls and queues game objects inside the draw (default 1)
-    FewCores,           // 0|1  client: with fewer than 4 physical cores the switches that need a core of their own are held down (default 1)
+    FewCores,           // 0|1  client: with one physical core the spare thread (lists, HUD, extract, tail) is off (default 1)
     ItemCount
 };
 
@@ -328,7 +328,7 @@ inline bool limitedValues(int physicalCores, int (&wanted)[ItemCount])
 {
     const Table& t = table();
     static bool held = false;
-    const bool few = t.chosen[FewCores] && physicalCores < 4;
+    const bool few = t.chosen[FewCores] && physicalCores <= 1;
     const bool lens = t.lensWanted && t.chosen[LensSerial];
     if (!few && !lens && !held)
         return false;
@@ -336,9 +336,9 @@ inline bool limitedValues(int physicalCores, int (&wanted)[ItemCount])
     std::memcpy(wanted, t.chosen, sizeof(wanted));
     if (few)
     {
-        wanted[Workers] = 0;
-        if (physicalCores <= 1)
-            wanted[Render] = 0;
+        // One core (measured 2026-12-19): the spare thread only takes time from the game and the draw. From two cores on the full
+        // setup is the fastest one.
+        wanted[ListJob] = wanted[HudJob] = wanted[RingExtractAsync] = wanted[TailOverlap] = wanted[ShadowList] = 0;
     }
     if (lens && wanted[Render] > 2)
         wanted[Render] = 2;
