@@ -7,6 +7,7 @@
 
 #include "../LoadLog.h"
 #include "AnimProbe.h"
+#include "CoreGroup.h"
 #include "MtSwitches.h"
 #include "JobPool.h"
 #include "JobTrace.h"
@@ -44,6 +45,7 @@ inline void frameEnd(double nowSeconds)
 #if !DEDICATED
     traceBoundary("client", 12);        // [TEMP]
 #endif
+    applyCoreGroup(DEDICATED != 0);
     // Frame boundary: apply openbf2.mt.workers (the pool starts or stops its workers) and run the pool self test once.
 #if !DEDICATED      // the server's pool is configured by its users (Physics/TerrainPrefill.h): workers=0 here would stop it every tick
     {
