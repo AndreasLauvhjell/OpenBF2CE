@@ -9,6 +9,7 @@
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Compiler-typed native table entries.
 #include "../../../RendDX9Abi/NativeVtable.h"
+#include "../../RendDX9/DrawList.h"
 #include "ParticleSystemManager.h"
 #endif
 
@@ -374,7 +375,8 @@ void psmRuntimeError(unsigned int line, const char* message);
 // PE 0x100D3DA0
 IParticleSystemInstance* RD9_THUNK psm_createInstance(void* self RD9_THUNK_EDX, IParticleSystemTemplate* systemTemplate)
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw iterates the instance lists
+    if (dx9rend::g_drawReadsParticles)      // openbf2.mt.particleList: else the draw has finished values
+        ::dice::hfe::mt::waitForDraw();     // 005 render 4: the overlapped draw iterates the instance lists
     ParticleSystemManager* const manager = static_cast<ParticleSystemManager*>(self);
     if (!manager->m_poolsInitialized)
         particleSystemManagerPreLoadLevel(reinterpret_cast<IParticleSystemManager*>(manager));
@@ -438,7 +440,8 @@ inline bool psmOwnerRootDisabled(void* owner)
 // Otherwise detach the controller before queuing inactive removal and destruction.
 void RD9_THUNK psm_removeInstance(void* self RD9_THUNK_EDX, IParticleSystemInstance* instance)
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4
+    if (dx9rend::g_drawReadsParticles)
+        ::dice::hfe::mt::waitForDraw();     // 005 render 4
     ParticleSystemManager* const manager = static_cast<ParticleSystemManager*>(self);
     if (!manager->m_poolsInitialized || manager->m_tearingDown)
         return;
@@ -1133,6 +1136,13 @@ bool psmCameraIsUnderWater()
 // water side and +1 otherwise; the argument is the bool the caller passes in CL.
 void psmSetParticlePassSign(bool waterSide)
 {
+    if (dx9rend::DrawList* const list = dx9rend::drawListRecording())       // the passes of one frame differ
+    {
+        struct Call { bool waterSide; static void run(const void* p) { psmSetParticlePassSign(static_cast<const Call*>(p)->waterSide); } };
+        const Call call = { waterSide };
+        dx9rend::drawListAdd(*list, call);
+        return;
+    }
     *reinterpret_cast<float*>(dx9rend::raShaderConstantsAt(0x1E0)) = waterSide ? -1.0f : 1.0f;
 }
 

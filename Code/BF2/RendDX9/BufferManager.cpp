@@ -491,12 +491,33 @@ void vertexBufferSetD3D(void* wrapper, IDirect3DVertexBuffer9* buffer)
     vertexBufferSetBuffer(static_cast<VertexBuffer*>(wrapper), buffer);
 }
 
+bool vertexBufferUnlock(void* wrapper);
+
 // Locks in vertex units and returns null on failure. Dynamic discard locks pass byte size zero.
 // Successful locks increment the wrapper's lock count.
 void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int countVerts,
                        unsigned int flags)
 {
     VertexBuffer* self = static_cast<VertexBuffer*>(wrapper);
+    if (DrawList* const list = drawListRecording())
+    {
+        // The caller writes into the list, before its next renderer call. Playing it locks the buffer and copies.
+        struct Call { void* wrapper; unsigned int offset, count, flags, bytes;
+                      static void run(const void* p)
+                      {
+                          const Call& c = *static_cast<const Call*>(p);
+                          if (void* const target = vertexBufferLock(c.wrapper, c.offset, c.count, c.flags))
+                          {
+                              std::memcpy(target, drawListData<Call>(p), c.bytes);
+                              vertexBufferUnlock(c.wrapper);
+                          }
+                      } };
+        const Call call = { wrapper, offsetVerts, countVerts, flags, countVerts * self->stride };
+        const std::size_t head = (sizeof(Call) + 7u) & ~static_cast<std::size_t>(7u);
+        char* const target = static_cast<char*>(list->add(&Call::run, head + call.bytes));
+        std::memcpy(target, &call, sizeof(call));
+        return target + head;
+    }
     const unsigned int stride  = self->stride;
     unsigned int byteOffset    = offsetVerts * stride;
     unsigned int byteSize      = countVerts * stride;
@@ -514,6 +535,8 @@ void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int cou
 // sub_10014690 - unlock: only with an outstanding lock, and only counting down on success.
 bool vertexBufferUnlock(void* wrapper)
 {
+    if (drawListRecording())
+        return true;                                       // the recorded lock unlocks
     VertexBuffer* self = static_cast<VertexBuffer*>(wrapper);
     if (!self->dword0C || !self->buffer || self->buffer->Unlock() < 0)
         return false;

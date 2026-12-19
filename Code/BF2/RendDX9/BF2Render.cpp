@@ -1,5 +1,4 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
-#include "DrawList.h"
 #include "../Platform/NumericPolicyCheck.h"
 #endif
 
@@ -18,6 +17,7 @@
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Compiler-typed native table entries.
 #include "../../RendDX9Abi/NativeVtable.h"
+#include "DrawList.h"
 #include "RendDX9Base.h"
 #endif
 
@@ -337,6 +337,7 @@ static unsigned int g_viewSnapshotNext = 0;
 
 // [CHOSEN, not recovered] openbf2.mt.frameValues: what one frame of the ring hands to its draw by value. The draw thread reads these
 // through g_drawFrame; without it (switch off, no ring, any other thread) the members of the renderer count, as before.
+bool g_drawReadsParticles = true;       // DrawList.h
 struct DrawFrameValues
 {
     double       frameTime;         // m_frameTime
@@ -344,6 +345,8 @@ struct DrawFrameValues
     unsigned int ordinal;           // frame number while and after this frame is drawn
     IRenderView* view2;             // copy of the second view
     const DrawList* shadows;        // openbf2.mt.shadowList: the finished shadow maps as calls, null: the draw builds them itself
+    const DrawList* decals;         // openbf2.mt.decalList, the same
+    const DrawList* particles;      // openbf2.mt.particleList: three lists (water side, above, first person) or null
 };
 static thread_local const DrawFrameValues* g_drawFrame = 0;
 static ViewSnapshot g_view2Snapshot[2];
@@ -2646,7 +2649,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObClear);   // [TEMP]
 
-            if (sw(1695) && geom::g_ParticleSystemManager)
+            const DrawList* const particleLists = g_drawFrame ? g_drawFrame->particles : 0;     // openbf2.mt.particleList
+            if (sw(1695) && geom::g_ParticleSystemManager && !particleLists)
             {
                 geom::particleSystemManagerBeginFrame(
                     geom::asParticleSystemManager(geom::g_ParticleSystemManager));
@@ -2871,13 +2875,18 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 // The manager's RenderPathListener subobject (retail +0x04), slot +0x0C.
                 RenderPathListener* const decalListener = static_cast<geom::DecalManager*>(
                     static_cast<geom::IDecalManager*>(geom::g_DecalManager));
-                decalListener->onRenderPathNotification(0);
+                if (g_drawFrame && g_drawFrame->decals)
+                    g_drawFrame->decals->play();                // openbf2.mt.decalList
+                else
+                    decalListener->onRenderPathNotification(0);
             }
             // PE 0x100304A5..0x100304C4: under water the additive queue is flushed here, before the
             // particles and the water; above water it waits for the transparency queues below.
             if (sw(1693) && isCameraUnderWater())
                 renderQueueFlush(0x2C, 1);                   // RSMTAdditive (under water)
-            if (sw(1695) && geom::g_ParticleSystemManager)
+            if (particleLists)
+                particleLists[0].play();
+            else if (sw(1695) && geom::g_ParticleSystemManager)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, true);
             }
@@ -2894,7 +2903,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 if (!isCameraUnderWater())
                     renderQueueFlush(0x2C, 1);               // RSMTAdditive
             }
-            if (sw(1695) && geom::g_ParticleSystemManager)
+            if (particleLists)
+                particleLists[1].play();
+            else if (sw(1695) && geom::g_ParticleSystemManager)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, false);
             }
@@ -2931,7 +2942,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             renderQueueFlush(0x5C, -1);                      // RSMTAux1Person
             // PE 0x10030658..0x10030666: the first-person particles follow Aux1Person directly;
             // Aux1PersonTransparency is flushed once, last (0x100306BE).
-            if (sw(1695) && m_clearDepthBeforeFirstPerson && geom::g_ParticleSystemManager)
+            if (particleLists)
+                particleLists[2].play();
+            else if (sw(1695) && m_clearDepthBeforeFirstPerson && geom::g_ParticleSystemManager)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(true, false);
             }
@@ -2968,7 +2981,9 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // and the game thread may now update the particles and cull the terrain while this thread paints the nametags and the HUD.
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
             {
-                if (::dice::hfe::mt::value(::dice::hfe::mt::RingParticles) && sw(1695) && geom::g_ParticleSystemManager)
+                if (particleLists)
+                    g_drawParticleEndDone = true;       // done when the lists were built
+                else if (::dice::hfe::mt::value(::dice::hfe::mt::RingParticles) && sw(1695) && geom::g_ParticleSystemManager)
                 {
                     geom::particleSystemManagerEndFrame(geom::asParticleSystemManager(geom::g_ParticleSystemManager));
                     g_drawParticleEndDone = true;
@@ -3657,6 +3672,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // Hands the draw to the render thread. With openbf2.mt.shadowEarly before the HUD update, else after everything.
         // openbf2.mt.shadowList: filled below, after the update stage.
         const DrawList* shadowCalls = 0;
+        const DrawList* decalCalls = 0;
+        const DrawList* particleCalls = 0;
         const auto postOverlappedDraw = [&](bool closeGate)
         {
             struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
@@ -3699,6 +3716,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     oc.values.view2 = Rend::renderViewCopyConstruct(g_view2Snapshot[slotIndex].bytes, *getRenderView2());
                     // beginScene counted the frame on the draw thread; here the game thread counts it when it hands the frame over.
                     oc.values.shadows = shadowCalls;
+                    oc.values.decals = decalCalls;
+                    oc.values.particles = particleCalls;
                     if (!shadowCalls)           // else counted before the shadow maps were built
                         ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
                     oc.values.ordinal = reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
@@ -3713,6 +3732,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             if (closeGate)
                 ::dice::hfe::mt::closeDrawGate();
+            g_drawReadsParticles = !particleCalls;
             ::dice::hfe::mt::setDrawInFlight(true);
             if (shadowCalls)
                 ::dice::hfe::mt::setDrawPhase(1);       // this draw never reads the poses: the tick may start at once
@@ -3810,11 +3830,44 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 geom::g_LightManager->renderShadowMaps();
             }
             shadowCalls = &list;
+            // The decals read the shadow records and frame stamps of this frame, so they follow the shadow maps.
+            static DrawList decalLists[2];
+            if (sw(1696) && geom::g_DecalManager && ::dice::hfe::mt::value(::dice::hfe::mt::DecalList))
+            {
+                DrawList& decals = decalLists[renderRingSide()];
+                decals.clear();
+                {
+                    const DrawListRecorder recorder(decals);
+                    RenderPathListener* const decalListener = static_cast<geom::DecalManager*>(
+                        static_cast<geom::IDecalManager*>(geom::g_DecalManager));
+                    decalListener->onRenderPathNotification(0);
+                }
+                decalCalls = &decals;
+            }
+            static DrawList particleLists[2][3];
+            if (sw(1695) && geom::g_ParticleSystemManager && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList))
+            {
+                DrawList* const passes = particleLists[renderRingSide()];
+                geom::IParticleSystemManager* const particles = geom::asParticleSystemManager(geom::g_ParticleSystemManager);
+                geom::particleSystemManagerBeginFrame(particles);
+                for (int i = 0; i < 3; ++i)
+                {
+                    passes[i].clear();
+                    if (i == 2 && !m_clearDepthBeforeFirstPerson)
+                        break;
+                    const DrawListRecorder recorder(passes[i]);
+                    particles->onPathDraw(i == 2, i == 0);
+                }
+                geom::particleSystemManagerEndFrame(particles);
+                particleCalls = passes;
+            }
             static long long s_sum = 0; static unsigned int s_frames = 0;       // [TEMP]
             s_sum += ::dice::hfe::mt::nowNs() - start;
             if (++s_frames == 2000u)
             {
-                ::renddx9abi::logf("[shadowList] build %.3f ms  %u calls %u bytes", s_sum / 2000.0 / 1e6, list.calls(), static_cast<unsigned int>(list.bytes()));
+                ::renddx9abi::logf("[drawList] build %.3f ms  shadows %u calls %u bytes, decals %u, particles %u %u %u", s_sum / 2000.0 / 1e6, list.calls(),
+                    static_cast<unsigned int>(list.bytes()), decalCalls ? decalCalls->calls() : 0u, particleCalls ? particleCalls[0].calls() : 0u,
+                    particleCalls ? particleCalls[1].calls() : 0u, particleCalls ? particleCalls[2].calls() : 0u);
                 s_sum = 0; s_frames = 0;
             }
         }

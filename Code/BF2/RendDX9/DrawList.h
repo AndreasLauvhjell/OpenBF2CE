@@ -23,53 +23,84 @@ class DrawList
 public:
     typedef void (*Run)(const void* arguments);
 
-    DrawList() : m_used(0), m_calls(0) {}
+    DrawList() : m_chunk(0), m_calls(0) {}
 
-    void clear()             { m_used = 0; m_calls = 0; }
+    void clear()
+    {
+        for (Chunk& chunk : m_chunks)
+            chunk.used = 0;
+        m_chunk = 0;
+        m_calls = 0;
+    }
     bool empty() const       { return m_calls == 0; }
     unsigned int calls() const { return m_calls; }
-    std::size_t  bytes() const { return m_used; }
+    std::size_t  bytes() const
+    {
+        std::size_t sum = 0;
+        for (const Chunk& chunk : m_chunks)
+            sum += chunk.used;
+        return sum;
+    }
 
-    /// Room for one call; the returned memory is valid until the next add.
+    /// Room for one call. The memory stays where it is until clear(), so a recorded buffer lock may be filled after later calls.
     void* add(Run run, std::size_t size)
     {
         const std::size_t whole = (sizeof(Head) + size + 7u) & ~static_cast<std::size_t>(7u);
-        if (m_used + whole > m_data.size() * sizeof(double))
-            m_data.resize((m_used + whole) / sizeof(double) * 2u + 4096u);
-        Head* const head = reinterpret_cast<Head*>(reinterpret_cast<char*>(m_data.data()) + m_used);
+        while (m_chunk < m_chunks.size() && m_chunks[m_chunk].used + whole > m_chunks[m_chunk].data.size() * sizeof(double))
+            ++m_chunk;
+        if (m_chunk == m_chunks.size())
+        {
+            m_chunks.push_back(Chunk());
+            m_chunks.back().data.resize((whole > kChunkBytes ? whole : kChunkBytes) / sizeof(double));
+        }
+        Chunk& chunk = m_chunks[m_chunk];
+        Head* const head = reinterpret_cast<Head*>(reinterpret_cast<char*>(chunk.data.data()) + chunk.used);
         head->run = run;
         head->size = whole;
-        m_used += whole;
+        chunk.used += whole;
         ++m_calls;
         return head + 1;
     }
 
     void play() const
     {
-        const char* at = reinterpret_cast<const char*>(m_data.data());
-        const char* const end = at + m_used;
-        while (at != end)
+        for (const Chunk& chunk : m_chunks)
         {
-            const Head* const head = reinterpret_cast<const Head*>(at);
-            head->run(head + 1);
-            at += head->size;
+            const char* at = reinterpret_cast<const char*>(chunk.data.data());
+            const char* const end = at + chunk.used;
+            while (at != end)
+            {
+                const Head* const head = reinterpret_cast<const Head*>(at);
+                head->run(head + 1);
+                at += head->size;
+            }
         }
     }
 
 private:
+    static const std::size_t kChunkBytes = 256 * 1024;
     struct Head
     {
         Run         run;
         std::size_t size;
     };
-    std::vector<double> m_data;     // aligned storage, kept for reuse
-    std::size_t         m_used;
-    unsigned int        m_calls;
+    struct Chunk
+    {
+        Chunk() : used(0) {}
+        std::vector<double> data;       // aligned storage, kept for reuse; a move keeps its address
+        std::size_t         used;
+    };
+    std::vector<Chunk> m_chunks;
+    std::size_t        m_chunk;         // filled now
+    unsigned int       m_calls;
 };
 
 /// Number of threads that record now. Nearly always zero: then the wrappers cost one load.
 extern volatile long g_drawListRecorders;
 extern thread_local DrawList* t_drawList;
+
+/// The draw that runs now walks the live particle instances (no openbf2.mt.particleList). Written by the game thread.
+extern bool g_drawReadsParticles;
 
 /// The list the calling thread records into, null when its calls go to the device.
 inline DrawList* drawListRecording() { return g_drawListRecorders ? t_drawList : 0; }

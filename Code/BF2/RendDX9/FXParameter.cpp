@@ -233,6 +233,8 @@ void parameterValueError(int line, const char* message)
 // Requires a compiled owner effect.
 
 // PE 0x10021A10.
+bool raShaderConstantsContain(const void* address);     // RenderQueues.cpp
+
 void FXParameterImpl::setValue(const void* data, unsigned int count)
 {
     if (DrawList* const list = drawListRecording())
@@ -248,7 +250,7 @@ void FXParameterImpl::setValue(const void* data, unsigned int count)
                           const Call& c = *static_cast<const Call*>(p);
                           c.self->setValue(c.copied ? drawListData<Call>(p) : c.pointer, c.count);
                       } };
-        const Call call = { this, data, count, bytes != 0 && data != 0 };
+        const Call call = { this, data, count, bytes != 0 && data != 0 && !raShaderConstantsContain(data) };
         drawListAdd(*list, call, data, call.copied ? bytes : 0u);
         return;
     }

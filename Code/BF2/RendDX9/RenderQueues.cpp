@@ -2107,6 +2107,15 @@ unsigned char* raShaderConstantsAt(unsigned int retailByteOffset)
     return raBytes(g_raShaderConstants, retailByteOffset);
 }
 
+// [CHOSEN, not recovered] True for an address inside the published block (DrawList.h: the draw fills the block, so a recorded
+// call keeps the address and reads the value when it is played).
+bool raShaderConstantsContain(const void* address)
+{
+    const char* const first = reinterpret_cast<const char*>(g_raShaderConstants);
+    const char* const at = static_cast<const char*>(address);
+    return first && at >= first && at < first + sizeof(RaShaderConstants);
+}
+
 // The three RaShaderConstants accessors the Geom passes call. [INFERRED] names, from the parameters
 // their callers bind. Each requires the published block.
 // Address of the +0xF8 record value (DecalRenderer binds it as WaterFogRange). PE 0x10037EA0.
