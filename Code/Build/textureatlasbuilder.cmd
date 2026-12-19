@@ -50,6 +50,15 @@ rem image linked (third-party code). dxsdk.cmd refuses any other SDK.
 rem [CHOSEN, not recovered] Without the SDK, dxsdk.cmd's fallback (BF2_D3DX) sets BF2_D3DX_FALLBACK:
 rem d3dx9_25.lib comes from RendDX9Abi\D3dx9_25.def, <d3dx9.h>/<dxerr9.h> from
 rem RendDX9Abi\D3dxFallbackInclude, and DXGetErrorString9A from RendDX9Abi\DxErr9StandIn.cpp.
+rem [CHOSEN, not recovered] OpenBF2 mod: TextureAtlasBuilder.dll binds d3dx9_43.dll like RendDX9.dll (pure D3DX9_43,
+rem docs: META\notes\graphics\dx9-pure-43-status.md). BF2_ATLAS_D3DX=25 restores the shipped d3dx9_25.dll binding.
+set "D3DX_DLL=d3dx9_43.dll"
+set "D3DX_DEF=D3dx9_43.def"
+set "D3DX_LIBNAME=d3dx9_43.lib"
+if "%BF2_ATLAS_D3DX%"=="25" set "D3DX_DLL=d3dx9_25.dll"
+if "%BF2_ATLAS_D3DX%"=="25" set "D3DX_DEF=D3dx9_25.def"
+if "%BF2_ATLAS_D3DX%"=="25" set "D3DX_LIBNAME=d3dx9_25.lib"
+if not "%BF2_ATLAS_D3DX%"=="25" set "BF2_D3DX=def"
 call "%~dp0dxsdk.cmd" %ARCH% fallback
 if errorlevel 1 goto :fail
 
@@ -72,7 +81,7 @@ rem DxErr9.lib is a VC7.1 object: its DXTrace references __vsnprintf (legacy_std
 rem and MessageBox (user32.lib). /OPT:REF drops DXTrace, so neither reaches the import table - the
 rem ABI check below holds that.
 set DXERR_LIBS="%BF2_DXSDK_LIB%\DxErr9.lib" legacy_stdio_definitions.lib user32.lib
-if defined BF2_D3DX_FALLBACK set "D3DX25_LIB=%OUT%\d3dx9_25.lib"
+if defined BF2_D3DX_FALLBACK set "D3DX25_LIB=%OUT%\%D3DX_LIBNAME%"
 if defined BF2_D3DX_FALLBACK set "DXERR_LIBS="
 
 rem /MT                       - the static CRT and STL (see the header).
@@ -108,7 +117,7 @@ rem ---------------------------------------------------------------------------
 echo [1/4] import libraries
 echo   "%D3DX25_LIB%"
 if not defined BF2_D3DX_FALLBACK goto :libs_ok
-lib /nologo /def:"%ABI%\D3dx9_25.def" /machine:%ARCH% /out:"%D3DX25_LIB%" >"%OUT%\lib.log" 2>&1
+lib /nologo /def:"%ABI%\%D3DX_DEF%" /machine:%ARCH% /out:"%D3DX25_LIB%" >"%OUT%\lib.log" 2>&1
 if not errorlevel 1 goto :libs_ok
 type "%OUT%\lib.log"
 goto :fail
@@ -168,7 +177,7 @@ link /nologo /DLL /MACHINE:%ARCH% %LINK_BASE% /DEBUG /OPT:REF /OPT:ICF ^
      /IMPLIB:"%OUT%\TextureAtlasBuilder.lib" ^
      /MAP:"%OUT%\TextureAtlasBuilder.map" ^
      "%OUT%\*.obj" legacy_stdio_float_rounding.obj "%D3DX25_LIB%" %DXERR_LIBS% kernel32.lib ^
-     /DELAYLOAD:d3dx9_25.dll delayimp.lib > "%OUT%\link.log" 2>&1
+     /DELAYLOAD:%D3DX_DLL% delayimp.lib > "%OUT%\link.log" 2>&1
 if not errorlevel 1 goto :link_ok
 echo   LINK FAILED - see "%OUT%\link.log"
 type "%OUT%\link.log"
@@ -229,14 +238,14 @@ for /f "usebackq eol=; tokens=1" %%A in ("%ABI%\TextureAtlasBuilder_x64.def") do
     )
 )
 :abi_imports
-findstr /i /c:"d3dx9_25.dll" "%OUT%\dependents.txt" >nul
+findstr /i /c:"%D3DX_DLL%" "%OUT%\dependents.txt" >nul
 if errorlevel 1 (
-    echo   imports:      d3dx9_25.dll MISSING
+    echo   imports:      %D3DX_DLL% MISSING
     set /a ABI_BAD+=1
 )
 findstr /i /c:"delay load dependencies" "%OUT%\dependents.txt" >nul
 if errorlevel 1 (
-    echo   imports:      d3dx9_25.dll NOT delay-loaded
+    echo   imports:      %D3DX_DLL% NOT delay-loaded
     set /a ABI_BAD+=1
 )
 findstr /i /c:"d3d9.dll" "%OUT%\dependents.txt" >nul
@@ -262,13 +271,13 @@ if not errorlevel 1 (
 for %%D in (D3DXCreateTexture D3DXCreateTextureFromFileExA D3DXGetImageInfoFromFileA D3DXLoadSurfaceFromSurface D3DXSaveTextureToFileA) do (
     findstr /l /e /c:" %%D" "%OUT%\imports.txt" >nul
     if errorlevel 1 (
-        echo   imports:      d3dx9_25 %%D MISSING
+        echo   imports:      %D3DX_DLL% %%D MISSING
         set /a ABI_BAD+=1
     )
 )
 if not "!ABI_BAD!"=="0" goto :abi_fail
-if "%ARCH%"=="x86" echo   twelve exports at the shipped ordinals; d3dx9_25 by name; heap/CRT imports OK
-if "%ARCH%"=="x64" echo   twelve x64 exports incl. the two creates RendDX9 imports; d3dx9_25 by name; heap/CRT imports OK
+if "%ARCH%"=="x86" echo   twelve exports at the shipped ordinals; %D3DX_DLL% by name; heap/CRT imports OK
+if "%ARCH%"=="x64" echo   twelve x64 exports incl. the two creates RendDX9 imports; %D3DX_DLL% by name; heap/CRT imports OK
 
 echo.
 echo   built: %BIN%\TextureAtlasBuilder.dll

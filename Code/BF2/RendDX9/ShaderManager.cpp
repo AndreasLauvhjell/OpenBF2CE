@@ -19,6 +19,7 @@
 #include "ShaderLoading.h"
 #include "ShaderSource.h"
 #include "ShaderIncludeHandler.h"
+#include "D3dxCompile.h"          // openbf2.dx9.gec flag bit [CHOSEN, not recovered]
 #include "DiceEffect.h"
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
@@ -834,7 +835,11 @@ unsigned char shaderManagerStateManagerDisabled(void* shaderManager)
 unsigned long shaderManagerEffectFlags(void* shaderManager)
 {
     ShaderManager* sm = static_cast<ShaderManager*>(shaderManager);
-    return sm ? sm->flags84 : 0u;
+    // [CHOSEN, not recovered] openbf2.dx9.gec adds D3DXSHADER_ENABLE_BACKWARDS_COMPATIBILITY here, the one
+    // place every effect compile reads its flags from (D3dxCompile.h, pureSwitches).
+    return sm ? static_cast<unsigned long>(
+                    d3dxcompile::withPureFlags(static_cast<DWORD>(sm->flags84)))
+              : 0u;
 }
 
 // The device the compiler passes as pDevice: g_Renderer's base object at +0x0C.

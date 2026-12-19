@@ -193,6 +193,11 @@ bool DiceEffect::compile(unsigned int technique)
         // Definition and D3DX reads the next Name past the end of the list.
         // [CHOSEN, not recovered] OpenBF2 mod: .dfx effects set literals (applyLiterals below), which
         // only the legacy compiler folds, so they always compile on d3dx9_31 (D3dxCompile.h).
+        // [CHOSEN, not recovered] openbf2.dx9.legacy31 0: createLegacyEffectCompiler then compiles on
+        // d3dx9_43, where SetLiteral after creation no longer folds. The literal values still reach the
+        // source: updateLiteralSubstitutions puts each one into `defines` as an upper-case macro, and
+        // that list is the macro table passed here. DiceEffect::compile is unreachable in 1.50 (no
+        // caller or data reference in the PE), so no retail effect depends on literal folding.
         if (d3dxcompile::createLegacyEffectCompiler(
                 source, sourceSize, reinterpret_cast<const D3DXMACRO*>(&macros[0]), 0,
                 shaderManagerEffectFlags(g_shaderManager), &compiler, &errors))
@@ -247,7 +252,8 @@ bool DiceEffect::compile(unsigned int technique)
     IDirect3DDevice9* const device = static_cast<RendDX9Base*>(g_rendererBase)->device;
     if (D3DXCreateEffect(device, compiled->GetBufferPointer(), compiled->GetBufferSize(),
                          static_cast<const D3DXMACRO*>(shaderManagerDefineTable()), 0,
-                         shaderManagerEffectFlags(g_shaderManager),
+                         shaderManagerEffectFlags(g_shaderManager)
+                             & ~d3dxcompile::kBackwardsCompatibility,   // compile flag only; the binary is built
                          static_cast<ID3DXEffectPool*>(pool), &effect, &errors))
     {
         bool retry;

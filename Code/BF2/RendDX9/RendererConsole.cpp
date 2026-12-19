@@ -21,6 +21,7 @@
 #include "../Geom/Terrain.h"              // the water properties' target, geom::terrain() (dword_1024B930)
 #include "../Geom/BundledMeshStateManager.h"
 #include "../GeomMisc/FSQuadDrawer.h"
+#include "D3dxCompile.h"   // openbf2.dx9.* switches [CHOSEN, not recovered]
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -1278,6 +1279,27 @@ BF2_CONSOLE_OBJECT("texturemanager", 2, 0)
 BF2_CONSOLE_PROPERTY_FN(customTextureSuffix, std::string, g_textureManager != 0,
                         textureManagerGetCustomTextureSuffix(), textureManagerSetCustomTextureSuffix,
                         kRendererConsoleTag)
+
+// [CHOSEN, not recovered] OpenBF2 mod: pure d3dx9_43 switches (D3dxCompile.h, pureSwitches). Each compile reads
+// them again, so a change applies to the next shader built; renamed-away cache folder needed for shaders
+// that were already built. Members "dx9.*" of the openbf2 object.
+bool getDx9Gec() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().gec != 0; }
+void setDx9Gec(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().gec = v ? 1 : 0; }
+bool getDx9Legacy31() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().legacy31 != 0; }
+void setDx9Legacy31(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().legacy31 = v ? 1 : 0; }
+bool getDx9FailLog() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().failLog != 0; }
+void setDx9FailLog(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().failLog = v ? 1 : 0; }
+bool getDx9SkipPs1x() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().skipPs1x != 0; }
+void setDx9SkipPs1x(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().skipPs1x = v ? 1 : 0; }
+bool getDx9Sm3() { return ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 != 0; }
+void setDx9Sm3(bool v) { ::dice::hfe::dx9rend::d3dxcompile::pureSwitches().sm3 = v ? 1 : 0; }
+
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.gec", bool, true, getDx9Gec(), setDx9Gec, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.legacy31", bool, true, getDx9Legacy31(), setDx9Legacy31, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.failLog", bool, true, getDx9FailLog(), setDx9FailLog, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.skipPs1x", bool, true, getDx9SkipPs1x(), setDx9SkipPs1x, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("dx9.sm3", bool, true, getDx9Sm3(), setDx9Sm3, kRendererConsoleTag)
 
 BF2_CONSOLE_OBJECT("Renderer", 2, 0)
 

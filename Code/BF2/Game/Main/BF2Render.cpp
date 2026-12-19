@@ -41,6 +41,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <sstream>
 #include <string>
 #if defined(_WIN32)
@@ -77,8 +78,15 @@ void requireD3dxRuntime()
     static const char* const kRuntimeDlls[] = {
         "d3dx9_43.dll", "d3dcompiler_43.dll", "d3dx9_31.dll", "d3dx9_25.dll"
     };
+    // [CHOSEN, not recovered] BF2_DX9_LEGACY31=0 (the start bat of a pure d3dx9_43 run, D3dxCompile.h): d3dx9_31
+    // is not needed, so a machine without it still starts. The console switch openbf2.dx9.legacy31 cannot
+    // change this check, which runs before the console exists.
+    const char* const legacy31Env = ::getenv("BF2_DX9_LEGACY31");
+    const bool needLegacy31 = !(legacy31Env && legacy31Env[0] == '0');
     for (unsigned int i = 0; i < sizeof(kRuntimeDlls) / sizeof(kRuntimeDlls[0]); ++i)
     {
+        if (!needLegacy31 && ::strcmp(kRuntimeDlls[i], "d3dx9_31.dll") == 0)
+            continue;
         if (::LoadLibraryA(kRuntimeDlls[i]))
             continue;
         char text[256];

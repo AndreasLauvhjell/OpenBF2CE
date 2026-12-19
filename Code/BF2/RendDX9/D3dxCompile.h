@@ -125,8 +125,53 @@ inline bool warmupEnabled()
 #endif
 }
 
+// [CHOSEN, not recovered] OpenBF2 mod: pure d3dx9_43 switches (openbf2.dx9.*, RendererConsole.cpp). Live: each
+// compile reads them again, so a change applies to the next shader built. Shaders already built are cached on
+// disk (Documents\Battlefield 2\mods\bf2\cache); rename that folder after a change.
+//   gec        1 = pass D3DXSHADER_ENABLE_BACKWARDS_COMPATIBILITY (/Gec) to every compile. The June 2010 compiler
+//              then accepts half globals (X3650), writes to globals (X3025) and upgrades ps_1_x to ps_2_0
+//              (X3539). Default 0.
+//   legacy31   0 = never use d3dx9_31 (no fallback, no Ra-permutation route, .dfx on d3dx9_43). Default 1.
+//   failLog    1 = write every refused compile, with its error code, to the own log (see below). Default 0.
+//   skipPs1x   1 = skip the ps_1_3 and ps_1_4 profiles of the Ra search (needs gec 0 or the corrected shaders).
+//   sm3        1 = try vs_3_0/ps_3_0 first for Ra permutations (no shader has a 3_0 branch yet). Default 0.
+// Environment defaults for the first read: BF2_DX9_GEC, BF2_DX9_LEGACY31, BF2_DX9_FAILLOG, BF2_DX9_SKIPPS1X,
+// BF2_DX9_SM3 (a value starting with 0 is off, anything else on).
+struct PureSwitches
+{
+    int gec;
+    int legacy31;
+    int failLog;
+    int skipPs1x;
+    int sm3;
+    PureSwitches() : gec(0), legacy31(1), failLog(0), skipPs1x(0), sm3(0)
+    {
+        gec      = fromEnv("BF2_DX9_GEC", gec);
+        legacy31 = fromEnv("BF2_DX9_LEGACY31", legacy31);
+        failLog  = fromEnv("BF2_DX9_FAILLOG", failLog);
+        skipPs1x = fromEnv("BF2_DX9_SKIPPS1X", skipPs1x);
+        sm3      = fromEnv("BF2_DX9_SM3", sm3);
+    }
+    static int fromEnv(const char* name, int fallback)
+    {
+        const char* const value = getenv(name);
+        return value ? (value[0] == '0' ? 0 : 1) : fallback;
+    }
+};
+
+inline PureSwitches& pureSwitches()
+{
+    static PureSwitches switches;
+    return switches;
+}
+
+// D3DXSHADER_ENABLE_BACKWARDS_COMPATIBILITY is (1 << 12) in the June 2010 d3dx9shader.h; the same bit is
+// D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY in the Windows SDK d3dcompiler.h (read there, 2026-12-17).
+const DWORD kBackwardsCompatibility = 1u << 12;
+
 // BF2_SHADER_31_FALLBACK=0 turns off the d3dx9_31-only compile of Ra permutations and the rescue of
-// a failed CompileEffect on d3dx9_31 (the behaviour before this change). Windows renderer only.
+// a failed CompileEffect on d3dx9_31 (the behaviour before this change). openbf2.dx9.legacy31 0 turns
+// every d3dx9_31 use off. Windows renderer only.
 inline bool legacy31Enabled()
 {
 #if defined(_WIN32)
@@ -136,9 +181,19 @@ inline bool legacy31Enabled()
         const char* const value = getenv("BF2_SHADER_31_FALLBACK");
         enabled = (value && value[0] == '0') ? 0 : 1;
     }
-    return enabled != 0;
+    return enabled != 0 && pureSwitches().legacy31 != 0;
 #else
     return false;
+#endif
+}
+
+// Flags with the backwards-compatibility bit added when openbf2.dx9.gec is on.
+inline DWORD withPureFlags(DWORD flags)
+{
+#if defined(_WIN32)
+    return pureSwitches().gec ? (flags | kBackwardsCompatibility) : flags;
+#else
+    return flags;
 #endif
 }
 
@@ -219,12 +274,76 @@ inline bool isCompatibilityError(const char* line)
                     || strstr(line, "unexpected token 'point'") != 0);
 }
 
+// [TEMP] [CHOSEN, not recovered] Own log of every refused compile with its error code (openbf2.dx9.failLog 1).
+// File: BF2_LOG_DX9PURE43 when set, else openbf2.dx9pure43.log in the working directory. One line per
+// distinct failure: effect, vs/ps profile, stage, compiler, HRESULT, error code (X3539, X3650, X3025, X3000, ...),
+// source file and line from the compiler text, and the message. Windows renderer only.
+// [RETIRE-WHEN: pure-d3dx9-43-shipped] remove after the corrected shaders build on d3dx9_43 alone.
+inline void pureFailLog(const char* name, const char* profile, const char* stage, int compiler, HRESULT hr,
+                        const char* line)
+{
+#if defined(_WIN32)
+    if (!pureSwitches().failLog)
+        return;
+    static std::set<std::string> written;
+    static unsigned int count = 0;
+    char code[16] = "none";
+    char where[120] = "";
+    const char* const error = line ? strstr(line, "error X") : 0;
+    if (error)
+    {
+        size_t i = 0;
+        const char* c = error + 6;
+        while (c[i] && c[i] != ':' && c[i] != ' ' && i + 1 < sizeof(code))
+        {
+            code[i] = c[i];
+            ++i;
+        }
+        code[i] = 0;
+        // "path(line,col): error ..." - keep the text before ": error".
+        const char* start = error;
+        while (start > line && start[-1] != '\n')
+            --start;
+        size_t n = static_cast<size_t>(error - start);
+        if (n >= sizeof(where))
+        {
+            start = error - (sizeof(where) - 1);
+            n = sizeof(where) - 1;
+        }
+        memcpy(where, start, n);
+        where[n] = 0;
+    }
+    char hrText[16];
+    ::snprintf(hrText, sizeof(hrText), "%08X", static_cast<unsigned int>(hr));
+    std::string text = std::string("effect=") + (name ? name : "") + " profile=" + (profile ? profile : "")
+                       + " stage=" + stage + " compiler=" + compilerName(compiler) + " hr=0x" + hrText
+                       + " code=" + code + " at=" + where + " msg=" + (line ? line : "");
+    if (count >= kMaxFailLines || !written.insert(text).second)
+        return;
+    ++count;
+    static FILE* file = 0;
+    if (!file)
+    {
+        const char* const env = getenv("BF2_LOG_DX9PURE43");
+        file = ::fopen(env && *env ? env : "openbf2.dx9pure43.log", "a");
+    }
+    if (file)
+    {
+        ::fprintf(file, "[DX9PURE43] %s\n", text.c_str());
+        ::fflush(file);
+    }
+#else
+    (void)name; (void)profile; (void)stage; (void)compiler; (void)hr; (void)line;
+#endif
+}
+
 // Writes one [SHADERFAIL] line. Identical lines are written once.
 inline void logShaderFail(const char* name, const char* profile, const char* stage, int compiler,
                           HRESULT hr, ID3DXBuffer* errors)
 {
     char line[200];
     firstErrorLine(errors, line, sizeof(line));
+    pureFailLog(name, profile, stage, compiler, hr, line);
 
     char hrText[16];
     ::snprintf(hrText, sizeof(hrText), "%08X", static_cast<unsigned int>(hr));
@@ -301,7 +420,7 @@ inline HRESULT createEffectCompiler(LPCSTR source, UINT sourceLength, const D3DX
     // d3dx9_43 refuses at CompileEffect (X3650), so they never go through d3dx9_43's compiler.
     const bool legacyOnly = context.legacyOnly && legacy31Enabled();
     bool triedLegacy = false;
-    if (context.preferLegacy || legacyOnly)
+    if ((context.preferLegacy && legacy31Enabled()) || legacyOnly)
     {
         triedLegacy = true;
         ID3DXBuffer* legacyErrors = 0;
@@ -358,7 +477,7 @@ inline HRESULT createEffectCompiler(LPCSTR source, UINT sourceLength, const D3DX
 
     // A deliberate FOOBAR fails on the legacy compiler too, and a legacy attempt already made has
     // nothing left to retry: hand back the errors of the June 2010 attempt.
-    if (triedLegacy || (failCacheEnabled() && isDeliberateFailure(firstLine)))
+    if (triedLegacy || !legacy31Enabled() || (failCacheEnabled() && isDeliberateFailure(firstLine)))
     {
         if (errorsOut)
             *errorsOut = firstErrors;
@@ -397,10 +516,14 @@ inline HRESULT createLegacyEffectCompiler(LPCSTR source, UINT sourceLength,
                                           LPD3DXBUFFER* errorsOut, const char* label = 0)
 {
 #if defined(_WIN32)
+    // openbf2.dx9.legacy31 0: the same request on d3dx9_43 (literals then do not fold; DiceEffect defines them).
+    const bool legacy = legacy31Enabled();
     const HRESULT hr = D3DXCreateEffectCompiler(source, sourceLength, defines, include,
-                                                flags | kUseLegacyD3dx9_31, compilerOut, errorsOut);
+                                                legacy ? (flags | kUseLegacyD3dx9_31) : flags, compilerOut,
+                                                errorsOut);
     if (FAILED(hr))
-        logShaderFail(label ? label : "(dfx effect)", "", "CreateEffectCompiler", Compiler31, hr,
+        logShaderFail(label ? label : "(dfx effect)", "", "CreateEffectCompiler",
+                      legacy ? Compiler31 : Compiler43, hr,
                       errorsOut ? *errorsOut : 0);
     return hr;
 #else
@@ -500,6 +623,14 @@ inline HRESULT createEffectFromSource(IDirect3DDevice9* device, LPCVOID source, 
     char firstLine[200];
     firstErrorLine(firstErrors, firstLine, sizeof(firstLine));
     logShaderFail(label, "", "CreateEffect", Compiler43, hr, firstErrors);
+    if (!legacy31Enabled())
+    {
+        if (errorsOut)
+            *errorsOut = firstErrors;
+        else
+            releaseAndClear(&firstErrors);
+        return hr;
+    }
     releaseAndClear(&firstErrors);
 
     ID3DXEffectCompiler* compiler = 0;

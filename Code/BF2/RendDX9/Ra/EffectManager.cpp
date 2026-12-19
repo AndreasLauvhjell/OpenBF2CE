@@ -1428,26 +1428,29 @@ unsigned char g_forceOneFour     = 0;   // byte_1023DD98
 
 
 // The macro tables, transcribed from 0x101E1268..0x101E1308. Each row is {name, value}.
-const char* const kPsVersion[5][2] =
+const char* const kPsVersion[6][2] =
 {
     { "PSVERSION", "13" }, { "PSVERSION", "14" }, { "PSVERSION", "21" },
-    { "PSVERSION", "22" }, { "PSVERSION", "20" }
+    { "PSVERSION", "22" }, { "PSVERSION", "20" },
+    { "PSVERSION", "30" }   // [CHOSEN, not recovered] index 5: openbf2.dx9.sm3 only
 };
-const char* const kPsModel[5][2] =
+const char* const kPsModel[6][2] =
 {
     { "PSMODEL", "ps_1_3" }, { "PSMODEL", "ps_1_4" }, { "PSMODEL", "ps_2_a" },
-    { "PSMODEL", "ps_2_b" }, { "PSMODEL", "ps_2_0" }
+    { "PSMODEL", "ps_2_b" }, { "PSMODEL", "ps_2_0" },
+    { "PSMODEL", "ps_3_0" }   // [CHOSEN, not recovered] index 5: openbf2.dx9.sm3 only
 };
-const char* const kVsModel[2][2] =
+const char* const kVsModel[3][2] =
 {
-    { "VSMODEL", "vs_1_1" }, { "VSMODEL", "vs_2_0" }
+    { "VSMODEL", "vs_1_1" }, { "VSMODEL", "vs_2_0" },
+    { "VSMODEL", "vs_3_0" }   // [CHOSEN, not recovered] index 2: openbf2.dx9.sm3 only
 };
 const char* const kForce14[2][2] =
 {
     { "_FORCE_1_4_SHADERS_", "0" }, { "_FORCE_1_4_SHADERS_", "1" }
 };
 // dword_101E12F8 - the minimum (major<<8 | minor) pixel-shader version each psmodel row needs.
-const unsigned int kMinPsVersion[5] = { 0x103u, 0x104u, 0x201u, 0x202u, 0x200u };
+const unsigned int kMinPsVersion[6] = { 0x103u, 0x104u, 0x201u, 0x202u, 0x200u, 0x300u };
 
 // PE 0x10035DC0.
 template <typename Interface>
@@ -1755,7 +1758,8 @@ ID3DXBuffer* EffectManager::compileEffectSource(const char* source, unsigned int
         // GetPassDesc result, rather than the failing D3DXDisassembleEffect HRESULT.
         ID3DXEffect* effect = 0;
         const HRESULT createdEffect = D3DXCreateEffect(m_device, blob->GetBufferPointer(),
-            blob->GetBufferSize(), 0, 0, static_cast<DWORD>(*flags & ~0x800u),
+            blob->GetBufferSize(), 0, 0,
+            static_cast<DWORD>(*flags & ~0x800u & ~d3dxcompile::kBackwardsCompatibility),
             static_cast<ID3DXEffectPool*>(m_effectPool), &effect, 0);
         if (createdEffect != 0)
         {
@@ -2020,7 +2024,9 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
             for (unsigned int i = 0; i < size; ++i)
                 bytes[i] = static_cast<char>(bytes[i] ^ static_cast<char>(i));
 
-            const unsigned long createFlags = flags | (m_byte62 ? 0x800u : 0u);
+            const unsigned long createFlags =
+                (flags & ~static_cast<unsigned long>(d3dxcompile::kBackwardsCompatibility))
+                | (m_byte62 ? 0x800u : 0u);   // /Gec is a compile flag, not a creation flag
             const long hr = D3DXCreateEffect(
                 m_device,
                 buffer->GetBufferPointer(),
@@ -2105,20 +2111,28 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         }
 #endif
 
-        for (int vsIndex = 0; vsIndex < 2; )
+        // [CHOSEN, not recovered] openbf2.dx9.sm3: a first pass over the 3_0 pair (vs_3_0 with ps_3_0, the only
+        // legal pairing) before the shipped search. No shader has a 3_0 branch yet, so PSVERSION is 30 and the
+        // sources take their default paths. openbf2.dx9.skipPs1x: the shipped search without ps_1_3 and ps_1_4.
+        const bool sm3Search = d3dxcompile::pureSwitches().sm3 != 0 && psVersion >= 0x300u
+                               && deviceCapsVertexShaderMajor() >= 3;
+        const bool skipPs1x = d3dxcompile::pureSwitches().skipPs1x != 0;
+        for (int sm3Pass = sm3Search ? 0 : 1; sm3Pass < 2; ++sm3Pass)
+        for (int vsIndex = (sm3Pass == 0 ? 2 : 0); vsIndex < (sm3Pass == 0 ? 3 : 2); )
         {
-            int psIndex = firstPs;
-            for (; psIndex < 5; ++psIndex)
+            int psIndex = (sm3Pass == 0 ? 5 : firstPs);
+            for (; psIndex < (sm3Pass == 0 ? 6 : 5); ++psIndex)
             {
                 if (skipPs2a && psIndex == 2) continue;
                 if (skipPs2b && psIndex == 3) continue;
+                if (skipPs1x && psIndex < 2) continue;
                 if (psVersion < kMinPsVersion[psIndex]) continue;
 
                 // A device reset restarts both profile indices and immediately compiles index zero.
                 if (g_Renderer && rendererDeviceWasReset())
                 {
-                    vsIndex = 0;
-                    psIndex = 0;
+                    vsIndex = (sm3Pass == 0 ? 2 : 0);
+                    psIndex = (sm3Pass == 0 ? 5 : 0);
                 }
 
                 D3DXMACRO defines[7];
@@ -2127,7 +2141,7 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 defines[2].Name = kForce14[forceIndex][0];
                 defines[2].Definition = kForce14[forceIndex][1];
                 defines[3].Name = "_FORCE_1_3_SHADERS_"; defines[3].Definition = "0";
-                defines[4].Name = "LOWPSMODEL";          defines[4].Definition = "ps_1_4";
+                defines[4].Name = "LOWPSMODEL";          defines[4].Definition = skipPs1x ? "ps_2_0" : "ps_1_4";
                 defines[5].Name = kPsVersion[psIndex][0];
                 defines[5].Definition = kPsVersion[psIndex][1];
                 defines[6].Name = 0;                     defines[6].Definition = 0;
@@ -2152,7 +2166,9 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
                 if (!blob)
                     continue;
 
-                const unsigned long createFlags = flags | (m_byte62 ? 0x800u : 0u);
+                const unsigned long createFlags =
+                (flags & ~static_cast<unsigned long>(d3dxcompile::kBackwardsCompatibility))
+                | (m_byte62 ? 0x800u : 0u);   // /Gec is a compile flag, not a creation flag
                 raRelease(errors);
 
                 const long hr = D3DXCreateEffect(
