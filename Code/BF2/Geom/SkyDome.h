@@ -105,6 +105,11 @@ private:
     // Retail inlines this bind-and-submit sequence at both of drawFlare's two draw sites
     // (0x10139E4B.. and 0x10139F77..); they are byte-for-byte the same. One helper, two calls.
     void submitFlarePass();
+    // [CHOSEN, not recovered] openbf2.mt.frameRest: the flare inputs of the frame, for the overlapped draw. Not virtual.
+    void fillFlareFrame(void* out);     // a FlareFrame of SkyDome.cpp
+public:
+    void flareHandOver();               // game thread, no draw of the world runs
+private:
 
     SkyDome(const SkyDome&);
     SkyDome& operator=(const SkyDome&);

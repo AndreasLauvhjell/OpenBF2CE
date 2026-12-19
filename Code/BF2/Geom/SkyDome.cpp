@@ -16,6 +16,7 @@
 #include "XpLightManager.h"
 #include "../Game/Objects/Visual/LightSource.h"   // skyLightGetDirection - typed (RW-266)
 #include "../Math/Mat4.h"
+#include "../Core/Mt/MtSwitches.h"         // waitForDraw
 #include "../Math/Vec3.h"
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "../Physics/HeightmapCluster.h"
@@ -772,6 +773,7 @@ void SkyDome::setSkyTemplate(const std::string& name)
 // harvesting, plus the flare-dirty reset before the lookup.
 void SkyDome::setFlareTemplate(const std::string& name)
 {
+    ::dice::hfe::mt::waitForDraw();         // [CHOSEN, not recovered] the overlapped draw may hold the template
     m_flareTemplate = name;
     if (m_flareTemplatePtr)
         m_flareTemplatePtr->release();
@@ -876,6 +878,7 @@ const std::string& SkyDome::getCloudTexture2() const
 // been chosen yet - through the virtual +0x84 slot, not the member function.
 void SkyDome::setFlareTexture(const std::string& name)
 {
+    ::dice::hfe::mt::waitForDraw();         // [CHOSEN, not recovered] the overlapped draw may hold the texture
     if (m_flareTextureTex)
         dx9rend::textureReleaseRef(m_flareTextureTex);
 
@@ -1174,6 +1177,58 @@ void SkyDome::onRenderPathNotification(int unused)
 
 // submitFlarePass - the bind-and-submit sequence retail inlines at both flare draw sites.
 
+// [CHOSEN, not recovered] openbf2.mt.frameRest: what the flare reads from the game, as values of one frame.
+namespace {
+struct FlareFrame
+{
+    bool  shown;            // a flare texture and template are set
+    float waterLevel;
+    float domeScale;
+    Vec3  direction;        // before the scaling
+    float fadeAdd, fadeMul, angleFadeAdd, angleFadeMul;
+};
+FlareFrame g_flareFrame;    // of the frame that is drawn
+} // anonymous namespace
+
+void SkyDome::fillFlareFrame(void* out)
+{
+    FlareFrame& frame = *static_cast<FlareFrame*>(out);
+    frame.shown = m_hasFlare && m_flareTemplatePtr;
+    frame.domeScale = m_domeScale;
+    frame.fadeAdd = m_flareFadeAdd;
+    frame.fadeMul = m_flareFadeMul;
+    frame.angleFadeAdd = m_flareAngleFadeAdd;
+    frame.angleFadeMul = m_flareAngleFadeMul;
+    frame.direction.x = frame.direction.y = frame.direction.z = 0.0f;
+    frame.waterLevel = -1000.0f;
+    if (!frame.shown)
+        return;
+    world::IHeightmapCluster* const cluster = heightmapCluster();
+    if (cluster)
+        frame.waterLevel = cluster->getSeaWaterLevel();
+    // an explicitly configured flare direction wins; otherwise the sky light supplies
+    // one. The test is the SUM of the three components against 0.01, evaluated z + y + x, and a
+    // missing sky light leaves the direction at (0,0,0).
+    // (the retail branch is taken for an unordered sum too, hence the negated less-than)
+    if (!(m_flareDirection.z + m_flareDirection.y + m_flareDirection.x < kFlareDirectionEpsilon))
+    {
+        Vec3 negated;
+        vec3Negate(negated, m_flareDirection);
+        frame.direction = negated;
+    }
+    else
+    {
+        world::LightSource* const skyLight = g_LightManager->getSkyLight();
+        if (skyLight)
+            frame.direction = *skyLightGetDirection(skyLight);
+    }
+}
+
+void SkyDome::flareHandOver()
+{
+    fillFlareFrame(&g_flareFrame);
+}
+
 void SkyDome::submitFlarePass()
 {
     dx9rend::stateManagerPush();
@@ -1203,13 +1258,17 @@ void SkyDome::drawFlare(int mode)
         g_flareUnusedConstant = 1.5707964f;
     }
 
-    if (!m_hasFlare || !m_flareTemplatePtr || mode <= 0)
+    if (mode <= 0)
+        return;
+    FlareFrame frame;
+    if (dx9rend::rendererDrawHasOwnRest())
+        frame = g_flareFrame;
+    else
+        fillFlareFrame(&frame);
+    if (!frame.shown)
         return;
 
-    Vec3 flareDirection;
-    flareDirection.x = 0.0f;
-    flareDirection.y = 0.0f;
-    flareDirection.z = 0.0f;
+    Vec3 flareDirection = frame.direction;
 
     // The second "SkyDome" profiler (object at PE 0x1025D3D8, guard bit 1 of PE 0x1025D644) begins
     // here. Shipped defect: only the mode 1 occlusion path closes it; the underwater return and the
@@ -1222,35 +1281,13 @@ void SkyDome::drawFlare(int mode)
 
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
 
-    float waterLevel = -1000.0f;
-    world::IHeightmapCluster* const cluster = heightmapCluster();
-    if (cluster)
-        waterLevel = cluster->getSeaWaterLevel();
-
     const Mat4* const cameraMatrix = view->getViewMatrixPtr();
     Vec3 cameraPosition;
     cameraPosition.x = cameraMatrix->m[12];
     cameraPosition.y = cameraMatrix->m[13];
     cameraPosition.z = cameraMatrix->m[14];
-    if (cameraPosition.y < waterLevel)
+    if (cameraPosition.y < frame.waterLevel)
         return;   // the far plane has not been touched yet, so there is nothing to restore
-
-    // an explicitly configured flare direction wins; otherwise the sky light supplies
-    // one. The test is the SUM of the three components against 0.01, evaluated z + y + x, and a
-    // missing sky light leaves the direction at (0,0,0).
-    // (the retail branch is taken for an unordered sum too, hence the negated less-than)
-    if (!(m_flareDirection.z + m_flareDirection.y + m_flareDirection.x < kFlareDirectionEpsilon))
-    {
-        Vec3 negated;
-        vec3Negate(negated, m_flareDirection);
-        flareDirection = negated;
-    }
-    else
-    {
-        world::LightSource* const skyLight = g_LightManager->getSkyLight();
-        if (skyLight)
-            flareDirection = *skyLightGetDirection(skyLight);
-    }
 
     // the billboard basis. Rows 0/1/2 of flareWorld are the quad's axes.
     Mat4 flareWorld;
@@ -1282,9 +1319,9 @@ void SkyDome::drawFlare(int mode)
     }
 
     // push the flare out along its direction, scaled by the dome and by -0.001.
-    flareDirection.x = flareDirection.x * m_domeScale;
-    flareDirection.y = flareDirection.y * m_domeScale;
-    flareDirection.z = flareDirection.z * m_domeScale;
+    flareDirection.x = flareDirection.x * frame.domeScale;
+    flareDirection.y = flareDirection.y * frame.domeScale;
+    flareDirection.z = flareDirection.z * frame.domeScale;
     flareDirection.x = flareDirection.x * g_flareDistanceScale;
     flareDirection.y = flareDirection.y * g_flareDistanceScale;
     flareDirection.z = flareDirection.z * g_flareDistanceScale;
@@ -1305,7 +1342,7 @@ void SkyDome::drawFlare(int mode)
         const Mat4* const axisMatrix = view->getViewMatrixPtr();
         const Mat4* const originMatrix = view->getViewMatrixPtr();
         Vec3 scaled;
-        vec3Scale(scaled, *reinterpret_cast<const Vec3*>(&axisMatrix->m[8]), m_domeScale);
+        vec3Scale(scaled, *reinterpret_cast<const Vec3*>(&axisMatrix->m[8]), frame.domeScale);
         Vec3 offset;
         vec3Scale(offset, scaled, -g_flareDistanceScale);
         Vec3 placed;
@@ -1351,12 +1388,12 @@ void SkyDome::drawFlare(int mode)
             }
             else
             {
-                const int frame = m_flareOcclusionFrame;
-                if (frame % m_flareOcclusionInterval)
+                const int occlusionFrame = m_flareOcclusionFrame;
+                if (occlusionFrame % m_flareOcclusionInterval)
                     m_flareOcclusionVisible = samples;
                 else
                     m_flareOcclusionReference = samples;
-                m_flareOcclusionFrame = frame + 1;
+                m_flareOcclusionFrame = occlusionFrame + 1;
                 m_flareOcclusionPending = 1;
                 m_flareOcclusionResultFrame = queryResultFrame(m_flareQuery);
             }
@@ -1365,11 +1402,11 @@ void SkyDome::drawFlare(int mode)
             // count divides by zero exactly as retail does.
             const float ratio = static_cast<float>(
                 (static_cast<double>(m_flareOcclusionVisible) /
-                 static_cast<double>(m_flareOcclusionReference) + m_flareFadeAdd) * m_flareFadeMul);
+                 static_cast<double>(m_flareOcclusionReference) + frame.fadeAdd) * frame.fadeMul);
             flareParams.x = clampFloat(ratio, 0.0f, 1.0f);
             if (g_flareAngleFadeEnabled)
             {
-                const float angle = (facing + m_flareAngleFadeAdd) * m_flareAngleFadeMul;
+                const float angle = (facing + frame.angleFadeAdd) * frame.angleFadeMul;
                 flareParams.x = clampFloat(angle, 0.0f, 1.0f) * flareParams.x;
             }
         }

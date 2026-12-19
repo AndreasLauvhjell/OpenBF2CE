@@ -40,6 +40,7 @@
 #include "ShaderParameter.h"
 #include "../Geom/Terrain.h"
 #include "../Core/EventManager.h"
+#include "../Core/Mt/MtSwitches.h"          // waitForDraw
 #include "../GeomMisc/FSQuadDrawer.h"
 #include "../RendMisc/IRenderView.h"
 #include "../Menu/BF2HudManager.h"          // the mode selector's vehicle-HUD query
@@ -197,6 +198,20 @@ inline PostProductionOwner* publishedOwner()
 {
     return static_cast<PostProductionOwner*>(static_cast<void*>(g_PostProductionFrameWorkOwner));
 }
+// [CHOSEN, not recovered] openbf2.mt.frameRest: the overlapped draw works on an owner of its own. Once per frame, while no draw
+// reads it (postProductionHandOver), it gets the fields that the game sets. The fields that the draw itself moves on (capture
+// latches, flashbang timer, tinnitus counters, target history) stay with it; the game's writes to those are noted and follow.
+alignas(PostProductionOwner) unsigned char g_drawOwnerStorage[sizeof(PostProductionOwner)];
+PostProductionOwner* g_drawOwnerSource = 0;     // the published owner the copy follows, null: no copy in use
+double g_drawOwnerTime = 0.0;                   // rendererPostTime of the frame
+double g_drawOwnerFrameTime = 0.0;              // renderer +0x5E8 of the frame
+enum { NoteDistortion = 1, NoteGasMask = 2, NoteCapture = 4, NoteTimer = 8, NoteTinnitus = 16 };
+unsigned int g_drawOwnerNotes = 0;              // game thread
+inline PostProductionOwner* drawOwnerCopy() { return reinterpret_cast<PostProductionOwner*>(g_drawOwnerStorage); }
+inline PostProductionOwner* drawOwner() { return rendererDrawHasOwnRest() ? drawOwnerCopy() : publishedOwner(); }
+inline double drawOwnerTime(PostProductionOwner* o) { return o == drawOwnerCopy() ? g_drawOwnerTime : rendererPostTime(); }
+inline double drawOwnerFrameTime(PostProductionOwner* o) { return o == drawOwnerCopy() ? g_drawOwnerFrameTime : rendererTailDouble(0x5E8); }
+
 inline std::string& noiseTextureName(PostProductionOwner* o)
 {
     return *reinterpret_cast<std::string*>(o->noiseTextureNameStorage);
@@ -365,7 +380,10 @@ void* RD9_THUNK pp_getRange(void* self RD9_THUNK_EDX, float* a2)
 void RD9_THUNK pp_setBlend(void* self RD9_THUNK_EDX, FloatArg a2)
 {
     if (PF<216>(self) == 0.0f)
+    {
         PBt<220>(self) = 1;
+        g_drawOwnerNotes |= NoteGasMask;
+    }
     PU<216>(self) = floatArgBits(a2);
 }
 
@@ -392,7 +410,7 @@ void RD9_THUNK pp_set252(void* self RD9_THUNK_EDX, FloatArg v) { PU<252>(self) =
 // +0x4C / +0x50 two byte flag setters (this+242 / this+241) (0x100516E0 / 0x100516F0).
 void RD9_THUNK pp_setByte242(void* self RD9_THUNK_EDX, unsigned char v) { PBt<242>(self) = v; }
 // PE 0x100516F0
-void RD9_THUNK pp_setByte241(void* self RD9_THUNK_EDX, unsigned char v) { PBt<241>(self) = v; }
+void RD9_THUNK pp_setByte241(void* self RD9_THUNK_EDX, unsigned char v) { PBt<241>(self) = v; g_drawOwnerNotes |= NoteCapture; }
 
 // +0x54 / +0x58 two getters that read the live Renderer (renderer+1852/1856).
 float RD9_THUNK pp_getRendererFloat1852(void* RD9_THUNK_EDX) { return rendererTailFloat(0x73C); }
@@ -407,6 +425,8 @@ void RD9_THUNK pp_setNoiseTextureName(void* self RD9_THUNK_EDX, const std::strin
     std::string& stored = noiseTextureName(o);
     if (stored == name)
         return;
+    if (o->noiseTexture)
+        ::dice::hfe::mt::waitForDraw();             // [CHOSEN, not recovered] the overlapped draw may hold the pointer
     textureReleaseRef(o->noiseTexture);
     stored = name;
     if (name.size() == 0)
@@ -586,6 +606,7 @@ int RD9_THUNK el_handleEvent(void* self RD9_THUNK_EDX, int category, unsigned in
             copyWord(&t.release, &payload->release);
             copyWord(&result,    &payload->volume);
             copyWord(&t.volume,  &result);
+            g_drawOwnerNotes |= NoteTinnitus;
             if (t.state == 1)
             {
                 int v6 = static_cast<int>((t.release + t.hold + t.attack) * 30.0f);
@@ -671,6 +692,7 @@ void applySecondaryDefaults(PostProductionOwner* owner)
     Bt<0x0FA>(owner) = 0;                   // flashbang
     Bt<0x0F9>(owner) = 0;                   // flashbang capture
     U <0x0FC>(owner) = 0;
+    g_drawOwnerNotes |= NoteCapture | NoteTimer;
 }
 
 // The published frame work's float setter at table byte offset `Slot` (retail this = owner+8).
@@ -740,6 +762,7 @@ public:
         {
             // shipped defect: the comparison uses the stored prefixed name against the raw input.
             m_name = std::string("common/textures/") + name;
+            ::dice::hfe::mt::waitForDraw();         // [CHOSEN, not recovered] the overlapped draw may hold the texture
             if (!textureManagerReupload(m_name, m_gradient))
                 m_gradient = static_cast<EngineTexture*>(textureManagerGetTexture(m_name));
         }
@@ -1076,6 +1099,7 @@ bool postProductionFrameWorkIsActive()
 void postProductionFrameWorkOwnerDetach(void* owner)
 {
     PostProductionOwner* const o = static_cast<PostProductionOwner*>(owner);
+    g_drawOwnerSource = 0;                  // [CHOSEN, not recovered] a later owner may get the same address
     o->listenerVtable   = kOwnerVtable;
     o->deviceLostVtable = kDeviceLostVtable;
     o->frameWorkVtable  = kPostProdVtable;
@@ -1263,7 +1287,7 @@ float* postProductionFogRangeCoefficients(float result[4], Vec4 range)
 // Fog coefficient division is unchecked when start and end coincide.
 void postProductionUpdateFog(float underwaterDepth)
 {
-    PostProductionOwner* const o = publishedOwner();
+    PostProductionOwner* const o = drawOwner();
 
     float t = underwaterDepth * 0.1f;
     if (t >= 1.0f)
@@ -1377,9 +1401,105 @@ void  postProductionSetTVEnabled(bool v)         { Bt<0x27>(publishedOwner()) = 
 // sub_1004F210 - before the scene: clear the glow-queued (+0x25) and +0xF8 bytes, draw the scene
 // into the scene target (the back buffer when multisampled; the composite resolves it) and clear
 // its colour to black.
+namespace {
+
+// The bytes of the scalar window that only the draw moves on: the tinnitus counters, "glow queued" and "glow source built" (both
+// cleared by postProductionPrepare on the draw thread), the capture latches and the flashbang timer.
+struct OffsetRange { unsigned int begin, end; };
+const OffsetRange kGameFields[] = { { 0x24, 0x25 }, { 0x26, 0xDC }, { 0xE0, 0xE4 }, { 0xE5, 0xF8 }, { 0xFA, 0xFC }, { 0x100, kScalarsEnd } };
+
+template<unsigned int Off, unsigned int Len> void copyScalars(PostProductionOwner* to, PostProductionOwner* from)
+{
+    memcpy(scalarBytes<Off, Len>(to), scalarBytes<Off, Len>(from), Len);
+}
+
+void copyDrawFields(PostProductionOwner* to, PostProductionOwner* from)
+{
+    copyScalars<0x10, 0x09>(to, from);      // frame count, cursor, "four frames held"
+    copyScalars<0x1C, 0x08>(to, from);      // end and length of the tinnitus
+    Bt<0xDC>(to) = Bt<0xDC>(from);
+    Bt<0xE4>(to) = Bt<0xE4>(from);
+    Bt<0xF9>(to) = Bt<0xF9>(from);
+    U<0xFC>(to) = U<0xFC>(from);
+    to->tinnitus = from->tinnitus;
+    targetHistory(to) = targetHistory(from);
+}
+
+} // anonymous namespace
+
+// Game thread. The draw of this frame is not posted yet or stands in front of its gate; until there it touches only the two glow
+// bytes. A field the game wrote twice between two frames counts with its last value, as for the live owner.
+void postProductionHandOver()
+{
+    PostProductionOwner* const live = publishedOwner();
+    if (!live)
+        return;
+    PostProductionOwner* const copy = drawOwnerCopy();
+    static bool s_made = false;
+    if (!s_made)
+    {
+        new (copy->targetHistoryStorage) std::deque<unsigned int>();
+        s_made = true;
+    }
+    for (unsigned int i = 0; i != sizeof(kGameFields) / sizeof(kGameFields[0]); ++i)
+        memcpy(copy->scalars + (kGameFields[i].begin - kScalarsBegin), live->scalars + (kGameFields[i].begin - kScalarsBegin),
+               kGameFields[i].end - kGameFields[i].begin);
+    copy->effect = live->effect;
+    memcpy(copy->effectParameters, live->effectParameters, sizeof(copy->effectParameters));
+    memcpy(copy->helperTextures, live->helperTextures, sizeof(copy->helperTextures));
+    copy->noiseTexture = live->noiseTexture;
+    copy->preset = live->preset;
+#if !defined(_M_IX86)
+    copy->gradientTextureNative = live->gradientTextureNative;
+#endif
+    if (g_drawOwnerSource != live)
+    {
+        copyDrawFields(copy, live);
+        g_drawOwnerSource = live;
+    }
+    else
+    {
+        const unsigned int notes = g_drawOwnerNotes;
+        if (notes & NoteDistortion)
+            Bt<0xDC>(copy) = Bt<0xDC>(live);
+        if (notes & NoteGasMask)
+            Bt<0xE4>(copy) = Bt<0xE4>(live);
+        if (notes & NoteCapture)
+            Bt<0xF9>(copy) = Bt<0xF9>(live);
+        if (notes & NoteTimer)
+            U<0xFC>(copy) = U<0xFC>(live);
+        if (notes & NoteTinnitus)
+        {
+            copy->tinnitus = live->tinnitus;
+            if (copy->tinnitus.state == 1)          // el_handleEvent, with the frame count of the draw
+            {
+                F<0x20>(copy) = F<0x20>(live);
+                U<0x1C>(copy) = static_cast<unsigned int>(F<0x20>(live)) + U<0x10>(copy);
+            }
+        }
+        else
+            live->tinnitus.state = copy->tinnitus.state;    // ended by the draw before
+    }
+    g_drawOwnerNotes = 0;
+    g_drawOwnerTime = rendererPostTime();
+    g_drawOwnerFrameTime = rendererTailDouble(0x5E8);
+}
+
+// Game thread, no draw runs: the next draw reads the published owner again.
+void postProductionHandBack()
+{
+    if (!g_drawOwnerSource)
+        return;
+    PostProductionOwner* const live = publishedOwner();
+    if (live == g_drawOwnerSource && !g_drawOwnerNotes)
+        copyDrawFields(live, drawOwnerCopy());
+    g_drawOwnerSource = 0;
+    g_drawOwnerNotes = 0;
+}
+
 void postProductionPrepare()
 {
-    PostProductionOwner* const o = publishedOwner();
+    PostProductionOwner* const o = drawOwner();
     Bt<0xF8>(o) = 0;
     Bt<0x25>(o) = 0;
     rendererPostSetTarget(rendererPostMultisampleActive() ? 0 : rendererPostSceneTexture());
@@ -1392,7 +1512,7 @@ void postProductionPrepare()
 // 0, 1, 0, 0)) and flush the queue (slot +0x08 with 1). Only renderScene sets +0x24.
 void postProductionPass()
 {
-    PostProductionOwner* const o = publishedOwner();
+    PostProductionOwner* const o = drawOwner();
     if (Bt<0x24>(o) && renderQueueHasEntries(0x80))
     {
         Bt<0x25>(o) = 1;
@@ -1517,7 +1637,7 @@ void drawGasMask(PostProductionOwner* o)
 
     effectSetTechniqueByName(o->effect, std::string("WaveDistortion"));
     effectBegin(o->effect);
-    const float time = static_cast<float>(rendererPostTime());
+    const float time = static_cast<float>(drawOwnerTime(o));
     const float* const viewport = rendererGetRenderView()->getViewport();   // +0x48, +0x14
     const float fraction = bf2x87::store(bf2x87::runtimeRemainder(bf2x87::mul(time, 0.3f), 1.0));
     if (raPath > 1)
@@ -1573,7 +1693,7 @@ void drawFlashbang(PostProductionOwner* o)
             history.push_front(g_flashbangCaptureTarget);             // sub_10051740
     }
     // `fst` keeps the unrounded sum for the compare; NaN does not capture.
-    const double elapsed = rendererTailDouble(0x5E8) + F<0xFC>(o);
+    const double elapsed = drawOwnerFrameTime(o) + F<0xFC>(o);
     F<0xFC>(o) = static_cast<float>(elapsed);
     if (elapsed >= 0.05f)
     {
@@ -1707,7 +1827,7 @@ void drawTV(PostProductionOwner* o)
 
     // fmod(time * 0.1f, 1.0) as a float; then its 256 multiple's fraction and sin(2 pi t).
     const float fraction = bf2x87::store(bf2x87::runtimeRemainder(
-        bf2x87::mul(bf2x87::wideExact(rendererPostTime()), 0.1f), 1.0));
+        bf2x87::mul(bf2x87::wideExact(drawOwnerTime(o)), 0.1f), 1.0));
     parameterAt<0x1A8>(o)->setFloat(fraction);
     const double scaled = static_cast<double>(fraction) * 256.0f;
     parameterAt<0x1AC>(o)->setFloat(static_cast<float>(scaled - static_cast<int>(scaled)));
@@ -1781,7 +1901,7 @@ bool drawPostProduction(PostProductionOwner* o)
 // renderer +0x788, 1, 1, 0, 0)), and release the retained target.
 void postProductionFinish()
 {
-    PostProductionOwner* const o = publishedOwner();
+    PostProductionOwner* const o = drawOwner();
     if (rendererPostMultisampleActive())
     {
         stateManagerSetRenderStatePersistent(D3DRS_MULTISAMPLEANTIALIAS, 0);
@@ -1847,7 +1967,10 @@ void postProductionSetLightBlurStrength(float value)
 {
     PostProductionOwner* const o = publishedOwner();
     if (F<0xD8>(o) == 0.0f)
+    {
         Bt<0xDC>(o) = 1;
+        g_drawOwnerNotes |= NoteDistortion;
+    }
     F<0xD8>(o) = value;
 }
 // PE 0x10057A60: the published interface's +0x38 / +0x34 pair.

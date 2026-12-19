@@ -18,6 +18,10 @@ bool postProductionGetTVEnabled();
 void postProductionSetTVEnabled(bool enabled);
 
 void postProductionPrepare();
+// [CHOSEN, not recovered] openbf2.mt.frameRest. HandOver: the state of this frame for the overlapped draw; HandBack: the draw
+// uses the published owner again. Game thread, while no draw reads post-processing state.
+void postProductionHandOver();
+void postProductionHandBack();
 void postProductionPass();
 void postProductionFinish();
 // renderScene's post-production steps: the owner's glow byte (+0x24) from the flags and the glow

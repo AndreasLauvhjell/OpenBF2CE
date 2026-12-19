@@ -441,6 +441,7 @@ BF2_MT_CONSOLE("mt.triggerTicks", TriggerTicks)
 BF2_MT_CONSOLE("mt.queueList", QueueList)
 BF2_MT_CONSOLE("mt.frustumMemo", FrustumMemo)
 BF2_MT_CONSOLE("mt.hudJob", HudJob)
+BF2_MT_CONSOLE("mt.frameRest", FrameRest)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

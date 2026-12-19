@@ -361,12 +361,22 @@ void waitForDrawParticles()
     while (g_drawReadsParticles.load(std::memory_order_acquire) && ::dice::hfe::mt::nowNs() - start < 200000000)
         ::dice::hfe::mt::cpuRelax();
 }
+// openbf2.mt.frameRest: light colours and the road fade of one frame.
+struct LightConstants
+{
+    Vec3         staticSky, treeSky, staticSpecular, singlePoint, dynamicPoint, terrainSun;
+    float        occludedSkyNight;
+    float        roadFade[2];
+};
 struct DrawFrameValues
 {
     double       frameTime;         // m_frameTime
     double       frameWallTime;     // m_frameWallTime
     unsigned int ordinal;           // frame number while and after this frame is drawn
     IRenderView* view2;             // copy of the second view
+    LightConstants lights;
+    bool         ownRest;           // openbf2.mt.frameRest: lights, post-processing and sun flare of this frame are handed over
+    bool         postActive;        // then: postProductionPrepare was due for this frame
     struct FrameDrawLists* lists;   // openbf2.mt.shadowList: parts of the frame as finished calls, null: the draw builds them itself
 };
 // One ring side of recorded passes. A null pointer of the lists below: the draw builds that part itself.
@@ -396,6 +406,7 @@ struct FrameDrawLists
     DrawList         overgrowth;        // openbf2.mt.overgrowthList: its plants are queue entries, this holds only what it does besides
     float            time;
     bool             noLights;          // no point or spot light in this frame
+    bool             restOwned;         // openbf2.mt.frameRest is in use for this frame
     bool             complete;          // openbf2.mt.phaseEarly: the draw reads nothing that the game thread changes
     bool             hasOvergrowth, hasGrass, hasDecals, hasParticles, hasSky, hasRoads, hasTerrain;
 
@@ -418,6 +429,7 @@ static thread_local const DrawFrameValues* g_drawFrame = 0;
 static ViewSnapshot g_view2Snapshot[2];
 /// True on the draw thread while it draws a frame that carries its own number (RendDX9Draw.cpp: beginScene does not count then).
 bool rendererDrawHasOwnOrdinal() { return g_drawFrame != 0; }
+bool rendererDrawHasOwnRest() { return g_drawFrame && g_drawFrame->ownRest && ::dice::hfe::mt::onOverlappedDrawThread(); }
 // render 6 row 3: the draw thread reads a copy of the ObjectDrawer made at the hand-off (its visible and draw sets, occluders, flags), so the game
 // thread may cull the next frame into the real drawer while the draw still runs.
 static thread_local void* g_drawDrawerOverride = 0;
@@ -2674,6 +2686,39 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
 // [CHOSEN, not recovered] 005 step 4: the draw stage of renderFrame (beginScene to endScene and the movie capture),
 // moved unchanged into one function. renderFrame calls it on the calling thread, or, with openbf2.mt.render 2, on the
 // render thread while the caller waits (Core/Mt/RenderThread.h). Present and the GPU fence stay with the caller.
+static void fillLightConstants(LightConstants& out)
+{
+    std::memset(&out, 0, sizeof(out));
+    if (geom::LightManager* const lights = geom::g_LightManager)
+    {
+        out.staticSky = lights->getStaticSkyColor();
+        out.treeSky = lights->getTreeSkyColor();
+        out.staticSpecular = lights->getStaticSpecularColor();
+        out.singlePoint = lights->getSinglePointColor();
+        out.dynamicPoint = lights->getDynamicPointColor();
+        out.occludedSkyNight = lights->getOccludedSkyNightIntensity();
+    }
+    if (geom::g_Terrain)
+        static_cast<geom::Terrain*>(geom::g_Terrain)->getSunColorRaw(&out.terrainSun);   // +0x78
+    if (geom::g_RoadCompiledRenderer)
+    {
+        const float* const fade = geom::roadCompiledRendererFadeOut();   // retail +0xB0
+        out.roadFade[0] = fade[0];
+        out.roadFade[1] = fade[1];
+    }
+}
+
+/// openbf2.mt.frameRest: what the draw still read from the game, as values of this frame. Game thread; the draw is not posted yet or
+/// stands at its gate.
+static void handOverRest(DrawFrameValues& values)
+{
+    fillLightConstants(values.lights);
+    if (g_PostProductionFrameWorkOwner)
+        postProductionHandOver();
+    if (geom::g_SkyDome)
+        static_cast<geom::SkyDome*>(geom::g_SkyDome)->flareHandOver();
+}
+
 void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 {
         const double frameTime = g_drawFrame ? g_drawFrame->frameTime : m_frameTime;                // openbf2.mt.frameValues
@@ -2744,28 +2789,30 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // The constants block is still unpublished in this
             // reconstruction, so retain its existing guard while using the exact LightManager
             // getters and destinations once it is present.
+            LightConstants liveLights;
+            if (!rendererDrawHasOwnRest())
+                fillLightConstants(liveLights);
+            const LightConstants& lights = rendererDrawHasOwnRest() ? g_drawFrame->lights : liveLights;
             if (g_raShaderConstants && geom::g_LightManager)
             {
-                geom::LightManager* const lights = geom::g_LightManager;
-                const Vec3& staticSky = lights->getStaticSkyColor();
-                *reinterpret_cast<Vec3*>(raShaderConstantsAt(0x1F8)) = staticSky;
+                *reinterpret_cast<Vec3*>(raShaderConstantsAt(0x1F8)) = lights.staticSky;
 
-                const Vec3& treeSky = lights->getTreeSkyColor();
+                const Vec3& treeSky = lights.treeSky;
                 Vec3& treeSkyConstant = *reinterpret_cast<Vec3*>(raShaderConstantsAt(0x154));
                 treeSkyConstant.x = treeSky.x * 0.5f;
                 treeSkyConstant.y = treeSky.y * 0.5f;
                 treeSkyConstant.z = treeSky.z * 0.5f;
 
                 *reinterpret_cast<Vec3*>(raShaderConstantsAt(0x214)) =
-                    lights->getStaticSpecularColor();
+                    lights.staticSpecular;
                 *reinterpret_cast<Vec3*>(raShaderConstantsAt(0x230)) =
-                    lights->getSinglePointColor();
+                    lights.singlePoint;
                 *reinterpret_cast<Vec3*>(raShaderConstantsAt(0x24C)) =
-                    lights->getDynamicPointColor();
+                    lights.dynamicPoint;
                 *reinterpret_cast<unsigned int*>(raShaderConstantsAt(0x25C)) =
                     isExpansionPack() ? 1u : 0u;
                 *reinterpret_cast<float*>(raShaderConstantsAt(0x264)) =
-                    lights->getOccludedSkyNightIntensity();
+                    lights.occludedSkyNight;
             }
 
             // PE 0x1002FFED..0x10030006: with a terrain, its sun colour (+0x78, returned into the
@@ -2773,17 +2820,14 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // body tests only the terrain; the block guard follows the stores above.
             if (g_raShaderConstants && geom::g_Terrain)
             {
-                Vec3 sun;
-                static_cast<geom::Terrain*>(geom::g_Terrain)->getSunColorRaw(&sun);   // +0x78
-                raConstantsSetSunColor(sun);                                          // sub_100387E0
+                raConstantsSetSunColor(lights.terrainSun);                                          // sub_100387E0
             }
 
             // the road fade pair into the constants block (sub_10038810), and the underwater fog
             // pair (sub_100F7B00 + sub_1004FDA0) - all constants-block writers, all guarded.
             if (g_raShaderConstants && geom::g_RoadCompiledRenderer)
             {
-                const float* const fade = geom::roadCompiledRendererFadeOut();   // retail +0xB0
-                raShaderConstantsSetRoadFade(fade[0], fade[1]);                  // sub_10038810
+                raShaderConstantsSetRoadFade(lights.roadFade[0], lights.roadFade[1]);                  // sub_10038810
             }
 
             // the underwater fog pair, the camera's
@@ -3034,7 +3078,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRTransparent);   // [CHOSEN, not recovered] frame timing
             if (sw(1717) && g_PostProductionFrameWorkOwner
-                && (!m_postProductionNeedsActive || postProductionActive()))
+                && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
                 postProductionPass();
             }
@@ -3080,7 +3124,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
             // PE 0x10030712..0x100307A0: the profiler is initialized on first use.
             if (sw(1717) && g_PostProductionFrameWorkOwner
-                && (!m_postProductionNeedsActive || postProductionActive()))
+                && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
                 static QueueProfiler profile(std::string("PostProduction"));
                 profile.begin();
@@ -3450,7 +3494,8 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     // [CHOSEN, not recovered] openbf2.mt.phaseEarly: every part that reads state of the game thread is a list now, or does not
     // run. The queue entries own copies of their object, bone and material blocks (packet, packetMaterials).
     lists.complete = ::dice::hfe::mt::value(::dice::hfe::mt::PhaseEarly) && ::dice::hfe::mt::value(::dice::hfe::mt::Packet)
-        && ::dice::hfe::mt::value(::dice::hfe::mt::PacketMaterials) && lists.noLights && lists.hasSky
+        && ::dice::hfe::mt::value(::dice::hfe::mt::PacketMaterials) && lists.restOwned && lists.hasSky
+        && (lists.noLights || !self->isExpansionPack())    // the queue entries carry the light values; only the xpack arm points at shared arrays
         && (lists.hasParticles || !self->sw(1695) || !geom::g_ParticleSystemManager)
         && (lists.hasDecals || !self->sw(1696) || !geom::g_DecalManager)
         && (lists.hasRoads || !self->sw(1700) || !geom::g_RoadCompiledRenderer)
@@ -3978,6 +4023,15 @@ bool Renderer::renderFrame(double time, float deltaTime)
     const bool asyncTail = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 3 && !movie;
     // render 4: the whole draw is posted and this thread goes on with the next tick. Only while a level (terrain) is loaded.
     const bool overlap = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 4 && !movie && geom::g_Terrain != 0;
+    // [CHOSEN, not recovered] openbf2.mt.frameRest. With deviceWorkToDraw the draw thread prepares the post-processing targets itself.
+    const bool restOwned = overlap && frameValues && deviceWorkToDraw && ::dice::hfe::mt::value(::dice::hfe::mt::FrameRest);
+    static bool s_restWasOwned = false;
+    if (s_restWasOwned && !restOwned)
+    {
+        ::dice::hfe::mt::RenderThread::instance().waitIdle();
+        postProductionHandBack();
+    }
+    s_restWasOwned = restOwned;
     g_eventsDeferred = overlap;
     if (overlap)
         g_destroyDrainPending = true;
@@ -4047,6 +4101,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         FrameDrawLists* drawLists = 0;
         bool listJob = false;
         bool listAhead = false;
+        DrawFrameValues* restValues = 0;      // openbf2.mt.frameRest: filled below, when the frame is complete
         const auto postOverlappedDraw = [&](bool closeGate)
         {
             struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
@@ -4055,7 +4110,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             OverlapCall& oc = calls[nextCall++ & 1u];
             oc.deviceWork = deviceWorkToDraw; oc.multisample = deviceWorkToDraw && isMultisampleActive(); oc.postPrepare = g_postPrepareToDraw;
             oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
-            oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1; oc.ownValues = false;
+            oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1; oc.ownValues = false; oc.values.ownRest = false;
             oc.hudList = g_hudListNext;
             g_hudListNext = -1;
             if (oc.hudList >= 0 && !listAhead)      // listAhead: the paint had ended when the lists were posted
@@ -4092,6 +4147,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     if (!drawLists)           // else counted before the shadow maps were built
                         ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
                     oc.values.ordinal = reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
+                    oc.values.ownRest = restOwned;
+                    oc.values.postActive = g_postPrepareToDraw;
+                    if (restOwned)
+                    {
+                        restValues = &oc.values;
+                        if (!closeGate)         // else the draw waits at the gate until handOverRest has run
+                            handOverRest(*restValues);
+                    }
                 }
             }
             // tailOverlap: the present of the previous frame may still run. The gate is closed (if at all) after this wait.
@@ -4235,12 +4298,14 @@ bool Renderer::renderFrame(double time, float deltaTime)
             s_aheadValues.ordinal = reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;
             s_aheadValues.view2 = Rend::renderViewCopyConstruct(s_aheadView2.bytes, *getRenderView2());
             s_aheadValues.lists = 0;
+            s_aheadValues.ownRest = false;
             drawLists->self = this;
             drawLists->stages = ::dice::hfe::mt::value(::dice::hfe::mt::ListStages) != 0;
             drawLists->beside = drawLists->stages && listJob && ::dice::hfe::mt::value(::dice::hfe::mt::WorldBeside) && ::dice::hfe::mt::value(::dice::hfe::mt::OvergrowthList);
             drawLists->terrainCulled = g_ringTerrainDone;
             drawLists->time = timeF;
             drawLists->noLights = geom::lightFrameIsEmpty();
+            drawLists->restOwned = restOwned;
             drawLists->view = Rend::renderViewCopyConstruct(s_aheadView.bytes, *getRenderView());
             drawLists->values = &s_aheadValues;
             drawLists->drawer = m_objectDrawer;
@@ -4273,6 +4338,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             drawLists->terrainCulled = g_ringTerrainDone;
             drawLists->time = timeF;
             drawLists->noLights = geom::lightFrameIsEmpty();
+            drawLists->restOwned = restOwned;
             drawLists->ahead = false;
             drawLists->ready.store(0, std::memory_order_relaxed);
             if (!listJob)
@@ -4322,6 +4388,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             {
                 if (!drawPosted)
                     postOverlappedDraw(false);
+                else if (restValues)
+                    handOverRest(*restValues);
                 ::dice::hfe::mt::openDrawGate();
             }
             else if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 2)
