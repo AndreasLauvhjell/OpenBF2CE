@@ -80,6 +80,7 @@ struct Tuning
     float hipIn;            // thigh toward and across the other leg
     float hipStiffness;     // share of a hip error removed per 1/90 s, 0..1
     float kneeRate;         // fastest correction of a knee error
+    float deathKneeRate;    // ceiling of the knee correction under the death model, degrees per second
     float kneeGroundRate;   // the same while the body touches the ground, if larger
     float deathModel;       // 1 = the death model (RagDollDeath.cpp) with its own limits, 0 = old
     float deathTime;        // seconds during which the dying body still acts
@@ -139,6 +140,7 @@ inline Tuning makeDefaultTuning()
     t.kneeMin = 30.0f;                // retail: ragDollConstraints.inc 1 2 4 -150 is a largest angle of 150
     t.kneeMinTime = 0.5f;             // a body that dies with straight legs is not kicked
     t.kneeGroundRate = 1440.0f;
+    t.deathKneeRate = 720.0f;
     t.deathModel = 1.0f;
     t.deathTime = 0.9f;
     t.buckleSpeed = 1.6f;
@@ -316,6 +318,7 @@ inline void setKneeLie(float bend, float time)
     tuning().kneeLie = clamped(bend, 30.0f, 160.0f);
     tuning().kneeLieTime = clamped(time, 0.1f, 5.0f);
 }
+inline void setDeathKneeRate(float rate) { tuning().deathKneeRate = clamped(rate, 0.0f, 100000.0f); }
 inline void setKneeGroundRate(float rate) { tuning().kneeGroundRate = clamped(rate, 0.0f, 100000.0f); }
 inline void setLimitPasses(int n)       { tuning().limitPasses = n > 0 ? (n < 8 ? n : 8) : 0; }
 inline void setContactFriction(float v) { tuning().contactFriction = clamped(v, 0.0f, 1.0f); }

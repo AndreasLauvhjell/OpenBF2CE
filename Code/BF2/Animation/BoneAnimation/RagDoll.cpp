@@ -2354,7 +2354,11 @@ void RagDoll::checkKneeHinges()
         const float ratio = shinLength < 2.0f * thighLength ? shinLength / thighLength : 2.0f;
         // [CHOSEN, not recovered] a body on the ground corrects its knee faster, so that the ground and the
         // distance limits do not leave it past straight.
-        const float rate = m_touching != 0 && tune.kneeGroundRate > tune.kneeRate ? tune.kneeGroundRate : tune.kneeRate;
+        float rate = m_touching != 0 && tune.kneeGroundRate > tune.kneeRate ? tune.kneeGroundRate : tune.kneeRate;
+        // [CHOSEN, not recovered] At 1440 degrees per second a shin is seen to whip (testbed); the death
+        // model holds the ground rate down.
+        if (deathModelOn() && rate > tune.deathKneeRate)
+            rate = tune.deathKneeRate;
         limitSegment(ankle, knee, hip, vecSub(vecScale(wanted, shinLength), shin), ratio, rate);
     }
 }

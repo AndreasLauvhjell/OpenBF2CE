@@ -245,7 +245,9 @@ int main(int argc, char** argv)
             { "deathModel", &t.deathModel }, { "deathTime", &t.deathTime }, { "buckleSpeed", &t.buckleSpeed },
             { "buckleTime", &t.buckleTime }, { "armStrength", &t.armStrength },
             { "jointDamping", &t.jointDamping }, { "jointDampingDown", &t.jointDampingDown },
-            { "legKickDamping", &t.legKickDamping }, { "kneeLie", &t.kneeLie }, { "kickSpeed", &t.kickSpeed }
+            { "legKickDamping", &t.legKickDamping }, { "kneeRate", &t.kneeRate },
+            { "kneeGroundRate", &t.kneeGroundRate }, { "kneeMin", &t.kneeMin }, { "kneeSide", &t.kneeSide },
+            { "kneeHyper", &t.kneeHyper }, { "hipRate", &t.hipRate }, { "deathKneeRate", &t.deathKneeRate }, { "kneeLie", &t.kneeLie }, { "kickSpeed", &t.kickSpeed }
         };
         std::istringstream list(tune);
         for (std::string item; list >> item;)
