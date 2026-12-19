@@ -34,7 +34,7 @@ public:
 
     static RenderThread& instance()
     {
-        static RenderThread thread("bf2-render");
+        static RenderThread thread("bf2-render", true);
         return thread;
     }
 
@@ -80,6 +80,25 @@ public:
 
     /// True while a posted job has not been waited for.
     bool pending() const { return m_pending.load(std::memory_order_acquire); }
+
+    /// True when the posted job has ended, or nothing is posted. Owner thread.
+    bool finished() const { return !pending() || m_state.load(std::memory_order_acquire) == Done; }
+
+    /// Owner thread: waits until the running draw has left the game objects (setDrawInFlight(false)). Its present and fence
+    /// may still run. Returns as well when the job has ended, also by an exception.
+    void waitDrawLeft()
+    {
+        if (!pending())
+            return;
+        openDrawGate();                             // as waitIdle
+        for (unsigned spin = 0; drawInFlight() && !finished(); ++spin)
+        {
+            if (spin < 20000)
+                cpuRelax();
+            else
+                std::this_thread::yield();
+        }
+    }
 
     /// Waits until the posted job has finished (no-op when nothing is posted).
     void waitIdle()
@@ -132,7 +151,7 @@ public:
 private:
     enum State { Idle = 0, Posted = 1, Done = 2, Quit = 3 };
 
-    explicit RenderThread(const char* name) : m_name(name), m_state(Idle), m_job(0), m_argument(0), m_fpuWord(0), m_started(false), m_pending(false), m_jobs(0), m_threadId(0) {}
+    explicit RenderThread(const char* name, bool longSpin = false) : m_name(name), m_longSpin(longSpin), m_state(Idle), m_job(0), m_argument(0), m_fpuWord(0), m_started(false), m_pending(false), m_jobs(0), m_threadId(0) {}
     ~RenderThread() { shutdown(); }
     RenderThread(const RenderThread&);
     RenderThread& operator=(const RenderThread&);
@@ -176,6 +195,7 @@ private:
     // at most one millisecond).
     void waitFor(int wanted, bool orQuit = false)
     {
+        long long spinStart = 0;
         for (unsigned spin = 0;; ++spin)
         {
             const int s = m_state.load(std::memory_order_acquire);
@@ -185,6 +205,19 @@ private:
             {
                 cpuRelax();                 // a spinning thread must not slow its SMT sibling
                 continue;
+            }
+            // openbf2.mt.tailOverlap: a sleeping thread needs 50 to 100 us to wake, twice per frame. The hand-off is
+            // normally closer than that, so spin for up to 0.4 ms. Not on the menu (no frame ring) or for the extract thread.
+            if (m_longSpin && value(TailOverlap) && value(Render) >= 6)
+            {
+                if (spin == 2000)
+                    spinStart = nowNs();
+                if ((spin & 63u) != 0 || nowNs() - spinStart < 400000)
+                {
+                    cpuRelax();
+                    continue;
+                }
+                spin = 2200;
             }
             if (spin < 2200)
             {
@@ -211,6 +244,7 @@ private:
     // m_state is written by both threads at every hand-off: its own cache line. What the game thread alone writes
     // (job, argument, pending flag, counters) starts a second line.
     const char*                 m_name;
+    const bool                  m_longSpin;
     alignas(64) std::atomic<int> m_state;
     alignas(64) Job             m_job;
     void*                       m_argument;

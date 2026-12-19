@@ -309,6 +309,8 @@ static void tailParticles(void* time)   { geom::asParticleSystemManager(geom::g_
 static void tailTerrain(void*)          { geom::terrainCullEarly(); }
 // openbf2.mt.shadowEarly [CHOSEN, not recovered]: the object searches of the shadow maps, beside the object pass too.
 static void tailShadows(void*)          { geom::shadowGatherEarly(); }
+static bool g_postPrepareLate = false;  // openbf2.mt.tailOverlap: viewUpdateStage only notes that postProductionPrepare is due
+static bool g_postPrepareToDraw = false;
 static bool g_hudPrepLate = false;      // openbf2.mt.shadowEarly: viewUpdateStage leaves the HUD update to renderFrame
 static bool g_drawParticleEndDone = false; // draw thread only: particleSystemManagerEndFrame already ran at phase 2
 static bool g_ringWeatherDone = false;   // render 6 / G2
@@ -2558,7 +2560,10 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         if (sw(1717) && g_PostProductionFrameWorkOwner
             && (!m_postProductionNeedsActive || postProductionActive()))
         {
-            postProductionPrepare();
+            if (g_postPrepareLate)
+                g_postPrepareToDraw = true;         // openbf2.mt.tailOverlap: a device call, the render thread does it first
+            else
+                postProductionPrepare();
         }
 
         ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpEnvPost);   // [TEMP]
@@ -3418,11 +3423,16 @@ bool Renderer::renderFrame(double time, float deltaTime)
         ::dice::hfe::mt::segMark(::dice::hfe::mt::SegExtractJoin);   // [TEMP]
     }
 
+    const bool tailOverlap = ringFrame && ::dice::hfe::mt::value(::dice::hfe::mt::TailOverlap);
     // [TEMP] 005 step 4b: with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
     if (::dice::hfe::mt::RenderThread::instance().pending())
     {
         const long long waitStart = ringFrame ? ::dice::hfe::mt::nowNs() : 0;
-        ::dice::hfe::mt::RenderThread::instance().waitIdle();
+        // openbf2.mt.tailOverlap: what follows needs the end of the draw, not of its present. The hand-off below waits for the rest.
+        if (tailOverlap)
+            ::dice::hfe::mt::RenderThread::instance().waitDrawLeft();
+        else
+            ::dice::hfe::mt::RenderThread::instance().waitIdle();
         if (ringFrame)
             ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - waitStart);
     }
@@ -3441,11 +3451,16 @@ bool Renderer::renderFrame(double time, float deltaTime)
         if (objectManager)
             reinterpret_cast<world::ObjectManager*>(objectManager)->destroyObjects();   // the deferred frees of render 4
     }
-    if (g_streamTickPending)
+    const auto pendingStreamTick = [&]()
     {
-        g_streamTickPending = false;
-        geometryStreamTick();
-    }
+        if (g_streamTickPending)
+        {
+            g_streamTickPending = false;
+            geometryStreamTick();
+        }
+    };
+    if (!tailOverlap)
+        pendingStreamTick();
     ::dice::hfe::mt::segMark(::dice::hfe::mt::SegDeferred);   // [TEMP]
     ::dice::hfe::detaillog::frameEnd();        // [TEMP] 004: closes the previous frame of the draw log
     ::dice::hfe::frametiming::renderBegin();   // [CHOSEN, not recovered] frame timing
@@ -3454,6 +3469,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
     {
         ::renddx9abi::logf("BF2Render.cpp:991 State manager: render states not completely "
                            "restored at beginning of rendering of the frame");
+        ::dice::hfe::mt::RenderThread::instance().waitIdle();      // tailOverlap: the device belongs to the present
         stateManagerForceRestore();
     }
 
@@ -3486,7 +3502,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
     const double presentGate = time;
 
-    if (isMultisampleActive())
+    // openbf2.mt.tailOverlap: the two device calls of the update work go to the render thread, in front of the draw.
+    const bool deviceWorkToDraw = tailOverlap && !static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer;
+    if (isMultisampleActive() && !deviceWorkToDraw)
         stateManagerSetRenderStatePersistent(161, 1);
 
     // PE 0x1002F977..0x1002FA4D: while a demo movie is recorded (base +0x3F4), a panorama
@@ -3561,10 +3579,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
         ::dice::hfe::mt::segMark(::dice::hfe::mt::SegFrameSetup);   // [TEMP]
         // Hands the draw to the render thread. With openbf2.mt.shadowEarly before the HUD update, else after everything.
-        const auto postOverlappedDraw = [&]()
+        const auto postOverlappedDraw = [&](bool closeGate)
         {
-            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; };
-            static OverlapCall oc;                // lives on: the render thread reads it after this function returns
+            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; };
+            static OverlapCall calls[2];          // live on: the render thread reads its call until the present is done
+            static unsigned int nextCall = 0;
+            OverlapCall& oc = calls[nextCall++ & 1u];
+            oc.deviceWork = deviceWorkToDraw; oc.multisample = deviceWorkToDraw && isMultisampleActive(); oc.postPrepare = g_postPrepareToDraw;
             oc.self = this; oc.time = time; oc.timeF = timeF; oc.doPresent = presentGate != 0.0;
             oc.view = 0; oc.drawer = 0; oc.side = 0; oc.arena = -1;
             oc.inputStamp = ::dice::hfe::frametiming::currentInputStamp();   // [TEMP]
@@ -3589,6 +3610,15 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 oc.side = renderRingSide();
                 oc.arena = renderRingNewestArena();
             }
+            // tailOverlap: the present of the previous frame may still run. The gate is closed (if at all) after this wait.
+            {
+                const long long tw = ::dice::hfe::mt::nowNs();
+                ::dice::hfe::mt::RenderThread::instance().waitIdle();
+                ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - tw);
+                pendingStreamTick();
+            }
+            if (closeGate)
+                ::dice::hfe::mt::closeDrawGate();
             ::dice::hfe::mt::setDrawInFlight(true);
             ::dice::hfe::mt::RenderThread::instance().post(
                 [](void* p)
@@ -3603,6 +3633,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     static long long s_lastEnd = 0;     // [TEMP] Q2 draw thread timeline
                     const long long q0 = ::dice::hfe::mt::nowNs();
                     g_drawTP1 = g_drawTP2 = 0;
+                    if (c->multisample)
+                        stateManagerSetRenderStatePersistent(161, 1);
+                    if (c->postPrepare)
+                        postProductionPrepare();
                     c->self->drawStage(c->time, c->timeF, 0);
                     const long long q1 = ::dice::hfe::mt::nowNs();
                     ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
@@ -3634,15 +3668,22 @@ bool Renderer::renderFrame(double time, float deltaTime)
                               && ::dice::hfe::mt::value(::dice::hfe::mt::ShadowEarly);
         bool drawPosted = false;
         g_hudPrepLate = shadowEarly;
+        g_postPrepareLate = deviceWorkToDraw && overlap;
+        g_postPrepareToDraw = false;
         viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
         g_hudPrepLate = false;
+        g_postPrepareLate = false;
+        // tailOverlap: while the previous present still runs, the HUD update runs beside that instead of beside the shadow maps.
+        const bool hudFirst = shadowEarly && tailOverlap && !::dice::hfe::mt::RenderThread::instance().finished();
+        if (hudFirst)
+            hudManagerFramePrep(deltaTime);
         if (shadowEarly)
         {
             const ::dice::hfe::mt::ParallelRegion region;       // both threads ask the objects now: lazy caches take their lock
-            ::dice::hfe::mt::closeDrawGate();
-            postOverlappedDraw();
+            postOverlappedDraw(true);
             drawPosted = true;
-            hudManagerFramePrep(deltaTime);
+            if (!hudFirst)
+                hudManagerFramePrep(deltaTime);
         }
         ::dice::hfe::mt::segMark(::dice::hfe::mt::SegUpdateStage);   // [TEMP]
         g_ringUpdateDone = false;
@@ -3679,7 +3720,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (overlap)
             {
                 if (!drawPosted)
-                    postOverlappedDraw();
+                    postOverlappedDraw(false);
                 ::dice::hfe::mt::openDrawGate();
             }
             else if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 2)
