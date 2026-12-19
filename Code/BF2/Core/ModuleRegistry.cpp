@@ -987,7 +987,7 @@ bool ModuleBF2::init()
 {
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
-    consoleObjects()->registerConsoleObjects(openBf2ChannelConsoleObjects());   // [CHOSEN, not recovered] openbf2.fineMouse
+    consoleObjects()->registerConsoleObjects(openBf2ChannelConsoleObjects());   // [CHOSEN, not recovered] openbf2(.sv).fineMouse
 #if DEDICATED
     // [CHOSEN, not recovered] OpenBF2's own openbf2.* console object (Game/Main/OpenBF2Console.cpp,
     // B2BF/OpenBF2#39). Dedicated-server image only; not a recovered retail registration.

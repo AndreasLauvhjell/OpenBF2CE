@@ -21,7 +21,9 @@ static_assert(sizeof(FineAxisFrom) == 8, "FineAxisFrom is an 8-byte wire payload
 
 namespace {
 
-bool g_fineAxisEnabled = true;           // on when both ends agree; 0 forces retail steps
+// Both on by default; fine steps need both, so the server has the last word.
+bool g_fineAxisClient = true;            // openbf2.fineMouse
+bool g_fineAxisServer = true;            // openbf2.sv.fineMouse
 
 // The step size announced from an input index on; before that index it is the other one. Both sides
 // hold this and apply ruleFine, so they agree on every action.
@@ -80,7 +82,7 @@ std::map<int, Peer>& peers()
 
 unsigned int serverCapabilities()
 {
-    return g_fineAxisEnabled ? static_cast<unsigned int>(CAP_FINE_AXIS) : 0u;
+    return g_fineAxisServer ? static_cast<unsigned int>(CAP_FINE_AXIS) : 0u;
 }
 
 void serverHandleHello(int connectionId, const void* payload)
@@ -174,19 +176,34 @@ ClientListener& clientListener()
 
 } // namespace
 
-bool fineAxisEnabled()
+bool clientFineAxisEnabled()
 {
-    return g_fineAxisEnabled;
+    return g_fineAxisClient;
 }
 
-void setFineAxisEnabled(bool enabled)
+void setClientFineAxisEnabled(bool enabled)
 {
-    if (g_fineAxisEnabled == enabled)
+    g_fineAxisClient = enabled;            // clientFineAxis announces the change
+}
+
+bool serverFineAxisEnabled()
+{
+    return g_fineAxisServer;
+}
+
+void setServerFineAxisEnabled(bool enabled)
+{
+    if (g_fineAxisServer == enabled)
         return;
-    g_fineAxisEnabled = enabled;
+    g_fineAxisServer = enabled;
     // Tell connected clients what the server accepts now.
     for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
         sendHandshake(static_cast<unsigned int>(it->first), MSG_WELCOME, serverCapabilities(), false);
+}
+
+bool hostFineAxis()
+{
+    return g_fineAxisServer && g_fineAxisClient;
 }
 
 // ---- Server ----
@@ -241,7 +258,7 @@ void clientSendHello()
 bool clientFineAxis(int inputIndex)
 {
     ClientState& c = client();
-    const bool wanted = g_fineAxisEnabled && (c.serverCaps & CAP_FINE_AXIS) != 0;
+    const bool wanted = g_fineAxisClient && (c.serverCaps & CAP_FINE_AXIS) != 0;
     // One change at a time: the previous one must have taken effect.
     if (game && wanted != c.fineRule.fine && inputIndex >= c.fineRule.firstIndex)
     {
@@ -262,18 +279,13 @@ bool clientFineAxis(int inputIndex)
 
 namespace {
 const char* const kOpenBf2ChannelConsoleTag = "openbf2.channel";
-
-struct FineMouseSetting
-{
-    void set(bool enabled) { openbf2_channel::setFineAxisEnabled(enabled); }
-    bool get() const { return openbf2_channel::fineAxisEnabled(); }
-};
-
-FineMouseSetting g_fineMouseSetting;
 } // namespace
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
-BF2_CONSOLE_PROPERTY(fineMouse, bool, &g_fineMouseSetting, set, get, kOpenBf2ChannelConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(fineMouse, bool, true, openbf2_channel::clientFineAxisEnabled(),
+                        openbf2_channel::setClientFineAxisEnabled, kOpenBf2ChannelConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.fineMouse", bool, true, openbf2_channel::serverFineAxisEnabled(),
+                              openbf2_channel::setServerFineAxisEnabled, kOpenBf2ChannelConsoleTag)
 
 std::list<ConsoleObject*>& openBf2ChannelConsoleObjects()
 {

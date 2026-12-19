@@ -2758,7 +2758,7 @@ void GameServer::processLocalPlayersInputs(int steps)
 
         PlayerAction action;
         // [CHOSEN, not recovered] A host's own input never crosses the wire.
-        action.set(input, openbf2_channel::fineAxisEnabled());
+        action.set(input, openbf2_channel::hostFineAxis());
         action.m_inputIndex = WorldPref::getTickCount();
         localPlayer->getActionBuffer()->pushBack(action);
     }

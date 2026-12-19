@@ -8,8 +8,8 @@ when the client and the server both run this code. A retail client or a
 retail server keeps the retail steps, and the network layout does not change. The client and server
 agree through a small OpenBF2 handshake that retail programs drop unread.
 
-`openbf2.fineMouse 0` forces the retail steps, on the server (for example in `ServerSettings.con`)
-or on the client, also during a game.
+`openbf2.sv.fineMouse 0` on the server (for example in `ServerSettings.con`) forces the retail steps
+for everyone. `openbf2.fineMouse 0` on a client forces them for that player. Both work during a game.
 
 OpenBF2 reconstructs the Battlefield 2 1.50 engine from the shipped Windows and Linux
 binaries. The goal is a stable & secure dedicated server, modern client(that works on modern operating systems) and proper editor.
