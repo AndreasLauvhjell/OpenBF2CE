@@ -86,6 +86,10 @@ rem BF2_RENDDX9_EDITOR=1 (set only by Code\Tools\BF2Editor\renddx9_for_editor.cm
 rem flavour. /DBF2_IMAGE_EDITOR=1 admits the editor-only regions of shared RendDX9 TUs (AGENTS.md, Editor
 rem front: editor-only needs in shared code go behind the editor image define, never into game behaviour).
 if "%BF2_RENDDX9_EDITOR%"=="1" set FLAGS=%FLAGS% /DBF2_IMAGE_EDITOR=1
+rem [CHOSEN, not recovered] The editor's x64 renderer is optimised. This line had no /O switch, so cl compiled it
+rem /Od, while the editor beside it is a CMake Release build (/O2). The lightmap trace is CPU work in this DLL. The
+rem game's own flavours (native, and x64 without BF2_RENDDX9_EDITOR) keep their flags. BF2_RENDDX9_EDITOR_OD=1 takes it back.
+if "%BF2_RENDDX9_EDITOR%%ARCH%"=="1x64" if not "%BF2_RENDDX9_EDITOR_OD%"=="1" set FLAGS=%FLAGS% /O2
 rem [CHOSEN, not recovered] BF2_FRONTIER_DEFAULT_CONTINUE=ON (CMake option of the same name, passed by
 rem the CMake plugin targets; CI release builds set it): Frontier.cpp's trap defaults to continue when
 rem BF2_RENDDX9_FRONTIER is unset. Anything else keeps the dev default, abort.
