@@ -437,6 +437,7 @@ BF2_MT_CONSOLE("mt.materialTable", MaterialTable)
 BF2_MT_CONSOLE("mt.queryFast", QueryFast)
 BF2_MT_CONSOLE("mt.targetTicks", TargetTicks)
 BF2_MT_CONSOLE("mt.groupMasksAside", GroupMasksAside)
+BF2_MT_CONSOLE("mt.triggerTicks", TriggerTicks)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

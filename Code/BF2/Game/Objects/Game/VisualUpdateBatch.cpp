@@ -108,7 +108,7 @@ void update(IObject* const* objects, unsigned int count, float time, const Mat4*
     s_collecting = false;
 
     if (!s_solves.empty())
-        ::dice::hfe::mt::JobPool::instance().parallelFor(static_cast<unsigned int>(s_solves.size()), 1, solveRange, 0);
+        ::dice::hfe::mt::JobPool::instance().parallelFor(static_cast<unsigned int>(s_solves.size()), 1, solveRange, 0, "job: soldier skeletons");
 
     for (std::size_t i = 0; i < s_late.size(); ++i)
     {

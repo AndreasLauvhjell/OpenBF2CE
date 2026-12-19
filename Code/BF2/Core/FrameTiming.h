@@ -492,6 +492,12 @@ inline void lap(Section section)
         return;
     const long long n = now();
     t->accum[section] += n - t->lastLap;
+    if (::dice::hfe::mt::tracing())     // [TEMP] Core/Mt/JobTrace.h
+    {
+        static const char* const names[] = { "outside", "setup", "lockFps", "input", "menu", "sound+HUD", "sim", "python", "world", "render", "console", "frame end" };
+        if (section < SecLapCount)
+            ::dice::hfe::mt::traceEnding(names[section], static_cast<long long>(static_cast<double>(n - t->lastLap) * 1.0e9 / static_cast<double>(t->frequency)));
+    }
     t->lastLap = n;
     if (section == SecInput)        // [TEMP] 004L input-to-present
         t->inputStamp = n;

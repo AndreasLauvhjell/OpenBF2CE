@@ -2556,6 +2556,8 @@ bool GameServer::update(int steps, float dt)
     }
 
 #if DEDICATED
+    if (steps > 0)
+        ::dice::hfe::mt::traceBoundary("server", 6);            // [TEMP] a tick starts here
     const serverab::Tick abTick(steps == 1 && gameLogic && gameLogic->getGameStatus() == 1);     // [TEMP]
 #endif
     if (world::playerManager)
@@ -2615,7 +2617,10 @@ bool GameServer::update(int steps, float dt)
 #endif
         if (masksInStage)
 #if DEDICATED
+        {
+            const ::dice::hfe::mt::TraceScope trace("static masks");                  // [TEMP]
             io::networkManager->updateStaticStateMasks(::dice::hfe::mt::value(::dice::hfe::mt::GroupMasksAside) != 0);
+        }
 #else
             io::networkManager->updateStaticStateMasks();
 #endif
@@ -2655,6 +2660,7 @@ bool GameServer::update(int steps, float dt)
         ClientVoteManager::getInstance()->update(dt);
 #endif
 
+    const ::dice::hfe::mt::TraceScope traceTail("after the send");                   // [TEMP]
     VoipServerConnection::GetInstance()->Update(dt);
     clearPlayerActions();
     destroyPlayers();
@@ -2811,7 +2817,11 @@ public:
     void lap(Stage stage)
     {
         const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-        m_current[stage] += std::chrono::duration<double, std::milli>(now - m_lapAt).count();
+        const double ms = std::chrono::duration<double, std::milli>(now - m_lapAt).count();
+        m_current[stage] += ms;
+        static const char* const names[] = { "game", "ai", "events", "players: update", "triggers", "objects", "physics", "collision",
+                                             "other", "players: physics", "players: collision" };
+        ::dice::hfe::mt::traceEnding(names[stage], static_cast<long long>(ms * 1.0e6));       // Core/Mt/JobTrace.h
         m_lapAt = now;
     }
 

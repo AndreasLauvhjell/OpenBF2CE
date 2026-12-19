@@ -140,6 +140,7 @@ inline void setThreadName(const char* name)
 inline void enterEngineThread(const char* name)
 {
     setThreadName(name);
+    traceNameThread(name);                                  // [TEMP]
     ThreadState& s = state();
     applyFpuControl(s.fpuControl.load(), s.fpuMask.load());
     ++s.started;

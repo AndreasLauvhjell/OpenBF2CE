@@ -675,6 +675,7 @@ void prefillJob(void* context, unsigned begin, unsigned end)
 // openbf2.mt.terrainAside, on the send thread: reads the copied transforms, the mesh vertices and the heightmap only.
 void prefillAside(void* context)
 {
+    const ::dice::hfe::mt::TraceScope trace("terrain lookups");        // [TEMP]
     const IHeightmapCluster* const constCluster = static_cast<const IHeightmapCluster*>(context);
     IHeightmapCluster* const cluster = const_cast<IHeightmapCluster*>(constCluster);
     for (std::size_t e = 0; e < s_prefillEntries.size() && !s_prefillStop.load(std::memory_order_relaxed); ++e)
@@ -813,7 +814,7 @@ void terrainPrefillRun()
         pool.configure(wanted > 0 ? wanted : -1);
     }
     pool.parallelFor(static_cast<unsigned>(s_prefillSamples.size()), 64u, prefillJob,
-                     static_cast<IHeightmapCluster*>(heightmapCluster));
+                     static_cast<IHeightmapCluster*>(heightmapCluster), "job: terrain lookups");
     s_prefillReady.store(s_prefillEntries.size(), std::memory_order_relaxed);
 }
 

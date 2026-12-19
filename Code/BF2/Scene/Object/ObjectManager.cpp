@@ -1153,7 +1153,7 @@ void cullBlocks(std::size_t count, Fn fn)     // fn(block, first, last)
                 (*x.fn)(block, first, first + kCullBlock < x.count ? first + kCullBlock : x.count);
             }
         },
-        &context);
+        &context, "job: cull tests");
 }
 
 std::vector<char> s_cullInside;                            // game thread only, reused

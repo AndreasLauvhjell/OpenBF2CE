@@ -2873,6 +2873,7 @@ void packetExtractJob(void* argument)
     t_ringArena = job.arena;
     const long long start = ::dice::hfe::mt::nowNs();
     renderPacketExtractQueues();
+    ::dice::hfe::mt::traceSpan("extract sweep", start, ::dice::hfe::mt::nowNs());
     ::dice::hfe::mt::table().extractAsyncNs[0].fetch_add(::dice::hfe::mt::nowNs() - start, std::memory_order_relaxed);
 }
 
@@ -3405,7 +3406,7 @@ void run(unsigned int count, TestFn test, DrawFn draw, void* user)
 
     {
         ::dice::hfe::mt::ParallelRegion region;
-        ::dice::hfe::mt::sharedParallelFor(count, 4, passJob, &pass);
+        ::dice::hfe::mt::sharedParallelFor(count, 4, passJob, &pass, "job: object pass");
         while (runSideJob()) {}                     // fewer chunks than side jobs
     }
     g_sideDone = !g_sideJobs.empty();
@@ -3417,7 +3418,7 @@ void run(unsigned int count, TestFn test, DrawFn draw, void* user)
         g_sideJobs = g_lateJobs;
         g_sideNext.store(0, std::memory_order_release);
         ::dice::hfe::mt::ParallelRegion region;
-        ::dice::hfe::mt::sharedParallelFor(static_cast<unsigned int>(g_lateJobs.size()) + 1u, 1, secondHalfJob, &half);
+        ::dice::hfe::mt::sharedParallelFor(static_cast<unsigned int>(g_lateJobs.size()) + 1u, 1, secondHalfJob, &half, "job: object pass, second half");
         if (!half.done)
             runSecondHalf(half);
         while (runSideJob()) {}

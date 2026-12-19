@@ -3654,6 +3654,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
                         ::dice::hfe::mt::addDrawNs(5, q1 - q0);
                         ::dice::hfe::mt::addDrawNs(6, 1);
                     }
+                    if (g_drawTP1 && g_drawTP2)
+                    {
+                        ::dice::hfe::mt::traceSpan("draw: shadows", q0, g_drawTP1);
+                        ::dice::hfe::mt::traceSpan("draw: world", g_drawTP1, g_drawTP2);
+                        ::dice::hfe::mt::traceSpan("draw: first person+HUD", g_drawTP2, q1);
+                        ::dice::hfe::mt::traceSpan("draw: present+fence", q1, q2);
+                    }
                     s_lastEnd = q2;
                     g_drawViewOverride = 0;
                     g_drawDrawerOverride = 0;

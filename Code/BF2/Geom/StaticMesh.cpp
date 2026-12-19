@@ -2337,7 +2337,7 @@ void staticMeshPassPrepare(void* const* geometries, unsigned int count)
     const Frustum* const frustum = view->getFrustumPtr();
 
     ::dice::hfe::mt::sharedParallelFor(static_cast<unsigned int>(s_prepared.size()), 16, staticMeshPrepareJob,
-                     const_cast<Frustum*>(frustum));
+                     const_cast<Frustum*>(frustum), "job: static mesh tests");
     s_preparedLive = true;
 }
 

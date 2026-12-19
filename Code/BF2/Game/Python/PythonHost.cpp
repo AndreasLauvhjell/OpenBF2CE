@@ -2654,6 +2654,19 @@ bool PCOPredicator::predicate(world::IObject* object)
 unsigned int PCOPredicator::getFlags() const          { return 0; }
 bool PCOPredicator::performCulling(world::IObject*)   { return true; }
 
+// [CHOSEN, not recovered] openbf2.mt.triggerTicks: retail searches for 5 triggers on each of its 30 ticks per second. A
+// faster server spreads the same 5 over the ticks of 1/30 s, so every trigger is looked at as often as in retail.
+static int triggerBudget()
+{
+    const int retail = 5;
+    const double tick = world::WorldPref::getTickTime();
+    const int stride = tick > 0.0 ? static_cast<int>(1.0 / (30.0 * tick) + 0.5) : 1;
+    if (stride <= 1 || !::dice::hfe::mt::value(::dice::hfe::mt::TriggerTicks))
+        return retail;
+    const int phase = static_cast<int>(static_cast<unsigned int>(world::WorldPref::getTickCount()) % static_cast<unsigned int>(stride));
+    return retail * (phase + 1) / stride - retail * phase / stride;
+}
+
 void PythonHost::updateTriggers()
 {
     std::list<RadiusTrigger>& triggers = m_data->m_triggers;
@@ -2670,7 +2683,7 @@ void PythonHost::updateTriggers()
     TemplatePredicator templatePredicator;
     PCOPredicator      pcoPredicator;
 
-    int  remaining = 5;                                      // the per-frame budget
+    int  remaining = triggerBudget();                        // the per-frame budget, 5 in retail
     bool wrapped   = false;                                  // and the once-only wrap
 
     for (;;)

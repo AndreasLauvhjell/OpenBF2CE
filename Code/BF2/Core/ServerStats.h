@@ -150,6 +150,11 @@ public:
             return;
         const double ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - m_start).count();
+        if (m_what <= TimeSendWait)         // [TEMP] Core/Mt/JobTrace.h
+        {
+            static const char* const names[] = { "net receive", "net send", "python", "state masks", "ai", "wait for send" };
+            ::dice::hfe::mt::traceEnding(names[m_what], static_cast<long long>(ms * 1.0e6));
+        }
         t->ms[m_what] += ms;
         if (ms > t->maxMs[m_what])
             t->maxMs[m_what] = ms;

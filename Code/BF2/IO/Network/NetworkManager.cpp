@@ -935,7 +935,7 @@ NetworkManager::updateStateMasks()
         // Pooled masks follow the serial ones, the order within one object is unchanged and objects are independent.
         std::vector<NetworkableStateMask> masks(pooled.size());
         MaskJob job = { &pooled[0], &masks[0] };
-        ::dice::hfe::mt::JobPool::instance().parallelFor(static_cast<unsigned>(pooled.size()), 64, maskJob, &job);
+        ::dice::hfe::mt::JobPool::instance().parallelFor(static_cast<unsigned>(pooled.size()), 64, maskJob, &job, "job: state masks");
         for (size_t i = 0; i < groupCount; ++i)
             m_networkableStateMasks[m_groupsLater[i].first].second = masks[i];
         if (groupCount)                                 // take out the groups without a change; the order stays

@@ -99,7 +99,7 @@ void flush()
         mark(s_steps[i], false);
     if (s_messages.size() < count)
         s_messages.resize(count);
-    ::dice::hfe::mt::JobPool::instance().parallelFor(count, 1, stepRange, 0);
+    ::dice::hfe::mt::JobPool::instance().parallelFor(count, 1, stepRange, 0, "job: soldier animation");
     s_steps.clear();
 
     for (unsigned int i = 0; i < count; ++i)

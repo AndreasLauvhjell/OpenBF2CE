@@ -79,6 +79,7 @@ inline void segMark(RenderSeg seg)
         return;
     const long long now = segClock();
     renderSegNs(seg).fetch_add(now - last, std::memory_order_relaxed);
+    traceSpan(renderSegName(seg), last, now);
     last = now;
 }
 

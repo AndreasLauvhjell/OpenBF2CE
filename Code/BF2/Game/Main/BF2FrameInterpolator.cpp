@@ -150,7 +150,7 @@ void interpFlush(float fraction)
     s_interpCollect = false;
     const unsigned count = static_cast<unsigned>(s_interpTasks.size());
     if (count >= 32)
-        ::dice::hfe::mt::sharedParallelFor(count, 16, interpJob, &fraction);
+        ::dice::hfe::mt::sharedParallelFor(count, 16, interpJob, &fraction, "job: interpolation");
     else
         interpJob(&fraction, 0, count);
     for (unsigned i = 0; i < count; ++i)
@@ -247,7 +247,7 @@ void restoreTreesJob(void*, unsigned begin, unsigned end)
 void runTrees(::dice::hfe::mt::JobPool::RangeFn fn, void* context)
 {
     if (s_treeCount >= 8 && ::dice::hfe::mt::sharedPoolWorkers() > 0)
-        ::dice::hfe::mt::sharedParallelFor(s_treeCount, 4, fn, context);
+        ::dice::hfe::mt::sharedParallelFor(s_treeCount, 4, fn, context, "job: interpolation trees");
     else
         fn(context, 0, s_treeCount);
 }

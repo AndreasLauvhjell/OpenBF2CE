@@ -110,7 +110,8 @@ public:
     /// Not reentrant and not safe for two calling threads at once: one thread (the game thread) posts jobs. A job function must not
     /// throw (a worker would terminate the process).
     /// Splits [0, count) into chunks of at least minChunk items and runs fn over them. Returns when all are done.
-    void parallelFor(unsigned count, unsigned minChunk, RangeFn fn, void* context)
+    /// name: for the job trace ([TEMP], a string literal).
+    void parallelFor(unsigned count, unsigned minChunk, RangeFn fn, void* context, const char* name = "job")
     {
         if (!count)
             return;
@@ -120,6 +121,7 @@ public:
         const bool shuffle = value(Shuffle) != 0;
         if (m_threads.empty() && !shuffle)
         {
+            const TraceScope trace(name);
             fn(context, 0, count);
             return;
         }
@@ -145,6 +147,7 @@ public:
         }
 
         m_fn = fn;
+        m_name = name;
         m_context = context;
         m_count = count;
         m_chunk = chunk;
@@ -191,7 +194,7 @@ public:
     }
 
 private:
-    JobPool() : m_fn(0), m_context(0), m_count(0), m_chunk(1), m_chunks(0), m_generation(0), m_quit(false) {}
+    JobPool() : m_fn(0), m_name("job"), m_context(0), m_count(0), m_chunk(1), m_chunks(0), m_generation(0), m_quit(false) {}
     ~JobPool() { stopWorkers(); }
     JobPool(const JobPool&);
     JobPool& operator=(const JobPool&);
@@ -242,11 +245,19 @@ private:
 
     void runChunks(int slot)
     {
+        long long traceStart = 0;           // [TEMP] this thread's share of the job as one span
+        const char* const name = m_name;
         for (;;)
         {
             const unsigned index = m_next.value.fetch_add(1, std::memory_order_relaxed);
             if (index >= m_chunks)
+            {
+                if (traceStart)
+                    traceSpan(name, traceStart, nowNs());
                 return;
+            }
+            if (!traceStart && tracing())
+                traceStart = nowNs();
             const unsigned chunkIndex = m_order[index];
             const unsigned begin = chunkIndex * m_chunk;
             const unsigned end = (std::min)(begin + m_chunk, m_count);
@@ -286,6 +297,7 @@ private:
     }
 
     RangeFn                  m_fn;
+    const char*              m_name;
     void*                    m_context;
     unsigned                 m_count;
     unsigned                 m_chunk;
@@ -303,20 +315,20 @@ private:
 
 // The pool lives in the program module. RendDX9.dll has its own JobPool::instance(), with no workers, so code that can
 // be in the DLL uses the functions below. The program fills the table fields each frame (MtLog.h).
-typedef void (*PoolRunFn)(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context);
+typedef void (*PoolRunFn)(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context, const char* name);
 
-inline void poolRunInOwner(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context)
+inline void poolRunInOwner(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context, const char* name)
 {
-    JobPool::instance().parallelFor(count, minChunk, fn, context);
+    JobPool::instance().parallelFor(count, minChunk, fn, context, name);
 }
 
 inline bool onGameThread()      { return table().gameThread == currentThreadId(); }
 inline int sharedPoolWorkers()  { return table().poolRun ? table().poolWorkers.load(std::memory_order_acquire) : 0; }
 
 /// Game thread only, and only when sharedPoolWorkers() is above 0.
-inline void sharedParallelFor(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context)
+inline void sharedParallelFor(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context, const char* name = "job")
 {
-    reinterpret_cast<PoolRunFn>(table().poolRun)(count, minChunk, fn, context);
+    reinterpret_cast<PoolRunFn>(table().poolRun)(count, minChunk, fn, context, name);
 }
 
 } // namespace mt

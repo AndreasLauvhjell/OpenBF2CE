@@ -26,6 +26,9 @@ extern "C" __declspec(dllimport) unsigned long __stdcall GetTickCount(void);
 extern "C" __declspec(dllimport) int __stdcall SwitchToThread(void);
 #else
 #  define BF2_MT_SHARED 0
+#  if defined(_WIN32)
+extern "C" __declspec(dllimport) unsigned long __stdcall GetCurrentThreadId(void);
+#  endif
 #endif
 
 namespace dice {
@@ -83,6 +86,7 @@ enum Item
     QueryFast,          // 0|1  object searches test the distance before the filter, and the filters of the vehicle aura, the mine warning and the flag triggers stop at the first answer (default 1)
     TargetTicks,        // 0|1  server: a wire-guided launcher without a missile in the air refreshes its target 30 times a second as in retail, not on every tick of a faster server; a shot refreshes it at once (default 1)
     GroupMasksAside,    // 0|1  server, with masksBeside and maskJobs: the state masks of the spawn groups are built on the job pool, so their object searches run beside the AI (default 1)
+    TriggerTicks,       // 0|1  server: the script triggers (flag zones) get the retail budget of 5 searches per 1/30 s, spread over the ticks, not 5 on every tick (default 1)
     ItemCount
 };
 
@@ -90,9 +94,29 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks" };
     return names[item];
 }
+
+// [TEMP] One piece of work on one thread. Names are string literals.
+struct TraceEvent
+{
+    const char*   name;
+    unsigned long thread;
+    long long     start, end;       // nowNs()
+};
+struct TraceBuffer
+{
+    enum { Capacity = 4096 };
+    std::atomic<int>      on;       // 1 while a short capture runs
+    std::atomic<unsigned> count;    // events offered; above Capacity they are dropped
+    TraceEvent            events[Capacity];
+};
+struct TraceThread
+{
+    unsigned long id;
+    const char*   name;
+};
 
 struct Table
 {
@@ -133,6 +157,10 @@ struct Table
     alignas(64) std::atomic<long long> probeNs[16];
     std::atomic<long long> segNs[24];
     long long segLast;                  // game thread only; 0 = not inside the render block
+    // [TEMP] Core/Mt/JobTrace.h: which thread did what, and when. Null without a trace log.
+    std::atomic<TraceBuffer*> trace;
+    TraceThread traceThreads[32];
+    std::atomic<int> traceThreadCount;
 };
 
 inline void initialise(Table& t)
@@ -167,6 +195,7 @@ inline void initialise(Table& t)
     t.value[QueryFast] = 1;
     t.value[TargetTicks] = 1;
     t.value[GroupMasksAside] = 1;
+    t.value[TriggerTicks] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;
@@ -244,10 +273,77 @@ inline void setDrawInFlight(bool on)
 }
 /// Called by the draw when it has finished the part that reads the game objects' poses (the shadow-map pass).
 inline long long nowNs() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+// [TEMP] Job trace. Off (the normal state between two captures): one or two loads.
+inline bool tracing()
+{
+    const TraceBuffer* const t = table().trace.load(std::memory_order_acquire);
+    return t && t->on.load(std::memory_order_acquire) != 0;
+}
+inline unsigned long traceThreadId()
+{
+#if defined(_WIN32)
+    return GetCurrentThreadId();
+#else
+    return 0;
+#endif
+}
+inline void traceSpan(const char* name, long long start, long long end)
+{
+    TraceBuffer* const t = table().trace.load(std::memory_order_acquire);
+    if (!t || !t->on.load(std::memory_order_acquire) || end <= start)
+        return;
+    const unsigned i = t->count.fetch_add(1, std::memory_order_relaxed);
+    if (i >= TraceBuffer::Capacity)
+        return;
+    TraceEvent& e = t->events[i];
+    e.name = name;
+    e.thread = traceThreadId();
+    e.start = start;
+    e.end = end;
+}
+/// A piece of work that ends now and took ns.
+inline void traceEnding(const char* name, long long ns)
+{
+    if (!tracing())
+        return;
+    const long long now = nowNs();
+    traceSpan(name, now - ns, now);
+}
+inline void traceNameThread(const char* name)
+{
+    Table& t = table();
+    const int i = t.traceThreadCount.fetch_add(1, std::memory_order_acq_rel);
+    if (i >= 32)
+        return;
+    t.traceThreads[i].id = traceThreadId();
+    t.traceThreads[i].name = name;
+}
+class TraceScope
+{
+public:
+    explicit TraceScope(const char* name) : m_name(name), m_start(tracing() ? nowNs() : 0) {}
+    ~TraceScope() { if (m_start) traceSpan(m_name, m_start, nowNs()); }
+private:
+    TraceScope(const TraceScope&);
+    TraceScope& operator=(const TraceScope&);
+    const char* m_name;
+    long long   m_start;
+};
+
 inline void addDrawNs(int slot, long long ns) { table().drawNs[slot].fetch_add(ns, std::memory_order_relaxed); }
 inline void addExtractCount(int slot, long long n) { table().extractCount[slot].fetch_add(n, std::memory_order_relaxed); }
-inline void addRingSplit(int slot, long long ns) { table().ringSplitNs[slot & 7].fetch_add(ns, std::memory_order_relaxed); }
-inline void addRingNs(bool wait, long long ns) { (wait ? table().ringWaitNs : table().ringCullNs).fetch_add(ns, std::memory_order_relaxed); }
+inline void addRingSplit(int slot, long long ns)
+{
+    static const char* const names[8] = { "cull", "sky+light+decal", "weather+undergrowth", "light prep", "object pass", "extract", "nametags", "particles+terrain" };
+    traceEnding(names[slot & 7], ns);
+    table().ringSplitNs[slot & 7].fetch_add(ns, std::memory_order_relaxed);
+}
+inline void addRingNs(bool wait, long long ns)
+{
+    if (wait)
+        traceEnding("wait for the draw", ns);
+    (wait ? table().ringWaitNs : table().ringCullNs).fetch_add(ns, std::memory_order_relaxed);
+}
 inline void setDrawPhase(int phase)         { table().drawPhase.store(phase, std::memory_order_release); }
 inline void countDeferredDestroy()          { ++table().deferredDestroys; }
 inline void countLockWait()                 { table().lockWaits.fetch_add(1, std::memory_order_relaxed); }
