@@ -12,6 +12,8 @@
 #ifndef CORE_SERVERSTATS_H
 #define CORE_SERVERSTATS_H
 
+#include "Mt/MtSwitches.h"     // [TEMP] the job trace
+
 // No <windows.h> on purpose: its macros would change names in the engine files that include this.
 #if defined(_WIN32)
 #  include <chrono>

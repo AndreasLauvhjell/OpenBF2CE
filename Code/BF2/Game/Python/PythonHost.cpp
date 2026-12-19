@@ -2659,11 +2659,11 @@ bool PCOPredicator::performCulling(world::IObject*)   { return true; }
 static int triggerBudget()
 {
     const int retail = 5;
-    const double tick = world::WorldPref::getTickTime();
+    const double tick = WorldPref::getTickTime();
     const int stride = tick > 0.0 ? static_cast<int>(1.0 / (30.0 * tick) + 0.5) : 1;
     if (stride <= 1 || !::dice::hfe::mt::value(::dice::hfe::mt::TriggerTicks))
         return retail;
-    const int phase = static_cast<int>(static_cast<unsigned int>(world::WorldPref::getTickCount()) % static_cast<unsigned int>(stride));
+    const int phase = static_cast<int>(static_cast<unsigned int>(WorldPref::getTickCount()) % static_cast<unsigned int>(stride));
     return retail * (phase + 1) / stride - retail * phase / stride;
 }
 
