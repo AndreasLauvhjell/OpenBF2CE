@@ -311,8 +311,11 @@ bool rendererPresent(unsigned int mode)
 #if defined(BF2_LINUX_CLIENT)
     bf2LinuxCaptureBeforePresent(chain);
 #endif
+    // [CHOSEN, not recovered] S_PRESENT_OCCLUDED (a success code newer than the game): the window is hidden or the screen is off, so
+    // there is nothing to show. Retail calls it an unknown error and stops. A batch run of the editor has a hidden window.
+    const HRESULT presentOccluded = static_cast<HRESULT>(0x08760878);
     HRESULT hr = chain->Present(0, 0, 0, 0, mode);
-    while (hr)
+    while (hr && hr != presentOccluded)
     {
         if (hr == static_cast<HRESULT>(0x88760868))            // D3DERR_DEVICELOST
         {
@@ -340,8 +343,6 @@ bool rendererPresent(unsigned int mode)
         }
         chain = b->swapChains[b->currentSwapChain];
         hr = chain->Present(0, 0, 0, 0, mode);
-        if (!hr)
-            break;
     }
 
     b->framePresented = 1;
