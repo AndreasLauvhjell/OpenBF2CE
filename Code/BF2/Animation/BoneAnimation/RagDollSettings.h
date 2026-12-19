@@ -81,6 +81,8 @@ struct Tuning
     float hipStiffness;     // share of a hip error removed per 1/90 s, 0..1
     float kneeRate;         // fastest correction of a knee error
     float kneeGroundRate;   // the same while the body touches the ground, if larger
+    float kneeLie;          // largest knee bend of a lying body's raised leg, kneeFlex or more = off
+    float kneeLieTime;      // seconds over which the bound comes down from kneeFlex
     float kneeMin;          // smallest knee bend of a dead body (retail: about 30), 0 = may be straight
     float kneeMinTime;      // seconds from death until kneeMin is full
     float elbowRate;        // fastest correction of an elbow error
@@ -128,7 +130,9 @@ inline Tuning makeDefaultTuning()
     t.kneeRate = 360.0f;
     t.kneeMin = 30.0f;                // retail: ragDollConstraints.inc 1 2 4 -150 is a largest angle of 150
     t.kneeMinTime = 0.5f;             // a body that dies with straight legs is not kicked
-    t.kneeGroundRate = 1440.0f;       // the ground and the distance limits undo a slow correction
+    t.kneeGroundRate = 1440.0f;
+    t.kneeLie = 60.0f;                // knees or feet left in the air on the back or face down
+    t.kneeLieTime = 1.0f;             // about 80 degrees per second: seen to sink, not to jump       // the ground and the distance limits undo a slow correction
     t.elbowRate = 360.0f;
     t.hipRate = 1440.0f;
     t.limitPasses = 1;
@@ -277,6 +281,11 @@ inline void setKneeMin(float bend, float time)
 {
     tuning().kneeMin = clamped(bend, 0.0f, 90.0f);
     tuning().kneeMinTime = clamped(time, 0.0f, 5.0f);
+}
+inline void setKneeLie(float bend, float time)
+{
+    tuning().kneeLie = clamped(bend, 30.0f, 160.0f);
+    tuning().kneeLieTime = clamped(time, 0.1f, 5.0f);
 }
 inline void setKneeGroundRate(float rate) { tuning().kneeGroundRate = clamped(rate, 0.0f, 100000.0f); }
 inline void setLimitPasses(int n)       { tuning().limitPasses = n > 0 ? (n < 8 ? n : 8) : 0; }

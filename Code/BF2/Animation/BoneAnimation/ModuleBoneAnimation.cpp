@@ -397,6 +397,7 @@ void rdOpenBf2HipStiffness(float v)    { anim::ragdoll_settings::setHipStiffness
 void rdOpenBf2LimitRates(float knee, float elbow, float hip)
                                        { anim::ragdoll_settings::setLimitRates(knee, elbow, hip); }
 void rdOpenBf2KneeMin(float bend, float time) { anim::ragdoll_settings::setKneeMin(bend, time); }
+void rdOpenBf2KneeLie(float bend, float time) { anim::ragdoll_settings::setKneeLie(bend, time); }
 void rdOpenBf2KneeGroundRate(float v) { anim::ragdoll_settings::setKneeGroundRate(v); }
 void rdOpenBf2LimitPasses(int n)       { anim::ragdoll_settings::setLimitPasses(n); }
 void rdOpenBf2ContactFriction(float v) { anim::ragdoll_settings::setContactFriction(v); }
@@ -493,6 +494,7 @@ BF2_CONSOLE_METHOD_4(openbf2HipLimits, rdOpenBf2HipLimits, ragDollTemplate() != 
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2HipStiffness, rdOpenBf2HipStiffness, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_3(openbf2LimitRates, rdOpenBf2LimitRates, ragDollTemplate() != 0, float, float, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_2_ACTIVE(openbf2KneeMin, rdOpenBf2KneeMin, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
+BF2_CONSOLE_METHOD_2_ACTIVE(openbf2KneeLie, rdOpenBf2KneeLie, ragDollTemplate() != 0, float, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2KneeGroundRate, rdOpenBf2KneeGroundRate, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2LimitPasses, rdOpenBf2LimitPasses, ragDollTemplate() != 0, int, kBoneAnimConsoleTag)
 BF2_CONSOLE_METHOD_1_ACTIVE(openbf2ContactFriction, rdOpenBf2ContactFriction, ragDollTemplate() != 0, float, kBoneAnimConsoleTag)

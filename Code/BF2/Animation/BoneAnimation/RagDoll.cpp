@@ -2280,6 +2280,21 @@ void RagDoll::checkKneeHinges()
     const ragdoll_settings::Tuning& tune = ragdoll_settings::tuning();
     const float kneeSide = tune.kneeSide;
     const float kneeFlex = tune.kneeFlex;
+    // [CHOSEN, not recovered] A body that lies can come to rest with its knees or feet in the air: the
+    // feet stay where friction holds them and the narrow hip spread does not let the leg fall sideways.
+    // The raised leg's largest bend comes down slowly, so the leg opens and sinks.
+    bool lying = false;
+    float lieFlex = kneeFlex;
+    if (tune.kneeLie < kneeFlex && m_age > 0.3f)
+    {
+        Vec3 right, up, forward, hipCentre, shoulders;
+        int touching = 0;
+        for (unsigned int bits = m_touching; bits; bits &= bits - 1)
+            ++touching;
+        lying = touching >= 2 && bodyFrame(right, up, forward, hipCentre, shoulders) && fabsf(up.y) < 0.5f;
+        const float share = clampf((m_age - 0.3f) / tune.kneeLieTime, 0.0f, 1.0f);
+        lieFlex = kneeFlex - (kneeFlex - tune.kneeLie) * share;
+    }
     static const int hips[2] = { 1, 6 };
     for (int i = 0; i < 2; ++i)
     {
@@ -2306,18 +2321,21 @@ void RagDoll::checkKneeHinges()
         const float flex = atan2f(-vecDot(s, side), vecDot(s, t)) / kDegToRad;
         // [CHOSEN, not recovered] a smallest bend, as retail has (about 30 degrees): a straight leg is drawn
         // bent back. It takes over gradually, so that a body that dies running is not kicked.
-        float minBend = tune.kneeMin < kneeFlex ? tune.kneeMin : kneeFlex;
+        const bool raised = lying && (knee.m_position.y - hip.m_position.y > 0.2f
+                                      || ankle.m_position.y - hip.m_position.y > 0.2f);
+        const float maxBend = raised ? lieFlex : kneeFlex;
+        float minBend = tune.kneeMin < maxBend ? tune.kneeMin : maxBend;
         if (tune.kneeMinTime > 0.0f && m_age < tune.kneeMinTime)
             minBend *= m_age / tune.kneeMinTime;
         float flexWanted;
         if (flex < -150.0f)                              // far past straight means folded shut
-            flexWanted = kneeFlex;
+            flexWanted = maxBend;
         else if (minBend > 0.0f && flex < minBend)
             flexWanted = minBend;
         else if (flex < -tune.kneeHyper)
             flexWanted = -tune.kneeHyper;
         else
-            flexWanted = flex < kneeFlex ? flex : kneeFlex;
+            flexWanted = flex < maxBend ? flex : maxBend;
         if (flexWanted == flex && lateralWanted == lateral)
             continue;
 
