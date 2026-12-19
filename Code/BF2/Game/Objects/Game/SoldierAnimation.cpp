@@ -800,7 +800,7 @@ void Soldier::updateAnimationSystems(float dt)
     {
         float turnLook = 0.0f;
         unsigned int turnMessage = 0;
-        if (turnBipod->getProneTurn(turnLook, turnMessage))
+        if (turnBipod->getProneTurn(getOccupingPlayer(), turnLook, turnMessage))
         {
             if (turnLook != 0.0f)
                 rotation.y = turnLook;

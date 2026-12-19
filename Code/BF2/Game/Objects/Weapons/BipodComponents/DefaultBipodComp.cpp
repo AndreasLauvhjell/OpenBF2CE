@@ -110,6 +110,8 @@ const float kGroundGrace    = 0.25f;  // default openbf2.bipod.groundGrace
 // The retail stationary MG's third-person animation system, played on a deployed soldier.
 const char* const kPoseAnimation = "Objects/Weapons/Stationary/us_bipod/3p_us_bipod_animSys.inc";
 const int   kFirstUpperBone = 11;     // 3p_setup.ske: 0..10 are the root and the legs
+const int   kStateResend    = 10;     // ticks between the repeats of a turn or sill rest
+const int   kStateExpire    = 30;     // ticks a client keeps them without a repeat
 const int   kPoseResend     = 30;     // ticks between the server's repeats while deployed
 const int   kPoseSendGap    = 6;      // soonest repeat for a moved eye
 const int   kPoseExpire     = 75;     // ticks a client keeps an unrepeated pose
@@ -205,7 +207,7 @@ BipodExperimentalSettings g_bipodExperimental = { false, true, kSnapMax, true, t
                                                    1, 1.0f, false,
                                                    0.5f, 0.5f, 30.0f, 1.5f, -1.0f, -1.0f, -1.0f,
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
-                                                   0.30f, 12, true };
+                                                   0.30f, 12, true, true, -0.08f, true };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -218,7 +220,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 51;
+const int kSettingCount = 54;
 
 void packSettings(std::vector<float>& out)
 {
@@ -236,7 +238,8 @@ void packSettings(std::vector<float>& out)
         s.poseBlendPitchRange, s.poseBlendHeightRange, s.pitchUpLimit, s.pitchDownLimit,
         s.yawLimit, float(s.startLevel), s.pivotDistanceAdd, s.pivotHeightAdd,
         s.gunHeightStand, s.gunHeightCrouch, s.deployMargin, s.proneMoveMax,
-        float(s.fitEase), float(s.armIk) };
+        float(s.fitEase), float(s.armIk),
+        float(s.sillRest), s.sillRestHeight, float(s.netTurn) };
     out.assign(values, values + kSettingCount);
 }
 
@@ -299,6 +302,9 @@ void unpackSetting(int index, float value)
     case 48: s.proneMoveMax = value; break;
     case 49: s.fitEase = number; break;
     case 50: s.armIk = on; break;
+    case 51: s.sillRest = on; break;
+    case 52: s.sillRestHeight = value; break;
+    case 53: s.netTurn = on; break;
     default: break;
     }
 }
@@ -362,10 +368,31 @@ std::map<int, RemotePose>& remotePoses()
     return poses;
 }
 
+struct RemoteState
+{
+    int turn;
+    bool sillRest;
+    int tick;
+};
+
+std::map<int, RemoteState>& remoteStates()
+{
+    static std::map<int, RemoteState> states;
+    return states;
+}
+
 } // anonymous namespace
 
 void setRemoteBipodPose(int playerId, float x, float y, float z)
 {
+    if (!(x < kBipodState))
+    {
+        RemoteState& state = remoteStates()[playerId];
+        state.turn = y > 0.0f ? 1 : y < 0.0f ? -1 : 0;
+        state.sillRest = z > 0.0f;
+        state.tick = WorldPref::getTickCount();
+        return;
+    }
 #if !DEDICATED
     if (x >= kBipodSetting)
     {
@@ -461,6 +488,10 @@ DefaultBipodComp::DefaultBipodComp(const DefaultBipodCompTemplate* objectTemplat
     , m_eyeBaseValid(false)
     , m_tempLimitTick(0)
     , m_tempPosed(false)
+    , m_sillRest(false)
+    , m_sentTurn(0)
+    , m_sentSillRest(false)
+    , m_sentStateTick(0)
     , m_sentPosed(false)
     , m_sentTick(0)
     , m_sentShift(makeVec(0.0f, 0.0f, 0.0f))
@@ -518,6 +549,16 @@ void DefaultBipodComp::updateBodyPose(IObject* soldier, IPlayer* player, bool ac
         }
 #endif
     }
+
+#if !DEDICATED
+    // Another player's soldier: the server tells whether their gun rests without the bipod.
+    if (player && player != playerManager->getLocalHumanPlayer() && !m_deployed)
+    {
+        const std::map<int, RemoteState>::const_iterator it = remoteStates().find(player->getId());
+        const int age = it != remoteStates().end() ? WorldPref::getTickCount() - it->second.tick : -1;
+        m_sillRest = age >= 0 && age <= kStateExpire && it->second.sillRest;
+    }
+#endif
 
     if (posed && !m_wasPosed)
         m_poseYaw = lookYaw;
@@ -927,7 +968,10 @@ float DefaultBipodComp::pivotDistanceNow() const
 
 float DefaultBipodComp::pivotHeightNow() const
 {
-    return m_bipodTemplate->pivotHeight + g_bipodExperimental.pivotHeightAdd;
+    // Without the bipod under it the gun itself is what stands on the support.
+    const float height = m_sillRest ? g_bipodExperimental.sillRestHeight
+                                    : m_bipodTemplate->pivotHeight;
+    return height + g_bipodExperimental.pivotHeightAdd;
 }
 
 float DefaultBipodComp::gunHeightAdd(int pose) const
@@ -1035,6 +1079,24 @@ void DefaultBipodComp::publishBodyPose(int tick, IPlayer& player)
         player.getId(), posed ? shift.x : kBipodNotPosed, shift.y, shift.z));
 }
 
+// What the eye shift does not carry: the prone leg crawl and the rest without bipod.
+void DefaultBipodComp::publishNetState(int tick, IPlayer& player)
+{
+    const bool turning = g_bipodExperimental.netTurn && m_deployed
+        && m_deployPose == SoldierPose_Prone && tick - m_pushLastTick <= kTurnGapTicks;
+    const int turn = turning ? (m_pushSign > 0.0f ? 1 : -1) : 0;
+    const bool sill = m_deployed && m_sillRest;
+    const bool same = turn == m_sentTurn && sill == m_sentSillRest;
+    if (same && ((turn == 0 && !sill)
+                 || (tick - m_sentStateTick < kStateResend && tick >= m_sentStateTick)))
+        return;
+    m_sentTurn = turn;
+    m_sentSillRest = sill;
+    m_sentStateTick = tick;
+    game->sendGameEventToAllPlaying(new PlayerTearGassedEvent(
+        player.getId(), kBipodState, static_cast<float>(turn), sill ? 1.0f : 0.0f));
+}
+
 BipodExperimentalSettings& bipodExperimental()
 {
     return g_bipodExperimental;
@@ -1139,7 +1201,7 @@ bool DefaultBipodComp::onAimPress(int tick, bool zoomed)
 
     Vec3 rest;
     float distance = 0.0f;
-    if (!findSupport(m_lastState, rest, distance, true))
+    if (!probeSupport(m_lastState, rest, distance, true))
         return false;                   // nothing to rest on: an ordinary zoom
     startDeploying(tick, !startAds, "press");
     return !startAds;                   // startAds 1: the weapon zooms as usual
@@ -1247,17 +1309,32 @@ void DefaultBipodComp::limitLook(int tick, float aimYaw, float aimPitch, float& 
 // Prone, pushing the view past the yaw arc: the soldier's own prone turn animation (mode 1: a
 // turn value for its TurnTrigger, the strafe left and right of 3p_proneStrafe*.baf) or a trigger
 // message a modder's MessageTrigger reacts to (mode 2).
-bool DefaultBipodComp::getProneTurn(float& look, unsigned int& message) const
+bool DefaultBipodComp::getProneTurn(IPlayer* player, float& look, unsigned int& message) const
 {
     look = 0.0f;
     message = 0;
     const BipodExperimentalSettings& settings = g_bipodExperimental;
-    if (settings.proneTurnAnim <= 0 || !m_deployed || m_deployPose != SoldierPose_Prone
-        || !isFresh(WorldPref::getTickCount()))
+    if (settings.proneTurnAnim <= 0)
         return false;
-    if (WorldPref::getTickCount() - m_pushLastTick > kTurnGapTicks)
+    float sign = 0.0f;
+    const int now = WorldPref::getTickCount();
+    if (m_deployed && m_deployPose == SoldierPose_Prone && isFresh(now))
+    {
+        if (now - m_pushLastTick <= kTurnGapTicks)
+            sign = m_pushSign;
+    }
+#if !DEDICATED
+    else if (!m_deployed && player && player != playerManager->getLocalHumanPlayer())
+    {
+        const std::map<int, RemoteState>::const_iterator it = remoteStates().find(player->getId());
+        if (it != remoteStates().end() && now - it->second.tick >= 0
+            && now - it->second.tick <= kStateExpire)
+            sign = static_cast<float>(it->second.turn);
+    }
+#endif
+    if (sign == 0.0f)
         return false;
-    const float direction = settings.proneTurnAnimFlip ? -m_pushSign : m_pushSign;
+    const float direction = settings.proneTurnAnimFlip ? -sign : sign;
     if (settings.proneTurnAnim == 1)
         look = direction * settings.proneTurnAnimSpeed;
     else
@@ -1398,6 +1475,7 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
     {
         publishSettings(state.tick, *player);
         publishBodyPose(state.tick, *player);
+        publishNetState(state.tick, *player);
     }
 #endif
     // Bots do not deploy: their aiming does not know about the arc.
@@ -1521,7 +1599,7 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
         {
             Vec3 rest;
             float distance = 0.0f;
-            if (findSupport(state, rest, distance, true))
+            if (probeSupport(state, rest, distance, true))
                 startDeploying(state.tick, true, "turn");
             else
                 m_stillTime = 0.0f;
@@ -1536,7 +1614,8 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
         Vec3 spot;
         float distance = 0.0f;
         const bool could = m_canDeploy;                     // [TEMP] bipod hint log
-        m_canDeploy = findSupport(state, spot, distance, false);
+        m_canDeploy = probeSupport(state, spot, distance, false);
+        m_sillRest = false;
         if (m_canDeploy && !could)                          // [TEMP] bipod hint log
             tempbipod::hint(object, state.tick, state.pose, state.view, spot);
         m_hintTick = state.tick;
@@ -1567,8 +1646,24 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
                 m_readyTime = 0.0f;
                 Vec3 rest;
                 float distance = 0.0f;
-                const bool found = findSupport(state, rest, distance, true);
-                const char* const refusal = found ? deployWindowRefusal(state, rest) : 0;
+                bool found = probeSupport(state, rest, distance, true);
+                const char* refusal = found ? deployWindowRefusal(state, rest) : 0;
+                // The bipod would stand but the body cannot follow it: lay the gun on the sill.
+                if (refusal && !m_sillRest && g_bipodExperimental.sillRest && !state.prone)
+                {
+                    m_sillRest = true;
+                    Vec3 sill;
+                    float sillDistance = 0.0f;
+                    if (findSupport(state, sill, sillDistance, false)
+                        && !deployWindowRefusal(state, sill))
+                    {
+                        refusal = 0;
+                        rest = sill;
+                        distance = sillDistance;
+                    }
+                    else
+                        m_sillRest = false;
+                }
                 if (refusal)
                 {
                     tempbipod::refused(refusal, state.tick, state.pose,
@@ -1585,6 +1680,23 @@ void DefaultBipodComp::updateBipod(const BipodSoldierState& state, float dt)
         }
     }
     updateAnimationMessage();
+}
+
+// The bipod's support, or else (sillRest) a sill too high for the bipod that the gun itself can
+// lie on. m_sillRest tells which was found.
+bool DefaultBipodComp::probeSupport(const BipodSoldierState& state, Vec3& rest, float& distance,
+                                    bool log)
+{
+    m_sillRest = false;
+    if (findSupport(state, rest, distance, log))
+        return true;
+    if (!g_bipodExperimental.sillRest || state.prone || !(m_bipodTemplate->pivotDistance > 0.0f))
+        return false;
+    m_sillRest = true;
+    if (findSupport(state, rest, distance, false))
+        return true;
+    m_sillRest = false;
+    return false;
 }
 
 bool DefaultBipodComp::findSupport(const BipodSoldierState& state, Vec3& rest, float& distance,
@@ -1780,6 +1892,7 @@ void DefaultBipodComp::computeSnap(const BipodSoldierState& state, const Vec3& r
 
 void DefaultBipodComp::leave(int tick, bool undeploy)
 {
+    m_sillRest = false;
     m_deployed = false;
     m_deploying = false;
     m_leaveTick = tick;

@@ -3479,6 +3479,9 @@ void setDeployMargin(float value) { bipodSettings().deployMargin = within(value,
 void setProneMoveMax(float value) { bipodSettings().proneMoveMax = value < 0.0f ? -1.0f : within(value, 0.0f, 1.0f); }
 void setFitEase(int value) { bipodSettings().fitEase = value < 0 ? 0 : value > 120 ? 120 : value; }
 void setArmIk(bool value) { bipodSettings().armIk = value; }
+void setSillRest(bool value) { bipodSettings().sillRest = value; }
+void setSillRestHeight(float value) { bipodSettings().sillRestHeight = value; }
+void setNetTurn(bool value) { bipodSettings().netTurn = value; }
 #if !DEDICATED
 void setCrouchHold(bool value) { bipodSettings().crouchHold = value; }
 #endif
@@ -3543,6 +3546,9 @@ BF2_BIPOD_SWITCH("deployMargin", float, deployMargin, setDeployMargin)
 BF2_BIPOD_SWITCH("proneMoveMax", float, proneMoveMax, setProneMoveMax)
 BF2_BIPOD_SWITCH("fitEase", int, fitEase, setFitEase)
 BF2_BIPOD_SWITCH("armIk", bool, armIk, setArmIk)
+BF2_BIPOD_SWITCH("sillRest", bool, sillRest, setSillRest)
+BF2_BIPOD_SWITCH("sillRestHeight", float, sillRestHeight, setSillRestHeight)
+BF2_BIPOD_SWITCH("netTurn", bool, netTurn, setNetTurn)
 // Client only (the input latch lives on the client): openbf2.bipod.crouchHold.
 #if !DEDICATED
 BF2_BIPOD_SWITCH("crouchHold", bool, crouchHold, setCrouchHold)

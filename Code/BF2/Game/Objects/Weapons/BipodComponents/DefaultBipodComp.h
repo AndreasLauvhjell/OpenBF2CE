@@ -158,6 +158,11 @@ struct BipodExperimentalSettings
                             // go out, so lifting the bipod does not snap the body; 0 off
     bool armIk;             // openbf2.bipod.armIk (1): the third-person arms reach for the fitted
                             // gun, so the hands stay on it when the body moves less than the gun
+    bool sillRest;          // openbf2.bipod.sillRest (1): where the bipod cannot stand, the gun
+                            // itself rests on the support
+    float sillRestHeight;   // openbf2.bipod.sillRestHeight (-0.08): the gun's underside from the
+                            // aim line, m
+    bool netTurn;           // openbf2.sv.bipod.netTurn (1): others see the prone leg crawl
 };
 BipodExperimentalSettings& bipodExperimental();
 // True when the experiment is on and the feature in `flag` too.
@@ -217,7 +222,7 @@ public:
     // Prone and pushing the view past the yaw arc: true while it lasts. `look` is the turn value
     // for the soldier's animation system (proneTurnAnim 1), `message` the trigger message to set on
     // it (proneTurnAnim 2); the soldier clears both messages first. Both 0 otherwise.
-    virtual bool getProneTurn(float& look, unsigned int& message) const = 0;
+    virtual bool getProneTurn(IPlayer* player, float& look, unsigned int& message) const = 0;
 };
 
 // Client: the server's word that another player's weapon is deployed, with its eye shift in the
@@ -225,6 +230,9 @@ public:
 const float kBipodNotPosed = 1000.0f;
 // `x` of kBipodSetting or more is not a pose: switch number x - kBipodSetting has the value `y`.
 const float kBipodSetting = 2000.0f;
+// `x` of kBipodState is what else other clients see: `y` the prone turn (-1, 0, +1), `z` 1 while the
+// gun rests on a sill without the bipod.
+const float kBipodState = 3000.0f;
 void setRemoteBipodPose(int playerId, float x, float y, float z);
 
 // The bipod component of a weapon object, or null.
@@ -263,7 +271,7 @@ public:
     virtual void applyBodyPose(anim::Skeleton& skeleton);
     virtual bool getBodyOffset(Vec3& offset) const;
     virtual bool applyGunFit(anim::Skeleton& skeleton, int gunBone);
-    virtual bool getProneTurn(float& look, unsigned int& message) const;
+    virtual bool getProneTurn(IPlayer* player, float& look, unsigned int& message) const;
 
 private:
     // True when the last update is recent enough for the deploy state to still count.
@@ -281,6 +289,8 @@ private:
     void keepEyeClear(IObject* soldier, const Mat4& camera);
     // Server: tells the clients that this weapon's body is deployed, or no longer.
     void publishBodyPose(int tick, IPlayer& player);
+    void publishNetState(int tick, IPlayer& player);
+    bool probeSupport(const BipodSoldierState& state, Vec3& rest, float& distance, bool log);
     // Server: sends the switches to this player's client.
     void publishSettings(int tick, IPlayer& player);
     // Seconds to ease into and out of the eye shift.
@@ -360,6 +370,10 @@ private:
     bool m_eyeBaseValid;
     int m_tempLimitTick;    // [TEMP] bipod limit log
     bool m_tempPosed;       // [TEMP] bipod pose log
+    bool m_sillRest;        // the gun itself rests on the support (no bipod under it)
+    int m_sentTurn;         // server: the prone turn and sill rest the clients were last told
+    bool m_sentSillRest;
+    int m_sentStateTick;
     bool m_sentPosed;       // server: what the clients were last told
     int m_sentTick;
     Vec3 m_sentShift;
