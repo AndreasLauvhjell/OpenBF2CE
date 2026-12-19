@@ -108,14 +108,16 @@ public:
     ~RaConstantsImage();
     /// The four bytes at a retail offset of the copy; playing the list writes them to the real block.
     static void recordValue(DrawList& list, unsigned int retailByteOffset);
+    /// Game thread, while no draw runs: takes the block the next image starts from, for an image made beside a draw.
+    static void capture();
 private:
     RaConstantsImage(const RaConstantsImage&);
     RaConstantsImage& operator=(const RaConstantsImage&);
     void* m_previous;
 };
 
-/// The draw that runs now walks the live particle instances (no openbf2.mt.particleList). Written by the game thread.
-extern bool g_drawReadsParticles;
+/// Before a change of the particle instance lists: waits while the draw, or the thread that builds its lists, walks them.
+void waitForDrawParticles();                    // BF2Render.cpp
 
 /// The list the calling thread records into, null when its calls go to the device.
 inline DrawList* drawListRecording() { return g_drawListRecorders ? t_drawList : 0; }

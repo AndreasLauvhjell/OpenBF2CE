@@ -2114,11 +2114,18 @@ unsigned char* raShaderConstantsAt(unsigned int retailByteOffset)
 }
 
 // [CHOSEN, not recovered] RaConstantsImage, DrawList.h.
+static std::vector<double> s_constantsCapture((sizeof(RaShaderConstants) + sizeof(double) - 1) / sizeof(double));
+void RaConstantsImage::capture()
+{
+    std::memcpy(s_constantsCapture.data(), g_raShaderConstants, sizeof(RaShaderConstants));
+}
+
 RaConstantsImage::RaConstantsImage() : m_previous(t_raConstantsImage)
 {
     // A plain copy: the textures of the block are not counted and may only be read.
     static thread_local std::vector<double> image((sizeof(RaShaderConstants) + sizeof(double) - 1) / sizeof(double));
-    std::memcpy(image.data(), g_raShaderConstants, sizeof(RaShaderConstants));
+    std::memcpy(image.data(), ::dice::hfe::mt::onGameThread() ? static_cast<const void*>(g_raShaderConstants) : s_constantsCapture.data(),
+                sizeof(RaShaderConstants));
     t_raConstantsImage = image.data();
 }
 

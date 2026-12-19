@@ -856,10 +856,44 @@ int* effectShaderVersion(void* effect)
     return static_cast<Effect*>(effect)->shaderVersion();
 }
 
+// [CHOSEN, not recovered] The techniques the list recorded on this thread has chosen so far.
+struct RecordedTechnique { const Effect* effect; const EffectTechnique* technique; };
+static thread_local std::vector<RecordedTechnique> t_recordedTechniques;
+static thread_local const DrawList* t_recordedTechniquesList = 0;
+static void noteRecordedTechnique(const Effect* effect, const EffectTechnique* technique)
+{
+    if (t_recordedTechniquesList != drawListRecording())
+    {
+        t_recordedTechniquesList = drawListRecording();
+        t_recordedTechniques.clear();
+    }
+    for (RecordedTechnique& known : t_recordedTechniques)
+        if (known.effect == effect)
+        {
+            known.technique = technique;
+            return;
+        }
+    const RecordedTechnique added = { effect, technique };
+    t_recordedTechniques.push_back(added);
+}
+static const EffectTechnique* recordedTechnique(const Effect* effect)
+{
+    const DrawList* const list = drawListRecording();
+    if (!list || t_recordedTechniquesList != list)
+        return 0;
+    for (const RecordedTechnique& known : t_recordedTechniques)
+        if (known.effect == effect)
+            return known.technique;
+    return 0;
+}
+
 // sub_1001D9F0 - number of passes in the currently selected technique, or zero when none is set.
 unsigned int effectCurrentPassCount(void* effect)
 {
     Effect* self = static_cast<Effect*>(effect);
+    // openbf2.mt.shadowList: while a list is recorded the technique it has chosen is not set on the effect yet.
+    if (const EffectTechnique* const recorded = recordedTechnique(self))
+        return recorded->passes;
     // Keep this tiny accessor in the owning TU: EffectTechnique is deliberately opaque outside it.
     // The PE likewise performs no null check on `effect` itself.
     return self->currentTechniquePassCount();
@@ -967,6 +1001,7 @@ bool Effect::setTechniqueRecord(unsigned char* record)
 {
     if (DrawList* const list = drawListRecording())
     {
+        noteRecordedTechnique(this, reinterpret_cast<EffectTechnique*>(record));
         struct Call { Effect* effect; unsigned char* record;
                       static void run(const void* p) { const Call& c = *static_cast<const Call*>(p); c.effect->setTechniqueRecord(c.record); } };
         const Call call = { this, record };
