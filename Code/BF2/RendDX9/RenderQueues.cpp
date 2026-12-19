@@ -1462,6 +1462,11 @@ namespace {
 
 extern void* const kRenderQueueVtable[8];
 
+// [CHOSEN, not recovered] openbf2.mt.queueList: per ring side, the queues that got an entry since the last packet sweep of that
+// side. Each side is used by one thread at a time, as the entry lists are. Queues are destroyed only while no frame is drawn.
+struct RenderQueue;
+std::vector<RenderQueue*> g_filledQueues[2];
+
 // Render queue with draw/sort modes, reusable entry storage, and a shared technique key.
 // Transparent passes temporarily apply the six alpha-state overrides.
 
@@ -1470,10 +1475,17 @@ struct RenderQueue
     // PE 0x1003B330.
     explicit RenderQueue(const std::string& title)
         : vptr(kRenderQueueVtable), drawMode(0), sortMode(1), profiler(title)
-        , enabled(1), name(title), transparentPass(0), sharedKey(0) {}
+        , enabled(1), name(title), transparentPass(0), sharedKey(0) { listed[0] = listed[1] = false; }
 
     // PE 0x1003B2E0; member destruction releases name, entries, then profiler.
-    ~RenderQueue() { vptr = kRenderQueueVtable; }
+    ~RenderQueue()
+    {
+        vptr = kRenderQueueVtable;
+        for (unsigned int side = 0; side < 2; ++side)
+            if (listed[side])
+                g_filledQueues[side].erase(std::remove(g_filledQueues[side].begin(), g_filledQueues[side].end(), this),
+                                           g_filledQueues[side].end());
+    }
 
     void* const*  vptr;              // +0x000
     unsigned int  field04;           // +0x004
@@ -1484,6 +1496,18 @@ struct RenderQueue
     // sizeof(RenderQueue), nothing outside this file reads the member by offset).
     std::vector<RenderQueueEntry*> entriesSide[2];
     std::vector<RenderQueueEntry*>& entriesNow() { return entriesSide[t_ringSide & 1u]; }
+    bool listed[2];                  // in g_filledQueues of the side
+    /// Appends an entry and lists the queue for the packet sweep.
+    void append(RenderQueueEntry* entry)
+    {
+        const unsigned int side = t_ringSide & 1u;
+        if (!listed[side])
+        {
+            listed[side] = true;
+            g_filledQueues[side].push_back(this);
+        }
+        entriesSide[side].push_back(entry);
+    }
     unsigned char enabled;           // +0x288
     unsigned char pad289[3];
     std::string  name;              // +0x28C
@@ -1861,7 +1885,7 @@ void RenderQueue::add(RenderQueueEntry* entry)
 
     renderStatsCountDraw();
 
-    entriesNow().push_back(entry);
+    append(entry);
 }
 
 void RD9_THUNK rq_add(void* self RD9_THUNK_EDX, RenderQueueEntry* entry)
@@ -2813,6 +2837,27 @@ void packetExtractQueue(RenderQueue* queue)
         packetExtractEntry(*it, true);
 }
 
+// [CHOSEN, not recovered] openbf2.mt.queueList: the queues with entries of this side. An empty queue leaves the list; it comes back
+// with its next entry. The order of the sweep has no effect: it only decides which arena block an entry gets.
+void packetExtractFilled()
+{
+    const unsigned int side = t_ringSide & 1u;
+    std::vector<RenderQueue*>& filled = g_filledQueues[side];
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < filled.size(); ++i)
+    {
+        RenderQueue* const queue = filled[i];
+        if (queue->entriesSide[side].empty())
+        {
+            queue->listed[side] = false;
+            continue;
+        }
+        packetExtractQueue(queue);
+        filled[kept++] = queue;
+    }
+    filled.resize(kept);
+}
+
 void passJobsNewPacketFrame(unsigned int arena);
 
 } // anonymous namespace
@@ -2838,6 +2883,14 @@ void renderPacketExtractQueues()
     g_packetCopies.clear();
     g_packetBoneCopies.clear();
 
+    if (::dice::hfe::mt::value(::dice::hfe::mt::QueueList))
+    {
+        packetExtractFilled();
+        g_packetCopies.clear();
+        g_packetBoneCopies.clear();
+        g_renderPacketActiveSide[t_ringSide & 1u] = true;
+        return;
+    }
     for (unsigned int i = 0; i < 32; ++i)
         packetExtractQueue(static_cast<RenderQueue*>(table->slots[i]));
     for (std::vector<void*>::iterator it = table->worldQueues.begin(); it != table->worldQueues.end(); ++it)
@@ -3193,7 +3246,7 @@ void replay(const Item& item)
                 break;
             }
             renderStatsCountDraw();
-            queue->entriesNow().push_back(entry);
+            queue->append(entry);
             break;
         }
         case OpWriteWord:

@@ -87,6 +87,8 @@ enum Item
     TargetTicks,        // 0|1  server: a wire-guided launcher without a missile in the air refreshes its target 30 times a second as in retail, not on every tick of a faster server; a shot refreshes it at once (default 1)
     GroupMasksAside,    // 0|1  server, with masksBeside and maskJobs: the state masks of the spawn groups are built on the job pool, so their object searches run beside the AI (default 1)
     TriggerTicks,       // 0|1  server: the script triggers (flag zones) get the retail budget of 5 searches per 1/30 s, spread over the ticks, not 5 on every tick (default 1)
+    QueueList,          // 0|1  client: the frame packet visits only the draw queues that hold entries, not every shader's queue, and holds the packet lock only then (default 1)
+    FrustumMemo,        // 0|1  client: an orthographic frustum with the same size, distances and transformation as one of the last eight is copied, not calculated again (default 1)
     ItemCount
 };
 
@@ -94,7 +96,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "frustumMemo" };
     return names[item];
 }
 
@@ -196,6 +198,8 @@ inline void initialise(Table& t)
     t.value[TargetTicks] = 1;
     t.value[GroupMasksAside] = 1;
     t.value[TriggerTicks] = 1;
+    t.value[QueueList] = 1;
+    t.value[FrustumMemo] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;

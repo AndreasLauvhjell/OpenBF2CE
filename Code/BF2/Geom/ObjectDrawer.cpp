@@ -857,6 +857,13 @@ void measureVisibleSet(ObjectDrawerSet& set, int which, const Mat4& camera)
     namespace ms = ::dice::hfe::measure;
     if (!ms::on())
         return;
+    // Still/moved/entered cost 0.09 ms of the frame that the log measures: only with BF2_MEASURE_SET=1.
+    static const char* const full = std::getenv("BF2_MEASURE_SET");
+    if (!full || *full != '1')
+    {
+        ms::count(ms::OdQueried, static_cast<unsigned long long>(objectDrawerSetSize(set)));
+        return;
+    }
     static std::unordered_map<const void*, MeasureSeen> seen[2];
     static unsigned lastSize[2] = { 0, 0 };
     const unsigned frame = ms::table().frame;

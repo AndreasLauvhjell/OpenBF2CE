@@ -23,6 +23,7 @@
 #include "../Math/LocalBoundingBox.h"
 #include "../GeomMisc/Debug.h"
 #include "../Math/PortableX87.h"     // bf2x87::Real, trig
+#include "../Core/Mt/MtSwitches.h"    // openbf2.mt.frustumMemo
 
 #include <cmath>
 #include <cstring>
@@ -700,8 +701,8 @@ inline void frustumSetPerspective(Frustum& frustum, float fov, float aspect, flo
 // transformation; the provisional radius (near + far) / 2 and its square (both from the unstored
 // midpoint), the centre (0, 0, midpoint) through the matrix (each chain from the stored centre,
 // summed as listed), then PE 0x10079FE0.
-inline void frustumSetOrtho(Frustum& frustum, float width, float height, float nearDist,
-                            float farDist, const Mat4& m)
+inline void frustumSetOrthoNow(Frustum& frustum, float width, float height, float nearDist,
+                               float farDist, const Mat4& m)
 {
     frustum.m_dword1D4 = width;
     frustum.m_nearDist = nearDist;
@@ -759,6 +760,58 @@ inline void frustumSetOrtho(Frustum& frustum, float width, float height, float n
     frustum.m_center.y = st(y);
     frustum.m_center.z = st(z);
     frustumUpdateSecondarySizes(frustum);
+}
+
+// [CHOSEN, not recovered] openbf2.mt.frustumMemo. The shadow code builds the same few frusta again for every grass mesh and every
+// terrain patch. Everything that the set-up writes follows from these five inputs alone, so the last eight results of the
+// thread are kept and copied bit for bit. fov and aspect are not written by the set-up and stay as they are.
+struct FrustumMemo
+{
+    struct Key { float width, height, nearDist, farDist; Mat4 m; };
+    enum { Slots = 8 };
+    bool         used[Slots];
+    Key          keys[Slots];
+    Frustum      results[Slots];
+    unsigned int next;
+    unsigned int last;
+    FrustumMemo() : next(0), last(0) { for (int i = 0; i < Slots; ++i) used[i] = false; }
+};
+
+inline void frustumSetOrtho(Frustum& frustum, float width, float height, float nearDist,
+                            float farDist, const Mat4& m)
+{
+    if (!::dice::hfe::mt::value(::dice::hfe::mt::FrustumMemo))
+    {
+        frustumSetOrthoNow(frustum, width, height, nearDist, farDist, m);
+        return;
+    }
+    static thread_local FrustumMemo memo;
+    FrustumMemo::Key key;
+    key.width = width;
+    key.height = height;
+    key.nearDist = nearDist;
+    key.farDist = farDist;
+    std::memcpy(&key.m, &m, sizeof(key.m));
+    unsigned int slot = memo.last;
+    for (unsigned int i = 0; i < FrustumMemo::Slots; ++i, slot = (slot + 1) % FrustumMemo::Slots)
+    {
+        if (!memo.used[slot] || std::memcmp(&memo.keys[slot], &key, sizeof(key)) != 0)
+            continue;
+        memo.last = slot;
+        const float fov = frustum.m_fov;
+        const float aspect = frustum.m_aspect;
+        std::memcpy(static_cast<void*>(&frustum), &memo.results[slot], sizeof(frustum));
+        frustum.m_fov = fov;
+        frustum.m_aspect = aspect;
+        return;
+    }
+    frustumSetOrthoNow(frustum, width, height, nearDist, farDist, key.m);
+    slot = memo.next;
+    memo.next = (memo.next + 1) % FrustumMemo::Slots;
+    memo.last = slot;
+    memo.used[slot] = true;
+    std::memcpy(&memo.keys[slot], &key, sizeof(key));
+    std::memcpy(static_cast<void*>(&memo.results[slot]), &frustum, sizeof(frustum));
 }
 
 // PE 0x1007AA60 [INFERRED] Frustum::reSetup copy: type 0 rebuilds through PE 0x1007A460 (fov,
