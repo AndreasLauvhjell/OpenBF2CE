@@ -54,6 +54,7 @@
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
 #include "../Geom/ObjectDrawer.h"
+#include "../Geom/NametagManager.h"
 #include "../Geom/StaticMesh.h"                  // staticMeshPrepareJobPass
 #include "../Geom/StaticMeshRenderer.h"          // the frame's culled-material reset
 #include "../Geom/DecalSystem/DecalManager.h"    // typed update / render-path draw
@@ -446,6 +447,10 @@ bool rendererDrawHasOwnRest() { return g_drawFrame && g_drawFrame->ownRest && ::
 static thread_local void* g_drawDrawerOverride = 0;
 static geom::ObjectDrawer* g_drawerSnapshot[2] = { 0, 0 };
 static void* drawerOf(void* real) { return g_drawDrawerOverride ? g_drawDrawerOverride : real; }
+// The ObjectDrawer's primary slots +0x10 / +0x14 / +0x18 / +0x28 are its draw / updateVisible / slot_0x18 / setRenderView members
+// (Geom/ObjectDrawer.cpp's table forwards to them).
+static geom::ObjectDrawer* objectDrawer(void* drawer) { return static_cast<geom::ObjectDrawer*>(drawer); }
+static geom::SkyDome* skyDome() { return static_cast<geom::SkyDome*>(geom::g_SkyDome); }
 static bool g_ringCullDone = false;       // render 6: the cull of this frame already ran in front of the wait for the previous draw
 static bool g_eventsPending = false;      // drawStage left the frame events to the game thread
 static bool g_destroyDrainPending = false;  // the last frame was overlapped: objects the tick wanted to free may be waiting
@@ -2335,9 +2340,7 @@ void Renderer::update(double time)
 
     if (geom::g_SkyDome)
     {
-        typedef void (__thiscall* Fn)(void*, float);
-        reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_SkyDome))[4])(
-            geom::g_SkyDome, timeF);
+        skyDome()->update(timeF);
     }
     else
         noteOnce(1u, "SkyDome::update");
@@ -2585,30 +2588,25 @@ void Renderer::cullStage(float timeF)
     // the shipped behaviour and runs.
     if (sw(1693))
     {
-        void* om = objectManager;
-        void*** omv = reinterpret_cast<void***>(om);
-        typedef float (__thiscall* GetF)(void*);
-        typedef void  (__thiscall* SetF)(void*, float);
-        const float fogA = reinterpret_cast<GetF>((*omv)[49])(om);   // +196
-        const float fogB = reinterpret_cast<GetF>((*omv)[51])(om);   // +204
-        const float fogC = reinterpret_cast<GetF>((*omv)[47])(om);   // +188
-        reinterpret_cast<SetF>((*omv)[46])(om, m_fogOverride[2]);             // +184
-        reinterpret_cast<SetF>((*omv)[48])(om, m_fogOverride[0]);             // +192
-        reinterpret_cast<SetF>((*omv)[50])(om, m_fogOverride[1]);             // +200
+        world::ObjectManager* const om = reinterpret_cast<world::ObjectManager*>(objectManager);
+        const float fogA = om->getDistanceCullConst();
+        const float fogB = om->getDistanceCullConstPCO();
+        const float fogC = om->getMinCullDistance();
+        om->setMinCullDistance(m_fogOverride[2]);
+        om->setDistanceCullConst(m_fogOverride[0]);
+        om->setDistanceCullConstPCO(m_fogOverride[1]);
         if (m_objectDrawer)
         {
-            void*** dv = reinterpret_cast<void***>(m_objectDrawer);
-            typedef void (__thiscall* SetViewFn)(void*, void*);
-            typedef void (__thiscall* TimeFn)(void*, float);
-            reinterpret_cast<SetViewFn>((*dv)[10])(m_objectDrawer, getRenderView());
-            reinterpret_cast<TimeFn>((*dv)[5])(m_objectDrawer, timeF);
-            reinterpret_cast<TimeFn>((*dv)[4])(m_objectDrawer, timeF);
+            geom::ObjectDrawer* const drawer = objectDrawer(m_objectDrawer);
+            drawer->setRenderView(getRenderView());
+            drawer->updateVisible(timeF);
+            drawer->draw(timeF);
         }
         else
             noteOnce(16u, "ObjectDrawer (fog block)");
-        reinterpret_cast<SetF>((*omv)[48])(om, fogA);
-        reinterpret_cast<SetF>((*omv)[50])(om, fogB);
-        reinterpret_cast<SetF>((*omv)[46])(om, fogC);
+        om->setDistanceCullConst(fogA);
+        om->setDistanceCullConstPCO(fogB);
+        om->setMinCullDistance(fogC);
     }
 }
 
@@ -2637,9 +2635,7 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         {
             if (geom::g_SkyDome)
             {
-                typedef void (__thiscall* Fn)(void*, float);
-                reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_SkyDome))[4])(
-                    geom::g_SkyDome, timeF);
+                skyDome()->update(timeF);
             }
             else
                 noteOnce(32u, "SkyDome (frame update)");
@@ -2852,9 +2848,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
             if (sw(1693) && drawerOf(m_objectDrawer) && !objectsExtractedEarly())
             {
-                typedef void (__thiscall* TimeFn)(void*, float);
-                reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(drawerOf(m_objectDrawer)))[6])(
-                    drawerOf(m_objectDrawer), timeF);
+                objectDrawer(drawerOf(m_objectDrawer))->slot_0x18(timeF);
             }
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObDeferred);   // [TEMP]
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRObjects);   // [CHOSEN, not recovered] frame timing
@@ -3010,12 +3004,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     else
                         skyListener->onRenderPathNotification(0);
                     if (sw(1715))
-                    {
-                        typedef void (__thiscall* SkyFn)(void*, int);
-                        reinterpret_cast<SkyFn>(
-                            (*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
-                            geom::g_SkyDome, 0);
-                    }
+                        skyDome()->drawFlare(0);
                 }
                 else
                     noteOnce(128u, "SkyDome (draw pass)");
@@ -3083,9 +3072,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 geom::asRainManager(m_rainManager)->render();                            // +0x1C
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
             {
-                typedef void (__thiscall* SkyFn)(void*, int);
-                reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
-                    geom::g_SkyDome, 1);
+                skyDome()->drawFlare(1);
             }
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRTransparent);   // [CHOSEN, not recovered] frame timing
             if (sw(1717) && g_PostProductionFrameWorkOwner
@@ -3163,10 +3150,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 void* nametags = classManager
                     ? classManager->getSingleton(renddx9abi::HostString("NametagManager")) : 0;
                 if (nametags)
-                {
-                    typedef void (__thiscall* Fn)(void*);
-                    reinterpret_cast<Fn>((*static_cast<void***>(nametags))[6])(nametags);
-                }
+                    static_cast<geom::NametagManager*>(nametags)->draw();
             }
             ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRNametags);   // [CHOSEN, not recovered] frame timing
 
@@ -3174,9 +3158,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // not null-test the SkyDome global; this function guards it like its other sky calls.
             if (sw(1714) && sw(1715) && geom::g_SkyDome)
             {
-                typedef void (__thiscall* SkyFn)(void*, int);
-                reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
-                    geom::g_SkyDome, 2);
+                skyDome()->drawFlare(2);
             }
 
             {
@@ -3787,8 +3769,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         {
             if (sw(1714) && geom::g_SkyDome)
             {
-                typedef void (__thiscall* Fn)(void*, float);
-                reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_SkyDome))[4])(geom::g_SkyDome, timeF);
+                skyDome()->update(timeF);
             }
             if (geom::g_LightManager)
                 geom::g_LightManager->update(time);
@@ -3831,7 +3812,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
             splitLast = ::dice::hfe::mt::nowNs();
             if (sw(1693) && m_objectDrawer)
             {
-                typedef void (__thiscall* TimeFn)(void*, float);
                 passjobs::SideJob tail[4];
                 unsigned int tailCount = 0;
                 const bool tailOn = ::dice::hfe::mt::value(::dice::hfe::mt::TailJobs) != 0;
@@ -3867,7 +3847,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 }
                 passjobs::setSideJobs(tail, tailCount);
                 passjobs::setAllowed(true);     // openbf2.mt.objectJobs: renderPacketExtractBegin below ends the pass
-                reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(m_objectDrawer, timeF);
+                objectDrawer(m_objectDrawer)->slot_0x18(timeF);
                 passjobs::setAllowed(false);
                 const bool earlyDone = passjobs::takeSideJobsDone();
                 const bool lateDone = passEarly ? passjobs::takeLateJobsDone() : earlyDone;
@@ -3885,8 +3865,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     {
                         if (sw(1714) && geom::g_SkyDome)
                         {
-                            typedef void (__thiscall* Fn)(void*, float);
-                            reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_SkyDome))[4])(geom::g_SkyDome, timeF);
+                            skyDome()->update(timeF);
                         }
                         if (geom::g_DecalManager)
                             static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF);
@@ -4399,8 +4378,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             geom::prepareLightFrame(time);
             if (sw(1693) && m_objectDrawer)
             {
-                typedef void (__thiscall* TimeFn)(void*, float);
-                reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(m_objectDrawer, timeF);
+                objectDrawer(m_objectDrawer)->slot_0x18(timeF);
             }
             renderPacketExtractQueues();
             objectsExtractedEarly() = true;
@@ -6261,13 +6239,6 @@ void publishBaseHemiMap()
     raShaderConstantsSetHemiMapTexture(hemiMap->texture);           // sub_10031180, block +0x134
     const geom::HemiMapInfo& info = geom::g_HemiMapManager->getHemiMapInfo(hemiMap);
     raShaderConstantsSetHemiMapInfo(&info.positionX);               // block +0x140
-}
-
-// The ObjectDrawer's primary slots +0x10 / +0x14 are its draw / updateVisible members
-// (Geom/ObjectDrawer.cpp's table forwards to them).
-geom::ObjectDrawer* objectDrawer(void* drawer)
-{
-    return static_cast<geom::ObjectDrawer*>(drawer);
 }
 
 // StaticMeshRenderer primary +0x18 stores its enable byte (+0x04).
