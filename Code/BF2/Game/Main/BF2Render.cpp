@@ -23,6 +23,7 @@
 #include "../../../RendDX9Abi/DisplayModeAbi.h"
 #include "PipScopeLink.h"
 #include "../../Core/ConsoleObject.h"           // [CHOSEN, not recovered] PiP scope: pipScopeZoomFov
+#include "../../Core/ConsoleObjects.h"
 #if defined(__APPLE__)
 #include "../../Platform/macOS/FullscreenMode.h"
 #endif
