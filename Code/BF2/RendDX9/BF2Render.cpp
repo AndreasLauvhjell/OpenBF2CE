@@ -17,13 +17,13 @@
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Compiler-typed native table entries.
 #include "../../RendDX9Abi/NativeVtable.h"
-#include "DrawList.h"
 #include "RendDX9Base.h"
 #endif
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
 #include "ObjectPassJobs.h" // openbf2.mt.objectJobs
+#include "DrawList.h"       // openbf2.mt.shadowList
 #include "../../RendDX9Abi/PluginModules.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"

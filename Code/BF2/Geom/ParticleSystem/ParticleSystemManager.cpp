@@ -9,9 +9,10 @@
 #if !defined(_MSC_VER)
 // [CHOSEN, not recovered] Compiler-typed native table entries.
 #include "../../../RendDX9Abi/NativeVtable.h"
-#include "../../RendDX9/DrawList.h"
 #include "ParticleSystemManager.h"
 #endif
+
+#include "../../RendDX9/DrawList.h"     // openbf2.mt.particleList
 
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
