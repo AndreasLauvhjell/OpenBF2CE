@@ -31,6 +31,7 @@
 #include "../../IO/Stream/IStream.h"
 
 #include "../../Core/Mt/MtSwitches.h"              // inParallelRegion
+#include <cstring>
 #include <atomic>
 #include <mutex>
 
@@ -128,6 +129,18 @@ void transformationWasUpdated(IObject* object)
     setTransformationIsDirty(object);
     if (!object_detail::LayoutAccess::parent(object))
         objectManager->refreshGridObject(object);
+}
+
+// [CHOSEN, not recovered] openbf2.mt.samePose, client only. Retail marks the object and every child as moved, also when the new pose
+// is the old one to the last bit. Then the matrices of the whole tree are multiplied again with the same result.
+inline bool isSamePose(const Mat4& now, const Mat4& next)
+{
+#if DEDICATED
+    (void)now; (void)next;
+    return false;
+#else
+    return ::dice::hfe::mt::value(::dice::hfe::mt::SamePose) != 0 && std::memcmp(now.m, next.m, sizeof(now.m)) == 0;
+#endif
 }
 
 float translationDistanceSquared(const Mat4& lhs, const Mat4& rhs)
@@ -1254,6 +1267,11 @@ void Object::setAbsoluteTransformation(const Mat4& transform)
         if (translationDistanceSquared(oldRelative, *m_relativeTransformation) > 0.0001f)
             setBoundRadiusIsDirty(this);
     }
+    else if (isSamePose(m_absoluteTransformation, transform))
+    {
+        objectManager->refreshGridObject(this);
+        return;
+    }
     else
         m_absoluteTransformation = transform;
     transformationWasUpdated(this);
@@ -1613,6 +1631,8 @@ const Mat4& Object::getRelativeTransformation() const
 void Object::setRelativeTransformation(const Mat4& transform)
 {
     if (!m_parent)
+        return;
+    if (isSamePose(*m_relativeTransformation, transform))
         return;
     if (translationDistanceSquared(*m_relativeTransformation, transform) > 0.0001f)
         setBoundRadiusIsDirty(this);
