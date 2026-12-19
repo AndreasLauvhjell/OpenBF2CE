@@ -446,6 +446,7 @@ BF2_MT_CONSOLE("mt.lensSerial", LensSerial)
 BF2_MT_CONSOLE("mt.lensRing", LensRing)
 BF2_MT_CONSOLE("mt.fenceLimit", FenceLimit)
 BF2_MT_CONSOLE("mt.fewCores", FewCores)
+BF2_MT_CONSOLE("mt.deviceRestore", DeviceRestore)
 BF2_MT_CONSOLE("mt.deviceThread", DeviceThread)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).

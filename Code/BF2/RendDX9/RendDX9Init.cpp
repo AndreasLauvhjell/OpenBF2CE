@@ -2028,6 +2028,7 @@ bool handleLostDevice(void* renderer)
 
     bool lostSent  = false;     // bl
     bool resetDone = false;     // [ebp-1]
+    unsigned int refused = 0;   // [CHOSEN, not recovered] openbf2.mt.deviceRestore: the loop has an end
 
     HRESULT hr = b->device->TestCooperativeLevel();
     if (hr == D3DERR_DEVICELOST)
@@ -2055,6 +2056,8 @@ bool handleLostDevice(void* renderer)
             lostSent  = false;
             resetDone = true;
         }
+        else if (++refused == 50u && ::dice::hfe::mt::value(::dice::hfe::mt::DeviceRestore))
+            return false;       // the caller asks again later; retail tries for ever
 
         hr = b->device->TestCooperativeLevel();
         if (hr == D3DERR_DEVICELOST)

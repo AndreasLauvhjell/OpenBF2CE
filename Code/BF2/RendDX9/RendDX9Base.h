@@ -401,6 +401,7 @@ void  notifyDeviceLostResetListenersReset();
 void  notifyDeviceLostResetListenersDestroy();   // RendDX9_shutdownD3DSubsystems only
 // Device reset and cooperative-level handling.
 bool  resetDevice(void* renderer);               // sub_10009A60, RendDX9Init.cpp:401
+bool  restoreLostDevice(void* renderer);         // [CHOSEN, not recovered] openbf2.mt.deviceRestore, RendDX9Draw.cpp
 bool  handleLostDevice(void* renderer);          // sub_10009BA0, the TestCooperativeLevel loop
 // The `renderer.vsync` / `renderer.presentAsync` / `renderer.presentSpinIfBusy` properties' pairs.
 void  rendererSetVSync(void* renderer, bool enabled);             // resets the device

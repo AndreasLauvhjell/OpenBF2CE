@@ -3759,6 +3759,8 @@ std::atomic<unsigned int> HangWatch::s_inside(0);
 bool Renderer::renderFrame(double time, float deltaTime)
 {
     const HangWatch::Frame hangWatch;
+    if (!restoreLostDevice(this))                      // openbf2.mt.deviceRestore
+        hostCalls::systemSleep(10);                    // still lost: the frame runs, its present fails
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
 
     // [CHOSEN, not recovered] 005 render 6 (frame ring): the previous frame's draw may still run. This frame starts with the work that touches

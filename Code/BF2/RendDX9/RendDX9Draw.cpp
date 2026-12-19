@@ -23,6 +23,7 @@
 #pragma comment(lib, "dxerr9.lib")
 #endif
 
+#include <atomic>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -236,6 +237,41 @@ unsigned char statsSwapEnabled(unsigned char value)
 }
 
 
+namespace {
+
+// [CHOSEN, not recovered] openbf2.mt.deviceRestore. Direct3D 9 accepts Reset only on the thread that made the device and answers
+// D3DERR_INVALIDCALL on every other one, so the retry loop of handleLostDevice never ended on the render thread (hang of
+// 2026-12-19 19:23). A present on another thread leaves a note instead, and the frame fails as for any loss.
+std::atomic<bool> g_deviceRestoreWanted(false);
+
+void deviceLostInPresent(RendDX9Base* b)
+{
+    if (::dice::hfe::mt::value(::dice::hfe::mt::DeviceRestore)
+        && ::dice::hfe::mt::RenderThread::instance().threadId() == ::dice::hfe::mt::currentThreadId())
+        g_deviceRestoreWanted.store(true, std::memory_order_release);
+    else
+        handleLostDevice(b);                                    // result discarded
+}
+
+} // anonymous namespace
+
+// Game thread, start of a frame: nothing of the new frame has been prepared yet, so no prepared work holds a resource that the
+// listeners release here. While the device stays lost the note remains and every frame asks again.
+bool restoreLostDevice(void* renderer)
+{
+    if (!g_deviceRestoreWanted.load(std::memory_order_acquire))
+        return true;
+    ::dice::hfe::mt::RenderThread::instance().waitIdle();
+    ::dice::hfe::mt::RenderThread::extract().waitIdle();
+    const bool restored = handleLostDevice(renderer);
+    if (restored)
+    {
+        g_deviceRestoreWanted.store(false, std::memory_order_release);
+        ::renddx9abi::logf("restoreLostDevice: the graphics device is back");
+    }
+    return restored;
+}
+
 // Presents the active swap chain. Mode 3 only marks it presented; mode 2 uses default flags.
 // Device loss and driver errors attempt restoration but still fail this frame; only
 // device loss clears in-scene state. Retry policy depends on the HRESULT and spin flag.
@@ -281,12 +317,12 @@ bool rendererPresent(unsigned int mode)
         if (hr == static_cast<HRESULT>(0x88760868))            // D3DERR_DEVICELOST
         {
             b->inScene = 0;                                     // 0x10005C55, then falls through
-            handleLostDevice(b);                                // result discarded
+            deviceLostInPresent(b);
             return false;
         }
         if (hr == static_cast<HRESULT>(0x88760827))            // D3DERR_DRIVERINTERNALERROR
         {
-            handleLostDevice(b);
+            deviceLostInPresent(b);
             return false;
         }
         if (hr == static_cast<HRESULT>(0x8876021C))            // D3DERR_WASSTILLDRAWING
