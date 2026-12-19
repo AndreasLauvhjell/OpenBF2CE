@@ -111,7 +111,6 @@ enum Item
     WorldBeside,        // 0|1  client, with listJob, listStages and overgrowthList: the draw flushes the world queues while the plants are recorded and draws the plants after them (default 1)
     FrameRest,          // 0|1  client, with frameValues and tailOverlap: the draw gets post-processing, the sun flare and the light colours as values of its own frame (default 1)
     DeviceThread,       // 0|1  client, render 6: the Direct3D calls of the draw are made by the thread bf2-device (default 0: under test)
-    LensSerial,         // 0|1  client: while a PiP scope lens shows, the game thread waits for the draw (render 2), because the lens culls and queues game objects inside the draw (default 1)
     FewCores,           // 0|1  client: with one physical core the spare thread (lists, HUD, extract, tail) is off (default 1)
     DeviceRestore,      // 0|1  client: a lost graphics device is restored by the game thread between two frames, not by the thread that presents (default 1; 0 hangs)
     ItemCount
@@ -121,7 +120,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "deviceThread", "lensSerial", "fewCores", "deviceRestore" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "deviceThread", "fewCores", "deviceRestore" };
     return names[item];
 }
 
@@ -184,7 +183,6 @@ struct Table
     // [CHOSEN, not recovered] PiP scope: where the weapon's animation has moved the scope, as tangents in the first-person view
     // (right, up), and its size against that at rest.
     std::atomic<float> lensModel[3];
-    int lensWanted;                     // PiP scope: 1 while the local player is zoomed with a lens weapon (game thread)
     int localServer;                    // 1 when this process also simulates the server (set by the program module)
     // [TEMP] timers of AnimProbe.h.
     alignas(64) std::atomic<long long> probeNs[16];
@@ -254,7 +252,6 @@ inline void initialise(Table& t)
     t.value[FrameRest] = 1;
     t.value[HudJob] = 1;
     t.value[DeviceThread] = 0;
-    t.value[LensSerial] = 1;
     t.value[Domain] = 1;
     t.value[FewCores] = 1;
     t.value[DeviceRestore] = 1;
@@ -325,8 +322,7 @@ template <int N> void set(int v)
     ++table().generation;
 }
 
-/// The values the next frame uses: the chosen ones, held down where this computer has too few cores for them or a
-/// lens shows. Returns whether a
+/// The values the next frame uses: the chosen ones, held down where this computer has too few cores for them. Returns whether a
 /// value changes. `physicalCores` are those the process may use. Game thread, at a frame boundary. Where nothing is held down
 /// the values are left alone.
 inline bool limitedValues(int physicalCores, int (&wanted)[ItemCount])
@@ -334,10 +330,9 @@ inline bool limitedValues(int physicalCores, int (&wanted)[ItemCount])
     const Table& t = table();
     static bool held = false;
     const bool few = t.chosen[FewCores] && physicalCores <= 1;
-    const bool lens = t.lensWanted && t.chosen[LensSerial];
-    if (!few && !lens && !held)
+    if (!few && !held)
         return false;
-    held = few || lens;
+    held = few;
     std::memcpy(wanted, t.chosen, sizeof(wanted));
     if (few)
     {
@@ -345,8 +340,6 @@ inline bool limitedValues(int physicalCores, int (&wanted)[ItemCount])
         // setup is the fastest one.
         wanted[ListJob] = wanted[HudJob] = wanted[RingExtractAsync] = wanted[TailOverlap] = wanted[ShadowList] = 0;
     }
-    if (lens && wanted[Render] > 2)
-        wanted[Render] = 2;
     return std::memcmp(wanted, t.value, sizeof(wanted)) != 0;
 }
 
