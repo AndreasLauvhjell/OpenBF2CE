@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: the D3DX functions that cannot work on the D3D9 layer with d3dx9_43.dll
-// (they produce or read D3D9 shader byte code). The renderer's calls land here: with D3D9 they go on to
-// d3dx9_43.dll, with D3D11 to the layer. All other D3DX functions of d3dx9_43.dll run on the layer's interfaces.
+// (they produce or read D3D9 shader byte code), and the rest of D3dx9_43.def, so that Direct3D 11 loads no
+// d3dx9 DLL at all. The renderer's calls land here: with D3D9 they go on to
+// d3dx9_43.dll, with D3D11 to the layer and the portable code of Platform/Gfx/Metal/D3DX*.cpp.
 #include "D9Device.h"
 #include "D9.h"
 #include "D9Asm.h"
@@ -151,5 +152,7 @@ HRESULT WINAPI D3DXGetShaderConstantTable(const DWORD* function, ID3DXConstantTa
     bf2d9::log("D3DXGetShaderConstantTable is not available with Direct3D 11");
     return D3DERR_INVALIDCALL;
 }
+
+#include "D3dxDispatch.inc"
 
 } // extern "C"

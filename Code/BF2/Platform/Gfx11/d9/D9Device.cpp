@@ -984,6 +984,7 @@ HRESULT Device::GetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE id, D
 
 HRESULT Device::SetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD value)
 {
+    if (stage == D3DDMAPSAMPLER) return D3D_OK; // displacement mapping: no such stage in D3D11
     const int i = stageIndex(stage);
     if (i < 0 || static_cast<unsigned>(id) >= 14) return D3DERR_INVALIDCALL;
     touch(state.sampler[i][id]);
@@ -993,6 +994,10 @@ HRESULT Device::SetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD value
 
 HRESULT Device::GetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD* out)
 {
+    if (stage == D3DDMAPSAMPLER && out) {
+        *out = 0;
+        return D3D_OK;
+    }
     const int i = stageIndex(stage);
     if (i < 0 || static_cast<unsigned>(id) >= 14 || !out) return D3DERR_INVALIDCALL;
     *out = state.sampler[i][id];
@@ -1026,6 +1031,13 @@ HRESULT Device::SetStreamSourceFreq(UINT, UINT setting)
     if (setting == 1) return D3D_OK;
     stub("IDirect3DDevice9::SetStreamSourceFreq (instancing)");
     return D3DERR_INVALIDCALL;
+}
+
+HRESULT Device::GetStreamSourceFreq(UINT stream, UINT* setting)
+{
+    if (stream >= 16 || !setting) return D3DERR_INVALIDCALL; // the D3D9 limit; we bind fewer
+    *setting = 1; // instancing is not implemented
+    return D3D_OK;
 }
 
 HRESULT Device::SetIndices(IDirect3DIndexBuffer9* indices)

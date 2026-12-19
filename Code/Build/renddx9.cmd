@@ -107,10 +107,11 @@ set "D3DX_LINK="
 if defined BF2_D3DX_FALLBACK set "D3DX_LINK=/NODEFAULTLIB:dxerr9.lib"
 rem [CHOSEN, not recovered] The D3D11 renderer is built in beside D3D9 and chosen at start-up (BF2_GFX_DX11=1).
 rem d3dcompiler_47 is delay-loaded and d3d11 is loaded at run time: the D3D9 renderer does not load them.
+rem TextureAtlasBuilder.dll imports d3dx9_43.dll, so it is loaded only if the atlas generator runs.
 set "DX11_LINK="
 if /i not "%BF2_GFX_SEAM%"=="ON" (
     set FLAGS=!FLAGS! /DBF2_GFX_DX11=1
-    set "DX11_LINK=d3dcompiler.lib dxguid.lib /DELAYLOAD:d3dcompiler_47.dll /DELAYLOAD:d3d9.dll delayimp.lib"
+    set "DX11_LINK=d3dcompiler.lib dxguid.lib windowscodecs.lib ole32.lib /DELAYLOAD:d3dcompiler_47.dll /DELAYLOAD:d3d9.dll /DELAYLOAD:TextureAtlasBuilder.dll delayimp.lib"
 )
 rem [CHOSEN, not recovered] G2w: renderer TUs see the subset headers (FLAGS); the forwarding TUs do
 rem not (FWD_FLAGS keeps the unmodified flags, so <d3d9.h> is the SDK's there).
@@ -328,6 +329,18 @@ set SOURCES2=^
  "%BF2%\GeomMisc\DebugBlockGraphD3D.cpp" ^
  "%BF2%\GeomMisc\LoadingScreen\LoadingScreen.cpp"
 
+rem [CHOSEN, not recovered] D3DX for Direct3D 11: the portable code of the macOS port, renamed (D9D3dxNames.h).
+set SOURCES4=^
+ "%BF2%\Platform\Gfx\Metal\D3DXGeometry.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXImages.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXLine.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXMath.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXMesh.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXPixels.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXTextures.cpp" ^
+ "%BF2%\External\meshoptimizer\stripifier.cpp" ^
+ "%BF2%\Platform\Gfx\D3D9Forward\Native\D3DXResources.cpp"
+
 rem [CHOSEN, not recovered] The D3D11 renderer (Platform\Gfx11): the D3D9 shaped layer, its effects and backend.
 set SOURCES3=^
  "%BF2%\Platform\Gfx11\d9\D9Device.cpp" ^
@@ -337,6 +350,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\d9\D9Effect.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9Asm.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D3dxDispatch.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Matrices.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiCommandList.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\d3d11\RhiD3D11.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm5Compiler.cpp" ^
@@ -412,6 +426,17 @@ rem Second loop continues the same OBJN so object numbering stays unique across 
 for %%F in (%SOURCES3%) do (
     set /a OBJN+=1
     cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
+    if errorlevel 1 (
+        set /a BAD+=1
+        echo   COMPILE FAIL %%~nxF
+        type "%OUT%\cl_%%~nF.log"
+    ) else (
+        set /a OK+=1
+    )
+)
+if defined DX11_LINK for %%F in (%SOURCES4%) do (
+    set /a OBJN+=1
+    cl %FLAGS% /DBF2_D3DX_PORT=1 /DNOMINMAX /FI"%BF2%\Platform\Gfx11\d9\D9D3dxNames.h" /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
         echo   COMPILE FAIL %%~nxF
@@ -542,13 +567,22 @@ if errorlevel 1 (
 rem Retail RendDX9 imports d3dx9_25.dll; this mod build imports %D3DX_DLL% (set above). A different D3DX DLL
 rem here means the link took the wrong import library, with a different effect compiler behind it.
 findstr /i /c:"%D3DX_DLL%" "%OUT%\dependents.txt" >nul
-if /i "%BF2_GFX_SEAM%"=="ON" (
+if defined DX11_LINK (
+    rem With the D3D11 renderer built in, D3dxDispatch.cpp owns every D3DX name and loads the DLL itself for D3D9
+    rem only, so that D3D11 runs without it.
+    if errorlevel 1 (
+        echo   imports:      no %D3DX_DLL% import  OK - loaded at run time for Direct3D 9 only
+    ) else (
+        echo   imports:      %D3DX_DLL% IMPORTED - a D3DX function is missing from D3dxDispatch.cpp
+        set /a ABI_BAD+=1
+    )
+) else if /i "%BF2_GFX_SEAM%"=="ON" (
     echo   imports:      %D3DX_DLL% bound at run time by the forwarding backend ^(not a static import^)
 ) else if errorlevel 1 (
     echo   imports:      %D3DX_DLL% MISSING - check the D3DX import library
     set /a ABI_BAD+=1
 )
-if defined D3DX_DELAY (
+if defined D3DX_DELAY if not defined DX11_LINK (
     findstr /i /c:"delay load dependencies" "%OUT%\dependents.txt" >nul
     if errorlevel 1 (
         echo   imports:      %D3DX_DLL% NOT delay-loaded

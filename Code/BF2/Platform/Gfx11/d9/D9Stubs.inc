@@ -234,8 +234,6 @@ public:
     { BF2_D9_STUB("IDirect3DDevice9::GetStreamSource"); return D3DERR_INVALIDCALL; }
     HRESULT STDMETHODCALLTYPE SetStreamSourceFreq(UINT StreamNumber,UINT Setting) override
     { BF2_D9_STUB("IDirect3DDevice9::SetStreamSourceFreq"); return D3DERR_INVALIDCALL; }
-    HRESULT STDMETHODCALLTYPE GetStreamSourceFreq(UINT StreamNumber,UINT* pSetting) override
-    { BF2_D9_STUB("IDirect3DDevice9::GetStreamSourceFreq"); return D3DERR_INVALIDCALL; }
     HRESULT STDMETHODCALLTYPE SetIndices(IDirect3DIndexBuffer9* pIndexData) override
     { BF2_D9_STUB("IDirect3DDevice9::SetIndices"); return D3DERR_INVALIDCALL; }
     HRESULT STDMETHODCALLTYPE GetIndices(IDirect3DIndexBuffer9** ppIndexData) override

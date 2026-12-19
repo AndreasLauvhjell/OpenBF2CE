@@ -265,6 +265,7 @@ public:
     HRESULT STDMETHODCALLTYPE SetStreamSource(UINT, IDirect3DVertexBuffer9*, UINT, UINT) override;
     HRESULT STDMETHODCALLTYPE GetStreamSource(UINT, IDirect3DVertexBuffer9**, UINT*, UINT*) override;
     HRESULT STDMETHODCALLTYPE SetStreamSourceFreq(UINT, UINT setting) override;
+    HRESULT STDMETHODCALLTYPE GetStreamSourceFreq(UINT, UINT* setting) override;
     HRESULT STDMETHODCALLTYPE SetIndices(IDirect3DIndexBuffer9*) override;
     HRESULT STDMETHODCALLTYPE GetIndices(IDirect3DIndexBuffer9**) override;
     HRESULT STDMETHODCALLTYPE CreatePixelShader(const DWORD*, IDirect3DPixelShader9**) override;

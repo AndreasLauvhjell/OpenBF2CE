@@ -1,20 +1,29 @@
 // [CHOSEN, not recovered] D3DX texture operations over G3b resources.
-#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)
+#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
 #include "D3DXHelpers.h"
 #if defined(__APPLE__)
 #include "RefTrace.h" // [TEMP] [RETIRE-WHEN: rend-deinit-reftrace]
 #endif
+#if !defined(BF2_D3DX_PORT)
 #include "../../../IO/File/IFileSystem.h"
+#endif
 #include <algorithm>
 #include <cstring>
 #include <cstdio>
 #include <limits>
+#include <string>
+#if !defined(BF2_D3DX_PORT)
 namespace dice { namespace hfe { extern io::IFileManager* fileManager; } }
+#endif
 namespace bf2d3dx {
 static constexpr HRESULT invalidData=static_cast<HRESULT>(0x88760b59u);
 static bool readFile(const char* name,Bytes& bytes) {
     if(!name) return false;
     // Use mounted engine archives and search paths whenever the host is present.
+#if defined(BF2_D3DX_PORT)
+    // As d3dx9 on Windows: a path names a file on disk, not one in the game's archives.
+    FILE* f=std::fopen(name,"rb"); if(!f) return false;
+#else
     auto* manager=dice::hfe::fileManager;
     if(manager) {
         auto* s=manager->open(std::string(name),dice::hfe::io::FILEMODE_READ,static_cast<dice::hfe::io::FileAccess>(0),0);
@@ -25,6 +34,7 @@ static bool readFile(const char* name,Bytes& bytes) {
     }
     // Standalone tools have no engine host. Paths there denote physical files.
     FILE* f=std::fopen(name,"rb"); if(!f) return false;
+#endif
     bool ok=std::fseek(f,0,SEEK_END)==0; long size=ok?std::ftell(f):-1;
     ok=size>0 && std::size_t(size)<=std::numeric_limits<UINT>::max() && std::fseek(f,0,SEEK_SET)==0;
     if(ok) { bytes.resize(size); ok=std::fread(bytes.data(),1,bytes.size(),f)==bytes.size(); }
@@ -206,6 +216,12 @@ HRESULT WINAPI D3DXCreateTextureFromFileInMemory(IDirect3DDevice9* d,LPCVOID p,U
     if(!out) return D3DERR_INVALIDCALL; *out=nullptr; Image im;
     if(!parse(p,n,im)) return invalidData;
     return loadTexture(d,im,D3DX_DEFAULT,D3DX_DEFAULT,0,0,D3DFMT_UNKNOWN,D3DPOOL_MANAGED,D3DX_DEFAULT,D3DX_DEFAULT,0,out);
+}
+extern "C" HRESULT WINAPI D3DXCreateTextureFromFileInMemoryEx(IDirect3DDevice9* d,LPCVOID p,UINT n,UINT w,UINT h,UINT levels,DWORD usage,D3DFORMAT f,D3DPOOL pool,DWORD filter,DWORD mipFilter,D3DCOLOR key,D3DXIMAGE_INFO* info,PALETTEENTRY* palette,IDirect3DTexture9** out) {
+    if(!out) return D3DERR_INVALIDCALL; *out=nullptr; if(palette) stop("D3DXCreateTextureFromFileInMemoryEx output palette");
+    Image im; if(!p || !parse(p,n,im)) return invalidData;
+    if(info && !metadata(p,n,*info)) return invalidData;
+    return loadTexture(d,im,w,h,levels,usage,f,pool,filter,mipFilter,key,out);
 }
 HRESULT WINAPI D3DXCreateTextureFromFileExA(IDirect3DDevice9* d,LPCSTR path,UINT w,UINT h,UINT n,DWORD usage,D3DFORMAT f,D3DPOOL pool,DWORD filter,DWORD mipFilter,D3DCOLOR key,D3DXIMAGE_INFO* info,PALETTEENTRY* palette,IDirect3DTexture9** out) {
     if(!out) return D3DERR_INVALIDCALL; *out=nullptr; if(palette) stop("D3DXCreateTextureFromFileExA output palette");
