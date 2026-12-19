@@ -81,6 +81,7 @@ enum Item
     HistoryAsync,       // 0|1  client: the saved favourite and history servers are asked without waiting for their answers (default 1; 0 = retail: up to 2.5 s for each server that does not answer, at program start)
     MaterialTable,      // 0|1  materials and material pairs with ids below 256 are read from a flat table, not from the map and the hash (default 1)
     QueryFast,          // 0|1  object searches test the distance before the filter, and the filters of the vehicle aura, the mine warning and the flag triggers stop at the first answer (default 1)
+    TargetTicks,        // 0|1  server: a wire-guided launcher without a missile in the air refreshes its target 30 times a second as in retail, not on every tick of a faster server; a shot refreshes it at once (default 1)
     ItemCount
 };
 
@@ -88,7 +89,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks" };
     return names[item];
 }
 
@@ -163,6 +164,7 @@ inline void initialise(Table& t)
     t.value[HistoryAsync] = 1;
     t.value[MaterialTable] = 1;
     t.value[QueryFast] = 1;
+    t.value[TargetTicks] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;

@@ -25,6 +25,7 @@
 #include "../../../IGameLogic.h"
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
+#include "../../../../Core/Mt/MtSwitches.h"
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
 #include "../../../../Physics/HeightmapCluster.h"
@@ -271,6 +272,20 @@ void LPTargetComp::reload(ReloadState state)
     TargetComp::reload(state);
 }
 
+namespace {
+// [CHOSEN, not recovered] openbf2.mt.targetTicks. Retail casts this ray 30 times a second for every wire-guided launcher, also
+// when no missile is in the air. A faster server does it at the retail rate then. With a missile in the air it still runs on
+// every tick, and postFire refreshes the target at the shot, so a missile never sees an older target.
+bool idleTargetDue(unsigned int lastUpdateTick)
+{
+    if (!::dice::hfe::mt::value(::dice::hfe::mt::TargetTicks) || !gameLogic->isServer())
+        return true;
+    const double tick = WorldPref::getTickTime();
+    const unsigned int stride = tick > 0.0 ? static_cast<unsigned int>(1.0 / (30.0 * tick) + 0.5) : 1u;
+    return static_cast<unsigned int>(WorldPref::getTickCount()) - lastUpdateTick >= stride;
+}
+} // namespace
+
 void LPTargetComp::updateComponent(float dt, unsigned int tick)
 {
 #if DEDICATED && !defined(_MSC_VER)
@@ -284,6 +299,7 @@ void LPTargetComp::updateComponent(float dt, unsigned int tick)
     };
 #endif
     if (getTargetSystem() == TSWireGuided
+        && (m_currentProjectile.get() || idleTargetDue(m_lastUpdateTick))
         && static_cast<unsigned int>(m_lpTemplate->getUpdateIntervalTicks())
              + static_cast<unsigned int>(WorldPref::getTickCount()) > m_lastUpdateTick)
     {
