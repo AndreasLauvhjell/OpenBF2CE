@@ -35,6 +35,7 @@
 // block at the end of this file). They show only local figures and change no game state.
 
 #include "../../Core/PerfLog003Switch.h"   // [TEMP] openbf2.debug.perfLog
+#include "../../Core/PerfData003Switch.h"  // [TEMP] openbf2.debug.perfData, openbf2.sv.debug.perfData
 #include "../../Core/ConsoleObjectMacro.h"
 #include <cstdlib>
 #include "ClientNetSettings.h"          // [CHOSEN, not recovered] openbf2.effects.*
@@ -416,6 +417,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickrate.fixes", bool, true, ::dice::hfe::tick
 // (Core/TempLog.h); the client has its own openbf2.debug.log. [RETIRE-WHEN: vehicle-tickrate-verified]
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.debug.log", bool, true, ::dice::hfe::templog::enabled(),
                               ::dice::hfe::templog::setEnabled, kOpenBf2ConsoleTag)
+// openbf2.sv.debug.perfData 0|1 - [TEMP] the server row of the 003 performance data log (Core/PerfData003Server.h).
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.debug.perfData", bool, true, ::dice::hfe::perfdata003::get(),
+                              ::dice::hfe::perfdata003::set, kOpenBf2ConsoleTag)
 
 // openbf2.sv.killfeed.* - [CHOSEN, not recovered] the kill feed policy the server imposes on OpenBF2
 // clients (Game/GameServer/KillfeedPolicy.h): show switches, distance ranges per kind, personal lines.
@@ -1683,6 +1687,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.textnodes", bool, true,
 // thread CPU and graphics modules, written to perf003-<run>-client.log. Default 1.
 BF2_CONSOLE_PROPERTY_FN_NAMED("debug.perfLog", bool, true, ::dice::hfe::perflog003::get(),
                               ::dice::hfe::perflog003::set, kOpenBf2ConsoleTag)
+// openbf2.debug.perfData 0|1 - [TEMP] the 003 performance data log (Core/PerfData003.h): render passes, player state,
+// objects. Default 1.
+BF2_CONSOLE_PROPERTY_FN_NAMED("debug.perfData", bool, true, ::dice::hfe::perfdata003::get(),
+                              ::dice::hfe::perfdata003::set, kOpenBf2ConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.verify", bool, true, ::dice::hfe::perfcache::getVerify(),
                               ::dice::hfe::perfcache::setVerify, kOpenBf2ConsoleTag)
 // openbf2.ragdoll.* 0/1 - [CHOSEN, not recovered] switches of the ragdoll changes

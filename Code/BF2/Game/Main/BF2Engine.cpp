@@ -148,6 +148,7 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include <map>
 #endif
 #include "../../Core/PerfLog003.h"         // [TEMP] 003 general performance log (openbf2.debug.perfLog)
+#include "../../Core/PerfData003.h"        // [TEMP] 003 performance data log (openbf2.debug.perfData)
 #include "../../Core/FrameTiming.h"        // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
 #include "FrameCapSettings.h"              // [CHOSEN, not recovered] openbf2.game.frameCapMin
 
@@ -2841,6 +2842,9 @@ bool BF2Engine::mainLoop()
 #endif
     ::dice::hfe::mt::frameEnd();
     ::dice::hfe::frametiming::lap(::dice::hfe::frametiming::SecFrameEnd);   // [CHOSEN, not recovered] frame timing
+#if !DEDICATED && defined(_WIN32)
+    ::dice::hfe::perfdata003::frame(ticks, localPlayer);                 // [TEMP] 003 performance data log
+#endif
     ::dice::hfe::frametiming::endFrame();                                // [CHOSEN, not recovered] frame timing
     ::dice::hfe::perflog003::frame();                                    // [TEMP] 003 general performance log
     // A queued quit makes this the final frame.
