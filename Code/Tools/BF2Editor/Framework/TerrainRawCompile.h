@@ -46,6 +46,8 @@ struct TerrainCompileSource
     float farTopTilingHi = 0.0f;
     float farTopTilingLow = 0.0f;
     float farYOffset = 0.0f;
+    // Set when `height` and `weights` may be called from several threads at once: the patches are then compiled on the pool.
+    bool parallel = false;
 };
 
 // Builds `out` from `templ` and `source`. False with `error` when the template is not a grid the compile handles

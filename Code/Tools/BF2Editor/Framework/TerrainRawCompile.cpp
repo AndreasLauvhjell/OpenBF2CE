@@ -1,6 +1,7 @@
 // Code/Tools/BF2Editor/Framework/TerrainRawCompile.cpp - see TerrainRawCompile.h. Editor-only code.
 #include "Framework/EditorConfig.h"
 #include "Framework/TerrainRawCompile.h"
+#include "Core/Mt/EditorJobs.h"
 
 #include <cfloat>
 #include <cmath>
@@ -770,6 +771,37 @@ void orderLayerTriangles(std::vector<unsigned short>& indices, int patchSize, in
     }
 }
 
+namespace
+{
+
+// The compile's jobs: one per patch, then one per ring sector. Each writes its own record only.
+struct CompileJobs
+{
+    Compiler*             compiler;
+    const TerrainRawFile* templ;
+    const std::vector<int>* slots;
+    TerrainRawFile*       out;
+};
+
+void compilePatches(void* context, unsigned begin, unsigned end)
+{
+    CompileJobs& jobs = *static_cast<CompileJobs*>(context);
+    for (unsigned i = begin; i < end; ++i)
+    {
+        const size_t patches = jobs.templ->patches.size();
+        if (i < patches)
+        {
+            TerrainRawPatch fresh;
+            jobs.compiler->patch(fresh, static_cast<int>(i), jobs.templ->patches[i].gridX, jobs.templ->patches[i].gridZ);
+            std::swap(jobs.out->patches[i], fresh);
+        }
+        else
+            jobs.compiler->sector(jobs.out->ring[i - patches], (*jobs.slots)[i - patches]);
+    }
+}
+
+} // namespace
+
 bool compileTerrainRaw(const TerrainRawFile& templ, const TerrainCompileSource& source, TerrainRawFile& out,
                        std::string& error)
 {
@@ -801,26 +833,21 @@ bool compileTerrainRaw(const TerrainRawFile& templ, const TerrainCompileSource& 
         out.farYOffset = source.farYOffset;
     }
     Compiler compiler(templ, source);
+    out.ring.assign(source.ringSlots.size(), TerrainRawRingPatch());
+    CompileJobs jobs = { &compiler, &templ, &source.ringSlots, &out };
+    dice::hfe::mt::editorEach(source.parallel && dice::hfe::mt::editorJobs("terrain"),
+                              static_cast<unsigned>(out.patches.size() + out.ring.size()), &compilePatches, &jobs, "terrain patches");
     float top = FLT_MIN, bottom = FLT_MAX;
     for (size_t p = 0; p < out.patches.size(); ++p)
     {
-        TerrainRawPatch fresh;
-        compiler.patch(fresh, static_cast<int>(p), templ.patches[p].gridX, templ.patches[p].gridZ);
+        const TerrainRawPatch& fresh = out.patches[p];
         if (top < fresh.maxHeight)
             top = fresh.maxHeight;
         if (fresh.minHeight < bottom)
             bottom = fresh.minHeight;
-        out.patches[p] = fresh;
     }
     out.maxHeight = top;
     out.minHeight = bottom;
-    out.ring.clear();
-    for (size_t s = 0; s < source.ringSlots.size(); ++s)
-    {
-        TerrainRawRingPatch sector;
-        compiler.sector(sector, source.ringSlots[s]);
-        out.ring.push_back(sector);
-    }
     compiler.culler(out.culler);
     return true;
 }

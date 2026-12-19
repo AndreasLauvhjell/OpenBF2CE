@@ -12,6 +12,7 @@
 #include "Framework/TextureEncode.h"
 
 #include "Core/ClassManager.h"
+#include "Core/Mt/EditorJobs.h"
 #include "Core/SettingsRepostitory.h"
 #include "Core/SmartItf.h"
 #include "Geom/ITerrainEditable.h"
@@ -28,6 +29,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <functional>
 #include <list>
 #include <map>
 #include <sstream>
@@ -938,6 +940,22 @@ bool EditableTerrain::saveMaps(std::vector<std::pair<std::string, std::string> >
     return true;
 }
 
+namespace
+{
+
+// One pool job per patch (switch `name` of BF2_EDITOR_MT); in order on this thread when it is off.
+void forEachPatch(const char* name, size_t count, const std::function<void(size_t)>& work)
+{
+    dice::hfe::mt::editorEach(dice::hfe::mt::editorJobs(name), static_cast<unsigned>(count),
+                              [](void* context, unsigned begin, unsigned end) {
+                                  for (unsigned p = begin; p < end; ++p)
+                                      (*static_cast<const std::function<void(size_t)>*>(context))(p);
+                              },
+                              const_cast<std::function<void(size_t)>*>(&work), "terrain patches");
+}
+
+} // namespace
+
 bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::string> >& files, std::string& result)
 {
     using namespace dice::hfe;
@@ -980,9 +998,15 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
     }
     const int half = static_cast<int>(templ.patchCount) / 2;
     std::vector<std::vector<unsigned char> > weights(templ.patches.size() * 6);
-    int maps = 0;
-    for (size_t p = 0; p < templ.patches.size(); ++p)
+    struct PatchWeights
     {
+        PatchWeights() : maps(0) {}
+        std::string error;
+        int maps;
+    };
+    std::vector<PatchWeights> read(templ.patches.size());
+    const std::function<void(size_t)> readWeights = [&](size_t p) {
+        std::string error;
         for (int k = 0; k < 2; ++k)
         {
             char name[32];
@@ -994,11 +1018,11 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
             DdsImage image;
             if (!image.read(data, error) || image.width != kEditorDetailmapSize || image.height != kEditorDetailmapSize)
             {
-                result = detailBase + name + " is not a " + std::to_string(kEditorDetailmapSize) + "-square detail map" +
-                         (error.empty() ? std::string() : ": " + error);
-                return false;
+                read[p].error = detailBase + name + " is not a " + std::to_string(kEditorDetailmapSize) +
+                                "-square detail map" + (error.empty() ? std::string() : ": " + error);
+                return;
             }
-            ++maps;
+            ++read[p].maps;
             for (int c = 0; c < 3; ++c)
             {
                 std::vector<unsigned char>& layer = weights[p * 6 + 3 * k + c];
@@ -1013,10 +1037,22 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
                     layer.clear();
             }
         }
+    };
+    forEachPatch("textures", read.size(), readWeights);
+    int maps = 0;
+    for (size_t p = 0; p < read.size(); ++p)
+    {
+        if (!read[p].error.empty())
+        {
+            result = read[p].error;
+            return false;
+        }
+        maps += read[p].maps;
     }
 
     TerrainCompileSource source;
     source.height = [cluster](float x, float z) { return cluster->getHeightInWorldCoords(x, z); };
+    source.parallel = true;                                  // both callbacks only read
     source.seaWaterLevel = cluster->getSeaWaterLevel();
     int sizeX = 0, sizeZ = 0;
     primary->getSize(sizeX, sizeZ);
@@ -1113,9 +1149,19 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
         result = "the terrain's texture base names lie outside " + levelPath + ": its game textures are not this level's";
         return false;
     }
-    int detailMaps = 0, colormaps = 0, lowDetailMaps = 0;
-    for (size_t p = 0; p < compiled.patches.size(); ++p)
+    // One job per patch: it reads the staged editor maps and writes the game textures. What it reports is collected in
+    // the patches' order, so the file list and the first error are those of the serial compile.
+    struct PatchTextures
     {
+        PatchTextures() : detailMaps(0), colormaps(0), lowDetailMaps(0) {}
+        std::vector<std::pair<std::string, std::string> > files;
+        std::string error;
+        int detailMaps, colormaps, lowDetailMaps;
+    };
+    std::vector<PatchTextures> textures(compiled.patches.size());
+    const std::function<void(size_t)> patchTextures = [&](size_t p) {
+        PatchTextures& out = textures[p];
+        std::string error;
         const std::pair<int, int> place(compiled.patches[p].gridX, compiled.patches[p].gridZ);
         char name[16];
         std::snprintf(name, sizeof(name), "%02ix%02i", place.first + half, place.second + half);
@@ -1140,19 +1186,19 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
                 DdsImage editor;
                 if (!readWholeFile(m_staging + "/" + detailBase + suffix, data) || !editor.read(data, error))
                 {
-                    result = "the editor detail map " + detailBase + suffix + " cannot be read";
-                    return false;
+                    out.error = "the editor detail map " + detailBase + suffix + " cannot be read";
+                    return;
                 }
                 const DdsImage half256 = halveBox(editor);
                 const std::string target = m_staging + "/" + gameDetailBase + suffix;
                 makeFolders(target);
                 if (!writeWhole(target, highest >= 3 ? encodeR5G6B5(half256) : encodeDxt1(half256, false)))
                 {
-                    result = "cannot write " + target;
-                    return false;
+                    out.error = "cannot write " + target;
+                    return;
                 }
-                files.push_back(std::make_pair(target, (gameDetailBase + suffix).substr(levelPath.size())));
-                ++detailMaps;
+                out.files.push_back(std::make_pair(target, (gameDetailBase + suffix).substr(levelPath.size())));
+                ++out.detailMaps;
             }
         }
         if (m_colorPainted.count(place) && !colormapBase.empty())
@@ -1163,18 +1209,18 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
             DdsImage editor;
             if (!readWholeFile(m_staging + "/" + editorColormap, data) || !editor.read(data, error))
             {
-                result = "the editor colormap " + editorColormap + " cannot be read";
-                return false;
+                out.error = "the editor colormap " + editorColormap + " cannot be read";
+                return;
             }
             const std::string target = m_staging + "/" + colormapBase + name + ".dds";
             makeFolders(target);
             if (!writeWhole(target, encodeDxt1(editor, true)))
             {
-                result = "cannot write " + target;
-                return false;
+                out.error = "cannot write " + target;
+                return;
             }
-            files.push_back(std::make_pair(target, (colormapBase + name + ".dds").substr(levelPath.size())));
-            ++colormaps;
+            out.files.push_back(std::make_pair(target, (colormapBase + name + ".dds").substr(levelPath.size())));
+            ++out.colormaps;
         }
         if (lowDetail && (lowDetailAll || m_detailPainted.count(place)))
         {
@@ -1189,8 +1235,8 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
                 if (!editor[k].read(data, error) || editor[k].width != kEditorDetailmapSize
                     || editor[k].height != kEditorDetailmapSize)
                 {
-                    result = "the editor detail map " + detailBase + suffix + " cannot be read";
-                    return false;
+                    out.error = "the editor detail map " + detailBase + suffix + " cannot be read";
+                    return;
                 }
                 maps[k] = &editor[k];
             }
@@ -1201,12 +1247,26 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
             makeFolders(target);
             if (!writeWhole(target, encodeDxt1(low, true)))
             {
-                result = "cannot write " + target;
-                return false;
+                out.error = "cannot write " + target;
+                return;
             }
-            files.push_back(std::make_pair(target, (lowDetailBase + name + ".dds").substr(levelPath.size())));
-            ++lowDetailMaps;
+            out.files.push_back(std::make_pair(target, (lowDetailBase + name + ".dds").substr(levelPath.size())));
+            ++out.lowDetailMaps;
         }
+    };
+    forEachPatch("textures", textures.size(), patchTextures);
+    int detailMaps = 0, colormaps = 0, lowDetailMaps = 0;
+    for (size_t p = 0; p < textures.size(); ++p)
+    {
+        if (!textures[p].error.empty())
+        {
+            result = textures[p].error;
+            return false;
+        }
+        files.insert(files.end(), textures[p].files.begin(), textures[p].files.end());
+        detailMaps += textures[p].detailMaps;
+        colormaps += textures[p].colormaps;
+        lowDetailMaps += textures[p].lowDetailMaps;
     }
 
     size_t layers = 0;
