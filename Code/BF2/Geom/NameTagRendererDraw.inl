@@ -374,10 +374,19 @@ void ntBuildDrawFrame(NtDrawFrame& frame)
     frame.armourBars = viewer->getKit() == kKitEngineer;
     const int viewerTeam = viewer->getTeam();
 
+    const bool skipParked = ::dice::hfe::mt::value(::dice::hfe::mt::TagParked) != 0;     // [CHOSEN, not recovered]
     const NtItemMap& items = ntItems();
     for (NtItemMap::const_iterator it = items.begin(); it != items.end(); ++it)
     {
         NametagItem& item = *it->second;
+        if (skipParked)
+        {
+            // parkTransformation() wrote (0, 0, -1, 0). Every nametag shader adds it to the position with w = 1, so z < 0 and
+            // all of it is clipped.
+            const Vec4& place = reinterpret_cast<const Vec4*>(manager->getTransformations(item.m_type))[item.m_slot];
+            if (place.z == -1.0f && place.w == 0.0f && place.x == 0.0f && place.y == 0.0f)
+                continue;
+        }
         NtDrawItem draw;
         draw.m_slot = item.m_slot;
         draw.m_type = item.m_type;
