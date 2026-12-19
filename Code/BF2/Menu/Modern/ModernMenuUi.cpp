@@ -11,6 +11,7 @@
 #include "ModernMenuVideoFile.h"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -90,6 +91,18 @@ unsigned long long newestWriteTime(const std::string& directory)
 }
 
 class UiImpl;
+
+// The wheel arrives as window messages of the menu's thread; the game input does not carry it.
+int   s_wheelDelta = 0;
+HHOOK s_wheelHook = nullptr;
+
+LRESULT CALLBACK wheelHook(int code, WPARAM removal, LPARAM data)
+{
+    const MSG* message = reinterpret_cast<const MSG*>(data);
+    if (code == HC_ACTION && removal == PM_REMOVE && message->message == WM_MOUSEWHEEL)
+        s_wheelDelta += GET_WHEEL_DELTA_WPARAM(message->wParam);
+    return CallNextHookEx(s_wheelHook, code, removal, data);
+}
 
 class CommandListener : public Rml::EventListener
 {
@@ -204,6 +217,9 @@ public:
         D3DDEVICE_CREATION_PARAMETERS creation = {};
         if (SUCCEEDED(device->GetCreationParameters(&creation)))
             m_window = creation.hFocusWindow;
+        if (!s_wheelHook && m_window)
+            s_wheelHook = SetWindowsHookExA(WH_GETMESSAGE, wheelHook, nullptr,
+                                            GetWindowThreadProcessId(m_window, nullptr));
 
         m_context->SetDimensions(Rml::Vector2i(m_width, m_height));
         // Pages are written for 1080 lines; everything in dp scales with the video mode.
@@ -213,6 +229,12 @@ public:
         if (!show(page))
             return false;
         refresh(page);
+        if (s_wheelDelta)
+        {
+            const float steps = -static_cast<float>(s_wheelDelta) / WHEEL_DELTA;
+            s_wheelDelta = 0;
+            m_context->ProcessMouseWheel(Rml::Vector2f(0.0f, steps), 0);
+        }
 
         // A movie behind the main menu (not over a running game). The page's body gets the class
         // "video" so that its style sheet can drop the solid background.
@@ -323,11 +345,286 @@ public:
             join(element->GetOwnerDocument());
         else if (name == "show")
             showPanel(element->GetOwnerDocument(), argument);
-        else
+        else if (name == "joingame")
+            m_backend.joinGame();
+        else if (!panelCommand(element->GetOwnerDocument(), name, argument))
             m_backend.log("modern menu: unknown page command '" + text + "'");
     }
 
 private:
+    // ---- panels: settings, servers, profiles, statistics ----
+
+    static std::string valueOf(Rml::ElementDocument* document, const char* id)
+    {
+        auto* input = rmlui_dynamic_cast<Rml::ElementFormControl*>(document->GetElementById(id));
+        return input ? std::string(input->GetValue()) : std::string();
+    }
+
+    static bool isCheckbox(Rml::Element* element)
+    {
+        return element->GetTagName() == "input" && element->GetAttribute<Rml::String>("type", "") == "checkbox";
+    }
+
+    static std::string controlValue(Rml::Element* element)
+    {
+        if (isCheckbox(element))
+            return element->HasAttribute("checked") ? "1" : "0";
+        auto* control = rmlui_dynamic_cast<Rml::ElementFormControl*>(element);
+        return control ? std::string(control->GetValue()) : std::string();
+    }
+
+    static void settingElements(Rml::Element* panel, Rml::ElementList& out)
+    {
+        const int count = panel->GetNumChildren();
+        for (int i = 0; i < count; ++i)
+        {
+            Rml::Element* child = panel->GetChild(i);
+            if (child->HasAttribute("setting"))
+                out.push_back(child);
+            else
+                settingElements(child, out);
+        }
+    }
+
+    // Fills every element with a setting="group.name" attribute. The value as the control reports
+    // it is kept in "loaded", so that apply only writes what the player changed.
+    void loadSettings(Rml::Element* panel)
+    {
+        Rml::ElementList elements;
+        settingElements(panel, elements);
+        for (Rml::Element* element : elements)
+        {
+            Setting setting;
+            if (!m_backend.loadSetting(element->GetAttribute<Rml::String>("setting", ""), setting))
+                continue;
+            if (auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(element))
+            {
+                select->RemoveAll();
+                for (const Choice& choice : setting.choices)
+                    select->Add(Rml::StringUtilities::EncodeRml(choice.label), choice.value);
+                select->SetValue(setting.value);
+            }
+            else if (isCheckbox(element))
+            {
+                if (setting.value == "1")
+                    element->SetAttribute("checked", "");
+                else
+                    element->RemoveAttribute("checked");
+            }
+            else if (auto* control = rmlui_dynamic_cast<Rml::ElementFormControl*>(element))
+                control->SetValue(setting.value);
+            element->SetAttribute("loaded", Rml::String(controlValue(element)));
+        }
+    }
+
+    void applySettings(Rml::ElementDocument* document, Rml::Element* panel)
+    {
+        const std::string group = panel->GetAttribute<Rml::String>("settings", "");
+        Rml::ElementList elements;
+        settingElements(panel, elements);
+        for (Rml::Element* element : elements)
+        {
+            const std::string value = controlValue(element);
+            if (value != element->GetAttribute<Rml::String>("loaded", ""))
+                m_backend.storeSetting(element->GetAttribute<Rml::String>("setting", ""), value);
+        }
+        setText("message", m_backend.applySettings(group));
+        m_backend.beginSettings(group);
+        loadSettings(document->GetElementById(panel->GetId()));
+    }
+
+    static void markControlMap(Rml::Element* panel, const Rml::String& map)
+    {
+        Rml::ElementList buttons;
+        panel->GetElementsByClassName(buttons, "map");
+        for (Rml::Element* button : buttons)
+            button->SetClass("selected", button->IsClassSet(map));
+    }
+
+    void openPanel(Rml::Element* panel)
+    {
+        const std::string group = panel->GetAttribute<Rml::String>("settings", "");
+        if (!group.empty())
+        {
+            m_backend.beginSettings(group);
+            Setting map;
+            if (group == "controls")
+            {
+                m_backend.loadSetting("controls.map", map);
+                markControlMap(panel, map.value);
+            }
+            loadSettings(panel);
+        }
+        if (panel->GetId() == "profile")
+            fillProfiles();
+        if (panel->GetId() == "statistics")
+            fillStats();
+    }
+
+    void fillProfiles()
+    {
+        Rml::Element* list = m_document->GetElementById("profiles");
+        if (!list)
+            return;
+        Rml::String rml;
+        if (!m_backend.loggedIn())
+            for (const ProfileRow& profile : m_backend.profiles())
+                rml += "<button onclick=\"login " + std::to_string(profile.index) + "\">"
+                     + Rml::StringUtilities::EncodeRml(profile.name) + (profile.online ? " (online)" : "")
+                     + "</button>";
+        list->SetInnerRML(rml);
+    }
+
+    void fillStats()
+    {
+        Rml::Element* table = m_document->GetElementById("stats");
+        if (!table)
+            return;
+        StatTable stats;
+        std::string reason;
+        Rml::String rml;
+        if (!m_backend.playerStats(stats, reason))
+            rml = "<p>" + Rml::StringUtilities::EncodeRml(reason) + "</p>";
+        for (const StatLine& line : stats.general)
+            rml += "<div class=\"row\"><span class=\"name\">" + Rml::StringUtilities::EncodeRml(line.label)
+                 + "</span><span class=\"num\">" + Rml::StringUtilities::EncodeRml(line.value) + "</span></div>";
+        if (!stats.kits.empty())
+            rml += "<div class=\"row header\"><span class=\"name\">Kit</span><span class=\"num\">Time</span>"
+                   "<span class=\"num\">Kills</span><span class=\"num\">Deaths</span></div>";
+        for (const std::vector<std::string>& kit : stats.kits)
+        {
+            rml += "<div class=\"row\">";
+            for (size_t i = 0; i < kit.size(); ++i)
+                rml += (i ? "<span class=\"num\">" : "<span class=\"name\">")
+                     + Rml::StringUtilities::EncodeRml(kit[i]) + "</span>";
+            rml += "</div>";
+        }
+        table->SetInnerRML(rml);
+    }
+
+    void fillServers()
+    {
+        Rml::Element* list = m_document->GetElementById("servers");
+        if (!list)
+            return;
+        Rml::String rml;
+        for (size_t i = 0; i < m_servers.size(); ++i)
+        {
+            const ServerRow& server = m_servers[i];
+            rml += static_cast<int>(i) == m_selected ? "<button class=\"row selected\"" : "<button class=\"row\"";
+            rml += " onclick=\"select " + std::to_string(i) + "\">";
+            rml += "<span class=\"name\">" + Rml::StringUtilities::EncodeRml(server.name)
+                 + (server.password ? " (password)" : "") + "</span>";
+            rml += "<span class=\"map\">" + Rml::StringUtilities::EncodeRml(server.map) + "</span>";
+            rml += "<span class=\"num\">" + std::to_string(server.players) + "/"
+                 + std::to_string(server.maxPlayers) + "</span>";
+            rml += "<span class=\"num\">" + std::to_string(server.ping) + "</span></button>";
+        }
+        list->SetInnerRML(rml);
+    }
+
+    bool panelCommand(Rml::ElementDocument* document, const Rml::String& name, const Rml::String& argument)
+    {
+        if (name == "apply" || name == "revert")
+        {
+            Rml::Element* panel = document->GetElementById(argument);
+            if (!panel)
+                return true;
+            if (name == "apply")
+                applySettings(document, panel);
+            else
+                openPanel(panel);
+        }
+        else if (name == "preset")
+        {
+            m_backend.videoPreset(std::atoi(argument.c_str()));
+            if (Rml::Element* panel = document->GetElementById("video"))
+                loadSettings(panel);               // shown, not yet applied: Apply writes it
+        }
+        else if (name == "controlmap")
+        {
+            m_backend.storeSetting("controls.map", argument);
+            if (Rml::Element* panel = document->GetElementById("controls"))
+            {
+                markControlMap(panel, argument);
+                loadSettings(panel);
+            }
+        }
+        else if (name == "browse")
+        {
+            m_servers.clear();
+            m_selected = -1;
+            m_revision = -1;
+            fillServers();
+            m_backend.browse(argument == "lan");
+            m_browsingStarted = true;
+        }
+        else if (name == "select")
+        {
+            m_selected = std::atoi(argument.c_str());
+            if (m_selected >= 0 && m_selected < static_cast<int>(m_servers.size()))
+            {
+                m_selectedAddress = m_servers[m_selected].address;
+                m_selectedPort = m_servers[m_selected].queryPort;
+            }
+            fillServers();
+        }
+        else if (name == "joinselected")
+        {
+            if (m_selected >= 0 && m_selected < static_cast<int>(m_servers.size()))
+                m_backend.joinListed(m_servers[m_selected], valueOf(document, "password"));
+        }
+        else if (name == "login")
+        {
+            if (!m_backend.login(std::atoi(argument.c_str()), valueOf(document, "loginpassword")))
+                setText("message", "The login did not succeed.");
+            fillProfiles();
+            m_levelsFilled = false;
+        }
+        else if (name == "create")
+        {
+            const std::string profile = valueOf(document, "profilename");
+            if (!profile.empty())
+                m_backend.createProfile(profile);
+            fillProfiles();
+        }
+        else if (name == "logout")
+            m_backend.logOut();
+        else
+            return false;
+        return true;
+    }
+
+    void refreshPanels()
+    {
+        const bool loggedIn = m_backend.loggedIn();
+        m_document->SetClass("loggedout", !loggedIn);
+        if (loggedIn != m_wasLoggedIn)
+        {
+            m_wasLoggedIn = loggedIn;
+            if (!loggedIn)
+            {
+                showPanel(m_document, "profile", true);
+            }
+            fillProfiles();
+        }
+        if (!m_browsingStarted)
+            return;
+        setText("browsing", m_backend.browsing() ? std::string("Searching...")
+                                                 : std::to_string(m_servers.size()) + " servers");
+        const ULONGLONG now = GetTickCount64();
+        if (now - m_lastServers >= 500 && m_backend.serverList(m_servers, m_revision))
+        {
+            m_lastServers = now;
+            // The rows move while results arrive: the selection follows its server.
+            m_selected = -1;
+            for (size_t i = 0; i < m_servers.size(); ++i)
+                if (m_servers[i].address == m_selectedAddress && m_servers[i].queryPort == m_selectedPort)
+                    m_selected = static_cast<int>(i);
+            fillServers();
+        }
+    }
+
     bool loadFonts()
     {
         char windows[MAX_PATH] = {};
@@ -421,6 +718,8 @@ private:
         m_page = page;
         m_resultFilled = false;
         m_levelsFilled = false;
+        m_browsingStarted = false;
+        m_wasLoggedIn = true;
         return true;
     }
 
@@ -485,9 +784,11 @@ private:
             setText("server", m_backend.serverName());
             if (Rml::Element* fill = m_document->GetElementById("bar_fill"))
                 fill->SetProperty("width", percent);
+            m_document->SetClass("ready", m_backend.canJoinGame());
             return;
         }
 
+        refreshPanels();
         m_document->SetClass("ingame", m_backend.isGameRunning());
         setText("player", m_backend.playerName());
         std::string message;
@@ -528,12 +829,17 @@ private:
     }
 
     // show <id>: makes one panel visible and hides the other elements with class "panel".
-    void showPanel(Rml::ElementDocument* document, const Rml::String& id)
+    void showPanel(Rml::ElementDocument* document, const Rml::String& id, bool keepOpen = false)
     {
         Rml::ElementList panels;
         document->GetElementsByClassName(panels, "panel");
         for (Rml::Element* panel : panels)
-            panel->SetClass("open", panel->GetId() == id && !panel->IsClassSet("open"));
+        {
+            const bool open = panel->GetId() == id && (keepOpen || !panel->IsClassSet("open"));
+            panel->SetClass("open", open);
+            if (open)
+                openPanel(panel);
+        }
     }
 
     Backend&                 m_backend;
@@ -556,6 +862,14 @@ private:
     bool                     m_reload = false;
     bool                     m_levelsFilled = false;
     bool                     m_resultFilled = false;
+    std::vector<ServerRow>   m_servers;
+    int                      m_selected = -1;
+    std::string              m_selectedAddress;
+    int                      m_selectedPort = 0;
+    long long                m_revision = -1;
+    ULONGLONG                m_lastServers = 0;
+    bool                     m_browsingStarted = false;
+    bool                     m_wasLoggedIn = true;
 };
 
 void CommandListener::ProcessEvent(Rml::Event& event)

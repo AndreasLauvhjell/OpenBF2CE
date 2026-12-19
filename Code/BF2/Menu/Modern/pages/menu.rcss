@@ -61,3 +61,58 @@ body.result { background-color: #10161d; }
 .row.header { color: #8fa3b8; }
 .row.local { background-color: #f2a81d40; }
 button.leave { position: absolute; left: 160dp; bottom: 60dp; width: 260dp; }
+
+/* Who sees what. */
+.loggedout-only { display: none; }
+body.loggedout .loggedout-only { display: block; }
+body.loggedout .account-only { display: none; }
+
+/* Panels fill the height and scroll when their content is longer. */
+.panel { top: 40dp; max-height: 940dp; overflow: hidden auto; }
+.panel.wide { width: 1100dp; }
+.side { padding: 40dp 40dp; }
+.side button { margin-bottom: 4dp; padding: 8dp 20dp; }
+#player { margin-bottom: 20dp; }
+
+/* A row of small buttons and fields. */
+.tools { display: flex; align-items: center; margin: 10dp 0dp; }
+.tools button { margin: 0dp 8dp 0dp 0dp; padding: 8dp 14dp; }
+.tools button.selected { background-color: #f2a81d; color: #10161d; }
+.tools span { display: block; margin-right: 12dp; color: #8fa3b8; }
+input.text.short { width: 300dp; margin: 0dp 12dp 0dp 0dp; }
+
+.scroll { max-height: 600dp; overflow: hidden auto; }
+.scroll.short { max-height: 300dp; }
+scrollbarvertical { width: 14dp; }
+scrollbarvertical slidertrack { background-color: #ffffff14; }
+scrollbarvertical sliderbar { width: 14dp; min-height: 30dp; background-color: #8fa3b8; cursor: pointer; }
+scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 0dp; height: 0dp; }
+
+/* One setting: label and control. */
+.option { display: flex; align-items: center; min-height: 40dp; }
+.option label { display: block; width: 260dp; }
+
+select { display: block; width: 300dp; height: 32dp; background-color: #ffffff; color: #10161d; cursor: pointer; }
+select selectvalue { display: block; height: 28dp; padding: 3dp 8dp; }
+select selectarrow { width: 24dp; height: 32dp; background-color: #f2a81d; }
+select selectbox { max-height: 320dp; overflow: hidden auto; background-color: #ffffff; }
+select selectbox option { display: block; padding: 4dp 8dp; }
+select selectbox option:hover { background-color: #f2a81d; }
+
+input.range { display: block; width: 300dp; height: 20dp; }
+input.range slidertrack { height: 6dp; margin-top: 7dp; background-color: #ffffff30; }
+input.range sliderbar { width: 14dp; height: 20dp; background-color: #f2a81d; cursor: pointer; }
+input.range sliderarrowdec, input.range sliderarrowinc { width: 0dp; height: 0dp; }
+
+input.checkbox { display: block; width: 24dp; height: 24dp; background-color: #ffffff; cursor: pointer; }
+input.checkbox:checked { background-color: #f2a81d; }
+
+/* Server list and statistics rows. */
+button.row { display: flex; margin: 0dp; padding: 4dp 8dp; background-color: #00000000; }
+button.row:hover { background-color: #ffffff30; }
+button.row.selected { background-color: #f2a81d40; }
+.row .map { width: 260dp; overflow: hidden; white-space: nowrap; }
+
+/* The Join button of the loading screen. */
+button.join { display: none; width: 300dp; margin-top: 20dp; }
+body.ready button.join { display: block; }

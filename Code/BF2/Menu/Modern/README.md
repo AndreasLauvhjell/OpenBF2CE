@@ -3,9 +3,10 @@
 A replacement for the Flash menus, drawn by [RmlUi](https://github.com/mikke89/RmlUi) with a
 Direct3D 9 renderer. Windows client only. Off by default.
 
-It has a main menu (singleplayer, join by address, resume, disconnect, quit), a loading page and an
-end-of-round page (winner and scores). Login, server browser, options, statistics and the Join
-button after loading are still the Flash menus.
+It has a main menu (profile, singleplayer, multiplayer with server browser, video, audio, game and
+control settings, statistics, resume, disconnect, quit), a loading page with the Join button and an
+end-of-round page (winner and scores). Still in the Flash menus (button "Classic menu"): key bindings,
+online account creation, demo and mod pages, friends and unlocks.
 
 ## Use
 
@@ -61,6 +62,15 @@ the fonts cannot be loaded, the Flash menu is shown.
 Main menu: `player`, `message`, `levels` (one button per single-player row).
 `body` gets the class `ingame` while a game is running.
 Loading page: `server`, `file`, `percent`, `bar_fill` (its width).
+Panels of the main menu are elements of class `panel`; `onclick="show <id>"` opens one. An element
+with `setting="group.name"` inside a panel with `settings="group"` is filled with that setting
+(`select`, range input or checkbox); `apply <id>` writes what was changed, `revert <id>` reads again.
+The setting names are in `ModernMenuData.cpp`. Other ids: `profiles`, `loginpassword`, `profilename`,
+`servers`, `browsing`, `password`, `address`, `stats`. Page commands: `browse internet|lan`,
+`joinselected`, `join`, `preset 0|1|2`, `controlmap <name>`, `create`, `logout`, `joingame`.
+The `body` has the class `loggedout` without a profile, and `ready` on the loading page when the
+game can be joined.
+
 End of round: `winner`, `map`, `team1name`, `team2name`, `team1`, `team2` (rows of class `row`,
 the local player also `local`).
 
@@ -72,6 +82,7 @@ the local player also `local`).
 | `ModernMenuUi.cpp` | documents, commands, input, live reload |
 | `ModernMenuRenderer.*` | `Rml::RenderInterface` for Direct3D 9, fixed function |
 | `ModernMenuVideoFile.*` | Media Foundation movie into a texture |
+| `ModernMenuData.*` | Settings, server browser, profiles, statistics |
 | `ModernMenuBridge.*` | `ISwiffHost` calls, console value, hooks |
 | `ModernMenu.cmake` | FreeType, RmlUi, client switch `BF2_MODERN_MENU`, page copy |
 | `../../RendDX9/ModernMenuDevice.cpp` | exports: the D3D9 device and the Bink player for the executable |

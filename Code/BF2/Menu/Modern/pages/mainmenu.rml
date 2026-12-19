@@ -9,23 +9,145 @@
         <div id="player"></div>
         <button class="ingame-only" onclick="resume">Resume</button>
         <button class="ingame-only" onclick="disconnect">Disconnect</button>
-        <button onclick="show singleplayer">Singleplayer</button>
-        <button onclick="show multiplayer">Join by address</button>
+        <button class="account-only" onclick="show singleplayer">Singleplayer</button>
+        <button class="account-only" onclick="show multiplayer">Multiplayer</button>
+        <button class="account-only" onclick="show video">Video</button>
+        <button class="account-only" onclick="show audio">Audio</button>
+        <button class="account-only" onclick="show game">Game</button>
+        <button class="account-only" onclick="show controls">Controls</button>
+        <button class="account-only" onclick="show statistics">Statistics</button>
+        <button onclick="show profile">Profile</button>
         <button onclick="classic">Classic menu</button>
         <button onclick="quit">Quit</button>
     </div>
 
-    <div class="panel" id="singleplayer">
-        <h2>Singleplayer</h2>
-        <div id="levels"></div>
+    <div class="panel" id="profile">
+        <h2>Profile</h2>
+        <div class="loggedout-only">
+            <div id="profiles" class="scroll short"></div>
+            <p>Password (only for an online profile):</p>
+            <input type="password" class="text" id="loginpassword"/>
+            <p>New offline profile:</p>
+            <input type="text" class="text" id="profilename" maxlength="24"/>
+            <button onclick="create">Create profile</button>
+        </div>
+        <button class="account-only" onclick="logout">Log out</button>
     </div>
 
-    <div class="panel" id="multiplayer">
-        <h2>Join by address</h2>
-        <p>Address, or address:port. The default port is 16567.</p>
-        <input type="text" class="text" id="address"/>
-        <button onclick="join" sound="playNow">Join</button>
-        <p>Server browser, options and statistics are in the classic menu for now.</p>
+    <div class="panel" id="singleplayer">
+        <h2>Singleplayer</h2>
+        <div id="levels" class="scroll"></div>
+    </div>
+
+    <div class="panel wide" id="multiplayer">
+        <h2>Multiplayer</h2>
+        <div class="tools">
+            <button onclick="browse internet">Internet</button>
+            <button onclick="browse lan">LAN</button>
+            <span id="browsing"></span>
+        </div>
+        <div class="row header">
+            <span class="name">Server</span><span class="map">Map</span><span class="num">Players</span><span class="num">Ping</span>
+        </div>
+        <div id="servers" class="scroll"></div>
+        <div class="tools">
+            <span>Password:</span>
+            <input type="password" class="text short" id="password"/>
+            <button onclick="joinselected" sound="playNow">Join selected</button>
+        </div>
+        <div class="tools">
+            <span>Address:</span>
+            <input type="text" class="text short" id="address"/>
+            <button onclick="join" sound="playNow">Join address</button>
+        </div>
+    </div>
+
+    <div class="panel" id="video" settings="video">
+        <h2>Video</h2>
+        <div class="tools">
+            <span>Preset:</span>
+            <button onclick="preset 0">Low</button>
+            <button onclick="preset 1">Medium</button>
+            <button onclick="preset 2">High</button>
+        </div>
+        <div class="option"><label>Resolution</label><select setting="video.resolution"></select></div>
+        <div class="option"><label>Antialiasing</label><select setting="video.antialiasing"></select></div>
+        <div class="option"><label>View distance</label><input type="range" min="0" max="1" step="0.05" setting="video.viewDistance"/></div>
+        <div class="option"><label>Terrain</label><select setting="video.terrain"></select></div>
+        <div class="option"><label>Effects</label><select setting="video.effects"></select></div>
+        <div class="option"><label>Geometry</label><select setting="video.geometry"></select></div>
+        <div class="option"><label>Textures</label><select setting="video.texture"></select></div>
+        <div class="option"><label>Lighting</label><select setting="video.lighting"></select></div>
+        <div class="option"><label>Dynamic shadows</label><select setting="video.dynamicShadows"></select></div>
+        <div class="option"><label>Dynamic lighting</label><select setting="video.dynamicLighting"></select></div>
+        <div class="option"><label>Texture filtering</label><select setting="video.textureFiltering"></select></div>
+        <div class="tools">
+            <button onclick="apply video">Apply</button>
+            <button onclick="revert video">Revert</button>
+        </div>
+    </div>
+
+    <div class="panel" id="audio" settings="audio">
+        <h2>Audio</h2>
+        <div class="option"><label>Effects volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.effectsVolume"/></div>
+        <div class="option"><label>Music volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.musicVolume"/></div>
+        <div class="option"><label>Help voice volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.helpVoiceVolume"/></div>
+        <div class="option"><label>Audio provider</label><select setting="audio.provider"></select></div>
+        <div class="option"><label>Sound quality</label><select setting="audio.soundQuality"></select></div>
+        <div class="option"><label>EAX effects</label><input type="checkbox" setting="audio.eax"/></div>
+        <div class="option"><label>English voices only</label><input type="checkbox" setting="audio.englishOnlyVoices"/></div>
+        <div class="option"><label>Voice chat</label><input type="checkbox" setting="audio.voip"/></div>
+        <div class="option"><label>Push to talk</label><input type="checkbox" setting="audio.voipPushToTalk"/></div>
+        <div class="option"><label>Microphone boost</label><input type="checkbox" setting="audio.voipBoost"/></div>
+        <div class="option"><label>Voice playback</label><input type="range" min="0" max="1" step="0.05" setting="audio.voipPlayback"/></div>
+        <div class="option"><label>Microphone volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.voipCapture"/></div>
+        <div class="option"><label>Microphone threshold</label><input type="range" min="0" max="1" step="0.05" setting="audio.voipThreshold"/></div>
+        <div class="tools">
+            <button onclick="apply audio">Apply</button>
+            <button onclick="revert audio">Revert</button>
+        </div>
+    </div>
+
+    <div class="panel" id="game" settings="game">
+        <h2>Game</h2>
+        <div class="option"><label>HUD transparency</label><input type="range" min="0" max="255" step="1" setting="game.hudTransparency"/></div>
+        <div class="option"><label>Minimap transparency</label><input type="range" min="0" max="255" step="1" setting="game.minimapTransparency"/></div>
+        <div class="option"><label>Map icon transparency</label><input type="range" min="0" max="255" step="1" setting="game.mapIconTransparency"/></div>
+        <div class="option"><label>Rotate minimap</label><input type="checkbox" setting="game.minimapRotate"/></div>
+        <div class="option"><label>Show intro movie</label><input type="checkbox" setting="game.introMovie"/></div>
+        <div class="option"><label>Confirm before quit</label><input type="checkbox" setting="game.confirmQuit"/></div>
+        <div class="option"><label>Stay out of votes</label><input type="checkbox" setting="game.outOfVoting"/></div>
+        <div class="tools">
+            <button onclick="apply game">Apply</button>
+            <button onclick="revert game">Revert</button>
+        </div>
+    </div>
+
+    <div class="panel" id="controls" settings="controls">
+        <h2>Controls</h2>
+        <p>Choose a type, change the values, then apply.</p>
+        <div class="tools">
+            <button class="map InfantryPlayerInputControlMap" onclick="controlmap InfantryPlayerInputControlMap">Infantry</button>
+            <button class="map LandPlayerInputControlMap" onclick="controlmap LandPlayerInputControlMap">Land</button>
+            <button class="map AirPlayerInputControlMap" onclick="controlmap AirPlayerInputControlMap">Plane</button>
+            <button class="map HelicopterPlayerInputControlMap" onclick="controlmap HelicopterPlayerInputControlMap">Helicopter</button>
+            <button class="map SeaPlayerInputControlMap" onclick="controlmap SeaPlayerInputControlMap">Boat</button>
+        </div>
+        <div class="option"><label>Mouse sensitivity</label><input type="range" min="0" max="5" step="0.05" setting="controls.mouseSensitivity"/></div>
+        <div class="option"><label>Invert mouse</label><input type="checkbox" setting="controls.invertMouse"/></div>
+        <div class="option"><label>Turn factor</label><input type="range" min="0" max="3" step="0.05" setting="controls.yawFactor"/></div>
+        <div class="option"><label>Pitch factor</label><input type="range" min="0" max="3" step="0.05" setting="controls.pitchFactor"/></div>
+        <div class="option"><label>Keyboard sensitivity</label><input type="range" min="0" max="5" step="0.05" setting="controls.keyboardSensitivity"/></div>
+        <div class="tools">
+            <button onclick="apply controls">Apply</button>
+            <button onclick="revert controls">Revert</button>
+        </div>
+        <p>Key bindings are changed in the classic menu.</p>
+    </div>
+
+    <div class="panel" id="statistics">
+        <h2>Statistics</h2>
+        <div id="stats" class="scroll"></div>
     </div>
 
     <div id="message"></div>

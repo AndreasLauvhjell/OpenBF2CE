@@ -5,6 +5,7 @@
 
 #include "ModernMenuBridge.h"
 #include "ModernMenuUi.h"
+#include "ModernMenuData.h"
 
 #include "../ISwiffHost.h"
 #include "../../Core/ClassManager.h"
@@ -233,6 +234,57 @@ public:
         }
         return result;
     }
+    bool canJoinGame() override
+    {
+        ui::ISwiffHost* host = swiffHost();
+        return host && !host->getFlag7B8() && !host->getFlagEA8();   // what getIsLoading reads
+    }
+    void joinGame() override
+    {
+        if (ui::ISwiffHost* host = swiffHost())
+        {
+            MenuEvent event;
+            event.type = 15;                           // what dice.bf2.Logic.readyToPlay queues
+            host->pushEvent(event);
+        }
+    }
+    void beginSettings(const std::string& group) override { data::beginSettings(group); }
+    bool loadSetting(const std::string& key, modernmenu::Setting& out) override { return data::loadSetting(key, out); }
+    void storeSetting(const std::string& key, const std::string& value) override { data::storeSetting(key, value); }
+    std::string applySettings(const std::string& group) override
+    {
+        if (group == "video")
+            closeMenuMovie();                          // a device reset must not find its texture
+        return data::applySettings(group);
+    }
+    void videoPreset(int scheme) override { data::videoPreset(scheme); }
+    void browse(bool lan) override { data::browse(lan); }
+    bool browsing() override { return data::browsing(); }
+    bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision) override
+    {
+        return data::serverList(out, revision);
+    }
+    void joinListed(const modernmenu::ServerRow& server, const std::string& password) override
+    {
+        data::joinListed(server, password);
+    }
+    bool loggedIn() override { return currentProfile() != 0; }
+    std::vector<modernmenu::ProfileRow> profiles() override { return data::profiles(); }
+    bool login(int index, const std::string& password) override
+    {
+        closeMenuMovie();                              // the login applies the profile's video mode
+        return data::login(index, password);
+    }
+    bool createProfile(const std::string& name) override
+    {
+        closeMenuMovie();
+        return data::createProfile(name);
+    }
+    void logOut() override { data::logOut(); }
+    bool playerStats(modernmenu::StatTable& out, std::string& reason) override
+    {
+        return data::playerStats(out, reason);
+    }
     void playSound(const std::string& name) override
     {
         if (ui::ISwiffHost* host = swiffHost())
@@ -345,8 +397,7 @@ void onMainMenuClose()
 
 bool mainMenuActive()
 {
-    // The login screens are still in the swf, and joining or hosting needs a profile.
-    return s_enabled && !s_failed && currentProfile() != 0;
+    return s_enabled && !s_failed;
 }
 
 bool drawMainMenu()
@@ -369,11 +420,13 @@ bool drawBetweenRounds()
     s_roundsDrawn = false;
     if (!s_enabled || s_failed)
         return false;
+    if (s_endOfRound && swiffHost() && swiffHost()->getFlag7B8())
+        s_endOfRound = false;                  // the next level started loading
     if (s_endOfRound)
         s_roundsDrawn = draw(modernmenu::Page::EndOfRound);
-    else if (s_backend.loadingProgress() < 0.999f)
+    else
         s_roundsDrawn = draw(modernmenu::Page::Loading);
-    return s_roundsDrawn;                      // false: the swf shows the Join button
+    return s_roundsDrawn;
 }
 
 bool betweenRoundsHasMouse() { return s_roundsDrawn; }

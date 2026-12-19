@@ -39,6 +39,52 @@ struct RoundResult
     RoundTeam   teams[2];
 };
 
+// A setting of the game. choices is filled for a setting with a fixed list of values.
+struct Choice
+{
+    std::string value;
+    std::string label;
+};
+
+struct Setting
+{
+    std::string         value;
+    std::vector<Choice> choices;
+};
+
+struct ServerRow
+{
+    std::string name;
+    std::string map;
+    std::string mode;
+    std::string address;
+    int         players = 0;
+    int         maxPlayers = 0;
+    int         ping = 0;
+    int         queryPort = 0;
+    int         hostPort = 0;
+    bool        password = false;
+};
+
+struct ProfileRow
+{
+    int         index = 0;
+    std::string name;
+    bool        online = false;                        // needs its password
+};
+
+struct StatLine
+{
+    std::string label;
+    std::string value;
+};
+
+struct StatTable
+{
+    std::vector<StatLine>                 general;
+    std::vector<std::vector<std::string>> kits;        // name, time, kills, deaths
+};
+
 // A frame of a movie that the renderer plugin plays. u and v bound the picture inside the texture.
 struct VideoFrame
 {
@@ -72,6 +118,35 @@ public:
     virtual std::string loadingFile() = 0;
     virtual std::string serverName() = 0;
     virtual RoundResult roundResult() = 0;
+
+    // The Join button of the loading screen.
+    virtual bool canJoinGame() = 0;
+    virtual void joinGame() = 0;
+
+    // Settings. group is "video", "audio", "game" or "controls"; key is "group.name".
+    // beginSettings drops values that were not applied. applySettings saves the profile and returns
+    // a line for the player (empty: nothing to say).
+    virtual void beginSettings(const std::string& group) = 0;
+    virtual bool loadSetting(const std::string& key, Setting& out) = 0;
+    virtual void storeSetting(const std::string& key, const std::string& value) = 0;
+    virtual std::string applySettings(const std::string& group) = 0;
+    virtual void videoPreset(int scheme) = 0;          // 0 low, 1 medium, 2 high
+
+    // Server browser. serverList copies the rows when they changed since revision.
+    virtual void browse(bool lan) = 0;
+    virtual bool browsing() = 0;
+    virtual bool serverList(std::vector<ServerRow>& out, long long& revision) = 0;
+    virtual void joinListed(const ServerRow& server, const std::string& password) = 0;
+
+    // Profiles.
+    virtual bool loggedIn() = 0;
+    virtual std::vector<ProfileRow> profiles() = 0;
+    virtual bool login(int index, const std::string& password) = 0;
+    virtual bool createProfile(const std::string& name) = 0;
+    virtual void logOut() = 0;
+
+    // Statistics of the logged in online account. False: reason says why.
+    virtual bool playerStats(StatTable& out, std::string& reason) = 0;
 
     // A menu sound by its name in MenuSounds.con.
     virtual void playSound(const std::string& name) = 0;
