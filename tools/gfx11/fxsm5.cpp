@@ -113,27 +113,54 @@ int main(int argc, char** argv)
     std::printf("{\"shaders\": %u, \"compiled\": %u, \"failures\": [", report.shaders, report.compiled);
     for (size_t i = 0; i < report.shaderFailures.size(); ++i)
         std::printf("%s%s", i ? ", " : "", json(report.shaderFailures[i]).c_str());
+    std::vector<std::string> linkFailures;
     std::printf("], \"techniques\": [");
     for (size_t t = 0; t < description.techniques.size(); ++t) {
         const bf2fx::Technique& technique = description.techniques[t];
         std::printf("%s{\"name\": %s, \"passes\": [", t ? ", " : "", json(technique.name).c_str());
         for (size_t p = 0; p < technique.passes.size(); ++p) {
             std::string blobs[2];
+            bf2fx::Bytes code[2];
             for (const bf2fx::State& state : technique.passes[p].states) {
                 const int stage = state.id == pixelState ? 0 : state.id == vertexState ? 1 : -1;
                 if (stage < 0 || state.value.words.empty()) continue;
+                uint32_t object = state.value.words[0];
+                // `PixelShader = (name)` or `(array[i])`: a selector naming the parameter that holds the shader
                 for (const bf2fx::Shader& shader : description.shaders) {
-                    if (shader.object != state.value.words[0] || shader.bytecode.empty()) continue;
+                    if (shader.object != object || !shader.selectorKind) continue;
+                    const bf2fx::Words& words = description.parameters.at(shader.selectorParameter).value.words;
+                    if (shader.selectorElement < words.size()) object = words[shader.selectorElement];
+                    break;
+                }
+                for (const bf2fx::Shader& shader : description.shaders) {
+                    if (shader.object != object || shader.bytecode.empty()) continue;
                     const std::string name = std::to_string(shader.object) + (stage ? ".vs" : ".ps");
                     std::ofstream(out + "/" + name, std::ios::binary)
                         .write(reinterpret_cast<const char*>(shader.bytecode.data()), shader.bytecode.size());
                     blobs[stage] = name;
+                    code[stage] = shader.bytecode;
                 }
             }
-            std::printf("%s{\"ps\": %s, \"vs\": %s}", p ? ", " : "", json(blobs[0]).c_str(), json(blobs[1]).c_str());
+            std::string linkedName;
+            if (!code[0].empty() && !code[1].empty()) {
+                bf2fx::Bytes linked;
+                std::string linkError;
+                if (backend.link(code[1], code[0], linked, linkError)) {
+                    linkedName = std::to_string(t) + "_" + std::to_string(p) + ".link.ps";
+                    std::ofstream(out + "/" + linkedName, std::ios::binary)
+                        .write(reinterpret_cast<const char*>(linked.data()), linked.size());
+                } else {
+                    linkFailures.push_back(technique.name + ": " + linkError.substr(0, 300));
+                }
+            }
+            std::printf("%s{\"ps\": %s, \"vs\": %s, \"linked\": %s}", p ? ", " : "", json(blobs[0]).c_str(),
+                        json(blobs[1]).c_str(), json(linkedName).c_str());
         }
         std::printf("]}");
     }
+    std::printf("], \"linkFailures\": [");
+    for (size_t i = 0; i < linkFailures.size(); ++i)
+        std::printf("%s%s", i ? ", " : "", json(linkFailures[i]).c_str());
     std::printf("]}\n");
     return 0;
 }

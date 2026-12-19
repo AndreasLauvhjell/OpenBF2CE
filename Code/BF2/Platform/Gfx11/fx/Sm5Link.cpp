@@ -1,0 +1,180 @@
+// [CHOSEN, not recovered] DX11 renderer: stage linking. See Sm5Link.h.
+#include "Sm5Link.h"
+#include <d3d11shader.h>
+#include <d3dcompiler.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <cctype>
+
+namespace bf2gfx11 {
+namespace {
+
+using bf2fx::src::Base;
+using bf2fx::src::Effect;
+using bf2fx::src::Function;
+using bf2fx::src::Param;
+using bf2fx::src::StructDef;
+using bf2fx::src::TypeSpec;
+
+void splitSemantic(const std::string& text, std::string& name, uint32_t& index)
+{
+    size_t end = text.size();
+    while (end && std::isdigit(static_cast<unsigned char>(text[end - 1]))) --end;
+    index = end < text.size() ? static_cast<uint32_t>(std::stoul(text.substr(end))) : 0;
+    name = text.substr(0, end);
+    for (char& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    if (name == "SV_POSITION" || name == "POSITIONT" || name == "VPOS") name = "POSITION";
+    if (name == "SV_TARGET") name = "COLOR";
+}
+
+// The expression that fills a pixel shader input of `components` components from the varyings.
+std::string read(const std::vector<Varying>& varyings, const std::string& semantic, uint32_t components)
+{
+    std::string name;
+    uint32_t index;
+    splitSemantic(semantic, name, index);
+    for (size_t i = 0; i < varyings.size(); ++i) {
+        const Varying& v = varyings[i];
+        if (v.semantic != name || v.index != index) continue;
+        std::string value = "bf2_v" + std::to_string(i);
+        if (v.alone) value += "[0]";
+        if (v.semantic == "COLOR") value = "saturate(" + value + ")"; // vs_1_1/2_0 colour outputs are clamped
+        if (components <= v.components) {
+            if (components == v.components) return value;
+            return value + std::string(".") + std::string("xyzw", components);
+        }
+        // Direct3D 9 completes a short value with 0, and w with 1.
+        std::string out = "float" + std::to_string(components) + "(" + value;
+        for (uint32_t c = v.components; c < components; ++c) out += c == 3 ? ", 1" : ", 0";
+        return out + ")";
+    }
+    return "(float" + std::to_string(components) + ")0";
+}
+
+bool fill(const Effect& effect, const TypeSpec& type, const std::string& semantic, const std::string& target,
+          const std::vector<Varying>& varyings, std::string& body, std::string& error, int depth)
+{
+    if (type.base == Base::Struct) {
+        const StructDef* def = effect.findStruct(type.structName);
+        if (!def || depth > 4) {
+            error = "link: unknown input struct " + type.structName;
+            return false;
+        }
+        for (const auto& m : def->members) {
+            if (m.arraySize) {
+                // element k takes the semantic index + k
+                if (m.arraySize->kind != bf2fx::src::Expr::Number || m.type.base == Base::Struct) {
+                    error = "link: array input " + target + "." + m.name;
+                    return false;
+                }
+                std::string name;
+                uint32_t index;
+                splitSemantic(m.semantic, name, index);
+                for (int k = 0; k < static_cast<int>(m.arraySize->number); ++k) {
+                    if (!fill(effect, m.type, name + std::to_string(index + k),
+                              target + "." + m.name + "[" + std::to_string(k) + "]", varyings, body, error, depth + 1))
+                        return false;
+                }
+                continue;
+            }
+            if (!fill(effect, m.type, m.semantic, target + "." + m.name, varyings, body, error, depth + 1))
+                return false;
+        }
+        return true;
+    }
+    if (!type.numeric() || type.matrix) {
+        error = "link: unsupported input " + target;
+        return false;
+    }
+    if (!semantic.empty()) body += "    " + target + " = " + read(varyings, semantic, type.cols) + ";\n";
+    return true;
+}
+
+std::string typeText(const TypeSpec& type)
+{
+    if (type.base == Base::Struct) return type.structName;
+    const char* base = type.base == Base::Int ? "int" : type.base == Base::Bool ? "bool" : "float";
+    return type.cols > 1 || type.vector ? base + std::to_string(type.cols) : std::string(base);
+}
+
+} // namespace
+
+bool vertexOutputs(const bf2fx::Bytes& code, std::vector<Varying>& out, std::string& error)
+{
+    Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
+    D3D11_SHADER_DESC desc;
+    if (FAILED(D3DReflect(code.data(), code.size(), IID_ID3D11ShaderReflection,
+                          reinterpret_cast<void**>(reflection.GetAddressOf()))) ||
+        FAILED(reflection->GetDesc(&desc))) {
+        error = "link: vertex shader reflection failed";
+        return false;
+    }
+    out.clear();
+    for (UINT i = 0; i < desc.OutputParameters; ++i) {
+        D3D11_SIGNATURE_PARAMETER_DESC p;
+        if (FAILED(reflection->GetOutputParameterDesc(i, &p))) {
+            error = "link: vertex shader signature";
+            return false;
+        }
+        Varying v;
+        splitSemantic(p.SemanticName + std::to_string(p.SemanticIndex), v.semantic, v.index);
+        v.reg = p.Register;
+        while (v.firstComponent < 3 && !(p.Mask & (1u << v.firstComponent))) ++v.firstComponent;
+        v.components = 0;
+        for (int c = 0; c < 4; ++c) v.components += (p.Mask >> c) & 1;
+        out.push_back(v);
+    }
+    std::sort(out.begin(), out.end(), [](const Varying& a, const Varying& b) {
+        return a.reg != b.reg ? a.reg < b.reg : a.firstComponent < b.firstComponent;
+    });
+    for (Varying& v : out) {
+        v.alone = v.components < 4 && v.semantic != "POSITION" &&
+                  std::count_if(out.begin(), out.end(), [&](const Varying& o) { return o.reg == v.reg; }) == 1;
+    }
+    return true;
+}
+
+std::string linkParameters(const std::vector<Varying>& varyings)
+{
+    std::string out;
+    for (size_t i = 0; i < varyings.size(); ++i) {
+        const Varying& v = varyings[i];
+        if (i) out += ", ";
+        out += "float" + std::to_string(v.components) + " bf2_v" + std::to_string(i);
+        if (v.alone) out += "[1]"; // an array is not packed together with its neighbours
+        out += " : ";
+        out += v.semantic == "POSITION" ? std::string("SV_Position") : v.semantic + std::to_string(v.index);
+    }
+    return out;
+}
+
+bool linkWrapper(const Effect& effect, const bf2fx::ShaderJob& job, const std::vector<Varying>& varyings,
+                 std::string& wrapper, std::string& error)
+{
+    const Function* function = effect.findFunction(job.function);
+    if (!function) {
+        error = "link: unknown function " + job.function;
+        return false;
+    }
+    std::string body, call;
+    int n = 0;
+    for (const Param& p : function->params) {
+        if (p.uniform()) continue; // job.entry supplies these itself
+        if (p.output() || p.arraySize) {
+            error = "link: out or array parameter " + p.name;
+            return false;
+        }
+        const std::string name = "bf2_a" + std::to_string(n++);
+        body += "    " + typeText(p.type) + " " + name + " = (" + typeText(p.type) + ")0;\n";
+        if (!fill(effect, p.type, p.semantic, name, varyings, body, error, 0)) return false;
+        if (!call.empty()) call += ", ";
+        call += name;
+    }
+    const TypeSpec& returns = function->returns;
+    wrapper = "\n" + typeText(returns) + " bf2_link(" + linkParameters(varyings) + ")";
+    if (returns.base != Base::Struct) wrapper += " : " + (function->semantic.empty() ? "COLOR" : function->semantic);
+    wrapper += "\n{\n" + body + "    return " + job.entry + "(" + call + ");\n}\n";
+    return true;
+}
+
+} // namespace bf2gfx11

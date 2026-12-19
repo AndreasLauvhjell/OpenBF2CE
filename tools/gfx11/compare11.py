@@ -247,7 +247,12 @@ class Gpu11:
         vb = self.buffer(verts, 1)
 
         constants = []
+        if any(v[0] == "bf2_c" for _, _, variables in refl.buffers for v in variables):
+            registers = gpu9.ps_constants
+            constants.append((0, self.buffer(bytes(registers), 4)))
         for slot, size, variables in refl.buffers:
+            if variables and variables[0][0] == "bf2_c":
+                continue
             block = bytearray((size + 15) & ~15)
             for name, offset, length, klass, vtype, rows, cols, elements_n in variables:
                 packed = pack_value(fx9, name, klass, vtype, rows, cols, elements_n)
@@ -271,7 +276,10 @@ class Gpu11:
         for slot, buf in constants:
             call(ctx, 16, None, [UINT, UINT, C.POINTER(VP)], slot, 1, C.byref(buf))
         for name, kind, slot, dimension in refl.binds:
-            if kind == 2:  # texture
+            if name.startswith("bf2_t") and kind == 2:
+                view = self.view(gpu9, "stage%d" % slot, False)
+                call(ctx, 8, None, [UINT, UINT, C.POINTER(VP)], slot, 1, C.byref(view))
+            elif kind == 2:  # texture
                 view = self.view(gpu9, name, dimension == 9 or name in cubes)
                 call(ctx, 8, None, [UINT, UINT, C.POINTER(VP)], slot, 1, C.byref(view))
             elif kind == 3:  # sampler
@@ -376,7 +384,7 @@ def worker(args):
                     continue
                 cubes = {s[1] for s in samplers if s[2]}
                 try:
-                    with open(os.path.join(folder, entry["ps"]), "rb") as f:
+                    with open(os.path.join(folder, entry.get("linked") or entry["ps"]), "rb") as f:
                         code = f.read()
                     shader = (code, Reflection(code))
                     sets = {}

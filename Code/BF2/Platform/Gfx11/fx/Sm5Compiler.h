@@ -2,6 +2,9 @@
 // (Platform/Gfx/Effect/FxBuild.h) to shader model 5 with d3dcompiler_47.
 #pragma once
 #include "../../Gfx/Effect/FxBuild.h"
+#include "../../Gfx/Effect/FxParser.h"
+#include <map>
+#include <memory>
 
 namespace bf2gfx11 {
 
@@ -19,6 +22,17 @@ public:
                  std::string& error) override;
     bool reflect(bf2fx::Shader& shader, const std::vector<bf2fx::SamplerSlot>& samplers,
                  std::string& error) override;
+
+    // Recompiles the pixel shader `pixel` (a blob this backend made) so that its inputs match `vertex`.
+    bool link(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, bf2fx::Bytes& linked, std::string& error);
+
+private:
+    bool compileJob(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
+                    std::string& error);
+    std::map<bf2fx::Bytes, bf2fx::ShaderJob> pixelJobs_;
+    std::map<std::pair<std::string, bf2fx::Bytes>, bf2fx::Bytes> linked_; // (vertex output layout, pixel)
+    std::string text_;
+    std::unique_ptr<bf2fx::src::Effect> effect_;
 };
 
 } // namespace bf2gfx11
