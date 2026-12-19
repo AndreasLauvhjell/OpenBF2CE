@@ -93,7 +93,7 @@ enum Item
     ShadowFresh,        // 0|1  client, render 6: objects get the sun shadow matrices of the shadow map drawn in the same frame; the object pass ran before it and copied those of the frame before (default 1)
     FrameValues,        // 0|1  client, render 6: the draw gets its own copy of the second view, the camera constants, the frame times and the frame number, so the game thread may set those of the next frame (default 1)
     NametagFrame,       // 0|1  client: the nametag draw reads finished values and does the texts itself; add and remove of tags then need not wait for the draw (default 1)
-    ShadowList,         // 0|1  client, render 6 with frameValues: the game thread builds the shadow maps as a list of calls with their values and the draw only plays it, so the tick need not wait for the shadow maps (default 1)
+    ShadowList,         // 0|1  client, render 6 with frameValues: the game thread builds the shadow maps as a list of calls with their values and the draw only plays it, so the tick need not wait for the shadow maps (default 0: the same speed with D3D9; the base for another renderer. All *List switches need it)
     DecalList,          // 0|1  client, with shadowList: the game thread also builds the decals (bullet holes, blood) as a list of calls, so decals and their owners may change while the draw runs (default 1)
     ParticleList,       // 0|1  client, with shadowList: the game thread also builds the particle passes as lists of calls, so effects may start, end and move while the draw runs (default 1)
     SkyList,            // 0|1  client, with shadowList: the sky dome, the lightning and the rain are built as lists of calls too (default 1)
@@ -103,7 +103,7 @@ enum Item
     ListJob,            // 0|1  client, with shadowList and shadowEarly: the lists are built on the spare thread; the draw waits for them, the tick only for the shadow maps (default 1)
     GrassList,          // 0|1  client, with shadowList: the undergrowth is built as a list of calls too, not with its simple shader (default 1)
     OvergrowthList,     // 0|1  client, with shadowList: the overgrowth queues its plants when the lists are built, not during the draw (default 1)
-    PhaseEarly,         // 0|1  client: draw phase 2 is reported when the lists are finished, if the rest of the draw reads nothing that the game changes (default 1)
+    PhaseEarly,         // 0|1  client: draw phase 2 is reported when the lists are finished, if the rest of the draw reads nothing that the game changes (default 0: slower in 14 runs)
     ListAhead,          // 0|1  client, with listJob: the shadow maps are built during the update stage already, when the draw before has ended by then (default 0: no gain measured, the draw is rarely done by then)
     ItemCount
 };
@@ -219,7 +219,7 @@ inline void initialise(Table& t)
     t.value[ShadowFresh] = 1;
     t.value[FrameValues] = 1;
     t.value[NametagFrame] = 1;
-    t.value[ShadowList] = 1;
+    t.value[ShadowList] = 0;
     t.value[DecalList] = 1;
     t.value[ParticleList] = 1;
     t.value[SkyList] = 1;
@@ -229,7 +229,7 @@ inline void initialise(Table& t)
     t.value[ListJob] = 1;
     t.value[GrassList] = 1;
     t.value[OvergrowthList] = 1;
-    t.value[PhaseEarly] = 1;
+    t.value[PhaseEarly] = 0;
     t.value[ListAhead] = 0;
     t.value[HudJob] = 1;
     const char* const start = std::getenv("BF2_MT");
