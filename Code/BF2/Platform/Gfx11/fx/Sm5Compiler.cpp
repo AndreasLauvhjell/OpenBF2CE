@@ -45,14 +45,18 @@ namespace {
 // D3D9 shader models evaluate pow(x, y) on |x|; SM5 returns NaN for a negative x, and d3dcompiler in compatibility
 // mode does not add the abs() itself. Its preprocessor does not expand a macro that names itself, hence bf2_pow.
 const std::string kD3d9Math =
-    "float bf2_pow(float a, float b) { return pow(abs(a), b); }\n"
-    "float2 bf2_pow(float2 a, float2 b) { return pow(abs(a), b); }\n"
-    "float2 bf2_pow(float2 a, float b) { return pow(abs(a), b); }\n"
-    "float3 bf2_pow(float3 a, float3 b) { return pow(abs(a), b); }\n"
-    "float3 bf2_pow(float3 a, float b) { return pow(abs(a), b); }\n"
-    "float4 bf2_pow(float4 a, float4 b) { return pow(abs(a), b); }\n"
-    "float4 bf2_pow(float4 a, float b) { return pow(abs(a), b); }\n"
-    "#define pow(a, b) bf2_pow(a, b)\n";
+    // D3D9 expands a literal exponent of 3 or 5 into multiplications, which keeps the sign of a negative base.
+    "float bf2_pow(float a, float b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float)sign(a) : (float)1); }\n"
+    "float2 bf2_pow(float2 a, float2 b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float2)sign(a) : (float2)1); }\n"
+    "float2 bf2_pow(float2 a, float b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float2)sign(a) : (float2)1); }\n"
+    "float3 bf2_pow(float3 a, float3 b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float3)sign(a) : (float3)1); }\n"
+    "float3 bf2_pow(float3 a, float b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float3)sign(a) : (float3)1); }\n"
+    "float4 bf2_pow(float4 a, float4 b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float4)sign(a) : (float4)1); }\n"
+    "float4 bf2_pow(float4 a, float b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float4)sign(a) : (float4)1); }\n"
+    "#define pow(a, b) bf2_pow(a, b)\n"
+    // SM5 would want a Texture1D; D3D9 samples the bound 2D texture with the coordinate in both axes.
+    "float4 bf2_tex1D(sampler s, float x) { return tex2D(s, float2(x, x)); }\n"
+    "#define tex1D(s, x) bf2_tex1D(s, x)\n";
 } // namespace
 
 namespace {
