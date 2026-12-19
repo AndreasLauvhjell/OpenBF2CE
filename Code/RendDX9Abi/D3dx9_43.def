@@ -35,6 +35,7 @@ EXPORTS
     D3DXCreateTexture
     D3DXCreateTextureFromFileExA
     D3DXCreateTextureFromFileInMemory
+    D3DXCreateTextureFromFileInMemoryEx
     D3DXCreateTorus
     D3DXDisassembleEffect
     D3DXFillTexture
