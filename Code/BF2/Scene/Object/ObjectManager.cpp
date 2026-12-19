@@ -2774,6 +2774,7 @@ void ObjectManager::updateObjects(float deltaTime, UpdateFreqencyType type, unsi
         else
             radius = 200.0f;
         const float radiusSq = radius * radius;
+        const bool lean = ::dice::hfe::mt::value(::dice::hfe::mt::TickLean) != 0;
         for (std::map<unsigned int, IObject*>::iterator it = m_updateObjects.begin();
              it != m_updateObjects.end(); )
         {
@@ -2783,17 +2784,23 @@ void ObjectManager::updateObjects(float deltaTime, UpdateFreqencyType type, unsi
             if (!(L::flags(object) & 1u) && object->getUpdateFrequencyType() == type)
             {
                 const unsigned int cid = object->getTemplate()->getClassID();
-                const Vec3& p = object->getAbsolutePosition();
-                const float dx = camera.m[12] - p.x;
-                const float dy = camera.m[13] - p.y;
-                const float dz = camera.m[14] - p.z;
-                if (radiusSq > dy * dy + dx * dx + dz * dz
-                    || cid == CID_EngineTemplate
+                const bool always = cid == CID_EngineTemplate
                     || cid == CID_GenericFireArmTemplate
                     || cid == CID_EffectBundleTemplate
                     || cid == CID_AirDraftEffectBundleTemplate
                     || cid == CID_WheelEffectBundleTemplate
-                    || tick >= m_clientUpdateTick)
+                    || tick >= m_clientUpdateTick;
+                bool inRange = false;
+                // [CHOSEN, not recovered] openbf2.mt.tickLean: retail works out the position also when it does not count.
+                if (!always || !lean)
+                {
+                    const Vec3& p = object->getAbsolutePosition();
+                    const float dx = camera.m[12] - p.x;
+                    const float dy = camera.m[13] - p.y;
+                    const float dz = camera.m[14] - p.z;
+                    inRange = radiusSq > dy * dy + dx * dx + dz * dz;
+                }
+                if (inRange || always)
                 {
                     {
                         const ::dice::hfe::detaillog::Scope detail(::dice::hfe::detaillog::KindUpdate,   // [TEMP]

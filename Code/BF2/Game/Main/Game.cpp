@@ -5,6 +5,8 @@
 
 #include "Game.h"
 
+#include "../../Core/Mt/MtSwitches.h"
+#include "../../Core/System.h"
 #include "../../Core/IBase.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/Ids.h"
@@ -986,6 +988,17 @@ float Game::getDeltaTime()
 
 void Game::updateTriggerManager(float dt)
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.mt.clientTriggers: the retail client simulates 30 ticks a second. A client with more ticks
+    // searches on every tick that begins a new 1/30 s. A host (listen server) keeps every tick.
+    if (::dice::hfe::mt::value(::dice::hfe::mt::ClientTriggers) && gameLogic && !gameLogic->isServer())
+    {
+        const double tickTime = WorldPref::getTickTime();
+        const int stride = tickTime > 0.0 ? static_cast<int>(1.0 / (30.0 * tickTime) + 0.5) : 1;
+        if (stride > 1 && static_cast<unsigned int>(WorldPref::getTickCount()) % static_cast<unsigned int>(stride))
+            return;
+    }
+#endif
     if (world::triggerManager)
         world::triggerManager->handleUpdate(dt, 0);
 }

@@ -758,8 +758,10 @@ bool GameClient::stepWorld(float dt)
     // reload state is replayed onto the vehicle they are in - but only for a vehicle the server is
     // actually ghosting to us.
     const long long sortStart = frametiming::simStart();                // [CHOSEN, not recovered]
-    const std::list<world::IPlayer*>& players =
-        world::playerManager->getPlayersSortedByScore();                // +0x40
+    // [CHOSEN, not recovered] openbf2.mt.tickLean: every player drives an own vehicle or seat, so the order does not matter.
+    const std::list<world::IPlayer*>& players = ::dice::hfe::mt::value(::dice::hfe::mt::TickLean)
+        ? world::playerManager->getPlayers()                            // +0x3C
+        : world::playerManager->getPlayersSortedByScore();              // +0x40
     frametiming::addNested(frametiming::SecESort, sortStart);           // [CHOSEN, not recovered]
     for (std::list<world::IPlayer*>::const_iterator it = players.begin();
          it != players.end(); ++it)

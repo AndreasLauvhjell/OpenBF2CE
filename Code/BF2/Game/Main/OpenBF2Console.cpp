@@ -452,6 +452,8 @@ BF2_MT_CONSOLE("mt.cullLoops", CullLoops)
 BF2_MT_CONSOLE("mt.passSlices", PassSlices)
 BF2_MT_CONSOLE("mt.heightClock", HeightClock)
 BF2_MT_CONSOLE("mt.tagCamera", TagCamera)
+BF2_MT_CONSOLE("mt.clientTriggers", ClientTriggers)
+BF2_MT_CONSOLE("mt.tickLean", TickLean)
 BF2_MT_CONSOLE("mt.deviceThread", DeviceThread)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
