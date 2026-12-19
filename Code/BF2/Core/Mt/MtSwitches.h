@@ -113,6 +113,10 @@ enum Item
     DeviceThread,       // 0|1  client, render 6: the Direct3D calls of the draw are made by the thread bf2-device (default 0: under test)
     FewCores,           // 0|1  client: with one physical core the spare thread (lists, HUD, extract, tail) is off (default 1)
     DeviceRestore,      // 0|1  client: a lost graphics device is restored by the game thread between two frames, not by the thread that presents (default 1; 0 hangs)
+    PassLights,         // 0|1  client, with passEarly: also in frames with point or spot lights, when everything of the previous draw that reads them is a finished list (default 1)
+    TextureRefs,        // 0|1  client: the light map references of the draw entries are counted per thread, not with two Direct3D calls per entry (default 1)
+    StreamClock,        // 0|1  client: the scan that loads meshes ahead runs 30 times a second, or at once when the camera jumps, not in every 4th frame (default 1)
+    CullLoops,          // 0|1  client: a tree part that is wholly in view is collected in one loop (default 1)
     ItemCount
 };
 
@@ -120,7 +124,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "deviceThread", "fewCores", "deviceRestore" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "deviceThread", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops" };
     return names[item];
 }
 
@@ -251,6 +255,10 @@ inline void initialise(Table& t)
     t.value[Domain] = 1;
     t.value[FewCores] = 1;
     t.value[DeviceRestore] = 1;
+    t.value[PassLights] = 1;
+    t.value[TextureRefs] = 1;
+    t.value[StreamClock] = 1;
+    t.value[CullLoops] = 1;
     std::memcpy(t.chosen, t.value, sizeof(t.chosen));
     const char* const start = std::getenv("BF2_MT");
     if (!start)

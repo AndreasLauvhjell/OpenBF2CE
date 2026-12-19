@@ -445,6 +445,10 @@ BF2_MT_CONSOLE("mt.frameRest", FrameRest)
 BF2_MT_CONSOLE("mt.fenceLimit", FenceLimit)
 BF2_MT_CONSOLE("mt.fewCores", FewCores)
 BF2_MT_CONSOLE("mt.deviceRestore", DeviceRestore)
+BF2_MT_CONSOLE("mt.passLights", PassLights)
+BF2_MT_CONSOLE("mt.textureRefs", TextureRefs)
+BF2_MT_CONSOLE("mt.streamClock", StreamClock)
+BF2_MT_CONSOLE("mt.cullLoops", CullLoops)
 BF2_MT_CONSOLE("mt.deviceThread", DeviceThread)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).

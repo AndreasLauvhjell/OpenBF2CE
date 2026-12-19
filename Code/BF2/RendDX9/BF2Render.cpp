@@ -315,11 +315,11 @@ static bool g_ringTerrainDone = false;
 
 // openbf2.mt.tailJobs [CHOSEN, not recovered]: the nametag update, the particle update and the terrain cull beside the
 // object pass (ObjectPassJobs.h SideJob) instead of after it. They do not touch what the object draws read or write.
-static void tailNametags(void*)         { geom::nametagManagerUpdateEarly(); }
-static void tailParticles(void* time)   { geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(*static_cast<const float*>(time)); }
-static void tailTerrain(void*)          { geom::terrainCullEarly(); }
+static void tailNametags(void*)         { const ::dice::hfe::mt::TraceScope trace("side: nametags"); geom::nametagManagerUpdateEarly(); }
+static void tailParticles(void* time)   { const ::dice::hfe::mt::TraceScope trace("side: particles"); geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(*static_cast<const float*>(time)); }
+static void tailTerrain(void*)          { const ::dice::hfe::mt::TraceScope trace("side: terrain cull"); geom::terrainCullEarly(); }
 // openbf2.mt.shadowEarly [CHOSEN, not recovered]: the object searches of the shadow maps, beside the object pass too.
-static void tailShadows(void*)          { geom::shadowGatherEarly(); }
+static void tailShadows(void*)          { const ::dice::hfe::mt::TraceScope trace("side: shadow search"); geom::shadowGatherEarly(); }
 static bool g_postPrepareLate = false;  // openbf2.mt.tailOverlap: viewUpdateStage only notes that postProductionPrepare is due
 static bool g_postPrepareToDraw = false;
 static bool g_hudPrepDone = false;      // openbf2.mt.hudJob: this frame's HUD update has run, right after the cull
@@ -437,6 +437,8 @@ struct FrameDrawLists
     }
 };
 static FrameDrawLists s_frameDrawLists[2];
+static const FrameDrawLists* s_postedLists = 0;     // game thread: the lists of the draw that was posted last, null without them
+
 static thread_local const DrawFrameValues* g_drawFrame = 0;
 static ViewSnapshot g_view2Snapshot[2];
 /// True on the draw thread while it draws a frame that carries its own number (RendDX9Draw.cpp: beginScene does not count then).
@@ -2495,9 +2497,11 @@ void streamTouchGeometry(Renderer* renderer);
 // [CHOSEN, not recovered] 004F "preload": retail scans every frame. The scan only loads ahead and refreshes use
 // stamps that are good for m_dword748 (10) frames, so it runs every 4th frame, and at once when the camera jumped
 // more than 5 m or turned more than about 10 degrees since the last scan.
+// openbf2.mt.streamClock: 30 times a second instead of every 4th frame, so that a high frame rate does not buy more scans.
 bool streamScanDue(const float* cameraMatrix)
 {
     static int framesSince = 0;
+    static long long lastScan = 0;
     static float position[3];
     static float look[3];
     if (!::dice::hfe::perfcache::on(::dice::hfe::perfcache::Preload))
@@ -2509,12 +2513,16 @@ bool streamScanDue(const float* cameraMatrix)
     const float dy = cameraMatrix[13] - position[1];
     const float dz = cameraMatrix[14] - position[2];
     const float facing = cameraMatrix[8] * look[0] + cameraMatrix[9] * look[1] + cameraMatrix[10] * look[2];
-    if (++framesSince < 4 && dx * dx + dy * dy + dz * dz < 25.0f && facing > 0.985f)
+    ++framesSince;
+    const long long now = ::dice::hfe::mt::nowNs();
+    const bool waits = ::dice::hfe::mt::value(::dice::hfe::mt::StreamClock) ? now - lastScan < 33000000ll : framesSince < 4;
+    if (waits && dx * dx + dy * dy + dz * dz < 25.0f && facing > 0.985f)
     {
         ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::Preload);
         return false;
     }
     framesSince = 0;
+    lastScan = now;
     for (int i = 0; i < 3; ++i)
     {
         position[i] = cameraMatrix[12 + i];
@@ -3546,6 +3554,21 @@ void Renderer::buildDrawListsJob(void* p)
     ::dice::hfe::mt::onHudJob() = false;
 }
 
+/// openbf2.mt.passLights: the draw that was posted last reads nothing of the light lists any more. What reads them (shadow maps,
+/// particles, terrain, undergrowth, decals, roads) are finished lists, and the queue entries carry the light values.
+static bool postedDrawIsPastLights(Renderer* self)
+{
+    const FrameDrawLists* const lists = s_postedLists;
+    return ::dice::hfe::mt::value(::dice::hfe::mt::PassLights) && lists && lists->ready.load(std::memory_order_acquire) == kListsDone
+        && lists->hasSky
+        && (lists->hasParticles || !self->sw(1695) || !geom::g_ParticleSystemManager)
+        && (lists->hasDecals || !self->sw(1696) || !geom::g_DecalManager)
+        && (lists->hasRoads || !self->sw(1700) || !geom::g_RoadCompiledRenderer)
+        && (lists->hasTerrain || !self->sw(1701) || !geom::g_Terrain)
+        && (lists->hasGrass || !self->sw(1702) || !geom::g_UndergrowthSystem)
+        && (lists->hasOvergrowth || !self->sw(1703) || !g_OverGrowth);
+}
+
 void Renderer::presentTail(bool doPresent)
 {
     if (doPresent)
@@ -3728,13 +3751,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // openbf2.mt.passEarly: the previous draw is still in its world passes here. Its entries own copies of the object blocks and
         // bones (packet), its queues and pools are the other side, so this frame's object jobs may run beside it. The wait for
         // phase 2 moves into the object pass, between the jobs and the part that writes what the draw reads (ObjectPassJobs.h).
-        // Both frames need the packet. A frame with dynamic lights keeps the old order: their lists are not doubled.
+        // Both frames need the packet. The lists of the dynamic lights are not doubled: with lights the previous draw must be past them.
         static bool s_previousPacket = false;
         const bool packetOn = ::dice::hfe::mt::value(::dice::hfe::mt::Packet) != 0;
         const bool passEarly = ringSafeMode == 2 && ::dice::hfe::mt::value(::dice::hfe::mt::PassEarly) && packetOn && s_previousPacket
             && ::dice::hfe::mt::value(::dice::hfe::mt::ObjectJobs) && ::dice::hfe::mt::value(::dice::hfe::mt::RingObjects)
             && ::dice::hfe::mt::value(::dice::hfe::mt::ObjectsEarly) && sw(1693) && m_objectDrawer && !isExpansionPack()
-            && geom::lightFrameIsEmpty();
+            && (geom::lightFrameIsEmpty() || postedDrawIsPastLights(this));
         s_previousPacket = packetOn;
         struct DrawGate
         {
@@ -4160,6 +4183,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 ::dice::hfe::mt::closeDrawGate();
             g_drawReadsParticles.store(!drawLists || listJob || !drawLists->hasParticles, std::memory_order_release);
             g_particlesOnListJob.store(listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList), std::memory_order_release);
+            s_postedLists = drawLists;
             ::dice::hfe::mt::setDrawInFlight(true);
             if (drawLists && !listJob)
                 ::dice::hfe::mt::setDrawPhase(drawLists->complete ? 2 : 1);     // this draw never reads the poses: the tick may start at once

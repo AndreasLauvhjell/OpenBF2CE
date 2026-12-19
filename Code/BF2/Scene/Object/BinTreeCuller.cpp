@@ -11,6 +11,7 @@
 #include "../../Core/Ids.h"
 #include "../../Game/Objects/IObject.h"
 #include "ObjectPredicator.h"
+#include "../../Core/Mt/MtSwitches.h"     // openbf2.mt.cullLoops
 
 namespace dice {
 namespace hfe {
@@ -305,6 +306,43 @@ void BinTreeCuller::clear()
 // so a full-tree query intentionally inherits the previous query's filter.
 void BinTreeCuller::getAllObjects(Node* node)
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.mt.cullLoops: the same leaves in the same order, without a call per node.
+    const int kOpen = 128;
+    Node* open[kOpen];                      // right branches that wait
+    if (node->left && ::dice::hfe::mt::value(::dice::hfe::mt::CullLoops) != 0)
+    {
+        ObjectPredicator* const predicator = m_queryPredicator;
+        IObject* found[256];
+        int count = 0, waiting = 0;
+        for (;;)
+        {
+            while (node->left)
+            {
+                if (waiting == kOpen)
+                    break;
+                open[waiting++] = node->right;
+                node = node->left;
+            }
+            if (!node->left)
+            {
+                IObject* const object = node->payload.object;
+                if (!predicator || predicator->predicate(object))
+                    found[count++] = object;
+            }
+            if (count == 256 || waiting == 0 || node->left)
+            {
+                m_queryOut->insert(m_queryOut->end(), found, found + count);
+                count = 0;
+            }
+            if (node->left)
+                getAllObjects(node);        // deeper than the list of open branches: starts a new list
+            if (waiting == 0)
+                return;
+            node = open[--waiting];
+        }
+    }
+#endif
     if (node->isInternal())
     {
         getAllObjects(node->left);

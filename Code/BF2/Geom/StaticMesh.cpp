@@ -893,14 +893,8 @@ void staticMeshSetFirstCubeMap(void* material, void* cube)
 // counting - the shipped swap: `if (old != new) { old->Release(); slot = new; new->AddRef(); }`.
 void staticMeshSwapD3DTexture(void*& slot, IDirect3DBaseTexture9* incoming)
 {
-    IDirect3DBaseTexture9* const current = static_cast<IDirect3DBaseTexture9*>(slot);
-    if (current == incoming)
-        return;
-    if (current)
-        current->Release();
-    slot = incoming;
-    if (incoming)
-        incoming->AddRef();
+    if (slot != incoming)
+        dx9rend::textureSlotAssign(slot, incoming);
 }
 
 // The four lightmap-offset words this instance caches (+0x270..+0x27C) into an entry's

@@ -394,6 +394,10 @@ struct RenderQueueEntry
 // freshly constructed entry when it runs dry.  Zeroes lighting.tail10C and dword13C on the way out.
 RenderQueueEntry* renderEntryPoolAcquire();
 
+/// [CHOSEN, not recovered] A texture slot of an entry gets `incoming` (an IDirect3DBaseTexture9) and one reference of it, and gives up
+/// the reference of the texture it held. openbf2.mt.textureRefs, RenderQueues.cpp.
+void textureSlotAssign(void*& slot, IUnknown* incoming);
+
 // sub_10041A70, PE 0x10041A70.  Route an entry to its queue: bit 0 transparent, bit 1 first-person,
 // bit 2 the delta (point-light) pass.  Index 0 and 4 go to the entry's shader's OWN queue; every
 // other index is a fixed table queue (RSMTTransparency .. RSMTDelta1PersonTransparency).

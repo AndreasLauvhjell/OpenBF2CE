@@ -394,7 +394,8 @@ void objectDrawerSort(ObjectDrawerSet& set)
     {
         static std::vector<ObjectDrawerKeyed> keyed;             // game thread only, reused
         const std::size_t count = static_cast<std::size_t>(last - first);
-        keyed.resize(count);
+        if (keyed.size() < count)
+            keyed.resize(count);
         for (std::size_t i = 0; i < count; ++i)
         {
             void* const geometry = world::object_detail::LayoutAccess::geometry(first[i]);

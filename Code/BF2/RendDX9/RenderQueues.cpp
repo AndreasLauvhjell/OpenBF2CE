@@ -2382,7 +2382,90 @@ void destroyPoolEntries(RenderEntryPool& pool)
     }
 }
 void passJobsDestroyPools();        // the entry pools of the object pass jobs, defined below
+
+// openbf2.mt.textureRefs [CHOSEN, not recovered]: the reference that an entry takes on its light map is counted here first.
+// Direct3D 9 takes the device lock in AddRef and Release, and the object pass calls them for several threads at once. A thread
+// keeps the references it gives up for the next entry that needs the same texture.
+struct TextureSpares
+{
+    enum { Slots = 128, Most = 256 };
+    struct Spare { IUnknown* texture; unsigned int count; };    // `count` references of the texture that no entry holds
+    Spare spare[Slots];
+};
+const int kSpareTables = 24;                // the pool threads, the game thread, the draw and spare threads
+TextureSpares g_textureSpares[kSpareTables];
+std::atomic<int> g_textureSparesUsed(0);
+
+TextureSpares* ownTextureSpares()
+{
+    static thread_local TextureSpares* own = 0;
+    static thread_local bool asked = false;
+    if (!asked)
+    {
+        asked = true;
+        const int index = g_textureSparesUsed.fetch_add(1);
+        own = index < kSpareTables ? &g_textureSpares[index] : 0;
+    }
+    return own;
+}
 } // anonymous namespace
+
+/// The slot holds one reference of its texture. Any thread; the slot belongs to the caller.
+void textureSlotAssign(void*& slot, IUnknown* incoming)
+{
+    IUnknown* const current = static_cast<IUnknown*>(slot);
+    if (current == incoming)
+        return;
+    TextureSpares* const own = ::dice::hfe::mt::value(::dice::hfe::mt::TextureRefs) ? ownTextureSpares() : 0;
+    if (!own)
+    {
+        if (current)
+            current->Release();
+        slot = incoming;
+        if (incoming)
+            incoming->AddRef();
+        return;
+    }
+    slot = incoming;
+    if (incoming)
+    {
+        TextureSpares::Spare& spare = own->spare[(reinterpret_cast<uintptr_t>(incoming) * 2654435761u >> 16) % TextureSpares::Slots];
+        if (spare.texture == incoming && spare.count)
+            --spare.count;
+        else
+            incoming->AddRef();
+    }
+    if (current)
+    {
+        TextureSpares::Spare& spare = own->spare[(reinterpret_cast<uintptr_t>(current) * 2654435761u >> 16) % TextureSpares::Slots];
+        if (spare.texture != current)
+        {
+            for (; spare.count; --spare.count)
+                spare.texture->Release();
+            spare.texture = current;
+        }
+        if (spare.count < TextureSpares::Most)
+            ++spare.count;
+        else
+            current->Release();
+    }
+}
+
+/// Gives the kept references back, before a device reset and before the entries are destroyed. Game thread, while no job and
+/// no draw runs. Other threads (openbf2.mt.deviceRestore 0) leave them: a job may run then.
+void textureSlotsDropSpares()
+{
+    if (!::dice::hfe::mt::onGameThread())
+        return;
+    for (int i = 0; i < kSpareTables; ++i)
+        for (int k = 0; k < TextureSpares::Slots; ++k)
+        {
+            TextureSpares::Spare& spare = g_textureSpares[i].spare[k];
+            for (; spare.count; --spare.count)
+                spare.texture->Release();
+            spare.texture = 0;
+        }
+}
 
 // PE 0x1000AE38..0x1000AE50 with the pool destructor 0x1000C5B0, inlined there: each built entry
 // frees its light record (+0x128, freed without a destructor) and clears the pointer, republishes
@@ -2393,6 +2476,7 @@ void destroyRenderEntryPool()
     ::dice::hfe::mt::RenderThread::instance().shutdown();   // [TEMP] 005 step 4: the render thread ends with the pool
     ::dice::hfe::mt::RenderThread::extract().shutdown();
     deviceStreamShutdown();
+    textureSlotsDropSpares();
     for (unsigned int side = 0; side < 2; ++side)
     {
     RenderEntryPool* const pool = static_cast<RenderEntryPool*>(side ? g_renderEntryPoolSide1 : g_renderEntryPool);

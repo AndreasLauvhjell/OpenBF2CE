@@ -80,6 +80,7 @@ bool shaderManagerInit(void* base);
 void videoOptionsDestruct(void* base);
 // The teardown owners RendDX9_shutdownD3DSubsystems calls, each in its own TU.
 void destroyRenderEntryPool();   // RenderQueues.cpp - dword_1023DE08
+void textureSlotsDropSpares();    // RenderQueues.cpp
 void destroyRenderQueues();      // RenderQueues.cpp - sub_10041A50
 namespace Ra { void raReleaseVertexDeclarations(); }   // Ra/RaVertexStreams.cpp - sub_1004A080
 namespace Ra { void destroyEffectManager(); }           // Ra/EffectManager.cpp
@@ -1989,6 +1990,7 @@ void noteResetSuccess(RendDX9Base* b)
 bool resetDevice(void* renderer)
 {
     ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // 005 render 4: never reset under a running draw
+    textureSlotsDropSpares();                                              // openbf2.mt.textureRefs
     RendDX9Base* const b = baseOf(renderer);
     const HRESULT hr = b->device->Reset(&b->pp);
 

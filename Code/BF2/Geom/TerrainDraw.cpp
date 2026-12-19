@@ -1913,13 +1913,7 @@ void Terrain::drawWaterCell(float x0, float z0, float x1, float z1, void* lightm
         {
             IUnknown* const base = static_cast<dx9rend::EngineTexture*>(lightmap)->baseTexture;
             if (slot != base)
-            {
-                if (slot)
-                    slot->Release();
-                slot = base;
-                if (base)
-                    base->AddRef();
-            }
+                dx9rend::textureSlotAssign(entry->lighting.lightMap.value, base);
         }
         else if (slot)
         {
