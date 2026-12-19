@@ -106,6 +106,7 @@ extern void* g_shaderManager;
 // G3: BF2Render.cpp, dword_10258F38 - the level-scoped OverGrowth (created by the ECCore CEPreLoad
 // arm, deleted and nulled by CEUnloadLevel). The directional pass calls its +0x38 unguarded.
 extern void* g_OverGrowth;
+void renderPacketRefreshShadows(const Mat4& projection, const Mat4& trapezoid, const Mat4& occluder);   // RenderQueues.cpp
 }
 
 namespace world {
@@ -5732,6 +5733,15 @@ void finalizeShadowRecords(void* manager)
         record.atlasBounds[2] = 1.0f;
         record.atlasBounds[3] = 1.0f;
     }
+
+    // openbf2.mt.shadowFresh: every complete sun record holds the same three matrices. A first-person record without a drawn
+    // shadow stays incomplete (buildDirectionalRecord returned early).
+    for (unsigned int i = 0; i < count; ++i)
+        if (!records[i].flags448[0] || lm(manager).firstPersonShadows)
+        {
+            dx9rend::renderPacketRefreshShadows(records[i].matrices[4], records[i].matrices[7], records[i].matrices[5]);
+            break;
+        }
 
     std::vector<LightShadowRecord>& secondary = lm(manager).secondaryRecords;
     records = secondary.data();

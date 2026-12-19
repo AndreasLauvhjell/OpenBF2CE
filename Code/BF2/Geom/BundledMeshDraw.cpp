@@ -465,6 +465,7 @@ void BundledMesh::draw(void*,void*,void*)
                 std::memcpy(&m_parameters.shadowProjMat.value,&record->matrices[4],64);     // +0x2F8
                 std::memcpy(&m_parameters.shadowTrapMat.value,&record->matrices[7],64);     // +0x3B8
                 std::memcpy(&m_parameters.shadowOccProjMat.value,&record->matrices[5],64);  // +0x338
+                dx9rend::passjobs::noteShadowBlock(&m_parameters,false);                    // openbf2.mt.shadowFresh
             }
         }
         if(slot<bool>(dx9rend::g_Renderer,0xAC))

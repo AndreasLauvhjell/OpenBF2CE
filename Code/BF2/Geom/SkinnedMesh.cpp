@@ -1954,6 +1954,7 @@ void SkinnedMesh::draw(void*, void*, void*)
                 std::memcpy(ra.shadowProjMat.value, &caster->matrices[4], sizeof(Mat4));    // +0x438
                 std::memcpy(ra.shadowTrapMat.value, &caster->matrices[7], sizeof(Mat4));    // +0x4C0
                 std::memcpy(ra.shadowOccProjMat.value, &caster->matrices[5], sizeof(Mat4)); // +0x47C
+                dx9rend::passjobs::noteShadowBlock(&ra, false);                             // openbf2.mt.shadowFresh
             }
         }
 

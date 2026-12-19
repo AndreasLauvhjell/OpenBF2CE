@@ -1949,6 +1949,7 @@ void StaticMesh::updateObjectParameters()
         Mat4 trapezoid = Mat4::getIdentity();
         trapezoid.fullMult(*m_transform, caster->matrices[7]);                  // +0x3B8
         std::memcpy(op.shadowTrapMat.value, trapezoid.m, sizeof(op.shadowTrapMat.value));
+        dx9rend::passjobs::noteShadowBlock(&op, true);      // openbf2.mt.shadowFresh
     }
 }
 

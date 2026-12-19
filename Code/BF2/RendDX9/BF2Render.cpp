@@ -343,6 +343,7 @@ static bool g_eventsPending = false;      // drawStage left the frame events to 
 static bool g_destroyDrainPending = false;  // the last frame was overlapped: objects the tick wanted to free may be waiting
 static bool g_streamTickPending = false;  // renderFrame left geometryStreamTick to the next frame
 void renderPacketEndFrame();
+void renderPacketNewShadowNotes();
 void renderRingSetSide(unsigned int side, int arena);   // [CHOSEN, not recovered] 005 render 6 row 2, RenderQueues.cpp
 unsigned int renderRingSide();
 int renderRingNewestArena();
@@ -3190,6 +3191,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                         && static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer == 0 && geom::g_Terrain != 0;
     ::dice::hfe::mt::segMark(::dice::hfe::mt::SegRenderSetup);   // [TEMP]
     renderRingSetSide(ringFrame ? (++s_ringFrame & 1u) : 0u, -1);
+    renderPacketNewShadowNotes();                      // openbf2.mt.shadowFresh
     if (ringFrame)
     {
         hostCalls::systemFrameBegin();                 // frame begin moves in front of the cull; the call below is skipped

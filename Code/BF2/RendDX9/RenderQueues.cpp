@@ -2660,8 +2660,16 @@ struct PacketBones
     std::vector<float>        data;
 };
 
+// openbf2.mt.shadowFresh: a block of the arena with sun shadow matrices, see renderPacketRefreshShadows.
+struct PacketShadowBlock
+{
+    void* block;            // Ra::RaObjectParameters
+    bool  withWorld;
+};
+
 struct PacketArena
 {
+    std::vector<PacketShadowBlock> shadowBlocks;    // of this frame
     std::vector<void*>         blocks;      // constructed Ra::RaObjectParameters, kept for reuse
     unsigned int               used;        // handed out this frame
     std::vector<PacketBones*>  bones;       // kept for reuse
@@ -2708,6 +2716,7 @@ std::unordered_set<const void*>   g_packetBlocks;     // every block of both are
 std::unordered_set<const void*>   g_packetBonePointers;   // every bone pointer array of both arenas
 std::unordered_map<const void*, void*> g_packetCopies;     // live block -> copy, valid for the extract sweep of one frame
 std::unordered_map<uintptr_t, uintptr_t> g_packetBoneCopies; // live pointer array -> copy, same lifetime
+std::unordered_map<const void*, bool> g_shadowNotes;    // noteShadowBlock outside the pass jobs: live block -> withWorld. Game thread; cleared per frame
 
 // The pair {a = address of an array of matrix pointers, b = count} is replaced by the address of a packet-owned
 // array pointing at packet-owned copies of the matrices. `cache` shares one copy between holders that name the same
@@ -2812,6 +2821,15 @@ void* packetNewBlock(const void* live, bool cache, bool bones)
     if (arena.blocks.size() != before)
         g_packetBlocks.insert(copy);
     Ra::raObjectParametersAssignValues(copy, live);
+    if (!g_shadowNotes.empty())
+    {
+        const std::unordered_map<const void*, bool>::const_iterator note = g_shadowNotes.find(live);
+        if (note != g_shadowNotes.end())
+        {
+            const PacketShadowBlock shadowBlock = { copy, note->second };
+            arena.shadowBlocks.push_back(shadowBlock);
+        }
+    }
     Ra::RaObjectParameters& block = *static_cast<Ra::RaObjectParameters*>(copy);
     if (bones)
         packetCopyBones(block.geomBones.a, block.geomBones.b, cache);
@@ -2909,6 +2927,7 @@ void renderPacketExtractQueues()
     ++g_packetFrame;
     g_packetArena[g_packetFrame & 1u].used = 0;
     g_packetArena[g_packetFrame & 1u].bonesUsed = 0;
+    g_packetArena[g_packetFrame & 1u].shadowBlocks.clear();
     passJobsNewPacketFrame(g_packetFrame & 1u);
     // Serial packet: the previous frame is finished, so its bone arrays are no longer packet copies in use.
     // (A render thread will need a per-arena set instead.)
@@ -3012,6 +3031,47 @@ void renderPacketLateEntry(RenderQueueEntry* entry)
     packetExtractEntry(entry, false);
 }
 
+// [CHOSEN, not recovered] openbf2.mt.shadowFresh. Retail draws the shadow maps and then builds the entries. The frame ring
+// builds the entries first, so they hold the sun shadow matrices of the frame before: with a moving camera the shadow on an
+// object was a few texels off. All sun shadow records of a frame share the three matrices (XpLightManager.cpp,
+// finalizeShadowRecords), so the draw writes the new ones into the packet's own blocks. Draw thread, after the shadow maps.
+void renderPacketNewShadowNotes() { g_shadowNotes.clear(); }        // game thread, start of the frame
+
+namespace {
+void refreshShadowBlocks(const std::vector<PacketShadowBlock>& blocks, const Mat4& projection, const Mat4& trapezoid,
+                         const Mat4& occluder)
+{
+    for (std::size_t i = 0; i < blocks.size(); ++i)
+    {
+        Ra::RaObjectParameters& block = *static_cast<Ra::RaObjectParameters*>(blocks[i].block);
+        if (blocks[i].withWorld)
+        {
+            Mat4 world = Mat4::getIdentity();
+            std::memcpy(world.m, block.world.value, sizeof(world.m));
+            Mat4 product = Mat4::getIdentity();
+            product.fullMult(world, projection);
+            std::memcpy(block.shadowProjMat.value, product.m, sizeof(product.m));
+            product.fullMult(world, trapezoid);
+            std::memcpy(block.shadowTrapMat.value, product.m, sizeof(product.m));
+            continue;
+        }
+        std::memcpy(block.shadowProjMat.value, projection.m, sizeof(projection.m));
+        std::memcpy(block.shadowTrapMat.value, trapezoid.m, sizeof(trapezoid.m));
+        std::memcpy(block.shadowOccProjMat.value, occluder.m, sizeof(occluder.m));
+    }
+}
+}
+void passJobsRefreshShadows(unsigned int arena, const Mat4& projection, const Mat4& trapezoid, const Mat4& occluder);
+
+void renderPacketRefreshShadows(const Mat4& projection, const Mat4& trapezoid, const Mat4& occluder)
+{
+    if (!g_renderPacketActiveSide[t_ringSide & 1u] || !::dice::hfe::mt::value(::dice::hfe::mt::ShadowFresh))
+        return;
+    const unsigned int arena = packetArenaIndex();
+    refreshShadowBlocks(g_packetArena[arena].shadowBlocks, projection, trapezoid, occluder);
+    passJobsRefreshShadows(arena, projection, trapezoid, occluder);
+}
+
 void renderPacketEndFrame()
 {
     g_renderPacketActiveSide[t_ringSide & 1u] = false;
@@ -3081,6 +3141,7 @@ struct Context
     std::vector<Op>        ops;
     std::vector<BlockCopy> blocks;          // of the current object
     std::vector<BoneCopy>  bones;
+    std::vector<BlockCopy> shadowNotes;     // of the current object: live block, bones = withWorld
     std::vector<void*>     newBlocks;       // blocks built in this pass, for g_packetBlocks
     long long              entryCount;      // [TEMP] counters for the mt log
     long long              blockCount;
@@ -3199,6 +3260,13 @@ void finishObject(Context& c, unsigned int firstOp)
             if (arena.blocks.size() != before)
                 c.newBlocks.push_back(made.copy);
             Ra::raObjectParametersAssignValues(made.copy, made.live);
+            for (std::size_t k = c.shadowNotes.size(); k-- > 0;)
+                if (c.shadowNotes[k].live == made.live)
+                {
+                    const PacketShadowBlock shadowBlock = { made.copy, c.shadowNotes[k].bones != 0 };
+                    arena.shadowBlocks.push_back(shadowBlock);
+                    break;
+                }
             c.blocks.push_back(made);
             found = &c.blocks.back();
             ++c.blockCount;
@@ -3220,6 +3288,7 @@ void drawItem(const Pass& pass, Context& c, unsigned int index)
     Item& item = g_items[index];
     item.context = &c;
     item.firstOp = static_cast<unsigned int>(c.ops.size());
+    c.shadowNotes.clear();
     t_context = &c;
     pass.draw(pass.user, index);
     t_context = 0;
@@ -3345,6 +3414,19 @@ void call(CallFn function, void* a, void* b)
     }
     const Op op = { OpCall, a, reinterpret_cast<uintptr_t>(b), function };
     t_context->ops.push_back(op);
+}
+
+void noteShadowBlock(const void* objectParameters, bool withWorld)
+{
+    if (!::dice::hfe::mt::value(::dice::hfe::mt::ShadowFresh) || !::dice::hfe::mt::value(::dice::hfe::mt::Packet))
+        return;
+    if (!t_context)
+    {
+        g_shadowNotes[objectParameters] = withWorld;
+        return;
+    }
+    const BlockCopy note = { objectParameters, 0, withWorld ? 1u : 0u };
+    t_context->shadowNotes.push_back(note);
 }
 
 void setAllowed(bool value) { g_allowed = value; }
@@ -3552,6 +3634,14 @@ void passJobsResetPools(unsigned int side)
         passjobs::g_contexts[i].pool[side & 1u].next = 0;
 }
 
+void passJobsRefreshShadows(unsigned int arena, const Mat4& projection, const Mat4& trapezoid, const Mat4& occluder)
+{
+    if (!passjobs::g_contexts)
+        return;
+    for (unsigned int i = 0; i < passjobs::kContexts; ++i)
+        refreshShadowBlocks(passjobs::g_contexts[i].packet[arena].shadowBlocks, projection, trapezoid, occluder);
+}
+
 namespace {
 
 RenderEntryPool* passJobsPool()
@@ -3568,6 +3658,7 @@ void passJobsNewPacketFrame(unsigned int arena)
     {
         passjobs::g_contexts[i].packet[arena].used = 0;
         passjobs::g_contexts[i].packet[arena].bonesUsed = 0;
+        passjobs::g_contexts[i].packet[arena].shadowBlocks.clear();
     }
 }
 

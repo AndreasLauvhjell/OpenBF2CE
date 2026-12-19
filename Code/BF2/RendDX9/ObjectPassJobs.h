@@ -55,6 +55,11 @@ inline void write(unsigned char& target, unsigned char value)
     call(&storeByte, &target, reinterpret_cast<void*>(static_cast<std::size_t>(value)));
 }
 
+/// openbf2.mt.shadowFresh. The mesh draw copied the sun shadow matrices of its record into this object parameter block
+/// (Ra::RaObjectParameters). withWorld: multiplied by the block's world matrix, and without the occluder matrix.
+/// Call before the entries of the block are queued.
+void noteShadowBlock(const void* objectParameters, bool withWorld);
+
 /// True: the draw of item `index` may run on a worker. Called on a worker; must not change anything.
 typedef bool (*TestFn)(void* user, unsigned int index);
 typedef void (*DrawFn)(void* user, unsigned int index);
