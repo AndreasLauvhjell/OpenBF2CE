@@ -16,6 +16,7 @@
 #include "Game/IModInfo.h"
 #include "Game/SingletonServer.h"
 #include "Game/Utility/Vars.h"
+#include "Core/Mt/EditorJobs.h"
 #include "Game/Objects/IObject.h"
 #include "Game/Objects/Game/SupplyDropManager.h"
 #include "Game/Objects/Fx/PersistentExplosionEffectManager.h"
@@ -222,6 +223,7 @@ bool EngineHost::boot(const EngineConfig& config)
 
     // WinMain: the System singleton first. BF2Engine's constructor then creates the ClassManager,
     // publishes the bf2Engine global and builds the tick calculator and demo objects.
+    logLine(LogLevel::Info, "engine: %d worker threads for the long operations (BF2_EDITOR_MT=workers=N)", dice::hfe::mt::startEditorPool());
     logLine(LogLevel::Info, "engine: System, BF2Engine");
     g_system = new System();
     m_engine = new BF2Engine(0);            // no BF2 owner: the editor is the host

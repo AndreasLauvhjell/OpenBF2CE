@@ -26,6 +26,7 @@
 #include "../XpLightManager.h"
 
 #include "../../Core/System.h"
+#include "../../Core/Mt/EditorJobs.h"      // the trace on the job pool
 #include "../../Math/Frustum.h"
 #include "../../Math/Ray3.h"
 #include "../../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
@@ -1387,7 +1388,8 @@ void LightmapGeneration::queryOccluderNode(const Frustum& frustum, OccluderNode*
 // PE 0x100A79C0
 void LightmapGeneration::occludersInFrustum(const Frustum& frustum, std::vector<OccluderRecord*>* out)
 {
-    static std::vector<OccluderRecord*> s_candidates;
+    // [CHOSEN, not recovered] One list per thread: the trace calls this from the job pool.
+    static thread_local std::vector<OccluderRecord*> s_candidates;
     s_candidates.resize(0);
     queryOccluderNode(frustum, m_occluderTree, &s_candidates, 0);
     for (unsigned int i = 0; i < s_candidates.size(); ++i)
@@ -2616,6 +2618,180 @@ bool LightmapGeneration::traceColour(OccluderRecord* record, int objectIndex, in
     return sampleable->destroyLightSampler(sampler);
 }
 
+// [CHOSEN, not recovered] The trace's work per tile (one light seen from one sample) in two halves. Retail does both
+// tile by tile; here the first half of the whole batch runs first, because it only computes: the response, the tile's
+// view matrix, and the occluders that view holds. It can run on the job pool (BF2_EDITOR_MT trace=0: on this thread).
+// The second half draws, in retail's order. Each tile has its own record, so the split changes no value.
+struct LightmapGeneration::TraceTile
+{
+    unsigned char                  draw;        // 0: no tile (culled, or the result is known)
+    Mat4                           view;
+    std::vector<OccluderRecord*>   occluders;
+};
+
+struct LightmapGeneration::TraceBatch
+{
+    struct View { float fov, aspect, nearPlane, farPlane; Mat4 matrix; };
+
+    LightmapGeneration*   self;
+    const OccluderRecord* record;
+    bool                  worldSpace;
+    Vec3                  cameraPosition;
+    unsigned int          count;                // samples in this batch
+    LightSample*          samples;
+    float*                results;
+    std::vector<View>     views;                // per light
+    std::vector<TraceTile> tiles;               // per light and sample, as `results`
+    // the read-back half
+    const unsigned char*  pixels;
+    unsigned int          tileSize;
+    unsigned int          tilesPerRow;
+    std::vector<unsigned int> lit;              // per tile: the sum of its pixels' colour bytes
+};
+
+void LightmapGeneration::prepareTraceTiles(void* context, unsigned begin, unsigned end)
+{
+    TraceBatch& batch = *static_cast<TraceBatch*>(context);
+    for (unsigned s = begin; s < end; ++s)
+        batch.self->prepareTraceSample(batch, s);
+}
+
+void LightmapGeneration::prepareTraceSample(TraceBatch& batch, unsigned int s)
+{
+    LightSample* const samples = batch.samples;
+    float* const results = batch.results;
+    const OccluderRecord* const record = batch.record;
+    const bool worldSpace = batch.worldSpace;
+    const Vec3& cameraPosition = batch.cameraPosition;
+    for (unsigned int lightNumber = 0; lightNumber < m_lights.size(); ++lightNumber)
+    {
+        const LightInfo* const light = &m_lights[lightNumber];
+        const unsigned int slot = batch.count * lightNumber + s;
+        TraceTile& tile = batch.tiles[slot];
+        tile.draw = 0;
+        LightSample sample = samples[s];
+        if (_isnan(sample.position.x) || _isnan(sample.position.y)
+            || _isnan(sample.position.z) || _isnan(sample.normal.x)
+            || _isnan(sample.normal.y) || _isnan(sample.normal.z))
+            continue;
+        if (sample.triangle != 0xFFFFFFFFu && light->facing.test(sample.triangle))
+        {
+            results[slot] = 0.0f;
+            continue;
+        }
+        const float offset = m_sampleOffset;
+        sample.position.x = sample.normal.x * offset + sample.position.x;
+        sample.position.y = offset * sample.normal.y + sample.position.y;
+        sample.position.z = offset * sample.normal.z + sample.position.z;
+        if (!worldSpace)
+        {
+            const float* const m = record->transform.m;
+            const Vec3 p = sample.position;
+            sample.position.x = ((p.z * m[8] + p.y * m[4]) + p.x * m[0]) + m[12];
+            sample.position.y = ((p.z * m[9] + p.y * m[5]) + p.x * m[1]) + m[13];
+            sample.position.z = ((p.z * m[10] + p.y * m[6]) + p.x * m[2]) + m[14];
+        }
+        if (m_shadowsNearCamera >= 0.0f)
+        {
+            const float dx = cameraPosition.x - sample.position.x;
+            const float dy = cameraPosition.y - sample.position.y;
+            const float dz = cameraPosition.z - sample.position.z;
+            const float limit = m_shadowsNearCamera;
+            if (limit * limit < (dx * dx + dz * dz) + dy * dy)
+            {
+                samples[s].done = 1;
+                samples[s].directlyLit = 0;
+                continue;
+            }
+        }
+        if (!worldSpace)
+        {
+            const float* const m = record->transform.m;
+            const Vec3 n = sample.normal;
+            sample.normal.x = (n.z * m[8] + n.y * m[4]) + n.x * m[0];
+            sample.normal.y = (n.z * m[9] + n.y * m[5]) + n.x * m[1];
+            sample.normal.z = (n.z * m[10] + n.y * m[6]) + n.x * m[2];
+        }
+        const float facingLight = (sample.normal.z * light->direction.z
+                                   + sample.normal.y * light->direction.y)
+                                  + sample.normal.x * light->direction.x;
+        if (m_noPhongAngle)
+            results[slot] = facingLight > 0.1f ? 1.0f : 0.0f;
+        else
+            results[slot] = storeResponse(clampResponse(responseCurve(m_phongAngleMode, facingLight)));
+
+        Mat4 view = batch.views[lightNumber].matrix;
+        if (light->isLocal)
+        {
+            const float dx = light->position.x - sample.position.x;
+            const float dy = light->position.y - sample.position.y;
+            const float dz = light->position.z - sample.position.z;
+            const float distance = std::sqrt((dz * dz + dy * dy) + dx * dx);
+            const float t = distance / light->radius;
+            const float attenuation = clampUnit(1.0f - t * t);
+            const float inverse = 1.0f / distance;
+            const float toLightX = inverse * dx;
+            const float toLightY = dy * inverse;
+            const float toLightZ = inverse * dz;
+            if (m_noPhongAngle)
+                results[slot] = attenuation;
+            else
+                results[slot] = storeResponse(clampResponse(responseCurve(
+                    m_phongAngleMode,
+                    (sample.normal.x * toLightX + toLightZ * sample.normal.z)
+                        + toLightY * sample.normal.y)), attenuation);
+            const Vec3 target = { sample.position.x + toLightX,
+                                  toLightY + sample.position.y,
+                                  toLightZ + sample.position.z };
+            const Vec3 up = { 0.0f, 1.0f, 0.0f };
+            rendmath::calcLookAtMatrix(view, sample.position, target, up);
+        }
+        else
+        {
+            view.m[12] = sample.position.x;
+            view.m[13] = sample.position.y;
+            view.m[14] = sample.position.z;
+        }
+        tile.draw = 1;
+        tile.view = view;
+        tile.occluders.resize(0);
+        if (light->objectShadows)
+        {
+            // The frustum the light's render view builds for this matrix (RenderView::getFrustumPtr).
+            // The trace makes its views itself: always the perspective arm.
+            const TraceBatch::View& lens = batch.views[lightNumber];
+            Frustum frustum;
+            rendmath::frustumSetPerspective(frustum, lens.fov, lens.aspect, lens.nearPlane,
+                                            lens.nearPlane + lens.farPlane, view);
+            occludersInFrustum(frustum, &tile.occluders);
+        }
+    }
+}
+
+// Every tile's colour bytes summed, for the samples [begin, end).
+void LightmapGeneration::sumTraceTiles(void* context, unsigned begin, unsigned end)
+{
+    TraceBatch& batch = *static_cast<TraceBatch*>(context);
+    const unsigned int tileSize = batch.tileSize;
+    for (unsigned s = begin; s < end; ++s)
+    {
+        if (batch.samples[s].done)
+            continue;
+        for (unsigned int l = 0; l < batch.self->m_lights.size(); ++l)
+        {
+            const unsigned int slot = batch.count * l + s;
+            const unsigned char* line = batch.pixels
+                + (((slot / batch.tilesPerRow) * tileSize) * kTargetSize + (slot % batch.tilesPerRow) * tileSize) * 4;
+            unsigned int sum = 0;
+            for (unsigned int y = 0; y < tileSize; ++y, line += 4 * kTargetSize)
+                for (unsigned int x = 0; x < tileSize; ++x)
+                    sum += static_cast<unsigned int>(line[4 * x]) + line[4 * x + 1] + line[4 * x + 2];
+            batch.lit[slot] = sum;
+        }
+    }
+}
+
+
 // PE 0x100AB3C0.
 // The intensity trace. `record` null traces the terrain (block -1: every block from
 // m_firstBlock - 1, or the camera's block with onlyNearest); otherwise the record's geometry in its
@@ -2701,7 +2877,16 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
     dx9rend::IRenderView* const savedViewDup = renderer()->getRenderViewDup();    // +0x50
     unsigned int firstBlock = static_cast<unsigned int>(m_firstBlock - 1);
     unsigned int occluderPeak = 0;
-    std::vector<OccluderRecord*> occluders;
+    TraceBatch batch;                                       // the computing halves (prepareTraceTiles, sumTraceTiles)
+    batch.self = this;
+    batch.record = record;
+    batch.samples = samples;
+    batch.results = results;
+    batch.pixels = 0;
+    batch.tileSize = tileSize;
+    batch.tilesPerRow = tilesPerRow;
+    const bool traceJobs = mt::editorJobs("trace");
+    const bool traceLog = mt::editorOption("traceLog", 0) != 0;
     unsigned int totalSamples = 0;
     const Vec3& cameraPosition = *reinterpret_cast<const Vec3*>(&savedView->getViewMatrixPtr()->m[12]);
     if (block != -1)
@@ -2727,8 +2912,13 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
     unsigned int remainingTotal = totalSamples;
     const float startTime = static_cast<float>(g_system->getWallClockTime());   // System +0x18
     const bool worldSpace = !record || mat4ApproxEqual(record->transform, Mat4::getIdentity());
+    batch.worldSpace = worldSpace;
+    batch.cameraPosition = cameraPosition;
 
     IDirect3DDevice9* const device = renderDevice();
+    IDirect3DQuery9* flushQuery = 0;                        // hands the graphics card a batch's draws light by light
+    if (mt::editorOption("traceFlush", 1))
+        device->CreateQuery(D3DQUERYTYPE_EVENT, &flushQuery);
     IDirect3DSurface9* savedDepth;
     device->GetDepthStencilSurface(&savedDepth);                            // never released (shipped)
     unsigned char* const stats = static_cast<unsigned char*>(renderer()->getRenderStats());   // +0x6C
@@ -2905,104 +3095,48 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                             }
                         }
 
+                    }
+
+                    batch.count = count;
+                    batch.views.resize(m_lights.size());
+                    for (unsigned int l = 0; l < m_lights.size(); ++l)
+                    {
+                        dx9rend::IRenderView* const view = m_lights[l].renderView;
+                        TraceBatch::View& lens = batch.views[l];
+                        lens.fov = view->getFov();
+                        lens.aspect = view->getAspect();
+                        lens.nearPlane = view->getNearPlane();
+                        lens.farPlane = view->getFarPlane();
+                        lens.matrix = *view->getViewMatrixPtr();                    // +0x64
+                    }
+                    if (batch.tiles.size() < count * m_lights.size())
+                        batch.tiles.resize(count * m_lights.size());
+                    mt::editorFor(traceJobs, count, 8, &LightmapGeneration::prepareTraceTiles, &batch, "trace tiles");
+
+                    lightNumber = 0;
+                    for (LightInfo* light = m_lights.data(); light != m_lights.data() + m_lights.size();
+                         ++light, ++lightNumber)
+                    {
                         for (unsigned int s = 0; s < count; ++s)
                         {
-                            LightSample sample = samples[s];
-                            if (_isnan(sample.position.x) || _isnan(sample.position.y)
-                                || _isnan(sample.position.z) || _isnan(sample.normal.x)
-                                || _isnan(sample.normal.y) || _isnan(sample.normal.z))
-                                continue;
                             const unsigned int slot = count * static_cast<unsigned int>(lightNumber) + s;
-                            if (sample.triangle != 0xFFFFFFFFu && light->facing.test(sample.triangle))
-                            {
-                                results[slot] = 0.0f;
+                            TraceTile& tile = batch.tiles[slot];
+                            if (!tile.draw)
                                 continue;
-                            }
-                            const float offset = m_sampleOffset;
-                            sample.position.x = sample.normal.x * offset + sample.position.x;
-                            sample.position.y = offset * sample.normal.y + sample.position.y;
-                            sample.position.z = offset * sample.normal.z + sample.position.z;
-                            if (!worldSpace)
-                            {
-                                const float* const m = record->transform.m;
-                                const Vec3 p = sample.position;
-                                sample.position.x = ((p.z * m[8] + p.y * m[4]) + p.x * m[0]) + m[12];
-                                sample.position.y = ((p.z * m[9] + p.y * m[5]) + p.x * m[1]) + m[13];
-                                sample.position.z = ((p.z * m[10] + p.y * m[6]) + p.x * m[2]) + m[14];
-                            }
-                            if (m_shadowsNearCamera >= 0.0f)
-                            {
-                                const float dx = cameraPosition.x - sample.position.x;
-                                const float dy = cameraPosition.y - sample.position.y;
-                                const float dz = cameraPosition.z - sample.position.z;
-                                const float limit = m_shadowsNearCamera;
-                                if (limit * limit < (dx * dx + dz * dz) + dy * dy)
-                                {
-                                    samples[s].done = 1;
-                                    samples[s].directlyLit = 0;
-                                    continue;
-                                }
-                            }
-                            if (!worldSpace)
-                            {
-                                const float* const m = record->transform.m;
-                                const Vec3 n = sample.normal;
-                                sample.normal.x = (n.z * m[8] + n.y * m[4]) + n.x * m[0];
-                                sample.normal.y = (n.z * m[9] + n.y * m[5]) + n.x * m[1];
-                                sample.normal.z = (n.z * m[10] + n.y * m[6]) + n.x * m[2];
-                            }
-                            const float facingLight = (sample.normal.z * light->direction.z
-                                                       + sample.normal.y * light->direction.y)
-                                                      + sample.normal.x * light->direction.x;
-                            if (m_noPhongAngle)
-                                results[slot] = facingLight > 0.1f ? 1.0f : 0.0f;
-                            else
-                                results[slot] = storeResponse(clampResponse(responseCurve(m_phongAngleMode, facingLight)));
 
                             // The sample's tile of the target.
                             setViewport((slot % tilesPerRow) * tileSize, (slot / tilesPerRow) * tileSize,
                                         tileSize, tileSize, viewportMinZ, viewportMaxZ);
                             rendered = true;
-                            Mat4 view = *light->renderView->getViewMatrixPtr();      // +0x64
-                            if (light->isLocal)
-                            {
-                                const float dx = light->position.x - sample.position.x;
-                                const float dy = light->position.y - sample.position.y;
-                                const float dz = light->position.z - sample.position.z;
-                                const float distance = std::sqrt((dz * dz + dy * dy) + dx * dx);
-                                const float t = distance / light->radius;
-                                const float attenuation = clampUnit(1.0f - t * t);
-                                const float inverse = 1.0f / distance;
-                                const float toLightX = inverse * dx;
-                                const float toLightY = dy * inverse;
-                                const float toLightZ = inverse * dz;
-                                if (m_noPhongAngle)
-                                    results[slot] = attenuation;
-                                else
-                                    results[slot] = storeResponse(clampResponse(responseCurve(
-                                        m_phongAngleMode,
-                                        (sample.normal.x * toLightX + toLightZ * sample.normal.z)
-                                            + toLightY * sample.normal.y)), attenuation);
-                                const Vec3 target = { sample.position.x + toLightX,
-                                                      toLightY + sample.position.y,
-                                                      toLightZ + sample.position.z };
-                                const Vec3 up = { 0.0f, 1.0f, 0.0f };
-                                rendmath::calcLookAtMatrix(view, sample.position, target, up);
-                            }
-                            else
-                            {
-                                view.m[12] = sample.position.x;
-                                view.m[13] = sample.position.y;
-                                view.m[14] = sample.position.z;
-                            }
+                            const LightSample& sample = samples[s];
+                            const Mat4& view = tile.view;
                             light->renderView->setViewMatrix(view.m);
                             renderer()->setRenderView(light->renderView);           // +0x44
                             renderer()->setRenderViewDup(light->renderView);        // +0x4C
 
                             if (light->objectShadows)
                             {
-                                occluders.resize(0);
-                                occludersInFrustum(*light->renderView->getFrustumPtr(), &occluders);
+                                std::vector<OccluderRecord*>& occluders = tile.occluders;
                                 if (occluders.size() > static_cast<unsigned int>(light->maxOccluders))
                                     sortOccluders(&occluders, sample.position, light->maxOccluders);
                                 for (unsigned int o = 0; o < occluders.size(); ++o)
@@ -3088,6 +3222,9 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                             dx9rend::effectEnd(m_lightEffect);
                             dx9rend::stateManagerPop();
                         }
+                        // So it works on them while the next light's are recorded, not after the whole batch.
+                        if (flushQuery && flushQuery->Issue(D3DISSUE_END) == D3D_OK)
+                            flushQuery->GetData(0, 0, D3DGETDATA_FLUSH);
                     }
 
                     setViewport(0, 0, kTargetSize, kTargetSize, viewportMinZ, viewportMaxZ);
@@ -3112,6 +3249,10 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                             }
                             while (!lock);
                             pixels = static_cast<const unsigned char*>(lock->pBits);
+                            batch.pixels = pixels;
+                            if (batch.lit.size() < count * m_lights.size())
+                                batch.lit.resize(count * m_lights.size());
+                            mt::editorFor(traceJobs, count, 8, &LightmapGeneration::sumTraceTiles, &batch, "trace sums");
                         }
 
                         // Bit 0: GI darkened by the sun's term (the sun's tile at index -1 when no
@@ -3155,32 +3296,7 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                             {
                                 if (triangle != 0xFFFFFFFFu && light->facing.test(triangle))
                                     continue;
-                                unsigned int red = 0;
-                                unsigned int green = 0;
-                                unsigned int blue = 0;
-                                if (pixels)
-                                {
-                                    const unsigned int tileX = (slot % tilesPerRow) * tileSize;
-                                    unsigned int row = (slot / tilesPerRow) * tileSize;
-                                    const unsigned int rowEnd = row + tileSize;
-                                    const unsigned char* pixel = pixels + (row * kTargetSize + tileX) * 4;
-                                    for (;;)
-                                    {
-                                        for (unsigned int x = tileX; ; )
-                                        {
-                                            red += pixel[2];
-                                            green += pixel[1];
-                                            blue += pixel[0];
-                                            if (++x == tileX + tileSize)
-                                                break;
-                                            pixel += 4;
-                                        }
-                                        pixel += 4 * (kTargetSize + 1 - tileSize);
-                                        if (++row == rowEnd)
-                                            break;
-                                    }
-                                }
-                                const unsigned int lit = blue + green + red;
+                                const unsigned int lit = pixels ? batch.lit[slot] : 0;
                                 float contribution;
                                 if (light->intensity > 0.0f)
                                 {
@@ -3254,6 +3370,9 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                     const unsigned int primitives = *reinterpret_cast<unsigned int*>(stats + 0x1C0);
                     remainingInBlock -= count;
                     remainingTotal -= count;
+                    if (traceLog)
+                        std::fprintf(stderr, "[TEMP trace] batch: %u samples, %u lights, %u draws, %u triangles\n", count,
+                                     static_cast<unsigned int>(m_lights.size()), drawCalls, primitives);
                     const unsigned int done = totalSamples - remainingTotal;
                     const float doneSamples = static_cast<float>(done);
                     const float percent = doneSamples / static_cast<float>(totalSamples) * 100.0f;
@@ -3368,6 +3487,8 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
     renderer()->setRenderView(savedViewDup);         // the duplicate goes through +0x44 too (shipped)
     lightManagerSetRenderTargetTexture(0, 0);
     setViewport(viewportX, viewportY, viewportWidth, viewportHeight, viewportMinZ, viewportMaxZ);
+    if (flushQuery)
+        flushQuery->Release();
     lightManagerSetDepthStencil(savedDepth);
     (void)occluderPeak;
     return sampleable->destroyLightSampler(sampler);

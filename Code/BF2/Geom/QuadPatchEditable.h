@@ -240,6 +240,14 @@ public:
                                                      //         (every brush and commitLayer require it - R2)
     unsigned char           m_pad32B;
 
+    // [CHOSEN, not recovered] Lowest and highest vertex, in world units, of each of the 8 x 8 blocks that
+    // createLodIndices writes one after the other into LOD 0 of the index buffer (in that order).
+    enum { TraceBlocks = 64 };
+    float                   m_blockHeight[TraceBlocks][2];
+    // The blocks in the frustum, as one draw per run of neighbours in the index buffer. Answers the number of runs.
+    int visibleBlocks(const Frustum& frustum, unsigned char (&runs)[TraceBlocks][2]) const;
+    void drawBlocksForLightmapGeneration(const unsigned char (*runs)[2], int count);
+
 private:
     // [CHOSEN, not recovered] one body for the weight arithmetic the detail brush (0x1019D5D0) and the
     // tile import (0x1019E650) each inline: `amount` added to `layer` in the edit set at `position`,

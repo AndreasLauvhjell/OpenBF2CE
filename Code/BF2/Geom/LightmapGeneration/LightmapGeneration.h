@@ -233,6 +233,12 @@ public:
     void occludersInSphere(const Vec3& position, float radius, std::vector<OccluderRecord*>* out);
     // The visible records of the quadtree, each object once.
     void occludersInFrustum(const Frustum& frustum, std::vector<OccluderRecord*>* out);
+    // [CHOSEN, not recovered] The computing halves of traceIntensity, as jobs (LightmapGeneration.cpp).
+    struct TraceTile;
+    struct TraceBatch;
+    static void prepareTraceTiles(void* context, unsigned begin, unsigned end);
+    static void sumTraceTiles(void* context, unsigned begin, unsigned end);
+    void prepareTraceSample(TraceBatch& batch, unsigned int sample);
     // Builds a distance-ordered map of `records` and drops it again (shipped: the list is never
     // trimmed to `maxCount`).
     void sortOccluders(std::vector<OccluderRecord*>* records, const Vec3& position, int maxCount);

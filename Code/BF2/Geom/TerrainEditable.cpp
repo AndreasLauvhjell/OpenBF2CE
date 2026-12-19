@@ -8,6 +8,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "TerrainEditable.h"
+#include "../Core/Mt/EditorJobs.h"         // editorOption
 #include "../RendDX9/RendDX9Math.h"   // rendmath::normalize (sub_100777A0)
 #include "../Core/StringUtil.h"         // formatString (sub_10074AB0)
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
@@ -1756,7 +1757,62 @@ void TerrainEditable::renderForLightmapGeneration()
 {
     if (m_surroundingTerrainEngineMode)
         return;
-    update();                                                                 // primary +0x28
+
+    // [CHOSEN, not recovered] BF2_EDITOR_MT traceBlocks (default 1): the patches' blocks in the view instead of whole
+    // patches, and nothing at all for a view that holds no terrain. The pass paints black, so neither the order nor the
+    // triangles outside the view change the picture. update() also sorts the patches and sets the water constants,
+    // which this pass does not read; the next frame's update() does both again.
+    static const bool blocks = mt::editorOption("traceBlocks", 1) != 0;
+    const bool useBlocks = blocks && m_primitiveType == 4
+        && m_lodRangeTriangleCount[0] == 2 * m_patchSize * m_patchSize && m_patchSize % 8 == 0;
+    struct VisiblePatch { QuadPatchEditable* patch; int count; unsigned char runs[QuadPatchEditable::TraceBlocks][2]; };
+    static std::vector<VisiblePatch> visible;
+    bool ringVisible = m_flag359 != 0;
+    if (useBlocks)
+    {
+        for (int i = 0; i < m_patchCount * m_patchCount; ++i)
+            if (m_editablePatches[i]->m_importPending)
+            {
+                update();
+                break;
+            }
+        size_t count = 0;
+        if (m_drawMain)
+        {
+            const Frustum* const frustum = dx9rend::rendererGetRenderView()->getFrustumPtr();
+            for (int i = 0; i < m_patchCount * m_patchCount; ++i)
+            {
+                QuadPatchEditable* const patch = m_editablePatches[i];
+                if (!patch->isVisible(frustum))
+                    continue;
+                if (visible.size() <= count)
+                    visible.resize(count + 1);
+                visible[count].patch = patch;
+                visible[count].count = patch->visibleBlocks(*frustum, visible[count].runs);
+                if (!visible[count].count)
+                {
+                    // Every block is outside the view, so this one paints nothing. It is drawn all the same: the
+                    // alpha-tested meshes of the next tile come out a little different without a terrain draw before
+                    // them (14 of 10 million tiles on Karkand).
+                    visible[count].count = 1;
+                    visible[count].runs[0][0] = 0;
+                    visible[count].runs[0][1] = 1;
+                }
+                ++count;
+            }
+        }
+        visible.resize(count);
+        if (ringVisible)
+        {
+            ringVisible = false;
+            for (int slot = 0; slot < 8 && !ringVisible; ++slot)
+                ringVisible = m_editableSurrounding[slot] && m_editableSurrounding[slot]->isVisible(0);
+        }
+        if (visible.empty() && !ringVisible)
+            return;
+    }
+    else
+        update();                                                             // primary +0x28
     dx9rend::stateManagerPush();
     dx9rend::effectSetTechniqueByName(m_effect, std::string("lightmapGeneration"));
     dx9rend::effectBegin(m_effect);
@@ -1775,9 +1831,13 @@ void TerrainEditable::renderForLightmapGeneration()
         param(m_hScaleTransY)->setValue(scaleTransY, 0);                      // +0x1BC
         dx9rend::vertexBufferBindStream(m_baseGridVertexBuffer, 0);          // +0xD0
         dx9rend::vertexDeclarationBind(m_surroundingDeclaration);            // +0x2A4
-        drawPatchQueueForLightmapGeneration(m_map2B0);
+        if (useBlocks)
+            for (size_t i = 0; i < visible.size(); ++i)
+                visible[i].patch->drawBlocksForLightmapGeneration(visible[i].runs, visible[i].count);
+        else
+            drawPatchQueueForLightmapGeneration(m_map2B0);
     }
-    if (m_flag359)                                                            // +0x359
+    if (ringVisible)                                                          // +0x359
     {
         dx9rend::effectBeginPass(m_effect, 1);
         float scaleTransY[4] = { m_secondaryWorldScale.y, 1.0f, 0.0f, 0.0f };

@@ -889,6 +889,56 @@ void QuadPatchEditable::computeBounds()
     ::renddx9abi::engineFree(points);
 }
 
+// [CHOSEN, not recovered] Column and row of a block: Terrain::createLodIndices visits the quadrants (x, z),
+// (x + half, z), (x, z + half), (x + half, z + half) at three depths.
+static void traceBlockPosition(int block, int& column, int& row)
+{
+    column = ((block >> 4) & 1) * 4 + ((block >> 2) & 1) * 2 + (block & 1);
+    row = ((block >> 5) & 1) * 4 + ((block >> 3) & 1) * 2 + ((block >> 1) & 1);
+}
+
+// [CHOSEN, not recovered] The lightmap trace sees the terrain through a narrow view, once per texel. Retail draws every
+// visible patch whole (32768 triangles); only the blocks that can be in the view are needed for the same picture.
+int QuadPatchEditable::visibleBlocks(const Frustum& frustum, unsigned char (&runs)[TraceBlocks][2]) const
+{
+    const float margin = 0.5f;
+    const float sizeX = editableTerrain->getPrimaryWorldScale().x * static_cast<float>(editableTerrain->m_patchSize / 8);
+    const float sizeZ = editableTerrain->getPrimaryWorldScale().z * static_cast<float>(editableTerrain->m_patchSize / 8);
+    int count = 0;
+    int last = -2;
+    for (int block = 0; block < TraceBlocks; ++block)
+    {
+        int column, row;
+        traceBlockPosition(block, column, row);
+        const float lowX = static_cast<float>(scaledX) + sizeX * static_cast<float>(column) - margin;
+        const float lowZ = static_cast<float>(scaledZ) + sizeZ * static_cast<float>(row) - margin;
+        const float highX = lowX + sizeX + 2.0f * margin;
+        const float highZ = lowZ + sizeZ + 2.0f * margin;
+        const float lowY = m_blockHeight[block][0] - margin;
+        const float highY = m_blockHeight[block][1] + margin;
+        bool inside = true;
+        for (int i = 0; i < 6 && inside; ++i)
+        {
+            // Outside when the corner nearest to the plane's inner side is in front of it.
+            const Plane3& plane = frustum.m_planes[i];
+            inside = !(plane.normal.x * (plane.normal.x > 0.0f ? lowX : highX)
+                       + plane.normal.y * (plane.normal.y > 0.0f ? lowY : highY)
+                       + plane.normal.z * (plane.normal.z > 0.0f ? lowZ : highZ) + plane.d > 0.0f);
+        }
+        if (!inside)
+            continue;
+        if (block != last + 1)
+        {
+            runs[count][0] = static_cast<unsigned char>(block);
+            runs[count][1] = 0;
+            ++count;
+        }
+        ++runs[count - 1][1];
+        last = block;
+    }
+    return count;
+}
+
 // PE 0x1019DF30: the per-patch streams: +0x54 the heights (4 bytes per sample, divided by the vertical
 // scale) and a fresh +0x5C that buildNormalVertexBuffer fills. The old wrappers are released, not
 // nulled. The x == -1024 re-sample (when the scaled height is below one unit) asks the cluster for
@@ -921,6 +971,8 @@ void QuadPatchEditable::rebuildVertexBuffers()
     const int zEnd = scaledZ + step * side;
     const int xEnd = scaledX + step * side;
     int next = 0;
+    std::vector<float> vertexHeights;                                         // for m_blockHeight
+    vertexHeights.reserve(static_cast<size_t>(side * side));
     for (int z = scaledZ; z < zEnd; z += step)
     {
         const float zPos = static_cast<float>(z);
@@ -931,9 +983,29 @@ void QuadPatchEditable::rebuildVertexBuffers()
             if (scaleY * height < 1.0f && x == -1024)
                 height = cluster->getHeightInWorldCoords(-1024.0f, zPos) * inv;
             heights[next++] = height;
+            vertexHeights.push_back(height * scaleY);
         }
     }
     dx9rend::vertexBufferUnlock(heightVertexBuffer);
+    for (int block = 0; block < TraceBlocks; ++block)
+    {
+        const int size = editableTerrain->m_patchSize / 8;
+        int column, row;
+        traceBlockPosition(block, column, row);
+        float low = vertexHeights[(row * size) * side + column * size];
+        float high = low;
+        for (int z = row * size; z <= (row + 1) * size; ++z)
+            for (int x = column * size; x <= (column + 1) * size; ++x)
+            {
+                const float height = vertexHeights[z * side + x];
+                if (height < low)
+                    low = height;
+                if (height > high)
+                    high = height;
+            }
+        m_blockHeight[block][0] = low;
+        m_blockHeight[block][1] = high;
+    }
 
     const int side2 = editableTerrain->m_patchSize + 1;
     normalVertexBuffer = dx9rend::bufferManagerCreateVertexBuffer(
@@ -2461,6 +2533,23 @@ void QuadPatchEditable::drawForLightmapGeneration()
     const unsigned int vertices = (te->m_primitiveType == 4) ? 3 * primitives : primitives + 2;
     dx9rend::rendererDrawIndexedPrimitive(static_cast<unsigned int>(te->m_lodRangeTriangleCount[0]),
                                           static_cast<unsigned int>(te->m_primitiveType), 0, 0, vertices, 0);
+}
+
+// [CHOSEN, not recovered] The same draw for the blocks of visibleBlocks only.
+void QuadPatchEditable::drawBlocksForLightmapGeneration(const unsigned char (*runs)[2], int count)
+{
+    TerrainEditable* const te = editableTerrain;
+    param(te->m_hTexLayer[0])->setValue(colormap, 0);                         // +0x1D8
+    const Vec3& scale = te->getPrimaryWorldScale();                           // E+0x34
+    float scaleTransXZ[4] = { scale.x, scale.z, worldXf, worldZf };
+    param(te->m_hScaleTransXZ)->setValue(scaleTransXZ, 0);                    // +0x1B8
+    dx9rend::vertexBufferBindStream(heightVertexBuffer, 1);                   // +0x54
+    dx9rend::indexBufferBind(te->m_lodIndexBuffer);                           // +0xD8
+    const unsigned int blockTriangles = static_cast<unsigned int>(te->m_lodRangeTriangleCount[0]) / TraceBlocks;
+    const unsigned int vertices = static_cast<unsigned int>((te->m_patchSize + 1) * (te->m_patchSize + 1));
+    for (int i = 0; i < count; ++i)
+        dx9rend::rendererDrawIndexedPrimitive(blockTriangles * runs[i][1], static_cast<unsigned int>(te->m_primitiveType),
+                                              0, 0, vertices, blockTriangles * 3u * runs[i][0]);
 }
 
 // (scaledX, 0, scaledZ) .. + patchSize * the primary scale (E+0x4C, then E+0x34). The box's
