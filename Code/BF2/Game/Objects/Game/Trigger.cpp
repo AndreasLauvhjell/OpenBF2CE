@@ -20,13 +20,13 @@
 #include "../../../Core/Debug.h"
 
 #include "../../../Core/Ids.h"
+#include "../../../Core/Mt/MtSwitches.h"
 #include "../../../Core/System.h"                 // WorldPref::getTickCount / getTickTime
 #include "../../IGameLogic.h"                     // gameLogic->isServer() - isValid's server arm
 #include "../IObject.h"
 #include "../../../Math/Vec3.h"
 #if !DEDICATED
 #include "../../Main/Game.h"
-#include "../../../Core/Mt/MtSwitches.h"
 #endif
 
 #include <cmath>
