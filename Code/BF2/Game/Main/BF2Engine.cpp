@@ -2,6 +2,7 @@
 // Contents: recovered from the symbolized ELF. Local variable names are [INFERRED].
 // Coordinates startup, the frame loop and shutdown. Preserve the explicit retail Debug line numbers.
 
+#include "../../Menu/Modern/ModernMenuBridge.h"
 #include "BF2Engine.h"
 #include "ModRestartPolicy.h"
 #include "../PunkBuster/PbGlue.h"
@@ -2740,15 +2741,17 @@ bool BF2Engine::filterGameInput(io::GameInput& input)
         }
         if (showMenu)
         {
+            const float openDelay = modern::menuOpenDelay(2.0f);    // modern menu hook
             hudManager->setMenuLoading(true);
-            hudManager->showWideHelp(
-                hudManager->getLocalizedString("HUD_MENU_HELP_MENU_IS_LOADING"), 5.0f);
+            if (openDelay > 0.0f)
+                hudManager->showWideHelp(
+                    hudManager->getLocalizedString("HUD_MENU_HELP_MENU_IS_LOADING"), 5.0f);
             if (hudManager->isCommanderShown())
                 hudManager->setMode(15, true);
             hudManager->setMode(0, true);
             g_system->setSimulationRate(100);
             if (!menuLogic)
-                eventManager->postEvent(static_cast<EventCategory>(10), 11, 0, 2.0f);   // ActivateMainMenu in 2 s
+                eventManager->postEvent(static_cast<EventCategory>(10), 11, 0, openDelay);   // retail: 2 s
             return false;
         }
 #else

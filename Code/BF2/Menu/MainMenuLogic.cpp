@@ -165,9 +165,16 @@ bool MainMenuLogic::init()
     if (maps->getActive())                                                    // +0x34, asked twice as shipped
         m_activeControlMapName = maps->getActive()->getName();                // +0x14
     static_cast<IControlSettings*>(g_controlSettings)->apply();               // +0x78
+    modern::onMainMenuInit();                                                 // modern menu hook
     m_render->init();                                                         // +0x10
     m_player->setRender(m_render);                                            // +0x24
-    m_player->loadMovie("mainMenu.swf");                                      // +0x14, result dropped
+    if (modern::loadFlashMenu(m_player->isMovieLoaded()))                     // modern menu hook
+        m_player->loadMovie("mainMenu.swf");                                  // +0x14, result dropped
+    else
+    {
+        m_host->init();                             // loadMovie makes these two calls itself
+        m_host->getMenuTeamManager();
+    }
     unsigned int width = 800;
     unsigned int height = 600;
     m_host->getViewportSize(&width, &height);                                 // +0x1DC
@@ -188,7 +195,6 @@ bool MainMenuLogic::init()
         runMenuScript("menu/external/flashmenu/precache.con");
         s_firstInitDone = true;
     }
-    modern::onMainMenuInit();                                                 // modern menu hook
     time(&m_activatedAt);
     // 0x4A3490..0x4A3535 zeroes the Falcon's force effects; none exists without the archived device
     // (Code/Archive/NovintFalcon).
@@ -248,6 +254,14 @@ bool MainMenuLogic::beginFrame()
 #else
     SetCursor(static_cast<HCURSOR>(host->getCursor(busy)));                   // +0x6C
 #endif
+    if (modern::takeSkippedFlashMenu())                                       // modern menu hook
+    {
+        m_player->loadMovie("mainMenu.swf");
+        unsigned int width = 800;
+        unsigned int height = 600;
+        m_host->getViewportSize(&width, &height);
+        scaleMovie(width, height);
+    }
     if (!m_render->beginFrame() || !m_player->isMovieLoaded())                // +0xCC / +0x20
         return false;
     m_frameActive = true;
@@ -256,6 +270,7 @@ bool MainMenuLogic::beginFrame()
 // BF2.exe 0x004A2C50.
 void MainMenuLogic::display()
 {
+    modern::menuFrameShown();                                                 // modern menu hook
     if (modern::drawMainMenu())                                               // modern menu hook
         return;
     m_player->display();                                                      // +0x1C
@@ -446,7 +461,7 @@ void MainMenuLogic::onEscape()
     time_t now;
     time(&now);
     const double elapsed = difftime(now, m_activatedAt);
-    if (game && !game->getAbortLoadLevel() && elapsed > 3.0)
+    if (game && !game->getAbortLoadLevel() && modern::menuCloseAllowed(elapsed > 3.0))   // hook
     {
         IBase* controls = classManager->getSingleton(std::string("ControlSettings"));
         if (!static_cast<IControlSettings*>(controls)->isMappingInput())      // +0x88
