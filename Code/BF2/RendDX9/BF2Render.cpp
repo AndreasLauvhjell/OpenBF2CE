@@ -357,9 +357,18 @@ void waitForDrawParticles()
     }
     if (!::dice::hfe::mt::onGameThread())
         return;
-    const long long start = ::dice::hfe::mt::nowNs();   // gives up after 200 ms, as waitForDraw
-    while (g_drawReadsParticles.load(std::memory_order_acquire) && ::dice::hfe::mt::nowNs() - start < 200000000)
-        ::dice::hfe::mt::cpuRelax();
+    const unsigned long start = GetTickCount();
+    for (unsigned int spin = 0; g_drawReadsParticles.load(std::memory_order_acquire); ++spin)
+    {
+        if (spin < 20000)
+        {
+            ::dice::hfe::mt::cpuRelax();
+            continue;
+        }
+        if (::dice::hfe::mt::waitGaveUp(start))
+            break;
+        std::this_thread::yield();
+    }
 }
 // openbf2.mt.frameRest: light colours and the road fade of one frame.
 struct LightConstants

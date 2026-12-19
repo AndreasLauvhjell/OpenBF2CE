@@ -151,6 +151,7 @@ struct Table
     std::atomic<unsigned long> drawThread;  // id of the thread that runs the overlapped draw while drawInFlight is set
     // Contended acquisitions of a shared lock (culler, HUD): another thread held it. Atomic: both threads count.
     alignas(64) std::atomic<int> lockWaits;
+    volatile int waitsGivenUp;      // waits that ended without an answer (waitGaveUp)
     volatile int drawWaits;         // times a game-thread structural change had to wait for that draw (count, for the log)
     // render 5: how far the overlapped draw has come. 0 = still reads the game objects' poses (shadow maps), 1 = the object poses are
     // no longer read (what follows uses the packet and the render-side data). Reset to 0 by setDrawInFlight(true).
@@ -452,8 +453,25 @@ inline void waitAtDrawGate()
 #endif
 }
 
+/// True when a wait that started at `startTick` (GetTickCount) must end, because the draw will never answer. Going on is not safe then:
+/// the draw may still read. So the limit is far above any frame; it was 200 ms, which one slow frame on a busy processor reaches.
+inline bool waitGaveUp(unsigned long startTick)
+{
+#if BF2_MT_SHARED
+    if (GetTickCount() - startTick < 10000)
+        return false;
+    ++table().waitsGivenUp;
+    std::fprintf(stderr, "[mt] a wait for the draw gave up after 10 s\n");
+    std::fflush(stderr);
+    return true;
+#else
+    (void)startTick;
+    return true;
+#endif
+}
+
 /// For a structural change of data the overlapped draw iterates (particle instance lists): the game thread waits here until the
-/// draw has left the game objects. No wait on the draw's own thread, none when no draw is in flight; gives up after 200 ms.
+/// draw has left the game objects. No wait on the draw's own thread, none when no draw is in flight; gives up as waitGaveUp says.
 inline void waitForDraw()
 {
 #if BF2_MT_SHARED
@@ -462,13 +480,13 @@ inline void waitForDraw()
         return;
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
-    while (t.drawInFlight.load(std::memory_order_acquire) && !drawStandsAtGate() && GetTickCount() - start < 200)
+    while (t.drawInFlight.load(std::memory_order_acquire) && !drawStandsAtGate() && !waitGaveUp(start))
         SwitchToThread();
 #endif
 }
 
 /// render 5: the game thread waits until the overlapped draw has passed `phase` (its object-pose reads are done) or has ended. The
-/// simulation transforms may be restored and the next tick may run after this. Gives up after 200 ms like waitForDraw.
+/// simulation transforms may be restored and the next tick may run after this. Gives up like waitForDraw.
 inline void waitForDrawPhase(int phase)
 {
 #if BF2_MT_SHARED
@@ -478,7 +496,7 @@ inline void waitForDrawPhase(int phase)
     ++t.drawWaits;
     const unsigned long start = GetTickCount();
     while (t.drawInFlight.load(std::memory_order_acquire) && t.drawPhase.load(std::memory_order_acquire) < phase
-           && !drawStandsAtGate() && GetTickCount() - start < 200)
+           && !drawStandsAtGate() && !waitGaveUp(start))
         SwitchToThread();
 #else
     (void)phase;
