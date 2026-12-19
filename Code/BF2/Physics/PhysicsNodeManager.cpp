@@ -11,9 +11,6 @@
 #include "../Core/Ids.h"
 #include "../Game/Objects/IObject.h"    // getRootParent
 #include "../Game/Objects/ObjectLayoutAccess.h"   // the objects' flag word (+0x04, bit 0)
-#if !DEDICATED
-#include "../Core/Mt/JobPool.h"         // openbf2.mt.nodeJobs
-#endif
 
 namespace dice {
 namespace hfe {
@@ -147,57 +144,12 @@ void PhysicsNodeManager::update(float deltaTime, int /*unused - never read, see 
     }
 }
 
-#if !DEDICATED
-namespace {
-
-// [CHOSEN, not recovered] openbf2.mt.nodeJobs: a node reads the position of its object and writes only its own fields, so the order
-// does not matter. The lazy matrices of the objects take their lock (ParallelRegion).
-struct NodeJob
-{
-    IPhysicsNode* const* nodes;
-    bool                 latency;
-};
-
-void nodeJob(void* context, unsigned begin, unsigned end)
-{
-    typedef object_detail::LayoutAccess L;
-    const NodeJob& job = *static_cast<const NodeJob*>(context);
-    IPhysicsNode* const* const last = job.nodes + end;
-    for (IPhysicsNode* const* it = job.nodes + begin; it != last; ++it)
-    {
-        IPhysicsNode* const n = *it;
-        if (L::flags(n->getObject()) & 1)
-            continue;
-        if (job.latency)
-            n->updateLatencyState();
-        n->postFrameUpdate();
-    }
-}
-
-} // namespace
-#endif
-
 // Publishes enabled nodes' latency state when the once-per-frame flag permits, then post-frame state.
 // Always calls CollisionManager::postFrameUpdate after the node walk.
 void PhysicsNodeManager::postFrameUpdate()
 {
     typedef object_detail::LayoutAccess L;
     const bool latency = LatencyCompensation::m_isEnabled;      // 0x836196x - once per frame
-#if !DEDICATED
-    if (::dice::hfe::mt::value(::dice::hfe::mt::NodeJobs) && ::dice::hfe::mt::onGameThread()
-        && ::dice::hfe::mt::sharedPoolWorkers() > 0 && !m_physicsNodeList.empty())
-    {
-        static std::vector<IPhysicsNode*> nodes;                // game thread only
-        nodes.assign(m_physicsNodeList.begin(), m_physicsNodeList.end());
-        NodeJob job = { &nodes[0], latency };
-        {
-            const ::dice::hfe::mt::ParallelRegion region;
-            ::dice::hfe::mt::sharedParallelFor(static_cast<unsigned>(nodes.size()), 32, &nodeJob, &job, "physics nodes");
-        }
-        collisionManager->postFrameUpdate();
-        return;
-    }
-#endif
     for (std::list<IPhysicsNode*>::iterator it = m_physicsNodeList.begin();
          it != m_physicsNodeList.end(); ++it)
     {
