@@ -576,10 +576,106 @@ void effectCases(Backend& real, Backend& ours, IDirect3DStateBlock9* rs, IDirect
     test("effect-asm-ps11-states", [](Backend& b) { effectScene(b, "Legacy", false); });
 }
 
+// ------------------------------------------------------------------------------------------------ D3DX helpers
+
+// The real d3dx9_43 helpers run on both devices: they work through the COM interfaces, so the layer must serve them.
+template<class F> F d3dx(const char* name)
+{
+    static const HMODULE dll = LoadLibraryA("d3dx9_43.dll");
+    return reinterpret_cast<F>(GetProcAddress(dll, name));
+}
+
+std::vector<uint8_t> tga(UINT size)
+{
+    std::vector<uint8_t> out(18 + size * size * 4);
+    out[2] = 2;
+    out[12] = static_cast<uint8_t>(size);
+    out[14] = static_cast<uint8_t>(size);
+    out[16] = 32;
+    out[17] = 0x28;
+    checker(out.data() + 18, size * 4, size);
+    return out;
+}
+
+void d3dxCases(Backend& real, Backend& ours, IDirect3DStateBlock9* rs, IDirect3DStateBlock9* os)
+{
+    auto test = [&](const char* name, const Case& scene, int tolerance = 3, int allowed = 8) {
+        run(real, ours, rs, os, name, scene, tolerance, allowed);
+    };
+    for (const DWORD format : { DWORD(D3DFMT_A8R8G8B8), DWORD(D3DFMT_DXT5) }) {
+        const std::string name = format == D3DFMT_DXT5 ? "d3dx-texture-from-file-dxt5" : "d3dx-texture-from-file-argb";
+        test(name.c_str(), [format](Backend& b) {
+            typedef HRESULT(WINAPI * Load)(IDirect3DDevice9*, LPCVOID, UINT, UINT, UINT, UINT, DWORD, D3DFORMAT,
+                                           D3DPOOL, DWORD, DWORD, D3DCOLOR, void*, PALETTEENTRY*, IDirect3DTexture9**);
+            clear(b);
+            const std::vector<uint8_t> file = tga(32);
+            IDirect3DTexture9* t = nullptr;
+            const HRESULT hr = d3dx<Load>("D3DXCreateTextureFromFileInMemoryEx")(
+                b.device, file.data(), static_cast<UINT>(file.size()), 0, 0, 0, 0, D3DFORMAT(format), D3DPOOL_MANAGED,
+                UINT(-1), UINT(-1), 0, nullptr, nullptr, &t);
+            if (FAILED(hr)) { std::printf("      load %08lX (%s)\n", hr, b.ours ? "ours" : "d3d9"); return; }
+            b.device->SetTexture(0, t);
+            b.device->SetSamplerState(0, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+            b.device->SetSamplerState(0, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+            b.device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
+            quad(b, 0.5f, 0.5f, 32.5f, 32.5f);
+            quad(b, 32.5f, 0.5f, 40.5f, 8.5f); // a mip level
+            quad(b, 0.5f, 32.5f, 64.5f, 64.5f);
+            b.device->SetTexture(0, nullptr);
+            t->Release();
+        });
+    }
+    test("d3dx-surface-copy-and-filter", [](Backend& b) {
+        typedef HRESULT(WINAPI * Copy)(IDirect3DSurface9*, const PALETTEENTRY*, const RECT*, IDirect3DSurface9*,
+                                       const PALETTEENTRY*, const RECT*, DWORD, D3DCOLOR);
+        typedef HRESULT(WINAPI * Filter)(IDirect3DBaseTexture9*, const PALETTEENTRY*, UINT, DWORD);
+        clear(b);
+        IDirect3DTexture9* from = texture(b, D3DFMT_A8R8G8B8, 32, checker);
+        IDirect3DTexture9* to = nullptr;
+        b.device->CreateTexture(16, 16, 0, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &to, nullptr);
+        IDirect3DSurface9 *a = nullptr, *c = nullptr;
+        from->GetSurfaceLevel(0, &a);
+        to->GetSurfaceLevel(0, &c);
+        d3dx<Copy>("D3DXLoadSurfaceFromSurface")(c, nullptr, nullptr, a, nullptr, nullptr, UINT(-1), 0);
+        d3dx<Filter>("D3DXFilterTexture")(to, nullptr, 0, UINT(-1));
+        b.device->SetTexture(0, to);
+        pointSampling(b);
+        b.device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
+        quad(b, 0.5f, 0.5f, 16.5f, 16.5f);
+        quad(b, 20.5f, 0.5f, 28.5f, 8.5f);
+        b.device->SetTexture(0, nullptr);
+        // onto the render target
+        const RECT area = { 16, 32, 48, 64 };
+        d3dx<Copy>("D3DXLoadSurfaceFromSurface")(b.target, nullptr, &area, a, nullptr, nullptr, D3DX_FILTER_NONE, 0);
+        a->Release(); c->Release(); from->Release(); to->Release();
+    });
+    test("d3dx-mesh-and-line", [](Backend& b) {
+        typedef HRESULT(WINAPI * Sphere)(IDirect3DDevice9*, float, UINT, UINT, ID3DXMesh**, ID3DXBuffer**);
+        typedef HRESULT(WINAPI * Line)(IDirect3DDevice9*, ID3DXLine**);
+        clear(b);
+        ID3DXMesh* mesh = nullptr;
+        if (SUCCEEDED(d3dx<Sphere>("D3DXCreateSphere")(b.device, 0.7f, 12, 9, &mesh, nullptr))) {
+            b.device->SetRenderState(D3DRS_FILLMODE, D3DFILL_WIREFRAME);
+            mesh->DrawSubset(0);
+            b.device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+            mesh->Release();
+        } else std::printf("      no mesh (%s)\n", b.ours ? "ours" : "d3d9");
+        ID3DXLine* line = nullptr;
+        if (SUCCEEDED(d3dx<Line>("D3DXCreateLine")(b.device, &line))) {
+            const D3DXVECTOR2 points[3] = { { 2.0f, 60.0f }, { 30.0f, 4.0f }, { 61.0f, 50.0f } };
+            line->Begin();
+            line->Draw(points, 3, 0xFF00FFFF);
+            line->End();
+            line->Release();
+        } else std::printf("      no line (%s)\n", b.ours ? "ours" : "d3d9");
+    }, 3, 40);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     if (argc > 1) g_out = argv[1];
     HWND window = CreateWindowA("STATIC", "d9test", WS_OVERLAPPEDWINDOW, 0, 0, 200, 200, nullptr, nullptr,
                                 GetModuleHandleA(nullptr), nullptr);
@@ -592,6 +688,7 @@ int main(int argc, char** argv)
     ours.device->CreateStateBlock(D3DSBT_ALL, &ourState);
     cases(real, ours, realState, ourState);
     effectCases(real, ours, realState, ourState);
+    d3dxCases(real, ours, realState, ourState);
     std::printf("%d failure(s), %u unimplemented call(s)\n", g_failures, bf2d9::stubCount());
     return g_failures ? 1 : 0;
 }

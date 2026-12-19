@@ -205,6 +205,7 @@ HRESULT Device::CreatePixelShader(const DWORD* function, IDirect3DPixelShader9**
 
 HRESULT Device::SetVertexShader(IDirect3DVertexShader9* shader)
 {
+    touch(state.vertexShader);
     bindHeld(state.vertexShader, static_cast<VertexShader*>(shader));
     return D3D_OK;
 }
@@ -219,6 +220,7 @@ HRESULT Device::GetVertexShader(IDirect3DVertexShader9** out)
 
 HRESULT Device::SetPixelShader(IDirect3DPixelShader9* shader)
 {
+    touch(state.pixelShader);
     bindHeld(state.pixelShader, static_cast<PixelShader*>(shader));
     return D3D_OK;
 }
@@ -263,6 +265,8 @@ HRESULT Device::CreateVertexDeclaration(const D3DVERTEXELEMENT9* elements, IDire
 
 HRESULT Device::SetVertexDeclaration(IDirect3DVertexDeclaration9* declaration)
 {
+    touch(state.declaration);
+    touch(state.fvf);
     bindHeld(state.declaration, static_cast<VertexDeclaration*>(declaration));
     state.fvf = 0;
     return D3D_OK;
@@ -290,6 +294,8 @@ VertexDeclaration* Device::declarationForFvf(DWORD fvf)
 HRESULT Device::SetFVF(DWORD fvf)
 {
     if (!fvf) return D3D_OK;
+    touch(state.declaration);
+    touch(state.fvf);
     state.fvf = fvf;
     bindHeld(state.declaration, declarationForFvf(fvf));
     return D3D_OK;

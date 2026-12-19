@@ -89,16 +89,22 @@ struct State {
     std::map<DWORD, BOOL> lightEnabled;
 };
 
+// A state block holds either the whole state (D3DSBT_ALL) or the values set between Begin and EndStateBlock. The
+// mask then has one byte for every byte of State; the three maps at its end are taken as whole objects.
 class StateBlock final : public Com<Stub_IDirect3DStateBlock9, IDirect3DStateBlock9> {
 public:
     StateBlock(Device* device);
     ~StateBlock() override;
     HRESULT STDMETHODCALLTYPE Capture() override;
     HRESULT STDMETHODCALLTYPE Apply() override;
+    void record(State values, std::vector<uint8_t> mask);
 
 private:
+    void take(State& to, const State& from) const;
+
     Device* device_;
     State state_;
+    std::vector<uint8_t> mask_; // empty: everything
 };
 
 // ------------------------------------------------------------------------------------------------ device
@@ -142,6 +148,16 @@ public:
 
     // For the effect layer: bind shaders and their constant blocks.
     State state;
+
+    // Setters call this so that a state block being recorded knows what it holds.
+    template<class T> void touch(const T& field)
+    {
+        if (recording_.empty()) return;
+        const size_t at = reinterpret_cast<const uint8_t*>(&field) - reinterpret_cast<const uint8_t*>(&state);
+        std::memset(recording_.data() + at, 1, sizeof field);
+    }
+    HRESULT STDMETHODCALLTYPE BeginStateBlock() override;
+    HRESULT STDMETHODCALLTYPE EndStateBlock(IDirect3DStateBlock9** out) override;
 
     HRESULT STDMETHODCALLTYPE TestCooperativeLevel() override { return D3D_OK; }
     UINT STDMETHODCALLTYPE GetAvailableTextureMem() override { return 0xFFF00000u; }
@@ -189,11 +205,11 @@ public:
     HRESULT STDMETHODCALLTYPE GetTransform(D3DTRANSFORMSTATETYPE, D3DMATRIX*) override;
     HRESULT STDMETHODCALLTYPE SetViewport(const D3DVIEWPORT9*) override;
     HRESULT STDMETHODCALLTYPE GetViewport(D3DVIEWPORT9*) override;
-    HRESULT STDMETHODCALLTYPE SetMaterial(const D3DMATERIAL9* m) override { if (m) state.material = *m; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE SetMaterial(const D3DMATERIAL9* m) override { if (m) { touch(state.material); state.material = *m; } return D3D_OK; }
     HRESULT STDMETHODCALLTYPE GetMaterial(D3DMATERIAL9* m) override { if (m) *m = state.material; return D3D_OK; }
-    HRESULT STDMETHODCALLTYPE SetLight(DWORD i, const D3DLIGHT9* l) override { if (l) state.lights[i] = *l; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE SetLight(DWORD i, const D3DLIGHT9* l) override { if (l) { touch(state.lights); state.lights[i] = *l; } return D3D_OK; }
     HRESULT STDMETHODCALLTYPE GetLight(DWORD i, D3DLIGHT9* l) override { if (l) *l = state.lights[i]; return D3D_OK; }
-    HRESULT STDMETHODCALLTYPE LightEnable(DWORD i, BOOL on) override { state.lightEnabled[i] = on; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE LightEnable(DWORD i, BOOL on) override { touch(state.lightEnabled); state.lightEnabled[i] = on; return D3D_OK; }
     HRESULT STDMETHODCALLTYPE GetLightEnable(DWORD i, BOOL* on) override { if (on) *on = state.lightEnabled[i]; return D3D_OK; }
     HRESULT STDMETHODCALLTYPE SetClipPlane(DWORD, const float*) override;
     HRESULT STDMETHODCALLTYPE GetClipPlane(DWORD, float*) override;
@@ -267,6 +283,8 @@ private:
     bf2rhi::BufferRef scratch(bf2rhi::BufferKind kind, const void* data, uint32_t size, uint32_t& offset);
     bool blit(const ImageRef& from, uint32_t fromSub, const RECT& fromRect, Target& to, const RECT& toRect, bool linear);
 
+    std::vector<uint8_t> recording_; // empty: no state block is being recorded
+    std::unique_ptr<State> beforeRecording_;
     Direct3D* parent_;
     std::unique_ptr<bf2rhi::Device> gpu_;
     bf2rhi::CommandList list_;

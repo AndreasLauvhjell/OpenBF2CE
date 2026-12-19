@@ -559,6 +559,8 @@ HRESULT Device::SetRenderTarget(DWORD index, IDirect3DSurface9* surface)
     setTarget(targets_[index], surface);
     if (index == 0) {
         const Level& l = targets_[0].image->at(targets_[0].face, targets_[0].level);
+        touch(state.viewport);
+        touch(state.scissor);
         state.viewport = { 0, 0, l.width, l.height, 0.0f, 1.0f };
         state.scissor = { 0, 0, static_cast<LONG>(l.width), static_cast<LONG>(l.height) };
     }
@@ -857,6 +859,7 @@ void Device::GetGammaRamp(UINT, D3DGAMMARAMP* out) { if (out) *out = gamma_; }
 HRESULT Device::SetTransform(D3DTRANSFORMSTATETYPE type, const D3DMATRIX* m)
 {
     if (!m) return D3DERR_INVALIDCALL;
+    touch(state.transforms);
     state.transforms[type] = *m;
     return D3D_OK;
 }
@@ -876,6 +879,7 @@ HRESULT Device::GetTransform(D3DTRANSFORMSTATETYPE type, D3DMATRIX* out)
 HRESULT Device::SetViewport(const D3DVIEWPORT9* v)
 {
     if (!v) return D3DERR_INVALIDCALL;
+    touch(state.viewport);
     state.viewport = *v;
     return D3D_OK;
 }
@@ -890,6 +894,7 @@ HRESULT Device::GetViewport(D3DVIEWPORT9* out)
 HRESULT Device::SetScissorRect(const RECT* r)
 {
     if (!r) return D3DERR_INVALIDCALL;
+    touch(state.scissor);
     state.scissor = *r;
     return D3D_OK;
 }
@@ -904,6 +909,7 @@ HRESULT Device::GetScissorRect(RECT* out)
 HRESULT Device::SetClipPlane(DWORD i, const float* plane)
 {
     if (i >= 6 || !plane) return D3DERR_INVALIDCALL;
+    touch(state.clipPlane[i]);
     std::memcpy(state.clipPlane[i], plane, sizeof state.clipPlane[i]);
     return D3D_OK;
 }
@@ -918,6 +924,7 @@ HRESULT Device::GetClipPlane(DWORD i, float* out)
 HRESULT Device::SetRenderState(D3DRENDERSTATETYPE id, DWORD value)
 {
     if (static_cast<unsigned>(id) >= 256) return D3DERR_INVALIDCALL;
+    touch(state.render[id]);
     state.render[id] = value;
     return D3D_OK;
 }
@@ -946,6 +953,7 @@ HRESULT Device::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture)
 {
     const int i = stageIndex(stage);
     if (i < 0) return D3DERR_INVALIDCALL;
+    touch(state.textures[i]);
     bindHeld(state.textures[i], texture);
     return D3D_OK;
 }
@@ -962,6 +970,7 @@ HRESULT Device::GetTexture(DWORD stage, IDirect3DBaseTexture9** out)
 HRESULT Device::SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE id, DWORD value)
 {
     if (stage >= 8 || static_cast<unsigned>(id) >= 33) return D3DERR_INVALIDCALL;
+    touch(state.stage[stage][id]);
     state.stage[stage][id] = value;
     return D3D_OK;
 }
@@ -977,6 +986,7 @@ HRESULT Device::SetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD value
 {
     const int i = stageIndex(stage);
     if (i < 0 || static_cast<unsigned>(id) >= 14) return D3DERR_INVALIDCALL;
+    touch(state.sampler[i][id]);
     state.sampler[i][id] = value;
     return D3D_OK;
 }
@@ -992,6 +1002,9 @@ HRESULT Device::GetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD* out)
 HRESULT Device::SetStreamSource(UINT stream, IDirect3DVertexBuffer9* buffer, UINT offset, UINT stride)
 {
     if (stream >= kStreams) return D3DERR_INVALIDCALL;
+    touch(state.streams[stream]);
+    touch(state.streamOffset[stream]);
+    touch(state.streamStride[stream]);
     bindHeld(state.streams[stream], static_cast<VertexBuffer*>(buffer));
     state.streamOffset[stream] = offset;
     state.streamStride[stream] = stride;
@@ -1017,6 +1030,7 @@ HRESULT Device::SetStreamSourceFreq(UINT, UINT setting)
 
 HRESULT Device::SetIndices(IDirect3DIndexBuffer9* indices)
 {
+    touch(state.indices);
     bindHeld(state.indices, static_cast<IndexBuffer*>(indices));
     return D3D_OK;
 }
@@ -1033,6 +1047,7 @@ HRESULT Device::GetIndices(IDirect3DIndexBuffer9** out)
     HRESULT Device::Set##Name(UINT start, const type* data, UINT n)                                   \
     {                                                                                                 \
         if (!data || start + n > count) return D3DERR_INVALIDCALL;                                    \
+        for (UINT r = start * per; r < (start + n) * per; ++r) touch(reinterpret_cast<type*>(state.member)[r]); \
         std::memcpy(reinterpret_cast<type*>(state.member) + start * per, data, n * per * sizeof(type)); \
         return D3D_OK;                                                                                \
     }                                                                                                 \
@@ -1055,19 +1070,71 @@ BF2_D9_CONSTANTS(PixelShaderConstantB, pixelB, 16, BOOL, 1)
 StateBlock::StateBlock(Device* device) : device_(device) {}
 StateBlock::~StateBlock() { holdAll(state_, false); }
 
+void StateBlock::take(State& to, const State& from) const
+{
+    if (mask_.empty()) {
+        to = from;
+        return;
+    }
+    const uint8_t* source = reinterpret_cast<const uint8_t*>(&from);
+    uint8_t* target = reinterpret_cast<uint8_t*>(&to);
+    const auto offset = [&](const void* field) { return static_cast<size_t>(static_cast<const uint8_t*>(field) - source); };
+    const size_t maps = offset(&from.transforms);
+    for (size_t i = 0; i < maps; ++i)
+        if (mask_[i]) target[i] = source[i];
+    if (mask_[maps]) to.transforms = from.transforms;
+    if (mask_[offset(&from.lights)]) to.lights = from.lights;
+    if (mask_[offset(&from.lightEnabled)]) to.lightEnabled = from.lightEnabled;
+}
+
+void StateBlock::record(State values, std::vector<uint8_t> mask)
+{
+    holdAll(values, true);
+    holdAll(state_, false);
+    state_ = values;
+    mask_ = std::move(mask);
+}
+
 HRESULT StateBlock::Capture()
 {
-    holdAll(device_->state, true);
+    State next = state_;
+    take(next, device_->state);
+    holdAll(next, true);
     holdAll(state_, false);
-    state_ = device_->state;
+    state_ = next;
     return D3D_OK;
 }
 
 HRESULT StateBlock::Apply()
 {
-    holdAll(state_, true);
+    State next = device_->state;
+    take(next, state_);
+    holdAll(next, true);
     holdAll(device_->state, false);
-    device_->state = state_;
+    device_->state = next;
+    return D3D_OK;
+}
+
+HRESULT Device::BeginStateBlock()
+{
+    if (!recording_.empty()) return D3DERR_INVALIDCALL;
+    beforeRecording_.reset(new State(state));
+    holdAll(*beforeRecording_, true);
+    recording_.assign(sizeof(State), 0);
+    return D3D_OK;
+}
+
+HRESULT Device::EndStateBlock(IDirect3DStateBlock9** out)
+{
+    if (recording_.empty() || !out) return D3DERR_INVALIDCALL;
+    StateBlock* block = new StateBlock(this);
+    block->record(state, std::move(recording_));
+    recording_.clear();
+    // recording does not change the device
+    holdAll(state, false);
+    state = *beforeRecording_; // takes over the holds
+    beforeRecording_.reset();
+    *out = block;
     return D3D_OK;
 }
 
