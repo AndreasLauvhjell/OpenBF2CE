@@ -11,6 +11,7 @@
 #define CORE_MT_MTSWITCHES_H
 
 #include <atomic>
+#include <string>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -124,6 +125,7 @@ enum Item
     TickLean,           // 0|1  client, tick: remote fire walks the players without the score sort; the world position of a weapon or engine is not worked out only to test a distance that does not count for it (default 1)
     TagParked,          // 0|1  client: a nametag that update() parked behind the near plane is left out of the draw. Retail draws its icon and bars, and the graphics card clips them (default 1)
     FastStart,          // 0|1  client and level editor: the program start asks the graphics device for its memory instead of the DirectX diagnostics service (3 to 6 s), and the two clock measurements take 50 ms each, not a second (default 1)
+    LoadAhead,          // 0|1  client and level editor: while a level loads, a few threads unpack the packed mesh and texture files that the renderer is about to open (default 1)
     ItemCount
 };
 
@@ -131,7 +133,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "deviceThread", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "deviceThread", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead" };
     return names[item];
 }
 
@@ -186,6 +188,7 @@ struct Table
     std::atomic<int> poolWorkers;
     void* poolRun;
     unsigned long gameThread;
+    void* loadAhead;                    // LoadAheadList below; set by the program module (IO/File/FileManager.cpp)
     void* visualUpdate;                 // Game/Objects/Game/VisualUpdateBatch.h UpdateFn, set by the program module
     // Above 0 while several threads run engine code that is normally serial (the object pass jobs). Lazy caches then
     // take their lock, and the measurement tables are left alone.
@@ -273,6 +276,7 @@ inline void initialise(Table& t)
     t.value[TickLean] = 1;
     t.value[TagParked] = 1;
     t.value[FastStart] = 1;
+    t.value[LoadAhead] = 1;
     std::memcpy(t.chosen, t.value, sizeof(t.chosen));
     const char* const start = std::getenv("BF2_MT");
     if (!start)
@@ -475,6 +479,26 @@ inline bool onOverlappedDrawThread()
 
 /// True on the thread that paints the HUD into a list (openbf2.mt.hudJob). The [TEMP] logging tables belong to the game thread.
 inline bool& onHudJob()                     { static thread_local bool flag = false; return flag; }
+
+/// The files that the main thread will open next, in order (openbf2.mt.loadAhead, IO/File/ZipAhead.h). Main thread only; the
+/// list ends with the object.
+class LoadAheadList
+{
+public:
+    typedef int (*Fn)(const char* name);    // queues one file; null ends the list
+
+    LoadAheadList() : m_fn(value(LoadAhead) ? reinterpret_cast<Fn>(table().loadAhead) : 0) {}
+    ~LoadAheadList()                        { if (m_fn) m_fn(0); }
+
+    bool on() const                         { return m_fn != 0; }
+    void add(const std::string& name) const { if (m_fn && !name.empty()) m_fn(name.c_str()); }
+
+private:
+    LoadAheadList(const LoadAheadList&);
+    LoadAheadList& operator=(const LoadAheadList&);
+
+    Fn m_fn;
+};
 
 /// True while the object pass jobs run. Thread safe, one load.
 /// True on a thread that builds state masks beside the AI (openbf2.mt.groupMasksAside).

@@ -33,6 +33,7 @@
 #include <list>
 #include <map>
 #include <new>
+#include "../Core/Mt/MtSwitches.h"
 #include <vector>
 #include <cstdio>
 
@@ -185,6 +186,7 @@ public:
     // sub_10017E70 - resolve `name` to an openable path: as-is if it has an extension and exists,
     // else "<base>.dds", else "<base>" bare, else empty.
     void findTexturePath(std::string& out, const std::string& name);
+    std::string reuploadFileName(const std::string& name, const EngineTexture* tex) const;
 
     // The accessor family the Texture constructor and the consumers use.
     int           defaultMipClass() const        { return m_defaultMipClass; }
@@ -540,8 +542,19 @@ bool TextureManager::init()
 //   2. try "<base>" + each of the TWO entries of off_10238058 - ".dds", then "" - first hit wins
 //   3. nothing found -> empty string
 
+static std::map<std::string, std::string> s_foundPaths;     // filled during sweepPass2 only
+
 void TextureManager::findTexturePath(std::string& out, const std::string& name)
 {
+    if (!s_foundPaths.empty())
+    {
+        const std::map<std::string, std::string>::const_iterator found = s_foundPaths.find(name);
+        if (found != s_foundPaths.end())
+        {
+            out = found->second;
+            return;
+        }
+    }
     out = "";
 
     std::string base(name);
@@ -1114,12 +1127,40 @@ unsigned TextureManager::sweepPass1()
 // by the node's own cache key (the shipped call passes node+12).
 void TextureManager::sweepPass2()
 {
+    // [CHOSEN, not recovered] openbf2.mt.loadAhead: the files that the loop below opens, in its order. Finding a name costs
+    // several searches, so the answers are kept for the loop.
+    const ::dice::hfe::mt::LoadAheadList ahead;
+    for (TextureCache::iterator node = m_textures.begin(); ahead.on() && node != m_textures.end(); ++node)
+    {
+        if (node->second->baseTexture)
+            continue;
+        const std::string name = reuploadFileName(node->first, node->second);
+        std::string path;
+        findTexturePath(path, name);
+        s_foundPaths[name] = path;
+        ahead.add(path);
+    }
+
     for (TextureCache::iterator node = m_textures.begin(); node != m_textures.end(); ++node)
     {
         EngineTexture* tex = node->second;
         if (!tex->baseTexture)
             reupload(node->first, tex);
     }
+    s_foundPaths.clear();
+}
+
+// The file a reload opens: the one with the custom suffix when the texture came from such a file.
+std::string TextureManager::reuploadFileName(const std::string& name, const EngineTexture* tex) const
+{
+    if (!tex->usedSuffixedFile || m_fileSuffix.empty())
+        return name;
+    std::string base;
+    pathStripExtension(base, name);
+    base += "_";
+    base += m_fileSuffix;
+    base += ".dds";
+    return base;
 }
 
 
@@ -1158,18 +1199,7 @@ bool TextureManager::reupload(const std::string& name, EngineTexture* tex)
 
     m_originLabel = name;
 
-    std::string loadName(name);
-    if (tex->usedSuffixedFile && !m_fileSuffix.empty())
-    {
-        std::string base;
-        pathStripExtension(base, loadName);
-        base += "_";
-        base += m_fileSuffix;
-        base += ".dds";
-        loadName = base;
-    }
-
-    loadTextureFromFile(loadName, tex, true, true);
+    loadTextureFromFile(reuploadFileName(name, tex), tex, true, true);
     m_originLabel = "Created from code.";
     return true;
 }

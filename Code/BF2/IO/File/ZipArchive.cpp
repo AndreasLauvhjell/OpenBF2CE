@@ -1,6 +1,7 @@
 // ZIP archive and streaming readers backed by the vendored minizip library.
 
 #include "ZipArchive.h"
+#include "ZipAhead.h"
 
 #include "../../Core/Debug.h"       // the five attested sites
 #include "../../Core/Ids.h"         // CID_MemStream, the IID globals
@@ -234,6 +235,21 @@ ZipArchive::Entry* ZipArchive::findEntry(const std::string& fixedPath)
 }
 
 
+ZipAhead& zipAhead()
+{
+    static ZipAhead list;
+    return list;
+}
+
+bool ZipArchive::readAhead(const std::string& name)
+{
+    std::string fixed(name);
+    const Entry* const entry = checkAndFixPathToFitZip(fixed) ? findEntry(fixed) : 0;
+    if (entry)
+        zipAhead().add(*this, *entry);
+    return entry != 0;
+}
+
 bool ZipArchive::fileExists(const std::string& name)
 {
     std::string fixed(name);
@@ -267,6 +283,16 @@ IStream* ZipArchive::open(const std::string& name, FileMode mode, FileAccess acc
     {
         // Small entry: inflate the whole thing now into a MemStream. No null check after
         // create - a missing CID_MemStream registration crashes here in the original too.
+        if (char* const ahead = zipAhead().open() ? zipAhead().take(*entry) : 0)
+        {
+            SmartItf<IMemStream, &IID_IMemStream> ready;
+            ready.create(CID_MemStream);
+            ready->setSize(uncompressed);
+            memcpy(ready->getPtr(), ahead, uncompressed);
+            delete[] ahead;
+            IMemStream* const stream = ready;
+            return stream;
+        }
         FileHandle* handle = openFileHandle();
         if (!handle || unzGoToFilePos(handle->fileHandle, &entry->pos) != UNZ_OK)
             return 0;
@@ -441,6 +467,7 @@ ZipReadStream::ZipReadStream(ZipArchive& archive, ZipArchive::Entry& entry)
     , m_position(0)
     , m_buffered(0)
     , m_bufferPos(0)
+    , m_ahead(0)
 {
     m_archive->addRef();
     init();
@@ -455,6 +482,7 @@ ZipReadStream::ZipReadStream(const ZipReadStream& other)
     , m_position(0)
     , m_buffered(0)
     , m_bufferPos(0)
+    , m_ahead(0)
 {
     m_archive->addRef();
     init();
@@ -464,6 +492,7 @@ ZipReadStream::ZipReadStream(const ZipReadStream& other)
 ZipReadStream::~ZipReadStream()
 {
     m_archive->closeFileHandle(m_handle);
+    delete[] m_ahead;
     m_archive->release();
 }
 
@@ -474,6 +503,10 @@ int ZipReadStream::init()
     m_bufferPos = 0;
     m_buffered = 0;
     m_position = 0;
+
+    m_ahead = zipAhead().open() ? zipAhead().take(*m_entry) : 0;
+    if (m_ahead)
+        return UNZ_OK;
 
     m_handle = m_archive->openFileHandle();
     unzGoToFilePos(m_handle->fileHandle, &m_entry->pos);
@@ -514,6 +547,15 @@ unsigned int ZipReadStream::read(void* dest, unsigned int n)
 
     if (!n)
         return 0;
+
+    if (m_ahead)
+    {
+        const unsigned int left = static_cast<unsigned int>(getAvailableBytes());
+        const unsigned int take = n < left ? n : left;
+        memcpy(dest, m_ahead + m_position, take);
+        m_position += take;
+        return take;
+    }
 
     char* out = static_cast<char*>(dest);
     unsigned int copied = 0;
@@ -579,6 +621,14 @@ int ZipReadStream::skip(unsigned int n)
     if (!n)
         return 1;
 
+    if (m_ahead)
+    {
+        const unsigned int left = m_position < static_cast<unsigned int>(getSize())
+            ? static_cast<unsigned int>(getAvailableBytes()) : 0;
+        m_position += n < left ? n : left;
+        return n <= left ? 1 : 0;
+    }
+
     char* scratch = new char[n];
     const unsigned int got = read(scratch, n);      // virtual on self in the binary
     const bool ok = (got == n);
@@ -616,6 +666,8 @@ int ZipReadStream::seek(SeekOrigin origin, int offset)
         m_bufferPos = 0;
         m_buffered = 0;
         m_position = 0;
+        if (m_ahead)
+            return skip(target);
         unzCloseCurrentFile(m_handle->fileHandle);
         unzGoToFilePos(m_handle->fileHandle, &m_entry->pos);
         unzOpenCurrentFile(m_handle->fileHandle);

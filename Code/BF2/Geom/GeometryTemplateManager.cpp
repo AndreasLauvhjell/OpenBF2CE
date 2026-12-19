@@ -28,6 +28,7 @@
 
 #include "../Core/ConsoleObjectMacro.h"
 #include "../Core/ConsoleObjects.h"
+#include "../Core/Mt/MtSwitches.h"
 
 namespace dice {
 namespace hfe {
@@ -478,6 +479,20 @@ void GeometryTemplateManager::loadUsedTemplates()
     {
         // This counterintuitive message belongs to the keep-templates branch in the PE.
         ::renddx9abi::logf("GeometryTemplateManager.cpp:309: Do not keep geom templates");
+    }
+
+    // [CHOSEN, not recovered] openbf2.mt.loadAhead: the files that the loop below opens, in its order.
+    const mt::LoadAheadList ahead;
+    for (GeometryTemplateRegistry::iterator node = m_templates.begin(); ahead.on() && node != m_templates.end(); ++node)
+    {
+        GeometryTemplate* const value = reinterpret_cast<GeometryTemplate*>(node->second);
+        if (!value->m_keepData || value->isLoaded())
+            continue;
+        const unsigned int kind = value->getClassId();
+        const char* const extension = kind == 0x870CA653u ? ".staticMesh" : kind == 0x870CA651u ? ".bundledMesh"
+                                    : kind == 0x870CA652u ? ".skinnedMesh" : 0;
+        if (extension)
+            ahead.add(value->getPath() + "Meshes/" + value->getName() + extension);
     }
 
     for (GeometryTemplateRegistry::iterator node = m_templates.begin();

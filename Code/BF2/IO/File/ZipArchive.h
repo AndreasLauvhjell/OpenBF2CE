@@ -114,6 +114,9 @@ public:
 
     Entry* findEntry(const std::string& fixedPath);         // map find
 
+    // [CHOSEN, not recovered] Queues the entry for the read-ahead threads (ZipAhead.h). False when it is not in here.
+    bool readAhead(const std::string& name);
+
 private:
     int                             m_refCount;     // +0x04
     ZipArchiveHandler*              m_handler;      // +0x08
@@ -167,6 +170,7 @@ private:
     unsigned int            m_position;     // +0x14 - logical position in the uncompressed entry
     unsigned int            m_buffered;     // +0x18 - bytes staged in the handle's buffer
     unsigned int            m_bufferPos;    // +0x1C - consumed prefix of the staged bytes
+    char*                   m_ahead;        // [CHOSEN, not recovered] the whole entry when it was read ahead; no handle then
 };
 
 // Archive handler that creates a fresh ZipArchive for each open.

@@ -456,6 +456,7 @@ BF2_MT_CONSOLE("mt.clientTriggers", ClientTriggers)
 BF2_MT_CONSOLE("mt.tickLean", TickLean)
 BF2_MT_CONSOLE("mt.tagParked", TagParked)
 BF2_MT_CONSOLE("mt.fastStart", FastStart)
+BF2_MT_CONSOLE("mt.loadAhead", LoadAhead)
 BF2_MT_CONSOLE("mt.deviceThread", DeviceThread)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).

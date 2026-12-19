@@ -165,6 +165,9 @@ public:
     // Returns the archive list whose mount point prefixes dir, or null when none matches.
     std::vector<IArchive*>* findArchives(const std::string& dir);
 
+    // [CHOSEN, not recovered] openbf2.mt.loadAhead: the archive half of open() for a file that is opened soon.
+    static int readAhead(const char* name);
+
 private:
     // Layout, 68 (0x44) bytes
     /* 0x00 */ void*           pVMT;

@@ -4,6 +4,8 @@
 
 #include "FileManager.h"
 
+#include "ZipAhead.h"
+#include "../../Core/Mt/MtSwitches.h"
 #include "ZipArchive.h"             // the concrete archive - mountArchive/unmountArchive cast to it
 
 #include "../../Core/Debug.h"
@@ -278,6 +280,7 @@ FileManager::FileManager()
     // The four containers are members, not pointers, so they are already constructed here -
     // which is what the binaries do. See the layout census in FileManager.h.
     addPath(kRootOverloadReplacement);
+    ::dice::hfe::mt::table().loadAhead = reinterpret_cast<void*>(&FileManager::readAhead);
 }
 
 // Unmounts archives, releases handlers, then releases the base filesystem and owned containers.
@@ -505,6 +508,29 @@ IArchive* FileManager::mountArchive(const std::string& archiveName,
         slot->second.push_back(arc);
 
     return arc;
+}
+
+// mt::LoadAheadList's function: the path and the archive are found as open() finds them. A null name ends the list.
+int FileManager::readAhead(const char* name)
+{
+    if (!name)
+    {
+        zipAhead().close();
+        return 0;
+    }
+    FileManager* const self = static_cast<FileManager*>(fileManager);
+    std::string path;
+    std::string strippedName = self->stripModPath(name);
+    const std::string emptyBase;
+    expandPath(strippedName, emptyBase, &path, self->m_fileSystem);
+    goUpInPath(path);
+    removeBf2ContentPart(path);
+    std::vector<IArchive*>* const archives = self->findArchives(getFixPath(extractFilePath(path, '/'), '/'));
+    if (archives)
+        for (ArcIter it = archives->begin(); it != archives->end(); ++it)
+            if (static_cast<ZipArchive*>(*it)->readAhead(path))
+                return 1;
+    return 0;
 }
 
 // Opens a virtual file. Reads search archives before loose files; writes go directly to the current write path.
