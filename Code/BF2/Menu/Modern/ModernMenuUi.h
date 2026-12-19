@@ -85,6 +85,25 @@ struct StatTable
     std::vector<std::vector<std::string>> kits;        // name, time, kills, deaths
 };
 
+// One action on the key binding page. negative is the second direction of an axis (left, back, down).
+struct BindingRow
+{
+    int         input = 0;
+    bool        negative = false;
+    std::string label;
+    std::string primary;                               // empty: not bound
+    std::string alternate;
+};
+
+// A row of a demo, bookmark, mod, unlock or award list. id is what the action commands take.
+struct ListItem
+{
+    int                      id = 0;
+    std::vector<std::string> columns;
+    bool                     enabled = true;           // the row's action can be used
+    bool                     extra = false;            // demos: none; mods: has a home page
+};
+
 // A frame of a movie that the renderer plugin plays. u and v bound the picture inside the texture.
 struct VideoFrame
 {
@@ -132,8 +151,39 @@ public:
     virtual std::string applySettings(const std::string& group) = 0;
     virtual void videoPreset(int scheme) = 0;          // 0 low, 1 medium, 2 high
 
+    // Key bindings of the control map chosen with the setting controls.map. captureBinding blocks
+    // until the player presses a key (at most 10 seconds); it returns a line for the player.
+    virtual std::vector<BindingRow> bindingRows() = 0;
+    virtual std::string captureBinding(int input, bool negative, bool alternate) = 0;
+    virtual void resetControls() = 0;                  // all maps back to the game defaults
+
+    // Online accounts. An empty answer means success.
+    virtual std::string loginOnline(const std::string& id, const std::string& password, bool remember) = 0;
+    virtual std::string createOnlineAccount(const std::string& nick, const std::string& email,
+                                            const std::string& password, const std::string& country,
+                                            bool remember) = 0;
+
+    // Recorded demos, and the bookmarks of demos that a server offered for download.
+    virtual std::vector<ListItem> demos() = 0;
+    virtual void playDemo(int id) = 0;
+    virtual void deleteDemo(int id) = 0;
+    virtual std::vector<ListItem> bookmarks() = 0;
+    virtual std::string downloadBookmark(int id) = 0;
+    virtual void removeBookmark(int id) = 0;
+    virtual std::string downloadStatus() = 0;          // empty: no download
+    virtual void cancelDownload() = 0;
+
+    virtual std::vector<ListItem> mods() = 0;
+    virtual void activateMod(int id) = 0;              // the game restarts
+    virtual void modHomepage(int id) = 0;
+
+    // Unlocks and awards of the logged in online account. False: reason says why.
+    virtual bool unlocks(std::vector<ListItem>& out, int& available, std::string& reason) = 0;
+    virtual std::string unlock(int id) = 0;
+    virtual bool awards(std::vector<ListItem>& out, std::string& reason) = 0;
+
     // Server browser. serverList copies the rows when they changed since revision.
-    virtual void browse(bool lan) = 0;
+    virtual void browse(const std::string& source) = 0;   // inet, lan, history or favourites
     virtual bool browsing() = 0;
     virtual bool serverList(std::vector<ServerRow>& out, long long& revision) = 0;
     virtual void joinListed(const ServerRow& server, const std::string& password) = 0;

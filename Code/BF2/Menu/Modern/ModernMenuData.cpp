@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 
 namespace dice { namespace hfe { namespace io { extern IBase* controlMapManager; } } }   // Core/Globals.cpp
 
@@ -130,14 +131,6 @@ const BoolItem kBools[] = {
 // The control map that the controls page edits.
 std::string s_controlMap = "InfantryPlayerInputControlMap";
 
-bool selectControlMap()
-{
-    if (!io::controlMapManager
-        || !static_cast<io::IControlMapManager*>(io::controlMapManager)->getControlMap(s_controlMap))
-        return false;                          // setInvertMouse has no null test of its own
-    return controls()->selectControlMap(s_controlMap);
-}
-
 bool available(const std::string& key)
 {
     if (key.compare(0, 6, "video.") == 0)
@@ -146,22 +139,40 @@ bool available(const std::string& key)
         return audio() != 0;
     if (key.compare(0, 5, "game.") == 0)
         return general() != 0;
-    return key.compare(0, 9, "controls.") == 0 && controls() && selectControlMap();
+    return key.compare(0, 9, "controls.") == 0 && controls() != 0;
 }
 
 // ---- server browser ----
 
-bool s_lan = false;
+std::string s_source = "inet";
 
 ui::IServerBrowser* browserList()
 {
     ui::ISwiffHost* h = host();
-    return h ? h->getServerList(std::string(s_lan ? "lan" : "inet")) : 0;
+    return h ? h->getServerList(s_source) : 0;
 }
 
 const char* const kKitNames[7] = { "Anti-tank", "Assault", "Engineer", "Medic", "Spec Ops", "Support", "Sniper" };
 
 } // namespace
+
+const std::string& controlMapName() { return s_controlMap; }
+
+EditedControlMap::EditedControlMap() : m_valid(false)
+{
+    const std::string name = "_" + s_controlMap;
+    if (!controls() || !io::controlMapManager
+        || !static_cast<io::IControlMapManager*>(io::controlMapManager)->getControlMap(name))
+        return;                                // setInvertMouse has no null test of its own
+    m_previous = controls()->getActiveControlMapName();
+    m_valid = controls()->selectControlMap(name);
+}
+
+EditedControlMap::~EditedControlMap()
+{
+    if (m_valid && !m_previous.empty())
+        controls()->selectControlMap(m_previous);
+}
 
 void beginSettings(const std::string& group)
 {
@@ -169,7 +180,8 @@ void beginSettings(const std::string& group)
         video()->revertChanges();
     else if (group == "audio" && audio())
         audio()->revertChanges();
-    // Controls: nothing is written to the live maps before Apply.
+    else if (group == "controls" && controls())
+        controls()->backupControlMapsByName(); // the edit copies start from the maps in use
 }
 
 bool loadSetting(const std::string& key, modernmenu::Setting& out)
@@ -181,6 +193,13 @@ bool loadSetting(const std::string& key, modernmenu::Setting& out)
     }
     if (!available(key))
         return false;
+    std::unique_ptr<EditedControlMap> edited;
+    if (key.compare(0, 9, "controls.") == 0)
+    {
+        edited.reset(new EditedControlMap());
+        if (!edited->valid())
+            return false;
+    }
     for (const Quality& quality : kQualities)
         if (key == quality.key)
         {
@@ -240,6 +259,13 @@ void storeSetting(const std::string& key, const std::string& value)
     }
     if (!available(key))
         return;
+    std::unique_ptr<EditedControlMap> edited;
+    if (key.compare(0, 9, "controls.") == 0)
+    {
+        edited.reset(new EditedControlMap());
+        if (!edited->valid())
+            return;
+    }
     for (const Quality& quality : kQualities)
         if (key == quality.key)
         {
@@ -296,7 +322,7 @@ std::string applySettings(const std::string& group)
     else if (group == "game" && general())
         general()->apply();
     else if (group == "controls" && controls())
-        controls()->apply();                   // the live maps become the kept ones
+        controls()->restoreControlMaps();      // the edit copies become the maps in use
     else
         return std::string();
     saveProfile();
@@ -311,11 +337,11 @@ void videoPreset(int scheme)
     video()->applyVideoOptionScheme(0);        // pending values only; Apply takes them into use
 }
 
-void browse(bool lan)
+void browse(const std::string& source)
 {
     if (ui::IServerBrowser* list = browserList())
         list->stopUpdate();
-    s_lan = lan;
+    s_source = source;
     if (ui::IServerBrowser* list = browserList())
     {
         list->reset();
@@ -335,7 +361,7 @@ bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision)
     ui::ServerBrowserRecordList* records = list ? list->getRecords() : 0;
     if (!records)
         return false;
-    const long long current = static_cast<long long>(records->revision) * 2 + (s_lan ? 1 : 0);
+    const long long current = static_cast<long long>(records->revision) * 8 + static_cast<long long>(s_source.size() % 8);
     if (current == revision)
         return false;
     revision = current;

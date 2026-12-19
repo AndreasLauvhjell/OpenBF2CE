@@ -258,7 +258,45 @@ public:
         return data::applySettings(group);
     }
     void videoPreset(int scheme) override { data::videoPreset(scheme); }
-    void browse(bool lan) override { data::browse(lan); }
+    std::vector<modernmenu::BindingRow> bindingRows() override { return data::bindingRows(); }
+    std::string captureBinding(int input, bool negative, bool alternate) override
+    {
+        return data::captureBinding(input, negative, alternate);
+    }
+    void resetControls() override { data::resetControls(); }
+    std::string loginOnline(const std::string& id, const std::string& password, bool remember) override
+    {
+        closeMenuMovie();                              // the login applies the profile's video mode
+        return data::loginOnline(id, password, remember);
+    }
+    std::string createOnlineAccount(const std::string& nick, const std::string& email,
+                                    const std::string& password, const std::string& country,
+                                    bool remember) override
+    {
+        closeMenuMovie();
+        return data::createOnlineAccount(nick, email, password, country, remember);
+    }
+    std::vector<modernmenu::ListItem> demos() override { return data::demos(); }
+    void playDemo(int id) override { data::playDemo(id); }
+    void deleteDemo(int id) override { data::deleteDemo(id); }
+    std::vector<modernmenu::ListItem> bookmarks() override { return data::bookmarks(); }
+    std::string downloadBookmark(int id) override { return data::downloadBookmark(id); }
+    void removeBookmark(int id) override { data::removeBookmark(id); }
+    std::string downloadStatus() override { return data::downloadStatus(); }
+    void cancelDownload() override { data::cancelDownload(); }
+    std::vector<modernmenu::ListItem> mods() override { return data::mods(); }
+    void activateMod(int id) override { data::activateMod(id); }
+    void modHomepage(int id) override { data::modHomepage(id); }
+    bool unlocks(std::vector<modernmenu::ListItem>& out, int& available, std::string& reason) override
+    {
+        return data::unlocks(out, available, reason);
+    }
+    std::string unlock(int id) override { return data::unlock(id); }
+    bool awards(std::vector<modernmenu::ListItem>& out, std::string& reason) override
+    {
+        return data::awards(out, reason);
+    }
+    void browse(const std::string& source) override { data::browse(source); }
     bool browsing() override { return data::browsing(); }
     bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision) override
     {

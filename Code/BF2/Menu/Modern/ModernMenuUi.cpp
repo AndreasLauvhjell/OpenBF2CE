@@ -229,6 +229,7 @@ public:
         if (!show(page))
             return false;
         refresh(page);
+        captureIfDue();
         if (s_wheelDelta)
         {
             const float steps = -static_cast<float>(s_wheelDelta) / WHEEL_DELTA;
@@ -279,6 +280,9 @@ public:
     void mouseButton(bool down) override
     {
         if (!m_context)
+            return;
+        // The click that was captured as a binding also arrives here: drop it.
+        if (down && (m_captureFrames > 0 || GetTickCount64() < m_ignoreClicksUntil))
             return;
         if (down)
             m_context->ProcessMouseButtonDown(0, 0);
@@ -345,6 +349,8 @@ public:
             join(element->GetOwnerDocument());
         else if (name == "show")
             showPanel(element->GetOwnerDocument(), argument);
+        else if (name == "confirm")
+            confirm(element, argument);
         else if (name == "joingame")
             m_backend.joinGame();
         else if (!panelCommand(element->GetOwnerDocument(), name, argument))
@@ -417,9 +423,8 @@ private:
         }
     }
 
-    void applySettings(Rml::ElementDocument* document, Rml::Element* panel)
+    void storeChanged(Rml::Element* panel)
     {
-        const std::string group = panel->GetAttribute<Rml::String>("settings", "");
         Rml::ElementList elements;
         settingElements(panel, elements);
         for (Rml::Element* element : elements)
@@ -428,6 +433,12 @@ private:
             if (value != element->GetAttribute<Rml::String>("loaded", ""))
                 m_backend.storeSetting(element->GetAttribute<Rml::String>("setting", ""), value);
         }
+    }
+
+    void applySettings(Rml::ElementDocument* document, Rml::Element* panel)
+    {
+        const std::string group = panel->GetAttribute<Rml::String>("settings", "");
+        storeChanged(panel);
         setText("message", m_backend.applySettings(group));
         m_backend.beginSettings(group);
         loadSettings(document->GetElementById(panel->GetId()));
@@ -459,6 +470,238 @@ private:
             fillProfiles();
         if (panel->GetId() == "statistics")
             fillStats();
+        if (panel->GetId() == "controls")
+            fillBindings();
+        if (panel->GetId() == "demos")
+            fillDemos();
+        if (panel->GetId() == "mods")
+            fillMods();
+        if (panel->GetId() == "unlocks")
+            fillUnlocks();
+        if (panel->GetId() == "awards")
+            fillAwards();
+    }
+
+    static std::string escape(const std::string& text) { return Rml::StringUtilities::EncodeRml(text); }
+
+    static std::string cells(const std::vector<std::string>& columns)
+    {
+        std::string rml;
+        for (size_t i = 0; i < columns.size(); ++i)
+            rml += (i ? "<span class=\"num\">" : "<span class=\"name\">") + escape(columns[i]) + "</span>";
+        return rml;
+    }
+
+    static std::string action(const char* label, const std::string& command)
+    {
+        return "<button class=\"small\" onclick=\"" + command + "\">" + label + "</button>";
+    }
+
+    void setRows(const char* id, const std::string& rml)
+    {
+        if (Rml::Element* element = m_document->GetElementById(id))
+            element->SetInnerRML(rml);
+    }
+
+    // A command that cannot be undone: the first click only changes the button.
+    void confirm(Rml::Element* element, const Rml::String& command)
+    {
+        if (!element->IsClassSet("sure"))
+        {
+            element->SetClass("sure", true);
+            element->SetInnerRML("Sure?");
+            return;
+        }
+        const size_t space = command.find(' ');
+        panelCommand(element->GetOwnerDocument(), command.substr(0, space),
+                     space == Rml::String::npos ? Rml::String() : command.substr(space + 1));
+    }
+
+    void fillBindings()
+    {
+        m_bindings = m_backend.bindingRows();
+        std::string rml;
+        for (size_t i = 0; i < m_bindings.size(); ++i)
+        {
+            const BindingRow& row = m_bindings[i];
+            const std::string index = std::to_string(i);
+            rml += "<div class=\"row\"><span class=\"name\">" + escape(row.label) + "</span>";
+            rml += "<button class=\"key\" onclick=\"bind " + index + " 0\">"
+                 + (row.primary.empty() ? std::string("-") : escape(row.primary)) + "</button>";
+            rml += "<button class=\"key\" onclick=\"bind " + index + " 1\">"
+                 + (row.alternate.empty() ? std::string("-") : escape(row.alternate)) + "</button></div>";
+        }
+        setRows("bindings", rml);
+    }
+
+    // Capturing blocks the game, so it waits until the prompt is on the screen.
+    void captureIfDue()
+    {
+        if (m_captureFrames <= 0 || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || --m_captureFrames > 0)
+            return;
+        setText("message", m_backend.captureBinding(m_captureInput, m_captureNegative, m_captureAlternate));
+        m_ignoreClicksUntil = GetTickCount64() + 300;
+        if (m_document)
+            fillBindings();
+    }
+
+    void fillDemos()
+    {
+        std::string rml;
+        for (const ListItem& demo : m_backend.demos())
+        {
+            const std::string id = std::to_string(demo.id);
+            rml += "<div class=\"row\">" + cells(demo.columns);
+            rml += demo.enabled ? action("Play", "playdemo " + id) : std::string("<span class=\"num\">old</span>");
+            rml += action("Delete", "confirm deletedemo " + id) + "</div>";
+        }
+        setRows("demolist", rml.empty() ? std::string("<p>No demos.</p>") : rml);
+        rml.clear();
+        for (const ListItem& bookmark : m_backend.bookmarks())
+        {
+            const std::string id = std::to_string(bookmark.id);
+            rml += "<div class=\"row\">" + cells(bookmark.columns) + action("Download", "download " + id)
+                 + action("Remove", "confirm removebookmark " + id) + "</div>";
+        }
+        setRows("bookmarklist", rml.empty() ? std::string("<p>No bookmarks.</p>") : rml);
+    }
+
+    void fillMods()
+    {
+        std::string rml;
+        for (const ListItem& mod : m_backend.mods())
+        {
+            const std::string id = std::to_string(mod.id);
+            rml += "<div class=\"row\">" + cells(mod.columns);
+            rml += mod.enabled ? action("Activate", "confirm activatemod " + id)
+                               : std::string("<span class=\"num\">active</span>");
+            if (mod.extra)
+                rml += action("Web page", "modhome " + id);
+            rml += "</div>";
+        }
+        setRows("modlist", rml);
+    }
+
+    void fillUnlocks()
+    {
+        std::vector<ListItem> rows;
+        int available = 0;
+        std::string reason, rml;
+        if (m_backend.unlocks(rows, available, reason))
+            rml = "<p>Unlocks available: " + std::to_string(available) + "</p>";
+        else
+            rml = "<p>" + escape(reason) + "</p>";
+        for (const ListItem& row : rows)
+        {
+            rml += "<div class=\"row\">" + cells(row.columns);
+            if (row.enabled)
+                rml += action("Unlock", "confirm unlock " + std::to_string(row.id));
+            rml += "</div>";
+        }
+        setRows("unlocklist", rml);
+    }
+
+    void fillAwards()
+    {
+        std::vector<ListItem> rows;
+        std::string reason, rml;
+        const bool answered = m_backend.awards(rows, reason);
+        if (!answered || rows.empty())
+            rml = "<p>" + escape(reason) + "</p>";
+        else
+            rml = "<div class=\"row header\"><span class=\"name\">Award</span><span class=\"num\">Level</span>"
+                  "<span class=\"num\">Date</span></div>";
+        for (const ListItem& row : rows)
+            rml += "<div class=\"row\">" + cells(row.columns) + "</div>";
+        setRows("awardlist", rml);
+    }
+
+    static bool checked(Rml::ElementDocument* document, const char* id)
+    {
+        Rml::Element* element = document->GetElementById(id);
+        return element && element->HasAttribute("checked");
+    }
+
+    bool listCommand(Rml::ElementDocument* document, const Rml::String& name, const Rml::String& argument)
+    {
+        const int id = std::atoi(argument.c_str());
+        if (name == "bind")
+        {
+            const size_t space = argument.find(' ');
+            if (space == Rml::String::npos || id < 0 || id >= static_cast<int>(m_bindings.size()))
+                return true;
+            m_captureInput = m_bindings[id].input;
+            m_captureNegative = m_bindings[id].negative;
+            m_captureAlternate = argument.substr(space + 1) == "1";
+            m_captureFrames = 3;
+            setText("message", "Press a key or a mouse button for \"" + m_bindings[id].label
+                               + "\". Esc removes the binding. 10 seconds.");
+        }
+        else if (name == "resetcontrols")
+        {
+            m_backend.resetControls();
+            setText("message", "All controls are back to the defaults.");
+            if (Rml::Element* panel = document->GetElementById("controls"))
+                openPanel(panel);
+        }
+        else if (name == "loginonline")
+        {
+            const std::string answer = m_backend.loginOnline(valueOf(document, "onlineid"),
+                valueOf(document, "onlinepassword"), checked(document, "onlineremember"));
+            setText("message", answer.empty() ? std::string("Logged in.") : answer);
+            afterLogin(document);
+        }
+        else if (name == "createonline")
+        {
+            const std::string password = valueOf(document, "newpassword");
+            std::string answer = "The two passwords are not the same.";
+            if (password == valueOf(document, "newpassword2"))
+                answer = m_backend.createOnlineAccount(valueOf(document, "newnick"), valueOf(document, "newemail"),
+                    password, valueOf(document, "newcountry"), checked(document, "newremember"));
+            setText("message", answer.empty() ? std::string("The account is ready.") : answer);
+            afterLogin(document);
+        }
+        else if (name == "playdemo")
+            m_backend.playDemo(id);
+        else if (name == "deletedemo")
+        {
+            m_backend.deleteDemo(id);
+            fillDemos();
+        }
+        else if (name == "download")
+        {
+            const std::string answer = m_backend.downloadBookmark(id);
+            if (!answer.empty())
+                setText("message", answer);
+            m_downloading = answer.empty();
+        }
+        else if (name == "removebookmark")
+        {
+            m_backend.removeBookmark(id);
+            fillDemos();
+        }
+        else if (name == "canceldownload")
+            m_backend.cancelDownload();
+        else if (name == "activatemod")
+            m_backend.activateMod(id);
+        else if (name == "modhome")
+            m_backend.modHomepage(id);
+        else if (name == "unlock")
+        {
+            setText("message", m_backend.unlock(id));
+            fillUnlocks();
+        }
+        else
+            return false;
+        return true;
+    }
+
+    void afterLogin(Rml::ElementDocument* document)
+    {
+        fillProfiles();
+        m_levelsFilled = false;
+        if (m_backend.loggedIn())
+            showPanel(document, "profile", true);
     }
 
     void fillProfiles()
@@ -543,11 +786,13 @@ private:
         }
         else if (name == "controlmap")
         {
-            m_backend.storeSetting("controls.map", argument);
             if (Rml::Element* panel = document->GetElementById("controls"))
             {
+                storeChanged(panel);               // keep what was set for the map that is left
+                m_backend.storeSetting("controls.map", argument);
                 markControlMap(panel, argument);
                 loadSettings(panel);
+                fillBindings();
             }
         }
         else if (name == "browse")
@@ -556,7 +801,7 @@ private:
             m_selected = -1;
             m_revision = -1;
             fillServers();
-            m_backend.browse(argument == "lan");
+            m_backend.browse(argument == "internet" ? std::string("inet") : std::string(argument));
             m_browsingStarted = true;
         }
         else if (name == "select")
@@ -591,7 +836,7 @@ private:
         else if (name == "logout")
             m_backend.logOut();
         else
-            return false;
+            return listCommand(document, name, argument);
         return true;
     }
 
@@ -607,6 +852,16 @@ private:
                 showPanel(m_document, "profile", true);
             }
             fillProfiles();
+        }
+        if (m_downloading)
+        {
+            const std::string status = m_backend.downloadStatus();
+            setText("download", status);
+            if (status.empty() || status == "The download failed.")
+            {
+                m_downloading = false;
+                fillDemos();
+            }
         }
         if (!m_browsingStarted)
             return;
@@ -870,6 +1125,13 @@ private:
     ULONGLONG                m_lastServers = 0;
     bool                     m_browsingStarted = false;
     bool                     m_wasLoggedIn = true;
+    bool                     m_downloading = false;
+    std::vector<BindingRow>  m_bindings;                // the rows of the controls page
+    int                      m_captureFrames = 0;       // above 0: a key capture is waiting
+    int                      m_captureInput = 0;
+    bool                     m_captureNegative = false;
+    bool                     m_captureAlternate = false;
+    ULONGLONG                m_ignoreClicksUntil = 0;
 };
 
 void CommandListener::ProcessEvent(Rml::Event& event)

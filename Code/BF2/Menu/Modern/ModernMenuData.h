@@ -13,7 +13,7 @@ void storeSetting(const std::string& key, const std::string& value);
 std::string applySettings(const std::string& group);
 void videoPreset(int scheme);
 
-void browse(bool lan);
+void browse(const std::string& source);
 bool browsing();
 bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision);
 void joinListed(const modernmenu::ServerRow& server, const std::string& password);
@@ -24,6 +24,45 @@ bool createProfile(const std::string& name);
 void logOut();
 
 bool playerStats(modernmenu::StatTable& out, std::string& reason);
+
+// ModernMenuExtras.cpp
+std::vector<modernmenu::BindingRow> bindingRows();
+std::string captureBinding(int input, bool negative, bool alternate);
+void resetControls();
+std::string loginOnline(const std::string& id, const std::string& password, bool remember);
+std::string createOnlineAccount(const std::string& nick, const std::string& email, const std::string& password,
+                                const std::string& country, bool remember);
+std::vector<modernmenu::ListItem> demos();
+void playDemo(int id);
+void deleteDemo(int id);
+std::vector<modernmenu::ListItem> bookmarks();
+std::string downloadBookmark(int id);
+void removeBookmark(int id);
+std::string downloadStatus();
+void cancelDownload();
+std::vector<modernmenu::ListItem> mods();
+void activateMod(int id);
+void modHomepage(int id);
+bool unlocks(std::vector<modernmenu::ListItem>& out, int& available, std::string& reason);
+std::string unlock(int id);
+bool awards(std::vector<modernmenu::ListItem>& out, std::string& reason);
+
+// The control map chosen on the controls page ("InfantryPlayerInputControlMap"...).
+const std::string& controlMapName();
+
+// Selects the edit copy ("_" + name) of the chosen control map for the lifetime of the object, the
+// way the Flash natives do. valid() is false when the map does not exist.
+class EditedControlMap
+{
+public:
+    EditedControlMap();
+    ~EditedControlMap();
+    bool valid() const { return m_valid; }
+
+private:
+    std::string m_previous;
+    bool        m_valid;
+};
 
 } } } }
 

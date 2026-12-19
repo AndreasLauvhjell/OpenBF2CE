@@ -3,10 +3,22 @@
 A replacement for the Flash menus, drawn by [RmlUi](https://github.com/mikke89/RmlUi) with a
 Direct3D 9 renderer. Windows client only. Off by default.
 
-It has a main menu (profile, singleplayer, multiplayer with server browser, video, audio, game and
-control settings, statistics, resume, disconnect, quit), a loading page with the Join button and an
-end-of-round page (winner and scores). Still in the Flash menus (button "Classic menu"): key bindings,
-online account creation, demo and mod pages, friends and unlocks.
+It has a main menu (profile, online account, singleplayer, multiplayer with server browser, video,
+audio, game and control settings, key bindings, statistics, unlocks, awards, demos, mods, resume,
+disconnect, quit), a loading page with the Join button and an end-of-round page (winner and scores).
+
+Not there: a friends list (this engine has none; the Flash lists are empty too), adding a server to
+the favourites, server details and filters, and the picture views of the Flash statistics pages.
+
+### Controls page
+
+As in the Flash menu, the page edits copies of the control maps. `Apply` makes them the maps in use
+and saves the profile; `Revert`, or opening the page again, drops them. To bind a key, click the key
+of an action and then press a key or a mouse button. The game waits at most 10 seconds and does not
+draw meanwhile. `Esc` removes the binding. A key that another action uses is refused.
+
+Buttons that cannot be undone (delete a demo, activate a mod, unlock a weapon, reset the controls)
+ask with a second click.
 
 ## Use
 
@@ -66,8 +78,13 @@ Panels of the main menu are elements of class `panel`; `onclick="show <id>"` ope
 with `setting="group.name"` inside a panel with `settings="group"` is filled with that setting
 (`select`, range input or checkbox); `apply <id>` writes what was changed, `revert <id>` reads again.
 The setting names are in `ModernMenuData.cpp`. Other ids: `profiles`, `loginpassword`, `profilename`,
-`servers`, `browsing`, `password`, `address`, `stats`. Page commands: `browse internet|lan`,
-`joinselected`, `join`, `preset 0|1|2`, `controlmap <name>`, `create`, `logout`, `joingame`.
+`servers`, `browsing`, `password`, `address`, `stats`, `bindings`, `demolist`, `bookmarklist`,
+`download`, `modlist`, `unlocklist`, `awardlist`, `onlineid`, `onlinepassword`, `onlineremember`,
+`newnick`, `newemail`, `newpassword`, `newpassword2`, `newcountry`, `newremember`. The panels
+`controls`, `demos`, `mods`, `unlocks`, `awards` and `statistics` are filled when they open, so keep
+those ids. Page commands: `browse internet|lan|history|favourites`, `joinselected`, `join`,
+`preset 0|1|2`, `controlmap <name>`, `create`, `logout`, `joingame`, `loginonline`, `createonline`,
+`resetcontrols`, `canceldownload`. `confirm <command>` runs the command on the second click.
 The `body` has the class `loggedout` without a profile, and `ready` on the loading page when the
 game can be joined.
 
@@ -83,6 +100,7 @@ the local player also `local`).
 | `ModernMenuRenderer.*` | `Rml::RenderInterface` for Direct3D 9, fixed function |
 | `ModernMenuVideoFile.*` | Media Foundation movie into a texture |
 | `ModernMenuData.*` | Settings, server browser, profiles, statistics |
+| `ModernMenuExtras.cpp` | Key bindings, online accounts, demos, mods, unlocks, awards |
 | `ModernMenuBridge.*` | `ISwiffHost` calls, console value, hooks |
 | `ModernMenu.cmake` | FreeType, RmlUi, client switch `BF2_MODERN_MENU`, page copy |
 | `../../RendDX9/ModernMenuDevice.cpp` | exports: the D3D9 device and the Bink player for the executable |

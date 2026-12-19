@@ -16,6 +16,10 @@
         <button class="account-only" onclick="show game">Game</button>
         <button class="account-only" onclick="show controls">Controls</button>
         <button class="account-only" onclick="show statistics">Statistics</button>
+        <button class="account-only" onclick="show unlocks">Unlocks</button>
+        <button class="account-only" onclick="show awards">Awards</button>
+        <button class="account-only" onclick="show demos">Demos</button>
+        <button class="account-only" onclick="show mods">Mods</button>
         <button onclick="show profile">Profile</button>
         <button onclick="classic">Classic menu</button>
         <button onclick="quit">Quit</button>
@@ -30,8 +34,56 @@
             <p>New offline profile:</p>
             <input type="text" class="text" id="profilename" maxlength="24"/>
             <button onclick="create">Create profile</button>
+            <button onclick="show account">Online account</button>
         </div>
         <button class="account-only" onclick="logout">Log out</button>
+    </div>
+
+    <div class="panel" id="account">
+        <h2>Online account</h2>
+        <div class="loggedout-only">
+            <h3>Log in</h3>
+            <div class="option"><label>E-mail or nick</label><input type="text" class="text" id="onlineid"/></div>
+            <div class="option"><label>Password</label><input type="password" class="text" id="onlinepassword"/></div>
+            <div class="option"><label>Remember password</label><input type="checkbox" id="onlineremember"/></div>
+            <div class="tools"><button onclick="loginonline">Log in</button></div>
+            <h3>New account</h3>
+            <div class="option"><label>Nick</label><input type="text" class="text" id="newnick" maxlength="20"/></div>
+            <div class="option"><label>E-mail</label><input type="text" class="text" id="newemail"/></div>
+            <div class="option"><label>Password</label><input type="password" class="text" id="newpassword" maxlength="30"/></div>
+            <div class="option"><label>Password again</label><input type="password" class="text" id="newpassword2" maxlength="30"/></div>
+            <div class="option"><label>Country (two letters)</label><input type="text" class="text" id="newcountry" maxlength="2"/></div>
+            <div class="option"><label>Remember password</label><input type="checkbox" id="newremember"/></div>
+            <div class="tools"><button onclick="createonline">Create account</button></div>
+        </div>
+        <p class="account-only">You are logged in.</p>
+    </div>
+
+    <div class="panel wide" id="demos">
+        <h2>Demos</h2>
+        <div id="demolist" class="scroll short"></div>
+        <h3>Bookmarks from servers</h3>
+        <div id="bookmarklist" class="scroll short"></div>
+        <div class="tools">
+            <span id="download"></span>
+            <button onclick="canceldownload">Cancel download</button>
+        </div>
+    </div>
+
+    <div class="panel wide" id="mods">
+        <h2>Mods</h2>
+        <p>The game restarts when you activate a mod.</p>
+        <div id="modlist" class="scroll"></div>
+    </div>
+
+    <div class="panel wide" id="unlocks">
+        <h2>Unlocks</h2>
+        <div id="unlocklist" class="scroll"></div>
+    </div>
+
+    <div class="panel wide" id="awards">
+        <h2>Awards</h2>
+        <div id="awardlist" class="scroll"></div>
     </div>
 
     <div class="panel" id="singleplayer">
@@ -44,6 +96,8 @@
         <div class="tools">
             <button onclick="browse internet">Internet</button>
             <button onclick="browse lan">LAN</button>
+            <button onclick="browse history">History</button>
+            <button onclick="browse favourites">Favourites</button>
             <span id="browsing"></span>
         </div>
         <div class="row header">
@@ -123,7 +177,7 @@
         </div>
     </div>
 
-    <div class="panel" id="controls" settings="controls">
+    <div class="panel wide" id="controls" settings="controls">
         <h2>Controls</h2>
         <p>Choose a type, change the values, then apply.</p>
         <div class="tools">
@@ -132,6 +186,8 @@
             <button class="map AirPlayerInputControlMap" onclick="controlmap AirPlayerInputControlMap">Plane</button>
             <button class="map HelicopterPlayerInputControlMap" onclick="controlmap HelicopterPlayerInputControlMap">Helicopter</button>
             <button class="map SeaPlayerInputControlMap" onclick="controlmap SeaPlayerInputControlMap">Boat</button>
+            <button class="map defaultPlayerInputControlMap" onclick="controlmap defaultPlayerInputControlMap">Shared</button>
+            <button class="map defaultGameControlMap" onclick="controlmap defaultGameControlMap">General</button>
         </div>
         <div class="option"><label>Mouse sensitivity</label><input type="range" min="0" max="5" step="0.05" setting="controls.mouseSensitivity"/></div>
         <div class="option"><label>Invert mouse</label><input type="checkbox" setting="controls.invertMouse"/></div>
@@ -141,8 +197,10 @@
         <div class="tools">
             <button onclick="apply controls">Apply</button>
             <button onclick="revert controls">Revert</button>
+            <button onclick="confirm resetcontrols">Reset all to defaults</button>
         </div>
-        <p>Key bindings are changed in the classic menu.</p>
+        <div class="row header"><span class="name">Action</span><span class="key">Key</span><span class="key">Second key</span></div>
+        <div id="bindings"></div>
     </div>
 
     <div class="panel" id="statistics">
