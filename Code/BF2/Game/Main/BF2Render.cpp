@@ -596,7 +596,11 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
     // [TEMP] BF2_PIP_TEST_FOV=<degrees> shows a lens with that zoom all the time, for measurements.
     static const float testFov = std::getenv("BF2_PIP_TEST_FOV")
         ? static_cast<float>(std::atof(std::getenv("BF2_PIP_TEST_FOV"))) * 0.017453292f : 0.0f;
-    const bool pipScopeEnabled = (g_pipScopeLensActive || testFov > 0.0f) && pipScopeGetEnabled();
+    const bool pipScopeWanted = (g_pipScopeLensActive || testFov > 0.0f) && pipScopeGetEnabled();
+    // openbf2.mt.lensSerial holds the draw to render 2 from the next frame boundary; until then the zoom is the full-screen one.
+    ::dice::hfe::mt::table().lensWanted = pipScopeWanted ? 1 : 0;
+    const bool pipScopeEnabled = pipScopeWanted
+        && (::dice::hfe::mt::value(::dice::hfe::mt::Render) <= 2 || !::dice::hfe::mt::value(::dice::hfe::mt::LensSerial));
     float pipScopeZoomFov = 0.0f;
     g_pipScopeShownFov = 0.0f;
 
