@@ -337,6 +337,14 @@ bool writeValues(RaDirectBinding* b, bool fits, const float* values, unsigned in
 ID3DXEffect* target(void* effect, const RaDirectBinding* b) { return b ? b->effect : static_cast<ID3DXEffect*>(effect); }
 D3DXHANDLE targetHandle(void* handle, const RaDirectBinding* b) { return b ? b->handle : ::renddx9abi::d3dxHandle(handle); }
 
+// What every holder's binder table starts with (RaShader.cpp's tables; applyParameterVector calls the same entry). Never created.
+struct RaParamBinder
+{
+    virtual int apply(void* effect, void* handle) = 0;
+protected:
+    ~RaParamBinder() {}
+};
+
 // Adds the steps for one parameter whose holder is `holder`.
 void addSteps(std::vector<RaFastStep>& steps, RaDirectBinding* b, unsigned char* holder, unsigned int offset)
 {
@@ -447,21 +455,20 @@ void raDirectApply(RaDirectSet& set, unsigned char* block, const std::vector<RaB
         switch (step->from)
         {
         case RaFastStep::Payload:
-            value = reinterpret_cast<const float*>(holder + sizeof(void*));
+            value = reinterpret_cast<const RaParamVec4*>(holder)->value;        // every holder keeps its value behind the binder table (RaParameterBlocks.h)
             break;
         case RaFastStep::Pointer:
-            value = *reinterpret_cast<const float* const*>(holder + sizeof(void*));
+            value = static_cast<const float*>(reinterpret_cast<const RaParamRef*>(holder)->value);
             break;
         case RaFastStep::Splat:
-            splat[0] = splat[1] = splat[2] = splat[3] = *reinterpret_cast<const float*>(holder + sizeof(void*));
+            splat[0] = splat[1] = splat[2] = splat[3] = reinterpret_cast<const RaParamFloat*>(holder)->value;
             value = splat;
             break;
         case RaFastStep::RawTexture:
-            stateManager()->SetTexture(step->reg, *reinterpret_cast<IDirect3DBaseTexture9**>(holder + sizeof(void*)));
+            stateManager()->SetTexture(step->reg, static_cast<IDirect3DBaseTexture9*>(reinterpret_cast<const RaParamRef*>(holder)->value));
             continue;
         default:
-            typedef int (__thiscall* ApplyFn)(void*, void*, void*);
-            reinterpret_cast<ApplyFn>((*reinterpret_cast<void***>(holder))[0])(holder, 0, step->binding);
+            reinterpret_cast<RaParamBinder*>(holder)->apply(0, step->binding);
             continue;
         }
 
