@@ -3216,19 +3216,47 @@ bool Renderer::renderFrame(double time, float deltaTime)
         cullStage(timeF);
         g_ringCullDone = true;
         ::dice::hfe::mt::addRingSplit(0, ::dice::hfe::mt::nowNs() - splitLast);
-        if (ringSafeMode == 2)
+        // openbf2.mt.passEarly: the previous draw is still in its world passes here. Its entries own copies of the object blocks and
+        // bones (packet), its queues and pools are the other side, so this frame's object jobs may run beside it. The wait for
+        // phase 2 moves into the object pass, between the jobs and the part that writes what the draw reads (ObjectPassJobs.h).
+        // Both frames need the packet. A frame with dynamic lights keeps the old order: their lists are not doubled.
+        static bool s_previousPacket = false;
+        const bool packetOn = ::dice::hfe::mt::value(::dice::hfe::mt::Packet) != 0;
+        const bool passEarly = ringSafeMode == 2 && ::dice::hfe::mt::value(::dice::hfe::mt::PassEarly) && packetOn && s_previousPacket
+            && ::dice::hfe::mt::value(::dice::hfe::mt::ObjectJobs) && ::dice::hfe::mt::value(::dice::hfe::mt::RingObjects)
+            && ::dice::hfe::mt::value(::dice::hfe::mt::ObjectsEarly) && sw(1693) && m_objectDrawer && !isExpansionPack()
+            && geom::lightFrameIsEmpty();
+        s_previousPacket = packetOn;
+        struct DrawGate
         {
-            const long long tw2 = ::dice::hfe::mt::nowNs();
-            ::dice::hfe::mt::waitForDrawPhase(2);
-            ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - tw2);
-            if (ringViewOn)
-                ringViewSetup.apply();
-        }
+            const RingViewSetup* view;      // null: without ringView
+            long long waited;
+            static void pass(void* user)
+            {
+                DrawGate& gate = *static_cast<DrawGate*>(user);
+                const long long start = ::dice::hfe::mt::nowNs();
+                ::dice::hfe::mt::waitForDrawPhase(2);
+                gate.waited = ::dice::hfe::mt::nowNs() - start;
+                ::dice::hfe::mt::addRingNs(true, gate.waited);
+                if (gate.view)
+                    gate.view->apply();
+            }
+        };
+        DrawGate drawGate = { ringViewOn ? &ringViewSetup : 0, 0 };
+        if (ringSafeMode == 2 && !passEarly)
+            DrawGate::pass(&drawGate);
         splitLast = ::dice::hfe::mt::nowNs();
         // render 6 / E2 (openbf2.mt.ringUpdate): the sky, light manager and decal updates, in front of the wait. The light manager and the
         // decal manager lock their own lists; the draw reads their scalar state (a light may show the next frame's value to the draw's tail).
         // They run before the object pass below, which is the retail order of lights before entry building.
-        if (::dice::hfe::mt::value(::dice::hfe::mt::RingUpdate))
+        const bool ringUpdateOn = ::dice::hfe::mt::value(::dice::hfe::mt::RingUpdate) != 0;
+        if (ringUpdateOn && passEarly)
+        {
+            // Only the light list is needed by the object pass. The rest follows behind the gate, below.
+            if (geom::g_LightManager)
+                geom::g_LightManager->update(time);
+        }
+        else if (ringUpdateOn)
         {
             if (sw(1714) && geom::g_SkyDome)
             {
@@ -3245,19 +3273,24 @@ bool Renderer::renderFrame(double time, float deltaTime)
         splitLast = ::dice::hfe::mt::nowNs();
         // render 6 / G2: storm, rain and undergrowth wind. Fixed-size state (rain cells, 16 wind waves), no list changes, so the
         // draw of the previous frame may read the next frame's values. Particles and the terrain cull stay behind the wait.
-        if (::dice::hfe::mt::value(::dice::hfe::mt::RingWeather) && sw(1695))
+        const auto ringWeather = [&]()
         {
-            if (m_weatherManager)
-                geom::asWeatherManager(m_weatherManager)->update(time);
-            if (m_rainManager)
-                geom::asRainManager(m_rainManager)->update(time);
-            g_ringWeatherDone = true;
-        }
-        if (::dice::hfe::mt::value(::dice::hfe::mt::RingUndergrowth) && sw(1702) && geom::g_UndergrowthSystem)
-        {
-            static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);
-            g_ringUndergrowthDone = true;
-        }
+            if (::dice::hfe::mt::value(::dice::hfe::mt::RingWeather) && sw(1695))
+            {
+                if (m_weatherManager)
+                    geom::asWeatherManager(m_weatherManager)->update(time);
+                if (m_rainManager)
+                    geom::asRainManager(m_rainManager)->update(time);
+                g_ringWeatherDone = true;
+            }
+            if (::dice::hfe::mt::value(::dice::hfe::mt::RingUndergrowth) && sw(1702) && geom::g_UndergrowthSystem)
+            {
+                static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);
+                g_ringUndergrowthDone = true;
+            }
+        };
+        if (!passEarly)
+            ringWeather();
         ::dice::hfe::mt::addRingSplit(2, ::dice::hfe::mt::nowNs() - splitLast);
         splitLast = ::dice::hfe::mt::nowNs();
         // render 6 / D2 (openbf2.mt.ringObjects): the light preparation, the object pass and the packet extract also run in front of the
@@ -3279,14 +3312,22 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     && ::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704);
                 // The previous draw reads the particle buckets and the visible terrain up to phase 2. Not there yet: they
                 // wait for it further down, as without the switch.
-                const bool tailFree = tailOn && ::dice::hfe::mt::drawHasPassed(2);
+                // With passEarly they run in its second half, behind the gate.
+                const bool tailFree = tailOn && (passEarly || ::dice::hfe::mt::drawHasPassed(2));
                 const bool tailFx = tailFree && ::dice::hfe::mt::value(::dice::hfe::mt::RingParticles) && sw(1695)
                     && geom::g_ParticleSystemManager;
                 const bool tailGround = tailFree && ::dice::hfe::mt::value(::dice::hfe::mt::RingTerrain)
                     && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainCullEarly) && sw(1701);
                 if (tailTags)   { const passjobs::SideJob job = { tailNametags, 0 };       tail[tailCount++] = job; }
-                if (tailFx)     { const passjobs::SideJob job = { tailParticles, const_cast<float*>(&timeF) }; tail[tailCount++] = job; }
-                if (tailGround) { const passjobs::SideJob job = { tailTerrain, 0 };        tail[tailCount++] = job; }
+                passjobs::SideJob late[2];
+                unsigned int lateCount = 0;
+                if (tailFx)     { const passjobs::SideJob job = { tailParticles, const_cast<float*>(&timeF) }; late[lateCount++] = job; }
+                if (tailGround) { const passjobs::SideJob job = { tailTerrain, 0 };        late[lateCount++] = job; }
+                if (passEarly)
+                    passjobs::setGate(&DrawGate::pass, &drawGate, late, lateCount);
+                else
+                    for (unsigned int i = 0; i < lateCount; ++i)
+                        tail[tailCount++] = late[i];
                 // The previous draw has used its own search results: ringSafe holds this thread until its shadow maps are done.
                 if (ringSafeMode && ::dice::hfe::mt::drawHasPassed(1))
                 {
@@ -3301,14 +3342,33 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 passjobs::setAllowed(true);     // openbf2.mt.objectJobs: renderPacketExtractBegin below ends the pass
                 reinterpret_cast<TimeFn>((*reinterpret_cast<void***>(m_objectDrawer))[6])(m_objectDrawer, timeF);
                 passjobs::setAllowed(false);
-                if (passjobs::takeSideJobsDone())
-                {
+                const bool earlyDone = passjobs::takeSideJobsDone();
+                const bool lateDone = passEarly ? passjobs::takeLateJobsDone() : earlyDone;
+                if (earlyDone)
                     g_ringNametagsDone = tailTags;
+                if (lateDone)
+                {
                     g_ringParticlesDone = tailFx;
                     g_ringTerrainDone = tailGround;
                 }
+                if (passEarly)
+                {
+                    passjobs::passGate();       // the drawer returned early
+                    if (ringUpdateOn)
+                    {
+                        if (sw(1714) && geom::g_SkyDome)
+                        {
+                            typedef void (__thiscall* Fn)(void*, float);
+                            reinterpret_cast<Fn>((*reinterpret_cast<void***>(geom::g_SkyDome))[4])(geom::g_SkyDome, timeF);
+                        }
+                        if (geom::g_DecalManager)
+                            static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF);
+                        g_ringUpdateDone = true;
+                    }
+                    ringWeather();
+                }
             }
-            ::dice::hfe::mt::addRingSplit(4, ::dice::hfe::mt::nowNs() - splitLast);
+            ::dice::hfe::mt::addRingSplit(4, ::dice::hfe::mt::nowNs() - splitLast - (passEarly ? drawGate.waited : 0));
             splitLast = ::dice::hfe::mt::nowNs();
             renderPacketExtractBegin();   // joined below, after the nametags, particles and terrain
             objectsExtractedEarly() = true;

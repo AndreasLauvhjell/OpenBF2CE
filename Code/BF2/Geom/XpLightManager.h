@@ -388,6 +388,9 @@ double lightManagerShadowFadeDuration(const LightManager* manager);
 // TU-static coordinator rather than through LightManager; keeping it a free seam preserves that
 // distinction.
 void prepareLightFrame(double time);
+/// openbf2.mt.passEarly [CHOSEN, not recovered]: true when prepareLightFrame has no light to handle and no pair of the frame
+/// before to clear, so it does not touch what a running draw reads. Game thread.
+bool lightFrameIsEmpty();
 
 // [INFERRED] source names for the coordinator's association queries. The opaque wrapper and
 // typed accessors keep native callers independent of its retail STL layout.

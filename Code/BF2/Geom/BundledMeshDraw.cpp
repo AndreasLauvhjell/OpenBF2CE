@@ -205,6 +205,8 @@ JobDraw bundledMeshJobDraw(const void* geometry)
     const std::vector<BundledMeshLod>& lods=t->m_geoms[mesh->m_geomIndex].lods;
     for(std::size_t i=0;i<lods.size();++i)
         if(lods[i].bounds.dirty)return JobDrawNo;                               // finished on first use, shared
+    unsigned int fovBits;std::memcpy(&fovBits,&mesh->m_fov,4);
+    if(fovBits!=0xBF800000u && dx9rend::passjobs::gatePending())return JobDrawNo;   // reads the second view
     // The additive glass arm traces rays against game state and keeps its own fade: the game thread draws it. The draw
     // may select another lod, so every lod is asked.
     const std::vector<BundledMeshTemplate::MaterialList>& materials=t->m_materials[mesh->m_geomIndex];

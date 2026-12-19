@@ -426,6 +426,7 @@ BF2_MT_CONSOLE("mt.interpFast", InterpFast)
 BF2_MT_CONSOLE("mt.shadowEarly", ShadowEarly)
 BF2_MT_CONSOLE("mt.abilityTicks", AbilityTicks)
 BF2_MT_CONSOLE("mt.terrainAside", TerrainAside)
+BF2_MT_CONSOLE("mt.passEarly", PassEarly)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()

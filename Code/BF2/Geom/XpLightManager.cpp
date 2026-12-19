@@ -10377,6 +10377,11 @@ void prepareLightFrame(double time)
     g_xpCoordinator.merger.finalize();
 }
 
+bool lightFrameIsEmpty()
+{
+    return g_xpCoordinator.iterationOrder.empty() && g_xpCoordinator.geometryPairs.empty();
+}
+
 // PE 0x100EEED0. Appends the instance's associations without clearing prior entries.
 void xpGatherDebugLights(void* geometry, std::vector<world::LightSource*>* out)
 {

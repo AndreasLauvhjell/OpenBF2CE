@@ -1594,6 +1594,8 @@ JobDraw skinnedMeshJobDraw(const void* geometry)
         return JobDrawNotMine;
     if (!mesh->m_template || !mesh->m_lodRecord)
         return JobDrawNo;
+    if (mesh->m_fov != -1.0f && dx9rend::passjobs::gatePending())
+        return JobDrawNo;                         // reads the second view, which the previous draw may still use
     const std::vector<SkinnedMeshLod>& lods = geomRecord(mesh->m_template, mesh->m_geomIndex)->lods;
     for (std::size_t lod = 0; lod < lods.size(); ++lod)
         if (lods[lod].bounds.dirty)

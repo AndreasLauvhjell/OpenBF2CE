@@ -2371,7 +2371,7 @@ void staticMeshPrepareJobPass()
 {
     // Values that are built on first use: build them here, so the jobs only read them.
     dx9rend::IRenderView* const views[3] = { dx9rend::rendererGetRenderView(), dx9rend::rendererGetRenderViewDup(),
-                                             dx9rend::rendererGetRenderView2() };
+                                             dx9rend::passjobs::gatePending() ? 0 : dx9rend::rendererGetRenderView2() };
     for (unsigned int i = 0; i < 3; ++i)
     {
         dx9rend::IRenderView* const view = views[i];

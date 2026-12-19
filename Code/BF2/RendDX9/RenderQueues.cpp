@@ -3023,6 +3023,10 @@ std::vector<SideJob> g_sideJobs;
 std::atomic<unsigned int> g_sideNext(0);
 bool g_sideDone = false;
 bool g_allowed = false;
+GateFn g_gate = 0;                          // openbf2.mt.passEarly
+void* g_gateUser = 0;
+std::vector<SideJob> g_lateJobs;
+bool g_lateDone = false;
 
 struct Pass
 {
@@ -3265,6 +3269,32 @@ void setSideJobs(const SideJob* jobs, unsigned int count)
     g_sideNext.store(0, std::memory_order_release);
 }
 
+void setGate(GateFn gate, void* user, const SideJob* late, unsigned int lateCount)
+{
+    g_gate = gate;
+    g_gateUser = user;
+    g_lateJobs.assign(late, late + lateCount);
+    g_lateDone = false;
+}
+
+void passGate()
+{
+    const GateFn gate = g_gate;
+    g_gate = 0;
+    if (gate)
+        gate(g_gateUser);
+}
+
+bool gatePending() { return g_gate != 0; }
+
+bool takeLateJobsDone()
+{
+    const bool done = g_lateDone;
+    g_lateDone = false;
+    g_lateJobs.clear();
+    return done;
+}
+
 bool takeSideJobsDone()
 {
     const bool done = g_sideDone;
@@ -3278,6 +3308,58 @@ std::recursive_mutex& loadMutex()
 {
     static std::recursive_mutex mutex;
     return mutex;
+}
+}
+
+namespace {
+// The second half of run(): carries out the lists in item order and draws what the workers left. Game thread.
+struct SecondHalf
+{
+    const Pass*  pass;
+    unsigned int count;
+    Context*     own;
+    unsigned int serial;
+    bool         done;
+};
+
+void runSecondHalf(SecondHalf& half)
+{
+    half.done = true;
+    for (unsigned int i = 0; i < half.count; ++i)
+    {
+        if (!g_items[i].context)
+        {
+            // The same path as on a worker, so the block is copied when the whole object is drawn.
+            if (!half.own)
+                half.own = lease(*half.pass);
+            drawItem(*half.pass, *half.own, i);
+            ++half.serial;
+        }
+        replay(g_items[i]);
+    }
+    if (half.own)
+        half.own->busy.store(false, std::memory_order_release);
+}
+
+// Workers take the late jobs while the game thread does the second half.
+void secondHalfJob(void* argument, unsigned int, unsigned int)
+{
+    SecondHalf& half = *static_cast<SecondHalf*>(argument);
+    if (::dice::hfe::mt::onGameThread())
+    {
+        if (!half.done)
+            runSecondHalf(half);
+        else
+            runSideJob();
+        return;
+    }
+    const unsigned int savedSide = t_ringSide;
+    const int savedArena = t_ringArena;
+    t_ringSide = half.pass->side;
+    t_ringArena = half.pass->ringArena;
+    runSideJob();
+    t_ringSide = savedSide;
+    t_ringArena = savedArena;
 }
 }
 
@@ -3328,22 +3410,22 @@ void run(unsigned int count, TestFn test, DrawFn draw, void* user)
     }
     g_sideDone = !g_sideJobs.empty();
 
-    Context* own = 0;
-    unsigned int serial = 0;
-    for (unsigned int i = 0; i < count; ++i)
+    passGate();
+    SecondHalf half = { &pass, count, 0, 0, false };
+    if (!g_lateJobs.empty())
     {
-        if (!g_items[i].context)
-        {
-            // The same path as on a worker, so the block is copied when the whole object is drawn.
-            if (!own)
-                own = lease(pass);
-            drawItem(pass, *own, i);
-            ++serial;
-        }
-        replay(g_items[i]);
+        g_sideJobs = g_lateJobs;
+        g_sideNext.store(0, std::memory_order_release);
+        ::dice::hfe::mt::ParallelRegion region;
+        ::dice::hfe::mt::sharedParallelFor(static_cast<unsigned int>(g_lateJobs.size()) + 1u, 1, secondHalfJob, &half);
+        if (!half.done)
+            runSecondHalf(half);
+        while (runSideJob()) {}
+        g_lateDone = true;
     }
-    if (own)
-        own->busy.store(false, std::memory_order_release);
+    else
+        runSecondHalf(half);
+    const unsigned int serial = half.serial;
 
     long long entries = 0, blocks = 0, bones = 0;
     {

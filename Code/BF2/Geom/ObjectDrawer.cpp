@@ -1081,6 +1081,7 @@ void ObjectDrawer::slot_0x18(float /*time*/)
 #if !DEDICATED
     if (objectPassOnJobs(this, m_visibleSet, m_drawSet))
         return;
+    dx9rend::passjobs::passGate();              // openbf2.mt.passEarly: the serial pass writes what the previous draw reads
 
     // openbf2.mt.passJobs [CHOSEN, not recovered]: the geometries of both sets, in pass order, for the job half.
     if (::dice::hfe::mt::value(::dice::hfe::mt::PassJobs) != 0)

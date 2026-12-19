@@ -74,6 +74,19 @@ void setSideJobs(const SideJob* jobs, unsigned int count);
 /// Game thread, after the object pass: true when a run() did the side jobs. False: the pass was serial and nothing ran.
 bool takeSideJobsDone();
 
+// openbf2.mt.passEarly. The jobs of the pass write nothing that the previous draw reads, so they may run while it still
+// draws. Everything else has to wait for draw phase 2: carrying out the lists (queues, material blocks), the objects that
+// the game thread draws, and the jobs in `late`, which run beside that.
+typedef void (*GateFn)(void* user);
+/// Game thread, before the object pass: `gate` waits for the draw. run() calls it between its two halves.
+void setGate(GateFn gate, void* user, const SideJob* late, unsigned int lateCount);
+/// Calls the gate if it has not been called. For a pass that does not use the jobs, before its first object.
+void passGate();
+/// True until the gate was called. An object whose draw reads the second view is then left to the game thread.
+bool gatePending();
+/// Game thread, after the object pass: true when run() did the late jobs.
+bool takeLateJobsDone();
+
 /// Resource loads (textures, fonts) while several threads draw: the managers have no lock of their own. Does nothing
 /// outside the pass jobs.
 struct LoadLock
