@@ -4369,6 +4369,10 @@ bool Renderer::renderFrame(double time, float deltaTime)
                               && g_ringParticlesDone && g_ringWeatherDone && g_ringUndergrowthDone
                               && ::dice::hfe::mt::value(::dice::hfe::mt::ShadowEarly);
         listJob = shadowList && shadowEarly && ::dice::hfe::mt::value(::dice::hfe::mt::ListJob);
+        // The wind manager is looked up here: the hand-over below runs in a parallel region, where the lookup only answers what it
+        // has kept. Without workers no job pass has asked before.
+        if (listJob)
+            geom::staticMeshPrepareJobPass();
         bool drawPosted = false;
         g_hudPrepLate = shadowEarly;
         g_postPrepareLate = deviceWorkToDraw && overlap;
