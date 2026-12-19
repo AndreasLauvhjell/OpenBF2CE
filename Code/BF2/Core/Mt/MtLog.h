@@ -47,6 +47,17 @@ inline void frameEnd(double nowSeconds)
     // Frame boundary: apply openbf2.mt.workers (the pool starts or stops its workers) and run the pool self test once.
 #if !DEDICATED      // the server's pool is configured by its users (Physics/TerrainPrefill.h): workers=0 here would stop it every tick
     {
+        // openbf2.mt.fewCores. The draw that still runs keeps the values it started with: it is waited for.
+        static const int cores = JobPool::physicalCores();
+        int wanted[ItemCount];
+        if (limitedValues(cores, wanted))
+        {
+            waitForDraw();
+            std::memcpy(table().value, wanted, sizeof(wanted));
+            ++table().generation;
+            std::fprintf(stderr, "[mt] %d physical core(s): render %d, workers %d, spare thread lists %d\n", cores,
+                         value(Render), value(Workers), value(ListJob));
+        }
         JobPool& pool = JobPool::instance();
         pool.configure(value(Workers));
         table().gameThread = currentThreadId();                                     // for RendDX9.dll
