@@ -1,0 +1,24 @@
+// [CHOSEN, not recovered] DX11 renderer: compiles the shader jobs of the engine-independent effect builder
+// (Platform/Gfx/Effect/FxBuild.h) to shader model 5 with d3dcompiler_47.
+#pragma once
+#include "../../Gfx/Effect/FxBuild.h"
+
+namespace bf2gfx11 {
+
+// Shader model 5 stage profile for a D3D9 profile name (vs_1_1 ... ps_3_0).
+const char* sm5Profile(uint32_t stage);
+
+// Compiles `source` (effect text plus wrapper) at `entry`. Returns false with the compiler log.
+bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
+                bf2fx::Bytes& bytecode, std::string& error);
+
+// ShaderBackend for bf2fx::build. asm { } blocks are not translated yet and report an error.
+class Sm5Backend : public bf2fx::ShaderBackend {
+public:
+    bool compile(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
+                 std::string& error) override;
+    bool reflect(bf2fx::Shader& shader, const std::vector<bf2fx::SamplerSlot>& samplers,
+                 std::string& error) override;
+};
+
+} // namespace bf2gfx11
