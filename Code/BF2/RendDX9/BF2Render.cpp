@@ -22,6 +22,7 @@
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "AtomicRef.h"      // 005 render 4: locked reference counts
+#include "../Core/Mt/JobPool.h"     // onGameThread
 #include "ObjectPassJobs.h" // openbf2.mt.objectJobs
 #include "DrawList.h"       // openbf2.mt.shadowList
 #include "../../RendDX9Abi/PluginModules.h"
@@ -367,7 +368,7 @@ struct DrawFrameValues
 // One ring side of recorded passes. A null pointer of the lists below: the draw builds that part itself.
 struct FrameDrawLists
 {
-    Renderer*        self;
+    class Renderer*  self;
     bool             terrainCulled;
     IRenderView*     view;              // openbf2.mt.listJob: what the spare thread works with
     const DrawFrameValues* values;
@@ -3284,7 +3285,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     if (!::dice::hfe::mt::onGameThread())
         ::dice::hfe::mt::setDrawPhase(1);               // nothing after this reads the poses
 
-    lists.hasParticles = sw(1695) && geom::g_ParticleSystemManager && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList);
+    lists.hasParticles = self->sw(1695) && geom::g_ParticleSystemManager && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList);
     if (lists.hasParticles)
     {
         geom::IParticleSystemManager* const particles = geom::asParticleSystemManager(geom::g_ParticleSystemManager);
@@ -3302,7 +3303,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
             g_drawReadsParticles.store(false, std::memory_order_release);
     }
     // The decals read the shadow records and frame stamps of this frame, so they follow the shadow maps.
-    lists.hasDecals = sw(1696) && geom::g_DecalManager && ::dice::hfe::mt::value(::dice::hfe::mt::DecalList);
+    lists.hasDecals = self->sw(1696) && geom::g_DecalManager && ::dice::hfe::mt::value(::dice::hfe::mt::DecalList);
     if (lists.hasDecals)
     {
         lists.decals.clear();
@@ -3316,24 +3317,24 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     {
         for (int i = 0; i < 3; ++i)
             lists.sky[i].clear();
-        if (sw(1714) && geom::g_SkyDome)
+        if (self->sw(1714) && geom::g_SkyDome)
         {
             const DrawListRecorder recorder(lists.sky[0]);
             RenderPathListener* const skyListener = static_cast<geom::SkyDome*>(geom::g_SkyDome);
             skyListener->onRenderPathNotification(0);
         }
-        if (self->m_weatherManager && sw(1695))
+        if (self->m_weatherManager && self->sw(1695))
         {
             const DrawListRecorder recorder(lists.sky[1]);
             geom::asWeatherManager(self->m_weatherManager)->render();
         }
-        if (self->m_rainManager && sw(1695))
+        if (self->m_rainManager && self->sw(1695))
         {
             const DrawListRecorder recorder(lists.sky[2]);
             geom::asRainManager(self->m_rainManager)->render();
         }
     }
-    lists.hasRoads = sw(1700) && geom::g_RoadCompiledRenderer && ::dice::hfe::mt::value(::dice::hfe::mt::RoadList);
+    lists.hasRoads = self->sw(1700) && geom::g_RoadCompiledRenderer && ::dice::hfe::mt::value(::dice::hfe::mt::RoadList);
     if (lists.hasRoads)
     {
         // The object pass of this frame has queued its roads on this ring side.
@@ -3341,7 +3342,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
         const DrawListRecorder recorder(lists.roads);
         geom::roadCompiledRendererDraw();
     }
-    lists.hasTerrain = sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
+    lists.hasTerrain = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
                     && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1]);
     lists.ready.store(2, std::memory_order_release);
 
