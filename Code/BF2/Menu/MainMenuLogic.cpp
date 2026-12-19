@@ -169,6 +169,7 @@ bool MainMenuLogic::init()
     m_render->init();                                                         // +0x10
     m_player->setRender(m_render);                                            // +0x24
     m_player->loadMovie("mainMenu.swf");                                      // +0x14, result dropped
+    modern::menuMovieLoaded();                                                // modern menu hook
     unsigned int width = 800;
     unsigned int height = 600;
     m_host->getViewportSize(&width, &height);                                 // +0x1DC
@@ -257,10 +258,9 @@ bool MainMenuLogic::beginFrame()
 // BF2.exe 0x004A2C50.
 void MainMenuLogic::display()
 {
+    if (!modern::drawMainMenu())                                              // modern menu hook
+        m_player->display();                                                  // +0x1C
     modern::menuFrameShown();                                                 // modern menu hook
-    if (modern::drawMainMenu())                                               // modern menu hook
-        return;
-    m_player->display();                                                      // +0x1C
 }
 // BF2.exe 0x004A4530.
 void MainMenuLogic::endFrame()

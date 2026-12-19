@@ -15,6 +15,7 @@ void videoPreset(int scheme);
 
 void browse(const std::string& source);
 bool browsing();
+bool serversPending();
 bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision);
 void joinListed(const modernmenu::ServerRow& server, const std::string& password);
 void setFavourite(const modernmenu::ServerRow& server, bool favourite);

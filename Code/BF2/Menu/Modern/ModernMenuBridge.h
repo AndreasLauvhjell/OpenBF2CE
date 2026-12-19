@@ -22,6 +22,8 @@ bool menuCloseAllowed(bool retail);
 void menuFrameShown();
 
 // MainMenuLogic: true while the modern main menu replaces mainMenu.swf this frame.
+// After the Flash movie was loaded (it is, also under the modern menu), for menutiming.log.
+void menuMovieLoaded();
 bool mainMenuActive();
 // Once per frame while the modern main menu is up.
 void menuUpdate();

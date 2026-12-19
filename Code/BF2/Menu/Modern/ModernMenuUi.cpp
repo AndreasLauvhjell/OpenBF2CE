@@ -1212,7 +1212,8 @@ private:
         setText("browsing", m_backend.browsing() ? std::string("Searching...")
             : std::to_string(m_shown) + " of " + std::to_string(m_servers.size()) + " servers");
         const ULONGLONG now = GetTickCount64();
-        if (now - m_lastServers >= 500 && m_backend.serverList(m_servers, m_revision))
+        const ULONGLONG wait = m_backend.serversPending() ? 0 : 500;
+        if (now - m_lastServers >= wait && m_backend.serverList(m_servers, m_revision))
         {
             m_lastServers = now;
             // The rows move while results arrive: the selection follows its server.

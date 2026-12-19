@@ -43,6 +43,8 @@ float s_closeDelay = 0.5f;     // openbf2.menu.closeDelay, seconds; stops key re
 DWORD s_keyTick = 0;           // the menu key; 0 when the menu was not opened by it
 DWORD s_initTick = 0;          // MainMenuLogic::init
 bool  s_timingPending = false;
+DWORD s_movieMs = 0;           // MainMenuLogic::init up to the loaded Flash movie
+DWORD s_createMs = 0;          // the first time: RmlUi, fonts, pages
 bool s_initDone = false;
 bool s_failed = false;         // no device, font or page: stay on the classic menu
 
@@ -340,6 +342,7 @@ public:
         return data::readGameFile(path, data);
     }
     bool browsing() override { return data::browsing(); }
+    bool serversPending() override { return data::serversPending(); }
     bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision) override
     {
         return data::serverList(out, revision);
@@ -425,7 +428,9 @@ bool draw(modernmenu::Page page)
     {
         const std::string pages = pageDirectory();
         logLine("modern menu: pages in " + pages);
+        const DWORD before = GetTickCount();
         s_ui = modernmenu::Ui::create(s_backend, device, pages);
+        s_createMs = GetTickCount() - before;
         s_uiDevice = device;
         if (!s_ui)
         {
@@ -479,14 +484,21 @@ void menuFrameShown()
     if (FILE* file = std::fopen(path.c_str(), started ? "a" : "w"))
     {
         const DWORD now = GetTickCount();
-        std::fprintf(file, "menu open: key to init %ld ms, init to first frame %lu ms, "
-                           "modern %d\n",
+        std::fprintf(file, "menu open: key to init %ld ms, init to first frame %lu ms "
+                           "(of which Flash movie %lu ms, modern menu setup %lu ms), modern %d\n",
                      s_keyTick ? static_cast<long>(s_initTick - s_keyTick) : -1L,
-                     static_cast<unsigned long>(now - s_initTick), mainMenuActive() ? 1 : 0);
+                     static_cast<unsigned long>(now - s_initTick), static_cast<unsigned long>(s_movieMs),
+                     static_cast<unsigned long>(s_createMs), mainMenuActive() ? 1 : 0);
+        s_createMs = 0;
         std::fclose(file);
         started = true;
     }
     s_keyTick = 0;
+}
+
+void menuMovieLoaded()
+{
+    s_movieMs = GetTickCount() - s_initTick;
 }
 
 void onMainMenuInit()

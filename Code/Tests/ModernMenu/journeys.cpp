@@ -127,6 +127,8 @@ struct Recorder : Backend
     std::string unlock(int i) override { note("unlock %d", i); return ""; }
     bool awards(std::vector<ListItem>& o, std::string&) override { o = { item(1) }; return true; }
     bool browsing() override { return false; }
+    bool serversPending() override { return false; }
+    int servers = 1;
     bool serverList(std::vector<ServerRow>& out, long long& revision) override
     {
         if (!asked || revision == 1)
@@ -139,7 +141,7 @@ struct Recorder : Backend
         r.maxPlayers = 16;
         r.queryPort = 29900;
         r.hostPort = 16567;
-        out.assign(1, r);
+        out.assign(static_cast<size_t>(servers), r);
         return true;
     }
     void joinListed(const ServerRow& r, const std::string& pw) override { note("joinListed %s:%d pw=%s", r.address.c_str(), r.hostPort, pw.c_str()); }
@@ -259,6 +261,7 @@ int main(int argc, char** argv)
             else if (key == "ready") recorder->ready = value == "1";
             else if (key == "autoready") recorder->auto_ = value == "1";
             else if (key == "message") recorder->message = value;
+            else if (key == "servers") recorder->servers = std::atoi(value.c_str());
             else if (key == "profile")
             {
                 ProfileRow r;
@@ -299,6 +302,21 @@ int main(int argc, char** argv)
             Sleep(700);
             frame();
             frame();
+        }
+        else if (verb == "bench")
+        {
+            // [TEMP] times the next frames: the one that takes the server list over and draws it.
+            Sleep(700);
+            for (int i = 0; i < 2; ++i)
+            {
+                LARGE_INTEGER rate, from, to;
+                QueryPerformanceFrequency(&rate);
+                QueryPerformanceCounter(&from);
+                frame();
+                QueryPerformanceCounter(&to);
+                printf("  bench %s: frame %d %.1f ms\n", rest.c_str(), i + 1,
+                       1000.0 * (to.QuadPart - from.QuadPart) / rate.QuadPart);
+            }
         }
         else if (verb == "expect")
         {

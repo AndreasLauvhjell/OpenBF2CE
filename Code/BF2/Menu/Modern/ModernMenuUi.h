@@ -242,6 +242,7 @@ public:
     // Server browser. serverList copies the rows when they changed since revision.
     virtual void browse(const std::string& source) = 0;   // inet, lan, history or favourites
     virtual bool browsing() = 0;
+    virtual bool serversPending() = 0;                    // saved servers still to be asked
     virtual bool serverList(std::vector<ServerRow>& out, long long& revision) = 0;
     virtual void joinListed(const ServerRow& server, const std::string& password) = 0;
     // Favourite servers are saved in the profile.

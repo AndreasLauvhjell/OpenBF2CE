@@ -479,6 +479,8 @@ bool browsing()
     return list && (!s_queries.empty() || list->isBrowsing());
 }
 
+bool serversPending() { return !s_queries.empty(); }
+
 bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision)
 {
     ui::IServerBrowser* list = browserList();
