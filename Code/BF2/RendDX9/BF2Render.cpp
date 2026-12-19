@@ -54,6 +54,7 @@
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
 #include "../Geom/ObjectDrawer.h"
+#include "../Geom/StaticMesh.h"                  // staticMeshPrepareJobPass
 #include "../Geom/StaticMeshRenderer.h"          // the frame's culled-material reset
 #include "../Geom/DecalSystem/DecalManager.h"    // typed update / render-path draw
 #include "../Geom/RoadEditableRenderer.h"   // IRoadEditableRenderer - the typed drawAll below
@@ -4185,6 +4186,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 // No draw runs now, and the spare thread is free (waited for above). The view is a copy of its own: the sky and the
                 // particles change the far plane for a moment.
                 RaConstantsImage::capture();
+                // The plants read values that are found on first use. The object pass jobs ask for them, but that pass runs without
+                // jobs when the pool has no workers or the frame has few objects.
+                geom::staticMeshPrepareJobPass();
                 static ViewSnapshot s_listView;
                 if (!listAhead)
                     drawLists->view = Rend::renderViewCopyConstruct(s_listView.bytes, *getRenderView());
