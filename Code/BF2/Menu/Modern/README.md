@@ -20,16 +20,16 @@ waits for the answer: a server that is off makes the menu stand still for a few 
 
 ### Menu timing
 
-Retail waits 2 s after the menu key before it builds the menu, lets Escape close it only after more
-than 3 s, and reads `mainMenu.swf` again on every open. These switches change that:
+Retail waits 2 s after the menu key before it builds the menu, and lets Escape close it only after
+more than 3 s. These switches change that:
 
 | Value | Default | Effect |
 |---|---|---|
 | `openbf2.menu.openDelay` | 0 | seconds between the menu key and the menu (retail 2) |
 | `openbf2.menu.closeDelay` | 0.5 | seconds before Escape can close the menu again (retail 3) |
-| `openbf2.menu.skipFlashLoad` | 1 | with the modern menu, do not read `mainMenu.swf` again |
 
-The first two also apply to the Flash menu. `menutiming.log`, beside `modernmenu.log`, has one line
+Both also apply to the Flash menu. The engine still loads `SwiffPlayer.dll` and `mainMenu.swf` on
+every open, also with the modern menu. `menutiming.log`, beside `modernmenu.log`, has one line
 per opened menu: menu key to start of the menu, start to first drawn frame.
 
 ### Controls page

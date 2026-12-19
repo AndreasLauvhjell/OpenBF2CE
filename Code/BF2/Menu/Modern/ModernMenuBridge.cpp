@@ -30,22 +30,19 @@ namespace modern
 int& enabledSetting();
 float& openDelaySetting();
 float& closeDelaySetting();
-int& skipFlashLoadSetting();
 }
 
 namespace modern {
 namespace {
 
 int  s_enabled = 0;            // openbf2.menu.modern
-// Menu timing. [CHOSEN, not recovered] Retail waits 2 s before it builds the menu, closes it with
-// Escape only after more than 3 s, and reads mainMenu.swf again on every open.
+// Menu timing. [CHOSEN, not recovered] Retail waits 2 s before it builds the menu and closes it with
+// Escape only after more than 3 s.
 float s_openDelay = 0.0f;      // openbf2.menu.openDelay, seconds
 float s_closeDelay = 0.5f;     // openbf2.menu.closeDelay, seconds; stops key repeat from closing
-int   s_skipFlashLoad = 1;     // openbf2.menu.skipFlashLoad
 DWORD s_keyTick = 0;           // the menu key; 0 when the menu was not opened by it
 DWORD s_initTick = 0;          // MainMenuLogic::init
 bool  s_timingPending = false;
-bool  s_flashSkipped = false;
 bool s_initDone = false;
 bool s_failed = false;         // no device, font or page: stay on the classic menu
 
@@ -441,7 +438,6 @@ bool s_roundsDrawn = false;    // the modern page has the screen and the mouse
 int& enabledSetting() { return s_enabled; }
 float& openDelaySetting() { return s_openDelay; }
 float& closeDelaySetting() { return s_closeDelay; }
-int& skipFlashLoadSetting() { return s_skipFlashLoad; }
 
 float menuOpenDelay(float retail)
 {
@@ -455,20 +451,6 @@ float menuOpenDelay(float retail)
 bool menuCloseAllowed(bool)
 {
     return GetTickCount() - s_initTick >= static_cast<DWORD>(s_closeDelay * 1000.0f);
-}
-
-bool loadFlashMenu(bool movieLoaded)
-{
-    s_flashSkipped = s_skipFlashLoad && movieLoaded && mainMenuActive();
-    return !s_flashSkipped;
-}
-
-bool takeSkippedFlashMenu()
-{
-    if (!s_flashSkipped || mainMenuActive())
-        return false;
-    s_flashSkipped = false;
-    return true;
 }
 
 void menuFrameShown()
@@ -485,10 +467,9 @@ void menuFrameShown()
     {
         const DWORD now = GetTickCount();
         std::fprintf(file, "menu open: key to init %ld ms, init to first frame %lu ms, "
-                           "modern %d, mainMenu.swf %s\n",
+                           "modern %d\n",
                      s_keyTick ? static_cast<long>(s_initTick - s_keyTick) : -1L,
-                     static_cast<unsigned long>(now - s_initTick), mainMenuActive() ? 1 : 0,
-                     s_flashSkipped ? "skipped" : "loaded");
+                     static_cast<unsigned long>(now - s_initTick), mainMenuActive() ? 1 : 0);
         std::fclose(file);
         started = true;
     }
@@ -592,9 +573,6 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("menu.openDelay", float, true, modern::openDelaySe
                               "openbf2.modernmenu.console")
 BF2_CONSOLE_PROPERTY_FN_NAMED("menu.closeDelay", float, true, modern::closeDelaySetting(),
                               ([](float value) { modern::closeDelaySetting() = value; }),
-                              "openbf2.modernmenu.console")
-BF2_CONSOLE_PROPERTY_FN_NAMED("menu.skipFlashLoad", int, true, modern::skipFlashLoadSetting(),
-                              ([](int value) { modern::skipFlashLoadSetting() = value; }),
                               "openbf2.modernmenu.console")
 
 } }

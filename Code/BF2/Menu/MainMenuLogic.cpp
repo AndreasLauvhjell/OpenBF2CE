@@ -168,13 +168,7 @@ bool MainMenuLogic::init()
     modern::onMainMenuInit();                                                 // modern menu hook
     m_render->init();                                                         // +0x10
     m_player->setRender(m_render);                                            // +0x24
-    if (modern::loadFlashMenu(m_player->isMovieLoaded()))                     // modern menu hook
-        m_player->loadMovie("mainMenu.swf");                                  // +0x14, result dropped
-    else
-    {
-        m_host->init();                             // loadMovie makes these two calls itself
-        m_host->getMenuTeamManager();
-    }
+    m_player->loadMovie("mainMenu.swf");                                      // +0x14, result dropped
     unsigned int width = 800;
     unsigned int height = 600;
     m_host->getViewportSize(&width, &height);                                 // +0x1DC
@@ -254,14 +248,6 @@ bool MainMenuLogic::beginFrame()
 #else
     SetCursor(static_cast<HCURSOR>(host->getCursor(busy)));                   // +0x6C
 #endif
-    if (modern::takeSkippedFlashMenu())                                       // modern menu hook
-    {
-        m_player->loadMovie("mainMenu.swf");
-        unsigned int width = 800;
-        unsigned int height = 600;
-        m_host->getViewportSize(&width, &height);
-        scaleMovie(width, height);
-    }
     if (!m_render->beginFrame() || !m_player->isMovieLoaded())                // +0xCC / +0x20
         return false;
     m_frameActive = true;
