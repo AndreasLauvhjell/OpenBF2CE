@@ -36,6 +36,9 @@
 #define NOMINMAX                            // JobPool.h includes windows.h
 #endif
 #include "../../Core/Mt/JobPool.h"          // openbf2.mt.interpJobs
+#include "../../Core/WeakPtr.h"
+#include "../../Scene/Object/InterpolatedPose.h"   // openbf2.mt.interpFast
+#include "../Objects/ObjectLayoutAccess.h"
 #endif
 
 namespace dice {
@@ -155,6 +158,135 @@ void interpFlush(float fraction)
     s_interpTasks.resize(0);
 }
 
+// [CHOSEN, not recovered] openbf2.mt.interpFast (client). Three savings over the loop of interpolate():
+// 1. No frustum query. Only an object that update() found before the last tick has a snapshot of that tick, so the list
+//    is made there. An object that came into view after it is drawn at its simulation pose until the next tick; with the
+//    query it was blended from an old snapshot, or not at all when it had none.
+// 2. One job per object tree does the whole work: the walk, the maths and the new poses. A job touches its own tree only.
+// 3. The poses do not queue the objects for the grid (setInterpolatedPose).
+// Not in a process that also simulates the server: the grid pass tells the AI that an object has moved.
+typedef world::object_detail::LayoutAccess Access;
+
+struct TreePose
+{
+    world::IObject* object;
+    Mat4            simulation;     // what postRender puts back
+    Mat4            drawn;
+    bool            serial;         // setInterpolatedPose refused: the game thread calls the ordinary setter
+};
+
+struct TreeWork
+{
+    world::IObject*       root;
+    std::vector<TreePose> poses;
+};
+
+std::vector<WeakPtr<world::IObject> > s_snapshotRoots;      // game thread only: the objects of the last update()
+std::vector<TreeWork>                 s_trees;              // kept for their memory; the first s_treeCount are in use
+unsigned                              s_treeCount = 0;
+
+bool interpFastOn()
+{
+    using namespace ::dice::hfe::mt;
+    return value(InterpFast) != 0 && onGameThread() && !table().localServer;
+}
+
+// The same walk and the same tests as BF2FrameInterpolator::interpolateObject.
+void poseTree(world::IObject* object, float fraction, std::vector<TreePose>& poses)
+{
+    for (world::IObject* current = object; current != 0; current = current->getSibling())
+    {
+        const unsigned int classId = current->getTemplate()->getClassID();
+        if (!current->getChild() && !current->getSibling() && !Access::geometry(current)
+            && classId != world::CID_CameraTemplate && classId != world::CID_FreeCameraTemplate)
+            return;
+
+        const bool parented = current->getParent() != 0;
+        const bool eligible = !parented || classId == world::CID_SoldierTemplate
+            || const_cast<world::IObjectTemplate*>(current->getTemplate())
+                   ->queryImplementation(world::CID_RotationalBundleTemplate) != 0;
+        const Mat4* const previous = eligible ? Access::interpolationTransformation(current) : 0;
+        if (previous)
+        {
+            const Mat4& simulation = parented ? current->getRelativeTransformation()
+                                              : current->getAbsoluteTransformation();
+            if (std::fabs(simulation.m[13] - previous->m[13]) < 4.0f)
+            {
+                poses.push_back(TreePose());
+                TreePose& pose = poses.back();
+                pose.object = current;
+                pose.simulation = simulation;
+                interpBlend(*previous, pose.simulation, fraction, pose.drawn);
+                pose.serial = !world::setInterpolatedPose(current, pose.drawn);
+            }
+        }
+
+        poseTree(current->getChild(), fraction, poses);
+    }
+}
+
+void poseTreesJob(void* context, unsigned begin, unsigned end)
+{
+    const float fraction = *static_cast<const float*>(context);
+    for (unsigned i = begin; i < end; ++i)
+        poseTree(s_trees[i].root, fraction, s_trees[i].poses);
+}
+
+void restoreTreesJob(void*, unsigned begin, unsigned end)
+{
+    for (unsigned i = begin; i < end; ++i)
+    {
+        std::vector<TreePose>& poses = s_trees[i].poses;
+        for (std::vector<TreePose>::iterator it = poses.begin(); it != poses.end(); ++it)
+            it->serial = !world::setInterpolatedPose(it->object, it->simulation);
+    }
+}
+
+void runTrees(::dice::hfe::mt::JobPool::RangeFn fn, void* context)
+{
+    if (s_treeCount >= 8 && ::dice::hfe::mt::sharedPoolWorkers() > 0)
+        ::dice::hfe::mt::sharedParallelFor(s_treeCount, 4, fn, context);
+    else
+        fn(context, 0, s_treeCount);
+}
+
+void poseSnapshotRoots(const world::IObject* localVehicleRoot, float fraction)
+{
+    const unsigned int wanted = world::IObject::OFIsVisible | world::IObject::OFHasMobilePhysics
+                              | world::IObject::OFIsRootParent;
+    s_treeCount = 0;
+    for (std::vector<WeakPtr<world::IObject> >::const_iterator it = s_snapshotRoots.begin();
+         it != s_snapshotRoots.end(); ++it)
+    {
+        world::IObject* const root = it->get();
+        if (!root || root == localVehicleRoot || root->isObjectDestroyed()
+            || (root->getFlags() & (wanted | world::IObject::OFIsDisabled)) != wanted)
+            continue;
+        if (s_treeCount == s_trees.size())
+            s_trees.push_back(TreeWork());
+        s_trees[s_treeCount].root = root;
+        s_trees[s_treeCount].poses.clear();
+        ++s_treeCount;
+    }
+    runTrees(poseTreesJob, &fraction);
+    for (unsigned i = 0; i < s_treeCount; ++i)
+        for (std::vector<TreePose>::const_iterator it = s_trees[i].poses.begin(); it != s_trees[i].poses.end(); ++it)
+            if (it->serial)
+                interpApply(it->object, it->drawn);
+}
+
+void restoreSnapshotRoots()
+{
+    if (!s_treeCount)
+        return;
+    runTrees(restoreTreesJob, 0);
+    for (unsigned i = 0; i < s_treeCount; ++i)
+        for (std::vector<TreePose>::const_iterator it = s_trees[i].poses.begin(); it != s_trees[i].poses.end(); ++it)
+            if (it->serial)
+                interpApply(it->object, it->simulation);
+    s_treeCount = 0;
+}
+
 } // namespace
 
 // Interpolates the visible scene between simulation ticks, then the local vehicle and camera.
@@ -196,10 +328,15 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
                                            world::IObject::OFHasMobilePhysics |
                                            world::IObject::OFIsRootParent);
 
-    dx9rend::IRenderView* view = renderer->getRenderView();
+    if (interpFastOn())
+        poseSnapshotRoots(localVehicleRoot, fraction);      // m_objects stays empty
+    else
+    {
+        dx9rend::IRenderView* view = renderer->getRenderView();
 
-    world::objectManager->getObjectsFromGrid(*view->getFrustumPtr(), m_objects, &predicator,
-                                             true, 0.0f, 0.0f);
+        world::objectManager->getObjectsFromGrid(*view->getFrustumPtr(), m_objects, &predicator,
+                                                 true, 0.0f, 0.0f);
+    }
 
     s_interpCollect = ::dice::hfe::mt::value(::dice::hfe::mt::InterpJobs) != 0 && ::dice::hfe::mt::onGameThread()
                       && ::dice::hfe::mt::sharedPoolWorkers() > 0;
@@ -305,6 +442,9 @@ void BF2FrameInterpolator::interpolateObjectStates(float, float) {}
 // snapshot list with resize(0), retaining capacity.
 void BF2FrameInterpolator::postRender()
 {
+#if !DEDICATED
+    restoreSnapshotRoots();                             // openbf2.mt.interpFast
+#endif
     for (std::vector<Entry>::iterator it = m_entries.begin(); it != m_entries.end(); ++it)
     {
         // The object pointer is dereferenced unguarded, exactly as retail does.
@@ -356,6 +496,13 @@ void BF2FrameInterpolator::update(int ticks)
         if (*it != localVehicleRoot)
             snapshotObject(*it);
     }
+#if !DEDICATED
+    // openbf2.mt.interpFast: the objects that have a snapshot of this tick. The local vehicle is in the list too, for a
+    // player who leaves it during the tick.
+    s_snapshotRoots.clear();
+    for (std::vector<world::IObject*>::iterator it = m_objects.begin(); it != m_objects.end(); ++it)
+        s_snapshotRoots.push_back((*it)->getWeakPtr());
+#endif
 
     if (localPlayer)
     {

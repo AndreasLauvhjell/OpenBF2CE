@@ -68,6 +68,7 @@ enum Item
     TailJobs,           // 0|1  client, render 6: nametag update, particle update and terrain cull run as jobs beside the object pass (default 1)
     WorldAnimJobs,      // 0|1  client: the soldiers' animation systems are updated on the job pool in the world stage (default 1)
     AiThread,           // 0|1  server: the AI of the next tick runs on its own thread while this tick's packets are sent (default 1)
+    InterpFast,         // 0|1  client: the frame interpolation handles the objects of the last snapshot, one job per object tree, and leaves the grid alone (default 1)
     ItemCount
 };
 
@@ -75,7 +76,7 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast" };
     return names[item];
 }
 
@@ -135,6 +136,7 @@ inline void initialise(Table& t)
     t.value[TailJobs] = 1;
     t.value[WorldAnimJobs] = 1;
     t.value[AiThread] = 1;
+    t.value[InterpFast] = 1;
     const char* const start = std::getenv("BF2_MT");
     if (!start)
         return;

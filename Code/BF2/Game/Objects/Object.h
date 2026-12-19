@@ -38,6 +38,9 @@ IObject* findObjectWithName(IObject* object, const std::string& name);
 // field ordering where layout access depends on it.
 class Object : public IObject, public io::IConsoleSaveable
 {
+#if !DEDICATED
+    friend bool setInterpolatedPose(IObject* object, const Mat4& transform);   // InterpolatedPose.h
+#endif
 public:
     explicit Object(const IObjectTemplate* objectTemplate);
     static IBase* create(unsigned int iid, IBase* outer);

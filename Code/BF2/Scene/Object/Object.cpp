@@ -14,6 +14,7 @@
 #include "../../AI/AIInterface/AIInstance.h"
 #include "../../Core/SettingsRepostitory.h"
 #include "../../Core/StringUtil.h"
+#include "InterpolatedPose.h"                      // openbf2.mt.interpFast
 #include "ObjectManager.h"
 #include "GroundContactArithmetic.h"
 #include "../../Core/EventManager.h"
@@ -1906,6 +1907,33 @@ void setBoundRadiusIsDirty(IObject* object)
     }
     if (objectManager && last) objectManager->refreshGridObject(last);
 }
+
+#if !DEDICATED
+// [CHOSEN, not recovered] openbf2.mt.interpFast, see InterpolatedPose.h. The bodies of setAbsoluteTransformation and
+// setRelativeTransformation above without refreshGridObject. The grid dirty bit of a root goes back to what it was: it
+// belongs to a move the grid has not seen yet.
+bool setInterpolatedPose(IObject* target, const Mat4& transform)
+{
+    if (target->getTemplate()->getClassID() == CID_LightSourceTemplate)
+        return false;                       // its setters also mark the light dirty
+    Object* const object = static_cast<Object*>(target);
+    const bool parented = object_detail::LayoutAccess::parent(target) != 0;
+    if (parented)
+    {
+        if (translationDistanceSquared(*object->m_relativeTransformation, transform) > 0.0001f)
+            return false;                   // the bounds of the parents change too
+        *object->m_relativeTransformation = transform;
+        setTransformationIsDirty(target);
+        return true;
+    }
+    const unsigned int gridDirty = object_detail::LayoutAccess::flags(target) & 0x00200000u;
+    object->m_absoluteTransformation = transform;
+    setTransformationIsDirty(target);
+    if (!gridDirty)
+        object_detail::LayoutAccess::flags(target) &= ~0x00200000u;
+    return true;
+}
+#endif
 
 void Object::initNetworkableComp() {}
 void Object::analyseNetworkableObject() {}
