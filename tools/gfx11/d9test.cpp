@@ -460,6 +460,122 @@ void cases(Backend& real, Backend& ours, IDirect3DStateBlock9* rs, IDirect3DStat
     }, 4, 8);
 }
 
+// ------------------------------------------------------------------------------------------------ effects
+
+// The D3D9 side is d3dx9_43, ours is the layer's effect facade.
+HRESULT createEffect(Backend& b, const void* source, UINT size, ID3DXEffect** out)
+{
+    typedef HRESULT(WINAPI * Create)(IDirect3DDevice9*, LPCVOID, UINT, const D3DXMACRO*, ID3DXInclude*, DWORD,
+                                     ID3DXEffectPool*, ID3DXEffect**, ID3DXBuffer**);
+    static const Create real = reinterpret_cast<Create>(
+        GetProcAddress(LoadLibraryA("d3dx9_43.dll"), "D3DXCreateEffect"));
+    ID3DXBuffer* errors = nullptr;
+    const HRESULT hr = (b.ours ? &bf2d9_D3DXCreateEffect : real)(b.device, source, size, nullptr, nullptr, 0, nullptr,
+                                                                 out, &errors);
+    if (errors) {
+        if (FAILED(hr)) std::printf("      effect: %s\n", static_cast<const char*>(errors->GetBufferPointer()));
+        errors->Release();
+    }
+    return hr;
+}
+
+const char* kEffect =
+    "float4x4 wvp; float4 tint; float scale; float3 shift[3]; bool brighten; int steps;\n"
+    "struct Light { float3 color; float strength; }; Light light;\n"
+    "float4 fixedColor = { 0.2, 0.6, 0.4, 1 };\n"
+    "texture tex0;\n"
+    "sampler s0 = sampler_state { Texture = (tex0); MinFilter = Point; MagFilter = Point; MipFilter = None;\n"
+    "  AddressU = Mirror; AddressV = Clamp; };\n"
+    "struct V { float4 p : POSITION; float4 c : COLOR0; float2 t : TEXCOORD0; };\n"
+    "V vs(float3 p : POSITION, float4 c : COLOR0, float2 t : TEXCOORD0) { V o;\n"
+    "  o.p = mul(float4(p * scale + shift[1], 1), wvp); o.c = c; o.t = t * 2; return o; }\n"
+    "float4 ps(float4 c : COLOR0, float2 t : TEXCOORD0) : COLOR {\n"
+    "  float4 r = tex2D(s0, t) * tint * c;\n"
+    "  if (brighten) r.rgb += light.color * light.strength;\n"
+    "  return r + steps * 0.05; }\n"
+    "float4 flat() : COLOR { return fixedColor; }\n"
+    "technique Textured {\n"
+    "  pass first { VertexShader = compile vs_2_0 vs(); PixelShader = compile ps_2_0 ps();\n"
+    "    ZEnable = false; CullMode = None; AlphaBlendEnable = false; }\n"
+    "  pass second { VertexShader = compile vs_2_0 vs(); PixelShader = compile ps_2_0 flat();\n"
+    "    AlphaBlendEnable = true; SrcBlend = One; DestBlend = One; }\n"
+    "}\n"
+    "technique Legacy { pass p { VertexShader = compile vs_2_0 vs(); CullMode = None; ZEnable = false;\n"
+    "  AlphaBlendEnable = false; Texture[0] = (tex0); MinFilter[0] = Point; MagFilter[0] = Point;\n"
+    "  PixelShaderConstant[0] = <fixedColor>;\n"
+    "  PixelShader = asm { ps_1_1\n tex t0\n mul r0, t0, c0\n add r0.rgb, r0, v0\n }; } }\n";
+
+void effectScene(Backend& b, const char* technique, bool compiledBlob)
+{
+    clear(b);
+    ID3DXEffect* effect = nullptr;
+    if (compiledBlob && b.ours) {
+        // the engine's route: compile to a blob, then create the effect from it
+        ID3DXEffectCompiler* compiler = nullptr;
+        ID3DXBuffer* blob = nullptr;
+        if (SUCCEEDED(bf2d9_D3DXCreateEffectCompiler(kEffect, static_cast<UINT>(std::strlen(kEffect)), nullptr,
+                                                     nullptr, 0, &compiler, nullptr)) &&
+            SUCCEEDED(compiler->CompileEffect(0, &blob, nullptr)))
+            createEffect(b, blob->GetBufferPointer(), blob->GetBufferSize(), &effect);
+        if (blob) blob->Release();
+        if (compiler) compiler->Release();
+    } else {
+        createEffect(b, kEffect, static_cast<UINT>(std::strlen(kEffect)), &effect);
+    }
+    if (!effect) { std::printf("      no effect (%s)\n", b.ours ? "ours" : "d3d9"); clear(b, 0xFFFF00FF); return; }
+
+    IDirect3DTexture9* t = texture(b, D3DFMT_A8R8G8B8, 8, checker);
+    D3DXMATRIX turn = {};
+    turn._11 = turn._22 = 0.9f; turn._12 = 0.3f; turn._21 = -0.3f; turn._33 = turn._44 = 1; turn._41 = 0.1f;
+    const D3DXVECTOR4 tint(0.9f, 0.7f, 0.5f, 1);
+    const float shift[9] = { 9, 9, 9, 0.1f, -0.1f, 0, 9, 9, 9 };
+    const float light[4] = { 0.5f, 0.1f, 0.2f, 0.5f };
+    effect->SetMatrix("wvp", &turn);
+    effect->SetVector("tint", &tint);
+    effect->SetFloat("scale", 0.8f);
+    effect->SetFloatArray("shift", shift, 9);
+    effect->SetBool("brighten", TRUE);
+    effect->SetInt("steps", 1);
+    effect->SetValue("light", light, sizeof light);
+    effect->SetTexture("tex0", t);
+    effect->SetTechnique(technique);
+
+    const World v[4] = { { -0.9f, 0.9f, 0.5f, 0xFFFF8040, 0, 0 }, { 0.9f, 0.9f, 0.5f, 0xFF40FF80, 1, 0 },
+                         { -0.9f, -0.9f, 0.5f, 0xFF8040FF, 0, 1 }, { 0.9f, -0.9f, 0.5f, 0xFFFFFFFF, 1, 1 } };
+    b.device->SetFVF(kWorld);
+    UINT passes = 0;
+    effect->Begin(&passes, 0);
+    for (UINT i = 0; i < passes; ++i) {
+        effect->BeginPass(i);
+        b.device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(World));
+        // a value changed inside the pass reaches the next draw
+        const D3DXVECTOR4 later(0.3f, 0.9f, 0.9f, 1);
+        effect->SetVector("tint", &later);
+        effect->SetFloat("scale", 0.4f);
+        effect->CommitChanges();
+        b.device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, v, sizeof(World));
+        effect->EndPass();
+        effect->SetVector("tint", &tint);
+        effect->SetFloat("scale", 0.8f);
+    }
+    effect->End();
+    // End restores the states: this triangle is drawn with the state from before Begin
+    b.device->SetVertexShader(nullptr);
+    b.device->SetPixelShader(nullptr);
+    b.device->SetTexture(0, nullptr);
+    triangle(b, 0.5f, 0x80FF0000, 0x8000FF00, 0x800000FF);
+    effect->Release();
+    t->Release();
+}
+
+void effectCases(Backend& real, Backend& ours, IDirect3DStateBlock9* rs, IDirect3DStateBlock9* os)
+{
+    auto test = [&](const char* name, const Case& scene) { run(real, ours, rs, os, name, scene, 3, 40); };
+    test("effect-two-passes-commit", [](Backend& b) { effectScene(b, "Textured", false); });
+    test("effect-from-compiled-blob", [](Backend& b) { effectScene(b, "Textured", true); });
+    test("effect-asm-ps11-states", [](Backend& b) { effectScene(b, "Legacy", false); });
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -475,6 +591,7 @@ int main(int argc, char** argv)
     real.device->CreateStateBlock(D3DSBT_ALL, &realState);
     ours.device->CreateStateBlock(D3DSBT_ALL, &ourState);
     cases(real, ours, realState, ourState);
+    effectCases(real, ours, realState, ourState);
     std::printf("%d failure(s), %u unimplemented call(s)\n", g_failures, bf2d9::stubCount());
     return g_failures ? 1 : 0;
 }

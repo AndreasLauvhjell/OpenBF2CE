@@ -13,3 +13,14 @@ std::vector<std::string> debugMessages(IDirect3DDevice9* device);
 unsigned stubCount();
 
 } // namespace bf2d9
+
+// The D3DX effect entry points of the layer. Same contracts as D3DX; the device must be the layer's.
+// d3dx9 effect headers must be included first.
+extern "C" {
+HRESULT WINAPI bf2d9_D3DXCreateEffect(IDirect3DDevice9* device, LPCVOID source, UINT size, const struct D3DXMACRO* defines,
+    struct ID3DXInclude* include, DWORD flags, struct ID3DXEffectPool* pool, struct ID3DXEffect** effect,
+    struct ID3DXBuffer** errors);
+HRESULT WINAPI bf2d9_D3DXCreateEffectPool(struct ID3DXEffectPool** pool);
+HRESULT WINAPI bf2d9_D3DXCreateEffectCompiler(LPCSTR source, UINT size, const struct D3DXMACRO* defines,
+    struct ID3DXInclude* include, DWORD flags, struct ID3DXEffectCompiler** compiler, struct ID3DXBuffer** errors);
+}

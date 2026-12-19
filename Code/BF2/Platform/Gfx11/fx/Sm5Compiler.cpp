@@ -227,7 +227,7 @@ bool Sm5Backend::reflect(bf2fx::Shader& shader, const std::vector<bf2fx::Sampler
         D3D11_SHADER_INPUT_BIND_DESC bind;
         if (FAILED(reflection->GetResourceBindingDesc(i, &bind)) || bind.Type != D3D_SIT_SAMPLER) continue;
         const std::string name = bind.Name;
-        if (name.compare(0, 6, "bf2_s") == 0 || name.compare(0, 6, "bf2_t") == 0) continue; // asm blocks: by stage
+        if (name.compare(0, 5, "bf2_s") == 0 || name.compare(0, 5, "bf2_t") == 0) continue; // asm blocks: by stage
         // the sampler register is the D3D9 stage; the texture register may differ and is read from the blob at bind
         bf2fx::Binding b;
         b.type.name = name;

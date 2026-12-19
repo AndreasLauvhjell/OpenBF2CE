@@ -3,7 +3,14 @@
 // Semantics follow the public D3DX9 API reference; nothing
 // here is recovered from the retail image and no D3DX/Wine implementation was copied.
 // Linux reuses the facade with DXVK bytecode shaders; see kr4uzi/OpenBF2#36.
-#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)
+// The DX11 renderer compiles this file through Platform/Gfx11/d9/D9Effect.cpp (BF2_GFX_DX11).
+#if ((defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)) || \
+    defined(BF2_FX_FACADE_D3D11)
+#if defined(BF2_FX_FACADE_D3D11)
+#include "../Effect/Cache.h"
+#include "../Effect/Runtime.h"
+#include "../Unsupported.h"
+#else
 #include "../../macOS/HitchTrace.h" // [CHOSEN] BF2_HITCH_TRACE (port addition, measurement)
 #include "../../macOS/Warmup.h"   // [CHOSEN] +warmupLevel progress (port addition)
 #include "../D3DX9Subset.h"
@@ -20,6 +27,7 @@
 #endif
 #include "../Effect/NativeMojo.h"
 #include "../Effect/Native.h"
+#endif
 #include <future>
 #include <mutex>
 #include <algorithm>
@@ -173,6 +181,9 @@ struct Deferred {
     std::shared_future<bf2fx::Entry> future;
     explicit operator bool() const { return future.valid(); }
 };
+#if defined(BF2_FX_FACADE_D3D11)
+#include "../../Gfx11/d9/D9EffectCompile.inc"
+#else
 // ---- Native compilation -----------------------------------------
 // [CHOSEN, not recovered] The native compiler is the only effect route. Its toolchain
 // identity keys the per-user cache; unsupported effects retain native refusal/frontier handling.
@@ -365,6 +376,8 @@ HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* m
     for (const D3DXMACRO* m = macros; m && m->Name; ++m) defines.push_back({m->Name, m->Definition ? m->Definition : ""});
     return nativeEntry(api, source, size, defines, include, flags, entry, errors, deferred);
 }
+
+#endif
 
 // ---- Value helpers for annotations and state values ------------------------------------------
 float bitsFloat(std::uint32_t w) { float f; std::memcpy(&f, &w, 4); return f; }
@@ -1133,6 +1146,7 @@ public:
     // [CHOSEN, not recovered] A deferred native effect gets its shader records from the
     // background build at first use; the structure (parameters, techniques, objects) is the same.
     void ensureShaders() override {
+#if !defined(BF2_FX_FACADE_D3D11)
         if (!deferred) return;
         unsettledEffects().erase(this);
         bf2fx::Entry full;
@@ -1150,6 +1164,7 @@ public:
         runtime.setShaders(full.description.shaders);
         shaderOwner = std::make_shared<const bf2fx::Description>(std::move(full.description));
         if (FAILED(createShaders())) { broken = true; refuse("D3DXCreateEffect", "device shader creation failed for a native build"); }
+#endif
     }
     ~Effect() override {
         unsettledEffects().erase(this);
@@ -1302,6 +1317,23 @@ public:
     }
     void applyConstants(const bf2fx::Shader& shader, const bf2fx::Registers& r) {
         const bool vertex = shader.stage == bf2fx::VertexShader;
+#if defined(BF2_FX_FACADE_D3D11)
+        // SM5 constants live in a constant buffer per shader, not in the device registers.
+        const auto object = shaders.find(shader.object);
+        if (recording || object == shaders.end() || !object->second) return;
+        std::vector<std::uint8_t> packed = bf2gfx11::packConstantBuffer(shader, r.f);
+        if (packed.empty()) return; // an asm block reads the device registers
+        if (vertex) {
+            auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
+            target->constants = std::move(packed);
+            target->effectConstants = true;
+        } else {
+            auto* target = static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second));
+            target->constants = std::move(packed);
+            target->effectConstants = true;
+        }
+        return;
+#endif
         // Whole float4/int4 registers in contiguous runs; undeclared components are zero.
         auto runs = [&](std::size_t registers, const std::vector<std::uint8_t>& known, auto emit) {
             std::size_t start = 0, n = 0;
@@ -1650,7 +1682,13 @@ public:
 };
 } // namespace
 
-extern "C" HRESULT WINAPI D3DXCreateEffect(IDirect3DDevice9* pDevice, LPCVOID pSrcData, UINT SrcDataLen,
+#if defined(BF2_FX_FACADE_D3D11)
+#define BF2_FX_ENTRY(name) bf2d9_##name
+#else
+#define BF2_FX_ENTRY(name) name
+#endif
+
+extern "C" HRESULT WINAPI BF2_FX_ENTRY(D3DXCreateEffect)(IDirect3DDevice9* pDevice, LPCVOID pSrcData, UINT SrcDataLen,
     const D3DXMACRO* pDefines, ID3DXInclude* pInclude, DWORD Flags, ID3DXEffectPool* pPool,
     ID3DXEffect** ppEffect, ID3DXBuffer** ppCompilationErrors)
 {
@@ -1681,14 +1719,14 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(IDirect3DDevice9* pDevice, LPCVOID pS
 }
 
 // [CHOSEN, not recovered] D3DX semantics: a new, empty pool for D3DXCreateEffect's shared parameters.
-extern "C" HRESULT WINAPI D3DXCreateEffectPool(ID3DXEffectPool** ppPool)
+extern "C" HRESULT WINAPI BF2_FX_ENTRY(D3DXCreateEffectPool)(ID3DXEffectPool** ppPool)
 {
     if (!ppPool) return D3DERR_INVALIDCALL;
     *ppPool = new (std::nothrow) Pool;
     return *ppPool ? D3D_OK : E_OUTOFMEMORY;
 }
 
-extern "C" HRESULT WINAPI D3DXCreateEffectCompiler(LPCSTR pSrcData, UINT SrcDataLen, const D3DXMACRO* pDefines,
+extern "C" HRESULT WINAPI BF2_FX_ENTRY(D3DXCreateEffectCompiler)(LPCSTR pSrcData, UINT SrcDataLen, const D3DXMACRO* pDefines,
     ID3DXInclude* pInclude, DWORD Flags, ID3DXEffectCompiler** ppCompiler, ID3DXBuffer** ppParseErrors)
 {
     if (ppParseErrors) *ppParseErrors = nullptr;
