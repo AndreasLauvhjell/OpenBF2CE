@@ -2574,6 +2574,9 @@ IObject* ObjectManager::getRegisteredObject(int id)
 void ObjectManager::deleteAllRegisteredObjects()
 {
     m_clientUpdateTick    = 0;                                           // +0x10C
+#if !DEDICATED
+    ::dice::hfe::mt::waitForDraw();     // [CHOSEN, not recovered] the drains below must free now, not after the draw
+#endif
     m_deletingAllObjects  = true;                                        // +0x90
 
     for (std::map<unsigned int, IObject*>::iterator it = m_allRegisteredObjects.begin();

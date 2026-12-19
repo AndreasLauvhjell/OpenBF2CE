@@ -71,6 +71,7 @@
 #include "../../Core/EventManager.h"           // eventManager - postEvent(cat, id, void*, float)
 #include "../../Core/StringUtil.h"             // getLowerCase, compareIgnoreCase, formatString
 #include "../../Core/LoadLog.h"                // [TEMP] BF2_LOAD_LOG
+#include "../../Core/Mt/MtSwitches.h"          // waitForDraw
 #include "../../Core/LoadStat.h"               // loadStat - beginLoadStats resets it
 #include "../SingletonServer.h"                // m_iNametagManager - the CEPostLoad arm
 #include "../../IO/Network/NetworkManager.h"   // getObject / regressNetworkableIds
@@ -2166,6 +2167,11 @@ void GameLogic::resetAllObjects()
 // aborts. Restores combat bounds/camera and resets the applicable vote managers.
 void GameLogic::reset()
 {
+#if !DEDICATED
+    // [CHOSEN, not recovered] openbf2.mt.render 4: while a draw runs destroyObjects only puts the frees off, and the check in
+    // resetAllObjects would then take the waiting objects for leaked ones and end the game.
+    ::dice::hfe::mt::waitForDraw();
+#endif
     eventManager->postEvent(static_cast<EventCategory>(0), 6, 0, 0.0f);         // +0x14
     dropAllKits();
     killAllPlayers();                                                          // +0x2D8
