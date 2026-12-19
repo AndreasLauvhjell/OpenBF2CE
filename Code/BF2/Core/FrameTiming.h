@@ -451,9 +451,14 @@ inline Table* table()
     return s_table;
 }
 
+// [TEMP] Set by the draw thread for the length of a draw: its calls are not measured, and the answer must cost nothing there.
+inline bool& quietThread()                  { static thread_local bool quiet = false; return quiet; }
+
 // The table while measurement is running, otherwise null.
 inline Table* activeTable()
 {
+    if (quietThread())
+        return 0;
     Table* t = table();
     if (t && t->users && (::dice::hfe::mt::onOverlappedDrawThread() || ::dice::hfe::mt::onHudJob() || ::dice::hfe::mt::inParallelRegion()))
         return 0;       // 005 render 4: the render thread does not write the table the game thread writes at the same time

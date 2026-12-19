@@ -366,6 +366,7 @@ struct DrawFrameValues
     struct FrameDrawLists* lists;   // openbf2.mt.shadowList: parts of the frame as finished calls, null: the draw builds them itself
 };
 // One ring side of recorded passes. A null pointer of the lists below: the draw builds that part itself.
+static const int kListsDone = 5;
 struct FrameDrawLists
 {
     class Renderer*  self;
@@ -375,7 +376,8 @@ struct FrameDrawLists
     const DrawFrameValues* values;
     unsigned int     side;
     int              arena;
-    std::atomic<int> ready;             // 1: the shadow maps, 2: all
+    std::atomic<int> ready;             // 1: the shadow maps, 2: particles and overgrowth, 3: terrain, 4: grass, 5 (kListsDone): all
+    bool             stages;            // openbf2.mt.listStages
     bool             ahead;             // openbf2.mt.listAhead: posted before the frame is handed over
     std::atomic<int> handed;            // then: 1 the frame is handed over, -1 it never will be
     DrawList         shadows;
@@ -394,6 +396,8 @@ struct FrameDrawLists
     /// Draw thread: returns when the lists of this stage are finished.
     void waitReady(int stage) const
     {
+        if (stage > 1 && !stages)
+            stage = kListsDone;
         for (unsigned int spin = 0; ready.load(std::memory_order_acquire) < stage; ++spin)
         {
             if (spin < 20000)
@@ -2703,7 +2707,8 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
 
             if (g_drawFrame && g_drawFrame->lists)
-                g_drawFrame->lists->waitReady(2);       // the rest of this stage and the recorders use the same renderers
+                g_drawFrame->lists->waitReady(2);       // the overgrowth adds entries to the queues that are flushed next
+            const auto waitList = [](int stage) { if (g_drawFrame && g_drawFrame->lists) g_drawFrame->lists->waitReady(stage); };
 
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
             flushRenderTargetsSeam();
@@ -2801,6 +2806,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
             // Terrain is available after the level's terrain.create command.
             IBase* terrain = geom::g_Terrain;
+            waitList(3);
             const DrawList* const terrainLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasTerrain ? g_drawFrame->lists->terrain : 0;
             if (terrainLists)
                 terrainLists[0].play();
@@ -2872,6 +2878,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     stateManagerSetTransparencyAA(true);
 
                 // Draw grass inside the transparency-AA bracket.
+                waitList(4);
                 if (g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasGrass)
                     g_drawFrame->lists->grass.play();
                 else if (sw(1702) && geom::g_UndergrowthSystem)
@@ -2891,6 +2898,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
             ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpTerrainEnd);   // [TEMP]
 
+            waitList(kListsDone);
             if (sw(1700))
                 roadQueuePass();
             if (sw(1700))
@@ -3329,15 +3337,32 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
         if (!::dice::hfe::mt::onGameThread())
             g_drawReadsParticles.store(false, std::memory_order_release);
     }
-    // The decals read the shadow records and frame stamps of this frame, so they follow the shadow maps.
-    lists.hasDecals = self->sw(1696) && geom::g_DecalManager && ::dice::hfe::mt::value(::dice::hfe::mt::DecalList);
-    if (lists.hasDecals)
+    // Its plants become queue entries of this ring side, which the draw reads after stage 2 only. After the decals, as in the draw.
+    lists.hasOvergrowth = self->sw(1693) && self->sw(1703) && g_OverGrowth && ::dice::hfe::mt::value(::dice::hfe::mt::OvergrowthList);
+    if (lists.hasOvergrowth)
     {
-        lists.decals.clear();
-        const DrawListRecorder recorder(lists.decals);
-        RenderPathListener* const decalListener = static_cast<geom::DecalManager*>(
-            static_cast<geom::IDecalManager*>(geom::g_DecalManager));
-        decalListener->onRenderPathNotification(0);
+        lists.overgrowth.clear();
+        const DrawListRecorder recorder(lists.overgrowth);
+        static_cast<geom::OverGrowth*>(g_OverGrowth)->render(rendererGetRenderView(), lists.time);
+    }
+    // openbf2.mt.listStages: from here the draw runs beside this and waits for each part when it gets there.
+    lists.ready.store(2, std::memory_order_release);
+    lists.hasTerrain = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
+                    && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1]);
+    lists.ready.store(3, std::memory_order_release);
+    lists.hasGrass = self->sw(1693) && self->sw(1702) && geom::g_UndergrowthSystem && ::dice::hfe::mt::value(::dice::hfe::mt::GrassList)
+                  && static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->recordRender(lists.grass, 0.0f);
+    lists.ready.store(4, std::memory_order_release);
+    {
+    // The draw writes the constant block meanwhile. Only on the spare thread: capture() has made the copy there.
+    const std::unique_ptr<RaConstantsImage> image(::dice::hfe::mt::onGameThread() ? 0 : new RaConstantsImage);
+    lists.hasRoads = self->sw(1700) && geom::g_RoadCompiledRenderer && ::dice::hfe::mt::value(::dice::hfe::mt::RoadList);
+    if (lists.hasRoads)
+    {
+        // The object pass of this frame has queued its roads on this ring side.
+        lists.roads.clear();
+        const DrawListRecorder recorder(lists.roads);
+        geom::roadCompiledRendererDraw();
     }
     lists.hasSky = ::dice::hfe::mt::value(::dice::hfe::mt::SkyList) != 0;
     if (lists.hasSky)
@@ -3361,25 +3386,16 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
             geom::asRainManager(self->m_rainManager)->render();
         }
     }
-    lists.hasRoads = self->sw(1700) && geom::g_RoadCompiledRenderer && ::dice::hfe::mt::value(::dice::hfe::mt::RoadList);
-    if (lists.hasRoads)
+    // The decals read the shadow records and frame stamps of this frame, so they follow the shadow maps.
+    lists.hasDecals = self->sw(1696) && geom::g_DecalManager && ::dice::hfe::mt::value(::dice::hfe::mt::DecalList);
+    if (lists.hasDecals)
     {
-        // The object pass of this frame has queued its roads on this ring side.
-        lists.roads.clear();
-        const DrawListRecorder recorder(lists.roads);
-        geom::roadCompiledRendererDraw();
+        lists.decals.clear();
+        const DrawListRecorder recorder(lists.decals);
+        RenderPathListener* const decalListener = static_cast<geom::DecalManager*>(
+            static_cast<geom::IDecalManager*>(geom::g_DecalManager));
+        decalListener->onRenderPathNotification(0);
     }
-    lists.hasTerrain = self->sw(1701) && geom::g_Terrain && lists.terrainCulled && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainList)
-                    && static_cast<geom::Terrain*>(geom::g_Terrain)->recordWorldPasses(lists.terrain[0], lists.terrain[1]);
-    lists.hasGrass = self->sw(1693) && self->sw(1702) && geom::g_UndergrowthSystem && ::dice::hfe::mt::value(::dice::hfe::mt::GrassList)
-                  && static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->recordRender(lists.grass, 0.0f);
-    // Its plants become queue entries of this ring side, which the draw reads after stage 2 only. After the decals, as in the draw.
-    lists.hasOvergrowth = self->sw(1693) && self->sw(1703) && g_OverGrowth && ::dice::hfe::mt::value(::dice::hfe::mt::OvergrowthList);
-    if (lists.hasOvergrowth)
-    {
-        lists.overgrowth.clear();
-        const DrawListRecorder recorder(lists.overgrowth);
-        static_cast<geom::OverGrowth*>(g_OverGrowth)->render(rendererGetRenderView(), lists.time);
     }
     // [CHOSEN, not recovered] openbf2.mt.phaseEarly: every part that reads state of the game thread is a list now, or does not
     // run. The queue entries own copies of their object, bone and material blocks (packet, packetMaterials).
@@ -3391,7 +3407,7 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
         && (lists.hasTerrain || !self->sw(1701) || !geom::g_Terrain)
         && (lists.hasGrass || !self->sw(1702) || !geom::g_UndergrowthSystem)
         && (lists.hasOvergrowth || !self->sw(1703) || !g_OverGrowth);     // editable roads are fixed once the map is loaded
-    lists.ready.store(2, std::memory_order_release);
+    lists.ready.store(kListsDone, std::memory_order_release);
     if (lists.complete && !::dice::hfe::mt::onGameThread())
         ::dice::hfe::mt::setDrawPhase(2);
 
@@ -3421,11 +3437,11 @@ void Renderer::buildDrawListsJob(void* p)
         FrameDrawLists& lists;
         ~Release()
         {
-            if (lists.ready.load(std::memory_order_acquire) == 2)
+            if (lists.ready.load(std::memory_order_acquire) == kListsDone)
                 return;
             lists.complete = lists.hasOvergrowth = lists.hasGrass = lists.hasDecals = lists.hasParticles = lists.hasSky = lists.hasRoads = lists.hasTerrain = false;
             ::dice::hfe::mt::setDrawPhase(1);
-            lists.ready.store(2, std::memory_order_release);
+            lists.ready.store(kListsDone, std::memory_order_release);
         }
     } release = { lists };
     const ::dice::hfe::mt::ParallelRegion region;       // the lazy caches of the objects take their lock
@@ -4026,7 +4042,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
                         stateManagerSetRenderStatePersistent(161, 1);
                     if (c->postPrepare)
                         postProductionPrepare();
+                    ::dice::hfe::frametiming::quietThread() = true;
                     c->self->drawStage(c->time, c->timeF, 0);
+                    ::dice::hfe::frametiming::quietThread() = false;
                     const long long q1 = ::dice::hfe::mt::nowNs();
                     ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
                     c->self->presentTail(c->doPresent);
@@ -4106,6 +4124,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             s_aheadValues.view2 = Rend::renderViewCopyConstruct(s_aheadView2.bytes, *getRenderView2());
             s_aheadValues.lists = 0;
             drawLists->self = this;
+            drawLists->stages = ::dice::hfe::mt::value(::dice::hfe::mt::ListStages) != 0;
             drawLists->terrainCulled = g_ringTerrainDone;
             drawLists->time = timeF;
             drawLists->noLights = geom::lightFrameIsEmpty();
@@ -4136,6 +4155,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             ++reinterpret_cast<RendDX9Base*>(this)->frameOrdinal;       // the shadow frame stamps carry the number of this frame
             drawLists = &s_frameDrawLists[renderRingSide()];
             drawLists->self = this;
+            drawLists->stages = ::dice::hfe::mt::value(::dice::hfe::mt::ListStages) != 0;
             drawLists->terrainCulled = g_ringTerrainDone;
             drawLists->time = timeF;
             drawLists->noLights = geom::lightFrameIsEmpty();
