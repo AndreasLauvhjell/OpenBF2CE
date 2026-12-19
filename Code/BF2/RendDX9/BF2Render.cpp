@@ -945,7 +945,9 @@ void RD9_THUNK renderer_handleECCoreEvent(void* self RD9_THUNK_EDX,
     if (category != 5)                              // cmp [ebp+arg_0], 5 / jnz - ECCore only
         return;
     // [TEMP] 005 render 4: renderer events (level load and unload, device changes) change what the overlapped draw reads.
-    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();
+    // Not for id 5: renderFrame posts it every frame, and no arm below handles it.
+    if (id != 5)
+        ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();
 
     // `lea ecx, [esi-538h]` - the handler's own `this` is the Renderer's +0x538 subobject.
     Renderer* const renderer = rendererFromEventHandler(self);
