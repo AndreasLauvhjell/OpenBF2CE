@@ -1,0 +1,122 @@
+// [CHOSEN, not recovered] DX11 renderer: recording side of bf2rhi::CommandList. No graphics API here.
+#include "RhiCommandStream.h"
+#include <cstring>
+
+namespace bf2rhi {
+
+using namespace stream;
+
+void CommandList::reset()
+{
+    data_.clear();
+    objects_.clear();
+}
+
+template<class T> void CommandList::put(uint8_t op, const T& arguments, const void* payload, uint32_t size)
+{
+    const size_t at = data_.size();
+    data_.resize(at + 1 + sizeof(uint32_t) + sizeof(T) + size);
+    uint8_t* out = data_.data() + at;
+    *out++ = op;
+    std::memcpy(out, &size, sizeof size);
+    out += sizeof size;
+    std::memcpy(out, &arguments, sizeof(T));
+    if (size) std::memcpy(out + sizeof(T), payload, size);
+}
+
+int32_t CommandList::keep(const std::shared_ptr<Object>& object)
+{
+    if (!object) return -1;
+    for (size_t i = objects_.size(), n = 0; i > 0 && n < 8; --i, ++n)
+        if (objects_[i - 1] == object) return static_cast<int32_t>(i - 1);
+    objects_.push_back(object);
+    return static_cast<int32_t>(objects_.size() - 1);
+}
+
+void CommandList::setRenderTargets(const TextureRef* colors, const uint32_t* faces, const uint32_t* levels,
+                                   uint32_t count, const TextureRef& depth)
+{
+    RenderTargets a = {};
+    a.count = count < MaxTargets ? count : MaxTargets;
+    for (uint32_t i = 0; i < MaxTargets; ++i) {
+        a.color[i] = i < a.count ? keep(colors[i]) : -1;
+        a.face[i] = i < a.count && faces ? faces[i] : 0;
+        a.level[i] = i < a.count && levels ? levels[i] : 0;
+    }
+    a.depth = keep(depth);
+    put(OpRenderTargets, a);
+}
+
+void CommandList::setViewport(const Viewport& viewport) { put(OpViewport, viewport); }
+void CommandList::setScissor(const Rect& rect) { put(OpScissor, rect); }
+
+void CommandList::clear(uint32_t flags, const float rgba[4], float depth, uint8_t stencil)
+{
+    Clear a = {};
+    a.flags = flags;
+    if (rgba) std::memcpy(a.rgba, rgba, sizeof a.rgba);
+    a.depth = depth;
+    a.stencil = stencil;
+    put(OpClear, a);
+}
+
+void CommandList::setPipeline(const PipelineRef& pipeline) { put(OpPipeline, Bind{ keep(pipeline) }); }
+void CommandList::setStencilReference(uint8_t value) { put(OpStencilReference, value); }
+
+void CommandList::setBlendFactor(const float rgba[4])
+{
+    struct { float v[4]; } a;
+    std::memcpy(a.v, rgba, sizeof a.v);
+    put(OpBlendFactor, a);
+}
+
+void CommandList::setVertexBuffer(uint32_t stream, const BufferRef& buffer, uint32_t offset, uint32_t stride)
+{
+    put(OpVertexBuffer, VertexBuffer{ stream, offset, stride, keep(buffer) });
+}
+
+void CommandList::setIndexBuffer(const BufferRef& buffer, bool wide, uint32_t offset)
+{
+    put(OpIndexBuffer, IndexBuffer{ wide ? 1u : 0u, offset, keep(buffer) });
+}
+
+void CommandList::setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size)
+{
+    put(OpConstants, Slot{ static_cast<uint8_t>(stage), slot, -1 }, data, size);
+}
+
+void CommandList::setTexture(Stage stage, uint32_t slot, const TextureRef& texture)
+{
+    put(OpTexture, Slot{ static_cast<uint8_t>(stage), slot, keep(texture) });
+}
+
+void CommandList::setSampler(Stage stage, uint32_t slot, const SamplerRef& sampler)
+{
+    put(OpSampler, Slot{ static_cast<uint8_t>(stage), slot, keep(sampler) });
+}
+
+void CommandList::draw(uint32_t vertices, uint32_t firstVertex) { put(OpDraw, Draw{ vertices, firstVertex, 0 }); }
+
+void CommandList::drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex)
+{
+    put(OpDrawIndexed, Draw{ indices, firstIndex, baseVertex });
+}
+
+void CommandList::updateBuffer(const BufferRef& buffer, uint32_t offset, const void* data, uint32_t size, bool discard)
+{
+    put(OpUpdateBuffer, UpdateBuffer{ keep(buffer), offset, discard ? 1u : 0u }, data, size);
+}
+
+void CommandList::updateTexture(const TextureRef& texture, const Region& region, const void* data, uint32_t rowPitch,
+                                uint32_t slicePitch, uint32_t size)
+{
+    put(OpUpdateTexture, UpdateTexture{ keep(texture), region, rowPitch, slicePitch }, data, size);
+}
+
+void CommandList::copyTexture(const TextureRef& destination, const Region& to, const TextureRef& source,
+                              const Region& from)
+{
+    put(OpCopyTexture, CopyTexture{ keep(destination), keep(source), to, from });
+}
+
+} // namespace bf2rhi

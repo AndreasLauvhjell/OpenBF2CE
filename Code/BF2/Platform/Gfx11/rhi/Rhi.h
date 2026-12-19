@@ -1,0 +1,191 @@
+// [CHOSEN, not recovered] DX11 renderer: the render hardware interface between the D3D9-shaped layer (and later the
+// render passes themselves) and the graphics API. D3D11 implements it now, D3D12 later.
+//
+// Rules that keep multithreading and D3D12 possible:
+//  - A CommandList is plain recorded data. It can be filled on any thread, one thread per list, and holds no API
+//    object. Constants are copied into the list when they are set.
+//  - All state a draw needs is in the list or in an immutable object. A list starts from the default state, so lists
+//    can be recorded independently and submitted in any chosen order.
+//  - Only Device::submit and Device::present touch the immediate context. One thread calls them.
+//  - Creating resources and state objects is allowed from any thread.
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace bf2rhi {
+
+enum class Format : uint8_t {
+    Unknown, RGBA8, BGRA8, BGRX8, B5G6R5, BGR5A1, BGRA4, R8, RG8, A8, R16, RG16, RGBA16, R16F, RG16F, RGBA16F,
+    R32F, RG32F, RGBA32F, RG8Snorm, RGBA8Snorm, BC1, BC2, BC3, D16, D24S8, D32F,
+    // vertex attribute formats
+    Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4
+};
+
+enum class Stage : uint8_t { Vertex, Pixel };
+enum class BufferKind : uint8_t { Vertex, Index, Constant };
+enum class Topology : uint8_t { PointList, LineList, LineStrip, TriangleList, TriangleStrip };
+enum class Compare : uint8_t { Never, Less, Equal, LessEqual, Greater, NotEqual, GreaterEqual, Always };
+enum class StencilOp : uint8_t { Keep, Zero, Replace, IncrSat, DecrSat, Invert, Incr, Decr };
+enum class Blend : uint8_t {
+    Zero, One, SrcColor, InvSrcColor, SrcAlpha, InvSrcAlpha, DestAlpha, InvDestAlpha, DestColor, InvDestColor,
+    SrcAlphaSat, Factor, InvFactor
+};
+enum class BlendOp : uint8_t { Add, Subtract, RevSubtract, Min, Max };
+enum class Cull : uint8_t { None, Front, Back };
+enum class Fill : uint8_t { Wireframe, Solid };
+enum class Filter : uint8_t { Point, Linear, Anisotropic };
+enum class Address : uint8_t { Wrap, Mirror, Clamp, Border, MirrorOnce };
+
+struct RasterState {
+    Cull cull = Cull::Back;          // clockwise triangles are front facing, as in D3D9's default
+    Fill fill = Fill::Solid;
+    bool scissor = false;
+    float depthBias = 0.0f, slopeBias = 0.0f; // D3D9 units: fraction of the depth range
+};
+struct StencilFace {
+    StencilOp fail = StencilOp::Keep, depthFail = StencilOp::Keep, pass = StencilOp::Keep;
+    Compare compare = Compare::Always;
+};
+struct DepthState {
+    bool test = true, write = true;
+    Compare compare = Compare::LessEqual;
+    bool stencil = false;
+    uint8_t readMask = 0xFF, writeMask = 0xFF;
+    StencilFace front, back;
+};
+struct BlendState {
+    bool enable = false;
+    Blend src = Blend::One, dst = Blend::Zero, srcAlpha = Blend::One, dstAlpha = Blend::Zero;
+    BlendOp op = BlendOp::Add, opAlpha = BlendOp::Add;
+    uint8_t writeMask[4] = { 0xF, 0xF, 0xF, 0xF }; // bit 0 red .. bit 3 alpha, per render target
+};
+struct SamplerState {
+    Filter min = Filter::Point, mag = Filter::Point, mip = Filter::Point;
+    Address u = Address::Wrap, v = Address::Wrap, w = Address::Wrap;
+    bool noMips = false;       // D3D9 MIPFILTER none
+    uint8_t anisotropy = 1;
+    float lodBias = 0.0f, minLod = 0.0f;
+    float border[4] = { 0, 0, 0, 0 };
+};
+
+// Immutable objects. Release by dropping the last reference; a command list keeps what it uses alive.
+struct Object { virtual ~Object() = default; };
+struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
+struct Texture : Object {
+    uint32_t width = 0, height = 0, depth = 1, levels = 1;
+    Format format = Format::Unknown;
+    bool cube = false, renderTarget = false, depthStencil = false;
+};
+struct Shader : Object { Stage stage = Stage::Vertex; };
+using BufferRef = std::shared_ptr<Buffer>;
+using TextureRef = std::shared_ptr<Texture>;
+using ShaderRef = std::shared_ptr<Shader>;
+
+struct VertexElement {
+    const char* semantic;
+    uint32_t semanticIndex, stream, offset;
+    Format format;
+};
+struct PipelineDesc {
+    ShaderRef vertex, pixel;          // pixel may be empty (depth only)
+    std::vector<VertexElement> elements;
+    RasterState raster;
+    DepthState depth;
+    BlendState blend;
+    Topology topology = Topology::TriangleList;
+};
+struct Pipeline : Object {};
+struct Sampler : Object {};
+using PipelineRef = std::shared_ptr<Pipeline>;
+using SamplerRef = std::shared_ptr<Sampler>;
+
+struct TextureDesc {
+    uint32_t width = 1, height = 1, depth = 1, levels = 1;
+    Format format = Format::RGBA8;
+    bool cube = false, renderTarget = false, depthStencil = false;
+};
+struct Region { uint32_t level = 0, face = 0, x = 0, y = 0, z = 0, width = 0, height = 0, depth = 1; };
+struct Viewport { float x = 0, y = 0, width = 0, height = 0, minDepth = 0, maxDepth = 1; };
+struct Rect { int32_t left = 0, top = 0, right = 0, bottom = 0; };
+
+enum : uint32_t { MaxTargets = 4, MaxStreams = 8, MaxTextures = 16, MaxConstantSlots = 4 };
+enum : uint32_t { ClearColor = 1, ClearDepth = 2, ClearStencil = 4 };
+
+class CommandList {
+public:
+    CommandList() = default;
+    CommandList(const CommandList&) = delete;
+    CommandList& operator=(const CommandList&) = delete;
+
+    void reset();
+    bool empty() const { return data_.empty(); }
+
+    // Empty `colors` entries and an empty depth are allowed. level/face select the surface inside the texture.
+    void setRenderTargets(const TextureRef* colors, const uint32_t* faces, const uint32_t* levels, uint32_t count,
+                          const TextureRef& depth);
+    void setViewport(const Viewport& viewport);
+    void setScissor(const Rect& rect);
+    // Clears the bound targets completely, restricted by nothing.
+    void clear(uint32_t flags, const float rgba[4], float depth, uint8_t stencil);
+    void setPipeline(const PipelineRef& pipeline);
+    void setStencilReference(uint8_t value);
+    void setBlendFactor(const float rgba[4]);
+    void setVertexBuffer(uint32_t stream, const BufferRef& buffer, uint32_t offset, uint32_t stride);
+    void setIndexBuffer(const BufferRef& buffer, bool wide, uint32_t offset);
+    void setConstants(Stage stage, uint32_t slot, const void* data, uint32_t size);
+    void setTexture(Stage stage, uint32_t slot, const TextureRef& texture);
+    void setSampler(Stage stage, uint32_t slot, const SamplerRef& sampler);
+    void draw(uint32_t vertices, uint32_t firstVertex);
+    void drawIndexed(uint32_t indices, uint32_t firstIndex, int32_t baseVertex);
+    void updateBuffer(const BufferRef& buffer, uint32_t offset, const void* data, uint32_t size, bool discard);
+    void updateTexture(const TextureRef& texture, const Region& region, const void* data, uint32_t rowPitch,
+                       uint32_t slicePitch, uint32_t size);
+    void copyTexture(const TextureRef& destination, const Region& to, const TextureRef& source, const Region& from);
+
+    // Backend access.
+    const std::vector<uint8_t>& data() const { return data_; }
+    const std::vector<std::shared_ptr<Object>>& objects() const { return objects_; }
+
+private:
+    template<class T> void put(uint8_t op, const T& arguments, const void* payload = nullptr, uint32_t size = 0);
+    int32_t keep(const std::shared_ptr<Object>& object);
+    std::vector<uint8_t> data_;
+    std::vector<std::shared_ptr<Object>> objects_;
+};
+
+struct DeviceDesc {
+    bool debugLayer = false;
+    bool software = false; // WARP
+};
+
+class Device {
+public:
+    virtual ~Device() = default;
+
+    virtual BufferRef createBuffer(BufferKind kind, uint32_t size, bool dynamic, const void* initial) = 0;
+    virtual TextureRef createTexture(const TextureDesc& desc) = 0;
+    virtual ShaderRef createShader(Stage stage, const void* bytecode, size_t size) = 0;
+    virtual PipelineRef createPipeline(const PipelineDesc& desc) = 0;
+    virtual SamplerRef createSampler(const SamplerState& state) = 0;
+
+    virtual void submit(const CommandList& list) = 0;
+    // Waits for the GPU. `out` receives tightly packed rows.
+    virtual bool readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out) = 0;
+    virtual bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) = 0;
+
+    // The window's back buffer. resize() invalidates the returned texture.
+    virtual TextureRef createSwapChain(void* window, uint32_t width, uint32_t height, bool fullscreen) = 0;
+    virtual TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) = 0;
+    virtual bool present(uint32_t interval) = 0;
+
+    virtual const std::string& adapterName() const = 0;
+    virtual std::string lastError() const = 0;
+    // Messages of the debug layer since the last call (errors and warnings only).
+    virtual std::vector<std::string> debugMessages() = 0;
+};
+
+std::unique_ptr<Device> createD3D11Device(const DeviceDesc& desc, std::string& error);
+
+} // namespace bf2rhi
