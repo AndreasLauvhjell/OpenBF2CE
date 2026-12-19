@@ -3478,6 +3478,7 @@ void setGunHeightCrouch(float value) { bipodSettings().gunHeightCrouch = within(
 void setDeployMargin(float value) { bipodSettings().deployMargin = within(value, 0.0f, 1.0f); }
 void setProneMoveMax(float value) { bipodSettings().proneMoveMax = value < 0.0f ? -1.0f : within(value, 0.0f, 1.0f); }
 void setFitEase(int value) { bipodSettings().fitEase = value < 0 ? 0 : value > 120 ? 120 : value; }
+void setArmIk(bool value) { bipodSettings().armIk = value; }
 #if !DEDICATED
 void setCrouchHold(bool value) { bipodSettings().crouchHold = value; }
 #endif
@@ -3541,6 +3542,7 @@ BF2_BIPOD_SWITCH("gunHeightCrouch", float, gunHeightCrouch, setGunHeightCrouch)
 BF2_BIPOD_SWITCH("deployMargin", float, deployMargin, setDeployMargin)
 BF2_BIPOD_SWITCH("proneMoveMax", float, proneMoveMax, setProneMoveMax)
 BF2_BIPOD_SWITCH("fitEase", int, fitEase, setFitEase)
+BF2_BIPOD_SWITCH("armIk", bool, armIk, setArmIk)
 // Client only (the input latch lives on the client): openbf2.bipod.crouchHold.
 #if !DEDICATED
 BF2_BIPOD_SWITCH("crouchHold", bool, crouchHold, setCrouchHold)

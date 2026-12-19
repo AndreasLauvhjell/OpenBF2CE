@@ -21,6 +21,7 @@
 #include "../../../IGame.h"                             // game->sendGameEventToAllPlaying
 #include "../../../GameEvents/PlayerTearGassedEvent.h"  // carries the body pose to clients
 #include "../../../../Animation/BoneAnimation/AnimationSystem.h"
+#include "../../../../Animation/BoneAnimation/BoneManager.h"
 #include "../../../../Animation/BoneAnimation/Skeleton.h"
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/System.h"                    // WorldPref::getTickCount
@@ -204,7 +205,7 @@ BipodExperimentalSettings g_bipodExperimental = { false, true, kSnapMax, true, t
                                                    1, 1.0f, false,
                                                    0.5f, 0.5f, 30.0f, 1.5f, -1.0f, -1.0f, -1.0f,
                                                    false, 0.0f, 0.0f, 0.0f, 0.0f, 0.10f,
-                                                   0.30f, 12 };
+                                                   0.30f, 12, true };
 
 // The sit and stand gun heights for the configured soldier height.
 float heightScale()
@@ -217,7 +218,7 @@ float sitHeight() { return g_bipodExperimental.poseSitHeight * heightScale(); }
 float standHeight() { return g_bipodExperimental.poseStandHeight * heightScale(); }
 
 // The switches as numbers, in the order the server sends them. crouchHold is the client's own.
-const int kSettingCount = 50;
+const int kSettingCount = 51;
 
 void packSettings(std::vector<float>& out)
 {
@@ -235,7 +236,7 @@ void packSettings(std::vector<float>& out)
         s.poseBlendPitchRange, s.poseBlendHeightRange, s.pitchUpLimit, s.pitchDownLimit,
         s.yawLimit, float(s.startLevel), s.pivotDistanceAdd, s.pivotHeightAdd,
         s.gunHeightStand, s.gunHeightCrouch, s.deployMargin, s.proneMoveMax,
-        float(s.fitEase) };
+        float(s.fitEase), float(s.armIk) };
     out.assign(values, values + kSettingCount);
 }
 
@@ -297,6 +298,7 @@ void unpackSetting(int index, float value)
     case 47: s.deployMargin = value; break;
     case 48: s.proneMoveMax = value; break;
     case 49: s.fitEase = number; break;
+    case 50: s.armIk = on; break;
     default: break;
     }
 }
@@ -651,6 +653,137 @@ void DefaultBipodComp::applyBodyPose(anim::Skeleton& skeleton)
         skeleton.m_bones[i].m_transform = upper[i - kFirstUpperBone];
 }
 
+namespace {
+
+// Third-person arm reach (two-bone IK) in the skeleton's model space. A bone matrix keeps its axes
+// in rows 0..2 and its position in row 3, so a rotation about a point turns all four.
+Vec3 positionOf(const Mat4& m) { return makeVec(m.m[12], m.m[13], m.m[14]); }
+Vec3 difference(const Vec3& a, const Vec3& b) { return makeVec(a.x - b.x, a.y - b.y, a.z - b.z); }
+float dotOf(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+Vec3 crossOf(const Vec3& a, const Vec3& b)
+{
+    return makeVec(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+}
+
+Vec3 rotatedAbout(const Vec3& v, const Vec3& axis, float cosine, float sine)
+{
+    const Vec3 c = crossOf(axis, v);
+    const float k = dotOf(axis, v) * (1.0f - cosine);
+    return makeVec(v.x * cosine + c.x * sine + axis.x * k, v.y * cosine + c.y * sine + axis.y * k,
+                   v.z * cosine + c.z * sine + axis.z * k);
+}
+
+bool isBelow(const anim::Skeleton& skeleton, int bone, int root)
+{
+    for (int i = bone, steps = 0; i >= 0 && steps < skeleton.m_boneCount; ++steps)
+    {
+        if (i == root)
+            return true;
+        i = skeleton.m_boneTemplates[i].m_parentIndex;
+    }
+    return false;
+}
+
+// Turns `root` and every bone under it about `pivot`; the gun's bones stay.
+void turnSubtree(anim::Skeleton& skeleton, int root, const Vec3& pivot, const Vec3& axis,
+                 float angle, int gunBone, int gunParts)
+{
+    const float cosine = std::cos(angle);
+    const float sine = std::sin(angle);
+    for (int i = 0; i < skeleton.m_boneCount; ++i)
+    {
+        if ((i >= gunBone && i < gunBone + gunParts) || !isBelow(skeleton, i, root))
+            continue;
+        Mat4& m = skeleton.m_transforms[i];
+        for (int row = 0; row < 3; ++row)
+        {
+            const Vec3 turned = rotatedAbout(
+                makeVec(m.m[row * 4], m.m[row * 4 + 1], m.m[row * 4 + 2]), axis, cosine, sine);
+            m.m[row * 4] = turned.x;
+            m.m[row * 4 + 1] = turned.y;
+            m.m[row * 4 + 2] = turned.z;
+        }
+        const Vec3 at = rotatedAbout(difference(positionOf(m), pivot), axis, cosine, sine);
+        m.m[12] = pivot.x + at.x;
+        m.m[13] = pivot.y + at.y;
+        m.m[14] = pivot.z + at.z;
+    }
+}
+
+int namedBone(const anim::Skeleton& skeleton, const char* name)
+{
+    const int id = anim::BoneManager::getInstance().getBoneNameIndex(name);
+    return id < 0 ? -1 : skeleton.getBoneIndex(static_cast<short>(id));
+}
+
+// One arm reaches so that its wrist comes to where the animation had it on the gun. `animated` is
+// the skeleton before the fit, `weapon` the fit of the gun's bones.
+void reachForGun(anim::Skeleton& skeleton, const std::vector<Mat4>& animated, const Mat4& weapon,
+                 const char* shoulderName, const char* elbowName, const char* wristName,
+                 int gunBone, int gunParts)
+{
+    const int shoulder = namedBone(skeleton, shoulderName);
+    const int elbow = namedBone(skeleton, elbowName);
+    const int wrist = namedBone(skeleton, wristName);
+    if (shoulder < 0 || elbow < 0 || wrist < 0 || !isBelow(skeleton, wrist, elbow)
+        || !isBelow(skeleton, elbow, shoulder))
+        return;
+    Mat4 held = Mat4::getIdentity();
+    held.mult(animated[wrist], weapon);
+    const Vec3 target = positionOf(held);
+    const Vec3 a = positionOf(skeleton.m_transforms[shoulder]);
+    const Vec3 b = positionOf(skeleton.m_transforms[elbow]);
+    const Vec3 c = positionOf(skeleton.m_transforms[wrist]);
+    const Vec3 ba = difference(a, b);
+    const Vec3 bc = difference(c, b);
+    const float upper = std::sqrt(dotOf(ba, ba));
+    const float lower = std::sqrt(dotOf(bc, bc));
+    const Vec3 toTarget = difference(target, a);
+    float reach = std::sqrt(dotOf(toTarget, toTarget));
+    if (!(upper > 0.01f) || !(lower > 0.01f) || !(reach > 0.01f))
+        return;
+    reach = clampTo(reach, std::fabs(upper - lower) + 0.01f, (upper + lower) * 0.999f);
+
+    // The elbow first: its angle gives the distance from the shoulder to the wrist.
+    Vec3 axis = crossOf(ba, bc);
+    float length = std::sqrt(dotOf(axis, axis));
+    if (length > 0.00001f)
+    {
+        axis = makeVec(axis.x / length, axis.y / length, axis.z / length);
+        const float now = std::acos(clampTo(dotOf(ba, bc) / (upper * lower), -1.0f, 1.0f));
+        const float want = std::acos(clampTo(
+            (upper * upper + lower * lower - reach * reach) / (2.0f * upper * lower),
+            -1.0f, 1.0f));
+        turnSubtree(skeleton, elbow, b, axis, want - now, gunBone, gunParts);
+    }
+    // Then the whole arm swings about the shoulder onto the target.
+    const Vec3 from = difference(positionOf(skeleton.m_transforms[wrist]), a);
+    axis = crossOf(from, toTarget);
+    length = std::sqrt(dotOf(axis, axis));
+    if (length > 0.00001f)
+    {
+        axis = makeVec(axis.x / length, axis.y / length, axis.z / length);
+        turnSubtree(skeleton, shoulder, a, axis, std::atan2(length, dotOf(from, toTarget)),
+                    gunBone, gunParts);
+    }
+    // The hand takes the grip it had on the gun, at the place the arm reaches.
+    const Vec3 reached = positionOf(skeleton.m_transforms[wrist]);
+    const Vec3 left = difference(reached, target);
+    for (int i = 0; i < skeleton.m_boneCount; ++i)
+    {
+        if ((i >= gunBone && i < gunBone + gunParts) || !isBelow(skeleton, i, wrist))
+            continue;
+        Mat4 grip = Mat4::getIdentity();
+        grip.mult(animated[i], weapon);
+        grip.m[12] += left.x;
+        grip.m[13] += left.y;
+        grip.m[14] += left.z;
+        skeleton.m_transforms[i] = grip;
+    }
+}
+
+} // anonymous namespace
+
 bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
 {
     if (gunBone < 0 || skeleton.m_boneCount <= gunBone)
@@ -730,6 +863,13 @@ bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
     fit.m[13] = gun.m[13] + (fit.m[13] - gun.m[13]) * weight;
     fit.m[14] = gun.m[14] + (fit.m[14] - gun.m[14]) * weight;
 
+    // Lying, the gun stays with the body: the arms cannot reach a gun half a metre away.
+    if (m_fitProne && g_bipodExperimental.proneMoveMax >= 0.0f && g_bipodExperimental.armIk)
+    {
+        fit.m[12] = bodyX;
+        fit.m[14] = bodyZ;
+    }
+
     Mat4 body = Mat4::getIdentity();
     setRotateYDeg(body, turn);
     body.m[12] = bodyX
@@ -761,11 +901,19 @@ bool DefaultBipodComp::applyGunFit(anim::Skeleton& skeleton, int gunBone)
     inverse.setInverse(gun);
     Mat4 weapon = Mat4::getIdentity();
     weapon.mult(inverse, fit);
+    const std::vector<Mat4> animated(skeleton.m_transforms,
+                                     skeleton.m_transforms + skeleton.m_boneCount);
     for (int i = 0; i < skeleton.m_boneCount; ++i)
     {
-        const Mat4 before = skeleton.m_transforms[i];
         const bool part = i >= gunBone && i < gunBone + kGunParts;
-        skeleton.m_transforms[i].mult(before, part ? weapon : body);
+        skeleton.m_transforms[i].mult(animated[i], part ? weapon : body);
+    }
+    if (g_bipodExperimental.armIk)
+    {
+        reachForGun(skeleton, animated, weapon, "right_shoulder", "right_elbow", "R_wrist",
+                    gunBone, kGunParts);
+        reachForGun(skeleton, animated, weapon, "left_shoulder", "left_elbow", "L_wrist",
+                    gunBone, kGunParts);
     }
     return true;
 }

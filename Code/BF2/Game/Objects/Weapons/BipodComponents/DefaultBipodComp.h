@@ -156,6 +156,8 @@ struct BipodExperimentalSettings
                             // level for the gun fit (the gun itself goes the whole way); -1 off
     int fitEase;            // openbf2.bipod.fitEase (12): ticks the gun fit takes to come in and to
                             // go out, so lifting the bipod does not snap the body; 0 off
+    bool armIk;             // openbf2.bipod.armIk (1): the third-person arms reach for the fitted
+                            // gun, so the hands stay on it when the body moves less than the gun
 };
 BipodExperimentalSettings& bipodExperimental();
 // True when the experiment is on and the feature in `flag` too.
