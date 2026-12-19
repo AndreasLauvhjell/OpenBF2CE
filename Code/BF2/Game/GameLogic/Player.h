@@ -629,6 +629,10 @@ protected:
 // Returns its argument unchanged.
 world::IPlayer* getPlayer(world::IPlayer* player);
 
+// openbf2.mt.playerFrameOnce: around the loop that calls handleFrameUpdate on every player. Main thread.
+void playerFrameUpdatesBegin();
+void playerFrameUpdatesEnd();
+
 } // namespace hfe
 } // namespace dice
 

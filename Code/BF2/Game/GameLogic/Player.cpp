@@ -1994,6 +1994,53 @@ void Player::setNightVisionMaskOverlay(bool enabled)
 
 // Advance render-frame effects, FOV interpolation, and local HUD state using deltaTime.
 // This is separate from fixed-step update; setFov only supplies the target and rate.
+namespace {
+
+// [CHOSEN, not recovered] openbf2.mt.playerFrameOnce. Two answers that are the same for all players of one frame. Retail asks
+// for them again for each player: the commander flag is a string lookup in the HUD variables, and the gas scan looks the
+// particle manager up by name and walks every particle system. Valid only inside the player loop of BF2Engine::mainLoop.
+struct PlayerFrame
+{
+    bool valid;
+    bool commanderShown;
+    bool gasClouds;         // false: no particle system is a gas cloud, so the scan would find nothing
+};
+PlayerFrame g_playerFrame = { false, false, false };
+
+#if !DEDICATED
+bool commanderShownThisFrame()
+{
+    return g_playerFrame.valid ? g_playerFrame.commanderShown : hudManager->isCommanderShown();
+}
+#endif
+
+} // anonymous namespace
+
+void playerFrameUpdatesBegin()
+{
+    g_playerFrame.valid = false;
+    if (::dice::hfe::mt::value(::dice::hfe::mt::PlayerFrameOnce) == 0)
+        return;
+#if !DEDICATED
+    g_playerFrame.commanderShown = !isDedicated() && hudManager && hudManager->isCommanderShown();
+#endif
+    g_playerFrame.gasClouds = false;
+    geom::IParticleSystemManager* const particleSystemManager =
+        geom::asParticleSystemManager(classManager->getSingleton(std::string("ParticleSystemManager")));
+    if (particleSystemManager)
+    {
+        const geom::ParticleSystemInstanceList* const systems = particleSystemManager->getInstances();
+        for (std::size_t i = 0; i < systems->size() && !g_playerFrame.gasClouds; ++i)
+            g_playerFrame.gasClouds = (*systems)[i]->getTemplate()->getGasCloudType() != 0;
+    }
+    g_playerFrame.valid = true;
+}
+
+void playerFrameUpdatesEnd()
+{
+    g_playerFrame.valid = false;
+}
+
 void Player::handleFrameUpdate(float deltaTime)
 {
     if (m_byte32B && world::playerManager->getLocalHumanPlayer() == this)
@@ -2024,7 +2071,7 @@ void Player::handleFrameUpdate(float deltaTime)
     // is up; the flag is sampled before the local-player test.
     bool commanderShown = false;
     if (!isDedicated())
-        commanderShown = hudManager->isCommanderShown();
+        commanderShown = commanderShownThisFrame();
     if (world::playerManager->getLocalHumanPlayer() == this)
     {
         world::ICameraObject* camera = m_camera;
@@ -2062,7 +2109,7 @@ void Player::handleFrameUpdate(float deltaTime)
     // vision (+0x369), forces it off and back on (the commander vision script) and hides the
     // night-vision HUD, gauge and gas mask view; leaving restores the stored state and the mask view.
     // +0x370 (ELF +0x328) is the last seen commander-screen state.
-    if (!isDedicated() && hudManager->isCommanderShown() != m_byte328)
+    if (!isDedicated() && commanderShownThisFrame() != m_byte328)
     {
         m_byte328 = hudManager->isCommanderShown();
         if (world::playerManager->getLocalHumanPlayer() == this)
@@ -2206,6 +2253,9 @@ void Player::handleGasClouds(float deltaTime)
     handleBlurryVision(deltaTime);
 
     if (hasGasCloudImmunity())
+        return;
+
+    if (g_playerFrame.valid && !g_playerFrame.gasClouds)
         return;
 
     geom::IParticleSystemManager* const particleSystemManager =
