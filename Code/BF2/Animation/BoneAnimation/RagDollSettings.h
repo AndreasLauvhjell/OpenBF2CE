@@ -144,7 +144,7 @@ inline Tuning makeDefaultTuning()
     t.buckleSpeed = 1.6f;
     t.buckleTime = 0.2f;
     t.armStrength = 9.0f;
-    t.jointDamping = 3.0f;
+    t.jointDamping = 8.0f;
     t.jointDampingDown = 9.0f;
     t.legKickDamping = 20.0f;
     t.kneeLie = 60.0f;                // knees or feet left in the air on the back or face down
