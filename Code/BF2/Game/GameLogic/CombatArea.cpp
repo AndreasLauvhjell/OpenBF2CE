@@ -5,6 +5,7 @@
 #include "../Objects/ObjectTemplate.h"
 #include "../Objects/IPlayerControlObjectTemplate.h"
 #include "../../Core/Ids.h"
+#include "../../Core/Mt/MtSwitches.h"
 
 namespace dice {
 namespace hfe {
@@ -65,6 +66,27 @@ bool CombatArea::checkPositionPolygon(const Vec3& position) const
     const int count = static_cast<int>(m_points.size());
     if (count <= 0)
         return false;
+
+    // [CHOSEN, not recovered] openbf2.mt.areaLean: the same walk over a plain pointer to the corners.
+    if (::dice::hfe::mt::value(::dice::hfe::mt::AreaLean) != 0)
+    {
+        const Vec2* const points = &m_points.front();
+        const float positionX = position.x;
+        const float positionZ = position.z;
+        for (int i = 0, next = 0; i < count; ++i)
+        {
+            const Vec2& cur = points[i];
+            if (++next == count)
+                next = 0;
+            const Vec2& nxt = points[next];
+            if ((positionZ > cur.y) == (positionZ > nxt.y))
+                continue;
+            const float crossX = (positionZ - cur.y) / (nxt.y - cur.y) * (nxt.x - cur.x) + cur.x;
+            if (positionX > crossX)
+                inside = !inside;
+        }
+        return inside;
+    }
 
     for (int i = 0, next = 0; i < count; ++i)
     {
