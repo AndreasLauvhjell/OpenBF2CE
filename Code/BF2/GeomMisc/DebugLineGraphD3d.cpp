@@ -715,6 +715,19 @@ IBase* __fastcall createDebugLineGraph(unsigned int iid, IBase* outer)
     return static_cast<IBase*>(itf);
 }
 
+// [CHOSEN, not recovered] Named entries for the renderer's three debug graphs (Renderer::render, PE 0x100308B3), which
+// called table slots +0x40 (addSample) and +0x28 (setFlag05) through raw indices. The graphs are this class (CID 81038,
+// created in this image), so these are the same functions the table slots forward to.
+void debugLineGraphAddSample(void* graph, float sample)
+{
+    static_cast<DebugLineGraphD3D*>(graph)->addSample(sample);
+}
+
+void debugLineGraphSetFlag05(void* graph, unsigned char value)
+{
+    static_cast<DebugLineGraphD3D*>(graph)->setFlag05(value);
+}
+
 } // namespace geom
 } // namespace hfe
 } // namespace dice

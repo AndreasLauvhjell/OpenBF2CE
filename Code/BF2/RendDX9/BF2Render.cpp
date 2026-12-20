@@ -227,6 +227,9 @@ void   renderViewBuildFrustum(void* frustumStorage488, float fov, float aspect,
 namespace geom {
 extern const unsigned int CID_DebugLineGraph;
 extern const unsigned int IID_IDebugLineGraph;
+// GeomMisc/DebugLineGraphD3d.cpp: the debug graph slots +0x40 addSample and +0x28 setFlag05 by name.
+void debugLineGraphAddSample(void* graph, float sample);
+void debugLineGraphSetFlag05(void* graph, unsigned char value);
 // ModuleGeom.cpp - the world singletons the frame loop drives (all null until their classes are
 // built, except the RoadCompiledRenderer).
 extern LightManager* g_LightManager;
@@ -1969,8 +1972,8 @@ bool Renderer::initialize()
             reinterpret_cast<Flt2Fn>(v[0x4C / 4])(g, spec.rangeLo, spec.rangeHi);
             reinterpret_cast<IntFn>(v[0x50 / 4])(g, 1);
             reinterpret_cast<Flt2Fn>(v[0x1C / 4])(g, 0.0f, spec.arg1C);
-            reinterpret_cast<FltFn>(v[0x40 / 4])(g, 1.0f);
-            reinterpret_cast<IntFn>(v[0x28 / 4])(g, 0);
+            geom::debugLineGraphAddSample(g, 1.0f);                     // +0x40
+            geom::debugLineGraphSetFlag05(g, 0);                        // +0x28
 
             if (graphRenderer)
             {
@@ -3204,20 +3207,15 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // The three debug graphs: render-time (ms), FPS, draw calls. PE 0x100308B3
             // samples the total profiler's unsigned counter 0, then stores it as a float.
             {
-                typedef void (__thiscall* SampleFn)(void*, float);
-                typedef void (__thiscall* FlagFn)(void*, unsigned char);
                 void* gRender = m_debugGraphs[1];
                 void* gFps    = m_debugGraphs[0];
                 void* gDraw   = m_debugGraphs[2];
                 if (gRender)
-                    reinterpret_cast<SampleFn>((*static_cast<void***>(gRender))[16])(
-                        gRender, static_cast<float>(frameWallTime * 1000.0));
+                    geom::debugLineGraphAddSample(gRender, static_cast<float>(frameWallTime * 1000.0));
                 if (gFps)
-                    reinterpret_cast<SampleFn>((*static_cast<void***>(gFps))[16])(
-                        gFps, static_cast<float>(1.0 / frameTime));
+                    geom::debugLineGraphAddSample(gFps, static_cast<float>(1.0 / frameTime));
                 if (gDraw)
-                    reinterpret_cast<SampleFn>((*static_cast<void***>(gDraw))[16])(
-                        gDraw, static_cast<float>(g_totalQueueProfiler->counter(0)));
+                    geom::debugLineGraphAddSample(gDraw, static_cast<float>(g_totalQueueProfiler->counter(0)));
 
                 // the ECRenderer / ECCore frame events - the posts BF2's own menu system draws
                 // from. Delay-zero, so BF2's handlers run inside these calls.
@@ -3288,14 +3286,11 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     rendererDrawCullingOverlay(this);                     // sub_10029BB0
 
                 if (gRender)
-                    reinterpret_cast<FlagFn>((*static_cast<void***>(gRender))[10])(
-                        gRender, sw(1712));
+                    geom::debugLineGraphSetFlag05(gRender, sw(1712));
                 if (gFps)
-                    reinterpret_cast<FlagFn>((*static_cast<void***>(gFps))[10])(
-                        gFps, sw(1712));
+                    geom::debugLineGraphSetFlag05(gFps, sw(1712));
                 if (gDraw)
-                    reinterpret_cast<FlagFn>((*static_cast<void***>(gDraw))[10])(
-                        gDraw, sw(1712));
+                    geom::debugLineGraphSetFlag05(gDraw, sw(1712));
             }
 
             // PE 0x10030AAF..0x10030ABA: the device/state-manager counter overlay.
