@@ -183,9 +183,13 @@ Write a command in `onclick`. Several commands are separated by `;`, for example
 | `instant` | instant battle against bots | |
 | `pickmap <n>` | choose map `n` on the singleplayer page (the rows are made by the game) | |
 | `startbattle` | start the chosen map against bots | `skill-easy`, `skill-veteran`, `skill-expert` |
-| `hostgame` | start your own game | the `setup-*` fields |
-| `join` | join an address (`host` or `host:port`) | `address` |
-| `joinselected` | join the selected server | `password` |
+| `hostgame` | start your own game with the chosen maps | the `setup-*` fields |
+| `availmap <n>`, `chosenmap <n>` | select a map on the Create local page (the game makes the rows) |
+| `addmap`, `removemap`, `mapup`, `mapdown` | change the map rotation |
+| `connectbox show` / `hide` | open or close the Connect to IP dialog | |
+| `join` | join the address of that dialog | `address`, `port`, `joinpassword` |
+| `joinselected` | join the selected server; a locked server opens the password dialog | |
+| `passwordbox show` / `hide`, `joinpassword` | the password dialog | `password` |
 | `joingame` | "Join game" on the loading screen | |
 
 **Server list**
@@ -196,9 +200,10 @@ Write a command in `onclick`. Several commands are separated by `;`, for example
 | `refresh` | ask for the current list again |
 | `select <n>` | select row `n` (the rows are made by the game) |
 | `sort name` / `map` / `players` / `ping` | sort; a second time turns the order around |
-| `applyfilters` | use the check boxes of the filter tab | `f-ranked`, `f-autorecord`, `f-voip`, `f-nopassword`, `f-sameversion`, `f-populated`, `f-notfull`, `f-samemod`, `f-punkbuster`, `f-favourites`, `f-size16`, `f-size32`, `f-size64` |
+| `applyfilters` | use the check boxes of the filter tab | `f-ranked`, `f-autorecord`, `f-voip`, `f-nopassword`, `f-sameversion`, `f-populated`, `f-notfull`, `f-samemod`, `f-punkbuster`, `f-novehicles`, `f-size16`, `f-size32`, `f-size64` |
 | `lowertab filters` / `players` | tab under the server list |
-| `rent` | show that server rental is not there |
+| `rent`, `rentyes`, `popupclose` | the Rent server question and closing a message dialog |
+| `punkbuster` | say that PunkBuster is not there |
 | `favourite` | add or remove the selected server |
 | `favouriteaddress` | save the typed address as a favourite |
 | `clearhistory` | empty the history list |
@@ -214,9 +219,9 @@ The column filters are the fields `search`, `maxping`, `minplayers`, `mapfilter`
 | `create` | make an offline profile | `profilename` |
 | `newbie` | first profile and instant battle | |
 | `deleteprofile <n>` | delete profile `n` | |
-| `accounttab manage` / `retrieve` / `create` | tab of the account page | |
+| `accounttab manage` / `retrieve` / `create` / `createsp` | tab of the account page | |
 | `pickaccount <n>`, `deletepicked` | choose an account, delete it | |
-| `createoffline` | make an offline profile | `newnick` |
+| `createoffline` | make an offline profile | `spnick` |
 | `forgot` | show that password recovery is not there | |
 | `logout` | log out | |
 | `loginonline` | log in to an online account | `onlineid`, `onlinepassword`, `onlineremember` |
@@ -239,7 +244,12 @@ The column filters are the fields `search`, `maxping`, `minplayers`, `mapfilter`
 
 | Command | Effect |
 |---|---|
-| `board 0` / `2` / `3` | leaderboard Overall, Commander, Teamwork |
+| `lbboard <n>`, `lbfirst`, `lbprev`, `lbnext`, `lbjump`, `lbrow <id>` | leaderboard: board, pages, your place, pick a player |
+| `compare` | show the player picked on a leaderboard, and your own account again |
+| `statlines teamwork` / `combat`, `statupper played` / `army` / `maps`, `statlower weapons` / `vehicles` / `kits` | tabs of the statistics page |
+| `award <medal, badge, ribbon or latest> <n>`, `latest -1` / `1` | show an award; page the latest awards |
+| `pickmod <n>` | show a custom game |
+| `mictest` | start or stop the microphone test |
 | `unlock <n>` | unlock a weapon |
 | `playdemo <n>`, `deletedemo <n>` | demo row |
 | `download <n>`, `removebookmark <n>`, `canceldownload` | server bookmarks |
@@ -274,14 +284,20 @@ Keep these ids. You can move and style the elements freely.
 
 | Where | Ids |
 |---|---|
-| All main menu | `player`, `message`, `version` |
+| All main menu | `player`, `version` |
+| Dialogs | `popup`, `popuptitle`, `message`, `connectbox`, `passwordbox` |
 | Login | `prefix`, `profiles`, `loginpassword`, `loginremember`, `firstprofile` (shown while there is no profile) |
-| Account | `accounts`, `deletebutton` |
+| Account | `accounts`, `deletebutton`, `acchead`, `newcountry` |
 | Singleplayer | `levels`, `spmap`, `spname`, `spsize`, `spinfo` |
 | Kit page (panel `unlocks`) | `kitplayer`, `rankbox`, `personal`, `latest`, `armyname`, `soldier`, `kitname`, `kitdesc`, `weaponname`, `weaponimage`, `weapondesc`, `unlockname`, `unlockimage`, `unlockdesc`, `unlockaction` |
-| Create game | `setup-mode`, `setup-map`, `setup-skill`, `setup-bots`, `setup-botcount`, `setup-name`, `setup-password`, `setup-players`, `setup-rounds`, `setup-time`, `setup-tickets`, `setup-spawn`, `setup-ff`, `setup-ratio`, `setup-balance`, `setup-infantry` |
+| Create local | `setup-mode`, `setup-available`, `setup-chosen`, `selmap`, `selmapimage`, `selmapinfo`, `setup-name`, `setup-password`, `setup-players`, `setup-rounds`, `setup-time`, `setup-tickets`, `setup-spawn`, `setup-revive`, `setup-ff`, `setup-balance`, `setup-infantry` |
 | Server list | `listtitle`, `servers`, `browsing`, `details`, `servermap`, `players1`, `players2`, `detailteam1`, `detailteam2` (and the column filter fields) |
-| Panels filled when opened | panel `statistics` (`stats`), `controls` (`bindcol0`, `bindcol1`, `bindcol2`), `demos` (`demolist`, `bookmarklist`, `download`), `mods` (`modlist`), `awards` (`awardlist`), `credits` (`creditlist`), `leaderboard` (`leaders`) |
+| Panels filled when opened | `controls` (`bindcol0`, `bindcol1`, `bindcol2`), `demos` (`demolist`, `bookmarklist`, `download`), `mods` (`modlist`, `modinfo`), `credits` (`creditlist`) |
+| Statistics (panel `statistics`) | `statplayer`, `statglobals`, `statrank`, `statfoes`, `statlines`, `statupper`, `statlower`, `statacc` |
+| Leaderboards (panel `leaderboard`) | `lbplayer`, `lbcategory`, `lbboards`, `lbdesc`, `lbtitle`, `lbtotal`, `leaders`, `lbupdated`, `lbown` |
+| Awards (panel `awards`) | `awplayer`, `awselected`, `awdesc`, `awlatest`, `awmedals`, `awbadges`, `awribbons` |
+| Game options preview | `rotate-on`, `ch0`..`ch3`, `barl`, `barltop`, `barr`, `barrtop`, `mmworld`, `mmmap`, `mmicons`, `mmframe`, `mmtickets` |
+| Microphone test | `mictest`, `miclevel` |
 | Loading screen | `mapname`, `mapimage`, `mapdesc`, `mapmode`, `server`, `welcome`, `bar_fill`, `percent`, `file` |
 | Score screen | `winner`, `map`, `resultmode`, `team1name`, `team2name`, `team1`, `team2`, `commander1`, `commander2`, `topplayers`, `kitleaders`, `vehicleleaders` |
 
@@ -383,7 +399,7 @@ This adds one tab with one page.
 <button class="tab account-only t-hello" style="left: 857dp; top: 45dp;" onclick="show hello">HELLO</button>
 ```
 
-4. Find the line `<div id="message"></div>`. Add this block **above** it:
+4. Find the line `<div class="overlay" id="connectbox">`. Add this block **above** it:
 
 ```html
 <div class="panel" id="hello">

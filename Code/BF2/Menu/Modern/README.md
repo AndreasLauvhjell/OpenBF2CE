@@ -92,7 +92,7 @@ the fonts cannot be loaded, the Flash menu is shown.
 | `quit` | leave the game program |
 | `resume` | close the menu (in a game) |
 | `disconnect` | leave the running game |
-| `join` | join the address in the element with id `address` |
+| `join` | join the address of the Connect to IP dialog |
 | `startbattle` | start the map chosen on the singleplayer page against bots |
 | `show <id>` | open or close the element with class `panel` and this id |
 | `classic` | back to the Flash menu |
@@ -122,8 +122,9 @@ the local player also `local`).
 | `ModernMenuUi.cpp` | documents, commands, input, live reload |
 | `ModernMenuRenderer.*` | `Rml::RenderInterface` for Direct3D 9, fixed function |
 | `ModernMenuVideoFile.*` | Media Foundation movie into a texture |
-| `ModernMenuData.*` | Settings, server browser, profiles, statistics |
-| `ModernMenuExtras.cpp` | Key bindings, online accounts, demos, mods, unlocks, awards |
+| `ModernMenuData.*` | Settings, server browser, profiles |
+| `ModernMenuExtras.cpp` | Key bindings, online accounts, countries, demos, mods, unlocks, microphone test |
+| `ModernMenuStats.cpp` | Statistics, leaderboards and awards of the BFHQ pages |
 | `ModernMenuBridge.*` | `ISwiffHost` calls, console value, hooks |
 | `ModernMenu.cmake` | FreeType, RmlUi, client switch `BF2_MODERN_MENU`, page copy |
 | `../../RendDX9/ModernMenuDevice.cpp` | exports: the D3D9 device and the Bink player for the executable |
