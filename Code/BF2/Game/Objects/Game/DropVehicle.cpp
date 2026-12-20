@@ -143,7 +143,14 @@ void DropVehicle::handleUpdate(float deltaTime, unsigned int)
 
     const Vec3& currentPosition = getAbsolutePosition();
 #if DEDICATED && !defined(_MSC_VER)
-    if (object_motion_arithmetic::stationary(m_previousPosition,currentPosition))
+    // [CHOSEN, not recovered] Off 30 Hz the distance is scaled by 30 / rate (see the other arm).
+    const float stationaryStep = tickrate::retailTickScale();
+    if (tickrate::isRetailRate()
+            ? object_motion_arithmetic::stationary(m_previousPosition,currentPosition)
+            : ((currentPosition.x - m_previousPosition.x) * (currentPosition.x - m_previousPosition.x)
+               + (currentPosition.y - m_previousPosition.y) * (currentPosition.y - m_previousPosition.y)
+               + (currentPosition.z - m_previousPosition.z) * (currentPosition.z - m_previousPosition.z))
+                < 0.01f * stationaryStep * stationaryStep)
 #else
     const float deltaX = currentPosition.x - m_previousPosition.x;
     const float deltaY = currentPosition.y - m_previousPosition.y;

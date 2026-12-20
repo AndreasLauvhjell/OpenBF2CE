@@ -324,7 +324,7 @@ void Engine::handleUpdate(float dt, unsigned int flags)
             inertia = *g_phyEngineInertia;
         }
 #if DEDICATED && !defined(_MSC_VER)
-        nextInput=add(wide(m_input),mul(sub(sub(wide(turnRatio),wide(feedback)),mul(wide(m_input),wide(0.5f))),wide(inertia)));
+        nextInput=add(wide(m_input),mul(sub(sub(wide(turnRatio),wide(feedback)),mul(wide(m_input),wide(0.5f))),wide(inertia*tickrate::retailTickScale())));   // [CHOSEN] per 30 Hz tick
 #else
         // [CHOSEN, not recovered] phy-engine-inertia / phy-tank-engine-inertia are per-tick blend steps
         // tuned at 30 Hz; scaled by 30 / rate so RPM rises as fast per second (1.0 at 30 Hz).
@@ -423,9 +423,10 @@ void Engine::handleUpdate(float dt, unsigned int flags)
     if (m_template->m_heatIncrement > 0.0f)
     {
 #if DEDICATED && !defined(_MSC_VER)
-        Real heat=add(mul(wide(m_template->m_heatIncrement),bf2x87::abs(nextInput)),wide(m_heat));
+        // [CHOSEN, not recovered] per-tick amounts tuned at 30 Hz; scale is 1.0 at 30 Hz
+        Real heat=add(mul(mul(wide(m_template->m_heatIncrement),bf2x87::abs(nextInput)),wide(tickrate::retailTickScale())),wide(m_heat));
         m_heat=store(heat);
-        heat=sub(heat,wide(m_template->m_coolingFactor));
+        heat=sub(heat,wide(m_template->m_coolingFactor*tickrate::retailTickScale()));
         m_heat=store(heat);
         if (greaterEqual(heat,wide(1)))
 #else
@@ -449,7 +450,11 @@ void Engine::handleUpdate(float dt, unsigned int flags)
         }
     }
 #if DEDICATED && !defined(_MSC_VER)
-    if (std::fabs(store(nextInput))<0.01f) nextInput=wide(0);
+    // [CHOSEN, not recovered] rising input: dead zone scaled by 30 / rate (see the other arm)
+    float inputDeadzone=0.01f;
+    if (!tickrate::isRetailRate() && std::fabs(store(nextInput)) > std::fabs(m_input))
+        inputDeadzone=0.01f*tickrate::retailTickScale();
+    if (std::fabs(store(nextInput))<inputDeadzone) nextInput=wide(0);
     m_input=store(nextInput);
 #else
     // [CHOSEN, not recovered] Retail snaps |input| < 0.01 to zero every tick (ELF 0x82A0A70, the

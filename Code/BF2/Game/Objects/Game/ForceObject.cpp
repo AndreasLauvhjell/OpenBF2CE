@@ -85,7 +85,7 @@ void ForceObject::handleUpdate(float, unsigned int)
     if (greater(wide(m_template->startDelay),wide(0))) {
         if (m_dword144==-1) {
             const unsigned int tick=WorldPref::getTickCount();
-            const auto delay=integer<std::int64_t>(mul(wide(30),wide(m_template->startDelay)));
+            const auto delay=integer<std::int64_t>(mul(wide(tickrate::ticksPerSecondF()),wide(m_template->startDelay)));
             const std::uint32_t deadline=tick+static_cast<std::uint32_t>(delay);
             std::memcpy(&m_dword144,&deadline,sizeof(deadline));
             return;
