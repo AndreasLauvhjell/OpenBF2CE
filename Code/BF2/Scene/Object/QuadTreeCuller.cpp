@@ -366,7 +366,11 @@ void QuadTreeCuller::getObjects(const Vec3& centre, float radius,
     m_queryPredicator = predicator;
     m_queryOrigin = &centre;
     m_queryRadius = radius;
+#if defined(_MSC_VER)   // SSE2 floats: bit-identical sums. The Linux x87 build keeps the recursive walk.
     if (::dice::hfe::mt::value(::dice::hfe::mt::QueryLoops) != 0)
+#else
+    if (false)
+#endif
     {
         getPosAndRadiusObjectsLoop();
         return;
