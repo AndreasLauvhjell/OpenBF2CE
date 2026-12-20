@@ -7,7 +7,7 @@
 // The template's containers are std containers (issue #7); retail layouts are in the header comments.
 #ifdef BF2_IMAGE_RENDDX9
 #define NOMINMAX
-#include "../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
+#include "../RendDX9/AtomicRef.h"      // render 4: locked reference counts
 #include "BundledMeshTemplate.h"
 #include "../RendDX9/RendDX9Math.h"   // rendmath::unitScale (sub_1007B220)
 #include "BundledMesh.h"

@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] 004H "shaderbits": a small direct table in front of the static mesh technique map.
+// [CHOSEN, not recovered] "shaderbits": a small direct table in front of the static mesh technique map.
 // staticMeshFindShaderBits is asked for every queued material in every frame (retail does the same).
 // Only answers the map itself gave are kept. The map is cleared only when the technique masks are built again;
 // that place calls forget().
@@ -68,37 +68,16 @@ inline dx9rend::Ra::RaShader* find(unsigned int bits)
 {
     namespace pc = ::dice::hfe::perfcache;
     static pc::Table& t = pc::table();
-    if (!t.on[pc::ShaderBitsKept] || t.verify)
+    if (!t.on[pc::ShaderBitsKept])
         return 0;
     const Slot& slot = slotFor(bits);
     if (slot.shader && slot.bits == bits)
     {
-        if (!::dice::hfe::mt::inParallelRegion())
-            ++t.skipped[pc::ShaderBitsKept];
         return slot.shader;
     }
-    if (!::dice::hfe::mt::inParallelRegion())
-        ++t.done[pc::ShaderBitsKept];
     return 0;
 }
 
-// Verify mode: compare the map's answer with the kept one.
-inline void check(unsigned int bits, const dx9rend::Ra::RaShader* fromMap)
-{
-    namespace pc = ::dice::hfe::perfcache;
-    static pc::Table& t = pc::table();
-    if (!t.on[pc::ShaderBitsKept] || !t.verify)
-        return;
-    const Slot& slot = slotFor(bits);
-    if (slot.shader && slot.bits == bits)
-    {
-        ++t.skipped[pc::ShaderBitsKept];
-        if (slot.shader != fromMap)
-            ++t.mismatches[pc::ShaderBitsKept];
-    }
-    else
-        ++t.done[pc::ShaderBitsKept];
-}
 
 } // namespace staticshadercache
 } // namespace geom

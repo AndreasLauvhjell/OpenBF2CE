@@ -32,7 +32,6 @@
 #include "../Math/Mat4.h"
 #include "../Scene/Object/ObjectManager.h"             // the grid queries, postMessage, getCameraInfo
 #include "../Scene/Object/ObjectPredicator.h"          // ObjectFlagPredicator(0x1000100)
-#include "CollisionSplit.h"                            // [TEMP] server player collision split
 #include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 
 namespace dice {
@@ -414,7 +413,6 @@ void ResponsePhysicsManager::setPrevTransformationForResponseList(ResponsePhysic
 // the remaining direction, box and frustum query families must be completed separately.
 void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, float dt)
 {
-    const ::dice::hfe::collsplit::Scope searchTime(::dice::hfe::collsplit::Search);      // [TEMP]
     typedef object_detail::LayoutAccess L;
 
     ObjectFlagPredicator predicator(0x1000100u);
@@ -521,7 +519,6 @@ void ResponsePhysicsManager::checkPointObjectVsObjects(float dt, IObject* obj)
         m_cachedCollisionObjectsDirty = false;
         s_collisionObjects.resize(0);
         getCollisionObjects(obj, 0.0f, dt);
-        ::dice::hfe::collsplit::data().candidates += s_collisionObjects.size();   // [TEMP]
     }
 
     IObject* const root = getRootParent(obj);
@@ -547,10 +544,10 @@ void ResponsePhysicsManager::checkPointObjectVsObjects(float dt, IObject* obj)
                 continue;
 
             if (orp->getClassID() == CID_SoldierResponsePhysics)
-                ::dice::hfe::collsplit::Timed<IResponsePhysics>(static_cast<IResponsePhysics*>(L::responsePhysics(other)))
+                static_cast<IResponsePhysics*>(L::responsePhysics(other))
                     ->checkObjectVsObject(other, obj, dt, false);         // the soldier tests
             else
-                ::dice::hfe::collsplit::Timed<IResponsePhysics>(rp)->checkObjectVsObject(obj, other, dt, false);           // +0x28
+                rp->checkObjectVsObject(obj, other, dt, false);           // +0x28
         }
     }
 }
@@ -570,7 +567,6 @@ void ResponsePhysicsManager::checkRotationalPointObjectVsObjects(float dt, IObje
         m_cachedCollisionObjectsDirty = false;
         s_collisionObjects.resize(0);
         getCollisionObjects(obj, 0.0f, dt);
-        ::dice::hfe::collsplit::data().candidates += s_collisionObjects.size();   // [TEMP]
     }
 
     IObject* const root = getRootParent(obj);
@@ -596,10 +592,10 @@ void ResponsePhysicsManager::checkRotationalPointObjectVsObjects(float dt, IObje
                 continue;
 
             if (orp->getClassID() == CID_SoldierResponsePhysics)
-                ::dice::hfe::collsplit::Timed<IResponsePhysics>(static_cast<IResponsePhysics*>(L::responsePhysics(other)))
+                static_cast<IResponsePhysics*>(L::responsePhysics(other))
                     ->checkObjectVsObject(other, obj, dt, false);
             else
-                ::dice::hfe::collsplit::Timed<IResponsePhysics>(rp)->checkObjectVsObject(obj, other, dt, false);
+                rp->checkObjectVsObject(obj, other, dt, false);
         }
     }
 }
@@ -628,7 +624,6 @@ void ResponsePhysicsManager::checkMeshObjectVsObjects(float dt, IObject* obj)
         m_cachedCollisionObjectsDirty = false;
         s_collisionObjects.resize(0);
         getCollisionObjects(obj, obj->getPhysicBoundingRadius(), dt);     // slot 38
-        ::dice::hfe::collsplit::data().candidates += s_collisionObjects.size();   // [TEMP]
     }
 
     const Mat4& myTransform = obj->getAbsoluteTransformation();           // slot 33
@@ -806,14 +801,14 @@ void ResponsePhysicsManager::checkMeshObjectVsObjects(float dt, IObject* obj)
             const float ratio = myRadius / otherRadius;
             if (0.25f > ratio)
             {
-                ::dice::hfe::collsplit::Timed<IResponsePhysics>(myRp)->checkObjectVsObject(obj, other, dt, false);
+                myRp->checkObjectVsObject(obj, other, dt, false);
                 if (obj == root && other->hasCollisionLod(4) == true)
-                    ::dice::hfe::collsplit::Timed<IResponsePhysics>(rp)->checkObjectVsObject(other, obj, dt, true);
+                    rp->checkObjectVsObject(other, obj, dt, true);
             }
             else if (ratio <= 4.0f)
             {
-                ::dice::hfe::collsplit::Timed<IResponsePhysics>(myRp)->checkObjectVsObject(other, obj, dt, false);
-                ::dice::hfe::collsplit::Timed<IResponsePhysics>(myRp)->checkObjectVsObject(obj, other, dt, false);
+                myRp->checkObjectVsObject(other, obj, dt, false);
+                myRp->checkObjectVsObject(obj, other, dt, false);
             }
             else
             {
@@ -822,11 +817,11 @@ void ResponsePhysicsManager::checkMeshObjectVsObjects(float dt, IObject* obj)
                 bool bothMobile = false;
                 if (myNode && myNode->getIsMobile() == true && otherNode)  // +0x134
                     bothMobile = otherNode->getIsMobile() != false;
-                ::dice::hfe::collsplit::Timed<IResponsePhysics>(myRp)->checkObjectVsObject(other, obj, dt, false);
+                myRp->checkObjectVsObject(other, obj, dt, false);
                 if (bothMobile)
-                    ::dice::hfe::collsplit::Timed<IResponsePhysics>(myRp)->checkObjectVsObject(obj, other, dt, false);
+                    myRp->checkObjectVsObject(obj, other, dt, false);
                 else if (other == otherRoot && obj->hasCollisionLod(4) == true)
-                    ::dice::hfe::collsplit::Timed<IResponsePhysics>(rp)->checkObjectVsObject(obj, other, dt, true);
+                    rp->checkObjectVsObject(obj, other, dt, true);
             }
 #endif
         }
@@ -860,7 +855,6 @@ void ResponsePhysicsManager::checkSoldierObjectVsObjects(float dt, IObject* obj)
     if (soldierInterface->getIsNewPoseRequested() == true)
         queryRadius = radius + 1.0f;
     getCollisionObjects(soldier, queryRadius, dt);
-    ::dice::hfe::collsplit::data().candidates += s_collisionObjects.size();   // [TEMP]
 
     const Vec3& position = soldier->getAbsolutePosition();
     IObject* const root = getRootParent(soldier);
@@ -1004,7 +998,7 @@ void ResponsePhysicsManager::checkSoldierObjectVsObjects(float dt, IObject* obj)
 
     for (std::vector<IObject*>::iterator it = s_soldierCandidates.begin();
          it != s_soldierCandidates.end(); ++it)
-        ::dice::hfe::collsplit::Timed<IResponsePhysics>(rp)->checkObjectVsObject(soldier, *it, dt, false);
+        rp->checkObjectVsObject(soldier, *it, dt, false);
 }
 
 // Runs one object's response step, stamping the previous generation so the next full pass retests it.
@@ -1048,10 +1042,8 @@ void ResponsePhysicsManager::updateSingleObject(float dt, IObject* obj)
         Debug(DEBUGTYPE_6, "Physics/ResponseManager.cpp", 504) << "Unknown response physics class";
 
     {
-        const ::dice::hfe::collsplit::Scope terrainTime(::dice::hfe::collsplit::Terrain);   // [TEMP]
         rp->checkVsTerrain(dt);                                               // +0x2C
     }
-    const ::dice::hfe::collsplit::Scope impulseTime(::dice::hfe::collsplit::Impulse);       // [TEMP]
     rp->solveImpulse(node);                                               // +0x34
     rp->addFriction(node);                                                // +0x38
 }

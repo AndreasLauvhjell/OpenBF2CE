@@ -7,7 +7,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
-#include "AtomicRef.h"      // 005 render 4: locked reference counts
+#include "AtomicRef.h"      // render 4: locked reference counts
 #include "ObjectPassJobs.h" // openbf2.mt.objectJobs
 #include "DrawList.h"       // openbf2.mt.terrainList
 #include "../../RendDX9Abi/HfeAbi.h"
@@ -43,12 +43,10 @@
 #include <strings.h>
 #endif
 #include <new>
-#include "../Core/FrameTiming.h"   // [TEMP] render probe
-#include "../Core/PerfCache.h"     // [TEMP] 004F
-#include "../Core/Mt/MtSwitches.h"   // [TEMP] 005 openbf2.mt.packet
+#include "../Core/PerfCache.h"
+#include "../Core/Mt/MtSwitches.h"   // openbf2.mt.packet
 #include "../Core/Mt/JobPool.h"      // openbf2.mt.objectJobs
-#include "../Core/Mt/RenderThread.h"   // [TEMP] 005 step 4: shutdown before the image unloads
-#include "DeviceStream.h"    // openbf2.mt.deviceThread
+#include "../Core/Mt/RenderThread.h"   // shutdown before the image unloads
 
 namespace dice {
 namespace hfe {
@@ -65,7 +63,7 @@ void* g_renderQueues       = 0;
 // BF2Render.cpp - the renderer's +0xAC, declared per-TU as Geom/StaticMesh.cpp declares it.
 bool rendererIsExpansionPack();
 void* g_renderEntryPool      = 0;
-// [CHOSEN, not recovered] 005 render 6 (frame ring), row 2: every per-frame structure the game thread fills and the render thread drains
+// [CHOSEN, not recovered] render 6 (frame ring), row 2: every per-frame structure the game thread fills and the render thread drains
 // exists twice. A thread works on one side: the game thread on the side of the frame it builds, the render thread on the side of the frame
 // it draws, set from the posted call. Off (side 0 everywhere) for every other mode, so the retail single-sided behaviour stays.
 void* g_renderEntryPoolSide1 = 0;
@@ -1449,7 +1447,7 @@ QueueProfiler* g_totalQueueProfiler = &g_queueProfilerTotal;    // PE 0x1023EA98
 QueueProfiler* g_defaultQueueProfiler = &g_queueProfilerOther;  // PE 0x1023EACC
 QueueProfiler* g_currentQueueProfiler = &g_queueProfilerOther;  // PE 0x10238430
 
-// [CHOSEN, not recovered] 005 step 3: entries added after the packet extract get their object block copy in RenderQueue::add.
+// [CHOSEN, not recovered] entries added after the packet extract get their object block copy in RenderQueue::add.
 extern bool g_renderPacketActiveSide[2];   // render 6: one flag per ring side
 void renderPacketLateEntry(RenderQueueEntry* entry);
 void renderPacketExtractWaitIfOwner();
@@ -1563,7 +1561,7 @@ struct RenderEntryFartherFirst
     }
 };
 
-// [CHOSEN, not recovered] 004F "queuegroup": inside one opaque shader queue, entries of the same technique and
+// [CHOSEN, not recovered] "queuegroup": inside one opaque shader queue, entries of the same technique and
 // material are drawn next to each other. Distance still comes first in steps that double (under 16 m, 16-32 m,
 // 32-64 m, ...), so near objects are still drawn before far ones. Only for the default draw walk (night maps):
 // the walk of day maps (drawWalkNear) groups by material itself.
@@ -1597,8 +1595,6 @@ struct RenderEntryGrouped
 // both walks dispatch it.
 inline bool materialApplyStreams(void* material, Ra::RaShader* shader)
 {
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrMatStreams);   // [TEMP]
-    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrMatStreamsCount);       // [TEMP]
     typedef unsigned char (__thiscall* ApplyStreamsFn)(void*, void*);
     return reinterpret_cast<ApplyStreamsFn>((*static_cast<void***>(material))[1])(
         material, shader) != 0;
@@ -1635,7 +1631,6 @@ void RenderQueue::flushWithArg(unsigned char runDraws)
         && (drawMode != 1u || rendererIsExpansionPack()) && name.compare(0, 4, "RSMT") != 0)
     {
         std::sort(entriesNow().begin(), entriesNow().end(), RenderEntryGrouped());
-        ::dice::hfe::perfcache::done(::dice::hfe::perfcache::QueueGroup);       // grouped queues
     }
     else if (sortMode == 1u)
         std::sort(entriesNow().begin(), entriesNow().end(), RenderEntryNearerFirst());
@@ -2487,9 +2482,8 @@ void textureSlotsDropSpares()
 // vector's storage and the pool. dword_1023DE08 keeps its value, as shipped.
 void destroyRenderEntryPool()
 {
-    ::dice::hfe::mt::RenderThread::instance().shutdown();   // [TEMP] 005 step 4: the render thread ends with the pool
+    ::dice::hfe::mt::RenderThread::instance().shutdown();   // the render thread ends with the pool
     ::dice::hfe::mt::RenderThread::extract().shutdown();
-    deviceStreamShutdown();
     textureSlotsDropSpares();
     for (unsigned int side = 0; side < 2; ++side)
     {
@@ -2837,15 +2831,13 @@ void renderQueuesRebuildAfterRestore()
 
 
 // ---------------------------------------------------------------------------------------------------------------
-// [CHOSEN, not recovered] 005 step 3a/3b: the frame packet of the queued meshes (openbf2.mt.packet 1, serial).
+// [CHOSEN, not recovered] step 3a/3b: the frame packet of the queued meshes (openbf2.mt.packet 1, serial).
 // A queue entry points at the live per-object block (Ra::RaObjectParameters) that the mesh draw wrote and that the
 // flush reads: world, view-projection, shadow matrices, wind, distance, and the bone matrices behind geomBones. The
 // entry's own lighting block holds a second bone pointer pair (matBones). With a frame in flight the next frame would
 // overwrite all of it. This section gives every queued entry an object block and bone matrices of its own, owned by
 // the packet arena of the frame (two arenas, ping-pong). The flush then reads only packet data.
-// Plan: META\notes\performance\multithreading-plan-2026-12-16.md, step 3; worklog: mt-framepacket-worklog.md.
 // Same values, same order, same thread: with the switch off nothing here runs (one flag test per queue add).
-// [RETIRE-WHEN: render-thread-measured]
 // ---------------------------------------------------------------------------------------------------------------
 bool g_renderPacketActiveSide[2] = { false, false };
 
@@ -3039,7 +3031,7 @@ void packetCopyBones(uintptr_t& a, unsigned int b, bool cache)
     a = copy;
 }
 
-// [CHOSEN, not recovered] 005: which bone pairs the entry's shader reads. The pairs of entries whose shader never binds
+// [CHOSEN, not recovered] which bone pairs the entry's shader reads. The pairs of entries whose shader never binds
 // GeomBones / MatBones are stale or unused (a pooled entry keeps the pair of its last use), so they are not copied.
 // The answer comes from the shader's bound parameters (the same list applyParameterVector walks) and is cached per shader.
 struct PacketBoneUse
@@ -3128,7 +3120,6 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
 {
     if (!entry)
         return;
-    ::dice::hfe::mt::addExtractCount(0, 1);   // [TEMP] Q2
     if (entry->materialParameters && ::dice::hfe::mt::value(::dice::hfe::mt::PacketMaterials)
         && (sweep || ::dice::hfe::mt::value(::dice::hfe::mt::PhaseEarly)))
     {
@@ -3163,13 +3154,11 @@ void packetExtractEntry(RenderQueueEntry* entry, bool sweep)
         if (copy)
         {
             entry->objectParameters = copy;
-            ::dice::hfe::mt::addExtractCount(1, 1);   // [TEMP] Q2
         }
     }
     if (use.mat)
     {
         packetCopyBones(entry->lighting.matBones.a, entry->lighting.matBones.b, sweep);
-        ::dice::hfe::mt::addExtractCount(2, 1);   // [TEMP] Q2
     }
 }
 
@@ -3216,7 +3205,6 @@ void renderPacketExtractQueues()
     if (!table)
         return;
 
-    ::dice::hfe::mt::addExtractCount(3, 1);   // [TEMP] Q2
     ++g_packetFrame;
     g_packetArena[g_packetFrame & 1u].used = 0;
     g_packetArena[g_packetFrame & 1u].bonesUsed = 0;
@@ -3270,10 +3258,7 @@ void packetExtractJob(void* argument)
     const ExtractJob& job = *static_cast<const ExtractJob*>(argument);
     t_ringSide = job.side;
     t_ringArena = job.arena;
-    const long long start = ::dice::hfe::mt::nowNs();
     renderPacketExtractQueues();
-    ::dice::hfe::mt::traceSpan("extract sweep", start, ::dice::hfe::mt::nowNs());
-    ::dice::hfe::mt::table().extractAsyncNs[0].fetch_add(::dice::hfe::mt::nowNs() - start, std::memory_order_relaxed);
 }
 
 } // anonymous namespace
@@ -3304,10 +3289,8 @@ void renderPacketExtractWait()
 {
     if (!g_extractOwner.load())
         return;
-    const long long start = ::dice::hfe::mt::nowNs();
     ::dice::hfe::mt::RenderThread::extract().waitIdle();
     g_extractOwner.store(0);
-    ::dice::hfe::mt::table().extractAsyncNs[1].fetch_add(::dice::hfe::mt::nowNs() - start, std::memory_order_relaxed);
 }
 
 void renderPacketExtractWaitIfOwner()
@@ -3377,7 +3360,7 @@ void renderPacketEndFrame()
     g_renderPacketActiveSide[t_ringSide & 1u] = false;
 }
 
-// [CHOSEN, not recovered] 005 render 6 (frame ring), row 2: the side and packet arena the calling thread works on.
+// [CHOSEN, not recovered] render 6 (frame ring), row 2: the side and packet arena the calling thread works on.
 void passJobsResetPools(unsigned int side);
 void renderRingSetSide(unsigned int side, int arena)
 {
@@ -3443,7 +3426,7 @@ struct Context
     std::vector<BoneCopy>  bones;
     std::vector<BlockCopy> shadowNotes;     // of the current object: live block, bones = withWorld
     std::vector<void*>     newBlocks;       // blocks built in this pass, for g_packetBlocks
-    long long              entryCount;      // [TEMP] counters for the mt log
+    long long              entryCount;      // counters for the mt log
     long long              blockCount;
     long long              boneCount;
 
@@ -3920,25 +3903,16 @@ void run(unsigned int count, TestFn test, DrawFn draw, void* user)
     }
     else
         runSecondHalf(half);
-    const unsigned int serial = half.serial;
 
-    long long entries = 0, blocks = 0, bones = 0;
     {
         PacketLock packetLock;
         for (unsigned int i = 0; i < kContexts; ++i)
         {
             Context& c = g_contexts[i];
             g_packetBlocks.insert(c.newBlocks.begin(), c.newBlocks.end());
-            entries += c.entryCount; blocks += c.blockCount; bones += c.boneCount;
             c.entryCount = c.blockCount = c.boneCount = 0;
         }
     }
-    ::dice::hfe::mt::addExtractCount(0, entries);     // [TEMP]
-    ::dice::hfe::mt::addExtractCount(1, blocks);
-    ::dice::hfe::mt::addExtractCount(2, bones);
-    ::dice::hfe::mt::table().passCount[0].fetch_add(1, std::memory_order_relaxed);
-    ::dice::hfe::mt::table().passCount[1].fetch_add(count, std::memory_order_relaxed);
-    ::dice::hfe::mt::table().passCount[2].fetch_add(serial, std::memory_order_relaxed);
 }
 
 } // namespace passjobs

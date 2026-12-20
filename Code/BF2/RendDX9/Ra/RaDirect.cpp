@@ -437,7 +437,7 @@ void raDirectApply(RaDirectSet& set, unsigned char* block, const std::vector<RaB
         stateManagerConstantMirror(true, s_mirror[1]);
     }
     namespace pc = ::dice::hfe::perfcache;
-    const bool skipEqual = pc::on(pc::Constants) && !pc::verify();      // openbf2.perf.cache.constants
+    const bool skipEqual = pc::on(pc::Constants);      // openbf2.perf.cache.constants
 
     const RaFastStep* step = &set.steps[0];
     const RaFastStep* const end = step + stepCount;

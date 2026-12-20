@@ -20,7 +20,6 @@
 #include <vector>
 
 namespace dice { namespace hfe { class Frustum; } }
-namespace dice { namespace hfe { namespace measure { class Lap; } } }
 namespace dice { namespace hfe { namespace dx9rend { struct EngineTexture; } } }
 namespace dice { namespace hfe { namespace world { class LightSource; } } }
 
@@ -184,7 +183,7 @@ public:
     // per material (plus one per gathered light) into the Ra render queues.
     void  drawVanilla();
     // Steps 2 and 3 of drawVanilla; openbf2.mt.passJobs runs them on a job worker.
-    void  updateDistanceAndLod(::dice::hfe::measure::Lap* lap);
+    void  updateDistanceAndLod();
 
     // sub_100FB3B0 - the per-draw view prelude: the +0x308 fov override pushed through the
     // current render view, and the pending world-inverse refresh.  [INFERRED] name.

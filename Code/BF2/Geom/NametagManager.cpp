@@ -12,13 +12,12 @@
 #include "../Math/PortableX87.h"
 #endif
 #include "NametagManager.h"
-#include "../Core/Mt/MtSwitches.h"      // 005 render 4: waitForDraw
+#include "../Core/Mt/MtSwitches.h"      // render 4: waitForDraw
 #include "../RendDX9/QueueProfiler.h"
 #include "NameTagRenderer.h"                  // nt_renderer - the per-TagType batch renderer
 #include "StaticMesh.h"                       // staticMeshRootParent - sub_10103CE0
 #include "LcgRandom.h"                        // lcgrandStep - sub_1009EF30
-#include "../Core/FrameTiming.h"              // [TEMP] split probe 2
-#include "../Core/PerfCache.h"     // [TEMP] 004C
+#include "../Core/PerfCache.h"
 #include <memory>
 
 #include "../../RendDX9Abi/BfMemory.h"
@@ -876,12 +875,12 @@ static int s_ntOwnFrames = 0;
 static void ntWaitForItemReader()
 {
     if (s_ntOwnFrames < kNtFreeAfter)
-        ::dice::hfe::mt::waitForDraw();       // 005 render 4: the overlapped draw reads the item map
+        ::dice::hfe::mt::waitForDraw();       // render 4: the overlapped draw reads the item map
 }
 
 // PE 0x10131260: the "Nametags" profiler is registered on first use (guard bit 0 at PE 0x1025D110,
 // object at PE 0x1025CEA8) and destroyed at exit.
-// [CHOSEN, not recovered] 005 step 6: openbf2.mt.nametagUpdate runs update() (game logic) on the game thread, before the draw
+// [CHOSEN, not recovered] openbf2.mt.nametagUpdate runs update() (game logic) on the game thread, before the draw
 // stage, and draw() then skips it once. The flag is file-local so the retail layout of the class stays as it is.
 static bool s_updatedEarlySide[2] = { false, false };   // one flag per ring side: the next frame's update runs while this draw still reads its flag
 #define s_updatedEarly (s_updatedEarlySide[::dice::hfe::dx9rend::renderRingSide() & 1u])
@@ -915,16 +914,10 @@ void NametagManager::draw()
 {
     static dx9rend::QueueProfiler profiler(std::string("Nametags"));
     profiler.begin();
-    namespace ft = ::dice::hfe::frametiming;   // [TEMP] split probe 2
-    long long tempProbe = ft::probeStart();   // [TEMP]
-    ft::probeCount(ft::PrNtItemCount, static_cast<long long>(m_items.size()));   // [TEMP]
     if (s_updatedEarly)
         s_updatedEarly = false;               // update() already ran this frame on the game thread (openbf2.mt.nametagUpdate)
     else
         update();                              // slot +0x14 - a virtual call
-    tempProbe = ft::probeSince(ft::PrNtUpdate, tempProbe);   // [TEMP]
-    static const ft::Probe tempRendererProbe[3] = {
-        ft::PrNtPlayers, ft::PrNtOrders, ft::PrNtObjects };   // [TEMP]
     static NtDrawFrame liveFrame;
     const unsigned int side = ::dice::hfe::dx9rend::renderRingSide() & 1u;
     const NtDrawFrame* frame = s_ntFrameOfSide[side];
@@ -939,7 +932,6 @@ void NametagManager::draw()
     for (int type = TTObject; type >= TTPlayer; --type)   // 0x70C0, 0x3860, 0 - renderers 2, 1, 0
     {
         m_renderers[type].draw();
-        tempProbe = ft::probeSince(tempRendererProbe[type], tempProbe);   // [TEMP]
     }
     dx9rend::QueueProfiler::end();
 }
@@ -1327,7 +1319,7 @@ void NametagManager::clearAll()
 // The item's type and slot are read before the item is null-tested.
 void NametagManager::removeAllItems()
 {
-    ::dice::hfe::mt::waitForDraw();   // 005 render 4: the overlapped draw reads the item map
+    ::dice::hfe::mt::waitForDraw();   // render 4: the overlapped draw reads the item map
     for (NametagItemMap::iterator it = m_items.begin(); it != m_items.end(); it = m_items.begin())
     {
         NametagItem* const item = it->second;

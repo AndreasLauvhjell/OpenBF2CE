@@ -6,7 +6,7 @@
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "../RendDX9/Texture.h"
-#include "../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
+#include "../RendDX9/AtomicRef.h"      // render 4: locked reference counts
 #include <algorithm>
 #include <cstring>
 #include <new>

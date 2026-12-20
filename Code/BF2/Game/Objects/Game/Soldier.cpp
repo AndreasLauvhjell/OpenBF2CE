@@ -12,7 +12,6 @@
 #include "../../../Physics/SoldierPlayerInputArithmetic.h"
 #include "../../../Physics/SoldierContactArithmetic.h"
 #include "../../../Physics/DragArithmetic.h"
-#include "../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 
 #include <cmath>
@@ -47,7 +46,6 @@
 #include "../IObjectTemplate.h"
 #include "../IPlayerControlObjectTemplate.h"
 #include "../IPlayer.h"
-#include "TempBotAimLog.h"                       // [TEMP] BF2_LOG_BOTAIM
 #include "../Base/SimpleObjectTemplate.h"
 #include "../ObjectLayoutAccess.h"
 #include <string>                                             // playDamageAnimations' trigger names
@@ -86,7 +84,6 @@
 #include "../../../Core/System.h"                // WorldPref::getTickCount
 #include "../../../Math/Mat4.h"
 #include "../../../Scene/Object/ObjectManager.h"     // intersectLine / postMessage - dropKit, exitPlayer
-#include "../../../Core/Mt/AnimProbe.h"   // [TEMP] animation cost
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h" // handleFrameUpdate's active-weapon reconciliation
 #include "../../../Scene/Object/ObjectPredicator.h"  // ProjectileVsTargetPredicator - dropKit's ray
 #include "../../../Sound/BfSound.h"                  // g_bfSound - stopTinnitus
@@ -97,7 +94,6 @@
 #include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 #include "../../../Core/TickWindowSettings.h"   // [CHOSEN] openbf2.sv.tickrate.fixes
 #include "../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
-#include "../../../Core/TempRecoilKickLog.h"    // [TEMP] BF2_LOG_RECOILKICK
 
 namespace dice {
 namespace hfe {
@@ -1972,7 +1968,6 @@ void Soldier::releaseAnimation()
 // The incoming distance argument is unused.
 void Soldier::handleVisualUpdate(float deltaTime, float)
 {
-    const ::dice::hfe::mt::AnimProbe probe(::dice::hfe::mt::AnimSoldierVisual);      // [TEMP] animation cost
     if (m_ragDoll)                                                        // +0x220
     {
         // aiConnectionIsUp() is exactly the shipped first arm: the null test AND slot +0x1C.
@@ -2882,8 +2877,6 @@ void Soldier::setActiveWeapon(IObject* weapon, int slot)
     if (!weaponFace)
         return;
     const int itemIndex = weaponFace->getItemIndex();               // +0x30
-    if (getActiveWeapon(0) != weapon)   // [TEMP]
-        ::dice::hfe::serverstats::note(::dice::hfe::serverstats::WeaponSwitch);
 
     if (itemIndex > 8 || !getActiveWeapon(0) || hasHandWeaponActive())
     {
@@ -4497,17 +4490,12 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     {
         if (lookPlayer->getIsAIPlayer())
         {
-            const float rawLookX = lookX;
-            const float rawLookY = lookY;
             if (!tickrate::isRetailRate())
             {
                 const float botLookScale = tickrate::retailTickScale();
                 lookX *= botLookScale;
                 lookY *= botLookScale;
             }
-            if (tempbotaim::enabled())                                          // [TEMP] BF2_LOG_BOTAIM
-                tempbotaim::line(this, lookPlayer->getName().c_str(), rawLookX, rawLookY,
-                                 tickrate::retailTickScale(), lookX, lookY);
         }
     }
 
@@ -4519,7 +4507,6 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     {
         // [CHOSEN, not recovered] openbf2.sv.recoil.*: this is the read that turns the aim.
         const recoil_settings::AimReadScope aimRead;
-        temprecoilkick::replayedTick() = (flags & 4u) != 0;      // [TEMP] BF2_LOG_RECOILKICK
         yawDelta=bf2x87::store(bf2x87::add(getRecoilExtended(false),bf2x87::wide(lookX)));
         pitchDeltaRegister=bf2x87::add(getRecoilExtended(true),bf2x87::wide(lookY));
     }
@@ -4530,7 +4517,6 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     {
         // [CHOSEN, not recovered] openbf2.sv.recoil.*: this is the read that turns the aim.
         const recoil_settings::AimReadScope aimRead;
-        temprecoilkick::replayedTick() = (flags & 4u) != 0;      // [TEMP] BF2_LOG_RECOILKICK
         yawRecoil = getYawRecoil();
         pitchRecoil = getPitchRecoil();
     }

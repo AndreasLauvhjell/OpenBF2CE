@@ -2,7 +2,6 @@
 #include "../../Platform/NumericPolicyCheck.h"
 #endif
 #include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
-#include "../../Core/ServerStats.h"        // [TEMP] gametime
 
 // Server rules: round state, tickets, spawning and authoritative gameplay events.
 // Path attested by __FILE__; recovery uses the symbolized dedicated ELF.
@@ -464,7 +463,6 @@ void ServerGameLogic::update(float deltaTime)
         return;
     GameLogic::update(deltaTime);
     {
-        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGameManagers);   // [TEMP]
         if (world::artilleryManager)
             world::artilleryManager->update(deltaTime);
         if (world::commanderToolsManager)
@@ -656,19 +654,15 @@ void ServerGameLogic::uPlaying(float deltaTime)
 
     // the common tail, whatever the state did
     {
-        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGamePlayers);   // [TEMP]
         world::playerManager->updatePlayers(deltaTime);                              // +0x64 - written
     }
     {
-        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGameSpawning);   // [TEMP]
         uPlayingSpawning(deltaTime);
     }
     {
-        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGameExplosions);   // [TEMP]
         world::GameLogicExplosion::serverUpdateExplosionDamage();
     }
     {
-        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGameArea);   // [TEMP]
         uPlayingInsideGameArea(deltaTime);
     }
 
@@ -679,7 +673,6 @@ void ServerGameLogic::uPlaying(float deltaTime)
 #endif
     if (getBeginRoundState() == 3 && m_shouldUpdateTicketSystem)                     // +0x28C
     {
-        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeGameTickets);   // [TEMP]
         uPlayingTicketSystem(deltaTime);
     }
 

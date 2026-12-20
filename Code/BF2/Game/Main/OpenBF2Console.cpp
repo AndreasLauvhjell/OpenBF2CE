@@ -34,12 +34,8 @@
 #include "../../Core/ConsoleObjectMacro.h"
 #include <cstdlib>
 #include "ClientNetSettings.h"          // [CHOSEN, not recovered] openbf2.effects.*
-#include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../../Core/VehicleAbilitySettings.h"
 #include "../../Core/TickWindowSettings.h"
-#include "../../Core/TempLog.h"   // [TEMP] openbf2.debug.log
-#include "../../Core/PerfCache.h"   // [TEMP] 004C openbf2.perf.cache.*
-#include "../../Core/Mt/MtSwitches.h"   // [TEMP] 005 openbf2.mt.*
 #include "../../Core/TickWindowSettings.h"   // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes
 #include "../../Core/VehicleAbilitySettings.h"   // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.*
 
@@ -287,15 +283,6 @@ std::string openBf2AddModDll(const std::string& name)
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
                                 std::string, kOpenBf2ConsoleTag)
-// [TEMP] openbf2.sv.debug.log 0/1: one switch for every [TEMP] test log of the dedicated server
-// (Core/TempLog.h); the client has its own openbf2.debug.log. [RETIRE-WHEN: vehicle-tickrate-verified]
-BF2_CONSOLE_PROPERTY_FN_NAMED("sv.debug.log", bool, true, ::dice::hfe::templog::enabled(),
-                              ::dice::hfe::templog::setEnabled, kOpenBf2ConsoleTag)
-
-// [TEMP] openbf2.sv.botlog 0/1: one line per counted bot event (Core/ServerStats.h). Default 0.
-BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botlog", bool, true, ::dice::hfe::serverstats::detail(),
-                              ::dice::hfe::serverstats::setDetail, kOpenBf2ConsoleTag)
-
 // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, ::dice::hfe::vehicle_ability_settings::tickScale(),
                               ::dice::hfe::vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
@@ -349,17 +336,13 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 // openbf2.audio.directChannels <0|1> - 1 (default): music and 2D sounds skip HRTF (OpenAL Soft only).
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.directChannels", bool, true, directChannels(),
                               setDirectChannelsEnabled, kOpenBf2ConsoleTag)
-// [TEMP] openbf2.debug.log 0/1: one switch for every [TEMP] test log (Core/TempLog.h).
-// [RETIRE-WHEN: vehicle-tickrate-verified]
 // openbf2.effects.bloodSync <0|1|2> - [CHOSEN, not recovered] where and when the local player's hits on
 // remote soldiers show blood and flinch. 0 = retail (at once, on the tick position 1-2 ticks ahead of the
 // model); 1 = at once, on the drawn model; 2 (default) = wait for the server, placed on the drawn model.
 BF2_CONSOLE_PROPERTY_FN_NAMED("effects.bloodSync", int, true, client_net_settings::bloodSync(),
                               client_net_settings::setBloodSync, kOpenBf2ConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("debug.log", bool, true, ::dice::hfe::templog::enabled(),
-                              ::dice::hfe::templog::setEnabled, kOpenBf2ConsoleTag)
 
-// [TEMP] 004C: one switch per per-frame cache (Core/PerfCache.h) and the cross-check mode.
+// [CHOSEN, not recovered] One switch per per-frame cache (Core/PerfCache.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.constants", bool, true,
                               ::dice::hfe::perfcache::get<::dice::hfe::perfcache::Constants>(),
                               ::dice::hfe::perfcache::set<::dice::hfe::perfcache::Constants>, kOpenBf2ConsoleTag)
@@ -423,10 +406,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.nolights", bool, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.textnodes", bool, true,
                               ::dice::hfe::perfcache::get<::dice::hfe::perfcache::TextNodes>(),
                               ::dice::hfe::perfcache::set<::dice::hfe::perfcache::TextNodes>, kOpenBf2ConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("perf.cache.verify", bool, true, ::dice::hfe::perfcache::getVerify(),
-                              ::dice::hfe::perfcache::setVerify, kOpenBf2ConsoleTag)
-
-// [TEMP] 005 multithreading layer (Core/Mt/MtSwitches.h): openbf2.mt.<name> <int>, 0 = old path (build 004M).
+// multithreading layer (Core/Mt/MtSwitches.h): openbf2.mt.<name> <int>, 0 = old path (build ).
 #define BF2_MT_CONSOLE(NAME, ITEM)                                                                              \
     BF2_CONSOLE_PROPERTY_FN_NAMED(NAME, int, true, ::dice::hfe::mt::get<::dice::hfe::mt::ITEM>(), \
                                   ::dice::hfe::mt::set<::dice::hfe::mt::ITEM>, kOpenBf2ConsoleTag)
@@ -499,7 +479,6 @@ BF2_MT_CONSOLE("mt.tagParked", TagParked)
 BF2_MT_CONSOLE("mt.fastStart", FastStart)
 BF2_MT_CONSOLE("mt.loadAhead", LoadAhead)
 BF2_MT_CONSOLE("mt.drawLean", DrawLean)
-BF2_MT_CONSOLE("mt.deviceThread", DeviceThread)
 
 // [CHOSEN, not recovered] openbf2.input.spreadMouseTicks <0|1> (IO/Input/MouseTickScale.h). Default 1.
 BF2_CONSOLE_PROPERTY_FN_NAMED("input.spreadMouseTicks", bool, true, ::dice::hfe::io::mousetick::spreadMouseTicks(),

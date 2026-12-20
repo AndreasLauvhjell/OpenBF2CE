@@ -6,7 +6,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "RaShaderPermutator.h"
-#include "../AtomicRef.h"      // 005 render 4: locked reference counts
+#include "../AtomicRef.h"      // render 4: locked reference counts
 
 #include "../../../RendDX9Abi/BfMemory.h"
 #include "../../../RendDX9Abi/D3dx9Sdk.h"

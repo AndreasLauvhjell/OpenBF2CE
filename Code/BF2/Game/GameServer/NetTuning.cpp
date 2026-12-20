@@ -419,7 +419,7 @@ float latencyCompExtraPerTick() { return state().latencyCompExtraPerTick; }
 // [CHOSEN, not recovered] The automatic latencyCompExtra: base + perTick x 30 / tickRate. The rewind
 // error against the DRAWN (frame-interpolated) model has a part that does not depend on the tick
 // rate and a part that shrinks with the tick length (the frame interpolator draws soldiers up to one
-// tick behind). Measured zero points, moving targets at 0 ping (META\notes\server):
+// tick behind). Measured zero points, moving targets at 0 ping:
 //   30 Hz:  about 0.0216 s (vanilla-profile bias 21.6 ms; 0.021 over 979 shots, median -0.6 ms);
 //   120 Hz: 0.006 / 0.009 / 0.010 / 0.011 / 0.014 gave medians -3.7 / -0.6 / +0.3 / +1.2 / +4.3 ms
 //           (2026-11-13, 366-881 shots each, at 3.9 and 7.8 m/s), zero point 0.0095-0.010.

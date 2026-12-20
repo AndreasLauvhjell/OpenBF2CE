@@ -18,7 +18,6 @@
 #include "../Math/Frustum.h"
 #include "../RendMisc/IRenderView.h"
 #include "../RendDX9/RendDX9Base.h"
-#include "../Core/FrameTiming.h"          // [TEMP] HUD cost probe
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../Platform/X87Compat.h"
 #endif
@@ -269,8 +268,6 @@ void DebugTextWriter::queueText(int x, int y, const std::string& text, int align
 // starts count * advance higher; finally the saved colour is restored and +0x48 clears the queue.
 void DebugTextWriter::draw()
 {
-    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrDebugTextLines,
-        static_cast<long long>(m_lines.size()));   // [TEMP] HUD cost probe
     IBase* const font = static_cast<IBase*>(m_font);
     if (!m_fontLoaded)
     {

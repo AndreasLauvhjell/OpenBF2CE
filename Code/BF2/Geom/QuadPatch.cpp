@@ -24,9 +24,9 @@
 #include "MeshTemplate.h"
 #include "Terrain.h"
 #include "TerrainArithmetic.h"
-#include "TerrainCullFast.h"          // [CHOSEN, not recovered] 004H
-#include "../Core/PerfCache.h"        // [TEMP] openbf2.perf.cache.cullcorners
-#include "TerrainCullStill.h"         // [CHOSEN, not recovered] 004H
+#include "TerrainCullFast.h"          // [CHOSEN, not recovered]
+#include "../Core/PerfCache.h"        // openbf2.perf.cache.cullcorners
+#include "TerrainCullStill.h"         // [CHOSEN, not recovered]
 #include "XpLightManager.h"
 #include "UndergrowthSystem.h"
 #include "SkyDome.h"
@@ -125,20 +125,7 @@ inline int cornersInFrontSwitched(const TerrainAabb& b, const float* p)
     if (!t.on[pc::CullCorners])
         return cornersInFront(b, p);
     const int fast = terraincull::classify(b, p);
-    if (fast < 0)
-    {
-        ++t.done[pc::CullCorners];
-        return cornersInFront(b, p);
-    }
-    ++t.skipped[pc::CullCorners];
-    if (t.verify)
-    {
-        const int full = cornersInFront(b, p);
-        if ((full == 8) != (fast == 8) || (full == 0) != (fast == 0))
-            ++t.mismatches[pc::CullCorners];
-        return full;
-    }
-    return fast;
+    return fast < 0 ? cornersInFront(b, p) : fast;
 }
 
 // The LOD-table lookup every patch draw makes: the 400-byte record's rows of 16 masks, starts in
@@ -1053,7 +1040,7 @@ TerrainCullerNode::~TerrainCullerNode()
 // PE 0x100E6800
 TerrainCuller::~TerrainCuller()
 {
-    cullstill::forget();                                                          // 004H
+    cullstill::forget();
     Terrain* const t = terrain;
     if (t->m_rawHasVersion && t->m_rawVersion >= 0x18u)
     {
@@ -1143,7 +1130,7 @@ void TerrainCuller::loadNode(TerrainRawReader& reader, TerrainCullerNode* node)
 // PE 0x100E3FF0
 void TerrainCuller::load(TerrainRawReader& reader)
 {
-    cullstill::forget();                                                          // 004H
+    cullstill::forget();
     Terrain* const t = terrain;
     if (t->m_rawHasVersion && t->m_rawVersion >= 0x1Au)
         versionFlag78 = 1;
@@ -1229,7 +1216,7 @@ void TerrainCuller::load(TerrainRawReader& reader)
 // PE 0x100E3D60. [INFERRED] Placement with the existing TerrainCuller implementation.
 void TerrainCuller::reloadDetailLayers()
 {
-    cullstill::forget();                                                          // 004H
+    cullstill::forget();
     for (int index = 0; index < nodeCount; ++index)
     {
         TerrainCullerNode& node = nodes[index];
@@ -1341,7 +1328,7 @@ void TerrainCuller::update()
         terrain->m_lightingDirty = 1;
         lastLodDistance = lodDistance;
     }
-    const float heightAbove = terrain->m_cameraHeightAboveTerrain;                  // 004H
+    const float heightAbove = terrain->m_cameraHeightAboveTerrain;
     if (cullstill::reuse(*this, heightAbove))
         return;
     walkRoot(nodes);

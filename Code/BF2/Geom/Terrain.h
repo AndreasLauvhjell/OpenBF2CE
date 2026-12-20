@@ -795,7 +795,7 @@ static_assert(sizeof(TerrainEnvMapRecord) == 0x14, "the envmap record is 0x14 by
 // derives from IBase first, so the interface subobject sits at offset zero and this adjusts nothing.
 extern IBase* g_Terrain;
 
-// 005 step 6: runs the culler update now; the next Terrain::update() skips it once. TerrainDraw.cpp.
+// runs the culler update now; the next Terrain::update() skips it once. TerrainDraw.cpp.
 void terrainCullEarly();
 inline Terrain* terrain()
 {

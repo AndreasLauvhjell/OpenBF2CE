@@ -8,8 +8,7 @@
 #endif
 #if !DEDICATED
 #include "BfListBoxData.h"
-#include "../Core/MeasureLog.h"  // [TEMP] 004I HUD timing
-#include "../Core/PerfCache.h"    // [TEMP] list replay counter
+#include "../Core/PerfCache.h"    // list replay counter
 #include "DifFontMetadata.h"
 #include "Font.h"
 #include "../External/BFMeme/Action.h"
@@ -525,7 +524,7 @@ unsigned long long BfNewListBoxNode::paintCacheKey(System* system, const Rect* b
             hash.add(cell->imageWidth); hash.add(cell->imageHeight);
             hash.add(cell->imageX); hash.add(cell->imageY); hash.add(cell->isImage);
             hash.add(cell->field064); hash.add(cell->field068); hash.add(cell->field06c);
-            // [CHOSEN, not recovered] 004M: the highlight fields are written only by setRowHighlight (field06c
+            // [CHOSEN, not recovered] the highlight fields are written only by setRowHighlight (field06c
             // true) and the painter reads them only then. Hashing them always put heap garbage into the key of
             // every freshly built cell, so a list rebuilt every frame (the scoreboard) never matched its recording.
             if (cell->field06c)
@@ -543,11 +542,6 @@ unsigned long long BfNewListBoxNode::paintCacheKey(System* system, const Rect* b
 void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const Rect* bounds,
                                  const Rect* clip, RenderContext* context)
 {
-    struct TempHudTime                                 // [TEMP] 004I
-    {
-        ::dice::hfe::measure::Lap lap;
-        ~TempHudTime() { lap.add(::dice::hfe::measure::HudList); }
-    } tempHud;
     hfe::geom::IQuadDrawer* const drawer =
         listBoxPaintCacheEnabled() ? listBoxQuadDrawer() : nullptr;
     if (!drawer)
@@ -587,7 +581,6 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const R
     }
     if (cache.valid && cache.key == key && drawer->replayRecording(cache.recording))
     {
-        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::ListReplay);   // [TEMP] counter, see PerfCache.h
         return;
     }
 
@@ -617,12 +610,6 @@ void BfNewListBoxNode::paintSelf(System* system, const NodeState* state, const R
 void BfNewListBoxNode::paintSelfUncached(System* system, const NodeState*, const Rect* bounds,
                                          const Rect* clip, RenderContext* context)
 {
-    struct TempListPaintTime                           // [TEMP] 004M: list boxes painted for real
-    {
-        ::dice::hfe::measure::Lap lap;
-        ~TempListPaintTime() { lap.add(::dice::hfe::measure::HudListPaint); }
-    } tempListPaint;
-    ::dice::hfe::perfcache::done(::dice::hfe::perfcache::ListReplay);          // [TEMP] counter, see PerfCache.h
     const auto drawSolid = [&](float x, float y, float width, float height, float z,
                                const Color& color, int texture) {
         const Rect rectangle = {x, y, width, height, z};

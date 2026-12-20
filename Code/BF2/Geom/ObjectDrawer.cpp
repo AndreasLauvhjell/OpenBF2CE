@@ -51,8 +51,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
-#include "../Core/FrameTiming.h"   // [TEMP] render probe
-#include "../Core/MeasureLog.h"    // [TEMP] 004D
 #include "../Core/Mt/MtSwitches.h"    // openbf2.mt.passJobs
 #include "../Core/Mt/JobPool.h"       // sharedPoolWorkers, onGameThread
 #include "../RendDX9/ObjectPassJobs.h" // openbf2.mt.objectJobs
@@ -63,7 +61,7 @@
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/Game/VisualUpdateBatch.h"   // openbf2.mt.animJobs
 
-#include <unordered_map>           // [TEMP] 004D
+#include <unordered_map>
 
 namespace dice {
 namespace hfe {
@@ -840,84 +838,6 @@ IBase* ObjectDrawer::getOccluder() const
     return m_occluder;
 }
 
-// [TEMP] 004D: how much of the visible set stands still, and how the camera moves. Log only.
-namespace {
-
-struct MeasureSeen
-{
-    float    matrix[16];
-    unsigned frame;
-};
-
-void measureVisibleSet(ObjectDrawerSet& set, int which, const Mat4& camera)
-{
-    namespace ms = ::dice::hfe::measure;
-    if (!ms::on())
-        return;
-    // Still/moved/entered cost 0.09 ms of the frame that the log measures: only with BF2_MEASURE_SET=1.
-    static const char* const full = std::getenv("BF2_MEASURE_SET");
-    if (!full || *full != '1')
-    {
-        ms::count(ms::OdQueried, static_cast<unsigned long long>(objectDrawerSetSize(set)));
-        return;
-    }
-    static std::unordered_map<const void*, MeasureSeen> seen[2];
-    static unsigned lastSize[2] = { 0, 0 };
-    const unsigned frame = ms::table().frame;
-    unsigned kept = 0, size = 0;
-    for (world::IObject** cursor = objectDrawerSetBegin(set); cursor != objectDrawerSetEnd(set); ++cursor)
-    {
-        const Mat4& m = (*cursor)->getVisualAbsoluteTransformation();
-        ++size;
-        ms::count(ms::OdQueried);
-        const float dx = camera.m[12] - m.m[12];
-        const float dy = camera.m[13] - m.m[13];
-        const float dz = camera.m[14] - m.m[14];
-        if (dx * dx + dy * dy + dz * dz > 100.0f * 100.0f)
-            ms::count(ms::OdFar);
-        std::unordered_map<const void*, MeasureSeen>::iterator it = seen[which].find(*cursor);
-        if (it != seen[which].end() && frame - it->second.frame <= 1u)
-        {
-            ++kept;
-            ms::count(std::memcmp(it->second.matrix, m.m, sizeof(it->second.matrix)) ? ms::OdMoved : ms::OdStill);
-        }
-        else
-            ms::count(ms::OdEntered);
-        MeasureSeen& entry = seen[which][*cursor];
-        std::memcpy(entry.matrix, m.m, sizeof(entry.matrix));
-        entry.frame = frame;
-    }
-    if (lastSize[which] > kept)
-        ms::count(ms::OdLeft, lastSize[which] - kept);
-    lastSize[which] = size;
-}
-
-// Classes: still (under 1 mm and about 0.01 degrees), slow (under 0.1 m, 1 degree), moving, and turning (over
-// 1 degree in one frame), which is counted beside the others.
-void measureCamera(const Mat4& camera)
-{
-    namespace ms = ::dice::hfe::measure;
-    if (!ms::on())
-        return;
-    static float last[16];
-    const float dx = camera.m[12] - last[12], dy = camera.m[13] - last[13], dz = camera.m[14] - last[14];
-    const float moved = ::sqrtf(dx * dx + dy * dy + dz * dz);
-    const float ax = camera.m[8] - last[8], ay = camera.m[9] - last[9], az = camera.m[10] - last[10];
-    const float turned = ::sqrtf(ax * ax + ay * ay + az * az);      // about radians for small angles
-    ms::count(ms::CamViews);
-    if (moved < 0.001f && turned < 0.0002f)
-        ms::count(ms::CamStill);
-    else if (moved < 0.1f && turned < 0.0175f)
-        ms::count(ms::CamSlow);
-    else
-        ms::count(ms::CamMoving);
-    if (turned >= 0.0175f)
-        ms::count(ms::CamTurning);
-    std::memcpy(last, camera.m, sizeof(last));
-}
-
-}   // namespace
-
 // PE 0x100F9790. Builds and sorts candidates, applies occlusion, then stores camera distances.
 // Requires setRenderView before the call.
 // PE 0x100F9790
@@ -927,21 +847,13 @@ void ObjectDrawer::updateVisible(float time)
 
     ObjectDrawerFlagPredicator predicator(world::IObject::OFIsVisible);   // sub_101C7E90(2)
 
-    using namespace ::dice::hfe::frametiming;   // [TEMP] render probe
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(m_renderView);
     {
-        ::dice::hfe::measure::Lap tempLap;                  // [TEMP] 004D
-        ProbeScope tempProbe(PrOdQueryGrid);   // [TEMP]
         objectDrawerQueryGrid<0x40>(view->getFrustumPtr(), m_visibleSet, &predicator, time);
-        tempLap.add(::dice::hfe::measure::OdQuery);
     }
-    probeCount(PrOdQueried, static_cast<long long>(objectDrawerSetSize(m_visibleSet)));   // [TEMP]
 
     {
-        ::dice::hfe::measure::Lap tempLap;                  // [TEMP] 004D
-        ProbeScope tempProbe(PrOdSort);   // [TEMP]
         objectDrawerSort(m_visibleSet);
-        tempLap.add(::dice::hfe::measure::OdSort);
     }
 
     if (m_byte88)
@@ -957,7 +869,6 @@ void ObjectDrawer::updateVisible(float time)
 
     if (m_byte60)
     {
-        ProbeScope tempProbe(PrOdOccluders);   // [TEMP]
         objectDrawerBuildOccluders(this, m_visibleSet);
         objectDrawerCullObjects(this, m_visibleSet);
     }
@@ -965,18 +876,7 @@ void ObjectDrawer::updateVisible(float time)
     m_culledCount -= static_cast<int>(objectDrawerSetSize(m_visibleSet));
 
     {
-        ::dice::hfe::measure::Lap tempLap;                  // [TEMP] 004D
-        ProbeScope tempProbe(PrOdDistance);   // [TEMP]
         objectDrawerVisualDistanceUpdate(this, m_visibleSet, time);
-        tempLap.add(::dice::hfe::measure::OdVisual);
-    }
-    if (::dice::hfe::measure::on())                   // [TEMP] 004D
-    {
-        const Mat4& camera = *static_cast<dx9rend::IRenderView*>(m_renderView)->getViewMatrixPtr();
-        measureCamera(camera);
-        if (m_byte0C)
-            ::dice::hfe::measure::count(::dice::hfe::measure::OdHalfRate);
-        measureVisibleSet(m_visibleSet, 0, camera);
     }
 
     m_updateVisibleHasRun = 1;                             // +0x0D
@@ -995,66 +895,45 @@ void ObjectDrawer::draw(float time)
         return;
     }
 
-    using namespace ::dice::hfe::frametiming;   // [TEMP] render probe
     {
-        ProbeScope tempProbe(PrOdDrawObjects);   // [TEMP]
         for (world::IObject** cursor = objectDrawerSetBegin(m_visibleSet);
              cursor != objectDrawerSetEnd(m_visibleSet); ++cursor)
         {
             objectDrawerDrawObject(*cursor);
         }
-        probeCount(PrOdDrawn, static_cast<long long>(objectDrawerSetSize(m_visibleSet)));   // [TEMP]
     }
 
     objectDrawerClear(m_drawSet);                          // sub_10032330(this+0x40, 0, 0)
 
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(m_renderView);
     {
-        ::dice::hfe::measure::Lap tempLap;                  // [TEMP] 004D
-        ProbeScope tempProbe(PrOdQueryGrid);   // [TEMP]
         objectDrawerQueryGrid<0x4C>(view->getFrustumPtr(), m_drawSet, &predicator, time);
-        tempLap.add(::dice::hfe::measure::OdQuery);
     }
-    probeCount(PrOdQueried, static_cast<long long>(objectDrawerSetSize(m_drawSet)));   // [TEMP]
 
     {
-        ::dice::hfe::measure::Lap tempLap;                  // [TEMP] 004D
-        ProbeScope tempProbe(PrOdSort);   // [TEMP]
         objectDrawerSort(m_drawSet);
-        tempLap.add(::dice::hfe::measure::OdSort);
     }
 
     m_dword78 = objectDrawerSetSize(m_drawSet);
 
     if (m_byte60)
     {
-        ProbeScope tempProbe(PrOdOccluders);   // [TEMP]
         objectDrawerCullObjects(this, m_drawSet);
     }
 
     m_dword78 -= objectDrawerSetSize(m_drawSet);
 
     {
-        ::dice::hfe::measure::Lap tempLap;                  // [TEMP] 004D
-        ProbeScope tempProbe(PrOdDistance);   // [TEMP]
         objectDrawerVisualDistanceUpdate(this, m_drawSet, time);
-        tempLap.add(::dice::hfe::measure::OdVisual);
-    }
-    if (::dice::hfe::measure::on())                   // [TEMP] 004D
-    {
-        const Mat4& camera = *static_cast<dx9rend::IRenderView*>(m_renderView)->getViewMatrixPtr();
-        measureVisibleSet(m_drawSet, 1, camera);
     }
 
     // The same per-object draw again, inlined in the shipped body.
     {
-        ProbeScope tempProbe(PrOdDrawObjects);   // [TEMP]
         for (world::IObject** cursor = objectDrawerSetBegin(m_drawSet);
              cursor != objectDrawerSetEnd(m_drawSet); ++cursor)
         {
             objectDrawerDrawObject(*cursor);
         }
-        probeCount(PrOdDrawn, static_cast<long long>(objectDrawerSetSize(m_drawSet)));   // [TEMP]
     }
 
     m_byte0E = 1;                                          // +0x0E

@@ -1,5 +1,4 @@
 #include "BotSenses.h"
-#include "../../../../Core/TempBotReactLog.h"   // [TEMP] BF2_LOG_BOTREACT
 #include "../AIUtils/SquadTickArithmetic.h"
 #include "../../../../Platform/X87Compat.h"
 #include "../AIUtils/DecisionArithmetic.h"
@@ -855,26 +854,6 @@ void BotSenses::event_projectile(FireObject* fire, unsigned int handle)
 // the information had none); an indirect one tells the sensing agent. It then joins the back of
 // the seen list and the handle -> list-position map. A handle already in the list is only moved to
 // the back when it was INDIRECT and this sighting is direct.
-// [TEMP] [CHOSEN, not recovered] BF2_LOG_BOTREACT: this bot got direct sight of an enemy soldier. Read only.
-// [RETIRE-WHEN: bot-aim-tickrate-verified]
-static void tempLogSight(Bot* bot, Information* target, bool again, double unseen, double now)
-{
-    if (!tempbotreact::enabled() || !target->isOfType(ITSoldier) || target->getSide() == 0
-        || target->getSide() == bot->getSide())
-        return;
-    const Vec3 position = target->getPosition();
-    float dist = -1.0f;
-    if (Information* const own = informationManager->getInformation(bot->getCurrentEquipment()))
-    {
-        const Vec3 from = own->getPosition();
-        const float dx = position.x - from.x;
-        const float dy = position.y - from.y;
-        const float dz = position.z - from.z;
-        dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-    }
-    tempbotreact::see(bot->getPlayer()->getId(), again, dist, position.x, position.y, position.z, unseen, now);
-}
-
 void BotSenses::event_seenObject(unsigned int handle, const Vec3& position, unsigned int part,
                                  Information* information, bool direct, bool notFlag40)
 {
@@ -908,7 +887,6 @@ void BotSenses::event_seenObject(unsigned int handle, const Vec3& position, unsi
         object->m_lastSeenTime = now;
         if (direct)
         {
-            tempLogSight(m_bot, information, false, 0.0, now);   // [TEMP]
             object->m_flags &= ~SensedObject::SENSE_INDIRECT;
             if (!object->m_hasContact)
             {
@@ -942,7 +920,6 @@ void BotSenses::event_seenObject(unsigned int handle, const Vec3& position, unsi
         if (m_cursor60 == entry)
             ++m_cursor60;
         m_list56.erase(entry);
-        tempLogSight(m_bot, information, true, now - object->m_firstSeenTime, now);   // [TEMP]
         if (!object->m_hasContact)
         {
             information->addContact();

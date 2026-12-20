@@ -16,10 +16,6 @@
 #include "../../../../Core/System.h"
 #include "../../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] recoil graph by time
 #include "../../../../Core/RecoilSettings.h"       // [CHOSEN, not recovered] openbf2.sv.recoil.*
-#include "../../../../Core/TempRecoilKickLog.h"    // [TEMP] BF2_LOG_RECOILKICK
-#include "../../IPlayer.h"                         // [TEMP] the log's human occupant
-#include "../../../Main/Game.h"                    // [TEMP] isDedicated() for the log
-#include "../../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // [TEMP]
 #include "../../../IGame.h"
 #include "../../../../IO/Stream/IStream.h"
 
@@ -95,24 +91,6 @@ float sampleDistribution(const RandomDistribution& distribution, Random& random)
         result = -result;
 #endif
     return result;
-}
-
-// [TEMP] [CHOSEN, not recovered] One BF2_LOG_RECOILKICK line for a human holder of the weapon.
-// [RETIRE-WHEN: recoil-first-frame-verified]
-void traceRecoil(IObject* weapon, unsigned int startTick, bool restored, float force, float pitch)
-{
-    if (pitch == 0.0f || !recoil_settings::aimReadActive() || !temprecoilkick::enabled())
-        return;
-    IObject* const holder = weapon->getParent();
-    if (!holder)
-        return;
-    IPlayerControlObject* const pco =
-        static_cast<IPlayerControlObject*>(holder->queryInterface(IID_IPlayerControlObject));
-    IPlayer* const player = pco ? pco->getOccupingPlayer() : 0;
-    if (!player || player->getIsAIPlayer())
-        return;
-    temprecoilkick::line(isDedicated(), WorldPref::getTickCount(), restored,
-                         WorldPref::getTickCount() - static_cast<int>(startTick), force, pitch);
 }
 
 } // anonymous namespace
@@ -272,7 +250,6 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
     const bool kickRestored = recoil_settings::firstFrameKickRestored();
     if (kickRestored && static_cast<unsigned int>(WorldPref::getTickCount()) == startTick)
         return 0.0f;
-    const bool tracePitch = recoil == m_pitchRecoil;                     // [TEMP]
 
     // [CHOSEN, not recovered] The recoil graph (recoil.recoilGraph*) is content tuned in 30 Hz ticks:
     // one sample per tick, each an increment to the view angle, restarted by every shot (only the newest
@@ -303,8 +280,6 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
             sample += graph[graph.size() - 1u];
         const float scaled = static_cast<GenericFireArm*>(m_initObject)->getDevMod()
                            * (recoil * sample * tickrate::retailTickScale());
-        if (tracePitch)                                                  // [TEMP]
-            traceRecoil(m_initObject, startTick, kickRestored, recoil, scaled);
         return scaled;
     }
 
@@ -334,8 +309,6 @@ bf2x87::Real SoldierBasedRecoilComp::getRecoilValueExtended(float recoil)
                        bf2x87::wide(graphedRecoil));
 #else
     const float result = static_cast<GenericFireArm*>(m_initObject)->getDevMod() * graphedRecoil;
-    if (tracePitch)                                                      // [TEMP]
-        traceRecoil(m_initObject, startTick, kickRestored, recoil, result);
     return result;
 #endif
 }

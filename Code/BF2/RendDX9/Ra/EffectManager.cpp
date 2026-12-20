@@ -3,7 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../../RendDX9Abi/ThunkAbi.h"
-#include "../AtomicRef.h"      // 005 render 4: locked reference counts
+#include "../AtomicRef.h"      // render 4: locked reference counts
 #include "../../../RendDX9Abi/HfeAbi.h"
 #include "../../../RendDX9Abi/ModuleCommon.h"
 #include "../../../RendDX9Abi/BfMemory.h"

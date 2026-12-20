@@ -8,7 +8,6 @@
 #    define NOMINMAX                    // JobPool.h includes windows.h
 #endif
 #include "../../../Core/Mt/JobPool.h"
-#include "../../../Core/Mt/AnimProbe.h"                 // [TEMP]
 
 #include "../../../Animation/BoneAnimation/BoneAnimation.h"
 #include "../../../Animation/BoneAnimation/Skeleton.h"

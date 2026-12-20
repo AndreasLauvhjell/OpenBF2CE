@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] 004H "labelmove": what a quad recording needs to know to be replayed at another place.
+// [CHOSEN, not recovered] "labelmove": what a quad recording needs to know to be replayed at another place.
 // A moved replay is exact only when no quad of the recording was cut by its clip rect and the moved quads are still
 // inside it. A second texture layer (the minimap mask) is mapped to the place inside the clip rect, so its uv moves
 // by a fixed amount per pixel; all such quads of one recording must share that amount.

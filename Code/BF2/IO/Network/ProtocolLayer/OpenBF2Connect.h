@@ -1,7 +1,6 @@
 // [CHOSEN, not recovered] The OpenBF2 connect-handshake extension: an OpenBF2 client appends a marker
 // to the protocol-layer connect request, and an OpenBF2 server answers with its simulation tick rate
 // appended to the connect accept. Own-use change, no upstream issue; design in
-// META\notes\server\tickrate-phase2-design.md.
 //
 // Compatibility: the retail server reads exactly six fields from the connect request and the retail
 // client exactly three from the connect accept, then only test the stream's error flag; bits after

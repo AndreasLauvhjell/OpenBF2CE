@@ -14,7 +14,7 @@
 #include "../Terrain.h"                       // terrainFrustumIntersectsBox - sub_101C7980
 #include "../XpLightManager.h"                // g_LightManager's type
 #include "../BoxCorners.h"                   // the eight-corner object box (0x100CE120)
-#include "../../Core/PerfCache.h"             // [TEMP] 004C
+#include "../../Core/PerfCache.h"
 #include "../../Math/Frustum.h"
 #include "../../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
 #include "../../Math/LocalBoundingBox.h"
@@ -627,7 +627,7 @@ void OverGrowth::render(IRenderView* view, float time)
 }
 
 
-// [CHOSEN, not recovered] 004C openbf2.perf.cache.vegshadow: retail transforms eight corners for every plant on
+// [CHOSEN, not recovered] openbf2.perf.cache.vegshadow: retail transforms eight corners for every plant on
 // every frame. The box depends only on the template bounds and the plant transform; both are kept with the box
 // and compared, so a plant that is replaced is rebuilt.
 namespace {
@@ -647,7 +647,6 @@ const BoxCorners& shadowBoxCorners(std::size_t patch, unsigned int index, const 
     static BoxCorners uncached;
     if (!pc::on(pc::VegShadow))
     {
-        pc::done(pc::VegShadow);
         uncached = BoxCorners(bounds, transform);
         return uncached;
     }
@@ -660,19 +659,8 @@ const BoxCorners& shadowBoxCorners(std::size_t patch, unsigned int index, const 
     if (entry.valid && std::memcmp(&entry.transform, &transform, sizeof(transform)) == 0
         && std::memcmp(entry.corners, &bounds.m_min.x, sizeof(entry.corners)) == 0)
     {
-        pc::skipped(pc::VegShadow);
-        if (pc::verify())
-        {
-            const BoxCorners fresh(bounds, transform);
-            if (std::memcmp(&fresh, &entry.box, sizeof(fresh)) != 0)
-            {
-                pc::mismatch(pc::VegShadow);
-                entry.box = fresh;
-            }
-        }
         return entry.box;
     }
-    pc::done(pc::VegShadow);
     std::memcpy(entry.corners, &bounds.m_min.x, sizeof(entry.corners));
     entry.transform = transform;
     entry.box = BoxCorners(bounds, transform);

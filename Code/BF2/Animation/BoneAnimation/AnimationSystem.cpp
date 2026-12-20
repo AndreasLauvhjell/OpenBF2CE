@@ -1,5 +1,4 @@
 
-#include "../../Core/LoadLog.h"  // [TEMP] BF2_LOAD_LOG
 #include "AnimationSystem.h"
 
 #include <cmath>                          // fabsf - getPlayingAnimationLength's backward arm
@@ -395,7 +394,6 @@ void AnimationSystemTemplateManager::handleEvent(hfe::EventCategory category, un
                                 const_cast<char*>("Loading AnimationSystems.."), 0.0f);
     }
 
-    hfe::loadlog::Zone zone("animations: scripts");                     // [TEMP] BF2_LOAD_LOG
     for (std::map<std::string, AnimationSystemTemplate*, hfe::NoCaseStringCompare>::iterator it =
              m_templates.begin(); it != m_templates.end(); ++it)
     {
@@ -409,9 +407,7 @@ void AnimationSystemTemplateManager::handleEvent(hfe::EventCategory category, un
                                 const_cast<char*>("Loading Animations.."), 0.0f);
     }
 
-    zone.next("animations: files");
     animationManager->postLoad();
-    zone.next("animations: bundles");
 
     for (std::map<std::string, AnimationSystemTemplate*, hfe::NoCaseStringCompare>::iterator it =
              m_templates.begin(); it != m_templates.end(); ++it)

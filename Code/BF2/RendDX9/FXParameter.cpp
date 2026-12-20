@@ -5,7 +5,7 @@
 
 #include "DrawList.h"
 #include "../../RendDX9Abi/HfeAbi.h"
-#include "AtomicRef.h"      // 005 render 4: locked reference counts
+#include "AtomicRef.h"      // render 4: locked reference counts
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"

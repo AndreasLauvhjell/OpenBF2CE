@@ -3,8 +3,6 @@
 // check then uses a stored result only when the vertex has bit-identical x and z, else it looks the height up as before.
 // The terrain does not change, so the results are the same by construction. Implemented in ResponsePhysics.cpp.
 // Jobs only read the heightmap. The heightAndNormalQueries statistic is counted from several threads and may lose counts.
-// [TEMP] hit counts go to the [TEMP collsplit] line.
-// Notes: META\notes\performance\server-collision-mt-analysis.md.
 #ifndef PHYSICS_TERRAINPREFILL_H
 #define PHYSICS_TERRAINPREFILL_H
 
@@ -42,8 +40,6 @@ void terrainPrefillAdd(IObject* vehicle);
 void terrainPrefillRun();
 /// After the pass: stops what still runs and drops everything, so no other pass can see it.
 void terrainPrefillClear();
-/// [TEMP] lookups served from the prefill and lookups computed in place, since the last call.
-void terrainPrefillTakeCounts(unsigned long long& used, unsigned long long& missed);
 
 } // namespace world
 } // namespace hfe

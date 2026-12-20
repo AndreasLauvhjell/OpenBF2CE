@@ -6,7 +6,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "MeshOptimizer.h"
-#include "../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
+#include "../RendDX9/AtomicRef.h"      // render 4: locked reference counts
 
 #include "../RendDX9/RendDX9Base.h"
 #include "../IO/Stream/IStream.h"

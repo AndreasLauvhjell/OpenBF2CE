@@ -2,15 +2,10 @@
 // GameServer owns level loading, client admission, simulation and outgoing game state.
 // Keep the recovered lifecycle and dispatch ordering; method-level exceptions remain at their sites.
 
-#include "../../Core/LoadLog.h"  // [TEMP] BF2_LOAD_LOG
 #if defined(__APPLE__) && !DEDICATED
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
-#include "../../Core/Mt/JobTrace.h"        // [TEMP]
 #include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
-#include "ServerAb.h"
-#include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
-#include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "GameServer.h"
 #include "VoipServerConnection.h"
 #include "ClientInfo.h"                    // handleDataBlock parses a block-id-1 payload into one
@@ -33,11 +28,8 @@
 #include "../DemoAvailableInfo.h"
 
 #include <algorithm>                       // std::sort - the fairness queue
-#include <cmath>                           // [TEMP] 004L std::sqrt
-#include <string>                          // [TEMP] the minute report
 #include <thread>
 #include <unordered_map>
-#include <vector>                          // [TEMP] 004L tick distribution
 #include "../GameEvents/ChallengeEvent.h"  // the first thing a server ever sends
 #include "../Common/GameEvent.h"
 #include "../Common/CreateObjectEvent.h"          // createObjectOnAllClients' two events
@@ -148,11 +140,7 @@
 #include "../../Scene/Object/WorldObjTemplPortal/PortalManager.h"  // IPortalManager::update, +0x40
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
-#include "../../Core/TempLog.h"   // [TEMP] openbf2.sv.debug.log - the [TEMP tick] health line
-#include <chrono>                 // [TEMP] the [TEMP tick] health line
-#include "../../Physics/CollisionSplit.h"   // [TEMP] server player collision split
 #include "../../Physics/TerrainPrefill.h"   // [CHOSEN, not recovered] openbf2.mt.terrainPrefill
-#include <ctime>                  // [TEMP] the [TEMP tick] health line: wall clock
 
 namespace dice {
 namespace hfe {
@@ -216,7 +204,6 @@ void cdkey_auth_callback(int localId, AuthResult result, void* context)
 // LAN initialization still follows this service setup.
 bool GameServer::init()
 {
-    ::dice::hfe::serverstats::publish();   // [TEMP] before the AI library loads
     m_numPlayers = 0;
     m_initComplete = false;
     m_initTime = g_system->getWallClockTime();
@@ -754,7 +741,6 @@ bool GameServer::loadPath(const std::string& levelName)
     if (aiSingleton)
         aiSingleton->init();
 
-    loadlog::Zone zone("server: level load after the AI init");         // [TEMP] BF2_LOAD_LOG
     bool loaded = gameLogic->load(path);                    // IGameLogic +0x14 - THE .con files RUN
     if (!loaded)
         return handleUnloadLevel();                         // returns handleUnloadLevel's OWN bool
@@ -2531,10 +2517,6 @@ inline bool clientConnectionHandlePacketStatusNotification(IClientConnection* c,
 void clearPlayerActionsPerConnection(IClientConnection* connection);            // the rest of 0x80B4AD0 (325 B): the ActionBuffer trim
 } // namespace
 
-namespace {
-unsigned int s_framesWithoutTick = 0;   // [TEMP] since the last tickdist line
-unsigned int s_ticksCaughtUp = 0;       // [TEMP] ticks run in the same frame as another one
-} // namespace
 #if DEDICATED
 namespace {
 // [CHOSEN, not recovered] openbf2.mt.aiThread, see Core/Mt/SendOverlap.h. True: the AI pass of the next simulateFrame has
@@ -2551,10 +2533,8 @@ struct SendStage
         SendStage& stage = *static_cast<SendStage*>(self);
         if (stage.masks)
         {
-            const ::dice::hfe::serverstats::ScopedTime maskTimer(::dice::hfe::serverstats::TimeStateMasks);    // [TEMP]
             stage.server->updateStateMasks();
         }
-        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeNetSend);       // [TEMP] own slot
         stage.server->updateConnections(stage.elapsed);
         stage.server->processGameStateAndSendPackets(stage.elapsed);
     }
@@ -2576,11 +2556,6 @@ bool GameServer::update(int steps, float dt)
         return true;
     }
 
-#if DEDICATED
-    if (steps > 0)
-        ::dice::hfe::mt::traceBoundary("server", 6);            // [TEMP] a tick starts here
-    const serverab::Tick abTick(steps == 1 && gameLogic && gameLogic->getGameStatus() == 1);     // [TEMP]
-#endif
     if (world::playerManager)
         world::playerManager->getNumberOfPlayers();             // the result is dropped; the vcall is kept
     if (steps > tickrate::scaledRetailTicks(10))
@@ -2590,14 +2565,9 @@ bool GameServer::update(int steps, float dt)
     }
     if (steps > 1)
         m_numberOvershotFrames += steps - 1;
-    if (steps == 0)
-        ++s_framesWithoutTick;                                  // [TEMP]
-    else if (steps > 1)
-        s_ticksCaughtUp += static_cast<unsigned int>(steps - 1);   // [TEMP]
 
     processLocalPlayersInputs(steps);
     {
-        const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeNetReceive);   // [TEMP]
         processReceivedPackets();
     }
     if (steps > 0)
@@ -2643,7 +2613,6 @@ bool GameServer::update(int steps, float dt)
         if (masksInStage)
 #if DEDICATED
         {
-            const ::dice::hfe::mt::TraceScope trace("static masks");                  // [TEMP]
             io::networkManager->updateStaticStateMasks(::dice::hfe::mt::value(::dice::hfe::mt::GroupMasksAside) != 0);
         }
 #else
@@ -2651,7 +2620,6 @@ bool GameServer::update(int steps, float dt)
 #endif
         else
         {
-            const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeStateMasks);    // [TEMP]
             updateStateMasks();
         }
         const float elapsed = getDeltaTime();
@@ -2663,17 +2631,14 @@ bool GameServer::update(int steps, float dt)
             SendStage stage = { this, elapsed, masksInStage };
             overlap.start(&SendStage::run, &stage);
             {
-                const ::dice::hfe::serverstats::ScopedTime aiTimer(::dice::hfe::serverstats::TimeAiAhead);    // [TEMP]
                 ai::aiInstance()->update(static_cast<double>(dt));
             }
             g_aiRanAhead = true;
-            const ::dice::hfe::serverstats::ScopedTime waitTimer(::dice::hfe::serverstats::TimeSendWait);     // [TEMP]
             overlap.wait();
         }
         else
 #endif
         {
-            const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeNetSend);       // [TEMP]
             updateConnections(elapsed);
             processGameStateAndSendPackets(elapsed);
         }
@@ -2685,7 +2650,6 @@ bool GameServer::update(int steps, float dt)
         ClientVoteManager::getInstance()->update(dt);
 #endif
 
-    const ::dice::hfe::mt::TraceScope traceTail("after the send");                   // [TEMP]
     VoipServerConnection::GetInstance()->Update(dt);
     clearPlayerActions();
     destroyPlayers();
@@ -2791,337 +2755,12 @@ int vtxSum=0;
 
 namespace {
 
-// [TEMP] [CHOSEN, not recovered] openbf2.sv.debug.log: the server's tick health.
-// - Once per wall-clock minute a "[TEMP tick]" line: the achieved tick rate, the map, and for the
-//   ticks spent playing (game status 1) the simulation time per tick (average, worst, over the tick
-//   budget) and its average split into the simulateFrame stages. Ticks not playing (round end, map
-//   load) are counted apart, with the longest one, so a map change does not distort the averages.
-// - At once, a "[TEMP tick] slow tick" line for any single tick over 25 ms with its stage split,
-//   the map and the game status, to tell gameplay hitches from loading.
-// - Both lines end with the local time. The minute line also gives the lowest tick rate over any one
-//   second of play and when it was, and the players stage is split into update/physics/collision.
-// [RETIRE-WHEN: server-tick-health-measured]
-class TickHealth
-{
-public:
-    ~TickHealth()
-    {
-        if (m_writer.joinable())
-            m_writer.join();
-    }
-    enum Stage { StGame, StAi, StEvents, StPlayers, StTriggers, StObjects, StPhysics, StCollision,
-                 StOther, StPlayersPhysics, StPlayersCollision, StCount };
-
-    TickHealth()
-        : m_ticks(0), m_playing(0), m_sumMs(0.0), m_maxMs(0.0), m_over(0), m_notPlaying(0),
-          m_longestNotPlayingMs(0.0), m_started(false), m_secondTicks(0), m_lowRate(0.0)
-    {
-        for (int i = 0; i < StCount; ++i)
-        {
-            m_stageSum[i] = 0.0;
-            m_current[i] = 0.0;
-        }
-        m_lowAt[0] = '\0';
-    }
-
-    void begin()
-    {
-        m_tickBegin = std::chrono::steady_clock::now();
-        // [TEMP] 004L: time from the start of the previous tick to the start of this one.
-        m_pendingGap = m_havePrevious
-            ? std::chrono::duration<double, std::milli>(m_tickBegin - m_previousBegin).count() : -1.0;
-        m_previousBegin = m_tickBegin;
-        m_havePrevious = true;
-        m_lapAt = m_tickBegin;
-        for (int i = 0; i < StCount; ++i)
-            m_current[i] = 0.0;
-        if (!m_started)
-        {
-            m_windowStart = m_tickBegin;
-            m_started = true;
-        }
-    }
-
-    void lap(Stage stage)
-    {
-        const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-        const double ms = std::chrono::duration<double, std::milli>(now - m_lapAt).count();
-        m_current[stage] += ms;
-        static const char* const names[] = { "game", "ai", "events", "players: update", "triggers", "objects", "physics", "collision",
-                                             "other", "players: physics", "players: collision" };
-        ::dice::hfe::mt::traceEnding(names[stage], static_cast<long long>(ms * 1.0e6));       // Core/Mt/JobTrace.h
-        m_lapAt = now;
-    }
-
-    void end()
-    {
-        lap(StOther);
-        const std::chrono::steady_clock::time_point end = m_lapAt;
-        const double ms = std::chrono::duration<double, std::milli>(end - m_tickBegin).count();
-        const int status = gameLogic ? gameLogic->getGameStatus() : -1;
-        ++m_ticks;
-        if (status == 1 && ms < 1000.0)
-        {
-            ++m_playing;
-            m_sumMs += ms;
-            m_tickMs.push_back(static_cast<float>(ms));                    // [TEMP] 004L
-            if (m_pendingGap >= 0.0 && m_pendingGap < 1000.0)
-                m_gapMs.push_back(static_cast<float>(m_pendingGap));
-            if (ms > m_maxMs)
-                m_maxMs = ms;
-            if (ms > 1000.0 / static_cast<double>(tickrate::ticksPerSecond()))
-                ++m_over;
-            for (int i = 0; i < StCount; ++i)
-                m_stageSum[i] += m_current[i];
-        }
-        else
-        {
-            ++m_notPlaying;
-            if (ms > m_longestNotPlayingMs)
-                m_longestNotPlayingMs = ms;
-        }
-        // The one-second windows: play only, so a map load does not count as a low tick rate.
-        if (status != 1 || ms >= 1000.0 || m_secondTicks == 0)
-        {
-            m_secondStart = end;
-            m_secondTicks = status == 1 && ms < 1000.0 ? 1 : 0;
-        }
-        else
-        {
-            ++m_secondTicks;
-            const double second = std::chrono::duration<double>(end - m_secondStart).count();
-            if (second >= 1.0)
-            {
-                const double rate = static_cast<double>(m_secondTicks - 1) / second;
-                if (m_lowAt[0] == '\0' || rate < m_lowRate)
-                {
-                    m_lowRate = rate;
-                    clockText(m_lowAt, sizeof(m_lowAt));
-                }
-                m_secondStart = end;
-                m_secondTicks = 1;
-            }
-        }
-        const bool logOn = ::dice::hfe::templog::enabled();
-        if (logOn && ms > 25.0)
-        {
-            char now[16];
-            clockText(now, sizeof(now));
-            std::fprintf(stderr,
-                         "[TEMP tick] slow tick %.2f ms (map %s, status %d): game %.2f, ai %.2f, events %.2f, "
-                         "players %.2f, triggers %.2f, objects %.2f, physics %.2f, collision %.2f, other %.2f | "
-                         "at %s | players update %.2f, physics %.2f, collision %.2f\n",
-                         ms, mapName().c_str(), status, m_current[StGame], m_current[StAi], m_current[StEvents],
-                         m_current[StPlayers] + m_current[StPlayersPhysics] + m_current[StPlayersCollision],
-                         m_current[StTriggers], m_current[StObjects],
-                         m_current[StPhysics], m_current[StCollision], m_current[StOther], now,
-                         m_current[StPlayers], m_current[StPlayersPhysics], m_current[StPlayersCollision]);
-            std::fflush(stderr);
-        }
-        const double window = std::chrono::duration<double>(end - m_windowStart).count();
-        if (window < 60.0)
-            return;
-        const std::chrono::steady_clock::time_point reportStart = std::chrono::steady_clock::now();   // what this report itself costs
-        double reportWorldMs = 0.0;
-        std::string report;                     // one write at the end, on a thread of its own
-        if (logOn)
-        {
-            const double n = m_playing ? static_cast<double>(m_playing) : 1.0;
-            // What the world holds now, to see whether tick time follows something piling up.
-            unsigned int objects = 0, projectiles = 0, soldiers = 0, vehicles = 0, alive = 0;
-            if (world::objectManager)
-            {
-                std::unordered_map<const void*, char> kinds;               // per template
-                const std::map<unsigned int, world::IObject*>& all =
-                    world::objectManager->getAllObjectsFromGrid();
-                objects = static_cast<unsigned int>(all.size());
-                for (std::map<unsigned int, world::IObject*>::const_iterator it = all.begin();
-                     it != all.end(); ++it)
-                {
-                    world::IObject* const object = it->second;
-                    if (!object)
-                        continue;
-                    // The kind is the same for all objects of a template: ask once.
-                    const void* const objectTemplate = object->getTemplate();
-                    std::pair<std::unordered_map<const void*, char>::iterator, bool> kind =
-                        kinds.insert(std::make_pair(objectTemplate, '-'));
-                    if (kind.second || !objectTemplate)
-                        kind.first->second = object->queryInterface(world::IID_IProjectileObject) ? 'p'
-                            : objectTemplate && object->getTemplate()->getClassID() == world::CID_SoldierTemplate ? 's'
-                            : object->queryInterface(world::IID_IPlayerControlObject) ? 'v' : '-';
-                    if (kind.first->second == 'p')
-                        ++projectiles;
-                    else if (kind.first->second == 's')
-                        ++soldiers;
-                    else if (kind.first->second == 'v')
-                        ++vehicles;
-                }
-            }
-            const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
-            for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
-                if (*it && (*it)->getIsAlive())
-                    ++alive;
-            reportWorldMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reportStart).count();
-            char now[16];
-            clockText(now, sizeof(now));
-            ::dice::hfe::serverstats::append(report,
-                         "[TEMP tick] %.1f s: %.1f ticks/s (target %d), map %s, players %u | playing %u ticks: "
-                         "avg %.2f ms, max %.2f ms, over budget %u | ai %.2f, game %.2f, events %.2f, "
-                         "players %.2f, triggers %.2f, objects %.2f, physics %.2f, collision %.2f, other %.2f | "
-                         "not playing %u ticks, longest %.0f ms | world: objects %u, projectiles %u, "
-                         "soldiers %u, vehicles %u, alive players %u | at %s | lowest 1 s %.1f ticks/s at %s | "
-                         "players update %.2f, physics %.2f, collision %.2f\n",
-                         window, static_cast<double>(m_ticks) / window, tickrate::ticksPerSecond(),
-                         mapName().c_str(), static_cast<unsigned int>(world::playerManager->getPlayers().size()),
-                         m_playing, m_sumMs / n, m_maxMs, m_over,
-                         m_stageSum[StAi] / n, m_stageSum[StGame] / n, m_stageSum[StEvents] / n,
-                         (m_stageSum[StPlayers] + m_stageSum[StPlayersPhysics] + m_stageSum[StPlayersCollision]) / n,
-                         m_stageSum[StTriggers] / n, m_stageSum[StObjects] / n,
-                         m_stageSum[StPhysics] / n, m_stageSum[StCollision] / n, m_stageSum[StOther] / n,
-                         m_notPlaying, m_longestNotPlayingMs,
-                         objects, projectiles, soldiers, vehicles, alive, now,
-                         m_lowRate, m_lowAt[0] ? m_lowAt : "-",
-                         m_stageSum[StPlayers] / n, m_stageSum[StPlayersPhysics] / n,
-                         m_stageSum[StPlayersCollision] / n);
-        }
-        std::string stats;
-        {
-            char at[16];
-            clockText(at, sizeof(at));
-            ::dice::hfe::serverstats::report(at, window, logOn ? &stats : 0);
-        }
-        if (logOn)
-        {
-            MinuteText* const text = new MinuteText;
-            text->head.swap(report);
-            text->tail.swap(stats);
-            text->tick.swap(m_tickMs);
-            text->gap.swap(m_gapMs);
-            ::dice::hfe::serverstats::append(text->tail, "[TEMP tick] the report took %.1f ms of the server's time: world count %.1f\n",
-                         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reportStart).count(),
-                         reportWorldMs);
-            ::dice::hfe::serverstats::append(text->tail, "[TEMP tickpace] caught-up ticks %u, frames without a tick %u\n",
-                                             s_ticksCaughtUp, s_framesWithoutTick);
-            s_ticksCaughtUp = 0;
-            s_framesWithoutTick = 0;
-            if (m_writer.joinable())
-                m_writer.join();                                           // a minute ago: ended long since
-            m_writer = std::thread(&TickHealth::writeMinute, text);
-        }
-        m_tickMs.clear();
-        m_gapMs.clear();
-        m_windowStart = end;
-        m_ticks = 0;
-        m_playing = 0;
-        m_sumMs = 0.0;
-        m_maxMs = 0.0;
-        m_over = 0;
-        m_notPlaying = 0;
-        m_longestNotPlayingMs = 0.0;
-        m_lowRate = 0.0;
-        m_lowAt[0] = '\0';
-        for (int i = 0; i < StCount; ++i)
-            m_stageSum[i] = 0.0;
-    }
-
-private:
-    // [TEMP] 004L: the tick time and the tick start interval of the playing ticks of the minute, as percentiles.
-    static double percentile(const std::vector<float>& sorted, double fraction)
-    {
-        if (sorted.empty())
-            return 0.0;
-        const size_t index = static_cast<size_t>(fraction * static_cast<double>(sorted.size() - 1) + 0.5);
-        return static_cast<double>(sorted[index]);
-    }
-    struct MinuteText { std::string head, tail; std::vector<float> tick, gap; };
-    static void writeMinute(MinuteText* text)
-    {
-        reportDistribution(text->head, text->tick, text->gap);
-        text->head += text->tail;
-        std::fwrite(text->head.data(), 1, text->head.size(), stderr);
-        std::fflush(stderr);
-        delete text;
-    }
-    static void reportDistribution(std::string& out, std::vector<float>& tick, std::vector<float>& gap)
-    {
-        std::sort(tick.begin(), tick.end());
-        std::sort(gap.begin(), gap.end());
-        double gapMean = 0.0, gapDeviation = 0.0;
-        for (size_t i = 0; i < gap.size(); ++i)
-            gapMean += gap[i];
-        if (!gap.empty())
-            gapMean /= static_cast<double>(gap.size());
-        for (size_t i = 0; i < gap.size(); ++i)
-            gapDeviation += (gap[i] - gapMean) * (gap[i] - gapMean);
-        if (!gap.empty())
-            gapDeviation = std::sqrt(gapDeviation / static_cast<double>(gap.size()));
-        char now[16];
-        clockText(now, sizeof(now));
-        ::dice::hfe::serverstats::append(out,
-                     "[TEMP tickdist] %u playing ticks: tick ms p50 %.2f p95 %.2f p99 %.2f p99.9 %.2f max %.2f | "
-                     "start interval ms mean %.2f sd %.2f p50 %.2f p99 %.2f p99.9 %.2f max %.2f | at %s\n",
-                     static_cast<unsigned int>(tick.size()), percentile(tick, 0.50), percentile(tick, 0.95),
-                     percentile(tick, 0.99), percentile(tick, 0.999), percentile(tick, 1.0),
-                     gapMean, gapDeviation, percentile(gap, 0.50), percentile(gap, 0.99), percentile(gap, 0.999),
-                     percentile(gap, 1.0), now);
-    }
-
-    /// Local wall-clock time as HH:MM:SS, to match a line with what was seen in the game.
-    static void clockText(char* out, size_t size)
-    {
-        const std::time_t t = std::time(0);
-        const std::tm* const local = std::localtime(&t);
-        if (!local || !std::strftime(out, size, "%H:%M:%S", local))
-            out[0] = '\0';
-    }
-
-    static std::string mapName()
-    {
-        return game ? game->getCurrentMapName() : std::string("?");
-    }
-
-    std::chrono::steady_clock::time_point m_windowStart;
-    std::chrono::steady_clock::time_point m_tickBegin;
-    std::chrono::steady_clock::time_point m_lapAt;
-    unsigned int m_ticks;
-    unsigned int m_playing;
-    double       m_sumMs;
-    double       m_maxMs;
-    unsigned int m_over;
-    unsigned int m_notPlaying;
-    double       m_longestNotPlayingMs;
-    double       m_stageSum[StCount];
-    double       m_current[StCount];
-    bool         m_started;
-    std::chrono::steady_clock::time_point m_secondStart;   // the running one-second window
-    unsigned int m_secondTicks;
-    double       m_lowRate;                                // lowest one-second rate of the report
-    char         m_lowAt[16];                              // its wall-clock time, empty: none yet
-    std::vector<float> m_tickMs;                           // [TEMP] 004L playing ticks of the minute
-    std::vector<float> m_gapMs;                            // [TEMP] 004L start-to-start intervals of those
-    std::chrono::steady_clock::time_point m_previousBegin;
-    bool         m_havePrevious = false;
-    double       m_pendingGap = -1.0;
-    std::thread  m_writer;                                 // writes the minute report
-};
-
-TickHealth& tickHealth()
-{
-    static TickHealth value;
-    return value;
-}
 
 } // namespace
 
 bool GameServer::simulateFrame(float dt)
 {
-    tickHealth().begin();   // [TEMP]
-    struct TickHealthScope   // [TEMP] reports the tick on every return path
-    {
-        ~TickHealthScope() { tickHealth().end(); }
-    } tickHealthScope;
     gameLogic->update(dt);                                      // +0x20
-    tickHealth().lap(TickHealth::StGame);                       // [TEMP]
 #if DEDICATED
     const bool aiDone = g_aiRanAhead;                           // openbf2.mt.aiThread: the last send stage ran this pass
     g_aiRanAhead = false;
@@ -3139,36 +2778,26 @@ bool GameServer::simulateFrame(float dt)
             ai::aiInstance()->update(static_cast<double>(dt));
 #endif
     }
-    tickHealth().lap(TickHealth::StAi);                         // [TEMP]
 #if !DEDICATED
     // BF2.exe 0x4CF4BF..0x4CF4D1: the simulation HUD step precedes event processing.
     if (!isDedicated())
         static_cast<HudInformationLayer*>(g_hudInformationLayer)->update(dt);
 #endif
     eventManager->processEvents(dt);                            // +0x20
-    tickHealth().lap(TickHealth::StEvents);                     // [TEMP]
     simulatePlayersUpdate(dt);
-    tickHealth().lap(TickHealth::StPlayers);                    // [TEMP]
     if (gameLogic->getGameStatus() != 4)
     {
         updateTriggerManager(dt);
         updateTriggerableManager(dt);
-        tickHealth().lap(TickHealth::StTriggers);               // [TEMP]
         world::objectManager->updateObjects(dt, static_cast<world::UpdateFreqencyType>(0), 3);
-        tickHealth().lap(TickHealth::StObjects);                // [TEMP]
         simulatePlayersPhysics(dt);
-        tickHealth().lap(TickHealth::StPlayersPhysics);         // [TEMP]
         world::physicsNodeManager->update(dt, 0, 0);
-        tickHealth().lap(TickHealth::StPhysics);                // [TEMP]
         world::responsePhysicsManager->resetCachedCollisionObjects();
         updateWorldCollision(dt);
         world::responsePhysicsManager->resetCachedCollisionObjects();
-        tickHealth().lap(TickHealth::StCollision);              // [TEMP]
         simulatePlayersCollisions(dt);
-        tickHealth().lap(TickHealth::StPlayersCollision);       // [TEMP]
         world::physicsNodeManager->postFrameUpdate();
         world::responsePhysicsManager->postFrameUpdate();
-        tickHealth().lap(TickHealth::StPhysics);                // [TEMP]
         updatePortals(dt);
     }
     ++m_frameCount;                                             // +0x60
@@ -4197,8 +3826,6 @@ bool GameServer::simulatePlayerPhysics(world::IPlayer* player, float dt)
     {
         if (world::IObject* vehicle = player->getVehicle())
         {
-            const ::dice::hfe::detaillog::Scope detail(::dice::hfe::detaillog::KindPhysics,   // [TEMP]
-                vehicle->getTemplate(), vehicle->getTemplate()->getName());
             performMobilePhysicsUpdate(dt, vehicle, false);
         }
     }
@@ -4212,11 +3839,6 @@ void GameServer::simulatePlayerCollisions(world::IPlayer* player, float dt)
 
     player->setHasSimulatedFrame(false);            // before the vehicle test - see the block
 
-    world::IObject* const detailObject = player->getVehicle();   // [TEMP]
-    static const std::string onFoot("(no vehicle)");
-    const ::dice::hfe::detaillog::Scope detail(::dice::hfe::detaillog::KindCollision,
-        detailObject ? static_cast<const void*>(detailObject->getTemplate()) : &onFoot,
-        detailObject ? detailObject->getTemplate()->getName() : onFoot);
     if (world::IObject* vehicle = player->getVehicle())
         performMobileCollisionUpdate(dt, vehicle, false);   // a tail call in the ELF
 }
@@ -4231,12 +3853,9 @@ void GameServer::simulatePlayersPhysics(float dt)
 
 void GameServer::simulatePlayersCollisions(float dt)
 {
-    ::dice::hfe::collsplit::data().active = true;                                // [TEMP]
     {
-        const ::dice::hfe::collsplit::Scope total(::dice::hfe::collsplit::Total);             // [TEMP]
         const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
         {
-            const ::dice::hfe::collsplit::Scope prefill(::dice::hfe::collsplit::Prefill);        // [TEMP]
             for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
                 if (*it && (*it)->getHasSimulatedFrame())
                     world::terrainPrefillAdd((*it)->getVehicle());
@@ -4246,10 +3865,6 @@ void GameServer::simulatePlayersCollisions(float dt)
             simulatePlayerCollisions(*it, dt);
         world::terrainPrefillClear();
     }
-    ::dice::hfe::collsplit::data().active = false;                               // [TEMP]
-    unsigned long long prefillUsed = 0, prefillMissed = 0;                        // [TEMP]
-    world::terrainPrefillTakeCounts(prefillUsed, prefillMissed);
-    ::dice::hfe::collsplit::endTick(::dice::hfe::templog::enabled(), prefillUsed, prefillMissed);
 }
 
 // : only in a bots game - the portal manager's update (vtable +0x40).

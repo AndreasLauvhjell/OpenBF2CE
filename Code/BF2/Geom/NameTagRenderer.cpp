@@ -24,7 +24,7 @@
 #include <cstring>
 #include <memory>
 #include <set>
-#include "../Core/PerfCache.h"   // [TEMP] 004C
+#include "../Core/PerfCache.h"
 
 namespace dice {
 namespace hfe {
@@ -146,7 +146,7 @@ const float kInverseTextureHeight = 0.0009765625f;   // flt_10221E20 = 1/1024
 } // anonymous namespace
 
 
-// [CHOSEN, not recovered] 004C openbf2.perf.cache.nametags: the draw closure looks its shader parameters up by
+// [CHOSEN, not recovered] openbf2.perf.cache.nametags: the draw closure looks its shader parameters up by
 // name before every draw and item (a std::string and a std::map search each). A handle stays the same object
 // for the life of its Effect, so it is kept here until the shared effect changes.
 struct NtCachedParameter
@@ -180,20 +180,14 @@ static dx9rend::ShaderParameter* ntParameter(dx9rend::Effect* effect, const char
             {
                 slot.name = name;
                 slot.parameter = dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string(name));
-                pc::done(pc::NameTags);
                 return slot.parameter;
             }
             if (slot.name == name || std::strcmp(slot.name, name) == 0)
             {
-                if (pc::verify()
-                    && slot.parameter != dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string(name)))
-                    pc::mismatch(pc::NameTags);
-                pc::skipped(pc::NameTags);
                 return slot.parameter;
             }
         }
     }
-    pc::done(pc::NameTags);
     return dx9rend::effectGetShaderParameterBorrowedTyped(effect, std::string(name));
 }
 
@@ -351,7 +345,7 @@ void NameTagRenderer::onRenderPathActivated(int path)
     // the shared effect and its six parameters (dword_10266D7C..D94)
     if (!s_effect)
     {
-        ntForgetParameters();                                        // [CHOSEN] 004C: a new effect
+        ntForgetParameters();                                        // [CHOSEN] a new effect
         s_effect = static_cast<dx9rend::Effect*>(dx9rend::shaderManagerGetEffect(
             dx9rend::g_shaderManager, "mods/xpack/shaders/Nametag"));
         // sub_1001E420 each: the caller-facing lookup that takes a reference. Order as shipped.

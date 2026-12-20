@@ -23,7 +23,6 @@
 #include <new>
 #if defined(_WIN32)
 #include <vfw.h>
-#include "DeviceStream.h"    // openbf2.mt.deviceThread
 #pragma comment(lib, "vfw32.lib")
 #endif
 
@@ -418,7 +417,7 @@ void MovieRenderer::captureFrame()
                            "hr=0x%08X", static_cast<unsigned int>(hr));
         isRecording = false;
     }
-    else if (deviceStreamSync(), FAILED(hr = D3DXLoadSurfaceFromSurface(surface, 0, 0, backBuffer, 0, 0,
+    else if (FAILED(hr = D3DXLoadSurfaceFromSurface(surface, 0, 0, backBuffer, 0, 0,
                                                     D3DX_FILTER_NONE, 0)))
     {
         ::renddx9abi::logf("MovieRenderer.cpp:110 MovieRenderer: Failed to copy frame to "

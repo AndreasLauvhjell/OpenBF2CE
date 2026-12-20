@@ -3,7 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
-#include "AtomicRef.h"      // 005 render 4: locked reference counts
+#include "AtomicRef.h"      // render 4: locked reference counts
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -19,7 +19,6 @@
 
 #include <new>
 #include <cstdio>
-#include "DeviceStream.h"    // openbf2.mt.deviceThread
 
 namespace dice {
 namespace hfe {
@@ -311,7 +310,6 @@ void textureFinalizeFromCode(EngineTexture*)
 
 TextureLockRecord* textureLock(EngineTexture* tex, unsigned int mip, unsigned int face)
 {
-    deviceStreamSync();     // [CHOSEN, not recovered] openbf2.mt.deviceThread
     TextureLockRecord* rec =
         static_cast<TextureLockRecord*>(::renddx9abi::engineAlloc(sizeof(TextureLockRecord)));
     if (rec)
@@ -380,7 +378,6 @@ TextureLockRecord* textureLock(EngineTexture* tex, unsigned int mip, unsigned in
 // PE 0x10014D30.
 bool textureUnlock(EngineTexture* tex, TextureLockRecord* rec)
 {
-    deviceStreamSync();
     if (tex->pool != 0)
     {
         void* itf = 0;
