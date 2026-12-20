@@ -1,53 +1,53 @@
-# Unattended smoke run of the renderers: for each one start a server and a client that joins it, wait, take a picture
-# of the screen, keep the logs and close both. Only the two processes it started are closed. UNTESTED in the game.
-# Run "015-build dx12-renderer.bat" first. Usage: powershell -File tools\gfx11\smoke-run.ps1 [-Seconds 90]
+# Unattended smoke run in the order pure D3DX9_43, DX11, DX12. It drives the existing start bats, so server, client,
+# shader cache parking and restore are the same as in a manual run. For each renderer it waits until the client has
+# run for -Seconds, takes a picture of the primary screen, closes the client (the bat then cleans up) and the server.
+# It closes only BF2 processes that run from the out folder of that bat. Build first: 013-build and 015-build.
+# Only with a free test window: nothing else of BF2 may run.
+# Usage: powershell -ExecutionPolicy Bypass -File tools\gfx11\smoke-run.ps1 [-Seconds 90] [-Only dx12]
 param(
     [int]$Seconds = 90,
-    [string[]]$Renderers = @('d3d9', 'dx11', 'dx12'),
-    [string]$Build = 'D:\OpenBF2\out\dx12-renderer\build\x86',
-    [string]$Game = 'D:\OpenBF2\Battlefield 2 Testing versions\OpenBF2CE',
-    [string]$Out = 'D:\OpenBF2\out\dx12-renderer\logs',
-    [int]$Port = 16732
+    [string[]]$Only = @('d3d9', 'dx11', 'dx12'),
+    [string]$Root = 'D:\OpenBF2',
+    [string]$Out = 'D:\OpenBF2\out\dx12-renderer\logs'
 )
 $ErrorActionPreference = 'Stop'
-$server = Join-Path $Build 'server\bin\bf2_w32ded.exe'
-$client = Join-Path $Build 'client\bin_client\BF2.exe'
-foreach ($file in $server, $client) { if (-not (Test-Path -LiteralPath $file)) { throw "not built: $file" } }
-if (Get-Process BF2, bf2_w32ded -ErrorAction SilentlyContinue) { throw 'a BF2 client or server already runs' }
+$runs = @{
+    d3d9 = @{ Bat = "$Root\013-start dx9-pure-43.bat";  Variant = '3'; Build = "$Root\out\dx9-pure-43\build" }
+    dx11 = @{ Bat = "$Root\015-start dx12-renderer.bat"; Variant = '2'; Build = "$Root\out\dx12-renderer\build" }
+    dx12 = @{ Bat = "$Root\015-start dx12-renderer.bat"; Variant = '3'; Build = "$Root\out\dx12-renderer\build" }
+}
+if (Get-Process BF2, bf2_w32ded, BF2Editor -ErrorAction SilentlyContinue) { throw 'BF2 or the editor already runs' }
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$shots = Join-Path $Out ('smoke-' + (Get-Date -Format yyyyMMdd-HHmmss))
+New-Item -ItemType Directory -Force $shots | Out-Null
 
-$settings = Join-Path $Game 'mods\lauvhjells\Settings'
-$config = Get-Content -LiteralPath (Join-Path $settings 'ServerSettings.con')
-$config += "sv.serverName `"OpenBF2 smoke`"", "sv.serverPort $Port", 'sv.internet 0', 'sv.punkBuster 0',
-    'sv.numPlayersNeededToStart 1', 'sv.coopBotCount 32'
-Set-Content -LiteralPath (Join-Path $settings 'smoke-serversettings.con') -Value $config -Encoding Ascii
-Set-Content -LiteralPath (Join-Path $settings 'smoke-maplist.con') -Value 'mapList.append dragon_valley gpm_coop 64' -Encoding Ascii
+function Get-Own($name, $build) { Get-Process $name -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$build\*" } }
 
-$stamp = Get-Date -Format yyyyMMdd-HHmmss
-foreach ($renderer in $Renderers) {
-    $run = Join-Path $Out "smoke-$stamp-$renderer"
-    New-Item -ItemType Directory -Force $run | Out-Null
-    $env:BF2_GFX_DX11 = [string][int]($renderer -eq 'dx11')
-    $env:BF2_GFX_DX12 = [string][int]($renderer -eq 'dx12')
-    $s = $null; $c = $null
+foreach ($renderer in $Only) {
+    $run = $runs[$renderer]
+    $bat = $null
+    $result = 'client did not start'
     try {
-        $s = Start-Process -FilePath $server -WorkingDirectory $Game -PassThru -RedirectStandardError "$run\server.log" `
-            -ArgumentList "+modPath mods/lauvhjells +ai 1 +config mods/lauvhjells/Settings/smoke-serversettings.con +mapList mods/lauvhjells/Settings/smoke-maplist.con +port $Port"
-        for ($i = 0; $i -lt 180 -and -not (Get-NetUDPEndpoint -LocalPort $Port -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
-        $c = Start-Process -FilePath $client -WorkingDirectory $Game -PassThru -RedirectStandardError "$run\client.log" `
-            -ArgumentList "+modPath mods/lauvhjells +fullscreen 0 +szx 1600 +szy 900 +multi 1 +joinServer 127.0.0.1 +port $Port +restart"
-        Start-Sleep $Seconds
-        $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
-        $graphics = [System.Drawing.Graphics]::FromImage($picture)
-        $graphics.CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
-        $picture.Save("$run\screen.png")
-        $graphics.Dispose(); $picture.Dispose()
-        "$renderer client alive: $(-not $c.HasExited)" | Tee-Object "$run\summary.txt"
+        # stdin is empty, so a stale-build question of the bat answers itself with "no" and pause returns
+        $bat = Start-Process cmd.exe -ArgumentList "/c `"`"$($run.Bat)`" $($run.Variant) < nul > `"$shots\$renderer-bat.log`" 2>&1`"" -PassThru
+        for ($i = 0; $i -lt 300 -and -not $bat.HasExited -and -not (Get-Own BF2 $run.Build); $i++) { Start-Sleep 1 }
+        if (Get-Own BF2 $run.Build) {
+            for ($i = 0; $i -lt $Seconds -and (Get-Own BF2 $run.Build); $i++) { Start-Sleep 1 }
+            $result = if (Get-Own BF2 $run.Build) { "client ran $Seconds s" } else { "client ended after $i s" }
+            $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+            $graphics = [System.Drawing.Graphics]::FromImage($picture)
+            $graphics.CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+            $picture.Save("$shots\$renderer.png")
+            $graphics.Dispose(); $picture.Dispose()
+        }
     }
     finally {
-        foreach ($p in $c, $s) { if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -Force } }
-        $log = Join-Path $Game 'RendDX9Rebuilt.log'
-        if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log $run -Force }
+        Get-Own BF2 $run.Build | Stop-Process -Force
+        if ($bat) { $bat.WaitForExit(60000) | Out-Null }
+        Get-Own bf2_w32ded $run.Build | Stop-Process -Force
+        "$renderer $result" | Tee-Object -FilePath "$shots\summary.txt" -Append
+        Start-Sleep 5
     }
 }
+"pictures and summary: $shots"
