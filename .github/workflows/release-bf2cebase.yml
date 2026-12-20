@@ -1,0 +1,147 @@
+# BF2CE base release: builds the x64 client and x64 dedicated server on a GitHub runner and
+# packages them with the bf2ce-base mod and OpenAL Soft. No retail file is included.
+# Start it by hand (Actions > "BF2CE base release" > Run workflow) or by publishing a release.
+# The ZIP is a workflow artifact; on a published release it is also attached to the release.
+# There is no signing step: the programs stay unsigned.
+name: BF2CE base release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version text for the file name (empty = short commit id)
+        type: string
+        default: ''
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bf2cebase-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    name: Windows x64 client, server and package
+    runs-on: windows-2022
+    timeout-minutes: 150
+    # Write access is only used by the step that attaches files to a published release.
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: cmd
+    env:
+      BF2_PYTHON_OUT: ${{ github.workspace }}/out/ci-python/x64
+      BUILD_DIR: out/build/bf2cebase-x64
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+      # /O2 for the plugin DLLs that Code/Build/*.cmd compile (RendDX9, BF2Audio, SwiffPlayer).
+      # The main programs use the Release preset, which is already /O2.
+      BF2_PLUGIN_OPT: /O2
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Build the embedded Python runtime
+        run: call Code\Build\python\build_python.cmd x64
+
+      - name: Configure (preset msvc-x64, Release)
+        run: |
+          call Code\Build\vsdevcmd.cmd x64
+          if errorlevel 1 exit /b 1
+          cmake --preset msvc-x64 -B %BUILD_DIR% -DBF2_FRONTIER_DEFAULT_CONTINUE=ON -DBF2_GAME_DIR:PATH="%GITHUB_WORKSPACE%/out/no-game-content" -DBF2_DICE_PY_LIB:FILEPATH="%BF2_PYTHON_OUT%/dice_py.lib" -DBF2_DICE_PY_DLL:FILEPATH="%BF2_PYTHON_OUT%/dice_py.dll"
+
+      # The client needs D3DX 25: the April 2005 DirectX SDK, or the D3DX fallback of Code/Build/dxsdk.cmd.
+      # This workflow has no result without the client, so a missing source fails the run.
+      - name: Check the D3DX source
+        run: |
+          call Code\Build\vsdevcmd.cmd x64
+          if errorlevel 1 exit /b 1
+          call Code\Build\dxsdk.cmd x64 fallback
+          if errorlevel 1 (
+            echo ::error title=No D3DX source::Neither the April 2005 DirectX SDK nor the D3DX fallback is usable.
+            exit /b 1
+          )
+
+      - name: Build the dedicated server and the AI library
+        run: |
+          call Code\Build\vsdevcmd.cmd x64
+          if errorlevel 1 exit /b 1
+          cmake --build %BUILD_DIR% --target bf2_w64ded
+
+      - name: Build the client with its plugins
+        run: |
+          call Code\Build\vsdevcmd.cmd x64
+          if errorlevel 1 exit /b 1
+          cmake --build %BUILD_DIR% --target bf2_client
+
+      - name: Restore the OpenAL Soft build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/build/bf2cebase-x64/openal-soft
+          key: openal-soft-x64-${{ hashFiles('Code/Build/build_openal_soft.py', 'Code/Build/openal-soft-patches/**') }}
+
+      - name: Build OpenAL Soft for the client
+        run: |
+          call Code\Build\vsdevcmd.cmd x64
+          if errorlevel 1 exit /b 1
+          python Code/Build/build_openal_soft.py --arch x64 --stage-dir %BUILD_DIR%/openal-soft --work-dir out/openal-soft-work --client-dir %BUILD_DIR%/bin_client
+
+      - name: Package the programs
+        run: |
+          call Code\Build\vsdevcmd.cmd x64
+          if errorlevel 1 exit /b 1
+          python Code/Build/package_release.py --platform windows-x64 --build-dir %BUILD_DIR% --output-dir out/packages --revision "%GITHUB_SHA%" --repository "%GITHUB_REPOSITORY%"
+
+      - name: Assemble the BF2CE base ZIP
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $version = if ($env:RELEASE_TAG) { $env:RELEASE_TAG } elseif ($env:INPUT_VERSION) { $env:INPUT_VERSION } else { $env:GITHUB_SHA.Substring(0, 8) }
+          $version = $version -replace '[^A-Za-z0-9._-]', '-'
+          python tools/ci/assemble_bf2cebase_release.py --packages out/packages --mod mods/bf2ce-base --output out/bf2cebase-release --version $version --revision $env:GITHUB_SHA --repository $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "BF2CE_ZIP=bf2cebase-$version-windows-x64.zip" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+
+      - name: Upload the ZIP as a workflow artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bf2cebase-windows-x64
+          path: |
+            out/bf2cebase-release/*.zip
+            out/bf2cebase-release/*.sha256
+            out/bf2cebase-release/*.tar.bz2
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Attach the files to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          $files = Get-ChildItem out/bf2cebase-release -File | ForEach-Object { $_.FullName }
+          gh release upload $env:RELEASE_TAG @files --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bf2cebase-diagnostics
+          path: |
+            out/ci-python/**/*.log
+            out/build/bf2cebase-x64/CMakeFiles/CMakeConfigureLog.yaml
+            Code/Build/obj_*_native/*.log
+          if-no-files-found: ignore
+          retention-days: 7
