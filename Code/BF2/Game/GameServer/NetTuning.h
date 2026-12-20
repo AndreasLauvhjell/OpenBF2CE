@@ -96,7 +96,7 @@ void setLatencyCompExtra(float seconds);
 void setLatencyCompExtraBase(float seconds);
 void setLatencyCompExtraPerTick(float seconds);
 
-// openbf2.sv.tickRate (30, 60 or 120; default 30): [CHOSEN, not recovered] the simulation tick rate
+// openbf2.sv.tickRate (30, 60, 120 or 240; default 30): [CHOSEN, not recovered] the simulation tick rate
 // (Core/SimulationTickRate.h). Only the settings file run by init can set it; later sets are logged
 // and ignored. Clients without the OpenBF2 connect marker are refused when it is not 30.
 int  tickRate();

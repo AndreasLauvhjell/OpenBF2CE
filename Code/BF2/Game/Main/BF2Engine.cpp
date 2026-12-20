@@ -2796,6 +2796,13 @@ void BF2Engine::setMenuActive(bool active) { menuActive = active; }
 // and reports with the recovered string. [CHOSEN] void return (no path materialises a value).
 void BF2Engine::recordDemo(const std::string& name)
 {
+    // [CHOSEN, not recovered] A demo is recorded and played at 30 Hz only (Demo uses the retail tick).
+    if (!tickrate::isRetailRate())
+    {
+        io::mainConsole->output("Demo recording is only possible at 30 Hz (openbf2.sv.tickRate "
+                                + std::to_string(tickrate::ticksPerSecond()) + ").");
+        return;
+    }
     if (gameLogic && gameLogic->isServer())
     {
         demo->recordDemo(game, name, bf2Console);

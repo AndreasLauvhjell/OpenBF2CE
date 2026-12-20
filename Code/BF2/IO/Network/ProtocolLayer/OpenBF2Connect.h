@@ -26,6 +26,7 @@ const unsigned int kVersion = 1;
 const unsigned int kRate30  = 1u << 0;
 const unsigned int kRate60  = 1u << 1;
 const unsigned int kRate120 = 1u << 2;
+const unsigned int kRate240 = 1u << 3;
 
 // Request extension: magic (32), version (8), supported-rate mask (8).
 const unsigned int kRequestBits = 48;
@@ -36,13 +37,13 @@ const unsigned int kAcceptBits  = 48;
 inline unsigned int rateBit(int ticksPerSecond)
 {
     return ticksPerSecond == 30 ? kRate30 : ticksPerSecond == 60 ? kRate60
-         : ticksPerSecond == 120 ? kRate120 : 0u;
+         : ticksPerSecond == 120 ? kRate120 : ticksPerSecond == 240 ? kRate240 : 0u;
 }
 
 /// Client: appends the marker and the rates this client supports to a connect request.
 inline void writeRequest(BitStream* stream)
 {
-    unsigned int magic = kMagic, version = kVersion, rates = kRate30 | kRate60 | kRate120;
+    unsigned int magic = kMagic, version = kVersion, rates = kRate30 | kRate60 | kRate120 | kRate240;
     stream->writeBits(&magic, 32);
     stream->writeBits(&version, 8);
     stream->writeBits(&rates, 8);

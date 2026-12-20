@@ -275,7 +275,7 @@ const char* profileName()         { return state().profile == PROFILE_OPENBF2 ? 
 
 int updateRate()
 {
-    // At most one packet per tick (30, 60 or 120 per second); the openbf2 profile default is the cap.
+    // At most one packet per tick (30, 60, 120 or 240 per second); the openbf2 profile default is the cap.
     // openbf2.sv.updateRate can set it lower, e.g. for a full server.
     const int cap   = tickrate::ticksPerSecond();
     const int value = pick(state().updateRate, 0, cap);
@@ -297,7 +297,7 @@ void setTickRate(int ticksPerSecond)
     }
     if (!tickrate::setTicksPerSecond(ticksPerSecond))
     {
-        report("tickRate " + std::to_string(ticksPerSecond) + " is not supported (30, 60 or 120) - ignored");
+        report("tickRate " + std::to_string(ticksPerSecond) + " is not supported (30, 60, 120 or 240) - ignored");
         return;
     }
     report("tickRate " + std::to_string(ticksPerSecond) + " Hz");
