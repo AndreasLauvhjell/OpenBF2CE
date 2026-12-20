@@ -68,7 +68,11 @@ bool CombatArea::checkPositionPolygon(const Vec3& position) const
         return false;
 
     // [CHOSEN, not recovered] openbf2.mt.areaLean: the same walk over a plain pointer to the corners.
+#if defined(_MSC_VER)   // SSE2 floats: bit-identical. The Linux x87 build keeps the original walk.
     if (::dice::hfe::mt::value(::dice::hfe::mt::AreaLean) != 0)
+#else
+    if (false)
+#endif
     {
         const Vec2* const points = &m_points.front();
         const float positionX = position.x;
