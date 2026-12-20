@@ -1,5 +1,6 @@
 // Client-only game loop and network session.
 #include "GameClient.h"
+#include "../Main/ClientSettingsFile.h"   // [CHOSEN, not recovered] openbf2-clientsettings.con
 #include "../PunkBuster/PbGlue.h"
 #if !DEDICATED
 
@@ -376,6 +377,8 @@ bool GameClient::load()
     eventManager->postEvent(ECCore, 3, 0, 0.0f);
     eventManager->postEvent(ECCore, 7, 0, 0.0f);
     io::fileManager->setFileResolveMode(resolveMode2);
+    // [CHOSEN, not recovered] After the level's own .con files, so the player's settings win.
+    client_settings_file::run();
     return true;
 }
 
