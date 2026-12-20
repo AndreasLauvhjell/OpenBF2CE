@@ -523,6 +523,7 @@ BF2_MT_CONSOLE("mt.tagParked", TagParked)
 BF2_MT_CONSOLE("mt.fastStart", FastStart)
 BF2_MT_CONSOLE("mt.loadAhead", LoadAhead)
 BF2_MT_CONSOLE("mt.drawLean", DrawLean)
+BF2_MT_CONSOLE("mt.queryLoops", QueryLoops)
 
 // [CHOSEN, not recovered] openbf2.input.spreadMouseTicks <0|1> (IO/Input/MouseTickScale.h). Default 1.
 BF2_CONSOLE_PROPERTY_FN_NAMED("input.spreadMouseTicks", bool, true, ::dice::hfe::io::mousetick::spreadMouseTicks(),

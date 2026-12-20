@@ -538,7 +538,58 @@ void BinTreeCuller::getObjects(const Vec3& centre, float radius,
     m_queryOrigin = centre;
     m_queryRadius = radius;
     m_queryOut = &out;
+    if (::dice::hfe::mt::value(::dice::hfe::mt::QueryLoops) != 0)
+    {
+        getObjectsByOriginAndRadiusLoop();
+        return;
+    }
     getObjectsByOriginAndRadius(m_root);
+}
+
+// [CHOSEN, not recovered] openbf2.mt.queryLoops: getObjectsByOriginAndRadius as one loop. The left branch first, then
+// the right one, so the objects come in the same order; the distance is the same sum in the same order. A tree deeper
+// than the list of waiting branches finishes that part in the recursive walk.
+void BinTreeCuller::getObjectsByOriginAndRadiusLoop()
+{
+    const int kWaiting = 128;
+    Node* waiting[kWaiting];
+    int count = 0;
+    const float originX = m_queryOrigin.x;
+    const float originY = m_queryOrigin.y;
+    const float originZ = m_queryOrigin.z;
+    const float queryRadius = m_queryRadius;
+    ObjectPredicator* const predicator = m_queryPredicator;
+    std::vector<IObject*>& out = *m_queryOut;
+    Node* node = m_root;
+    for (;;)
+    {
+        const float combinedRadius = queryRadius + node->radius;
+        const float x = originX - node->position.x;
+        const float y = originY - node->position.y;
+        const float z = originZ - node->position.z;
+        if (!(x * x + y * y + z * z > combinedRadius * combinedRadius))
+        {
+            if (node->left)
+            {
+                if (count < kWaiting)
+                {
+                    waiting[count++] = node->right;
+                    node = node->left;
+                    continue;
+                }
+                getObjectsByOriginAndRadius(node);
+            }
+            else
+            {
+                IObject* const object = node->payload.object;
+                if (!predicator || predicator->predicate(object))
+                    out.push_back(object);
+            }
+        }
+        if (count == 0)
+            return;
+        node = waiting[--count];
+    }
 }
 
 void BinTreeCuller::appendGetObjects(const Vec3& centre, float radius,

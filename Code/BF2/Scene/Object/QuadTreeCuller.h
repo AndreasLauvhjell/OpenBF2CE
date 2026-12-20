@@ -89,6 +89,7 @@ private:
     unsigned int insertObject(Node* node);
     void freeNode(Node* node);
     void getPosAndRadiusObjects(Node* node);
+    void getPosAndRadiusObjectsLoop();          // openbf2.mt.queryLoops
     void getBoxObjects(Node* node);
     void getDirectionObjects(Node* node);
     // The frustum walk - all names attested, all four .
