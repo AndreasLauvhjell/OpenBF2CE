@@ -1174,10 +1174,11 @@ struct Replayer final : CommandSink {
         D3D12Buffer* b = static_cast<D3D12Buffer*>(buffer);
         if (!b) return 0;
         if (b->dynamic) return b->current.resource->GetGPUVirtualAddress();
-        auto state = device.bufferStates_.find(b->resource.Get());
-        if (state != device.bufferStates_.end() && state->second == D3D12_RESOURCE_STATE_COPY_DEST) {
-            device.barrier(b->resource.Get(), state->second, kVertexRead);
-            state->second = kVertexRead;
+        // always an explicit state: a later copy in the same list needs a barrier from a known one
+        auto found = device.bufferStates_.emplace(b->resource.Get(), D3D12_RESOURCE_STATE_COMMON).first;
+        if (found->second != kVertexRead) {
+            device.barrier(b->resource.Get(), found->second, kVertexRead);
+            found->second = kVertexRead;
         }
         return b->resource->GetGPUVirtualAddress();
     }
