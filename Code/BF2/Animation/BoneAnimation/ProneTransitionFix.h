@@ -6,7 +6,8 @@
 // AnimationSystem::setTriggerPose starts the get-up players at full weight.
 //
 // Switch: openbf2.anim.proneTransitionFix (client), openbf2.sv.anim.proneTransitionFix (dedicated
-// server), Game/Main/OpenBF2AnimConsole.cpp. Default 1 = fixed, 0 = retail.
+// server), Game/Main/OpenBF2AnimConsole.cpp. Client default 1 = fixed, 0 = retail. Server default 0
+// (retail pose for hit tests), 1 = fixed.
 
 #ifndef ANIMATION_BONEANIMATION_PRONETRANSITIONFIX_H
 #define ANIMATION_BONEANIMATION_PRONETRANSITIONFIX_H
@@ -17,7 +18,13 @@ namespace prone_transition {
 
 inline bool& enabledRef()
 {
+    // Client image: on. Dedicated server image: off, so the server's hit-test pose stays as retail.
+    // The server switch (openbf2.sv.anim.proneTransitionFix 1) turns it on there.
+#if DEDICATED
+    static bool on = false;
+#else
     static bool on = true;
+#endif
     return on;
 }
 

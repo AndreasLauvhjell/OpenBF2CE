@@ -17,7 +17,8 @@ const char* const kAnimConsoleTag = "openbf2.anim.console";
 // splits an object name at the first dot.
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 
-// 0/1: get up from prone without the new pose flashing first (1, default) or as retail (0).
+// 0/1: get up from prone without the new pose flashing first, or as retail (0). Client default 1,
+// dedicated server default 0.
 #if DEDICATED
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.anim.proneTransitionFix", bool, true,
                               ::dice::anim::prone_transition::enabled(),
