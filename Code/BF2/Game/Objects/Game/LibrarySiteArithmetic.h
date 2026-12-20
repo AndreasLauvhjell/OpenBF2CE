@@ -1,5 +1,6 @@
 // [INFERRED] Placement of dedicated ELF expressions surrounding library calls.
 #pragma once
+#include "../../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick rate
 #include "TraversalArithmetic.h"
 #if DEDICATED && !defined(_MSC_VER)
 namespace dice { namespace hfe { namespace world { namespace library_site_arithmetic {
@@ -51,7 +52,7 @@ inline EntryDistance entryDistance(const Vec3& midpoint,const Vec3& position)
 }
 // ELF 081CD4F2..081CD529: clamp the live quotient, including unordered passthrough.
 inline float uavArgument(float speed,float radius)
-{ return store(clamp(div(wide(speed),mul(wide(radius),wide(30))),wide(-1),wide(1))); }
+{ return store(clamp(div(wide(speed),mul(wide(radius),wide(tickrate::ticksPerSecondF()))),wide(-1),wide(1))); }
 inline Real uavRadius(float radius,float& saved)
 { const Real value=add(wide(5),wide(radius));saved=store(value);return value; }
 // ELF 081CD5A3..081CD5AD / 081CD647..081CD657: compare live, select old on unordered, then store.

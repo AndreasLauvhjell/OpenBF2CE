@@ -133,7 +133,7 @@ bool ReplenishCollisionComp::handleCollision(IObject* target, const Vec3& veloci
             // ELF 0x08289A1D..0x08289A46: launch tick loads exactly
             // before adding 30 and storing; the current tick never spills.
             const float rejectUntil = bf2x87::store(bf2x87::add(
-                bf2x87::wide(static_cast<unsigned int>(projectile->m_dword1BC)),bf2x87::wide(30)));
+                bf2x87::wide(static_cast<unsigned int>(projectile->m_dword1BC)),bf2x87::wide(tickrate::ticksPerSecondF())));
             if (bf2x87::quietGreater(bf2x87::wide(rejectUntil),
                     bf2x87::wide(static_cast<unsigned int>(WorldPref::getTickCount()))))
 #else
