@@ -48,6 +48,7 @@
     <div class="panel box" id="profile">
         <h2>LOGIN</h2>
         <div class="loggedout-only">
+            <div class="row header profilehead"><span class="status">Status</span><span class="name">Player name</span></div>
             <div id="profiles" class="scroll list"></div>
             <div class="option"><label>Password (online profile)</label><input type="password" class="text" id="loginpassword"/></div>
             <div class="option"><label>New offline profile</label><input type="text" class="text" id="profilename" maxlength="24"/></div>
@@ -139,83 +140,89 @@
 
     <div class="panel" id="multiplayer">
         <h2>SERVERS</h2>
+        <div id="browsing"></div>
         <div class="left">
-        <div class="tools">
-            <button onclick="confirm clearhistory">CLEAR HISTORY</button>
-            <span id="browsing"></span>
-        </div>
-        <div class="tools">
-            <span>Search:</span>
-            <input type="text" class="text short" id="search"/>
-            <span>Max ping:</span>
-            <input type="text" class="text tiny" id="maxping"/>
-        </div>
-        <div class="tools">
-            <span>Hide:</span>
-            <button id="filter-full" onclick="filter full">Full</button>
-            <button id="filter-empty" onclick="filter empty">Empty</button>
-            <button id="filter-password" onclick="filter password">Password</button>
-            <button id="filter-favourites" onclick="filter favourites">Not favourites</button>
-        </div>
-        <div class="tools">
-            <span>Only:</span>
-            <button id="require-conquest" onclick="require conquest">Conquest</button>
-            <button id="require-coop" onclick="require coop">Co-op</button>
-            <button id="require-size16" onclick="require size16">16</button>
-            <button id="require-size32" onclick="require size32">32</button>
-            <button id="require-size64" onclick="require size64">64</button>
-            <button id="require-ranked" onclick="require ranked">Ranked</button>
-            <button id="require-dedicated" onclick="require dedicated">Dedicated</button>
-            <button id="require-punkbuster" onclick="require punkbuster">PunkBuster</button>
-            <button id="require-voip" onclick="require voip">Voice</button>
-            <button id="require-bots" onclick="require bots">Bots</button>
-            <button id="require-pure" onclick="require pure">Pure</button>
-            <button id="require-autorecord" onclick="require autorecord">Records demos</button>
-        </div>
-        <div class="row header">
-            <span class="star"></span><button class="name" onclick="sort name">Server</button><button class="map" onclick="sort map">Map</button><button class="num" onclick="sort players">Players</button><button class="num" onclick="sort ping">Ping</button>
-        </div>
-        <div id="servers" class="scroll short"></div>
-        <div class="tools">
-            <span>Password:</span>
-            <input type="password" class="text short" id="password"/>
-            <button onclick="joinselected" sound="playNow">Join selected</button>
-        </div>
-        <div class="tools">
-            <span>Address:</span>
-            <input type="text" class="text short" id="address"/>
-            <button onclick="join" sound="playNow">Join address</button>
-            <button onclick="favouriteaddress">Save as favourite</button>
-        </div>
+            <div class="row header">
+                <span class="star"></span><button class="name" onclick="sort name">SERVER NAME</button><button class="ping" onclick="sort ping">PING</button><button class="num" onclick="sort players">PLAYERS</button><button class="map" onclick="sort map">MAP NAME</button><span class="mode">GAME MODE</span>
+            </div>
+            <div class="row filters">
+                <span class="star"></span><span class="name"><input type="text" class="text" id="search"/></span><span class="ping"><input type="text" class="text" id="maxping"/></span><span class="num"><button id="filter-full" onclick="filter full">Full</button><button id="filter-empty" onclick="filter empty">Empty</button></span><span class="map"></span><span class="mode"><button id="require-conquest" onclick="require conquest">CQ</button><button id="require-coop" onclick="require coop">Co-op</button></span>
+            </div>
+            <div id="servers" class="scroll"></div>
+            <div class="buttons first">
+                <input type="text" class="text" id="address"/>
+                <button onclick="join" sound="playNow">CONNECT TO IP</button>
+                <button onclick="favouriteaddress">SAVE ADDRESS</button>
+                <button onclick="refresh">UPDATE SERVER LIST</button>
+            </div>
+            <div class="buttons second">
+                <span>PASSWORD</span>
+                <input type="password" class="text" id="password"/>
+                <button onclick="joinselected" sound="playNow">JOIN SERVER</button>
+                <button id="filtertoggle" onclick="togglefilters">SERVER FILTERS</button>
+                <button class="history-only" onclick="confirm clearhistory">CLEAR HISTORY</button>
+            </div>
+            <div id="playerarea">
+                <h2>PLAYERS ON SERVER</h2>
+                <div class="pside first">
+                    <h3 id="detailteam1"></h3>
+                    <div class="row header"><span class="name">PLAYER NAME</span><span class="num">SCORE</span><span class="num">DEATHS</span></div>
+                    <div id="players1" class="scroll"></div>
+                </div>
+                <div class="pside second">
+                    <h3 id="detailteam2"></h3>
+                    <div class="row header"><span class="name">PLAYER NAME</span><span class="num">SCORE</span><span class="num">DEATHS</span></div>
+                    <div id="players2" class="scroll"></div>
+                </div>
+            </div>
+            <div id="filterarea">
+                <h2>SERVER FILTERS</h2>
+                <div class="tools">
+                    <span>Hide:</span>
+                    <button id="filter-password" onclick="filter password">Password</button>
+                    <button id="filter-favourites" onclick="filter favourites">Not favourites</button>
+                </div>
+                <div class="tools">
+                    <span>Only:</span>
+                    <button id="require-size16" onclick="require size16">16</button>
+                    <button id="require-size32" onclick="require size32">32</button>
+                    <button id="require-size64" onclick="require size64">64</button>
+                    <button id="require-ranked" onclick="require ranked">Ranked</button>
+                    <button id="require-dedicated" onclick="require dedicated">Dedicated</button>
+                    <button id="require-punkbuster" onclick="require punkbuster">PunkBuster</button>
+                    <button id="require-voip" onclick="require voip">Voice</button>
+                    <button id="require-bots" onclick="require bots">Bots</button>
+                    <button id="require-pure" onclick="require pure">Pure</button>
+                    <button id="require-autorecord" onclick="require autorecord">Records demos</button>
+                </div>
+            </div>
         </div>
         <div class="right">
-            <h2>SERVER INFO</h2>
+            <h2>SERVER MAP</h2>
+            <div id="servermap"></div>
+            <h2 class="info">SERVER INFO</h2>
             <div id="details" class="scroll"></div>
         </div>
     </div>
 
     <div class="panel column" id="video" settings="video">
-        <h2>VIDEO</h2>
-        <div class="tools">
-            <span>Preset:</span>
-            <button onclick="preset 0">Low</button>
-            <button onclick="preset 1">Medium</button>
-            <button onclick="preset 2">High</button>
-        </div>
-        <div class="option"><label>Resolution</label><select setting="video.resolution"></select></div>
-        <div class="option"><label>Antialiasing</label><select setting="video.antialiasing"></select></div>
-        <div class="option"><label>View distance</label><input type="range" min="0" max="1" step="0.05" setting="video.viewDistance"/></div>
-        <div class="option"><label>Terrain</label><select setting="video.terrain"></select></div>
-        <div class="option"><label>Effects</label><select setting="video.effects"></select></div>
-        <div class="option"><label>Geometry</label><select setting="video.geometry"></select></div>
-        <div class="option"><label>Textures</label><select setting="video.texture"></select></div>
-        <div class="option"><label>Lighting</label><select setting="video.lighting"></select></div>
-        <div class="option"><label>Dynamic shadows</label><select setting="video.dynamicShadows"></select></div>
-        <div class="option"><label>Dynamic lighting</label><select setting="video.dynamicLighting"></select></div>
-        <div class="option"><label>Texture filtering</label><select setting="video.textureFiltering"></select></div>
-        <div class="tools">
-            <button onclick="apply video">Apply</button>
-            <button onclick="revert video">Revert</button>
+        <h2>VIDEO OPTIONS</h2>
+        <div class="option"><label>DISPLAY MODE</label><select setting="video.resolution"></select></div>
+        <div class="option"><label>OVERALL QUALITY</label><select id="overall" onchange="overall"><option value="">Custom</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></div>
+        <h2 class="custom">CUSTOM QUALITY</h2>
+        <div class="option"><label>TERRAIN</label><select setting="video.terrain"></select></div>
+        <div class="option"><label>EFFECTS</label><select setting="video.effects"></select></div>
+        <div class="option"><label>GEOMETRY</label><select setting="video.geometry"></select></div>
+        <div class="option"><label>TEXTURE</label><select setting="video.texture"></select></div>
+        <div class="option"><label>LIGHTING</label><select setting="video.lighting"></select></div>
+        <div class="option"><label>DYNAMIC SHADOWS</label><select setting="video.dynamicShadows"></select></div>
+        <div class="option"><label>DYNAMIC LIGHT</label><select setting="video.dynamicLighting"></select></div>
+        <div class="option"><label>ANTI-ALIASING</label><select setting="video.antialiasing"></select></div>
+        <div class="option"><label>TEXTURE FILTERING</label><select setting="video.textureFiltering"></select></div>
+        <div class="option"><label>VIEW DISTANCE SCALE</label><input type="range" min="0" max="1" step="0.05" setting="video.viewDistance"/></div>
+        <div class="tools bottom">
+            <button onclick="revert video">CANCEL</button>
+            <button onclick="apply video">APPLY</button>
         </div>
     </div>
 
@@ -234,9 +241,9 @@
         <div class="option"><label>Voice playback</label><input type="range" min="0" max="1" step="0.05" setting="audio.voipPlayback"/></div>
         <div class="option"><label>Microphone volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.voipCapture"/></div>
         <div class="option"><label>Microphone threshold</label><input type="range" min="0" max="1" step="0.05" setting="audio.voipThreshold"/></div>
-        <div class="tools">
-            <button onclick="apply audio">Apply</button>
-            <button onclick="revert audio">Revert</button>
+        <div class="tools bottom">
+            <button onclick="revert audio">CANCEL</button>
+            <button onclick="apply audio">APPLY</button>
         </div>
     </div>
 
@@ -252,9 +259,9 @@
         <div class="option"><label>Join the round when loaded</label><input type="checkbox" setting="game.autoReady"/></div>
         <div class="option"><label>Automatic reload</label><input type="checkbox" setting="game.autoReload"/></div>
         <div class="option"><label>Reverse item selection</label><input type="checkbox" setting="game.reverseItems"/></div>
-        <div class="tools">
-            <button onclick="apply game">Apply</button>
-            <button onclick="revert game">Revert</button>
+        <div class="tools bottom">
+            <button onclick="revert game">CANCEL</button>
+            <button onclick="apply game">APPLY</button>
         </div>
     </div>
 

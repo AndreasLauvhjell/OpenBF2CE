@@ -186,7 +186,7 @@ click show game
 expect revert game
 click show video
 expect revert video
-click preset 0
+set overall 0
 expect preset 0
 click apply video
 expect apply video
@@ -246,6 +246,7 @@ expect browse inet
 click browse internet
 expect browse inet
 wait
+click togglefilters
 click require ranked
 shows servers Bravo
 click require ranked

@@ -23,6 +23,8 @@ struct RoundPlayer
     int         score = 0;
     int         kills = 0;
     int         deaths = 0;
+    int         teamScore = 0;
+    bool        commander = false;
     bool        local = false;
 };
 
@@ -32,11 +34,30 @@ struct RoundTeam
     std::vector<RoundPlayer> players;                  // best first
 };
 
+// One of the best players of the round, and the best player of a kit or a vehicle class.
+struct RoundTopPlayer
+{
+    std::string name;
+    int         combat = 0;
+    int         teamwork = 0;
+    int         command = 0;
+};
+
+struct RoundLeader
+{
+    std::string name;                                  // empty when nobody scored
+    int         score = 0;
+};
+
 struct RoundResult
 {
     std::string mapName;
     int         winner = 0;                            // 0 draw, 1 or 2
     RoundTeam   teams[2];
+    std::string mode;
+    std::vector<RoundTopPlayer> topPlayers;
+    RoundLeader kitLeaders[7];
+    RoundLeader vehicleLeaders[7];
 };
 
 // A setting of the game. choices is filled for a setting with a fixed list of values.

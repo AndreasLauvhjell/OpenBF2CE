@@ -15,7 +15,7 @@ body.main.video { background-color: #00000000; }
 button { 
     padding: 4dp 10dp; box-sizing: border-box; background-color: #3d3d3dba; border: 1dp #d8a90059;
     color: #25c5ff; font-weight: bold; font-size: 15dp; text-align: center; cursor: pointer; font-family: "bf2-bold"; }
-button:hover { background-color: #6b5413d0; border-color: #d8a900; color: #00ccff; }
+button:hover { background-color: #4a4a4ad0; color: #30cbff; }
 button:active { background-color: #ffa909; color: #000000; }
 button.tab { position: absolute; width: 160dp; height: 32dp; padding: 7dp 0dp; font-size: 17dp; font-family: "bf2-bold"; }
 button.top { top: 3dp; }
@@ -106,13 +106,45 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 17dp
 .tools.spread { justify-content: space-between; }
 .tools span { display: block; margin-right: 10dp; }
 .tools button.selected, .tools button.on { border-color: #d8a900; background-color: #504530d0; color: #ffc525; }
-#multiplayer > .left { position: absolute; left: 0dp; top: 25dp; bottom: 0dp; width: 750dp; border-right: 1dp #775d00; overflow: hidden auto; }
-#multiplayer > .right { position: absolute; left: 750dp; top: 0dp; bottom: 0dp; width: 259dp; }
 #multiplayer > h2 { width: 750dp; }
-#multiplayer > .left .tools button { min-width: 40dp; padding: 2dp 6dp; font-size: 15dp; margin-right: 4dp; font-family: "bf2-bold"; }
-#multiplayer #servers { height: 290dp; max-height: 290dp; }
-#multiplayer #details { max-height: 610dp; }
-#multiplayer .columns { display: block; }
+#browsing { position: absolute; left: 540dp; top: 5dp; width: 205dp; text-align: right; font-size: 15dp; font-family: "bf2-bold"; }
+#multiplayer > .left { position: absolute; left: 0dp; top: 25dp; width: 750dp; height: 616dp; border-right: 1dp #775d00; }
+#multiplayer > .right { position: absolute; left: 750dp; top: 0dp; width: 259dp; height: 641dp; }
+#multiplayer .row .star { flex: 0 0 10dp; }
+#multiplayer .row .name { flex: 1 1 0; margin: 0dp; text-align: left; overflow: hidden; white-space: nowrap; }
+#multiplayer .row .ping { flex: 0 0 48dp; margin: 0dp; text-align: left; }
+#multiplayer .row .num { flex: 0 0 88dp; margin: 0dp; text-align: left; }
+#multiplayer .row .map { flex: 0 0 160dp; margin: 0dp; text-align: left; overflow: hidden; white-space: nowrap; }
+#multiplayer .row .mode { display: block; flex: 0 0 104dp; margin: 0dp; }
+#multiplayer .row.filters { display: flex; height: 26dp; padding: 0dp 5dp; }
+#multiplayer .filters span.name, #multiplayer .filters span.ping, #multiplayer .filters span.num, #multiplayer .filters span.mode { display: flex; }
+#multiplayer .filters input.text { width: 100%; height: 22dp; margin: 0dp 4dp 0dp 0dp; padding: 3dp 4dp; }
+#multiplayer .filters button { height: 22dp; min-width: 0dp; margin: 0dp 3dp 0dp 0dp; padding: 3dp 5dp; font-size: 13dp; }
+#multiplayer button.on { border-color: #d8a900; background-color: #504530d0; color: #ffc525; }
+#servers { height: 260dp; }
+.buttons { display: flex; align-items: center; height: 30dp; padding: 0dp 5dp; }
+.buttons button { height: 24dp; margin: 0dp 6dp 0dp 0dp; padding: 3dp 8dp; font-size: 15dp; white-space: nowrap; }
+.buttons.first { margin-top: 4dp; }
+.buttons span { display: block; margin-right: 6dp; font-size: 15dp; font-family: "bf2-bold"; }
+.buttons input.text { width: 170dp; height: 24dp; margin-right: 6dp; }
+.history-only { display: none; }
+body.b-history .history-only { display: block; }
+#playerarea, #filterarea { position: absolute; left: 0dp; top: 374dp; width: 750dp; height: 242dp; }
+#playerarea > h2 { text-align: center; }
+#playerarea .pside { position: absolute; top: 25dp; width: 374dp; height: 217dp; }
+#playerarea .pside.first { left: 0dp; border-right: 1dp #775d00; }
+#playerarea .pside.second { left: 375dp; }
+#playerarea h3 { margin: 0dp; height: 20dp; padding: 2dp 8dp; text-align: center; }
+#playerarea .scroll { height: 178dp; }
+#filterarea { display: none; }
+#multiplayer.filtering #filterarea { display: block; }
+#multiplayer.filtering #playerarea { display: none; }
+#filterarea .tools button { min-width: 40dp; padding: 2dp 8dp; font-size: 15dp; margin-right: 4dp; }
+#servermap { height: 250dp; }
+#servermap img.map { width: 245dp; margin: 4dp 6dp; }
+#multiplayer .right h2.info { margin-top: 0dp; }
+#details { height: 340dp; }
+#details .key { display: block; flex: 0 0 110dp; }
 
 /* Fields, drop downs, sliders, check boxes. */
 input.text { width: 245dp; height: 25dp; padding: 5dp 6dp; box-sizing: border-box; background-color: #3d3d3d; border: 1dp #d8a90059; color: #ffffff; cursor: text; }
@@ -187,3 +219,35 @@ body.result { background-color: #000000cc; }
 .team .row { font-size: 13dp; font-family: "bf2-dynamic"; }
 .team .num { width: 52dp; }
 button.leave { position: absolute; left: 857dp; top: 730dp; width: 160dp; height: 32dp; font-size: 17dp; font-family: "bf2-bold"; }
+
+/* Capitals on buttons, as in the movie; names of things stay as they are. */
+button { text-transform: uppercase; }
+button.row, #levels button, .row button.name { text-transform: none; }
+.row.header button { text-transform: uppercase; }
+
+/* Login list: status and player name. */
+.profilehead { padding: 2dp 5dp; }
+#profiles .status, .profilehead .status { display: inline-block; width: 92dp; }
+#profiles button.name .status { font-size: 13dp; font-family: "bf2-dynamic"; }
+
+/* Video, audio and game pages: buttons at the bottom edge. */
+.panel.column > .tools.bottom { position: absolute; left: 0dp; bottom: 8dp; width: 505dp; }
+.panel.column > h2.custom { margin-top: 24dp; margin-bottom: 4dp; }
+
+/* End of round pages. */
+.page { display: none; }
+body.tab-list .page.list, body.tab-players .page.players, body.tab-scores .page.scores { display: block; }
+body.tab-list .t-list, body.tab-players .t-players, body.tab-scores .t-scores { border-color: #d8a900; background-color: #504530d0; }
+.wide { position: absolute; left: 7dp; top: 82dp; width: 740dp; height: 642dp; box-sizing: border-box; background-color: #00000099; border: 1dp #775d00; }
+.row .rank { display: block; flex: 0 0 24dp; }
+.page .team h3 { margin-top: 10dp; }
+.page .players { height: 500dp; overflow: hidden auto; }
+#resultmode { padding: 4dp 8dp; }
+.team .num { width: 44dp; flex: 0 0 44dp; }
+.wide .num { display: block; flex: 0 0 90dp; }
+
+/* Column headers are bold, as in the movie. */
+.row.header, .row.header button, .team .row.header, .wide .row.header { font-family: "bf2-bold"; font-size: 14dp; }
+.team .row.header .num { font-size: 13dp; }
+.team .row { padding-left: 4dp; padding-right: 4dp; }
+.team .num { width: 46dp; flex: 0 0 46dp; }

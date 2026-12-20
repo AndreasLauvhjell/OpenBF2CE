@@ -245,6 +245,25 @@ public:
             return result;
         result.mapName = info->mapName;
         result.winner = info->winner;
+        result.mode = info->gameMode;
+        for (const SwiffEndOfRoundTopPlayer& player : info->topPlayers)
+        {
+            if (player.name.empty())
+                continue;
+            modernmenu::RoundTopPlayer row;
+            row.name = player.name;
+            row.combat = player.skillScore;
+            row.teamwork = player.teamScore;
+            row.command = player.cmdScore;
+            result.topPlayers.push_back(row);
+        }
+        for (int i = 0; i < 7; ++i)
+        {
+            result.kitLeaders[i].name = info->kitLeaders[i].name;
+            result.kitLeaders[i].score = info->kitLeaders[i].score;
+            result.vehicleLeaders[i].name = info->vehicleLeaders[i].name;
+            result.vehicleLeaders[i].score = info->vehicleLeaders[i].score;
+        }
         for (int t = 0; t < 2; ++t)
         {
             result.teams[t].name = info->teams[t].name;
@@ -255,6 +274,8 @@ public:
                 row.score = player.score;
                 row.kills = player.kills;
                 row.deaths = player.deaths;
+                row.teamScore = player.teamScore;
+                row.commander = player.isCommander;
                 row.local = player.isLocalPlayer;
                 result.teams[t].players.push_back(row);
             }

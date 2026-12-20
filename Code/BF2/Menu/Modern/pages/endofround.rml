@@ -3,23 +3,49 @@
     <link type="text/rcss" href="menu.rcss"/>
     <title>End of round</title>
 </head>
-<body class="result">
+<body class="result tab-list">
     <div class="topbar"></div>
-    <button class="tab top2" style="left: 7dp;">SCORE LIST</button>
+    <button class="tab top2 t-list" style="left: 7dp;" onclick="resulttab list">SCORE LIST</button>
+    <button class="tab top2 t-players" style="left: 177dp;" onclick="resulttab players">TOP PLAYERS</button>
+    <button class="tab top2 t-scores" style="left: 347dp;" onclick="resulttab scores">TOP SCORES</button>
     <div class="head">
         <h2>ROUND RESULTS</h2>
         <h1 id="winner"></h1>
         <div id="map"></div>
+        <div id="resultmode"></div>
     </div>
-    <div class="team left">
-        <h2 id="team1name"></h2>
-        <div class="row header"><span class="name">Name</span><span class="num">Score</span><span class="num">Kills</span><span class="num">Deaths</span></div>
-        <div id="team1"></div>
+    <div class="page list">
+        <div class="team left">
+            <h2 id="team1name"></h2>
+            <div class="row header"><span class="rank">#</span><span class="name">PLAYER NAME</span><span class="num">SCORE</span><span class="num">TEAM</span><span class="num">KILLS</span><span class="num">DEATHS</span></div>
+            <div id="team1" class="players"></div>
+            <h3>COMMANDER</h3>
+            <div id="commander1"></div>
+        </div>
+        <div class="team right">
+            <h2 id="team2name"></h2>
+            <div class="row header"><span class="rank">#</span><span class="name">PLAYER NAME</span><span class="num">SCORE</span><span class="num">TEAM</span><span class="num">KILLS</span><span class="num">DEATHS</span></div>
+            <div id="team2" class="players"></div>
+            <h3>COMMANDER</h3>
+            <div id="commander2"></div>
+        </div>
     </div>
-    <div class="team right">
-        <h2 id="team2name"></h2>
-        <div class="row header"><span class="name">Name</span><span class="num">Score</span><span class="num">Kills</span><span class="num">Deaths</span></div>
-        <div id="team2"></div>
+    <div class="page players">
+        <div class="wide">
+            <h2>TOP PLAYERS</h2>
+            <div class="row header"><span class="rank">#</span><span class="name">PLAYER NAME</span><span class="num">COMBAT</span><span class="num">TEAMWORK</span><span class="num">COMMAND</span></div>
+            <div id="topplayers"></div>
+        </div>
+    </div>
+    <div class="page scores">
+        <div class="team left">
+            <h2>BEST KIT PLAYERS</h2>
+            <div id="kitleaders"></div>
+        </div>
+        <div class="team right">
+            <h2>BEST VEHICLE PLAYERS</h2>
+            <div id="vehicleleaders"></div>
+        </div>
     </div>
     <button class="leave" onclick="disconnect" sound="decline">DISCONNECT</button>
 </body>
