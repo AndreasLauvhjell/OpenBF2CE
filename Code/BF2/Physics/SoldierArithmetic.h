@@ -101,7 +101,7 @@ inline float frictionCap(float friction,float normal,bool kinetic)
     Real coefficient=mul(wide(friction),wide(kinetic ? 4.8000002f : 7.1999998f));
     if (!kinetic) coefficient=wide(store(coefficient));
     const float numerator=store(mul(mul(coefficient,wide(9.8199997f)),n5));
-    return store(div(wide(numerator),wide(30)));
+    return store(div(wide(numerator),wide(tickrate::ticksPerSecondF())));
 }
 // ELF 0837AB26..0837ABAE / 0837AC58..0837ACC2 / 0837AD4B..0837ADB4.
 // The demand is stored between the static and kinetic clips.

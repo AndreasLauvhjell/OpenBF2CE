@@ -267,11 +267,11 @@ void SoldierPhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, 
     accumulate(sum,project(relative,transformation.m,false),mul(wide(scale),wide(areaX)));
     accumulate(sum,project(relative,transformation.m+4,false),mul(wide(scale),wide(areaY)));
     const Vector step=lastStep(sum,project(relative,transformation.m+8,false),mul(wide(scale),wide(areaZ)));
-    m_positionalAcceleration.x=store(add(mul(wide(clipped(m_positionalSpeed.x,step.x)),wide(30)),
+    m_positionalAcceleration.x=store(add(mul(wide(clipped(m_positionalSpeed.x,step.x)),wide(tickrate::ticksPerSecondF())),
         wide(m_positionalAcceleration.x)));
-    m_positionalAcceleration.y=store(add(mul(wide(clipped(m_positionalSpeed.y,step.y)),wide(30)),
+    m_positionalAcceleration.y=store(add(mul(wide(clipped(m_positionalSpeed.y,step.y)),wide(tickrate::ticksPerSecondF())),
         wide(m_positionalAcceleration.y)));
-    m_positionalAcceleration.z=store(add(mul(wide(clipped(m_positionalSpeed.z,step.z)),wide(30)),
+    m_positionalAcceleration.z=store(add(mul(wide(clipped(m_positionalSpeed.z,step.z)),wide(tickrate::ticksPerSecondF())),
         wide(m_positionalAcceleration.z)));
     snapSmall(m_positionalAcceleration);
 #else

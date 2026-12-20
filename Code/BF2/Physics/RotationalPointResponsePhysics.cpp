@@ -184,7 +184,7 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
                 // ELF 08374576..0837459A: unordered selects the live gravity product;
                 // its negation spills before the second speed query.
                 const Real gravityAlongNormal=mul(div(wide(static_cast<IPhysicsSystem*>(
-                    basicPhysicsSystem)->getGravity()),wide(30)),wide(hitNormal.y));
+                    basicPhysicsSystem)->getGravity()),wide(tickrate::ticksPerSecondF())),wide(hitNormal.y));
                 const Real speedY=wide(speedForGate.y);
                 const float removed=store(-(greater(speedY,gravityAlongNormal) ? speedY : gravityAlongNormal));
                 Vec3 speed=pointNode->getPositionalSpeed();
@@ -224,7 +224,7 @@ void RotationalPointResponsePhysics::checkObjectVsObject(
             const float speedIntoOldNormal=store(add(add(mul(wide(speed.x),wide(m_contactNormal.x)),
                 mul(wide(speed.y),wide(m_contactNormal.y))),mul(wide(speed.z),wide(m_contactNormal.z))));
             const Real restingThreshold=mul(mul(div(wide(static_cast<IPhysicsSystem*>(
-                basicPhysicsSystem)->getGravity()),wide(30)),wide(0.5f)),wide(1.5f));
+                basicPhysicsSystem)->getGravity()),wide(tickrate::ticksPerSecondF())),wide(0.5f)),wide(1.5f));
 #else
             const float speedIntoOldNormal =
                 speed.x * m_contactNormal.x

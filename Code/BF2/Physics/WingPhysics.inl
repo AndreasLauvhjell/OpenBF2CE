@@ -4,7 +4,7 @@
     if (m_template->m_startDelay>0) {
         if (m_startTick==-1) {
             const unsigned tick=WorldPref::getTickCount();
-            const auto delay=bf2x87::toInt64Truncate(mul(wide(30),wide(m_template->m_startDelay)));
+            const auto delay=bf2x87::toInt64Truncate(mul(wide(tickrate::ticksPerSecondF()),wide(m_template->m_startDelay)));
             const unsigned deadline=tick+static_cast<unsigned>(delay);
             std::memcpy(&m_startTick,&deadline,sizeof(deadline));
             return;

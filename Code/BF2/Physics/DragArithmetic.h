@@ -1,5 +1,6 @@
 // [INFERRED] Shared-header placement for the ELF drag arithmetic in the node translation units.
 #pragma once
+#include "../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] tick rate
 #include "../Platform/X87Compat.h"
 #include "../Math/Vec3.h"
 
@@ -42,7 +43,7 @@ inline float clipped(float speed, Real drag)
 }
 inline Vector lastStep(const Vec3& sum, const Vec3& projection, Real scale)
 {
-    const Real step=wide(0.033333335f);
+    const Real step=wide(tickrate::tickSeconds());   // [CHOSEN, not recovered] one tick, 1/30 s at 30 Hz
     return {mul(add(mul(wide(projection.x),scale),wide(sum.x)),step),
         wide(store(mul(add(mul(wide(projection.y),scale),wide(sum.y)),step))),
         wide(store(mul(add(mul(scale,wide(projection.z)),wide(sum.z)),step)))};

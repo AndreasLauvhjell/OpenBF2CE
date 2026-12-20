@@ -441,7 +441,7 @@ void ResponsePhysicsManager::getCollisionObjects(IObject* obj, float radius, flo
         using namespace response_arithmetic;
         const Vec3 centre=stored(minus(load(pos),times(load(sweep),wide(0.5f))));
         Real r=root(squaredXYZ(load(sweep)));
-        const Real cap=div(wide(s_maxSweepSpeed),wide(30));
+        const Real cap=div(wide(s_maxSweepSpeed),wide(tickrate::ticksPerSecondF()));
         if (greater(r,cap)) r=cap;
         objectManager->getObjectsFromGrid(centre,store(add(r,wide(radius))),s_collisionObjects,&predicator);
 #else

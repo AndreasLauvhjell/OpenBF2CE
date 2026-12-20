@@ -809,8 +809,8 @@ const Mat4& PhysicsNode::getLatencyCompensatedTransformation(float latency, int*
 
 #if DEDICATED && !defined(_MSC_VER)
     int newerIndex=static_cast<int>(static_cast<unsigned int>(m_latencyIndex)-static_cast<unsigned int>(sampleCount));
-    if (newerIndex<0) newerIndex=static_cast<int>(static_cast<unsigned int>(newerIndex)+16u);
-    if (static_cast<unsigned int>(newerIndex)>=16u) newerIndex=15;
+    if (newerIndex<0) newerIndex=static_cast<int>(static_cast<unsigned int>(newerIndex)+static_cast<unsigned int>(latencyRingSize()));   // [CHOSEN] 16 at 30 Hz
+    if (static_cast<unsigned int>(newerIndex)>=static_cast<unsigned int>(latencyRingSize())) newerIndex=latencyRingSize()-1;
 #else
     int newerIndex = m_latencyIndex - sampleCount;
     if (newerIndex < 0)
@@ -1423,9 +1423,9 @@ void PhysicsNode::updatePositionalDragAdvanced(float areaZ, float areaY, float a
     accumulate(sum,project(relative,transformation.m,true),mul(wide(scale),wide(areaX)));
     accumulate(sum,project(relative,transformation.m+4,false),mul(wide(scale),wide(areaY)));
     const Vector step=lastStep(sum,project(relative,transformation.m+8,false),mul(wide(scale),wide(areaZ)));
-    const Vec3 drag{store(mul(wide(clipped(m_positionalSpeed.x,step.x)),wide(30))),
-        store(mul(wide(clipped(m_positionalSpeed.y,step.y)),wide(30))),
-        store(mul(wide(clipped(m_positionalSpeed.z,step.z)),wide(30)))};
+    const Vec3 drag{store(mul(wide(clipped(m_positionalSpeed.x,step.x)),wide(tickrate::ticksPerSecondF()))),
+        store(mul(wide(clipped(m_positionalSpeed.y,step.y)),wide(tickrate::ticksPerSecondF()))),
+        store(mul(wide(clipped(m_positionalSpeed.z,step.z)),wide(tickrate::ticksPerSecondF())))};
     const Vec3 acceleration{-drag.x,-drag.y,-drag.z};
     if (!m_object->hasCollisionLod(1)) {
         addAccelerationAtRelativePosition(Vec3::getZero(),acceleration);
@@ -1519,9 +1519,9 @@ void PhysicsNode::updateRotationalDragAdvanced(float areaZ, float areaY, float a
     const Real yz=add(wide(areaZ),wide(areaX));
     accumulate(sum,project(speed,transformation.m+4,false),mul(yz,wide(scale)));
     const Vector step=lastStep(sum,project(speed,transformation.m+8,false),mul(wide(scale),wide(store(yz))));
-    const Real dx=mul(wide(clipped(speed.x,step.x)),wide(30));
-    const Real dy=mul(wide(clipped(speed.y,step.y)),wide(30));
-    const Real dz=mul(wide(clipped(speed.z,step.z)),wide(30));
+    const Real dx=mul(wide(clipped(speed.x,step.x)),wide(tickrate::ticksPerSecondF()));
+    const Real dy=mul(wide(clipped(speed.y,step.y)),wide(tickrate::ticksPerSecondF()));
+    const Real dz=mul(wide(clipped(speed.z,step.z)),wide(tickrate::ticksPerSecondF()));
     const Real x=add(-dx,wide(m_rotationalAcceleration.x));
     m_rotationalAcceleration.x=store(x);
     m_rotationalAcceleration.y=store(add(-dy,wide(m_rotationalAcceleration.y)));
