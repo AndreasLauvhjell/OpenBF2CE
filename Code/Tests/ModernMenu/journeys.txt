@@ -27,8 +27,10 @@ expect login 0 pw=secret remember
 
 journey delete a local profile asks first
 state profile Old
-click confirm deleteprofile 0
-click confirm deleteprofile 0
+click show account
+click pickaccount 0
+click confirm deletepicked
+click confirm deletepicked
 expect deleteProfile 0
 
 journey create an offline profile
@@ -38,6 +40,7 @@ expect createProfile Andreas
 
 journey online account: create, then log in
 click show account
+click accounttab retrieve
 set onlineid me@example.com
 set onlinepassword pw
 click loginonline
@@ -64,14 +67,14 @@ click show multiplayer
 expect browse inet
 click browse lan
 expect browse lan
+click browse favourites
+expect browse favourites
 click browse history
 expect browse history
 click confirm clearhistory
 click confirm clearhistory
 expect clearHistory
 expect browse history
-click browse favourites
-expect browse favourites
 
 journey join by address and keep it as a favourite
 state logged 1
@@ -80,6 +83,8 @@ expect browse inet
 set address 192.168.1.5:16567
 click join
 expect join 192.168.1.5 16567
+click browse favourites
+expect browse favourites
 click favouriteaddress
 expect favourite 192.168.1.5 1
 
@@ -188,13 +193,14 @@ expect revert controls
 click bind 0 0
 wait
 expect capture 4 0 0
-click confirm resetcontrols
-click confirm resetcontrols
-expect resetControls
+click reset controls
+expect reset controls
 expect revert controls
 
 journey statistics and leaderboard
 state logged 1
+click show unlocks
+expect playerStats
 click show statistics
 expect playerStats
 click show leaderboard
@@ -228,11 +234,45 @@ expect browse inet
 click browse internet
 expect browse inet
 wait
-click togglefilters
-click require ranked
+set f-ranked 1
+click applyfilters
 shows servers Bravo
-click require ranked
+set f-ranked 0
+click applyfilters
 click sort players
 click sort name
 click select 0
 expect serverDetails 10.0.0.1
+
+journey singleplayer: the first map is chosen, difficulty, start
+# flash: instant battle page, map list and difficulty radio buttons
+state logged 1
+click show singleplayer
+shows spname ai_map
+set skill-expert 1
+click startbattle
+expect startBattle ai_map 1
+
+journey kit page: next kit
+state logged 1
+click show unlocks
+expect playerStats
+shows kitname Anti-tank
+shows weaponname Knife
+shows unlockname DAO-12
+click kit 1
+shows kitname Assault
+
+journey create an offline profile from account management
+state profile Old
+click show account
+click accounttab create
+set newnick Second
+click createoffline
+expect createProfile Second
+
+journey name prefix on the login page
+state profile Andreas
+set prefix [OB]
+wait
+expect namePrefix [OB]

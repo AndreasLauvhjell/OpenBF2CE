@@ -14,6 +14,9 @@
 #include "../../Game/GeneralSettings.h"
 #include "../../Game/GameServerSettings.h"
 #include "../../Game/LocalProfileManager.h"
+#include "../../Game/GlobalSettings.h"
+#include "../IMenuTeamManager.h"
+#include "../MenuTeamManagerData.h"
 #include "../../Game/Main/BF2ClientSeams.h"    // g_audioSettings, g_generalSettings
 
 #define WIN32_LEAN_AND_MEAN
@@ -133,6 +136,10 @@ std::vector<modernmenu::MapChoice> maps(const std::string& mode, bool bots)
                 choice.path = map.path;
                 choice.name = map.name;
                 choice.size = type.players;
+                choice.description = localized(map.briefingLocId, map.briefing);
+                const std::string info = "game:Levels/" + map.path + "/Info/";
+                choice.image = info + (lower(mode) == "gpm_cq" && type.players == 16 ? std::string("sp1_16")
+                    : lower(mode) + "_" + std::to_string(type.players)) + "_menuMap.png";
                 result.push_back(choice);
             }
         }
@@ -210,6 +217,93 @@ std::string createGame(const modernmenu::GameSetup& setup)
     return hostGame();
 }
 
+namespace {
+
+// A game against bots on one map, as the Flash pages start it.
+std::string battle(const std::string& level, float skill)
+{
+    ui::ISwiffHost* h = host();
+    h->setGameMode("gpm_cq");
+    trainingSettings();
+    if (skill >= 0.0f)
+        general()->setBotSkill(skill);
+    server()->setRoundsPerMap(99);
+    server()->apply();
+    h->clearServerEntries();
+    h->addServerEntry(level, botLayer("gpm_cq", 16), 16);
+    return hostGame();
+}
+
+} // namespace
+
+std::string startBattle(const std::string& map, float skill)
+{
+    ui::ISwiffHost* h = host();
+    if (!h || !server() || !general())
+        return "The game is not ready.";
+    if (map.empty())
+        return "Choose a map.";
+    bool running = false;
+    h->isGameRunning(&running);
+    if (running)
+        return "Disconnect from the current game first.";
+    return battle(map, skill);
+}
+
+std::string namePrefix()
+{
+    IBase* settings = classManager->getSingleton(std::string("GlobalSettings"));
+    return settings ? static_cast<IGlobalSettings*>(settings)->getNamePrefix() : std::string();
+}
+
+void setNamePrefix(const std::string& prefix)
+{
+    IBase* settings = classManager->getSingleton(std::string("GlobalSettings"));
+    if (settings)
+        static_cast<IGlobalSettings*>(settings)->setNamePrefix(prefix);
+}
+
+std::vector<modernmenu::Army> armies()
+{
+    std::vector<modernmenu::Army> result;
+    ui::ISwiffHost* h = host();
+    IMenuTeamManager* teams = h ? static_cast<IMenuTeamManager*>(h->getMenuTeamManager()) : 0;
+    if (!teams)
+        return result;
+    for (int t = 0; t < teams->getTeamCount(); ++t)
+    {
+        const MenuTeam* team = teams->getTeam(static_cast<unsigned int>(t));
+        if (!team)
+            continue;
+        modernmenu::Army army;
+        army.id = team->teamId;
+        army.name = localized(team->name, team->name);
+        static const char* const names[7] = { "Anti-tank", "Assault", "Engineer", "Medic", "Spec Ops", "Support", "Sniper" };
+        for (size_t k = 0; k < team->kits.size() && k < 7; ++k)
+        {
+            modernmenu::Kit kit;
+            kit.name = names[k];
+            kit.description = localized("1_1_KITDESC_" + std::to_string(k), std::string());
+            for (const MenuEquipment& equipment : team->kits[k].equipment)
+            {
+                modernmenu::KitItem item;
+                item.id = equipment.templateName;
+                item.name = localized(equipment.displayName, equipment.templateName);
+                item.description = localized(equipment.description, std::string());
+                item.image = "game:Objects/Weapons/handheld/" + item.id + "/info/weaponIcon.png";
+                item.damage = equipment.stat70;
+                item.accuracy = equipment.stat74;
+                item.rateOfFire = equipment.stat78;
+                item.unlock = equipment.unlockLevel > 0;
+                kit.items.push_back(item);
+            }
+            army.kits.push_back(kit);
+        }
+        result.push_back(army);
+    }
+    return result;
+}
+
 std::string instantBattle()
 {
     ui::ISwiffHost* h = host();
@@ -222,13 +316,7 @@ std::string instantBattle()
     std::string level;
     if (!h->getSpStartupMap(level) || level.empty())
         return "This mod has no startup map.";
-    h->setGameMode("gpm_cq");
-    trainingSettings();
-    server()->setRoundsPerMap(99);
-    server()->apply();
-    h->clearServerEntries();
-    h->addServerEntry(level, botLayer("gpm_cq", 16), 16);
-    return hostGame();
+    return battle(level, -1.0f);
 }
 
 bool deleteProfile(int index)

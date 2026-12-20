@@ -11,12 +11,6 @@
 
 namespace modernmenu {
 
-struct SinglePlayerEntry
-{
-    int         index;
-    std::string title;
-};
-
 struct RoundPlayer
 {
     std::string name;
@@ -96,6 +90,8 @@ struct ServerRow
     bool        bots = false;
     bool        pure = false;
     bool        autoRecord = false;
+    bool        sameVersion = true;                    // the version of this client
+    bool        sameMod = true;                        // the mod that runs now
 };
 
 struct ProfileRow
@@ -118,6 +114,37 @@ struct StatTable
     std::vector<std::vector<std::string>> kits;        // name, time, kills, deaths
     std::vector<std::string>              kitImages;   // one per kits row
     std::string                           rankImage;
+    std::vector<StatLine>                 personal;    // the "personal info" column of the kit page
+    std::string                           nick;
+    std::string                           rankName;
+    std::string                           nextRankName;
+    std::string                           nextRankImage;
+};
+
+// A weapon or tool of a kit. image is "game:<file>".
+struct KitItem
+{
+    std::string id;                                    // object template name
+    std::string name;
+    std::string description;
+    std::string image;
+    bool        unlock = false;                        // earned, not part of the basic kit
+    int         damage = 0, accuracy = 0, rateOfFire = 0;   // 1..5 from weaponStats.con, 0 unknown
+};
+
+struct Kit
+{
+    std::string          name;
+    std::string          description;
+    std::vector<KitItem> items;
+};
+
+// A team of the game with its seven kits. id is the number in the soldier picture names.
+struct Army
+{
+    int              id = 0;
+    std::string      name;
+    std::vector<Kit> kits;
 };
 
 // One action on the key binding page. negative is the second direction of an axis (left, back, down).
@@ -126,6 +153,9 @@ struct BindingRow
     int         input = 0;
     bool        negative = false;
     std::string label;
+    std::string map;                                   // the control map that holds the action
+    std::string section;
+    int         column = 0;                            // 0..2 on the page
     std::string primary;                               // empty: not bound
     std::string alternate;
 };
@@ -156,6 +186,8 @@ struct MapChoice
     std::string path;                                  // level directory
     std::string name;
     int         size = 0;
+    std::string description;
+    std::string image;                                 // "game:<file>", may be empty
 };
 
 // A game hosted on this computer. mode is "gpm_cq" or "gpm_coop".
@@ -201,7 +233,6 @@ public:
     virtual void resumeGame() = 0;
     virtual void leaveGame() = 0;
     virtual void joinServer(const std::string& address, int port) = 0;
-    virtual void startSinglePlayer(int index) = 0;
     virtual void useClassicMenu() = 0;
 
     // Games on this computer. createGame and instantBattle return a line for the player when the
@@ -210,6 +241,8 @@ public:
     virtual GameSetup gameSetupDefaults() = 0;
     virtual std::string createGame(const GameSetup& setup) = 0;
     virtual std::string instantBattle() = 0;
+    // The "Instant battle" page: a map of 16 players against bots. skill 0, 0.6 or 1.
+    virtual std::string startBattle(const std::string& map, float skill) = 0;
 
     virtual bool deleteProfile(int index) = 0;
     virtual void clearHistory() = 0;
@@ -219,7 +252,11 @@ public:
     // Data.
     virtual bool isGameRunning() = 0;
     virtual std::string playerName() = 0;
-    virtual std::vector<SinglePlayerEntry> singlePlayerLevels() = 0;
+    virtual std::string version() = 0;                 // "1.5.3153-802.0"
+    // The text in front of the player name ("PREFIX" on the login page).
+    virtual std::string namePrefix() = 0;
+    virtual void setNamePrefix(const std::string& prefix) = 0;
+    virtual std::vector<Army> armies() = 0;
     virtual bool popMessage(std::string& out) = 0;
     virtual float loadingProgress() = 0;               // 0..1
     virtual std::string loadingFile() = 0;
@@ -238,11 +275,12 @@ public:
     virtual void storeSetting(const std::string& key, const std::string& value) = 0;
     virtual std::string applySettings(const std::string& group) = 0;
     virtual void videoPreset(int scheme) = 0;          // 0 low, 1 medium, 2 high
+    virtual void resetSettings(const std::string& group) = 0;   // the game defaults of one page
 
     // Key bindings of the control map chosen with the setting controls.map. captureBinding blocks
     // until the player presses a key (at most 10 seconds); it returns a line for the player.
     virtual std::vector<BindingRow> bindingRows() = 0;
-    virtual std::string captureBinding(int input, bool negative, bool alternate) = 0;
+    virtual std::string captureBinding(const std::string& map, int input, bool negative, bool alternate) = 0;
     virtual void resetControls() = 0;                  // all maps back to the game defaults
 
     // Online accounts. An empty answer means success.
@@ -321,7 +359,7 @@ public:
     // the caller then draws the classic menu.
     virtual bool draw(Page page, void* d3dDevice) = 0;
 
-    // Mouse positions are in window client coordinates.
+    // Mouse positions are in viewport (back buffer) pixels.
     virtual void mouseMove(int x, int y) = 0;
     virtual void mouseButton(bool down) = 0;
     virtual void character(unsigned char c, bool control, bool shift) = 0;

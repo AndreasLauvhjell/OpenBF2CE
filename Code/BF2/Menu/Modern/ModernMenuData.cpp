@@ -100,6 +100,23 @@ const Quality kQualities[] = {
 struct FloatItem { const char* key; float (*get)(); void (*set)(float); };
 struct BoolItem  { const char* key; bool (*get)();  void (*set)(bool);  };
 
+// One channel of the crosshair colour (red, green, blue, alpha).
+template <int Channel> float crosshair()
+{
+    const GeneralSettingsRgba c = general()->getCrosshairColor();
+    const int values[4] = { c.red, c.green, c.blue, c.alpha };
+    return static_cast<float>(values[Channel]);
+}
+template <int Channel> void setCrosshair(float value)
+{
+    const GeneralSettingsRgba c = general()->getCrosshairColor();
+    int values[4] = { c.red, c.green, c.blue, c.alpha };
+    values[Channel] = static_cast<int>(value + 0.5f);
+    general()->setCrosshairColor(values[0], values[1], values[2], values[3]);
+}
+float connectionType() { return static_cast<float>(general()->getConnectionType()); }
+void setConnectionType(float value) { general()->setConnectionType(static_cast<int>(value)); }
+
 #define BF2_ITEM(Type, key, object, Name) { key, [] { return static_cast<Type>(object()->get##Name()); }, \
                                             [](Type v) { object()->set##Name(v); } }
 const FloatItem kFloats[] = {
@@ -112,6 +129,11 @@ const FloatItem kFloats[] = {
     BF2_ITEM(float, "game.hudTransparency", general, HUDTransparency),
     BF2_ITEM(float, "game.minimapTransparency", general, MinimapTransparency),
     BF2_ITEM(float, "game.mapIconTransparency", general, MapIconAlphaTransparency),
+    { "game.crosshairRed", crosshair<0>, setCrosshair<0> },
+    { "game.crosshairGreen", crosshair<1>, setCrosshair<1> },
+    { "game.crosshairBlue", crosshair<2>, setCrosshair<2> },
+    { "game.crosshairAlpha", crosshair<3>, setCrosshair<3> },
+    { "game.connectionType", connectionType, setConnectionType },
     BF2_ITEM(float, "controls.mouseSensitivity", controls, MouseSensitivity),
     BF2_ITEM(float, "controls.keyboardSensitivity", controls, KeyboardSensitivity),
     BF2_ITEM(float, "controls.yawFactor", controls, YawFactor),
@@ -171,6 +193,7 @@ std::string rankImage(int rank)
 } // namespace
 
 const std::string& controlMapName() { return s_controlMap; }
+void setControlMapName(const std::string& name) { s_controlMap = name; }
 
 EditedControlMap::EditedControlMap() : m_valid(false)
 {
@@ -311,6 +334,32 @@ void storeSetting(const std::string& key, const std::string& value)
         audio()->setSoundQuality(value);
 }
 
+void resetSettings(const std::string& group)
+{
+    if (group == "video" && video())
+        video()->setDefaults();
+    else if (group == "audio" && audio())
+        audio()->setDefaults();
+    else if (group == "controls")
+        resetControls();
+    else if (group == "game" && general())
+    {
+        // The values of GeneralSettings::setDefaults for the settings of the page only; that call
+        // would also forget the saved servers.
+        general()->setCrosshairColor(255, 255, 0, 204);
+        general()->setHUDTransparency(204.0f);
+        general()->setMinimapTransparency(204.0f);
+        general()->setMapIconAlphaTransparency(255.0f);
+        general()->setOutOfVoting(false);
+        general()->setConfirmQuit(true);
+        general()->setItemSelectionReverseItems(false);
+        general()->setAutoReload(true);
+        general()->setAutoReady(false);
+        general()->setMinimapRotate(true);
+        general()->setConnectionType(5);
+    }
+}
+
 std::string applySettings(const std::string& group)
 {
     std::string message = "Settings saved.";
@@ -390,6 +439,15 @@ void fillRow(const ui::ServerBrowserEntry& entry, modernmenu::ServerRow& row)
     row.bots = entry.bots;
     row.pure = entry.pure;
     row.autoRecord = entry.autoRecord;
+    if (ui::ISwiffHost* h = host())
+    {
+        row.sameVersion = entry.gameVersion == "0.0" || entry.gameVersion == h->getVersionStringValue();
+        std::string mod = h->getModName();
+        const size_t slash = mod.find_last_of("/\\");
+        if (slash != std::string::npos)
+            mod.erase(0, slash + 1);
+        row.sameMod = entry.gameVariant.empty() || _stricmp(entry.gameVariant.c_str(), mod.c_str()) == 0;
+    }
 }
 
 } // namespace
@@ -697,6 +755,15 @@ bool playerStats(modernmenu::StatTable& out, std::string& reason)
         out.kitImages.push_back(std::string("game:Menu/External/FlashMenu/images/kits/kit_") + kKitFiles[kit] + ".png");
     }
     out.rankImage = rankImage(record.rank);
+    out.nick = record.nick;
+    out.rankName = h->getRankName(record.rank);
+    out.nextRankName = h->getRankName(record.rank + 1);
+    out.nextRankImage = rankImage(record.rank + 1);
+    out.personal = {
+        { "Global score", text(record.scor) }, { "Enlisted", record.jond }, { "Last Battle", record.lbtl },
+        { "Commander", record.tcdr }, { "Squad Leader", record.tsql }, { "Squad Member", record.tsqm },
+        { "Lone Wolf", record.tlwf },
+    };
     return true;
 }
 

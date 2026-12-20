@@ -69,92 +69,103 @@ std::string localised(const std::string& key, const std::string& fallback)
 
 struct Action
 {
+    const char* map;
     int         input;
     bool        negative;
     const char* label;
+    const char* section;                        // starts a block with this title; null: same block
+    int         column;
 };
 
-#define BF2_WEAPONS { io::PIWeaponSelect1, false, "Weapon 1" }, { io::PIWeaponSelect2, false, "Weapon 2" }, \
-    { io::PIWeaponSelect3, false, "Weapon 3" }, { io::PIWeaponSelect4, false, "Weapon 4" },                 \
-    { io::PIWeaponSelect5, false, "Weapon 5" }, { io::PIWeaponSelect6, false, "Weapon 6" },                 \
-    { io::PIWeaponSelect7, false, "Weapon 7" }, { io::PIWeaponSelect8, false, "Weapon 8" },                 \
-    { io::PIWeaponSelect9, false, "Weapon 9" }, { io::PIToggleWeapon, false, "Next weapon" }
-#define BF2_SEATS { io::PIPositionSelect1, false, "Seat 1" }, { io::PIPositionSelect2, false, "Seat 2" },   \
-    { io::PIPositionSelect3, false, "Seat 3" }, { io::PIPositionSelect4, false, "Seat 4" },                 \
-    { io::PIPositionSelect5, false, "Seat 5" }, { io::PIPositionSelect6, false, "Seat 6" },                 \
-    { io::PIPositionSelect7, false, "Seat 7" }, { io::PIPositionSelect8, false, "Seat 8" }
-#define BF2_CAMERAS { io::PICameraMode1, false, "Camera 1" }, { io::PICameraMode2, false, "Camera 2" },     \
-    { io::PICameraMode3, false, "Camera 3" }, { io::PICameraMode4, false, "Camera 4" }
+#define INF "InfantryPlayerInputControlMap"
+#define SHR "defaultPlayerInputControlMap"
+#define GAM "defaultGameControlMap"
+#define BF2_WEAPONS(M) { M, io::PIWeaponSelect1, false, "Weapon 1", 0, 0 }, { M, io::PIWeaponSelect2, false, "Weapon 2", 0, 0 }, \
+    { M, io::PIWeaponSelect3, false, "Weapon 3", 0, 0 }, { M, io::PIWeaponSelect4, false, "Weapon 4", 0, 0 },                 \
+    { M, io::PIWeaponSelect5, false, "Weapon 5", 0, 0 }, { M, io::PIWeaponSelect6, false, "Weapon 6", 0, 0 },                 \
+    { M, io::PIWeaponSelect7, false, "Weapon 7", 0, 0 }, { M, io::PIWeaponSelect8, false, "Weapon 8", 0, 0 }
+#define BF2_SEATS(M, C) { M, io::PIPositionSelect1, false, "Position 1", "Positions", C }, { M, io::PIPositionSelect2, false, "Position 2", 0, C }, \
+    { M, io::PIPositionSelect3, false, "Position 3", 0, C }, { M, io::PIPositionSelect4, false, "Position 4", 0, C },          \
+    { M, io::PIPositionSelect5, false, "Position 5", 0, C }, { M, io::PIPositionSelect6, false, "Position 6", 0, C },          \
+    { M, io::PIPositionSelect7, false, "Position 7", 0, C }, { M, io::PIPositionSelect8, false, "Position 8", 0, C }
+#define BF2_CAMERAS(M) { M, io::PICameraMode1, false, "Camera 1", "Cameras", 2 }, { M, io::PICameraMode2, false, "Camera 2", 0, 2 }, \
+    { M, io::PICameraMode3, false, "Camera 3", 0, 2 }, { M, io::PICameraMode4, false, "Camera 4", 0, 2 }
 
-const Action kInfantry[] = {
-    { io::PIThrottle, false, "Move forward" }, { io::PIThrottle, true, "Move back" },
-    { io::PIYaw, true, "Move left" }, { io::PIYaw, false, "Move right" },
-    { io::PIFire, false, "Fire" }, { io::PIAltFire, false, "Alternate fire / aim" },
-    { io::PIAction, false, "Jump" }, { io::PISprint, false, "Sprint" }, { io::PILie, false, "Prone" },
-    { io::PIDrop, false, "Drop kit" }, BF2_WEAPONS, BF2_SEATS, BF2_CAMERAS,
+const Action kCommon[] = {
+    { SHR, io::PIReload, false, "Reload", "Weapon", 0 }, { INF, io::PIFire, false, "Fire", 0, 0 },
+    { INF, io::PIAltFire, false, "Alt-fire", 0, 0 }, { INF, io::PIDrop, false, "Pickup kit", 0, 0 },
+    { INF, io::PIToggleWeapon, false, "Cycle weapons", 0, 0 }, BF2_WEAPONS(INF),
+    { INF, io::PIWeaponSelect9, false, "Parachute", 0, 0 },
+    { SHR, io::PIUse, false, "Enter/Exit", "Movement", 1 }, { INF, io::PIThrottle, false, "Forward", 0, 1 },
+    { INF, io::PIThrottle, true, "Backward", 0, 1 }, { INF, io::PIYaw, false, "Strafe right", 0, 1 },
+    { INF, io::PIYaw, true, "Strafe left", 0, 1 }, { SHR, io::PICrouch, false, "Crouch", 0, 1 },
+    { INF, io::PILie, false, "Prone", 0, 1 }, { INF, io::PIAction, false, "Jump", 0, 1 },
+    { INF, io::PISprint, false, "Sprint", 0, 1 }, BF2_SEATS(INF, 1),
+    { GAM, io::GICreateSquad, false, "Create squad", "Squad info", 1 },
+    { GAM, io::GIVoipPushToTalk, false, "Push to talk", "Communication", 2 }, { GAM, io::GISayAll, false, "Say all", 0, 2 },
+    { GAM, io::GISayTeam, false, "Say team", 0, 2 }, { GAM, io::GISaySquad, false, "Say squad", 0, 2 },
+    { GAM, io::GITacticalComm, false, "Main radio", 0, 2 }, { GAM, io::GIRadioComm, false, "Sec. radio", 0, 2 },
+    { GAM, io::GIVoipUseLeaderChannel, false, "Com. channel", 0, 2 }, { GAM, io::GIYes, false, "Vote yes", 0, 2 },
+    { GAM, io::GINo, false, "Vote no", 0, 2 },
+    { GAM, io::GIMapSize, false, "Zoom map", "Miscellaneous", 2 }, { GAM, io::GIMapZoom, false, "Map", 0, 2 },
+    { GAM, io::GIShowScoreboard, false, "Scoreboard", 0, 2 }, { GAM, io::GILeader, false, "Squad screen", 0, 2 },
+    { SHR, io::PIToggleCameraMode, false, "Cycle camera", 0, 2 }, { GAM, io::GITogglePause, false, "Pause", 0, 2 },
+    { GAM, io::GIScreenShot, false, "Screen shot", 0, 2 }, { GAM, io::GI3dMap, false, "3D map", 0, 2 },
 };
+#define LND "LandPlayerInputControlMap"
 const Action kLand[] = {
-    { io::PIThrottle, false, "Accelerate" }, { io::PIThrottle, true, "Brake / reverse" },
-    { io::PIYaw, true, "Steer left" }, { io::PIYaw, false, "Steer right" },
-    { io::PIFire, false, "Fire" }, { io::PIAltFire, false, "Alternate fire" },
-    { io::PISprint, false, "Boost" }, { io::PIFlareFire, false, "Smoke / flares" },
-    BF2_WEAPONS, BF2_SEATS, BF2_CAMERAS,
+    { LND, io::PIFire, false, "Fire", "Weapon", 0 }, { LND, io::PIAltFire, false, "Alt-fire", 0, 0 },
+    { LND, io::PIFlareFire, false, "Smoke / flares", 0, 0 }, BF2_WEAPONS(LND),
+    { LND, io::PIThrottle, false, "Accelerate", "Movement", 1 }, { LND, io::PIThrottle, true, "Brake/reverse", 0, 1 },
+    { LND, io::PIYaw, true, "Steer left", 0, 1 }, { LND, io::PIYaw, false, "Steer right", 0, 1 },
+    { LND, io::PISprint, false, "Boost", 0, 1 }, BF2_SEATS(LND, 1), BF2_CAMERAS(LND),
 };
-const Action kAir[] = {
-    { io::PIThrottle, false, "Throttle up" }, { io::PIThrottle, true, "Throttle down" },
-    { io::PIYaw, true, "Yaw left" }, { io::PIYaw, false, "Yaw right" },
-    { io::PIPitch, false, "Pitch (axis, first way)" }, { io::PIPitch, true, "Pitch (axis, other way)" },
-    { io::PIRoll, true, "Roll left" }, { io::PIRoll, false, "Roll right" },
-    { io::PIFire, false, "Fire" }, { io::PIAltFire, false, "Alternate fire" },
-    { io::PIMouseLook, false, "Free look" }, { io::PISprint, false, "Boost" },
-    { io::PIFlareFire, false, "Flares" }, BF2_WEAPONS, BF2_SEATS, BF2_CAMERAS,
-};
+#define BF2_AIRCRAFT(M)                                                                                              \
+    { M, io::PIFire, false, "Fire", "Weapon", 0 }, { M, io::PIAltFire, false, "Alt-fire", 0, 0 },                     \
+    { M, io::PIFlareFire, false, "Flares", 0, 0 }, BF2_WEAPONS(M),                                                    \
+    { M, io::PIThrottle, false, "Throttle up", "Movement", 1 }, { M, io::PIThrottle, true, "Throttle down", 0, 1 },   \
+    { M, io::PIYaw, true, "Yaw left", 0, 1 }, { M, io::PIYaw, false, "Yaw right", 0, 1 },                             \
+    { M, io::PIPitch, false, "Pitch up", 0, 1 }, { M, io::PIPitch, true, "Pitch down", 0, 1 },                        \
+    { M, io::PIRoll, true, "Roll left", 0, 1 }, { M, io::PIRoll, false, "Roll right", 0, 1 },                         \
+    { M, io::PIMouseLook, false, "Free look", 0, 1 }, { M, io::PISprint, false, "Boost", 0, 1 },                      \
+    BF2_SEATS(M, 2), BF2_CAMERAS(M)
+const Action kAir[] = { BF2_AIRCRAFT("AirPlayerInputControlMap") };
+const Action kHeli[] = { BF2_AIRCRAFT("HelicopterPlayerInputControlMap") };
+#define SEA "SeaPlayerInputControlMap"
 const Action kSea[] = {
-    { io::PIThrottle, false, "Accelerate" }, { io::PIThrottle, true, "Reverse" },
-    { io::PIYaw, true, "Steer left" }, { io::PIYaw, false, "Steer right" },
-    { io::PIPitch, false, "Pitch up" }, { io::PIPitch, true, "Pitch down" },
-    { io::PIFire, false, "Fire" }, { io::PIAltFire, false, "Alternate fire" },
-    { io::PISprint, false, "Boost" }, BF2_WEAPONS, BF2_SEATS, BF2_CAMERAS,
-};
-const Action kShared[] = {                      // defaultPlayerInputControlMap
-    { io::PIUse, false, "Enter / use" }, { io::PIReload, false, "Reload" },
-    { io::PICrouch, false, "Crouch" }, { io::PIToggleCameraMode, false, "Change camera" },
-    { io::PINextItem, false, "Next item" }, { io::PIPrevItem, false, "Previous item" },
-};
-const Action kGame[] = {                        // defaultGameControlMap
-    { io::GIShowScoreboard, false, "Scoreboard" }, { io::GIMapSize, false, "Minimap size" },
-    { io::GIMapZoom, false, "Minimap zoom" }, { io::GI3dMap, false, "3D map" },
-    { io::GISayAll, false, "Chat: all" }, { io::GISayTeam, false, "Chat: team" },
-    { io::GISaySquad, false, "Chat: squad" }, { io::GITacticalComm, false, "Commo rose" },
-    { io::GIRadioComm, false, "Radio commands" }, { io::GIVoipPushToTalk, false, "Talk to squad" },
-    { io::GIVoipUseLeaderChannel, false, "Talk to commander" }, { io::GIYes, false, "Accept" },
-    { io::GINo, false, "Decline" }, { io::GICreateSquad, false, "Create squad" },
-    { io::GILeader, false, "Commander screen" }, { io::GIScreenShot, false, "Screenshot" },
-    { io::GITogglePause, false, "Pause" },
+    { SEA, io::PIFire, false, "Fire", "Weapon", 0 }, { SEA, io::PIAltFire, false, "Alt-fire", 0, 0 }, BF2_WEAPONS(SEA),
+    { SEA, io::PIThrottle, false, "Accelerate", "Movement", 1 }, { SEA, io::PIThrottle, true, "Reverse", 0, 1 },
+    { SEA, io::PIYaw, true, "Steer left", 0, 1 }, { SEA, io::PIYaw, false, "Steer right", 0, 1 },
+    { SEA, io::PIPitch, false, "Pitch up", 0, 1 }, { SEA, io::PIPitch, true, "Pitch down", 0, 1 },
+    { SEA, io::PISprint, false, "Boost", 0, 1 }, BF2_SEATS(SEA, 1), BF2_CAMERAS(SEA),
 };
 
+#undef BF2_AIRCRAFT
 #undef BF2_WEAPONS
 #undef BF2_SEATS
 #undef BF2_CAMERAS
 
 struct Page
 {
-    const char*   map;
+    const char*   map;                          // the tab of the page
     const Action* actions;
     size_t        count;
 };
 
 #define BF2_PAGE(map, table) { map, table, sizeof(table) / sizeof(table[0]) }
 const Page kPages[] = {
-    BF2_PAGE("InfantryPlayerInputControlMap", kInfantry),
-    BF2_PAGE("LandPlayerInputControlMap", kLand),
+    BF2_PAGE(INF, kCommon),
+    BF2_PAGE(LND, kLand),
     BF2_PAGE("AirPlayerInputControlMap", kAir),
-    BF2_PAGE("HelicopterPlayerInputControlMap", kAir),
-    BF2_PAGE("SeaPlayerInputControlMap", kSea),
-    BF2_PAGE("defaultPlayerInputControlMap", kShared),
-    BF2_PAGE("defaultGameControlMap", kGame),
+    BF2_PAGE("HelicopterPlayerInputControlMap", kHeli),
+    BF2_PAGE(SEA, kSea),
 };
 #undef BF2_PAGE
+#undef INF
+#undef SHR
+#undef GAM
+#undef LND
+#undef SEA
 
 const Page* currentPage()
 {
@@ -163,6 +174,17 @@ const Page* currentPage()
             return &page;
     return 0;
 }
+
+// Selects the control map of one action for the lifetime of the object; the tab stays chosen.
+class ActionMap
+{
+public:
+    explicit ActionMap(const std::string& map) : m_tab(controlMapName()) { setControlMapName(map); }
+    ~ActionMap() { setControlMapName(m_tab); }
+
+private:
+    std::string m_tab;
+};
 
 bool isGameMap() { return controlMapName() == "defaultGameControlMap"; }
 
@@ -226,16 +248,25 @@ std::vector<modernmenu::BindingRow> bindingRows()
 {
     std::vector<modernmenu::BindingRow> rows;
     const Page* page = currentPage();
-    EditedControlMap edited;
-    if (!page || !edited.valid())
+    if (!page)
         return rows;
+    std::string section;
     for (size_t i = 0; i < page->count; ++i)
     {
         const Action& action = page->actions[i];
+        if (action.section)
+            section = action.section;
+        const ActionMap map(action.map);
+        EditedControlMap edited;
+        if (!edited.valid())
+            continue;
         modernmenu::BindingRow row;
         row.input = action.input;
         row.negative = action.negative;
         row.label = action.label;
+        row.map = action.map;
+        row.section = section;
+        row.column = action.column;
         row.primary = bindingText(action.input, action.negative, false);
         row.alternate = bindingText(action.input, action.negative, true);
         rows.push_back(row);
@@ -243,8 +274,9 @@ std::vector<modernmenu::BindingRow> bindingRows()
     return rows;
 }
 
-std::string captureBinding(int input, bool negative, bool alternate)
+std::string captureBinding(const std::string& map, int input, bool negative, bool alternate)
 {
+    const ActionMap scope(map);
     EditedControlMap edited;
     if (!edited.valid())
         return "This control map is missing.";
@@ -423,7 +455,12 @@ std::vector<modernmenu::ListItem> mods()
         row.id = static_cast<int>(i);
         row.enabled = list[i].name != current;         // the running mod cannot be activated again
         row.extra = !list[i].url.empty();
-        row.columns = { list[i].title.empty() ? list[i].name : localised(list[i].title, list[i].title),
+        std::string folder = list[i].path.empty() ? list[i].name : list[i].path;
+        const size_t slash = folder.find_last_of("/\\");
+        if (slash != std::string::npos)
+            folder.erase(0, slash + 1);
+        row.columns = { folder,
+                        list[i].title.empty() ? list[i].name : localised(list[i].title, list[i].title),
                         list[i].version };
         rows.push_back(row);
     }
@@ -470,9 +507,9 @@ bool unlocks(std::vector<modernmenu::ListItem>& out, int& available, std::string
                 modernmenu::ListItem row;
                 row.id = item.id;
                 row.enabled = item.status == 0 && cache.available > 0;
-                row.image = "game:Menu/HUD/Texture/Ingame/Weapons/Icons/Hud/Selection/" + definition.name + ".tga";
+                row.image = "game:Objects/Weapons/handheld/" + definition.name + "/info/weaponIcon.png";
                 row.columns = { localised(definition.name, definition.name),
-                                item.status == 1 ? "Unlocked" : "Locked" };
+                                item.status == 1 ? "Unlocked" : "Locked", definition.name };
                 out.push_back(row);
                 break;
             }

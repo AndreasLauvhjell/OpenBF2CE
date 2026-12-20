@@ -36,11 +36,33 @@ struct Recorder : Backend
     void resumeGame() override { note("resume"); }
     void leaveGame() override { note("disconnect"); running = false; }
     void joinServer(const std::string& a, int p) override { note("join %s %d", a.c_str(), p); }
-    void startSinglePlayer(int i) override { note("singleplayer %d", i); }
     void useClassicMenu() override { note("classic"); }
     bool isGameRunning() override { return running; }
     std::string playerName() override { return logged ? "Tester" : ""; }
-    std::vector<SinglePlayerEntry> singlePlayerLevels() override { return { { 1, "Level one" } }; }
+    std::string startBattle(const std::string& m, float s) override { note("startBattle %s %g", m.c_str(), s); return ""; }
+    std::string version() override { return "1.5.3153-802.0"; }
+    std::string prefix;
+    std::string namePrefix() override { return prefix; }
+    void setNamePrefix(const std::string& p) override { prefix = p; note("namePrefix %s", p.c_str()); }
+    std::vector<Army> armies() override
+    {
+        Kit kit;
+        kit.name = "Anti-tank";
+        KitItem item;
+        item.id = "kni_knife";
+        item.name = "Knife";
+        kit.items.push_back(item);
+        item.id = "usrif_dao12";
+        item.name = "DAO-12";
+        item.unlock = true;
+        kit.items.push_back(item);
+        Army army;
+        army.name = "Army one";
+        army.kits = { kit, kit };
+        army.kits[1].name = "Assault";
+        return { army };
+    }
+    void resetSettings(const std::string& g) override { note("reset %s", g.c_str()); }
     bool popMessage(std::string& out) override
     {
         if (message.empty())
@@ -100,7 +122,7 @@ struct Recorder : Backend
     void videoPreset(int n) override { note("preset %d", n); }
     void browse(const std::string& s) override { note("browse %s", s.c_str()); asked = true; }
     std::vector<BindingRow> bindingRows() override { BindingRow b; b.input = 4; b.label = "Fire"; b.primary = "Mouse"; return { b }; }
-    std::string captureBinding(int i, bool n, bool a) override { note("capture %d %d %d", i, n, a); return ""; }
+    std::string captureBinding(const std::string&, int i, bool n, bool a) override { note("capture %d %d %d", i, n, a); return ""; }
     void resetControls() override { note("resetControls"); }
     std::string loginOnline(const std::string& a, const std::string& b, bool r) override
     {

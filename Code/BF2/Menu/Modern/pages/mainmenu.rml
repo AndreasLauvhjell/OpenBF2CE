@@ -5,15 +5,15 @@
 </head>
 <body class="main">
     <div class="topbar"></div>
-    <button class="tab top account-only m-bfhq" style="left: 7dp;" onclick="show statistics">BFHQ</button>
+    <button class="tab top account-only m-bfhq" style="left: 7dp;" onclick="show unlocks">BFHQ</button>
     <button class="tab top account-only m-multi" style="left: 177dp;" onclick="show multiplayer;browse internet">MULTIPLAYER</button>
     <button class="tab top account-only m-single" style="left: 347dp;" onclick="show singleplayer">SINGLEPLAYER</button>
     <button class="tab top account-only m-comm" style="left: 517dp;" onclick="show demos">COMMUNITY</button>
     <button class="tab top account-only m-opt" style="left: 687dp;" onclick="show game">OPTIONS</button>
     <button class="tab top" style="left: 857dp;" onclick="quit">QUIT</button>
     <div class="sub s-bfhq account-only">
-        <button class="tab t-statistics" style="left: 7dp;" onclick="show statistics">STATS</button>
-        <button class="tab t-unlocks" style="left: 177dp;" onclick="show unlocks">KIT INFO</button>
+        <button class="tab t-unlocks" style="left: 7dp;" onclick="show unlocks">KIT INFO</button>
+        <button class="tab t-statistics" style="left: 177dp;" onclick="show statistics">STATS</button>
         <button class="tab t-leaderboard" style="left: 347dp;" onclick="show leaderboard">LEADERBOARDS</button>
         <button class="tab t-awards" style="left: 517dp;" onclick="show awards">AWARDS</button>
     </div>
@@ -21,8 +21,8 @@
         <button class="tab t-inet" style="left: 7dp;" onclick="show multiplayer;browse internet">JOIN INTERNET</button>
         <button class="tab t-lan" style="left: 177dp;" onclick="show multiplayer;browse lan">JOIN LOCAL</button>
         <button class="tab t-create" style="left: 347dp;" onclick="show create">CREATE LOCAL</button>
-        <button class="tab t-favourites" style="left: 517dp;" onclick="show multiplayer;browse favourites">FAVORITES</button>
-        <button class="tab t-history" style="left: 687dp;" onclick="show multiplayer;browse history">HISTORY</button>
+        <button class="tab t-rent" style="left: 517dp;" onclick="rent">RENT SERVER</button>
+        <button class="tab t-favourites" style="left: 687dp;" onclick="show multiplayer;browse favourites">FAVORITES</button>
     </div>
     <div class="sub s-single account-only">
         <button class="tab t-singleplayer" style="left: 7dp;" onclick="show singleplayer">INSTANT BATTLE</button>
@@ -34,71 +34,132 @@
     <div class="sub s-opt account-only">
         <button class="tab t-game" style="left: 7dp;" onclick="show game">GAME OPTIONS</button>
         <button class="tab t-controls" style="left: 177dp;" onclick="show controls">CONTROLS</button>
-        <button class="tab t-video" style="left: 347dp;" onclick="show video">VIDEO</button>
-        <button class="tab t-audio" style="left: 517dp;" onclick="show audio">AUDIO</button>
+        <button class="tab t-falcon" style="left: 347dp;" onclick="show falcon">FALCON</button>
+        <button class="tab t-video" style="left: 517dp;" onclick="show video">VIDEO</button>
+        <button class="tab t-audio" style="left: 687dp;" onclick="show audio">AUDIO</button>
+        <button class="tab t-credits" style="left: 857dp;" onclick="show credits">CREDITS</button>
     </div>
     <div class="footer"></div>
     <button class="tab logout account-only" onclick="logout">LOGOUT</button>
     <div class="active account-only">ACTIVE ACCOUNT</div>
     <div id="player"></div>
+    <div id="version"></div>
     <button class="tab foot ingame-only" style="left: 687dp;" onclick="resume">RESUME</button>
     <button class="tab foot ingame-only" style="left: 857dp;" onclick="disconnect">DISCONNECT</button>
-    <button class="classic" onclick="classic">Classic menu</button>
+    <button class="tab foot action for-singleplayer" onclick="startbattle" sound="playNow">START SINGLEPLAYER</button>
+    <button class="tab foot action for-multiplayer" onclick="joinselected" sound="playNow">JOIN SERVER</button>
+    <div class="footextra for-multiplayer">
+        <img class="logo" src="game:Menu/External/FlashMenu/images/G_gamespylogo.png"/>
+        <img class="logo" src="game:Menu/External/FlashMenu/images/G_punkbusterlogo.png"/>
+        <span>PASSWORD</span><input type="password" class="text" id="password"/>
+    </div>
 
     <div class="panel box" id="profile">
         <h2>LOGIN</h2>
         <div class="loggedout-only">
-            <div class="row header profilehead"><span class="status">Status</span><span class="name">Player name</span></div>
-            <div id="profiles" class="scroll list"></div>
-            <div class="option"><label>Password (online profile)</label><input type="password" class="text" id="loginpassword"/></div>
-            <div class="option remember"><label>REMEMBER PASSWORD</label><input type="checkbox" id="loginremember"/></div>
-            <div class="tools login"><button onclick="login">LOG IN</button></div>
-            <div class="option"><label>New offline profile</label><input type="text" class="text" id="profilename" maxlength="24"/></div>
-            <div class="tools spread"><button onclick="show account">MANAGE ACCOUNTS</button><button onclick="create">CREATE PROFILE</button></div>
+            <div class="option"><label class="caps">PREFIX</label><input type="text" class="text" id="prefix" maxlength="16"/></div>
+            <div id="profiles" class="scroll plist"></div>
+            <div class="loginfields">
+                <div class="option"><label class="caps">PASSWORD</label><input type="password" class="text" id="loginpassword"/></div>
+                <div class="option"><label class="caps">REMEMBER PASSWORD</label><input type="checkbox" id="loginremember"/></div>
+                <div id="firstprofile">
+                    <div class="option"><label class="caps">NEW OFFLINE PROFILE</label><input type="text" class="text" id="profilename" maxlength="24"/></div>
+                    <div class="tools"><button onclick="create">CREATE PROFILE</button><button onclick="newbie" sound="playNow">INSTANT BATTLE</button></div>
+                </div>
+            </div>
+            <div class="bottomrow"><button onclick="show account">MANAGE ACCOUNTS</button><button class="right" onclick="login">LOGIN</button></div>
         </div>
         <div class="account-only body"><p>You are logged in.</p></div>
     </div>
 
-    <div class="panel box tall" id="account">
-        <h2>ONLINE ACCOUNT</h2>
+    <div class="panel box" id="account">
+        <h2>ACCOUNT MANAGEMENT</h2>
         <div class="loggedout-only">
-            <h3>Log in</h3>
-            <div class="option"><label>E-mail or nick</label><input type="text" class="text" id="onlineid"/></div>
-            <div class="option"><label>Password</label><input type="password" class="text" id="onlinepassword"/></div>
-            <div class="option"><label>Remember password</label><input type="checkbox" id="onlineremember"/></div>
-            <div class="tools"><button onclick="loginonline">Log in</button></div>
-            <h3>New account</h3>
-            <div class="option"><label>Nick</label><input type="text" class="text" id="newnick" maxlength="20"/></div>
-            <div class="option"><label>E-mail</label><input type="text" class="text" id="newemail"/></div>
-            <div class="option"><label>Password</label><input type="password" class="text" id="newpassword" maxlength="30"/></div>
-            <div class="option"><label>Password again</label><input type="password" class="text" id="newpassword2" maxlength="30"/></div>
-            <div class="option"><label>Country (two letters)</label><input type="text" class="text" id="newcountry" maxlength="2"/></div>
-            <div class="option"><label>Remember password</label><input type="checkbox" id="newremember"/></div>
-            <div class="tools spread"><button onclick="show profile">BACK</button><button onclick="createonline">CREATE ACCOUNT</button></div>
+            <div class="boxtabs">
+                <button class="boxtab tab-manage" onclick="accounttab manage">MANAGE ACCOUNTS</button>
+                <button class="boxtab tab-retrieve" onclick="accounttab retrieve">RETRIEVE ACCOUNT</button>
+            </div>
+            <div class="apage apage-manage">
+                <p>Here you can manage your existing accounts, retrieve accounts created on other computers, or create a new account.</p>
+                <div id="accounts" class="scroll alist"></div>
+                <div class="tools"><button class="wide150" id="deletebutton" onclick="confirm deletepicked">DELETE</button></div>
+                <div class="bottomrow"><button onclick="show profile">BACK</button><button class="middle" onclick="forgot">FORGOT PASSWORD</button><button class="right" onclick="accounttab create">CREATE ACCOUNT</button></div>
+            </div>
+            <div class="apage apage-retrieve">
+                <p>Log in with an account that was created on another computer.</p>
+                <div class="option"><label class="caps">E-MAIL OR NICK</label><input type="text" class="text" id="onlineid"/></div>
+                <div class="option"><label class="caps">PASSWORD</label><input type="password" class="text" id="onlinepassword"/></div>
+                <div class="option"><label class="caps">REMEMBER PASSWORD</label><input type="checkbox" id="onlineremember"/></div>
+                <div class="bottomrow"><button onclick="show profile">BACK</button><button class="right" onclick="loginonline">RETRIEVE ACCOUNT</button></div>
+            </div>
+            <div class="apage apage-create">
+                <div class="option"><label class="caps">NICK</label><input type="text" class="text" id="newnick" maxlength="20"/></div>
+                <div class="option"><label class="caps">E-MAIL</label><input type="text" class="text" id="newemail"/></div>
+                <div class="option"><label class="caps">PASSWORD</label><input type="password" class="text" id="newpassword" maxlength="30"/></div>
+                <div class="option"><label class="caps">PASSWORD AGAIN</label><input type="password" class="text" id="newpassword2" maxlength="30"/></div>
+                <div class="option"><label class="caps">COUNTRY (TWO LETTERS)</label><input type="text" class="text" id="newcountry" maxlength="2"/></div>
+                <div class="option"><label class="caps">REMEMBER PASSWORD</label><input type="checkbox" id="newremember"/></div>
+                <div class="bottomrow"><button onclick="accounttab manage">BACK</button><button class="middle" onclick="createoffline">OFFLINE PROFILE</button><button class="right" onclick="createonline">CREATE ACCOUNT</button></div>
+            </div>
         </div>
         <p class="account-only">You are logged in.</p>
     </div>
 
-    <div class="panel" id="demos">
-        <h2>DEMOS</h2>
-        <div id="demolist" class="scroll short"></div>
-        <h3>Bookmarks from servers</h3>
-        <div id="bookmarklist" class="scroll short"></div>
-        <div class="tools">
-            <span id="download"></span>
-            <button onclick="canceldownload">Cancel download</button>
+    <div class="panel split" id="demos">
+        <div class="left">
+            <h2>INSTRUCTIONS</h2>
+            <div class="textbox"><p>Click on the bookmarks listed below to download and view BattleRecorder files.</p></div>
+            <h2>BattleRecorder Bookmarks</h2>
+            <div id="bookmarklist" class="scroll blist"></div>
+            <div class="tools"><span id="download"></span><button onclick="canceldownload">Cancel download</button></div>
+        </div>
+        <div class="right">
+            <h2>BATTLERECORDER LIBRARY</h2>
+            <div class="row header"><span class="date">DATE</span><span class="name">FILE NAME</span><span class="map">MAP NAME</span></div>
+            <div id="demolist" class="scroll dlist"></div>
         </div>
     </div>
 
-    <div class="panel" id="mods">
-        <h2>MODS</h2>
-        <p>The game restarts when you activate a mod.</p>
-        <div id="modlist" class="scroll"></div>
+    <div class="panel split" id="mods">
+        <div class="left">
+            <h2>INSTRUCTIONS</h2>
+            <div class="textbox"><p>Click below on the custom game you want to activate.</p></div>
+            <h2>CUSTOM GAMES</h2>
+            <div class="row header"><span class="modid">ID</span><span class="name">NAME</span><span class="version">VERSION</span></div>
+            <div id="modlist" class="scroll blist"></div>
+        </div>
+        <div class="right"><h2></h2></div>
     </div>
 
-    <div class="panel" id="unlocks">
-        <h2>UNLOCKS</h2>
-        <div id="unlocklist" class="scroll"></div>
+    <div class="panel clear" id="unlocks">
+        <div class="col col1">
+            <h2>PLAYER NAME</h2>
+            <div class="selector"><span id="kitplayer"></span></div>
+            <h3>RANK</h3>
+            <div id="rankbox"></div>
+            <h3>PERSONAL INFO</h3>
+            <div id="personal"></div>
+            <h3>THREE LATEST AWARDS</h3>
+            <div id="latest"></div>
+        </div>
+        <div class="col col2">
+            <h2>ARMY</h2>
+            <div class="selector"><button class="arrow left" onclick="army -1"></button><span id="armyname"></span><button class="arrow right" onclick="army 1"></button></div>
+            <div id="soldier"></div>
+            <div class="selector"><button class="arrow left" onclick="kit -1"></button><span id="kitname"></span><button class="arrow right" onclick="kit 1"></button></div>
+            <div id="kitdesc" class="scroll"></div>
+        </div>
+        <div class="col col3">
+            <h2>KIT EQUIPMENT</h2>
+            <div id="weaponimage" class="weaponbox"></div>
+            <div class="selector"><button class="arrow left" onclick="weapon -1"></button><span id="weaponname"></span><button class="arrow right" onclick="weapon 1"></button></div>
+            <div id="weapondesc" class="scroll wdesc"></div>
+            <h3>KIT UNLOCK</h3>
+            <div id="unlockimage" class="weaponbox"></div>
+            <div class="selector"><button class="arrow left" onclick="unlockweapon -1"></button><span id="unlockname"></span><button class="arrow right" onclick="unlockweapon 1"></button></div>
+            <div id="unlockdesc" class="scroll udesc"></div>
+            <div id="unlockaction"></div>
+        </div>
     </div>
 
     <div class="panel" id="awards">
@@ -109,13 +170,24 @@
     <div class="panel split" id="singleplayer">
         <div class="left">
             <h2>BRIEFING</h2>
-            <div class="body"><p>Choose a map to start a single player battle against bots, or start an instant battle.</p></div>
+            <div class="briefing"><p>Instant Battle is intense squad-level battles on maps designed to offer you non-stop action.</p></div>
+            <h2>SETTINGS</h2>
+            <div class="difficulty">
+                <span class="label">LEVEL OF DIFFICULTY</span>
+                <div class="choice"><input type="radio" name="skill" id="skill-easy" value="0" checked="checked"/><span>EASY</span></div>
+                <div class="choice"><input type="radio" name="skill" id="skill-veteran" value="0.6"/><span>VETERAN</span></div>
+                <div class="choice"><input type="radio" name="skill" id="skill-expert" value="1"/><span>EXPERT</span></div>
+            </div>
             <h2>CHOOSE MAP</h2>
             <div id="levels" class="scroll"></div>
         </div>
         <div class="right">
-            <h2>INSTANT BATTLE</h2>
-            <div class="body"><button class="playnow" onclick="instant" sound="playNow">PLAY NOW</button></div>
+            <h2>SELECTED MAP</h2>
+            <div id="spmap"></div>
+            <div id="spname"></div>
+            <div id="spsize"></div>
+            <h2>SELECTED MAP INFO</h2>
+            <div id="spinfo" class="scroll"></div>
         </div>
     </div>
 
@@ -140,32 +212,61 @@
         <div class="tools"><button onclick="hostgame" sound="playNow">Start game</button></div>
     </div>
 
-    <div class="panel" id="multiplayer">
-        <h2>SERVERS</h2>
-        <div id="browsing"></div>
+    <div class="panel split" id="multiplayer">
         <div class="left">
-            <div class="row header">
-                <span class="star"></span><button class="name" onclick="sort name">SERVER NAME</button><button class="ping" onclick="sort ping">PING</button><button class="num" onclick="sort players">PLAYERS</button><button class="map" onclick="sort map">MAP NAME</button><span class="mode">GAME MODE</span>
+            <h2 id="listtitle">INTERNET SERVERS</h2>
+            <div id="total"><span>TOTAL SERVERS:</span><span id="browsing">0</span></div>
+            <div class="row header columns-head">
+                <span class="star"></span>
+                <span class="name">SERVER NAME<button class="sort" onclick="sort name"></button></span>
+                <span class="ping">PING<button class="sort" onclick="sort ping"></button></span>
+                <span class="num">PLAYERS<button class="sort" onclick="sort players"></button></span>
+                <span class="map">MAP NAME<button class="sort" onclick="sort map"></button></span>
+                <span class="mode">GAME MODE<button class="sort" onclick="sort mode"></button></span>
             </div>
             <div class="row filters">
-                <span class="star"></span><span class="name"><input type="text" class="text" id="search"/></span><span class="ping"><input type="text" class="text" id="maxping"/></span><span class="num"><button id="filter-full" onclick="filter full">Full</button><button id="filter-empty" onclick="filter empty">Empty</button></span><span class="map"></span><span class="mode"><button id="require-conquest" onclick="require conquest">CQ</button><button id="require-coop" onclick="require coop">Co-op</button></span>
+                <span class="star"></span>
+                <span class="name"><input type="text" class="text" id="search"/></span>
+                <span class="ping"><input type="text" class="text" id="maxping"/></span>
+                <span class="num"><input type="text" class="text" id="minplayers"/></span>
+                <span class="map"><input type="text" class="text" id="mapfilter"/></span>
+                <span class="mode"><select id="modefilter"><option value="">All</option><option value="gpm_cq">Conquest</option><option value="gpm_coop">Co-op</option></select></span>
             </div>
             <div id="servers" class="scroll"></div>
             <div class="buttons first">
-                <input type="text" class="text" id="address"/>
                 <button onclick="join" sound="playNow">CONNECT TO IP</button>
-                <button onclick="favouriteaddress">SAVE ADDRESS</button>
-                <button onclick="refresh">UPDATE SERVER LIST</button>
-            </div>
-            <div class="buttons second">
-                <span>PASSWORD</span>
-                <input type="password" class="text" id="password"/>
-                <button onclick="joinselected" sound="playNow">JOIN SERVER</button>
-                <button id="filtertoggle" onclick="togglefilters">SERVER FILTERS</button>
+                <input type="text" class="text" id="address"/>
+                <button class="fav-only" onclick="favouriteaddress">SAVE ADDRESS</button>
+                <button class="fav-only" onclick="browse history">HISTORY</button>
                 <button class="history-only" onclick="confirm clearhistory">CLEAR HISTORY</button>
+                <button class="update" onclick="refresh">UPDATE SERVER LIST</button>
+            </div>
+            <div class="lowertabs">
+                <button class="boxtab tab-filters" onclick="lowertab filters">INTERNET FILTERS</button>
+                <button class="boxtab tab-players" onclick="lowertab players">PLAYERS ON SERVER</button>
+            </div>
+            <div id="filterarea">
+                <div class="fcol first">
+                    <div class="check"><input type="checkbox" id="f-ranked"/><span>Ranked</span></div>
+                    <div class="check"><input type="checkbox" id="f-autorecord"/><span>BattleRecorder</span></div>
+                    <div class="check"><input type="checkbox" id="f-voip"/><span>BattleCommo</span></div>
+                    <div class="check"><input type="checkbox" id="f-nopassword"/><span>No Password</span></div>
+                    <div class="check"><input type="checkbox" id="f-sameversion"/><span>Same Version Only</span></div>
+                    <div class="check"><input type="checkbox" id="f-populated"/><span>Populated</span></div>
+                    <div class="check"><input type="checkbox" id="f-notfull"/><span>Not Full</span></div>
+                    <div class="check"><input type="checkbox" id="f-samemod"/><span>Same Mod</span></div>
+                </div>
+                <div class="fcol second">
+                    <div class="check"><input type="checkbox" id="f-punkbuster" checked="checked"/><span>Punkbuster</span></div>
+                    <div class="check"><input type="checkbox" id="f-favourites"/><span>Favourites Only</span></div>
+                    <div class="sizes">MAP SIZES:</div>
+                    <div class="check"><input type="checkbox" id="f-size16" checked="checked"/><span>Small Maps</span></div>
+                    <div class="check"><input type="checkbox" id="f-size32" checked="checked"/><span>Medium Maps</span></div>
+                    <div class="check"><input type="checkbox" id="f-size64" checked="checked"/><span>Large Maps</span></div>
+                </div>
+                <button id="applyfilters" onclick="applyfilters">APPLY FILTERS</button>
             </div>
             <div id="playerarea">
-                <h2>PLAYERS ON SERVER</h2>
                 <div class="pside first">
                     <h3 id="detailteam1"></h3>
                     <div class="row header"><span class="name">PLAYER NAME</span><span class="num">SCORE</span><span class="num">DEATHS</span></div>
@@ -177,30 +278,9 @@
                     <div id="players2" class="scroll"></div>
                 </div>
             </div>
-            <div id="filterarea">
-                <h2>SERVER FILTERS</h2>
-                <div class="tools">
-                    <span>Hide:</span>
-                    <button id="filter-password" onclick="filter password">Password</button>
-                    <button id="filter-favourites" onclick="filter favourites">Not favourites</button>
-                </div>
-                <div class="tools">
-                    <span>Only:</span>
-                    <button id="require-size16" onclick="require size16">16</button>
-                    <button id="require-size32" onclick="require size32">32</button>
-                    <button id="require-size64" onclick="require size64">64</button>
-                    <button id="require-ranked" onclick="require ranked">Ranked</button>
-                    <button id="require-dedicated" onclick="require dedicated">Dedicated</button>
-                    <button id="require-punkbuster" onclick="require punkbuster">PunkBuster</button>
-                    <button id="require-voip" onclick="require voip">Voice</button>
-                    <button id="require-bots" onclick="require bots">Bots</button>
-                    <button id="require-pure" onclick="require pure">Pure</button>
-                    <button id="require-autorecord" onclick="require autorecord">Records demos</button>
-                </div>
-            </div>
         </div>
         <div class="right">
-            <h2>SERVER MAP</h2>
+            <h2></h2>
             <div id="servermap"></div>
             <h2 class="info">SERVER INFO</h2>
             <div id="details" class="scroll"></div>
@@ -208,89 +288,130 @@
     </div>
 
     <div class="panel column" id="video" settings="video">
-        <h2>VIDEO OPTIONS</h2>
-        <div class="option"><label>DISPLAY MODE</label><select setting="video.resolution"></select></div>
-        <div class="option"><label>OVERALL QUALITY</label><select id="overall" onchange="overall"><option value="">Custom</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></div>
-        <h2 class="custom">CUSTOM QUALITY</h2>
-        <div class="option"><label>TERRAIN</label><select setting="video.terrain"></select></div>
-        <div class="option"><label>EFFECTS</label><select setting="video.effects"></select></div>
-        <div class="option"><label>GEOMETRY</label><select setting="video.geometry"></select></div>
-        <div class="option"><label>TEXTURE</label><select setting="video.texture"></select></div>
-        <div class="option"><label>LIGHTING</label><select setting="video.lighting"></select></div>
-        <div class="option"><label>DYNAMIC SHADOWS</label><select setting="video.dynamicShadows"></select></div>
-        <div class="option"><label>DYNAMIC LIGHT</label><select setting="video.dynamicLighting"></select></div>
-        <div class="option"><label>ANTI-ALIASING</label><select setting="video.antialiasing"></select></div>
-        <div class="option"><label>TEXTURE FILTERING</label><select setting="video.textureFiltering"></select></div>
-        <div class="option"><label>VIEW DISTANCE SCALE</label><input type="range" min="0" max="1" step="0.05" setting="video.viewDistance"/></div>
-        <div class="tools bottom">
-            <button onclick="revert video">CANCEL</button>
-            <button onclick="apply video">APPLY</button>
+        <div class="vbox">
+            <h2>VIDEO OPTIONS</h2>
+            <div class="option"><label class="caps">DISPLAY MODE</label><select setting="video.resolution"></select></div>
+            <div class="option"><label class="caps">OVERALL QUALITY</label><select id="overall" onchange="overall"><option value="">Custom</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></div>
+            <h2 class="custom">CUSTOM QUALITY</h2>
+            <div class="option"><label class="caps">TERRAIN</label><select setting="video.terrain"></select></div>
+            <div class="option"><label class="caps">EFFECTS</label><select setting="video.effects"></select></div>
+            <div class="option"><label class="caps">GEOMETRY</label><select setting="video.geometry"></select></div>
+            <div class="option"><label class="caps">TEXTURE</label><select setting="video.texture"></select></div>
+            <div class="option"><label class="caps">LIGHTING</label><select setting="video.lighting"></select></div>
+            <div class="option"><label class="caps">DYNAMIC SHADOWS</label><select setting="video.dynamicShadows"></select></div>
+            <div class="option"><label class="caps">DYNAMIC LIGHT</label><select setting="video.dynamicLighting"></select></div>
+            <div class="option"><label class="caps">ANTI-ALIASING</label><select setting="video.antialiasing"></select></div>
+            <div class="option"><label class="caps">TEXTURE FILTERING</label><select setting="video.textureFiltering"></select></div>
+            <div class="option"><label class="caps">VIEW DISTANCE SCALE</label><span class="readout" of="viewdistance" scale="100" unit="%"></span><input type="range" class="short" id="viewdistance" min="0" max="1" step="0.05" setting="video.viewDistance"/></div>
+        </div>
+        <div class="pagebuttons">
+            <button style="left: 259dp;" onclick="revert video">CANCEL</button>
+            <button style="left: 363dp; width: 149dp;" onclick="reset video">RESET TO DEFAULT</button>
+            <button style="left: 649dp;" onclick="apply video">APPLY</button>
         </div>
     </div>
 
     <div class="panel column" id="audio" settings="audio">
-        <h2>AUDIO</h2>
-        <div class="option"><label>Effects volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.effectsVolume"/></div>
-        <div class="option"><label>Music volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.musicVolume"/></div>
-        <div class="option"><label>Help voice volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.helpVoiceVolume"/></div>
-        <div class="option"><label>Audio provider</label><select setting="audio.provider"></select></div>
-        <div class="option"><label>Sound quality</label><select setting="audio.soundQuality"></select></div>
-        <div class="option"><label>EAX effects</label><input type="checkbox" setting="audio.eax"/></div>
-        <div class="option"><label>English voices only</label><input type="checkbox" setting="audio.englishOnlyVoices"/></div>
-        <div class="option"><label>Voice chat</label><input type="checkbox" setting="audio.voip"/></div>
-        <div class="option"><label>Push to talk</label><input type="checkbox" setting="audio.voipPushToTalk"/></div>
-        <div class="option"><label>Microphone boost</label><input type="checkbox" setting="audio.voipBoost"/></div>
-        <div class="option"><label>Voice playback</label><input type="range" min="0" max="1" step="0.05" setting="audio.voipPlayback"/></div>
-        <div class="option"><label>Microphone volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.voipCapture"/></div>
-        <div class="option"><label>Microphone threshold</label><input type="range" min="0" max="1" step="0.05" setting="audio.voipThreshold"/></div>
-        <div class="tools bottom">
-            <button onclick="revert audio">CANCEL</button>
-            <button onclick="apply audio">APPLY</button>
+        <div class="half first">
+            <h2>AUDIO SETTINGS</h2>
+            <div class="option"><label class="caps">AUDIO RENDERER</label><select setting="audio.provider"></select></div>
+            <div class="option"><label class="caps">SOUND QUALITY</label><select setting="audio.soundQuality"></select></div>
+            <div class="option"><label class="caps">ENABLE EAX</label><input type="checkbox" setting="audio.eax"/></div>
+            <img class="eax" src="game:Menu/External/FlashMenu/images/gameOptions/EAX_4BLACK_RGB.png"/>
+            <h2>GAME VOLUME</h2>
+            <div class="option slide"><label class="caps">EFFECTS</label><span class="readout" of="effects" scale="100" unit="%"></span><input type="range" id="effects" min="0" max="1" step="0.05" setting="audio.effectsVolume"/></div>
+            <div class="option slide"><label class="caps">MUSIC</label><span class="readout" of="music" scale="100" unit="%"></span><input type="range" id="music" min="0" max="1" step="0.05" setting="audio.musicVolume"/></div>
+            <div class="option slide"><label class="caps">VOICE OVER</label><span class="readout" of="voiceover" scale="100" unit="%"></span><input type="range" id="voiceover" min="0" max="1" step="0.05" setting="audio.helpVoiceVolume"/></div>
+            <h2>LANGUAGE</h2>
+            <div class="option"><label class="caps">ENGLISH VO ONLY</label><input type="checkbox" setting="audio.englishOnlyVoices"/></div>
+        </div>
+        <div class="half second">
+            <h2>VOICE OVER IP</h2>
+            <div class="option"><label class="caps">ENABLE</label><input type="checkbox" setting="audio.voip"/></div>
+            <h2>VOIP VOLUME</h2>
+            <div class="option slide"><label class="caps">TRANSMIT</label><span class="readout" of="transmit" scale="100" unit="%"></span><input type="range" id="transmit" min="0" max="1" step="0.05" setting="audio.voipCapture"/></div>
+            <div class="option slide"><label class="caps">RECEIVE</label><span class="readout" of="receive" scale="100" unit="%"></span><input type="range" id="receive" min="0" max="1" step="0.05" setting="audio.voipPlayback"/></div>
+            <div class="option"><label class="caps">BOOST MIC GAIN</label><input type="checkbox" setting="audio.voipBoost"/></div>
+            <h2>MICROPHONE THRESHOLD TEST</h2>
+            <div class="option slide"><label></label><span class="readout" of="threshold" scale="100" unit="%"></span><input type="range" id="threshold" min="0" max="1" step="0.05" setting="audio.voipThreshold"/></div>
+        </div>
+        <div class="pagebuttons">
+            <button style="left: 5dp;" onclick="revert audio">CANCEL</button>
+            <button style="left: 111dp; width: 149dp;" onclick="reset audio">RESET TO DEFAULT</button>
+            <button style="left: 905dp;" onclick="apply audio">APPLY</button>
         </div>
     </div>
 
     <div class="panel column" id="game" settings="game">
-        <h2>GAME</h2>
-        <div class="option"><label>HUD transparency</label><input type="range" min="0" max="255" step="1" setting="game.hudTransparency"/></div>
-        <div class="option"><label>Minimap transparency</label><input type="range" min="0" max="255" step="1" setting="game.minimapTransparency"/></div>
-        <div class="option"><label>Map icon transparency</label><input type="range" min="0" max="255" step="1" setting="game.mapIconTransparency"/></div>
-        <div class="option"><label>Rotate minimap</label><input type="checkbox" setting="game.minimapRotate"/></div>
-        <div class="option"><label>Show intro movie</label><input type="checkbox" setting="game.introMovie"/></div>
-        <div class="option"><label>Confirm before quit</label><input type="checkbox" setting="game.confirmQuit"/></div>
-        <div class="option"><label>Stay out of votes</label><input type="checkbox" setting="game.outOfVoting"/></div>
-        <div class="option"><label>Join the round when loaded</label><input type="checkbox" setting="game.autoReady"/></div>
-        <div class="option"><label>Automatic reload</label><input type="checkbox" setting="game.autoReload"/></div>
-        <div class="option"><label>Reverse item selection</label><input type="checkbox" setting="game.reverseItems"/></div>
-        <div class="tools bottom">
-            <button onclick="revert game">CANCEL</button>
-            <button onclick="apply game">APPLY</button>
+        <div class="gleft">
+            <h2>GENERAL SETTINGS</h2>
+            <div class="check"><input type="checkbox" setting="game.outOfVoting"/><span>OPT OUT OF VOTING</span></div>
+            <div class="check"><input type="checkbox" setting="game.confirmQuit" invert="1"/><span>QUIT CONFIRM DIALOG DISABLE</span></div>
+            <div class="check"><input type="checkbox" setting="game.reverseItems"/><span>REVERSE MOUSEWHEEL SELECTION</span></div>
+            <div class="check"><input type="checkbox" setting="game.autoReload"/><span>AUTO RELOAD</span></div>
+            <div class="check"><input type="checkbox" setting="game.autoReady"/><span>AUTO READY</span></div>
+            <h2>MINIMAP</h2>
+            <div class="check"><input type="radio" name="rotate" value="1" setting="game.minimapRotate"/><span>MAP ROTATION FOLLOWS PLAYER</span></div>
+            <div class="check"><input type="radio" name="rotate" value="0" setting="game.minimapRotate"/><span>STATIC MAP</span></div>
+            <h2>CONNECTION SETTINGS</h2>
+            <div class="check"><input type="radio" name="connection" value="4" setting="game.connectionType"/><span>CABLE 256KBPS OR BETTER</span></div>
+            <div class="check"><input type="radio" name="connection" value="5" setting="game.connectionType"/><span>T1 (LAN)</span></div>
+            <button class="reset" onclick="reset game">RESET TO DEFAULT</button>
+        </div>
+        <img class="preview" src="game:Menu/External/FlashMenu/images/gameOptions/screenshot.png"/>
+        <img class="previewmap" src="game:Menu/External/FlashMenu/images/gameOptions/minimap.png"/>
+        <div class="hud">
+            <h2>HUD SETTINGS</h2>
+            <div class="hudcol first">
+                <div class="title">Crosshair Color</div>
+                <div class="option slide"><label class="caps">RED</label><span class="readout" of="red" scale="1" unit=""></span><input type="range" id="red" min="0" max="255" step="1" setting="game.crosshairRed"/></div>
+                <div class="option slide"><label class="caps">GREEN</label><span class="readout" of="green" scale="1" unit=""></span><input type="range" id="green" min="0" max="255" step="1" setting="game.crosshairGreen"/></div>
+                <div class="option slide"><label class="caps">BLUE</label><span class="readout" of="blue" scale="1" unit=""></span><input type="range" id="blue" min="0" max="255" step="1" setting="game.crosshairBlue"/></div>
+            </div>
+            <div class="hudcol second">
+                <div class="title">Transparency</div>
+                <div class="option slide"><label class="caps">HUD</label><span class="readout" of="thud" scale="0.392157" unit="%"></span><input type="range" id="thud" min="0" max="255" step="1" invert="255" setting="game.hudTransparency"/></div>
+                <div class="option slide"><label class="caps">MINIMAP</label><span class="readout" of="tmap" scale="0.392157" unit="%"></span><input type="range" id="tmap" min="0" max="255" step="1" invert="255" setting="game.minimapTransparency"/></div>
+                <div class="option slide"><label class="caps">ICONS</label><span class="readout" of="ticons" scale="0.392157" unit="%"></span><input type="range" id="ticons" min="0" max="255" step="1" invert="255" setting="game.mapIconTransparency"/></div>
+                <div class="option slide"><label class="caps">CROSSHAIR</label><span class="readout" of="tcross" scale="0.392157" unit="%"></span><input type="range" id="tcross" min="0" max="255" step="1" invert="255" setting="game.crosshairAlpha"/></div>
+            </div>
         </div>
     </div>
 
-    <div class="panel" id="controls" settings="controls">
-        <h2>CONTROLS</h2>
-        <p>Choose a type, change the values, then apply.</p>
-        <div class="tools">
-            <button class="map InfantryPlayerInputControlMap" onclick="controlmap InfantryPlayerInputControlMap">Infantry</button>
-            <button class="map LandPlayerInputControlMap" onclick="controlmap LandPlayerInputControlMap">Land</button>
-            <button class="map AirPlayerInputControlMap" onclick="controlmap AirPlayerInputControlMap">Plane</button>
-            <button class="map HelicopterPlayerInputControlMap" onclick="controlmap HelicopterPlayerInputControlMap">Helicopter</button>
-            <button class="map SeaPlayerInputControlMap" onclick="controlmap SeaPlayerInputControlMap">Boat</button>
-            <button class="map defaultPlayerInputControlMap" onclick="controlmap defaultPlayerInputControlMap">Shared</button>
-            <button class="map defaultGameControlMap" onclick="controlmap defaultGameControlMap">General</button>
+    <div class="panel column" id="controls" settings="controls">
+        <div class="boxtabs">
+            <button class="boxtab map InfantryPlayerInputControlMap" onclick="controlmap InfantryPlayerInputControlMap">COMMON CONTROLS</button>
+            <button class="boxtab map LandPlayerInputControlMap" onclick="controlmap LandPlayerInputControlMap">LAND VEHICLE</button>
+            <button class="boxtab map AirPlayerInputControlMap" onclick="controlmap AirPlayerInputControlMap">AIRCRAFT</button>
+            <button class="boxtab map HelicopterPlayerInputControlMap" onclick="controlmap HelicopterPlayerInputControlMap">HELICOPTER</button>
+            <button class="boxtab map SeaPlayerInputControlMap" onclick="controlmap SeaPlayerInputControlMap">BOAT</button>
         </div>
-        <div class="option"><label>Mouse sensitivity</label><input type="range" min="0" max="5" step="0.05" setting="controls.mouseSensitivity"/></div>
-        <div class="option"><label>Invert mouse</label><input type="checkbox" setting="controls.invertMouse"/></div>
-        <div class="option"><label>Turn factor</label><input type="range" min="0" max="3" step="0.05" setting="controls.yawFactor"/></div>
-        <div class="option"><label>Pitch factor</label><input type="range" min="0" max="3" step="0.05" setting="controls.pitchFactor"/></div>
-        <div class="option"><label>Keyboard sensitivity</label><input type="range" min="0" max="5" step="0.05" setting="controls.keyboardSensitivity"/></div>
-        <div class="tools">
-            <button onclick="apply controls">Apply</button>
-            <button onclick="revert controls">Revert</button>
-            <button onclick="confirm resetcontrols">Reset all to defaults</button>
+        <div id="bindcol0" class="bindcol c0"></div>
+        <div id="bindcol1" class="bindcol c1"></div>
+        <div id="bindcol2" class="bindcol c2"></div>
+        <div class="mouse">
+            <h2>MOUSE SETTINGS</h2>
+            <div class="option slide"><label class="caps">SENSITIVITY</label><span class="readout" of="sens" scale="1" unit="" digits="2"></span><input type="range" id="sens" min="0" max="5" step="0.05" setting="controls.mouseSensitivity"/></div>
+            <div class="option slide"><label class="caps">YAW FACTOR</label><span class="readout" of="yaw" scale="1" unit="" digits="1"></span><input type="range" id="yaw" min="0" max="3" step="0.05" setting="controls.yawFactor"/></div>
+            <div class="option slide"><label class="caps">PITCH FACTOR</label><span class="readout" of="pitch" scale="1" unit="" digits="1"></span><input type="range" id="pitch" min="0" max="3" step="0.05" setting="controls.pitchFactor"/></div>
+            <div class="option slide"><label class="caps">INVERT MOUSE</label><input type="checkbox" setting="controls.invertMouse"/></div>
         </div>
-        <div class="row header"><span class="name">Action</span><span class="key">Key</span><span class="key">Second key</span></div>
-        <div id="bindings"></div>
+        <div class="pagebuttons">
+            <button style="left: 5dp;" onclick="revert controls">CANCEL</button>
+            <button style="left: 111dp; width: 149dp;" onclick="reset controls">RESET TO DEFAULT</button>
+            <span class="hint">Press ESC to clear the selected key</span>
+            <button style="left: 905dp;" onclick="apply controls">APPLY</button>
+        </div>
+    </div>
+
+    <div class="panel" id="falcon">
+        <h2>FALCON</h2>
+        <p>The Novint Falcon controller is not supported by this version of the game.</p>
+    </div>
+
+    <div class="panel" id="credits">
+        <h2>CREDITS</h2>
+        <div id="creditlist" class="scroll"></div>
     </div>
 
     <div class="panel" id="leaderboard">

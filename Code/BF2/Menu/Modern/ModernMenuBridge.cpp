@@ -161,21 +161,6 @@ public:
                 logLine("join refused: " + address);
         }
     }
-    void startSinglePlayer(int index) override
-    {
-        ui::ISwiffHost* host = swiffHost();
-        if (!host)
-            return;
-        std::vector<SwiffSinglePlayerLevel> levels;
-        host->getSinglePlayerLevels(levels);
-        for (const SwiffSinglePlayerLevel& level : levels)
-            if (level.index == index)
-            {
-                host->setFlagEC4(false);
-                host->requestHostServer(&level);
-                return;
-            }
-    }
     void useClassicMenu() override { s_enabled = 0; }
 
     bool isGameRunning() override { return game != 0; }
@@ -186,18 +171,18 @@ public:
             return std::string();
         return profile->nick.empty() ? profile->profileName : profile->nick;
     }
-    std::vector<modernmenu::SinglePlayerEntry> singlePlayerLevels() override
+    std::string version() override
     {
-        std::vector<modernmenu::SinglePlayerEntry> result;
+        std::string text;
         if (ui::ISwiffHost* host = swiffHost())
-        {
-            std::vector<SwiffSinglePlayerLevel> levels;
-            host->getSinglePlayerLevels(levels);
-            for (const SwiffSinglePlayerLevel& level : levels)
-                result.push_back({ level.index, level.name });
-        }
-        return result;
+            host->getVersionString(text);
+        return text;
     }
+    std::string namePrefix() override { return data::namePrefix(); }
+    void setNamePrefix(const std::string& prefix) override { data::setNamePrefix(prefix); }
+    std::vector<modernmenu::Army> armies() override { return data::armies(); }
+    std::string startBattle(const std::string& map, float skill) override { return data::startBattle(map, skill); }
+    void resetSettings(const std::string& group) override { data::resetSettings(group); }
     std::vector<modernmenu::MapChoice> maps(const std::string& mode, bool bots) override
     {
         return data::maps(mode, bots);
@@ -307,9 +292,9 @@ public:
     }
     void videoPreset(int scheme) override { data::videoPreset(scheme); }
     std::vector<modernmenu::BindingRow> bindingRows() override { return data::bindingRows(); }
-    std::string captureBinding(int input, bool negative, bool alternate) override
+    std::string captureBinding(const std::string& map, int input, bool negative, bool alternate) override
     {
-        return data::captureBinding(input, negative, alternate);
+        return data::captureBinding(map, input, negative, alternate);
     }
     void resetControls() override { data::resetControls(); }
     std::string loginOnline(const std::string& id, const std::string& password, bool remember) override

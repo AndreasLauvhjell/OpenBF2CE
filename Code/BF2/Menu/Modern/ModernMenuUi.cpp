@@ -282,13 +282,7 @@ public:
 
     void mouseMove(int x, int y) override
     {
-        // Client coordinates to back buffer pixels (they differ in a stretched window).
-        RECT client = {};
-        if (m_window && GetClientRect(m_window, &client) && client.right > 0 && client.bottom > 0)
-        {
-            x = MulDiv(x, m_screenWidth, client.right);
-            y = MulDiv(y, m_screenHeight, client.bottom);
-        }
+        // The engine already converted client coordinates to viewport pixels.
         x -= m_x;
         y -= m_y;
         if (m_context)
@@ -370,7 +364,7 @@ public:
         Rml::Element* element = m_document ? m_document->GetElementById(id) : nullptr;
         if (!element)
             return false;
-        if (isCheckbox(element))
+        if (isCheckbox(element) || isRadio(element))
         {
             if (value == "1")
                 element->SetAttribute("checked", "");
@@ -403,7 +397,7 @@ public:
         const size_t space = text.find(' ');
         const Rml::String name = text.substr(0, space);
         const Rml::String argument = space == Rml::String::npos ? Rml::String() : text.substr(space + 1);
-        if ((name == "join" || name == "joinselected" || name == "singleplayer" || name == "hostgame"
+        if ((name == "join" || name == "joinselected" || name == "startbattle" || name == "hostgame"
              || name == "instant") && m_backend.isGameRunning())
         {
             if (element->IsClassSet("sure"))
@@ -430,8 +424,6 @@ public:
             m_backend.useClassicMenu();
         else if (name == "reload")
             m_reload = true;
-        else if (name == "singleplayer")
-            m_backend.startSinglePlayer(std::atoi(argument.c_str()));
         else if (name == "join")
             join(element->GetOwnerDocument());
         else if (name == "show")
@@ -458,12 +450,27 @@ private:
         return element->GetTagName() == "input" && element->GetAttribute<Rml::String>("type", "") == "checkbox";
     }
 
+    static bool isRadio(Rml::Element* element)
+    {
+        return element->GetTagName() == "input" && element->GetAttribute<Rml::String>("type", "") == "radio";
+    }
+
+    // The value of a setting element: invert="N" turns a slider around (N - value), invert="1" a
+    // check box. A radio button reports its own value while it is chosen, else nothing.
     static std::string controlValue(Rml::Element* element)
     {
+        const int invert = element->GetAttribute<int>("invert", 0);
         if (isCheckbox(element))
-            return element->HasAttribute("checked") ? "1" : "0";
+            return element->HasAttribute("checked") == (invert == 0) ? "1" : "0";
+        if (isRadio(element))
+            return element->HasAttribute("checked") ? std::string(element->GetAttribute<Rml::String>("value", ""))
+                                                    : std::string();
         auto* control = rmlui_dynamic_cast<Rml::ElementFormControl*>(element);
-        return control ? std::string(control->GetValue()) : std::string();
+        if (!control)
+            return std::string();
+        if (invert)
+            return std::to_string(invert - static_cast<int>(std::atof(control->GetValue().c_str()) + 0.5));
+        return std::string(control->GetValue());
     }
 
     static void settingElements(Rml::Element* panel, Rml::ElementList& out)
@@ -499,13 +506,25 @@ private:
             }
             else if (isCheckbox(element))
             {
-                if (setting.value == "1")
+                if ((setting.value == "1") == (element->GetAttribute<int>("invert", 0) == 0))
+                    element->SetAttribute("checked", "");
+                else
+                    element->RemoveAttribute("checked");
+            }
+            else if (isRadio(element))
+            {
+                if (std::atoi(setting.value.c_str()) == element->GetAttribute<int>("value", -1))
                     element->SetAttribute("checked", "");
                 else
                     element->RemoveAttribute("checked");
             }
             else if (auto* control = rmlui_dynamic_cast<Rml::ElementFormControl*>(element))
-                control->SetValue(setting.value);
+            {
+                const int invert = element->GetAttribute<int>("invert", 0);
+                control->SetValue(invert
+                    ? std::to_string(invert - static_cast<int>(std::atof(setting.value.c_str()) + 0.5))
+                    : setting.value);
+            }
             element->SetAttribute("loaded", Rml::String(controlValue(element)));
         }
     }
@@ -517,6 +536,8 @@ private:
         for (Rml::Element* element : elements)
         {
             const std::string value = controlValue(element);
+            if (isRadio(element) && value.empty())
+                continue;
             if (value != element->GetAttribute<Rml::String>("loaded", ""))
                 m_backend.storeSetting(element->GetAttribute<Rml::String>("setting", ""), value);
         }
@@ -557,6 +578,14 @@ private:
         }
         if (panel->GetId() == "profile")
             fillProfiles();
+        if (panel->GetId() == "account")
+            accountTab(panel->GetOwnerDocument(), "manage");
+        if (panel->GetId() == "singleplayer")
+            fillSinglePlayer();
+        if (panel->GetId() == "multiplayer")
+            lowerTab(panel->GetOwnerDocument(), "filters");
+        if (panel->GetId() == "credits")
+            fillCredits();
         if (panel->GetId() == "create")
             fillSetup(panel);
         if (panel->GetId() == "statistics")
@@ -568,7 +597,7 @@ private:
         if (panel->GetId() == "mods")
             fillMods();
         if (panel->GetId() == "unlocks")
-            fillUnlocks();
+            openKitPage();
         if (panel->GetId() == "awards")
             fillAwards();
         if (panel->GetId() == "leaderboard")
@@ -613,18 +642,26 @@ private:
     void fillBindings()
     {
         m_bindings = m_backend.bindingRows();
-        std::string rml;
+        std::string columns[3], section[3];
         for (size_t i = 0; i < m_bindings.size(); ++i)
         {
             const BindingRow& row = m_bindings[i];
+            const int c = row.column < 0 || row.column > 2 ? 0 : row.column;
             const std::string index = std::to_string(i);
-            rml += "<div class=\"row\"><span class=\"name\">" + escape(row.label) + "</span>";
-            rml += "<button class=\"key\" onclick=\"bind " + index + " 0\">"
-                 + (row.primary.empty() ? std::string("-") : escape(row.primary)) + "</button>";
-            rml += "<button class=\"key\" onclick=\"bind " + index + " 1\">"
-                 + (row.alternate.empty() ? std::string("-") : escape(row.alternate)) + "</button></div>";
+            if (section[c] != row.section)
+            {
+                section[c] = row.section;
+                columns[c] += "<div class=\"section\">" + escape(row.section) + "</div><div class=\"keys\">"
+                              "<span class=\"label\"></span><span>PRIMARY</span><span>SECONDARY</span></div>";
+            }
+            columns[c] += "<div class=\"row\"><span class=\"name\">" + escape(row.label) + "</span>";
+            columns[c] += "<button class=\"key\" onclick=\"bind " + index + " 0\">"
+                        + (row.primary.empty() ? std::string("-") : escape(row.primary)) + "</button>";
+            columns[c] += "<button class=\"key\" onclick=\"bind " + index + " 1\">"
+                        + (row.alternate.empty() ? std::string("-") : escape(row.alternate)) + "</button></div>";
         }
-        setRows("bindings", rml);
+        for (int c = 0; c < 3; ++c)
+            setRows(("bindcol" + std::to_string(c)).c_str(), columns[c]);
     }
 
     // Capturing blocks the game, so it waits until the prompt is on the screen.
@@ -632,7 +669,8 @@ private:
     {
         if (m_captureFrames <= 0 || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || --m_captureFrames > 0)
             return;
-        setText("message", m_backend.captureBinding(m_captureInput, m_captureNegative, m_captureAlternate));
+        setText("message", m_backend.captureBinding(m_captureMap, m_captureInput, m_captureNegative,
+                                                    m_captureAlternate));
         m_ignoreClicksUntil = GetTickCount64() + 300;
         if (m_document)
             fillBindings();
@@ -644,11 +682,15 @@ private:
         for (const ListItem& demo : m_backend.demos())
         {
             const std::string id = std::to_string(demo.id);
-            rml += "<div class=\"row\">" + cells(demo.columns);
+            const auto column = [&demo](size_t i) {
+                return i < demo.columns.size() ? escape(demo.columns[i]) : std::string();
+            };
+            rml += "<div class=\"row\"><span class=\"date\">" + column(2) + "</span><span class=\"name\">" + column(0)
+                 + "</span><span class=\"map\">" + column(1) + "</span>";
             rml += demo.enabled ? action("Play", "playdemo " + id) : std::string("<span class=\"num\">old</span>");
             rml += action("Delete", "confirm deletedemo " + id) + "</div>";
         }
-        setRows("demolist", rml.empty() ? std::string("<p>No demos.</p>") : rml);
+        setRows("demolist", rml);
         rml.clear();
         for (const ListItem& bookmark : m_backend.bookmarks())
         {
@@ -656,7 +698,7 @@ private:
             rml += "<div class=\"row\">" + cells(bookmark.columns) + action("Download", "download " + id)
                  + action("Remove", "confirm removebookmark " + id) + "</div>";
         }
-        setRows("bookmarklist", rml.empty() ? std::string("<p>No bookmarks.</p>") : rml);
+        setRows("bookmarklist", rml.empty() ? std::string("<p>You have no BattleRecorder bookmarks.</p>") : rml);
     }
 
     void fillMods()
@@ -665,7 +707,11 @@ private:
         for (const ListItem& mod : m_backend.mods())
         {
             const std::string id = std::to_string(mod.id);
-            rml += "<div class=\"row\">" + cells(mod.columns);
+            const auto column = [&mod](size_t i) {
+                return i < mod.columns.size() ? escape(mod.columns[i]) : std::string();
+            };
+            rml += "<div class=\"row\"><span class=\"modid\">" + column(0) + "</span><span class=\"name\">" + column(1)
+                 + "</span><span class=\"version\">" + column(2) + "</span>";
             rml += mod.enabled ? action("Activate", "confirm activatemod " + id)
                                : std::string("<span class=\"num\">active</span>");
             if (mod.extra)
@@ -675,24 +721,235 @@ private:
         setRows("modlist", rml);
     }
 
-    void fillUnlocks()
+    // ---- BFHQ: the kit page ----
+
+    void openKitPage()
     {
-        std::vector<ListItem> rows;
-        int available = 0;
-        std::string reason, rml;
-        if (m_backend.unlocks(rows, available, reason))
-            rml = "<p>Unlocks available: " + std::to_string(available) + "</p>";
-        else
-            rml = "<p>" + escape(reason) + "</p>";
-        for (const ListItem& row : rows)
+        m_armies = m_backend.armies();
+        m_kitStats = StatTable();
+        std::string reason;
+        const bool answered = m_backend.playerStats(m_kitStats, reason);
+        setText("kitplayer", answered && !m_kitStats.nick.empty() ? m_kitStats.nick : m_backend.playerName());
+
+        std::string rank;
+        if (answered)
         {
-            rml += "<div class=\"row\"><span class=\"weaponcell\">" + picture(row.image, "weapon") + "</span>"
-                 + cells(row.columns);
-            if (row.enabled)
-                rml += action("Unlock", "confirm unlock " + std::to_string(row.id));
-            rml += "</div>";
+            rank = "<span class=\"line\">Current rank</span><span class=\"line strong\">" + escape(m_kitStats.rankName)
+                 + "</span><span class=\"line\">Next Rank</span><span class=\"line strong\">"
+                 + escape(m_kitStats.nextRankName) + "</span>" + picture(m_kitStats.rankImage, "rank");
         }
-        setRows("unlocklist", rml);
+        else
+            rank = "<p>" + escape(reason) + "</p>";
+        setRows("rankbox", rank);
+        std::string personal;
+        for (const StatLine& line : m_kitStats.personal)
+            personal += "<div class=\"row\"><span class=\"name\">" + escape(line.label) + "</span><span class=\"num\">"
+                      + escape(line.value) + "</span></div>";
+        setRows("personal", personal);
+
+        std::vector<ListItem> awards;
+        std::string latest;
+        if (m_backend.awards(awards, reason))
+            for (size_t i = 0; i < awards.size() && i < 3; ++i)
+                latest += picture(awards[i].image, "award");
+        setRows("latest", latest);
+
+        m_unlockRows.clear();
+        m_unlocksAvailable = 0;
+        m_unlockReason.clear();
+        if (m_backend.unlocks(m_unlockRows, m_unlocksAvailable, m_unlockReason))
+            m_unlockReason.clear();
+        fillKit();
+    }
+
+    static std::string level(int value)
+    {
+        static const char* const names[6] = { "", "Very low", "Low", "Medium", "High", "Very high" };
+        return value > 0 && value < 6 ? names[value] : std::string();
+    }
+
+    static std::string weaponText(const KitItem& item)
+    {
+        std::string rml = "<p>" + escape(item.description) + "</p>";
+        if (item.damage)
+            rml += "<p>Damage: " + level(item.damage) + "<br/>Accuracy: " + level(item.accuracy) + "<br/>Rate of fire: "
+                 + level(item.rateOfFire) + "</p>";
+        return rml;
+    }
+
+    void fillKit()
+    {
+        const auto wrap = [](int& value, size_t count) {
+            const int n = static_cast<int>(count);
+            value = n > 0 ? ((value % n) + n) % n : 0;
+        };
+        wrap(m_army, m_armies.size());
+        if (m_armies.empty())
+            return;
+        const Army& army = m_armies[m_army];
+        setText("armyname", army.name);
+        wrap(m_kit, army.kits.size());
+        if (army.kits.empty())
+            return;
+        const Kit& kit = army.kits[m_kit];
+        setText("kitname", kit.name);
+        setRows("kitdesc", "<p>" + escape(kit.description) + "</p>");
+
+        std::vector<const KitItem*> basic, earned;
+        for (const KitItem& item : kit.items)
+            (item.unlock ? earned : basic).push_back(&item);
+        wrap(m_weapon, basic.size());
+        wrap(m_unlockIndex, earned.size());
+        std::string soldier;
+        if (!basic.empty())
+        {
+            const KitItem& item = *basic[m_weapon];
+            const std::string base = "game:Menu/External/FlashMenu/images/soldiers/" + std::to_string(army.id) + "_"
+                                   + std::to_string(m_kit) + "_";
+            soldier = picture(base + item.id + ".png", "soldier");
+            if (soldier.empty())
+                soldier = picture(base + "kni_knife.png", "soldier");
+            setText("weaponname", item.name);
+            setRows("weaponimage", picture(item.image, "weapon"));
+            setRows("weapondesc", weaponText(item));
+        }
+        setRows("soldier", soldier);
+
+        std::string image, description, button;
+        if (!earned.empty())
+        {
+            const KitItem& item = *earned[m_unlockIndex];
+            setText("unlockname", item.name);
+            image = picture(item.image, "weapon");
+            description = weaponText(item);
+            for (const ListItem& row : m_unlockRows)
+            {
+                if (row.columns.size() < 3 || _stricmp(row.columns[2].c_str(), item.id.c_str()) != 0)
+                    continue;
+                description = "<p class=\"locked\">" + escape(row.columns[1]) + "</p>" + description;
+                if (row.enabled)
+                    button = action("Unlock", "confirm unlock " + std::to_string(row.id));
+            }
+        }
+        else
+            setText("unlockname", "");
+        if (!m_unlockReason.empty())
+            description = "<p class=\"locked\">" + escape(m_unlockReason) + "</p>" + description;
+        else if (m_unlocksAvailable > 0)
+            description = "<p>Unlocks available: " + std::to_string(m_unlocksAvailable) + "</p>" + description;
+        setRows("unlockimage", image);
+        setRows("unlockdesc", description);
+        setRows("unlockaction", button);
+    }
+
+    // ---- account management ----
+
+    void accountTab(Rml::ElementDocument* document, const std::string& tab)
+    {
+        if (Rml::Element* panel = document->GetElementById("account"))
+            for (const char* name : { "manage", "retrieve", "create" })
+                panel->SetClass(std::string("a-") + name, tab == name);
+        fillAccounts();
+    }
+
+    void fillAccounts()
+    {
+        std::string rml;
+        m_account = -1;
+        if (!m_backend.loggedIn())
+            for (const ProfileRow& profile : m_backend.profiles())
+            {
+                const std::string id = std::to_string(profile.index);
+                rml += "<button class=\"row\" id=\"acc" + id + "\" onclick=\"pickaccount " + id
+                     + "\"><span class=\"status\">" + (profile.online ? "Online" : "Offline") + "</span>"
+                     + "<span class=\"name\">" + escape(profile.name) + "</span></button>";
+            }
+        setRows("accounts", rml);
+        setText("deletebutton", "DELETE");
+        if (Rml::Element* button = m_document->GetElementById("deletebutton"))
+            button->SetClass("sure", false);
+    }
+
+    // ---- singleplayer ----
+
+    void fillSinglePlayer()
+    {
+        m_battleMaps.clear();
+        for (const MapChoice& map : m_backend.maps("gpm_cq", true))
+            if (map.size == 16)
+                m_battleMaps.push_back(map);
+        // The retail list is in alphabetical order.
+        std::sort(m_battleMaps.begin(), m_battleMaps.end(), [](const MapChoice& a, const MapChoice& b) {
+            return _stricmp(a.name.c_str(), b.name.c_str()) < 0;
+        });
+        std::string rml;
+        for (size_t i = 0; i < m_battleMaps.size(); ++i)
+            rml += "<button id=\"level" + std::to_string(i) + "\" onclick=\"pickmap " + std::to_string(i) + "\">"
+                 + escape(m_battleMaps[i].name) + " - 16</button>";
+        setRows("levels", rml);
+        pickMap(0);
+    }
+
+    void pickMap(int index)
+    {
+        if (index < 0 || index >= static_cast<int>(m_battleMaps.size()))
+        {
+            m_battleMap = -1;
+            return;
+        }
+        m_battleMap = index;
+        for (size_t i = 0; i < m_battleMaps.size(); ++i)
+            if (Rml::Element* row = m_document->GetElementById("level" + std::to_string(i)))
+                row->SetClass("selected", static_cast<int>(i) == index);
+        const MapChoice& map = m_battleMaps[index];
+        setText("spname", map.name);
+        setText("spsize", "16, Singleplayer");
+        std::string image = picture(map.image, "spimage");
+        if (image.empty())
+            image = picture("game:Levels/" + map.path + "/Info/gpm_cq_16_menuMap.png", "spimage");
+        setRows("spmap", image);
+        setRows("spinfo", "<p>" + escape(map.description) + "</p>");
+    }
+
+    // ---- multiplayer tabs, credits ----
+
+    static void lowerTab(Rml::ElementDocument* document, const std::string& tab)
+    {
+        Rml::Element* panel = document->GetElementById("multiplayer");
+        if (!panel)
+            return;
+        panel->SetClass("l-players", tab == "players");
+        for (const char* name : { "filters", "players" })
+        {
+            Rml::ElementList buttons;
+            panel->GetElementsByClassName(buttons, std::string("tab-") + name);
+            for (Rml::Element* button : buttons)
+                button->SetClass("selected", tab == name);
+        }
+    }
+
+    // credits.con of the game: swiffHost.addCredit "text" style (2 title, 1 subtitle, 0 name).
+    void fillCredits()
+    {
+        std::string file, rml;
+        if (m_backend.readGameFile("Menu/External/FlashMenu/credits.con", file))
+        {
+            size_t at = 0;
+            while ((at = file.find("swiffHost.addCredit \"", at)) != std::string::npos)
+            {
+                at += 21;
+                const size_t end = file.find('"', at);
+                if (end == std::string::npos)
+                    break;
+                std::string text = file.substr(at, end - at);
+                const int style = std::atoi(file.c_str() + end + 1);
+                if (text.compare(0, 8, "CREDITS_") == 0)
+                    text.erase(0, text.find_last_of('_') + 1);
+                rml += "<div class=\"credit s" + std::to_string(style) + "\">"
+                     + (text.empty() ? std::string("&#160;") : escape(text)) + "</div>";
+            }
+        }
+        setRows("creditlist", rml.empty() ? std::string("<p>No credits.</p>") : rml);
     }
 
     void fillAwards()
@@ -703,8 +960,8 @@ private:
         if (!answered || rows.empty())
             rml = "<p>" + escape(reason) + "</p>";
         else
-            rml = "<div class=\"row header\"><span class=\"iconcell\"></span><span class=\"name\">Award</span><span class=\"num\">Level</span>"
-                  "<span class=\"num\">Date</span></div>";
+            rml = "<div class=\"row header\"><span class=\"iconcell\"></span><span class=\"name\">Award</span>"
+                  "<span class=\"num\">Level</span><span class=\"num\">Date</span></div>";
         for (const ListItem& row : rows)
             rml += "<div class=\"row\"><span class=\"iconcell\">" + picture(row.image, "icon") + "</span>"
                  + cells(row.columns) + "</div>";
@@ -725,19 +982,13 @@ private:
             const size_t space = argument.find(' ');
             if (space == Rml::String::npos || id < 0 || id >= static_cast<int>(m_bindings.size()))
                 return true;
+            m_captureMap = m_bindings[id].map;
             m_captureInput = m_bindings[id].input;
             m_captureNegative = m_bindings[id].negative;
             m_captureAlternate = argument.substr(space + 1) == "1";
             m_captureFrames = 3;
             setText("message", "Press a key or a mouse button for \"" + m_bindings[id].label
                                + "\". Esc removes the binding. 10 seconds.");
-        }
-        else if (name == "resetcontrols")
-        {
-            m_backend.resetControls();
-            setText("message", "All controls are back to the defaults.");
-            if (Rml::Element* panel = document->GetElementById("controls"))
-                openPanel(panel);
         }
         else if (name == "loginonline")
         {
@@ -784,7 +1035,7 @@ private:
         else if (name == "unlock")
         {
             setText("message", m_backend.unlock(id));
-            fillUnlocks();
+            openKitPage();
         }
         else
             return false;
@@ -794,7 +1045,6 @@ private:
     void afterLogin(Rml::ElementDocument* document)
     {
         fillProfiles();
-        m_levelsFilled = false;
         if (m_backend.loggedIn())
             showPanel(document, "profile", true);
     }
@@ -832,7 +1082,6 @@ private:
         if (!m_backend.login(m_picked, valueOf(document, "loginpassword"), checked(document, "loginremember")))
             setText("message", "The login did not succeed.");
         fillProfiles();
-        m_levelsFilled = false;
     }
 
     void fillProfiles()
@@ -845,16 +1094,17 @@ private:
         {
             const std::vector<ProfileRow> profiles = m_backend.profiles();
             for (const ProfileRow& profile : profiles)
-                rml += "<div class=\"row\"><button class=\"name\" id=\"profile" + std::to_string(profile.index)
-                     + "\" onclick=\"pick " + std::to_string(profile.index)
-                     + "\"><span class=\"status\">" + (profile.online ? "Online" : "Offline") + "</span>"
-                     + Rml::StringUtilities::EncodeRml(profile.name)
-                     + "</button><button class=\"small\" onclick=\"confirm deleteprofile "
-                     + std::to_string(profile.index) + "\">Delete</button></div>";
-            if (profiles.empty())
-                rml += "<p>New to the game?</p><button onclick=\"newbie\" sound=\"playNow\">Instant battle</button>";
+                rml += "<button class=\"row\" id=\"profile" + std::to_string(profile.index) + "\" onclick=\"pick "
+                     + std::to_string(profile.index) + "\"><span class=\"status\">"
+                     + (profile.online ? "Online" : "Offline") + "</span>"
+                     + "<span class=\"name\">" + Rml::StringUtilities::EncodeRml(profile.name) + "</span></button>";
+            // As the retail page: a profile can be made here only while there is none.
+            if (Rml::Element* first = m_document->GetElementById("firstprofile"))
+                first->SetClass("show", profiles.empty());
         }
         list->SetInnerRML(rml);
+        m_prefix = m_backend.namePrefix();
+        setValue(list, "prefix", m_prefix);
         // The first profile is chosen at once, so a saved password needs one click only.
         m_picked = -1;
         if (!m_backend.loggedIn() && !m_backend.profiles().empty())
@@ -873,7 +1123,6 @@ private:
             if (profile.name == "defaultPlayer" && m_backend.login(profile.index, std::string(), false))
                 setText("message", m_backend.instantBattle());
         fillProfiles();
-        m_levelsFilled = false;
     }
 
     // ---- create game ----
@@ -1047,42 +1296,52 @@ private:
 
     bool serverShown(const ServerRow& server) const
     {
-        if (m_hideFull && server.maxPlayers > 0 && server.players >= server.maxPlayers)
+        const auto on = [this](const char* name) { return m_required.count(name) != 0; };
+        if (on("notfull") && server.maxPlayers > 0 && server.players >= server.maxPlayers)
             return false;
-        if (m_hideEmpty && server.players == 0)
+        if (on("populated") && server.players == 0)
             return false;
-        if (m_hideLocked && server.password)
+        if (on("nopassword") && server.password)
             return false;
-        if (m_favouritesOnly && !server.favourite)
+        if (on("favourites") && !server.favourite)
             return false;
-        if (m_maxPing > 0 && server.ping > m_maxPing)
+        if (on("no-punkbuster") && server.punkbuster)
             return false;
-        // "Only" filters, as the retail menu's toggles.
+        if ((on("no-size16") && server.mapSize == 16) || (on("no-size32") && server.mapSize == 32)
+            || (on("no-size64") && server.mapSize == 64))
+            return false;
+        // "Only" filters, as the retail menu's check boxes.
         static const std::pair<const char*, bool ServerRow::*> kRequired[] = {
-            { "ranked", &ServerRow::ranked }, { "dedicated", &ServerRow::dedicated },
-            { "punkbuster", &ServerRow::punkbuster }, { "voip", &ServerRow::voip },
-            { "bots", &ServerRow::bots }, { "pure", &ServerRow::pure },
-            { "autorecord", &ServerRow::autoRecord } };
+            { "ranked", &ServerRow::ranked }, { "voip", &ServerRow::voip }, { "autorecord", &ServerRow::autoRecord },
+            { "sameversion", &ServerRow::sameVersion }, { "samemod", &ServerRow::sameMod } };
         for (const auto& filter : kRequired)
-            if (m_required.count(filter.first) && !(server.*filter.second))
+            if (on(filter.first) && !(server.*filter.second))
                 return false;
-        const bool size16 = m_required.count("size16") != 0, size32 = m_required.count("size32") != 0,
-                   size64 = m_required.count("size64") != 0;
-        if ((size16 || size32 || size64) && !((size16 && server.mapSize == 16) || (size32 && server.mapSize == 32)
-                                              || (size64 && server.mapSize == 64)))
+        if ((m_maxPing > 0 && server.ping > m_maxPing) || (m_minPlayers > 0 && server.players < m_minPlayers))
             return false;
-        const bool conquest = m_required.count("conquest") != 0, coop = m_required.count("coop") != 0;
-        if ((conquest || coop) && !((conquest && server.mode == "gpm_cq") || (coop && server.mode == "gpm_coop")))
+        if (!m_modeFilter.empty() && server.mode != m_modeFilter)
             return false;
-        if (m_search.empty())
-            return true;
         const auto lower = [](std::string text) {
             for (char& c : text)
                 c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             return text;
         };
-        return lower(server.name + " " + server.map + " " + server.mode + " " + server.mod).find(lower(m_search))
-            != std::string::npos;
+        if (!m_search.empty() && lower(server.name).find(lower(m_search)) == std::string::npos)
+            return false;
+        return m_mapFilter.empty() || lower(server.map).find(lower(m_mapFilter)) != std::string::npos;
+    }
+
+    void applyFilters(Rml::ElementDocument* document)
+    {
+        m_required.clear();
+        for (const char* name : { "ranked", "autorecord", "voip", "nopassword", "sameversion", "populated", "notfull",
+                                  "samemod", "favourites" })
+            if (checked(document, (std::string("f-") + name).c_str()))
+                m_required.insert(name);
+        // These are on from the start; taking the mark away hides such servers.
+        for (const char* name : { "punkbuster", "size16", "size32", "size64" })
+            if (!checked(document, (std::string("f-") + name).c_str()))
+                m_required.insert(std::string("no-") + name);
     }
 
     void fillServers()
@@ -1205,6 +1464,8 @@ private:
             fillDetails(false);
             m_backend.browse(argument == "internet" ? std::string("inet") : std::string(argument));
             m_browsingStarted = true;
+            setText("listtitle", argument == "lan" ? "LOCAL SERVERS" : argument == "favourites" ? "FAVORITE SERVERS"
+                                 : argument == "history" ? "SERVER HISTORY" : "INTERNET SERVERS");
         }
         else if (name == "refresh")
         {
@@ -1212,10 +1473,73 @@ private:
                              : document->IsClassSet("b-history") ? "history" : "internet";
             panelCommand(document, "browse", list);
         }
-        else if (name == "togglefilters")
+        else if (name == "applyfilters")
         {
-            if (Rml::Element* panel = document->GetElementById("multiplayer"))
-                panel->SetClass("filtering", !panel->IsClassSet("filtering"));
+            applyFilters(document);
+            fillServers();
+        }
+        else if (name == "lowertab")
+            lowerTab(document, argument);
+        else if (name == "rent")
+            setText("message", "Server rental is not part of this version.");
+        else if (name == "forgot")
+            setText("message", "Password recovery is not part of this version. Use the web page of the statistics server.");
+        else if (name == "accounttab")
+            accountTab(document, argument);
+        else if (name == "pickaccount")
+        {
+            m_account = std::atoi(argument.c_str());
+            for (const ProfileRow& profile : m_backend.profiles())
+                if (Rml::Element* row = document->GetElementById("acc" + std::to_string(profile.index)))
+                    row->SetClass("selected", profile.index == m_account);
+        }
+        else if (name == "deletepicked")
+        {
+            if (m_account < 0)
+                setText("message", "Choose an account.");
+            else if (!m_backend.deleteProfile(m_account))
+                setText("message", "The profile could not be deleted.");
+            fillAccounts();
+            fillProfiles();
+        }
+        else if (name == "createoffline")
+        {
+            const std::string profile = valueOf(document, "newnick");
+            if (profile.empty())
+                setText("message", "Write a nick first.");
+            else if (m_backend.createProfile(profile))
+            {
+                accountTab(document, "manage");
+                fillProfiles();
+            }
+            else
+                setText("message", "The profile could not be created.");
+        }
+        else if (name == "army" || name == "kit" || name == "weapon" || name == "unlockweapon")
+        {
+            int& value = name == "army" ? m_army : name == "kit" ? m_kit : name == "weapon" ? m_weapon : m_unlockIndex;
+            value += std::atoi(argument.c_str());
+            if (name == "army" || name == "kit")
+                m_weapon = m_unlockIndex = 0;
+            fillKit();
+        }
+        else if (name == "reset")
+        {
+            Rml::Element* panel = document->GetElementById(argument);
+            if (!panel)
+                return true;
+            m_backend.resetSettings(panel->GetAttribute<Rml::String>("settings", ""));
+            openPanel(panel);
+            setText("message", "Back to the defaults.");
+        }
+        else if (name == "pickmap")
+            pickMap(std::atoi(argument.c_str()));
+        else if (name == "startbattle")
+        {
+            const float skill = checked(document, "skill-expert") ? 1.0f
+                              : checked(document, "skill-veteran") ? 0.6f : 0.0f;
+            setText("message", m_battleMap < 0 ? std::string("Choose a map.")
+                : m_backend.startBattle(m_battleMaps[m_battleMap].path, skill));
         }
         else if (name == "resulttab")
         {
@@ -1253,35 +1577,16 @@ private:
                 fillDetails(false);
             }
         }
-        else if (name == "filter")
-        {
-            bool* flag = argument == "full" ? &m_hideFull : argument == "empty" ? &m_hideEmpty
-                       : argument == "password" ? &m_hideLocked : argument == "favourites" ? &m_favouritesOnly
-                       : nullptr;
-            if (flag)
-            {
-                *flag = !*flag;
-                if (Rml::Element* button = document->GetElementById("filter-" + argument))
-                    button->SetClass("on", *flag);
-                fillServers();
-            }
-        }
-        else if (name == "require")
-        {
-            const bool on = m_required.count(argument) == 0;
-            if (on)
-                m_required.insert(argument);
-            else
-                m_required.erase(argument);
-            if (Rml::Element* button = document->GetElementById("require-" + argument))
-                button->SetClass("on", on);
-            fillServers();
-        }
         else if (name == "sort")
         {
             // A second click on the same column turns the order around.
             m_sortDescending = m_sort == argument ? !m_sortDescending : argument == "players";
             m_sort = argument;
+            Rml::ElementList buttons;
+            document->GetElementsByClassName(buttons, "sort");
+            for (Rml::Element* button : buttons)
+                button->SetClass("down", m_sortDescending
+                    && button->GetAttribute<Rml::String>("onclick", "") == "sort " + argument);
             sortServers();
             fillServers();
         }
@@ -1369,18 +1674,45 @@ private:
                 fillDemos();
             }
         }
+        // The number beside each slider.
+        Rml::ElementList readouts;
+        m_document->GetElementsByClassName(readouts, "readout");
+        for (Rml::Element* readout : readouts)
+        {
+            auto* source = rmlui_dynamic_cast<Rml::ElementFormControl*>(
+                m_document->GetElementById(readout->GetAttribute<Rml::String>("of", "")));
+            if (!source)
+                continue;
+            const double value = std::atof(source->GetValue().c_str()) * readout->GetAttribute<float>("scale", 1.0f);
+            char number[32];
+            std::snprintf(number, sizeof(number), "%.*f", readout->GetAttribute<int>("digits", 0), value);
+            const Rml::String shown = number + readout->GetAttribute<Rml::String>("unit", "");
+            if (readout->GetInnerRML() != shown)
+                readout->SetInnerRML(shown);
+        }
+        if (m_document->GetElementById("prefix"))
+        {
+            const std::string prefix = valueOf(m_document, "prefix");
+            if (prefix != m_prefix)
+                m_backend.setNamePrefix(m_prefix = prefix);
+        }
         if (!m_browsingStarted)
             return;
         const std::string search = valueOf(m_document, "search");
         const int maxPing = std::atoi(valueOf(m_document, "maxping").c_str());
-        if (search != m_search || maxPing != m_maxPing)
+        const int minPlayers = std::atoi(valueOf(m_document, "minplayers").c_str());
+        const std::string mapFilter = valueOf(m_document, "mapfilter"), modeFilter = valueOf(m_document, "modefilter");
+        if (search != m_search || maxPing != m_maxPing || minPlayers != m_minPlayers || mapFilter != m_mapFilter
+            || modeFilter != m_modeFilter)
         {
+            m_minPlayers = minPlayers;
+            m_mapFilter = mapFilter;
+            m_modeFilter = modeFilter;
             m_search = search;
             m_maxPing = maxPing;
             fillServers();
         }
-        setText("browsing", m_backend.browsing() ? std::string("Searching...")
-            : std::to_string(m_shown) + " of " + std::to_string(m_servers.size()) + " servers");
+        setText("browsing", m_backend.browsing() ? std::string("...") : std::to_string(m_shown));
         const ULONGLONG now = GetTickCount64();
         const ULONGLONG wait = m_backend.serversPending() ? 0 : 500;
         if (now - m_lastServers >= wait && m_backend.serverList(m_servers, m_revision))
@@ -1526,7 +1858,6 @@ private:
         m_document->Show();
         m_page = page;
         m_resultFilled = false;
-        m_levelsFilled = false;
         m_browsingStarted = false;
         m_wasLoggedIn = true;
         m_openDefault = page == Page::MainMenu;
@@ -1654,21 +1985,7 @@ private:
         std::string message;
         if (m_backend.popMessage(message))
             setText("message", message);
-        if (!m_levelsFilled)
-        {
-            if (Rml::Element* list = m_document->GetElementById("levels"))
-            {
-                Rml::String rml;
-                for (const SinglePlayerEntry& entry : m_backend.singlePlayerLevels())
-                {
-                    char open[64];
-                    std::snprintf(open, sizeof(open), "<button sound=\"playNow\" onclick=\"singleplayer %d\">", entry.index);
-                    rml += open + Rml::StringUtilities::EncodeRml(entry.title) + "</button>";
-                }
-                list->SetInnerRML(rml);
-            }
-            m_levelsFilled = true;
-        }
+        setText("version", m_backend.version());
     }
 
     void join(Rml::ElementDocument* document)
@@ -1726,7 +2043,6 @@ private:
     unsigned                 m_failedPages = 0;
     bool                     m_initialised = false;
     bool                     m_reload = false;
-    bool                     m_levelsFilled = false;
     bool                     m_resultFilled = false;
     bool                     m_autoJoined = false;
     std::string              m_loadingKey;
@@ -1745,10 +2061,19 @@ private:
     std::string              m_search;
     int                      m_maxPing = 0;
     int                      m_shown = 0;
-    bool                     m_hideFull = false;
-    bool                     m_hideEmpty = false;
-    bool                     m_hideLocked = false;
-    bool                     m_favouritesOnly = false;
+    int                      m_minPlayers = 0;
+    std::string              m_mapFilter;
+    std::string              m_modeFilter;
+    std::string              m_prefix;                  // the name prefix on the login page
+    int                      m_account = -1;            // the profile chosen on the account page
+    std::vector<MapChoice>   m_battleMaps;              // the maps of the singleplayer page
+    int                      m_battleMap = -1;
+    std::vector<Army>        m_armies;                  // the kit page
+    StatTable                m_kitStats;
+    std::vector<ListItem>    m_unlockRows;
+    int                      m_unlocksAvailable = 0;
+    std::string              m_unlockReason;
+    int                      m_army = 0, m_kit = 0, m_weapon = 0, m_unlockIndex = 0;
     bool                     m_detailAnswered = false;
     std::vector<StatLine>    m_detailLines;
     std::vector<std::vector<std::string>> m_detailPlayers;
@@ -1762,6 +2087,7 @@ private:
     std::vector<BindingRow>  m_bindings;                // the rows of the controls page
     int                      m_captureFrames = 0;       // above 0: a key capture is waiting
     int                      m_captureInput = 0;
+    std::string              m_captureMap;
     bool                     m_captureNegative = false;
     bool                     m_captureAlternate = false;
     ULONGLONG                m_ignoreClicksUntil = 0;

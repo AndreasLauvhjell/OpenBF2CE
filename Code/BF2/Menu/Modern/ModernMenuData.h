@@ -29,6 +29,11 @@ std::vector<modernmenu::MapChoice> maps(const std::string& mode, bool bots);
 modernmenu::GameSetup gameSetupDefaults();
 std::string createGame(const modernmenu::GameSetup& setup);
 std::string instantBattle();
+std::string startBattle(const std::string& map, float skill);
+std::string namePrefix();
+void setNamePrefix(const std::string& prefix);
+std::vector<modernmenu::Army> armies();
+void resetSettings(const std::string& group);
 bool deleteProfile(int index);
 void clearHistory();
 bool autoReady();
@@ -47,7 +52,7 @@ bool playerStats(modernmenu::StatTable& out, std::string& reason);
 
 // ModernMenuExtras.cpp
 std::vector<modernmenu::BindingRow> bindingRows();
-std::string captureBinding(int input, bool negative, bool alternate);
+std::string captureBinding(const std::string& map, int input, bool negative, bool alternate);
 void resetControls();
 std::string loginOnline(const std::string& id, const std::string& password, bool remember);
 std::string createOnlineAccount(const std::string& nick, const std::string& email, const std::string& password,
@@ -69,6 +74,7 @@ bool awards(std::vector<modernmenu::ListItem>& out, std::string& reason);
 
 // The control map chosen on the controls page ("InfantryPlayerInputControlMap"...).
 const std::string& controlMapName();
+void setControlMapName(const std::string& name);
 
 // Selects the edit copy ("_" + name) of the chosen control map for the lifetime of the object, the
 // way the Flash natives do. valid() is false when the map does not exist.
