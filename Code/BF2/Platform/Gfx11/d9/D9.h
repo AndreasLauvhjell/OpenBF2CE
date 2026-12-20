@@ -5,9 +5,10 @@
 
 namespace bf2d9 {
 
-// Replaces Direct3DCreate9. The caller owns one reference.
-IDirect3D9* createDirect3D9(bool debugLayer);
-// Messages of the D3D11 debug layer, for tests. The device must come from createDirect3D9.
+// Replaces Direct3DCreate9. The caller owns one reference. With d3d12 the devices render with Direct3D 12 and fall
+// back to Direct3D 11, with a log line, when a D3D12 device cannot be made.
+IDirect3D9* createDirect3D9(bool debugLayer, bool d3d12 = false, bool gpuValidation = false);
+// Messages of the debug layer, for tests. The device must come from createDirect3D9.
 std::vector<std::string> debugMessages(IDirect3DDevice9* device);
 // Number of calls to methods the layer does not implement.
 unsigned stubCount();

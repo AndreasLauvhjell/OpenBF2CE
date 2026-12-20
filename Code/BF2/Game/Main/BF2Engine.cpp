@@ -1299,6 +1299,7 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
 #if defined(_WIN32) && !DEDICATED
         // [CHOSEN, not recovered] OpenBF2 option: the renderer (Platform/Gfx11/Switch.h).
         parser.add( 92, "dx11",                   "Render with Direct3D 11 (1) or Direct3D 9 (0, default)");
+        parser.add( 93, "dx12",                   "Render with Direct3D 12 (1); wins over +dx11");
 #endif
 
         // Only registered parser IDs reach these sparse switch cases.
@@ -1541,6 +1542,9 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                 case 92:    // +dx11 0|1 - [CHOSEN, not recovered]. Read by RendDX9.dll when it starts, through the
                             // environment, so that the option wins over a BF2_GFX_DX11 set outside.
                     SetEnvironmentVariableA("BF2_GFX_DX11", value.compare("1") == 0 ? "1" : "0");
+                    break;
+                case 93:    // +dx12 0|1 - [CHOSEN, not recovered], as +dx11.
+                    SetEnvironmentVariableA("BF2_GFX_DX12", value.compare("1") == 0 ? "1" : "0");
                     break;
 #endif
                 case 77:    // +rawMouse - [CHOSEN, not recovered], value-gated on "1" like +ai

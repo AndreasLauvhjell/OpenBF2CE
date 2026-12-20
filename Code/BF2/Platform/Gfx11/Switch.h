@@ -1,11 +1,13 @@
-// [CHOSEN, not recovered] DX11 renderer: the start-up choice between Direct3D 9 and the D3D11 layer.
-// Set the environment variable BF2_GFX_DX11=1 before the game starts to use D3D11.
+// [CHOSEN, not recovered] DX11/DX12 renderer: the start-up choice between Direct3D 9 and the layer over bf2rhi.
+// Set the environment variable BF2_GFX_DX11=1 before the game starts to use D3D11, or BF2_GFX_DX12=1 for D3D12
+// (which wins when both are set).
 #pragma once
 
 struct IDirect3D9;
 
 namespace bf2gfx11 {
 
+// True when the layer renders (D3D11 or D3D12).
 bool active();
 // Direct3DCreate9 of the chosen renderer.
 IDirect3D9* createDirect3D(unsigned sdkVersion);

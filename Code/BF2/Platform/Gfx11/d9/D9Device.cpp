@@ -40,10 +40,12 @@ unsigned stubCount() { return g_stubCalls; }
 
 // ------------------------------------------------------------------------------------------------ factory
 
-IDirect3D9* createDirect3D9(bool debugLayer)
+IDirect3D9* createDirect3D9(bool debugLayer, bool d3d12, bool gpuValidation)
 {
     Direct3D* d3d = new Direct3D;
     d3d->debugLayer = debugLayer;
+    d3d->d3d12 = d3d12;
+    d3d->gpuValidation = gpuValidation;
     return d3d;
 }
 
@@ -180,7 +182,14 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
     bf2rhi::DeviceDesc desc;
     desc.debugLayer = debugLayer;
     std::string error;
-    std::unique_ptr<bf2rhi::Device> gpu = bf2rhi::createD3D11Device(desc, error);
+    desc.gpuValidation = gpuValidation;
+    std::unique_ptr<bf2rhi::Device> gpu;
+    if (d3d12) {
+        gpu = bf2rhi::createD3D12Device(desc, error);
+        if (gpu) log("CreateDevice: Direct3D 12 on %s", gpu->adapterName().c_str());
+        else log("CreateDevice: Direct3D 12 failed (%s), using Direct3D 11", error.c_str());
+    }
+    if (!gpu) gpu = bf2rhi::createD3D11Device(desc, error);
     if (!gpu) {
         log("CreateDevice: %s", error.c_str());
         return D3DERR_NOTAVAILABLE;

@@ -12,20 +12,34 @@
 
 namespace bf2gfx11 {
 
+namespace {
+
+bool environmentSet(const char* name)
+{
+    char value[8] = {};
+    const DWORD n = GetEnvironmentVariableA(name, value, sizeof value);
+    return n == 1 && value[0] == '1';
+}
+
+bool wantsD3D12()
+{
+    static const bool on = environmentSet("BF2_GFX_DX12");
+    return on;
+}
+
+} // namespace
+
 bool active()
 {
-    static const bool on = [] {
-        char value[8] = {};
-        const DWORD n = GetEnvironmentVariableA("BF2_GFX_DX11", value, sizeof value);
-        return n == 1 && value[0] == '1';
-    }();
+    static const bool on = wantsD3D12() || environmentSet("BF2_GFX_DX11");
     return on;
 }
 
 IDirect3D9* createDirect3D(unsigned sdkVersion)
 {
     if (active()) {
-        bf2d9::log("renderer: Direct3D 11");
+        const bool d3d12 = wantsD3D12();
+        bf2d9::log("renderer: Direct3D %d", d3d12 ? 12 : 11);
         // compiled shaders are kept beside the game executable
         char path[MAX_PATH] = {};
         const DWORD length = GetModuleFileNameA(nullptr, path, sizeof path);
@@ -33,9 +47,8 @@ IDirect3D9* createDirect3D(unsigned sdkVersion)
             std::string folder(path, length);
             setShaderCache(folder.substr(0, folder.find_last_of("\\/")) + "\\dx11-shader-cache");
         }
-        char debug[8] = {};
-        GetEnvironmentVariableA("BF2_GFX_DX11_DEBUG", debug, sizeof debug);
-        return bf2d9::createDirect3D9(debug[0] == '1');
+        return bf2d9::createDirect3D9(environmentSet(d3d12 ? "BF2_GFX_DX12_DEBUG" : "BF2_GFX_DX11_DEBUG"), d3d12,
+                                      d3d12 && environmentSet("BF2_GFX_DX12_GBV"));
     }
     return Direct3DCreate9(sdkVersion);
 }

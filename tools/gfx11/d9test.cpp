@@ -75,10 +75,13 @@ private:
     }
 };
 
+// BF2_D9TEST_12=1 runs the layer on Direct3D 12; BF2_D9TEST_GBV=1 adds GPU based validation there.
+bool useD3D12() { return std::getenv("BF2_D9TEST_12") != nullptr; }
+
 bool create(Backend& b, bool ours, HWND window)
 {
     b.ours = ours;
-    if (ours) b.d3d = bf2d9::createDirect3D9(true);
+    if (ours) b.d3d = bf2d9::createDirect3D9(true, useD3D12(), std::getenv("BF2_D9TEST_GBV") != nullptr);
     else {
         const HMODULE dll = LoadLibraryA("d3d9.dll");
         typedef IDirect3D9*(WINAPI * Create)(UINT);
@@ -929,7 +932,7 @@ void asmCases(Backend& real, Backend& ours, IDirect3DStateBlock9* rs, IDirect3DS
 // A device with a window, as the game makes it: present, resize with Reset, present again.
 void windowCase(HWND window)
 {
-    IDirect3D9* d3d = bf2d9::createDirect3D9(true);
+    IDirect3D9* d3d = bf2d9::createDirect3D9(true, useD3D12(), std::getenv("BF2_D9TEST_GBV") != nullptr);
     D3DPRESENT_PARAMETERS p = {};
     p.Windowed = TRUE;
     p.SwapEffect = D3DSWAPEFFECT_DISCARD;
@@ -984,7 +987,11 @@ int main(int argc, char** argv)
     d3dxCases(real, ours, realState, ourState);
     imageCases(real, ours, realState, ourState);
     asmCases(real, ours, realState, ourState);
-    windowCase(window);
+    // a window of its own: the Direct3D 9 reference device still presents to the first one, and a flip model swap
+    // chain (D3D12) cannot share a window with it
+    HWND second = CreateWindowA("STATIC", "d9test2", WS_OVERLAPPEDWINDOW, 0, 0, 200, 200, nullptr, nullptr,
+                                GetModuleHandleA(nullptr), nullptr);
+    windowCase(second);
     if (g_compared) std::printf("%d picture(s) compared with the reference, %d changed\n", g_compared, g_changed);
     std::printf("%d failure(s), %u unimplemented call(s)\n", g_failures, bf2d9::stubCount());
     return g_failures ? 1 : 0;

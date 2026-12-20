@@ -147,7 +147,7 @@ public:
     HMONITOR STDMETHODCALLTYPE GetAdapterMonitor(UINT) override;
     HRESULT STDMETHODCALLTYPE CreateDevice(UINT adapter, D3DDEVTYPE type, HWND window, DWORD behavior,
                                            D3DPRESENT_PARAMETERS* parameters, IDirect3DDevice9** out) override;
-    bool debugLayer = false;
+    bool debugLayer = false, d3d12 = false, gpuValidation = false;
 };
 
 class SwapChain;
