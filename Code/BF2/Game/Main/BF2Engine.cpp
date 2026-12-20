@@ -21,6 +21,8 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "BF2Console.h"                     // [INFERRED] path
 #include "IFSMoviePlayer.h"                 // [INFERRED] path; the renderer plugin's movie player (checkMovie, the mainLoop movie arm)
 #include "../../Menu/ISwiffHost.h"          // the typed front-end host and MenuEvent
+#include "../GameLogic/SpawnSystem/SpawnManager.h"   // [TEMP] selftest
+#include "../GameLogic/SpawnSystem/SpawnGroup.h"
 #include "../../IO/Input/Input.h"           // io::IKeyboardDevice - the movie arm's escape poll
 #include "../../Core/System.h"              // [INFERRED] path; Core/System.cpp attested (anon-ns)
 #include "../../Core/EventManager.h"        // [INFERRED] path; Core/EventManager.cpp attested
@@ -2229,8 +2231,59 @@ static float* const s_sleepOverheadTime =                       // [INFERRED] na
 #ifndef BF2_FRAME_MARK
 #define BF2_FRAME_MARK(s) ((void)0)                       // [TEMP] BF2_FRAME_TRACE: client only
 #endif
+// [TEMP] BF2_SELFTEST=1, test branch only, never merged: presses JOIN GAME, spawns, walks and turns by itself.
+#if !DEDICATED
+extern IBase* spawnManager;
+namespace {
+bool selftest() { static const bool on = std::getenv("BF2_SELFTEST") != 0; return on; }
+int s_selftestAliveTicks = 0;
+void selftestTick(bool inMenu, bool inGame)
+{
+    if (!selftest())
+        return;
+    static std::chrono::steady_clock::time_point last;
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    if (now - last < std::chrono::seconds(2))
+        return;
+    last = now;
+    ui::ISwiffHost* const host = static_cast<ui::ISwiffHost*>(classManager->getSingleton("SwiffHost"));
+    if (!inGame || !host || host->getFlag7B8() || host->getFlagEA8() || !world::playerManager)
+        return;
+    world::IPlayer* const player = world::playerManager->getLocalHumanPlayer();
+    if (!player)
+        return;
+    if (inMenu)
+    {
+        MenuEvent event;
+        event.type = 15;
+        host->pushEvent(event);
+        std::fprintf(stderr, "[selftest] join game\n");
+        return;
+    }
+    if (player->getIsAlive() || !spawnManager || !gameLogic)
+        return;
+    const std::map<int, ISpawnGroup*>& groups = static_cast<SpawnManager*>(spawnManager)->getSpawnGroups();
+    static unsigned s_try = 0;
+    std::vector<int> mine;
+    for (std::map<int, ISpawnGroup*>::const_iterator it = groups.begin(); it != groups.end(); ++it)
+        if (it->second && it->second->getTeam() == player->getTeam())
+            mine.push_back(it->first);
+    if (mine.empty())
+        return;
+    const int group = mine[(s_try++ / 4) % mine.size()];
+    hudManager->setDone(true);
+    gameLogic->selectKitAndUnlockLevel(player, 3, 0);
+    gameLogic->selectSpawnGroup(player, group);
+    std::fprintf(stderr, "[selftest] spawn team %d group %d\n", player->getTeam(), group);
+}
+}
+#endif
+
 bool BF2Engine::mainLoop()
 {
+#if !DEDICATED
+    selftestTick(menuLogic != 0, game != 0);   // [TEMP] test rig
+#endif
     // Runs one frame per call. A pending quit returns false before any frame work.
     if (quitNextFrameFlag)
         return false;
@@ -3039,6 +3092,18 @@ void BF2Engine::updateInput(int renderTicks, float renderDt)
             io::PlayerInput sample;
             std::memcpy(&sample, manager->getNewPlayerInputSample(), sizeof(io::PlayerInput));   // vslot +0x34; [CHOSEN]
                                                                                 //   the 280-byte raw copy of the binary
+#if !DEDICATED
+            if (selftest())                                                     // [TEMP] walk and turn
+            {
+                world::IPlayer* const me = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+                if (me && me->getIsAlive() && !std::getenv("BF2_SELFTEST_CAM"))
+                {
+                    const int phase = (s_selftestAliveTicks++ / 120) % 8;
+                    sample.inputs[io::PIThrottle] = phase < 5 ? 1.0f : 0.0f;
+                    sample.inputs[io::PIMouseLookX] = phase == 5 || phase == 2 ? 0.25f : 0.0f;
+                }
+            }
+#endif
             demo->addPlayerInput(sample);                                       // > Demo::addPlayerInput
             if (game)
                 game->addPlayerInput(sample);                                   // IGame +0x68

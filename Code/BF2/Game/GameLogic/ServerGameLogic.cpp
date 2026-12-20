@@ -2147,6 +2147,7 @@ void ServerGameLogic::spawnPlayer(world::IPlayer* playerArg, std::pair<Vec3, Vec
             refuseBecauseAI = false;
 #endif
     }
+    if (std::getenv("BF2_SELFTEST_SERVER")) refuseBecauseAI = false;   // [TEMP] test rig only
     if (refuseBecauseAI)
         return;
 

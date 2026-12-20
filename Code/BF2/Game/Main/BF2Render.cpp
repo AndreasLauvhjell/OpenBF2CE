@@ -41,6 +41,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>     // [TEMP] selftest camera
 #include <cstring>
 #include <sstream>
 #include <string>
@@ -363,6 +364,30 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
                                ->getTransformation(static_cast<float>(frameTime)));
             const float fov = player->getFov();                          // +0x8C
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
+            // [TEMP] BF2_SELFTEST_CAM=<height>, test branch only: a fixed camera above the spawn point that looks at the map centre.
+            static const char* const testCamera = std::getenv("BF2_SELFTEST_CAM");
+            if (testCamera && player->getIsAlive())
+            {
+                static float fixed[16];
+                static bool ready = false;
+                if (!ready)
+                {
+                    ready = true;
+                    const float* const from = reinterpret_cast<float*>(&transform);
+                    float px = from[12], py = from[13] + static_cast<float>(std::atof(testCamera)), pz = from[14], tx = 0, ty = 60.0f, tz = 0;
+                    std::sscanf(testCamera, "%f,%f,%f,%f,%f,%f", &px, &py, &pz, &tx, &ty, &tz);     // or x,y,z and the point to look at
+                    float fx = tx - px, fy = ty - py, fz = tz - pz;
+                    const float fl = std::sqrt(fx * fx + fy * fy + fz * fz);
+                    fx /= fl; fy /= fl; fz /= fl;
+                    const float rl = std::sqrt(fx * fx + fz * fz);
+                    const float rx = fz / rl, rz = -fx / rl;                // up (0,1,0) x forward
+                    const float ux = fy * rz, uy = fz * rx - fx * rz, uz = -fy * rx;
+                    const float all[16] = { rx, 0, rz, 0, ux, uy, uz, 0, fx, fy, fz, 0, px, py, pz, 1 };
+                    std::memcpy(fixed, all, sizeof(fixed));
+                    std::fprintf(stderr, "[selftest] camera at %.1f %.1f %.1f\n", px, py, pz);
+                }
+                std::memcpy(reinterpret_cast<float*>(&transform), fixed, sizeof(fixed));
+            }
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
         }
     }
