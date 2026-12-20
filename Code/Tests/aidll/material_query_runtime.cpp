@@ -1,4 +1,4 @@
-// [TEMP] [CHOSEN, not recovered] Focused execution fixture for the exact production numeric
+// [CHOSEN, not recovered] Focused execution fixture for the exact production numeric
 // material-query bodies extracted by material_query_runtime.py. These small chosen receiver
 // classes exercise source-level control flow only: they are not production headers, layouts,
 // constructors or teardown. No server or map is launched.
@@ -27,7 +27,7 @@ struct Vec3
     float z;
 };
 
-// [TEMP] Chosen record for the accessor's indexing. The size check below checks this fixture
+// Chosen record for the accessor's indexing. The size check below checks this fixture
 // record only; it is not a production-header or retail ABI assertion.
 struct Polygon
 {
@@ -67,7 +67,7 @@ public:
     };
 };
 
-// [TEMP] The production report macro (AIGuardLog.h) only counts here.
+// The production report macro (AIGuardLog.h) only counts here.
 static unsigned int g_guardHits = 0;
 #define BF2_AI_GUARD(site, what, bot, value) (++g_guardHits)
 

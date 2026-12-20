@@ -6,7 +6,6 @@
 #define AI_AIDLL_AI_AIBOTBEHAVIOUR_BOTREENTERDELAY_H
 
 #include "../Main/CommonSingletonServer.h"
-#include "../Main/TempReenterLog.h"        // [TEMP] re-enter log
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
 #include "../../../AIInterface/OpenBF2AiReenterDelay.h"
 #include "../../../../Core/ClassManager.h"
@@ -54,8 +53,6 @@ inline void left(unsigned int bot, unsigned int object)
     Left& record = records()[bot];
     record.object = object;
     record.time = now();
-    static unsigned int hits = 0;                                   // [TEMP] re-enter log
-    tempreenter::write("left", hits, bot, object, record.time, 0.0);
 }
 
 /// True while the bot may not pick `object` again.
@@ -68,8 +65,6 @@ inline bool blocked(unsigned int bot, unsigned int object)
     const double age = time - it->second.time;
     if (age < 0.0 || !(age < delaySeconds()))     // age < 0: the game clock restarted
         return false;
-    static unsigned int hits = 0;                                   // [TEMP] re-enter log
-    tempreenter::write("blocked", hits, bot, object, time, age);
     return true;
 }
 
