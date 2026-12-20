@@ -196,6 +196,8 @@ list(REMOVE_ITEM bf2_engine_sources
     "${BF2_ROOT}/Platform/Gfx/Effect/NativeEquivalence.cpp"
     "${BF2_ROOT}/Platform/Gfx/Effect/NativeMojo.cpp"
     "${BF2_ROOT}/Platform/Gfx/Effect/NativeVkd3d.cpp")
+# [CHOSEN, not recovered] The D3D11/D3D12 layer belongs to RendDX9.dll only (Code/Build/renddx9.cmd lists its units).
+list(FILTER bf2_engine_sources EXCLUDE REGEX "/Platform/Gfx11/")
 list(SORT bf2_engine_headers)
 
 # These translation units belong to AIDLL_w32ded.dll, not bf2_w32ded.exe.  The source tree is
