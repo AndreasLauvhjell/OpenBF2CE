@@ -18,6 +18,7 @@
 #include "../../Platform/X87Compat.h"
 #endif
 #include "ILightSampleable.h"
+#include "SilhouetteBatch.h"                // the trace's draws, grouped by material
 #include "MeshLightSampling.h"              // MeshSampleTriangle - LightSampleBlock::triangles' element
 #include "../IGeometryTemplate.h"
 #include "../ITerrainEditable.h"
@@ -2626,12 +2627,13 @@ struct LightmapGeneration::TraceTile
 {
     unsigned char                  draw;        // 0: no tile (culled, or the result is known)
     Mat4                           view;
-    std::vector<OccluderRecord*>   occluders;
+    std::vector<OccluderRecord*>   occluders;   // with the silhouette batch: only those that are no static mesh
+    std::vector<SilhouetteDraw>    silhouettes; // the static meshes', and the traced object's own
 };
 
 struct LightmapGeneration::TraceBatch
 {
-    struct View { float fov, aspect, nearPlane, farPlane; Mat4 matrix; };
+    struct View { float fov, aspect, nearPlane, farPlane; Mat4 matrix, projection; };
 
     LightmapGeneration*   self;
     const OccluderRecord* record;
@@ -2647,6 +2649,21 @@ struct LightmapGeneration::TraceBatch
     unsigned int          tileSize;
     unsigned int          tilesPerRow;
     std::vector<unsigned int> lit;              // per tile: the sum of its pixels' colour bytes
+    // the silhouette batch
+    bool                  grouped;
+    SilhouetteBatch*      silhouettes;
+    const std::vector<SilhouetteBatch::Mesh>* meshes;   // per occluder of m_occluders; mesh 0: not a static mesh
+    SilhouetteBatch::Mesh own;                  // the traced object
+    bool                  selfGrouped;
+    std::vector<const std::vector<SilhouetteDraw>*> lists;
+    IDirect3DQuery9*      flushQuery;
+
+    static void flush(void* context)
+    {
+        IDirect3DQuery9* const query = static_cast<TraceBatch*>(context)->flushQuery;
+        if (query && query->Issue(D3DISSUE_END) == D3D_OK)
+            query->GetData(0, 0, D3DGETDATA_FLUSH);
+    }
 };
 
 void LightmapGeneration::prepareTraceTiles(void* context, unsigned begin, unsigned end)
@@ -2755,7 +2772,8 @@ void LightmapGeneration::prepareTraceSample(TraceBatch& batch, unsigned int s)
         tile.draw = 1;
         tile.view = view;
         tile.occluders.resize(0);
-        if (light->objectShadows)
+        tile.silhouettes.resize(0);
+        if (light->objectShadows || (batch.grouped && batch.selfGrouped && light->selfShadowing))
         {
             // The frustum the light's render view builds for this matrix (RenderView::getFrustumPtr).
             // The trace makes its views itself: always the perspective arm.
@@ -2763,7 +2781,29 @@ void LightmapGeneration::prepareTraceSample(TraceBatch& batch, unsigned int s)
             Frustum frustum;
             rendmath::frustumSetPerspective(frustum, lens.fov, lens.aspect, lens.nearPlane,
                                             lens.nearPlane + lens.farPlane, view);
-            occludersInFrustum(frustum, &tile.occluders);
+            if (light->objectShadows)
+                occludersInFrustum(frustum, &tile.occluders);
+            if (!batch.grouped)
+                continue;
+            Mat4 inverseView;                               // as RenderView::getInverseViewMatrixPtr
+            const float* const v = view.m;
+            rendmath::setInverseFromRows(inverseView, Vec3{ v[0], v[1], v[2] }, Vec3{ v[4], v[5], v[6] },
+                                         Vec3{ v[8], v[9], v[10] }, Vec3{ v[12], v[13], v[14] });
+            size_t others = 0;
+            for (size_t o = 0; o < tile.occluders.size(); ++o)
+            {
+                OccluderRecord* const occluder = tile.occluders[o];
+                if ((record && record->geometry == occluder->geometry) || !occluder->geometry)
+                    continue;
+                const SilhouetteBatch::Mesh& mesh = (*batch.meshes)[occluder - m_occluders.data()];
+                if (mesh.mesh)
+                    batch.silhouettes->choose(mesh, frustum, inverseView, lens.projection, slot, tile.silhouettes);
+                else
+                    tile.occluders[others++] = occluder;
+            }
+            tile.occluders.resize(others);
+            if (batch.selfGrouped && light->selfShadowing)
+                batch.silhouettes->choose(batch.own, frustum, inverseView, lens.projection, slot, tile.silhouettes);
         }
     }
 }
@@ -2916,9 +2956,39 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
     batch.cameraPosition = cameraPosition;
 
     IDirect3DDevice9* const device = renderDevice();
+    static SilhouetteBatch silhouettes;
+    static std::vector<SilhouetteBatch::Mesh> silhouetteMeshes;
+    batch.silhouettes = &silhouettes;
+    batch.meshes = &silhouetteMeshes;
+    batch.grouped = mt::editorOption("traceGroups", 1) != 0 && silhouettes.begin();
+    batch.selfGrouped = false;
+    if (batch.grouped)
+    {
+        // The trace blocks the editor, so nothing moves while it runs: one look at the occluders per traced object.
+        silhouettes.clear();
+        silhouetteMeshes.resize(m_occluders.size());
+        for (size_t o = 0; o < m_occluders.size(); ++o)
+        {
+            const SilhouetteBatch::Mesh none = { 0, 0, 0 };
+            silhouetteMeshes[o] = none;
+            void* const geometry = m_occluders[o].geometry;
+            if (!geometry || geometryGetTemplate(geometry)->getClassId() != kStaticMeshTemplateClassId)
+                continue;
+            m_occluders[o].object->getAbsoluteTransformation();
+            m_occluders[o].object->updateGeometry();
+            if (!record || record->geometry != geometry)
+                silhouetteMeshes[o] = silhouettes.add(static_cast<const StaticMesh*>(geometry));
+        }
+        if (record && geometryGetTemplate(record->geometry)->getClassId() == kStaticMeshTemplateClassId)
+        {
+            batch.own = silhouettes.add(static_cast<const StaticMesh*>(record->geometry));
+            batch.selfGrouped = true;
+        }
+    }
     IDirect3DQuery9* flushQuery = 0;                        // hands the graphics card a batch's draws light by light
     if (mt::editorOption("traceFlush", 1))
         device->CreateQuery(D3DQUERYTYPE_EVENT, &flushQuery);
+    batch.flushQuery = flushQuery;
     IDirect3DSurface9* savedDepth;
     device->GetDepthStencilSurface(&savedDepth);                            // never released (shipped)
     unsigned char* const stats = static_cast<unsigned char*>(renderer()->getRenderStats());   // +0x6C
@@ -3108,10 +3178,25 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                         lens.nearPlane = view->getNearPlane();
                         lens.farPlane = view->getFarPlane();
                         lens.matrix = *view->getViewMatrixPtr();                    // +0x64
+                        lens.projection = *view->getProjectionMatrixPtr();          // +0x6C
                     }
                     if (batch.tiles.size() < count * m_lights.size())
                         batch.tiles.resize(count * m_lights.size());
                     mt::editorFor(traceJobs, count, 8, &LightmapGeneration::prepareTraceTiles, &batch, "trace tiles");
+
+                    if (batch.grouped)
+                    {
+                        batch.lists.resize(0);
+                        for (unsigned int slot = 0; slot < count * m_lights.size(); ++slot)
+                        {
+                            if (batch.tiles[slot].draw)
+                                rendered = true;
+                            if (batch.tiles[slot].draw && !batch.tiles[slot].silhouettes.empty())
+                                batch.lists.push_back(&batch.tiles[slot].silhouettes);
+                        }
+                        silhouettes.draw(device, batch.lists.data(), static_cast<unsigned int>(batch.lists.size()),
+                                         tileSize, tilesPerRow, viewportMinZ, viewportMaxZ, &TraceBatch::flush, &batch);
+                    }
 
                     lightNumber = 0;
                     for (LightInfo* light = m_lights.data(); light != m_lights.data() + m_lights.size();
@@ -3123,6 +3208,9 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                             TraceTile& tile = batch.tiles[slot];
                             if (!tile.draw)
                                 continue;
+                            if (batch.grouped && tile.occluders.empty() && (light->isGI || !m_renderTerrain)
+                                && (batch.selfGrouped || !light->selfShadowing || !record) && !light->isLocal)
+                                continue;                       // its silhouettes are drawn, and it has nothing else
 
                             // The sample's tile of the target.
                             setViewport((slot % tilesPerRow) * tileSize, (slot / tilesPerRow) * tileSize,
@@ -3155,7 +3243,7 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                             }
                             if (terrainEditable && !light->isGI && m_renderTerrain)
                                 terrainEditable->renderForLightmapGeneration();   // ITerrainEditable +0xB0
-                            if (light->selfShadowing && record)
+                            if (light->selfShadowing && record && !batch.selfGrouped)
                                 geometryDrawSilhouette(record->geometry, light->renderView, 0);
 
                             if (!light->isLocal || !light->source)
