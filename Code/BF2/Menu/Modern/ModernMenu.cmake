@@ -29,6 +29,7 @@ file(GLOB bf2_rmlui_sources
     "${BF2_RMLUI_DIR}/Source/Core/FontEngineDefault/*.cpp")
 add_library(bf2_modernmenu_ui STATIC EXCLUDE_FROM_ALL
     ${bf2_rmlui_sources}
+    "${BF2_MODERN_MENU_DIR}/ModernMenuFonts.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuRenderer.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuUi.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuVideoFile.cpp")

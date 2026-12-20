@@ -174,7 +174,20 @@ struct Recorder : Backend
     void logOut() override { note("logout"); logged = false; }
     bool playerStats(StatTable&, std::string& reason) override { note("playerStats"); reason = "none"; return false; }
     bool leaderboard(int b, std::vector<ListItem>& o, std::string&) override { note("leaderboard %d", b); o = { item(1) }; return true; }
-    bool readGameFile(const std::string&, std::string&) override { return false; }
+    bool readGameFile(const std::string& path, std::string& data) override
+    {
+        // Loose game files for screenshots: a folder that holds "Menu/External/FlashMenu/...".
+        const char* root = std::getenv("BF2_JOURNEY_GAMEFILES");
+        std::FILE* file = root ? std::fopen((std::string(root) + "/" + path).c_str(), "rb") : nullptr;
+        if (!file)
+            return false;
+        data.clear();
+        char block[65536];
+        for (size_t n; (n = std::fread(block, 1, sizeof block, file)) != 0;)
+            data.append(block, n);
+        std::fclose(file);
+        return true;
+    }
     void playSound(const std::string&) override {}                        // sounds are not compared
     bool gameVideoFrame(VideoFrame&) override { return false; }
     void log(const std::string& line) override

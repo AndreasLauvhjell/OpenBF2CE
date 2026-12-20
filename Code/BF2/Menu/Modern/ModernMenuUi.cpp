@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include "ModernMenuUi.h"
+#include "ModernMenuFonts.h"
 #include "ModernMenuRenderer.h"
 #include "ModernMenuVideoFile.h"
 #include "../MenuViewport.h"
@@ -1313,14 +1314,50 @@ private:
         }
     }
 
+    // The pages use three families: the typefaces of the retail menu, from the game's own movie,
+    // and Arial under the same name when the movie cannot be read.
+    bool loadMenuFonts(const std::string& windowsFonts)
+    {
+        std::string movie;
+        if (!m_backend.readGameFile("Menu/External/FlashMenu/mainMenu.swf", movie))
+            movie.clear();
+        static const struct
+        {
+            const char* family;
+            const char* typeface;
+            const char* fallback;
+        } faces[] = { { "bf2-text", "Helvetica Condensed", "arial.ttf" },
+            { "bf2-bold", "TradeGothic LT BdCondTwenty", "arialbd.ttf" },
+            { "bf2-dynamic", "Helvetica", "arial.ttf" } };
+        bool any = false;
+        for (int i = 0; i < 3; ++i)
+        {
+            // RmlUi reads the data until it is shut down.
+            std::vector<std::uint8_t>& data = m_fontData[i];
+            if (!openbf2::modernmenu::buildMovieFont(movie, faces[i].typeface, data))
+            {
+                m_backend.log(std::string("modern menu: no ") + faces[i].typeface + " in mainMenu.swf");
+                std::FILE* file = nullptr;
+                if (fopen_s(&file, (windowsFonts + faces[i].fallback).c_str(), "rb") || !file)
+                    continue;
+                data.clear();
+                std::uint8_t block[65536];
+                for (size_t n; (n = std::fread(block, 1, sizeof block, file)) != 0;)
+                    data.insert(data.end(), block, block + n);
+                std::fclose(file);
+            }
+            any |= Rml::LoadFontFace(Rml::Span<const Rml::byte>(data.data(), data.size()), faces[i].family,
+                Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Normal);
+        }
+        return any;
+    }
+
     bool loadFonts()
     {
         char windows[MAX_PATH] = {};
         GetWindowsDirectoryA(windows, MAX_PATH);
         const std::string fonts = std::string(windows) + "/Fonts/";
-        bool any = false;
-        any |= Rml::LoadFontFace(fonts + "arial.ttf");
-        Rml::LoadFontFace(fonts + "arialbd.ttf");
+        bool any = loadMenuFonts(fonts);
         Rml::LoadFontFace(fonts + "segoeui.ttf");
         Rml::LoadFontFace(fonts + "segoeuib.ttf");
         Rml::LoadFontFace(fonts + "seguisb.ttf");
@@ -1605,6 +1642,7 @@ private:
     std::vector<StatLine>    m_detailLines;
     std::vector<std::vector<std::string>> m_detailPlayers;
     std::string              m_detailPicture;
+    std::vector<std::uint8_t> m_fontData[3];
     std::map<std::string, bool> m_pictures;             // "game:" sources that exist or not
     bool                     m_wasLoggedIn = true;
     bool                     m_downloading = false;
