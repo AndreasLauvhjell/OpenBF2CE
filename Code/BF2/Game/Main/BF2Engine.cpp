@@ -118,6 +118,7 @@ namespace { int s_soundRetailTickRemainder = 0; }
 #include "../VideoSettings.h"                // [CHOSEN, not recovered] the display refresh rate for the frame cap
 #include "../../AI/AIInterface/AIInstance.h"   // ai::g_aiInstance, IAIInstance (ds:0xA33C08 in the client)
 #include "../LocalProfileManager.h"        // native client startup interface
+#include "ClientSettingsFile.h"            // [CHOSEN, not recovered] openbf2-clientsettings.con
 #include "../ProfileManager.h"             // renderMenu case 14 clears the pending transition
 #include "../../Menu/BF2HudManager.h"       // constructor and established virtual prefix; publication gated
 #if !DEDICATED
@@ -1004,6 +1005,9 @@ bool BF2Engine::init(const std::string& commandLine)
 
     io::mainConsole->runFullAccess("Init.con", "", "", "", "", "", "", "", "",
                                    io::Console::ignoredString_);   // +0x2C
+    // [CHOSEN, not recovered] OpenBF2 client settings of the mod, after its Init.con.
+    if (!isDedicated())
+        client_settings_file::run();
 
     // 0x40C9EB..0x40C9FD: the PunkBuster server glue, then the PB_ console pre-dispatch hook.
     PbServerInitialize();

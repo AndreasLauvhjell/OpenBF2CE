@@ -1,6 +1,7 @@
 // Client-only game loop and network session.
 #include "../../Core/LoadLog.h"  // [TEMP] BF2_LOAD_LOG
 #include "GameClient.h"
+#include "../Main/ClientSettingsFile.h"   // [CHOSEN, not recovered] openbf2-clientsettings.con
 #include "../PunkBuster/PbGlue.h"
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 // [CHOSEN, not recovered] The BF2Audio engine counts its frames in 30 Hz ticks; this carries
@@ -392,6 +393,8 @@ bool GameClient::load()
     eventManager->postEvent(ECCore, 3, 0, 0.0f);
     eventManager->postEvent(ECCore, 7, 0, 0.0f);
     io::fileManager->setFileResolveMode(resolveMode2);
+    // [CHOSEN, not recovered] After the level's own .con files, so the player's settings win.
+    client_settings_file::run();
     return true;
 }
 
