@@ -32,6 +32,7 @@
 //     (Game/MatchMaking/OnlineProvider.h), never by a console command.
 
 #include "../../Core/ConsoleObjectMacro.h"
+#include <cstdlib>
 #include "ClientNetSettings.h"          // [CHOSEN, not recovered] openbf2.effects.*
 #include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include "../../Core/VehicleAbilitySettings.h"
@@ -323,9 +324,29 @@ namespace {
 
 const char* const kOpenBf2ConsoleTag = "openbf2.console";
 
+// openbf2.audio.directChannels [CHOSEN, not recovered]: BF2Audio is a separate DLL, so the value goes
+// through the process environment (Sound/SoundEngine/BfOpenAL.cpp setDirectChannels).
+bool directChannels()
+{
+    const char* v = std::getenv("OPENBF2_DIRECT_CHANNELS");
+    return !(v && v[0] == '0' && !v[1]);
+}
+
+void setDirectChannelsEnabled(bool on)
+{
+#ifdef _WIN32
+    _putenv_s("OPENBF2_DIRECT_CHANNELS", on ? "1" : "0");   // also sets the Win32 process environment
+#else
+    setenv("OPENBF2_DIRECT_CHANNELS", on ? "1" : "0", 1);
+#endif
+}
+
 } // anonymous namespace
 
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+// openbf2.audio.directChannels <0|1> - 1 (default): music and 2D sounds skip HRTF (OpenAL Soft only).
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.directChannels", bool, true, directChannels(),
+                              setDirectChannelsEnabled, kOpenBf2ConsoleTag)
 // [TEMP] openbf2.debug.log 0/1: one switch for every [TEMP] test log (Core/TempLog.h).
 // [RETIRE-WHEN: vehicle-tickrate-verified]
 // openbf2.effects.bloodSync <0|1|2> - [CHOSEN, not recovered] where and when the local player's hits on
