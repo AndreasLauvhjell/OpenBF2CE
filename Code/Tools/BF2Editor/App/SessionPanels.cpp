@@ -23,6 +23,9 @@
 #include "imgui_internal.h"     // FindWindowByName, for docking new panels beside existing ones
 #include "App/ShortcutKeys.h"
 
+#include "App/LongTask.h"
+#include "Core/Mt/EditorJobs.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -2019,7 +2022,23 @@ bool SessionPanels::submit(EditSession& session, const std::string& line, const 
     typed.kind = 0;
     m_consoleLines.push_back(typed);
 
-    const ConsoleLineResult result = runConsoleLine(line);
+    // A long command runs on its own thread after this frame, and answers when it ends (a script's only with
+    // BF2_EDITOR_MT taskScripts=1: its next line waits for it).
+    const bool script = std::strcmp(origin, "script") == 0;
+    if (longTask().takes(line) && (!script || dice::hfe::mt::editorOption("taskScripts", 0)))
+    {
+        const std::string from = origin;
+        longTask().queue(line, [this, &session, line, from](const ConsoleLineResult& result) {
+            answered(session, line, from.c_str(), result);
+        });
+        return true;
+    }
+    return answered(session, line, origin, runConsoleLine(line));
+}
+
+bool SessionPanels::answered(EditSession& session, const std::string& line, const char* origin,
+                             const ConsoleLineResult& result)
+{
     logLine(result.failed ? LogLevel::Error : LogLevel::Info, "%s: %s%s%s", origin, line.c_str(),
             result.output.empty() ? "" : " -> ", result.output.c_str());
     if (!result.output.empty())

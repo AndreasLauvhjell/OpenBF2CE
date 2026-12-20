@@ -6,6 +6,7 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <mutex>
 #include <string>
 
 namespace bf2editor
@@ -21,6 +22,13 @@ std::string& errorLines()
 }
 
 const size_t kRecentLimit = 4000;
+
+// The main thread and the long commands' thread (App/LongTask.h) both log.
+std::mutex& logMutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
 
 FILE* g_logFile = 0;
 
@@ -59,6 +67,7 @@ const char* levelTag(LogLevel level)
 
 void emit(LogLevel level, const std::string& text)
 {
+    std::lock_guard<std::mutex> lock(logMutex());
     const std::string line = std::string("[BF2Editor] ") + levelTag(level) + text + "\n";
     std::fputs(line.c_str(), stderr);
     std::fflush(stderr);
@@ -89,6 +98,7 @@ void logLine(LogLevel level, const char* format, ...)
 
 void reportFrontier(const char* qualifiedName, const char* detail)
 {
+    std::lock_guard<std::mutex> lock(logMutex());
     const std::string line = std::string("[FRONTIER] ") + qualifiedName + ": " + detail;
     std::fprintf(stderr, "%s\n", line.c_str());
     std::fflush(stderr);
@@ -101,6 +111,7 @@ void reportFrontier(const char* qualifiedName, const char* detail)
 
 bool setLogFile(const std::string& path, std::string& error)
 {
+    std::lock_guard<std::mutex> lock(logMutex());
     if (g_logFile)
     {
         std::fclose(g_logFile);

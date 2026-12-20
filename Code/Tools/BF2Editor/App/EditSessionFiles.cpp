@@ -4,6 +4,7 @@
 // making a new level, and the mod manager. Editor-only code (D3).
 #include "Framework/EditorConfig.h"
 #include "App/EditSession.h"
+#include "App/LongTask.h"
 
 #include "App/EditorLevel.h"
 #include "App/LevelDocument.h"
@@ -73,7 +74,11 @@ bool EditSession::packLevel(const std::string& modFolder, std::string& result)
     }
     LevelPackReport report;
     std::string error;
-    if (!bf2editor::packLevel(source, destination, report, error))     // the free function, not this member
+    bool packed = false;
+    longTask().aside([&]() {
+        packed = bf2editor::packLevel(source, destination, report, error);      // the free function, not this member
+    });
+    if (!packed)
     {
         result = error;
         return false;

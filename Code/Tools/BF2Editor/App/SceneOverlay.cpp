@@ -84,6 +84,11 @@ void SceneOverlay::handleEvent(dice::hfe::EventCategory category, unsigned int i
         m_device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);   // View > Wireframe ends with the world
     if (m_drawUi)
         m_imgui.renderDrawData();
+    if (m_wholeCapture)
+    {
+        m_wholeCapture->capture(m_device);
+        m_wholeCapture = 0;
+    }
     if (!m_screenshotPath.empty())
     {
         m_screenshotSaved = saveBackBufferBmp(m_device, m_screenshotPath);

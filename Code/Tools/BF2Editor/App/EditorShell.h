@@ -58,6 +58,9 @@ struct ShellOptions
     bool        logToFile;
     float       mouseSensitivity;
     bool        pauseOnFocusLoss;
+    // Frames a second: 0 the monitor's refresh rate, -1 no limit; and 30 while another window has the focus.
+    int         maxFps = 0;
+    bool        slowInBackground = true;
     // The retail host's volume popup: the sound engine's master volume, 0..100, and sound on or off
     // (retail kept the volume as InitSettings.SetMasterVolume in bf2editor/Settings/EngineInit.con; here it is kept
     // with the other options). The editor runs with +noSound 1, so both wait for it.
@@ -78,6 +81,9 @@ public:
 
     // Builds this frame's UI. Call between ImGuiHost::beginFrame and endFrame.
     void draw(const ShellStatus& status);
+    // Instead of draw() while a long command runs: the panels keep their places, and nothing is drawn.
+    void keepLayout();
+    void setMaxFps(int fps) { m_options.maxFps = fps < 0 ? -1 : fps > 0 && fps < 10 ? 10 : fps; }
 
     // The user chose File > Exit.
     bool quitRequested() const { return m_quit; }

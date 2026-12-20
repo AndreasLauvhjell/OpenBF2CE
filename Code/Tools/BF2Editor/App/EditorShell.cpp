@@ -8,6 +8,7 @@
 #include "App/FreeCamera.h"
 #include "App/HudEditor.h"
 #include "App/ImGuiHost.h"
+#include "App/LongTask.h"
 #include "App/ShortcutKeys.h"
 #include "App/ViewRecorder.h"
 
@@ -151,6 +152,12 @@ void EditorShell::drawLayerMenu()
     ImGui::EndMenu();
 }
 
+void EditorShell::keepLayout()
+{
+    ImGui::DockSpaceOverViewport(ImGui::GetID("BF2EditorDockSpace"), ImGui::GetMainViewport(),
+                                 ImGuiDockNodeFlags_PassthruCentralNode | ImGuiDockNodeFlags_KeepAliveOnly);
+}
+
 void EditorShell::draw(const ShellStatus& status)
 {
     // The central node passes through: nothing is drawn there, so the scene behind it stays visible.
@@ -252,6 +259,8 @@ void EditorShell::loadSettings(const EditorSettings& settings)
     m_options.style = settings.getInt("options.style", m_options.style);
     m_options.logToFile = settings.getBool("options.logToFile", m_options.logToFile);
     m_options.mouseSensitivity = settings.getFloat("options.mouseSensitivity", m_options.mouseSensitivity);
+    m_options.maxFps = settings.getInt("options.maxFps", m_options.maxFps);
+    m_options.slowInBackground = settings.getBool("options.slowInBackground", m_options.slowInBackground);
     m_options.pauseOnFocusLoss = settings.getBool("options.pauseOnFocusLoss", m_options.pauseOnFocusLoss);
     m_options.masterVolume = settings.getInt("options.masterVolume", m_options.masterVolume);
     m_options.soundOn = settings.getBool("options.soundOn", m_options.soundOn);
@@ -301,6 +310,8 @@ void EditorShell::saveSettings(EditorSettings& settings) const
     settings.setInt("options.style", m_options.style);
     settings.setBool("options.logToFile", m_options.logToFile);
     settings.setFloat("options.mouseSensitivity", m_options.mouseSensitivity);
+    settings.setInt("options.maxFps", m_options.maxFps);
+    settings.setBool("options.slowInBackground", m_options.slowInBackground);
     settings.setBool("options.pauseOnFocusLoss", m_options.pauseOnFocusLoss);
     settings.setInt("options.masterVolume", m_options.masterVolume);
     settings.setBool("options.soundOn", m_options.soundOn);
@@ -951,6 +962,20 @@ void EditorShell::drawOptions()
     ImGui::SetNextItemWidth(200.0f);
     ImGui::SliderFloat("Mouse look sensitivity", &m_options.mouseSensitivity, 0.1f, 5.0f, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
     ImGui::SeparatorText("Running");
+    static const int kRates[] = { 0, 30, 60, 90, 120, 144, 165, 240, -1 };
+    const auto rateName = [](int rate) {
+        return rate == 0 ? std::string("the monitor's refresh rate") : rate < 0 ? std::string("no limit") : std::to_string(rate);
+    };
+    ImGui::SetNextItemWidth(200.0f);
+    if (ImGui::BeginCombo("Most frames a second", rateName(m_options.maxFps).c_str()))
+    {
+        for (size_t i = 0; i < sizeof(kRates) / sizeof(kRates[0]); ++i)
+            if (ImGui::Selectable(rateName(kRates[i]).c_str(), m_options.maxFps == kRates[i]))
+                m_options.maxFps = kRates[i];
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("Any other number: EditorView.maxFps <number> in the Console (0: the monitor's, -1: no limit).");
+    ImGui::Checkbox("Only 30 frames a second while another window has the focus", &m_options.slowInBackground);
     ImGui::Checkbox("Pause while another window has the focus", &m_options.pauseOnFocusLoss);
     // The retail host's volume popup (H9): kept, and used once the editor plays sound.
     ImGui::SetNextItemWidth(160.0f);
@@ -1264,8 +1289,8 @@ void EditorShell::drawLightmapsPopup()
     ImGui::TextWrapped("Traces lightmaps with the renderer's lightmap generator: the terrain's, lit by the level's "
                        "Editor/TerrainLight.con (the retail editor's terrain preset when the level has none), into "
                        "Lightmaps/ - the ring patches' into Editor/Lightmaps/ -, and the static objects', lit by "
-                       "Editor/ObjectLight.con, into Lightmaps/Objects/ with their atlas. The editor is busy until the "
-                       "trace ends.");
+                       "Editor/ObjectLight.con, into Lightmaps/Objects/ with their atlas. A progress box shows how far it "
+                       "is and can cancel it; the level cannot be edited until then.");
     ImGui::SeparatorText("Lightmap generation");
     ImGui::Checkbox("Trace terrain", &m_lightmapTerrain);
     ImGui::Checkbox("Trace objects", &m_lightmapObjects);
@@ -1314,9 +1339,11 @@ void EditorShell::drawLightmapsPopup()
                                   : resume ? "resume" : "-";
         char line[160];
         std::snprintf(line, sizeof(line), "EditorLighting.lightmaps %d %s %s", m_lightmapQuality, what.c_str(), options);
-        const ConsoleLineResult r = runConsoleLine(line);
-        m_lightmapResult = r.output;
-        logLine(r.failed ? LogLevel::Warning : LogLevel::Info, "lightmaps: %s", r.output.c_str());
+        runLongLine(line, [this](const ConsoleLineResult& r) {
+            m_lightmapResult = r.output;
+            m_openLightmaps = true;             // the dialog, open again with the answer
+            logLine(r.failed ? LogLevel::Warning : LogLevel::Info, "lightmaps: %s", r.output.c_str());
+        });
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
@@ -1344,9 +1371,11 @@ void EditorShell::drawPackPopup()
         ImGui::TextWrapped("%s", m_packResult.c_str());
     if (ImGui::Button("Pack") && m_packBuffer[0])
     {
-        const ConsoleLineResult r = runConsoleLine(std::string("EditorLevel.pack \"") + m_packBuffer + "\"");
-        m_packResult = r.output;
-        logLine(r.failed ? LogLevel::Warning : LogLevel::Info, "pack: %s", r.output.c_str());
+        runLongLine(std::string("EditorLevel.pack \"") + m_packBuffer + "\"", [this](const ConsoleLineResult& r) {
+            m_packResult = r.output;
+            m_openPack = true;                  // the dialog, open again with the answer
+            logLine(r.failed ? LogLevel::Warning : LogLevel::Info, "pack: %s", r.output.c_str());
+        });
     }
     ImGui::SameLine();
     if (ImGui::Button("Close") || ImGui::IsKeyPressed(ImGuiKey_Escape, false))

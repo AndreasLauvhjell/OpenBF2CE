@@ -7,6 +7,7 @@
 #include "App/EditorShell.h"
 #include "App/FrameCapture.h"
 #include "App/FrozenFrame.h"
+#include "App/LongTask.h"
 #include "App/FreeCamera.h"
 #include "App/HudEditor.h"
 #include "App/ImGuiHost.h"
@@ -36,6 +37,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -108,6 +110,11 @@ bool shellToolsHandler(void* context, const std::string& action, int index, cons
 bool shellViewHandler(void* context, const std::string& action)
 {
     EditorShell* shell = static_cast<EditorShell*>(context);
+    if (action.compare(0, 7, "maxFps ") == 0)
+    {
+        shell->setMaxFps(std::atoi(action.c_str() + 7));
+        return true;
+    }
     if (action == "pause" || action == "resume")
     {
         shell->setRenderPaused(action == "pause");
@@ -177,12 +184,20 @@ public:
             return;
         if (m_wait > 0 && --m_wait > 0)
             return;
+        if (m_task && longTask().takeFailed())
+            ++m_failed;
+        m_task = false;
         while (m_next < m_lines.size())
         {
             if (!panels.submit(session, m_lines[m_next], "script"))
                 ++m_failed;
             ++m_count;
             ++m_next;
+            if (longTask().queued())
+            {
+                m_task = true;                  // the next line waits for the command's end
+                return;
+            }
             const int frames = harness ? harness->takeWait() : 0;
             if (frames > 0)
             {
@@ -208,6 +223,7 @@ private:
     unsigned                 m_failed;
     bool                     m_started;
     bool                     m_done;
+    bool                     m_task = false;    // the last line was a long command (App/LongTask.h)
 };
 
 // Soldier mode's keys (PlayTest's control-map rows), read from ImGui's key state - so a scripted test's EditorTest.key
@@ -223,6 +239,78 @@ void readPlayTestKeys(bool keys[256])
     keys[VK_SPACE] = ImGui::IsKeyDown(ImGuiKey_Space);
     keys[VK_LSHIFT] = ImGui::IsKeyDown(ImGuiKey_LeftShift);
     keys[VK_LCONTROL] = ImGui::IsKeyDown(ImGuiKey_LeftCtrl);
+}
+
+// The refresh rate of the window's monitor, or 60 when Windows does not say.
+int refreshRate(HWND window)
+{
+    MONITORINFOEXA monitor;
+    monitor.cbSize = sizeof(monitor);
+    DEVMODEA mode = {};
+    mode.dmSize = sizeof(mode);
+    if (!GetMonitorInfoA(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor)
+        || !EnumDisplaySettingsA(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) || mode.dmDisplayFrequency < 30)
+        return 60;
+    return static_cast<int>(mode.dmDisplayFrequency);
+}
+
+// Sleeps until the performance counter reaches `until`: a high-resolution timer, else whole milliseconds.
+void sleepUntil(long long until, long long frequency)
+{
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    const long long left = until - now.QuadPart;
+    if (left <= 0)
+        return;
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+    static const HANDLE timer = CreateWaitableTimerExA(0, 0, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    LARGE_INTEGER due;
+    due.QuadPart = -(left * 10000000ll / frequency);        // relative, in 100 ns
+    if (timer && SetWaitableTimer(timer, &due, 0, 0, 0, FALSE))
+        WaitForSingleObject(timer, 1000);
+    else
+        Sleep(static_cast<DWORD>(left * 1000ll / frequency));
+}
+
+// The box over the kept picture while a long command runs. True when Cancel was clicked.
+bool drawTaskBox(const LongTask::Progress& progress)
+{
+    const ImVec2 size = ImGui::GetIO().DisplaySize;
+    ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(0.0f, 0.0f), size, IM_COL32(0, 0, 0, 90));
+    ImGui::SetNextWindowPos(ImVec2(size.x * 0.5f, size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(460.0f, 0.0f));
+    bool cancel = false;
+    if (ImGui::Begin("##longTask", 0, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove
+                     | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize))
+    {
+        ImGui::TextUnformatted(progress.title.c_str());
+        ImGui::Separator();
+        ImGui::TextUnformatted(progress.status.empty() ? "Working" : progress.status.c_str());
+        char text[64];
+        if (progress.percent >= 0.0f)
+        {
+            std::snprintf(text, sizeof(text), "%.1f %%", progress.percent);
+            ImGui::ProgressBar(progress.percent / 100.0f, ImVec2(-1.0f, 0.0f), text);
+        }
+        else
+            ImGui::ProgressBar(-1.0f * static_cast<float>(ImGui::GetTime()), ImVec2(-1.0f, 0.0f), "");
+        const int seconds = static_cast<int>(progress.seconds);
+        if (progress.percent > 2.0f && progress.seconds > 5.0)
+        {
+            const int left = static_cast<int>(progress.seconds * (100.0f - progress.percent) / progress.percent) + 1;
+            std::snprintf(text, sizeof(text), "%d:%02d gone, about %d:%02d left", seconds / 60, seconds % 60, left / 60, left % 60);
+        }
+        else
+            std::snprintf(text, sizeof(text), "%d:%02d gone", seconds / 60, seconds % 60);
+        ImGui::TextUnformatted(text);
+        ImGui::BeginDisabled(!progress.cancellable || progress.cancelling);
+        cancel = ImGui::Button(progress.cancelling ? "Cancelling..." : "Cancel");
+        ImGui::EndDisabled();
+    }
+    ImGui::End();
+    return cancel;
 }
 
 } // namespace
@@ -269,6 +357,8 @@ int EditorApp::run()
             return ExitEngineFailed;
     }
 
+    if (!m_options.windowHidden && !m_options.isBatch())
+        m_loading.open(m_window.hwnd(), m_options.level.empty() ? std::string("BF2Editor") : "Opening " + m_options.level);
     if (!bootEngine())
         return ExitEngineFailed;
 
@@ -507,6 +597,7 @@ int EditorApp::runInteractive()
     camera.setGroundQuery(&levelGround, &level);
     if (!m_options.level.empty())
     {
+        m_loading.setStep("Loading the level");
         if (level.open(m_options.level, m_options.gameMode, m_options.layerSize))
         {
             status.level = level.name() + " (" + level.gameMode() + ")";
@@ -571,9 +662,11 @@ int EditorApp::runInteractive()
     if (level.isOpen())
     {
         int made = 0;
+        m_loading.setStep("Making the editor's own objects");
         if (level.loadEditorContent(made))
             logLine(LogLevel::Info, "level: %d objects made for the editor's view", made);
         std::string error;
+        m_loading.setStep("Reading the level's object files");
         // The retail layer model: the other gameplay layers' objects made before the binding.
         const auto runLines = [&level](const std::vector<std::string>& lines) {
             std::string complaint;
@@ -597,6 +690,7 @@ int EditorApp::runInteractive()
             playTest.reset(new PlayTest(session, camera, *level.editorGame()));
             setPlayTest(playTest.get());
         }
+        m_loading.setStep("Starting the HUD");
         m_engine.hudLevelLoaded();          // the game's HUD: its map and the level's own settings
         if (m_engine.hudUp())
         {
@@ -609,6 +703,7 @@ int EditorApp::runInteractive()
         // showed it, unless +editableTerrain 0 keeps the compiled one.
         if (m_options.editableTerrain != 0)
         {
+            m_loading.setStep("Making the terrain editable");
             std::string report;
             if (session.editableTerrain().open(level.name(), report))
                 logLine(LogLevel::Info, "terrain: %s", report.c_str());
@@ -653,8 +748,11 @@ int EditorApp::runInteractive()
         setTestHarness(&harness);
 
     // The renderer presents without vsync (BF2Render::init's carrier), so the loop paces itself:
-    // about 60 frames a second, 1 ms sleep granularity for the duration of the loop.
-    const double kFrameSeconds = 1.0 / 60.0;
+    // the rate of Tools > Options (the monitor's refresh rate by default; a hidden run: 60), and 30 while another window
+    // has the focus. BF2_EDITOR_MT fps=N sets the rate instead; 0 = no limit (measuring).
+    const int kForcedFps = dice::hfe::mt::editorOption("fps", m_options.windowHidden ? 60 : -1);
+    int monitorFps = m_options.windowHidden ? 60 : refreshRate(m_window.hwnd());
+    double kFrameSeconds = 1.0 / monitorFps;
     timeBeginPeriod(1);
     LARGE_INTEGER frequency, frameStart, now;
     QueryPerformanceFrequency(&frequency);
@@ -673,8 +771,50 @@ int EditorApp::runInteractive()
     std::string unsavedText;
     bool relaunchAsked = false;         // a layer switch is waiting on the close prompt
 
-    logLine(LogLevel::Info, "interactive: frame loop%s", m_options.maxFrames ? " (bounded by +frames)" : "");
+    logLine(LogLevel::Info, "interactive: frame loop, monitor at %d Hz%s", monitorFps, m_options.maxFrames ? " (bounded by +frames)" : "");
     bool wasPlaying = false;            // soldier mode was on last frame (the mouse is taken when it starts)
+    // A long command (App/LongTask.h) shows this picture of the window while it runs.
+    FrozenFrame whole;
+    bool closeAfterTask = false;
+    // [TEMP] BF2_EDITOR_MT taskShot=N: picture N of a long command is saved as Logs/longTask.bmp.
+    const int taskShot = dice::hfe::mt::editorOption("taskShot", -1);
+    // [TEMP] taskCancel=N: Cancel is clicked after N ms.
+    const int taskCancel = dice::hfe::mt::editorOption("taskCancel", 0);
+    int taskPicture = 0;
+    const LongTask::Picture drawTask = [&]() {
+        if (!m_window.pumpMessages())
+        {
+            // Closing the window cancels what can be cancelled, then asks as always.
+            closeAfterTask = true;
+            m_window.cancelClose();
+            longTask().requestCancel();
+        }
+        if (!deviceObjectsLive || m_window.isMinimized() || device->TestCooperativeLevel() != D3D_OK)
+            return;
+        const LongTask::Progress progress = longTask().progress();
+        if (taskCancel > 0 && progress.seconds * 1000.0 > taskCancel)
+            longTask().requestCancel();
+        if (progress.seconds < 0.3)
+            return;                             // a short command shows no box
+        imgui.beginFrame();
+        if (whole.texture())
+            ImGui::GetBackgroundDrawList()->AddImage(
+                ImTextureRef(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(whole.texture()))), ImVec2(0.0f, 0.0f),
+                ImGui::GetIO().DisplaySize);
+        shell.keepLayout();
+        if (drawTaskBox(progress))
+            longTask().requestCancel();
+        imgui.endFrame();
+        if (renderer->beginScene(kClear, 1))
+        {
+            imgui.renderDrawData();
+            renderer->endScene();
+            if (taskPicture++ == taskShot)
+                saveBackBufferBmp(device, "Logs/longTask.bmp");
+            renderer->present(2);
+        }
+    };
+    longTask().setServed(level.isOpen());
     for (;;)
     {
         // Soldier mode's captured mouse is the game's, not the UI's (App/PlayTest.h).
@@ -682,7 +822,8 @@ int EditorApp::runInteractive()
             ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange;
         else
             ImGui::GetIO().ConfigFlags &= ~(ImGuiConfigFlags_NoMouse | ImGuiConfigFlags_NoMouseCursorChange);
-        const bool windowOpen = m_window.pumpMessages();
+        const bool windowOpen = m_window.pumpMessages() && !closeAfterTask;
+        closeAfterTask = false;
         // A layer switch leaves like a close does, through the same prompt.
         const bool relaunchNow = session.relaunchRequested() && !relaunchAsked;
         if (relaunchNow)
@@ -711,6 +852,7 @@ int EditorApp::runInteractive()
         if (cooperative != D3D_OK && deviceObjectsLive)
         {
             frozen.release();
+            whole.release();
             imgui.onDeviceLost();
             deviceObjectsLive = false;
             logLine(LogLevel::Warning, "interactive: device lost (0x%08lX); UI objects released",
@@ -884,6 +1026,10 @@ int EditorApp::runInteractive()
         }
         imgui.endFrame();
         QueryPerformanceCounter(&afterUi);
+        // A long command starts once this frame is up; its picture stays on the screen.
+        const bool startTask = longTask().queued();
+        if (startTask && deviceObjectsLive)
+            overlay.setWholeCapture(&whole);
 
         // A modified level shows in the title ("*"), from the undo history (§4).
         if (level.isOpen() && session.history().isDirty() != titleDirty)
@@ -904,6 +1050,8 @@ int EditorApp::runInteractive()
             if (renderer->beginScene(kClear, 1))
             {
                 imgui.renderDrawData();
+                if (startTask && deviceObjectsLive)
+                    whole.capture(device);
                 renderer->endScene();
                 if (!screenshot.empty() && !saveBackBufferBmp(device, screenshot))
                     result = ExitEngineFailed;
@@ -943,9 +1091,19 @@ int EditorApp::runInteractive()
         QueryPerformanceCounter(&now);
         const double busy = static_cast<double>(now.QuadPart - frameStart.QuadPart) / frequency.QuadPart;
         status.frameMs = static_cast<float>(busy * 1000.0);
+        if (!m_options.windowHidden && frame % 256 == 255)
+            monitorFps = refreshRate(m_window.hwnd());          // the window may have moved to another monitor
+        int fps = kForcedFps;
+        if (fps < 0)
+        {
+            fps = shell.options().maxFps == 0 ? monitorFps : shell.options().maxFps < 0 ? 0 : shell.options().maxFps;
+            if (shell.options().slowInBackground && (fps == 0 || fps > 30) && GetForegroundWindow() != m_window.hwnd())
+                fps = 30;
+        }
+        kFrameSeconds = fps > 0 ? 1.0 / fps : 0.0;
         const double budget = m_window.isMinimized() ? 0.1 : kFrameSeconds;
-        if (!lastFrame && busy < budget)
-            Sleep(static_cast<DWORD>((budget - busy) * 1000.0));
+        if (!lastFrame && !startTask && busy < budget)
+            sleepUntil(frameStart.QuadPart + static_cast<long long>(budget * frequency.QuadPart), frequency.QuadPart);
         const LARGE_INTEGER afterRender = now;
         QueryPerformanceCounter(&now);
         frameSeconds = static_cast<double>(now.QuadPart - frameStart.QuadPart) / frequency.QuadPart;
@@ -960,9 +1118,22 @@ int EditorApp::runInteractive()
         shell.profile().push(phases);
         frameStart = now;
         status.frame = ++frame;
+        if (frame == 1)
+            m_loading.close();
         if (lastFrame || leave)
             break;
+        if (startTask)
+        {
+            taskPicture = 0;
+            longTask().run(drawTask);
+            whole.release();
+            overlay.setWholeCapture(0);
+            QueryPerformanceCounter(&frameStart);       // the world does not catch up with the time it took
+            frameSeconds = kFrameSeconds;
+        }
     }
+    m_loading.close();
+    longTask().setServed(false);
     timeEndPeriod(1);
 
     m_window.setMouseCaptured(false);

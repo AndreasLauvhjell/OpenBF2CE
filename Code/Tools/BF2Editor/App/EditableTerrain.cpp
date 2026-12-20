@@ -1,6 +1,7 @@
 // Code/Tools/BF2Editor/App/EditableTerrain.cpp - see EditableTerrain.h. Editor-only code (D3).
 #include "Framework/EditorConfig.h"
 #include "App/EditableTerrain.h"
+#include "App/LongTask.h"
 
 #include "App/TerrainLayerRecords.h"
 #include "Framework/DdsImage.h"
@@ -1100,7 +1101,9 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
     source.farYOffset = m_ground.misc.farYOffset;
 
     TerrainRawFile compiled;
-    if (!compileTerrainRaw(templ, source, compiled, error))
+    bool made = false;
+    longTask().aside([&]() { made = compileTerrainRaw(templ, source, compiled, error); });
+    if (!made)
     {
         result = error;
         return false;
@@ -1257,7 +1260,7 @@ bool EditableTerrain::compileTerrain(std::vector<std::pair<std::string, std::str
             ++out.lowDetailMaps;
         }
     };
-    forEachItem("textures", textures.size(), patchTextures);
+    longTask().aside([&]() { forEachItem("textures", textures.size(), patchTextures); });
     int detailMaps = 0, colormaps = 0, lowDetailMaps = 0;
     for (size_t p = 0; p < textures.size(); ++p)
     {
@@ -1502,12 +1505,41 @@ bool EditableTerrain::traceLightmaps(bool primary, bool surrounding,
     runConsoleLine(std::string("terrain.drawSurroundingLightmaps ") + (surrounding ? "1" : "0"));
     const std::string previous = settings->stringGet(kSavePathKey, std::string());
     settings->stringSet(kSavePathKey, m_staging);
+    // A long command can be cancelled: the staged lightmaps then go back to what they were.
+    std::vector<std::pair<std::string, std::string> > staged;
+    if (longTask().running())
+        for (size_t i = 0; i < folders.size(); ++i)
+            for (std::map<std::string, unsigned long long>::const_iterator it = before[i].begin(); it != before[i].end(); ++it)
+            {
+                const std::string path = m_staging + "/" + folders[i] + it->first;
+                std::string data;
+                if (readWholeFile(path, data))
+                    staged.push_back(std::make_pair(path, data));
+            }
     const ConsoleLineResult traced = runConsoleLine("lightmapGeneration.traceTerrain");
+    const bool cancelled = longTask().cancelled();
+    if (cancelled)
+    {
+        for (size_t i = 0; i < folders.size(); ++i)
+        {
+            const std::map<std::string, unsigned long long> after = ddsWriteTimes(m_staging + "/" + folders[i]);
+            for (std::map<std::string, unsigned long long>::const_iterator it = after.begin(); it != after.end(); ++it)
+                if (!before[i].count(it->first))
+                    DeleteFileA((m_staging + "/" + folders[i] + it->first).c_str());
+        }
+        for (size_t i = 0; i < staged.size(); ++i)
+            writeWhole(staged[i].first, staged[i].second);
+    }
     // The patches read their lightmaps again from the save path, the staging folder.
     m_editable->rebuildTerrain();
     settings->stringSet(kSavePathKey, previous);
     runConsoleLine("terrain.drawPrimaryLightmaps " + trimmed(primaryWas.output));
     runConsoleLine("terrain.drawSurroundingLightmaps " + trimmed(surroundingWas.output));
+    if (cancelled)
+    {
+        result = "cancelled";
+        return false;
+    }
     if (traced.failed || trimmed(traced.output) == "0")
     {
         result = "lightmapGeneration.traceTerrain answered '" + traced.output + "'";

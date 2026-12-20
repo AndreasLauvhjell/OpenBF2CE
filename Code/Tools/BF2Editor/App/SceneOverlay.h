@@ -37,6 +37,8 @@ public:
     void arm(bool drawUi, const std::string& screenshotPath);
     // This frame's world, as drawn, kept in `frozen` before the UI goes over it (the paused renderer's).
     void setCapture(FrozenFrame* frozen) { m_capture = frozen; }
+    // This frame with its UI, kept in `frozen` (shown while a long command runs).
+    void setWholeCapture(FrozenFrame* frozen) { m_wholeCapture = frozen; }
     // After renderFrame: whether the event arrived (false means renderFrame drew no scene).
     bool fired() const { return m_fired; }
     bool screenshotSaved() const { return m_screenshotSaved; }
@@ -56,6 +58,7 @@ private:
     bool              m_screenshotSaved;
     std::string       m_screenshotPath;
     FrozenFrame*      m_capture;
+    FrozenFrame*      m_wholeCapture = 0;
 };
 
 } // namespace bf2editor

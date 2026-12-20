@@ -3,6 +3,7 @@
 #include "App/EditSession.h"
 
 #include "App/EditorLevel.h"
+#include "App/LongTask.h"
 #include "App/FreeCamera.h"
 #include "App/LevelDocument.h"
 #include "App/LevelSettings.h"
@@ -855,8 +856,9 @@ void EditSession::runSave()
         m_saveRequested = true;
         return;
     }
-    const ConsoleLineResult r = runConsoleLine("EditorLevel.save");
-    logLine(r.failed ? LogLevel::Error : LogLevel::Info, "save: %s", r.output.c_str());
+    runLongLine("EditorLevel.save", [](const ConsoleLineResult& r) {
+        logLine(r.failed ? LogLevel::Error : LogLevel::Info, "save: %s", r.output.c_str());
+    });
 }
 
 namespace
@@ -1888,9 +1890,11 @@ void EditSession::runDuplicate()
 
 void EditSession::runCommand(const std::string& line, const char* what)
 {
-    const ConsoleLineResult r = runConsoleLine(line);
-    if (r.failed || !r.output.empty())
-        logLine(r.failed ? LogLevel::Warning : LogLevel::Info, "%s: %s", what, r.output.c_str());
+    const std::string label = what;
+    runLongLine(line, [label](const ConsoleLineResult& r) {
+        if (r.failed || !r.output.empty())
+            logLine(r.failed ? LogLevel::Warning : LogLevel::Info, "%s: %s", label.c_str(), r.output.c_str());
+    });
 }
 
 void EditSession::runSnapToGround()

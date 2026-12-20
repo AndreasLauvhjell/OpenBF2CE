@@ -1067,6 +1067,11 @@ std::string viewWireframe(int on)
     return outcome(g_viewHandler && g_viewHandler(g_viewContext, on ? "wireframeOn" : "wireframeOff"), "the view is not up");
 }
 
+std::string viewMaxFps(int fps)
+{
+    return outcome(g_viewHandler && g_viewHandler(g_viewContext, "maxFps " + std::to_string(fps)), "the view is not up");
+}
+
 std::string viewRenderOneFrame()
 {
     return outcome(g_viewHandler && g_viewHandler(g_viewContext, "one"), "the renderer is not paused: nothing to render once");
@@ -2853,6 +2858,7 @@ BF2_CONSOLE_METHOD_1_RET_ACTIVE(anchorMode, gizmoAnchorMode, std::string, g_comm
 
 BF2_CONSOLE_OBJECT("EditorView", 2, 0)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(pauseRenderer, viewPauseRenderer, std::string, g_viewHandler != 0, int, kEditorConsoleTag)
+BF2_CONSOLE_METHOD_1_RET_ACTIVE(maxFps, viewMaxFps, std::string, g_viewHandler != 0, int, kEditorConsoleTag)
 BF2_CONSOLE_METHOD_0_RET_ACTIVE(renderOneFrame, viewRenderOneFrame, std::string, g_viewHandler != 0, kEditorConsoleTag)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(pauseUpdate, viewPauseUpdate, std::string, g_viewHandler != 0, int, kEditorConsoleTag)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(levelViewDistance, viewLevelViewDistance, std::string, g_viewHandler != 0, int, kEditorConsoleTag)

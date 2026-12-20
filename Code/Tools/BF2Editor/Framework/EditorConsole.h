@@ -401,7 +401,8 @@ void setHudCommands(IHudCommands* hud);
 // panels, not the edit session). False from the handler: no panel of that name.
 typedef bool (*PanelHandler)(void* context, const std::string& name, bool visible);
 void setPanelHandler(PanelHandler handler, void* context);
-// The view's own switches (EditorView.pauseRenderer <0|1>, renderOneFrame): "pause", "resume", "one".
+// The view's own switches (EditorView.pauseRenderer <0|1>, renderOneFrame): "pause", "resume", "one";
+// EditorView.maxFps <n>: "maxFps <n>".
 typedef bool (*ViewHandler)(void* context, const std::string& action);
 void setViewHandler(ViewHandler handler, void* context);
 // The shell's custom commands (EditorTools.*): action "list", "setCommand", "setFile", "runCommand", "runFile"

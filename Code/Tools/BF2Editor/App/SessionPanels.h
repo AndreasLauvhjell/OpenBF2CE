@@ -14,6 +14,7 @@
 #include "App/AnimationPanel.h"
 #include "App/MaterialPanel.h"
 #include "App/WizardPanel.h"
+#include "Framework/EditorConsole.h"
 #include "Math/Mat4.h"
 
 #include <deque>
@@ -45,9 +46,12 @@ public:
 
     // Runs one console line as the Console panel does, and shows it there. `origin` prefixes the
     // log line ("console", "script"). False when an editor command refused.
+    // A long command (App/LongTask.h) may answer later; then this is true.
     bool submit(EditSession& session, const std::string& line, const char* origin);
 
 private:
+    // The line has run: the log, the Console panel and the undo history take its answer.
+    bool answered(EditSession& session, const std::string& line, const char* origin, const ConsoleLineResult& result);
     void drawSelection(EditSession& session);
     void drawObjects(EditSession& session);
     void drawHistory(EditSession& session);

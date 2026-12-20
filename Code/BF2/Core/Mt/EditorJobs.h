@@ -13,6 +13,7 @@
 
 #include "JobPool.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <cstring>
 
@@ -47,10 +48,19 @@ inline int startEditorPool()
     return pool.workers();
 }
 
-/// True when the operation `name` may run on the pool now (main thread only).
+/// BF2Editor.exe only: the thread that posts jobs while the main thread draws (App/LongTask.h), or 0. One thread posts at a
+/// time: the main thread posts none while this is set.
+inline std::atomic<unsigned long>& editorJobOwner()
+{
+    static std::atomic<unsigned long> owner(0);
+    return owner;
+}
+
+/// True when the operation `name` may run on the pool now (the thread that owns the engine only).
 inline bool editorJobs(const char* name)
 {
-    return sharedPoolWorkers() > 0 && onGameThread() && editorOption(name, 1) != 0;
+    const unsigned long owner = editorJobOwner().load(std::memory_order_acquire);
+    return sharedPoolWorkers() > 0 && (owner ? owner == currentThreadId() : onGameThread()) && editorOption(name, 1) != 0;
 }
 
 /// Runs fn over [0, count): on the pool when `parallel`, else on this thread.

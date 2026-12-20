@@ -7,6 +7,7 @@
 #include "App/EditSession.h"
 
 #include "App/EditorLevel.h"
+#include "App/LongTask.h"
 #include "App/LevelDocument.h"
 #include "Framework/EditorConsole.h"
 #include "Framework/EditorLog.h"
@@ -14,8 +15,10 @@
 #include "App/StagingFolder.h"
 #include "Framework/LightmapAtlas.h"
 
+#include "Core/Mt/EditorJobs.h"
 #include "Core/SettingsRepostitory.h"
 #include "Core/SmartItf.h"
+#include "Geom/LightmapGeneration/ILightmapGeneration.h"
 #include "Geom/XpLightManager.h"
 #include "Scene/Object/ObjectManager.h"
 #include "IO/Console/Console.h"
@@ -25,6 +28,7 @@
 #include <cctype>
 #include <cstdio>
 #include <map>
+#include <memory>
 #include <vector>
 
 namespace bf2editor
@@ -180,6 +184,62 @@ bool EditSession::captureMinimap(int resolution, std::string& result)
     return true;
 }
 
+namespace
+{
+
+// While one lives in a long command (App/LongTask.h), the generator reports after every batch: the progress box follows,
+// the window gets its turn at the device, and Cancel stops the trace. Elsewhere the generator draws its own text, as before.
+class TraceProgress
+{
+public:
+    TraceProgress()
+        : m_generator(0)
+    {
+        if (!longTask().running() || !dice::hfe::classManager || !dice::hfe::mt::editorOption("traceBox", 1))
+            return;
+        m_generator = static_cast<dice::hfe::geom::ILightmapGeneration*>(
+            dice::hfe::classManager->getSimpleSingleton(std::string("LightmapGeneration")));
+        if (!m_generator)
+            return;
+        m_generator->setProgressCallback(&TraceProgress::report, 0);
+        longTask().describe("Preparing the trace", -1.0f, true);
+    }
+    ~TraceProgress()
+    {
+        if (!m_generator)
+            return;
+        m_generator->setProgressCallback(0, 0);
+        longTask().describe("Writing the lightmaps", -1.0f, false);
+    }
+
+private:
+    TraceProgress(const TraceProgress&);
+    TraceProgress& operator=(const TraceProgress&);
+
+    static bool __fastcall report(dice::hfe::geom::LightmapGenerationProgress* progress, void*)
+    {
+        // The object trace's percentage is the current object's; its line names the object's place.
+        const std::string status = progress->status.c_str();
+        int index = 0, count = 0;
+        float percent = progress->percentDone;
+        if (std::sscanf(status.c_str(), "Object %d/%d", &index, &count) == 2 && count > 0)
+        {
+            percent = (static_cast<float>(index - 1) * 100.0f + percent) / static_cast<float>(count);
+            char text[64];
+            std::snprintf(text, sizeof(text), "Object %d of %d", index, count);
+            return longTask().yield(text, percent);
+        }
+        return longTask().yield("The terrain's patches", percent);
+    }
+
+    dice::hfe::geom::ILightmapGeneration* m_generator;
+};
+
+const char kTerrainCancelled[] = "cancelled: no terrain lightmap was written into the level";
+const char kObjectsCancelled[] = "cancelled: no object lightmap was written into the level";
+
+} // namespace
+
 bool EditSession::generateLightmaps(int quality, const std::string& parts, const std::string& options,
                                     std::string& result)
 {
@@ -329,7 +389,18 @@ bool EditSession::traceTerrainLightmaps(int quality, bool primary, bool surround
     std::vector<std::pair<std::string, std::string> > files;
     std::string error;
     const DWORD start = GetTickCount();
-    if (!m_editableTerrain.traceLightmaps(primary, surrounding, files, error))
+    bool traced;
+    {
+        const TraceProgress progress;
+        traced = m_editableTerrain.traceLightmaps(primary, surrounding, files, error);
+    }
+    if (longTask().cancelled())
+    {
+        DeleteFileA("Logs/LightmapGeneration.log");         // nothing was kept, so there is nothing to resume
+        result = kTerrainCancelled;
+        return false;
+    }
+    if (!traced)
     {
         result = "terrain lightmaps NOT generated: " + error;
         return false;
@@ -402,13 +473,16 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
     CreateDirectoryA((root + "/" + folder).c_str(), 0);
     int unpacked = 0, kept = 0;
     std::string index;
+    longTask().describe("Unpacking the level's lightmap atlas", -1.0f, false);
+    std::string unpackError;
+    longTask().aside([&]() {
     if (ObjectLibrary::readTextFile(levelDir + "Lightmaps/Objects/LightmapAtlas.tai", index, error))
     {
         std::vector<AtlasEntry> entries;
         if (!parseAtlasIndex(index, entries, error))
         {
-            result = "object lightmaps NOT generated: the level's LightmapAtlas.tai: " + error;
-            return false;
+            unpackError = "object lightmaps NOT generated: the level's LightmapAtlas.tai: " + error;
+            return;
         }
         std::map<std::string, std::string> pages;
         for (size_t i = 0; i < entries.size(); ++i)
@@ -437,6 +511,12 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
             && ObjectLibrary::writeTextFile(staged + own[i], data, error))
             ++kept;
     }
+    });
+    if (!unpackError.empty())
+    {
+        result = unpackError;
+        return false;
+    }
     FILETIME before;
     GetSystemTimeAsFileTime(&before);
     const DWORD start = GetTickCount();
@@ -444,12 +524,13 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
     std::string atlas;
     {
         StagingRedirect redirect(root);
+        const std::unique_ptr<TraceProgress> progress(new TraceProgress);
         if (selectedOnly)
         {
             dice::hfe::world::IObject* const active =
                 dice::hfe::world::objectManager ? dice::hfe::world::objectManager->getActiveObject() : 0;
             const std::vector<unsigned> ids = m_selection.ids();
-            for (size_t i = 0; i < ids.size(); ++i)
+            for (size_t i = 0; i < ids.size() && !longTask().cancelled(); ++i)
             {
                 std::string why;
                 if (!activateObject(ids[i], why))
@@ -473,6 +554,13 @@ bool EditSession::traceObjectLightmaps(int quality, bool selectedOnly, std::stri
                 return false;
             }
         }
+        if (longTask().cancelled())
+        {
+            DeleteFileA("Logs/LightmapGeneration.log");
+            result = kObjectsCancelled;
+            return false;
+        }
+        longTask().describe("Packing the lightmap atlas", -1.0f, false);
         // The atlas the game reads, packed from every lightmap in the folder.
         const ConsoleLineResult r = runConsoleLine("StaticMeshRenderer.loadAllLightMapFilesDLL " + folder + "/ .dds");
         if (r.failed || r.output != "1")

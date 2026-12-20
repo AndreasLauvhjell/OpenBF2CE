@@ -9,6 +9,7 @@
 #include "App/CommandLine.h"
 #include "App/EditorWindow.h"
 #include "App/EngineHost.h"
+#include "App/LoadingWindow.h"
 
 namespace bf2editor
 {
@@ -47,6 +48,7 @@ private:
     int runInteractive();
 
     EditorOptions m_options;
+    LoadingWindow m_loading;        // until the first frame is up
     EditorWindow  m_window;         // declared before m_engine: destroyed after the engine lets go of it
     EngineHost    m_engine;
 };
