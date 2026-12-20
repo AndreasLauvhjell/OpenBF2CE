@@ -9,6 +9,12 @@
 #include "BfOpenAL.h"
 #include "SoundTrace.h"
 #include "Win32System.h"
+#ifdef _WIN32
+// Declared here, not through <windows.h>, to keep its macros out of this file.
+extern "C" __declspec(dllimport) unsigned long __stdcall GetEnvironmentVariableA(const char*, char*, unsigned long);
+#else
+#include <cstdlib>
+#endif
 
 namespace dice {
 namespace hfe {
@@ -63,8 +69,19 @@ bool                       g_directChannelsAvailable = false;   // [CHOSEN, not 
 // [CHOSEN, not recovered] See BfOpenAL.h.
 void setDirectChannels(ALuint source, bool enable)
 {
-    if (g_directChannelsAvailable)
-        al_Sourcei(source, AL_DIRECT_CHANNELS_SOFT, enable ? 1 : 0);
+    if (!g_directChannelsAvailable)
+        return;
+    // Live switch openbf2.audio.directChannels (BF2.exe) reaches this DLL through the process
+    // environment. "0" = off; unset or anything else = on.
+#ifdef _WIN32
+    char value[4] = {};
+    const bool off = GetEnvironmentVariableA("OPENBF2_DIRECT_CHANNELS", value, sizeof(value)) == 1
+        && value[0] == '0';
+#else
+    const char* value = std::getenv("OPENBF2_DIRECT_CHANNELS");
+    const bool off = value && value[0] == '0' && !value[1];
+#endif
+    al_Sourcei(source, AL_DIRECT_CHANNELS_SOFT, (enable && !off) ? 1 : 0);
 }
 
 // BF2Audio.dll 0x10002FC0. [INFERRED] Name and source placement; the tail target is alGetError.
