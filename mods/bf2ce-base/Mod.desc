@@ -1,0 +1,8 @@
+<mod>
+	<title>BF2CE Base</title>
+	<desc>Clean BF2CE base mod for branch bf2cebase. Everything else falls back to mods/bf2.</desc>
+	<url></url>
+	<music> common/sound/menu/music/menu_music.ogg </music>
+	<version>BF2CE Base 0.1</version>
+	<importLevels>mods/bf2</importLevels>
+</mod>

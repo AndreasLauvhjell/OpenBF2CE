@@ -1,0 +1,18 @@
+rem OpenBF2 client settings. The client reads this file at start (after Init.con) and after each level load.
+rem Retail BF2 does not read it. It is a loose file, so the server content check does not see it.
+rem Each line is a console command. The file wins over values typed in the console.
+rem Remove "rem " in front of a line to use it. The value shown is the default.
+rem
+rem Finer mouse steps (1/2048 instead of 0.01). Needs a server that offers them. 0 = retail steps.
+rem openbf2.fineMouse 1
+rem
+rem HUD pointer (spawn screen, map, radio menu, TV missile cross) moves every frame. 0 = retail.
+rem openbf2.hud.pointer.perFrame 1
+rem openbf2.hud.pointer.screenPixels 1       1 = one mouse step is one screen pixel
+rem openbf2.hud.pointer.speed 1.0            pointer speed
+rem
+rem Blood and flinch for your hits: 0 = retail, 1 = at once on the drawn model, 2 = wait for the server.
+rem openbf2.effects.bloodSync 2
+rem
+rem HRTF (3D sound for headphones) needs OpenAL Soft next to BF2.exe. 1 = music and 2D sounds skip HRTF.
+rem openbf2.audio.directChannels 1

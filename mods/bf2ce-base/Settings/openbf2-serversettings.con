@@ -1,0 +1,30 @@
+rem OpenBF2 server settings. The server reads this file at start, after ServerSettings.con.
+rem Retail BF2 does not have these settings.
+rem
+rem netProfile: retail = vanilla network values. openbf2 = tuned values. Retail clients can join with both.
+openbf2.sv.netProfile openbf2
+rem tickRate: 30 (vanilla, retail clients can join), 60 or 120 (only OpenBF2 clients can join).
+rem Read at start only. Restart the server after a change.
+openbf2.sv.tickRate 120
+rem
+rem Optional. Remove "rem " to override the profile value (retail / openbf2 value shown).
+rem openbf2.sv.netUpdateRate 30             packets per second to each client (table / 30)
+rem openbf2.sv.netPacketSize 1400           bytes per packet, max 1458 (table / 1400)
+rem openbf2.sv.netGhostsPerPacket 255       objects per packet (40 / 255)
+rem openbf2.sv.netMaxGhosts 4096            objects per client (1023 / 4096)
+rem openbf2.sv.netScopeBudget 0             0 = automatic (20 / 0)
+rem openbf2.sv.netViewDistanceMargin 0      extra send range in percent (0 / 0)
+rem openbf2.sv.highResTimer 1               precise Windows timer (0 / 1)
+rem openbf2.sv.explosionLatencyCompSoldiers 1   lag compensation for explosions (0 / 1)
+rem openbf2.sv.botInputIndex 1              bot input timing (0 / 1)
+rem openbf2.sv.hitConfirmDetails 1          hit details to the shooter (0 / 1)
+rem openbf2.sv.hitDetailsToOthers 1         hit details to other OpenBF2 clients (0 / 1)
+rem openbf2.sv.realShots 1                  send other players real shots (0 / 1)
+rem openbf2.sv.realShotsRange 1000          metres, 0 = any distance
+rem openbf2.sv.latencyCompMax 0.3           seconds, max rewind
+rem openbf2.sv.latencyCompExtra -1          seconds added to the rewind, -1 = automatic (0 / automatic)
+rem
+rem Finer mouse steps: the mouse, vehicle and aircraft axes use steps of 1/2048 instead of 0.01.
+rem Default 1 (on). 0 forces retail steps for all players. It does not change menus or the HUD pointer.
+rem Each player can also turn it off with openbf2.fineMouse 0. Fine steps need both.
+rem openbf2.sv.fineMouse 1
