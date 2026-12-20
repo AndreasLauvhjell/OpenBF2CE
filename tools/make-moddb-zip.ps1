@@ -52,12 +52,37 @@ Write-Text (Join-Path $stage 'alsoft.ini') @(
 
 Write-Text (Join-Path $stage 'Play BF2CE (edit me).bat') @(
     '@echo off',
-    'rem Change the next line to the BF2.exe that you built. Keep this .bat in the Battlefield 2 folder.',
+    'rem ===== Change the values after the "=" sign. Empty = not used. =====',
+    'rem Path to the BF2.exe that you built:',
     'set "OPENBF2=C:\OpenBF2\out\build\x86\bin_client\BF2.exe"',
+    'rem 1 = window, 0 = full screen (full screen uses the resolution from the game options):',
+    'set "WINDOWED=1"',
+    'set "WIDTH=1600"',
+    'set "HEIGHT=900"',
+    'rem 1 = skip the intro movies:',
+    'set "SKIPINTRO=1"',
+    'rem Join a server at start:',
+    'set "SERVER="',
+    'set "PORT="',
+    'set "PASSWORD="',
+    'rem Player name and password of your online account:',
+    'set "PLAYERNAME="',
+    'set "PLAYERPASSWORD="',
+    'rem Anything else, for example: +noSound 1   +multi 1   +wx 0 +wy 0   +lowPriority 1',
+    'set "EXTRA="',
+    'rem ===== No changes needed below this line. =====',
     'set "ALSOFT_CONF=%~dp0alsoft.ini"',
     'cd /d "%~dp0"',
     'if not exist "%OPENBF2%" (echo Edit this file: BF2.exe not found at "%OPENBF2%" & pause & exit /b 1)',
-    '"%OPENBF2%" +modPath mods/bf2ce-base %*'
+    'set "ARGS=+modPath mods/bf2ce-base"',
+    'if "%WINDOWED%"=="1" set "ARGS=%ARGS% +fullscreen 0 +szx %WIDTH% +szy %HEIGHT%"',
+    'if "%SKIPINTRO%"=="1" set "ARGS=%ARGS% +restart"',
+    'if not "%SERVER%"=="" set "ARGS=%ARGS% +joinServer %SERVER%"',
+    'if not "%PORT%"=="" set "ARGS=%ARGS% +port %PORT%"',
+    'if not "%PASSWORD%"=="" set "ARGS=%ARGS% +password "%PASSWORD%""',
+    'if not "%PLAYERNAME%"=="" set "ARGS=%ARGS% +playerName "%PLAYERNAME%""',
+    'if not "%PLAYERPASSWORD%"=="" set "ARGS=%ARGS% +playerPassword "%PLAYERPASSWORD%""',
+    '"%OPENBF2%" %ARGS% %EXTRA% %*'
 )
 
 Write-Text (Join-Path $stage 'README-BF2CE.txt') @(
@@ -77,7 +102,7 @@ Write-Text (Join-Path $stage 'README-BF2CE.txt') @(
     '   - Drag everything in this ZIP into your Battlefield 2 folder. No original file is replaced.',
     '',
     '3. Start',
-    '   - Edit "Play BF2CE (edit me).bat": set the path to your BF2.exe. Then run it.',
+    '   - Edit "Play BF2CE (edit me).bat": set the path to your BF2.exe and your choices. Then run it.',
     '   - By hand: with the Battlefield 2 folder as the working folder,',
     '       <your build>\BF2.exe +modPath mods/bf2ce-base',
     '',
