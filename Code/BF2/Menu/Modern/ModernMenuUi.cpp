@@ -571,6 +571,9 @@ private:
         panel->GetElementsByClassName(buttons, "map");
         for (Rml::Element* button : buttons)
             button->SetClass("selected", button->IsClassSet(map));
+        // The vehicle pages have their own row height, a picture and the mouse settings higher up.
+        panel->SetClass("vehicle", map != "InfantryPlayerInputControlMap");
+        panel->SetClass("boat", map == "SeaPlayerInputControlMap");
     }
 
     void openPanel(Rml::Element* panel)
@@ -726,6 +729,8 @@ private:
     {
         m_bindings = m_backend.bindingRows();
         std::string columns[3], section[3];
+        const Rml::Element* panel = m_document->GetElementById("controls");
+        const bool vehicle = panel && panel->IsClassSet("vehicle");
         for (size_t i = 0; i < m_bindings.size(); ++i)
         {
             const BindingRow& row = m_bindings[i];
@@ -734,8 +739,11 @@ private:
             if (section[c] != row.section)
             {
                 section[c] = row.section;
-                columns[c] += "<div class=\"section\">" + escape(row.section) + "</div><div class=\"keys\">"
-                              "<span class=\"label\"></span><span>PRIMARY</span><span>SECONDARY</span></div>";
+                // A vehicle page names the two key columns once, at the top.
+                const bool first = columns[c].empty();
+                columns[c] += "<div class=\"section\">" + escape(row.section) + "</div>";
+                if (!vehicle || first)
+                    columns[c] += "<div class=\"keys\"><span class=\"label\"></span><span>PRIMARY</span><span>SECONDARY</span></div>";
             }
             columns[c] += "<div class=\"row\"><span class=\"name\">" + escape(row.label) + "</span>";
             columns[c] += "<button class=\"key\" onclick=\"bind " + index + " 0\">"
@@ -1043,14 +1051,34 @@ private:
                 std::string text = file.substr(at, end - at);
                 const int style = std::atoi(file.c_str() + end + 1);
                 if (text.compare(0, 8, "CREDITS_") == 0)
-                    text.erase(0, text.find_last_of('_') + 1);
-                rml += "<div class=\"credit s" + std::to_string(style) + "\">"
-                     + (text.empty() ? std::string("&#160;") : escape(text)) + "</div>";
+                    text = m_backend.gameText(text, text.substr(text.find_last_of('_') + 1));
+                // An empty line stays empty: the game's fonts have no glyph for a hard space.
+                rml += "<div class=\"credit s" + std::to_string(style) + "\">" + escape(text) + "</div>";
             }
         }
         // Empty space before and after: the text rolls in from below and out at the top.
         const std::string space = "<div class=\"creditspace\"></div>";
         setRows("creditlist", rml.empty() ? std::string("<p>No credits.</p>") : space + rml + space);
+        setRows("creditlegal", escape(m_backend.gameText("OPTIONS_5_legal",
+            "This product contains software technology licensed from GameSpy Industries, Inc.")));
+        for (int slot = 0; slot < 6; ++slot)
+            changeCreditPhoto(slot);
+    }
+
+    // The big "2" of the credits shows six photos of the makers (images/credits/1.png to 115.png).
+    // "game:two/<slot>/..." cuts a photo to the shape of the figure; the renderer does that.
+    void changeCreditPhoto(int slot)
+    {
+        Rml::Element* photo = m_document->GetElementById("photo" + std::to_string(slot));
+        if (!photo)
+            return;
+        const Rml::String old = photo->GetAttribute<Rml::String>("src", "");
+        m_creditSeed = m_creditSeed * 1103515245u + 12345u;
+        photo->SetAttribute("src", "game:two/" + std::to_string(slot) + "/Menu/External/FlashMenu/images/credits/"
+                                       + std::to_string((m_creditSeed >> 16) % 115 + 1) + ".png");
+        // A photo that left the screen gives its texture back.
+        if (!old.empty() && old != photo->GetAttribute<Rml::String>("src", ""))
+            Rml::ReleaseTexture(old);
     }
 
     static bool checked(Rml::ElementDocument* document, const char* id)
@@ -1564,33 +1592,96 @@ private:
         fillLeaderboard();
     }
 
+    // Loads the list from m_position. With scrolling on, further pages are added by updateLeaderboard.
     void fillLeaderboard()
     {
         m_boardPage = BoardPage();
-        std::string reason;
-        const bool answered = m_backend.leaderboard(m_category, m_board, m_position, m_boardPage, reason);
+        m_boardReason.clear();
+        if (!m_backend.leaderboard(m_category, m_board, m_position, m_boardPage, m_boardReason))
+            m_boardPage.rows.clear();
+        else
+            m_boardReason.clear();
+        m_boardMore = !m_boardPage.rows.empty();
+        if (Rml::Element* panel = m_document->GetElementById("leaderboard"))
+            panel->SetClass("scrolling", m_backend.leaderboardScroll());
+        renderLeaderboard();
+        if (Rml::Element* list = m_document->GetElementById("leaders"))
+            list->SetScrollTop(0.0f);
+        setText("lbtotal", "TOTAL RANKED  " + std::to_string(m_boardPage.total));
+        setText("lbupdated", "LAST UPDATED: " + (m_boardPage.updated.empty() ? std::string("-") : m_boardPage.updated));
+        setText("lbown", "YOUR POSITION: " + (m_boardPage.ownPosition ? std::to_string(m_boardPage.ownPosition) : std::string("-")));
+        fillPlaces();
+    }
+
+    std::string boardRow(const BoardRow& row, const std::string& kind)
+    {
+        std::string rml = "<div class=\"row" + kind + "\" onclick=\"lbrow " + std::to_string(row.pid)
+                        + "\"><span class=\"place\">" + std::to_string(row.position) + "</span><span class=\"iconcell\">"
+                        + picture(row.flag, "flag") + "</span><span class=\"iconcell\">" + picture(row.rank, "icon")
+                        + "</span><span class=\"name\">" + escape(row.nick) + "</span>";
+        for (const std::string& value : row.values)
+            rml += "<span class=\"num\">" + escape(value) + "</span>";
+        return rml + "</div>";
+    }
+
+    void renderLeaderboard()
+    {
         std::string rml = "<div class=\"row header\"><span class=\"place\">#</span><span class=\"iconcell\"></span>"
                           "<span class=\"iconcell\"></span><span class=\"name\">PLAYER NAME</span>";
         for (const std::string& header : m_boardPage.headers)
             rml += "<span class=\"num\">" + escape(header) + "</span>";
-        rml += "</div>";
+        setRows("lbheader", rml + "</div>");
+        rml.clear();
         for (const BoardRow& row : m_boardPage.rows)
-        {
-            rml += std::string("<div class=\"row") + (row.pid == m_boardPage.ownPid ? " local" : row.pid == m_picking ? " selected" : "")
-                 + "\" onclick=\"lbrow " + std::to_string(row.pid) + "\"><span class=\"place\">"
-                 + std::to_string(row.position) + "</span><span class=\"iconcell\">" + picture(row.flag, "flag")
-                 + "</span><span class=\"iconcell\">" + picture(row.rank, "icon") + "</span><span class=\"name\">"
-                 + escape(row.nick) + "</span>";
-            for (const std::string& value : row.values)
-                rml += "<span class=\"num\">" + escape(value) + "</span>";
-            rml += "</div>";
-        }
-        if (!answered)
-            rml += "<p>" + escape(reason) + "</p>";
+            rml += boardRow(row, row.pid == m_boardPage.ownPid ? " local" : row.pid == m_picking ? " selected" : "");
+        if (!m_boardReason.empty())
+            rml += "<p>" + escape(m_boardReason) + "</p>";
         setRows("leaders", rml);
-        setText("lbtotal", "TOTAL RANKED  " + std::to_string(m_boardPage.total));
-        setText("lbupdated", "LAST UPDATED: " + (m_boardPage.updated.empty() ? std::string("-") : m_boardPage.updated));
-        setText("lbown", "YOUR POSITION: " + (m_boardPage.ownPosition ? std::to_string(m_boardPage.ownPosition) : std::string("-")));
+    }
+
+    // The box under the list: the own row and the row of the player who is compared.
+    void fillPlaces()
+    {
+        std::string rml;
+        BoardRow row;
+        if (m_backend.leaderboardPlace(m_category, m_board, 0, row))
+            rml += boardRow(row, " local");
+        if (m_compare && m_backend.leaderboardPlace(m_category, m_board, m_compare, row))
+            rml += boardRow(row, "");
+        setRows("lbplaces", rml);
+    }
+
+    // Near an end of the list the next page is fetched: after the last place, or before the first
+    // one (after JUMP TO PLAYER).
+    void growLeaderboard()
+    {
+        Rml::Element* list = m_document->GetElementById("leaders");
+        if (!list || m_boardPage.rows.empty() || !m_backend.leaderboardScroll())
+            return;
+        const float top = list->GetScrollTop();
+        const float left = list->GetScrollHeight() - list->GetClientHeight() - top;
+        const int first = m_boardPage.rows.front().position, last = m_boardPage.rows.back().position;
+        const bool down = m_boardMore && left < 40.0f;
+        const bool up = !down && first > 1 && top < 2.0f && m_boardAbove;
+        if (!down && !up)
+            return;
+        BoardPage page;
+        std::string reason;
+        m_backend.leaderboard(m_category, m_board, down ? last + 1 : (std::max)(1, first - 20), page, reason);
+        std::vector<BoardRow> fresh;
+        for (const BoardRow& row : page.rows)
+            if (down ? row.position > last : row.position < first)
+                fresh.push_back(row);
+        if (fresh.empty())
+        {
+            (down ? m_boardMore : m_boardAbove) = false;
+            return;
+        }
+        const float height = list->GetScrollHeight();
+        m_boardPage.rows.insert(down ? m_boardPage.rows.end() : m_boardPage.rows.begin(), fresh.begin(), fresh.end());
+        renderLeaderboard();
+        m_context->Update();
+        list->SetScrollTop(down ? top : top + list->GetScrollHeight() - height);
     }
 
     void leaderboardCommand(const Rml::String& name, int argument)
@@ -1619,7 +1710,25 @@ private:
             if (!m_boardPage.ownPosition)
                 return;
             m_position = (std::max)(1, m_boardPage.ownPosition - 9);
+            m_boardAbove = true;
+            fillLeaderboard();
+            // Show the own row in the middle of the list.
+            m_context->Update();
+            if (Rml::Element* list = m_document->GetElementById("leaders"))
+            {
+                Rml::ElementList own;
+                list->GetElementsByClassName(own, "local");
+                if (!own.empty())
+                    own[0]->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Center));
+            }
+            return;
         }
+        if (name == "lbrow")
+        {
+            renderLeaderboard();
+            return;
+        }
+        m_boardAbove = true;
         fillLeaderboard();
     }
 
@@ -1630,7 +1739,10 @@ private:
             return;
         const std::string value = valueOf(m_document, "lbcategory");
         if (value.empty() || std::atoi(value.c_str()) == m_category)
+        {
+            growLeaderboard();
             return;
+        }
         m_category = std::atoi(value.c_str());
         m_board = 0;
         m_position = 1;
@@ -2025,6 +2137,7 @@ private:
         {
             m_micTest = m_backend.micTest(!m_micTest);
             setText("mictest", m_micTest ? "STOP MICROPHONE TEST" : "START MICROPHONE TEST");
+            showMeter(m_micTest);
         }
         else if (name == "popupclose")
             showBox("popup", false);
@@ -2277,6 +2390,30 @@ private:
             return;
         m_micTest = m_backend.micTest(false);
         setText("mictest", "START MICROPHONE TEST");
+        showMeter(m_micTest);
+    }
+
+    // The level bar is only there while the test runs.
+    void showMeter(bool show)
+    {
+        if (Rml::Element* fill = m_document->GetElementById("miclevel"))
+            fill->GetParentNode()->SetClass("testing", show);
+    }
+
+    // The logos follow the sound device: a Creative X-Fi shows its own two.
+    void updateAudioLogos()
+    {
+        if (!visible("audio"))
+            return;
+        Rml::Element* logo = m_document->GetElementById("logo-xfi");
+        if (!logo)
+            return;
+        logo->GetParentNode()->SetClass("xfi", valueOf(m_document, "provider") == "creative");
+        const Rml::Element* eax = m_document->GetElementById("eax");
+        const char* opacity = eax && eax->HasAttribute("checked") ? "1" : "0.1";
+        for (const char* id : { "logo-eax", "logo-eaxhd" })
+            if (Rml::Element* image = m_document->GetElementById(id))
+                image->SetProperty("opacity", opacity);
     }
 
     bool visible(const char* id)
@@ -2347,6 +2484,12 @@ private:
         }
         if (!m_creditStart)
             m_creditStart = GetTickCount64();
+        if (GetTickCount64() - m_creditPhoto > 700)
+        {
+            m_creditPhoto = GetTickCount64();
+            m_creditSeed += static_cast<unsigned>(m_creditPhoto);
+            changeCreditPhoto(static_cast<int>((m_creditSeed >> 20) % 6));
+        }
         const float ratio = m_context->GetDensityIndependentPixelRatio();
         const float length = list->GetScrollHeight() - list->GetClientHeight();
         if (length <= 0.0f)
@@ -2357,6 +2500,7 @@ private:
     void refreshPanels()
     {
         updatePreview();
+        updateAudioLogos();
         updateLeaderboard();
         updateMicTest();
         updateCredits();
@@ -2793,6 +2937,8 @@ private:
     int                      m_mod = -1;                // the custom game chosen
     bool                     m_micTest = false;
     ULONGLONG                m_creditStart = 0;         // tick of the first frame of the credits
+    ULONGLONG                m_creditPhoto = 0;         // tick of the last change of a photo
+    unsigned                 m_creditSeed = 1;
     int                      m_compare = 0;             // the player shown instead of the own, or 0
     std::vector<int>         m_compared;                // the players added by COMPARE
     int                      m_view = 0;                // 0: own account, else m_compared[m_view - 1]
@@ -2806,6 +2952,9 @@ private:
     std::vector<BoardCategory> m_categories;
     int                      m_category = 0, m_board = 0, m_position = 1;
     BoardPage                m_boardPage;
+    std::string              m_boardReason;             // why the leaderboard is empty
+    bool                     m_boardMore = false;       // the server may have places after the list
+    bool                     m_boardAbove = true;       // and before it
     AwardSet                 m_awardSet;
     size_t                   m_latestAt = 0;
     std::vector<std::pair<MapChoice, std::string>> m_chosen;   // the rotation: map and game mode

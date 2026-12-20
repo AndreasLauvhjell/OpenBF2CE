@@ -361,7 +361,14 @@ body.b-favourites .fav-only, body.b-history .history-only { display: block; }
 #audio .half.second { left: 505dp; }
 #audio .option label { width: 210dp; }
 #audio .option.slide label { width: 164dp; }
-#audio img.eax { width: 108dp; margin: 8dp 0dp 8dp 380dp; }
+/* The logos of the sound device, where the movie has them. */
+#audio .logos { position: relative; height: 62dp; }
+#audio .logos img { position: absolute; top: 2dp; width: 110dp; height: 60dp; }
+#logo-xfi { left: 250dp; display: none; }
+#logo-eax, #logo-eaxhd { left: 380dp; }
+#logo-eaxhd { display: none; }
+#audio .logos.xfi #logo-xfi, #audio .logos.xfi #logo-eaxhd { display: block; }
+#audio .logos.xfi #logo-eax { display: none; }
 #game .gleft { position: absolute; left: 0dp; top: 0dp; width: 330dp; height: 640dp; border-right: 1dp #775d00; }
 #game .gleft h2 { margin-top: 8dp; }
 #game .gleft .check { height: 24dp; font-family: "bf2-bold"; }
@@ -382,7 +389,7 @@ body.b-favourites .fav-only, body.b-history .history-only { display: block; }
 .bindcol.c0 { left: 0dp; border-right: 1dp #775d00; height: 578dp; }
 .bindcol.c1 { left: 336dp; border-right: 1dp #775d00; height: 578dp; }
 .bindcol.c2 { left: 672dp; }
-.bindcol .section { display: flex; height: 23dp; padding: 3dp 7dp 0dp 7dp; background-color: #6a6a6ac0; font-family: "bf2-bold"; font-size: 16dp; }
+.bindcol .section { display: block; height: 23dp; padding: 3dp 7dp 0dp 7dp; background-color: #6a6a6ac0; font-family: "bf2-bold"; font-size: 16dp; }
 .bindcol .keys { display: flex; height: 18dp; font-family: "bf2-bold"; font-size: 12dp; }
 .bindcol .keys span { display: block; width: 101dp; margin-right: 5dp; text-align: center; }
 .bindcol .keys .label { width: 112dp; }
@@ -390,6 +397,16 @@ body.b-favourites .fav-only, body.b-history .history-only { display: block; }
 .bindcol .row:nth-child(even) { background-color: #00000000; }
 .bindcol .row .name { display: block; flex: 0 0 112dp; font-family: "bf2-bold"; font-size: 13dp; text-transform: uppercase; }
 .bindcol .row button.key { width: 101dp; height: 18dp; margin: 0dp 5dp 0dp 0dp; padding: 1dp 2dp; font-size: 12dp; line-height: 15dp; font-weight: normal; text-transform: none; font-family: "bf2-dynamic"; border-color: #00000000; }
+/* Vehicle pages: the positions of the movie (mainMenu.swf, sprite 550). */
+#controls.vehicle .bindcol .section { height: 25dp; padding-top: 4dp; }
+#controls.vehicle .bindcol .section + .row { margin-top: 3dp; }
+#controls.vehicle .bindcol .keys { height: 23dp; padding-top: 3dp; }
+#controls.vehicle .bindcol .row { height: 25dp; padding-top: 3dp; }
+#controls.vehicle .bindcol .row + .section { margin-top: 6dp; }
+#controls img.vpic { display: none; position: absolute; left: 670dp; top: 278dp; width: 332dp; height: 325dp; }
+#controls img.vpic.selected { display: block; }
+#controls.vehicle .mouse { top: 384dp; }
+#controls.boat .mouse { top: 439dp; }
 #controls .mouse { position: absolute; left: 0dp; top: 480dp; width: 335dp; }
 #controls .mouse .option { min-height: 25dp; }
 #controls .mouse .option label { width: 110dp; }
@@ -429,9 +446,14 @@ body.b-favourites .fav-only, body.b-history .history-only { display: block; }
 .credit { display: block; text-align: center; height: 18dp; }
 .credit.s2 { font-family: "bf2-bold"; font-size: 18dp; color: #fcc425; height: 24dp; }
 .credit.s1 { font-family: "bf2-bold"; }
-#creditlist { height: 600dp; }
+/* The text rolls in the left half; the figure "2" with the photos stands in the right half. */
+#creditlist { position: absolute; left: 0dp; top: 30dp; width: 540dp; height: 500dp; overflow: hidden hidden; }
+#figure { position: absolute; left: 561dp; top: 26dp; width: 418dp; height: 561dp; }
+#figure2 { position: absolute; left: 0dp; top: 0dp; width: 418dp; height: 561dp; }
+#figure img.photo { position: absolute; width: 188dp; height: 188dp; }
+#creditlegal { position: absolute; left: 10dp; top: 545dp; width: 520dp; text-align: center; font-size: 12dp; }
 #creditlist scrollbarvertical { width: 0dp; }
-.creditspace { height: 600dp; }
+.creditspace { height: 500dp; }
 #accounts button.selected, #levels button.selected { background-color: #fcc42559; }
 input.radio { display: block; width: 13dp; height: 13dp; border: 2dp #fcc425; border-radius: 9dp; cursor: pointer; }
 input.radio:checked { width: 5dp; height: 5dp; padding: 4dp; decorator: image(game:Menu/External/FlashMenu/images/components/radioButton_1.png) content-box; }
@@ -501,17 +523,18 @@ body.p-multiplayer .footextra { display: flex; }
 #game img.bar { position: absolute; top: 384dp; width: 200dp; height: 50dp; }
 #barl, #barltop { left: 335dp; }
 #barr, #barrtop { left: 805dp; }
-/* Minimap: the 512 pixel frame drawn 170 wide, the map 420 of 512 inside it. */
+/* Minimap: the 512 pixel frame drawn 170 wide; the hole of its ring is 442 of the 512, centred. */
 #mm { position: absolute; left: 837dp; top: 2dp; width: 170dp; height: 170dp; }
-#mmworld { position: absolute; left: 15dp; top: 12dp; width: 140dp; height: 140dp; }
-#mmmap { position: absolute; left: 0dp; top: 0dp; width: 140dp; height: 140dp; }
+#mmworld { position: absolute; left: 11dp; top: 11dp; width: 148dp; height: 148dp; }
+#mmmap { position: absolute; left: 0dp; top: 0dp; width: 148dp; height: 148dp; }
 #mmicons { position: absolute; left: 28dp; top: 48dp; width: 85dp; height: 43dp; }
 #mmframe, #mmtickets { position: absolute; left: 0dp; top: 0dp; width: 170dp; height: 170dp; }
 
 /* Microphone test. */
 .mic { display: flex; flex-direction: column; align-items: center; padding-top: 8dp; }
 .mic button { width: 210dp; height: 23dp; }
-.meter { width: 420dp; height: 12dp; margin-top: 10dp; border: 1dp #775d00; background-color: #00000080; }
+.meter { display: none; width: 420dp; height: 12dp; margin-top: 10dp; border: 1dp #775d00; background-color: #00000080; }
+.meter.testing { display: block; }
 #miclevel { width: 0%; height: 12dp; background-color: #fcc425; }
 
 /* Custom game information. */
@@ -601,11 +624,14 @@ button.compare { display: block; width: 130dp; height: 22dp; margin: 3dp 6dp; }
 #lbboards .row { cursor: pointer; }
 #lbdesc { height: 180dp; font-family: "bf2-dynamic"; font-size: 13dp; }
 #lbdesc p { padding: 4dp 8dp; }
-#lbtotal { display: block; text-align: right; padding: 2dp 8dp; font-family: "bf2-bold"; }
-#leaders { height: 500dp; }
-#leaders .row { cursor: pointer; min-height: 22dp; }
-#leaders .place { display: block; flex: 0 0 46dp; }
-#leaders .row .num { flex: 0 0 86dp; width: 86dp; }
+/* One line with the title: SCORES  Overall ... TOTAL RANKED 712. */
+#lbtotal { position: absolute; right: 8dp; top: 4dp; font-family: "bf2-bold"; }
+#leaders { height: 456dp; }
+#leaders .row, #lbplaces .row { cursor: pointer; min-height: 22dp; }
+#leaderboard .row .place { display: block; flex: 0 0 46dp; }
+#leaderboard .row .num { flex: 0 0 86dp; width: 86dp; }
+#lbplaces { height: 48dp; border-top: 1dp #775d00; }
+#leaderboard.scrolling .pager button.paging { display: none; }
 .pager { display: flex; align-items: center; padding: 4dp 6dp; }
 .pager button { width: 110dp; height: 22dp; margin-right: 6dp; }
 .pager button.jump { width: 170dp; }

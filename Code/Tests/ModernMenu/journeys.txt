@@ -221,7 +221,6 @@ expect leaderboard 0 2 46
 click lbfirst
 expect leaderboard 0 2 1
 click lbrow 42
-expect leaderboard 0 2 1
 click show awards
 expect playerStats 0
 shows awdesc For testing.

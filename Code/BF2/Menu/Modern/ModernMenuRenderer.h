@@ -18,6 +18,7 @@ class RendererD3D9 : public Rml::RenderInterface
 {
 public:
     // Reads "game:<path>" image sources (files from the game's archives).
+    void cutToFigure(int slot, unsigned char* pixels, int pitch, UINT width, UINT height);
     void setGameFileReader(std::function<bool(const std::string&, std::string&)> reader) { m_gameFiles = reader; }
 
     explicit RendererD3D9(IDirect3DDevice9* device);
@@ -57,6 +58,7 @@ public:
 
 private:
     std::function<bool(const std::string&, std::string&)> m_gameFiles;
+    std::vector<bool> m_figure;                  // the mask of the credit photos, 512 x 1024
     struct Vertex
     {
         float    x, y, z;

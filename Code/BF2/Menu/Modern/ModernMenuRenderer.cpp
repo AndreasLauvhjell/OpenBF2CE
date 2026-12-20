@@ -241,13 +241,66 @@ void RendererD3D9::ReleaseGeometry(Rml::CompiledGeometryHandle geometry)
     delete reinterpret_cast<Geometry*>(geometry);
 }
 
+// The movie masks its credit photos with the figure "2". The mask here is the red inside of the
+// game's picture of the figure, so the silver edge stays visible around the photos. The places are
+// those of mainMenu.swf: the figure is drawn 418 x 561, six photos of 188 x 188 inside it.
+void RendererD3D9::cutToFigure(int slot, unsigned char* pixels, int pitch, UINT width, UINT height)
+{
+    enum { kWidth = 512, kHeight = 1024 };
+    if (m_figure.empty())
+    {
+        std::string data;
+        IDirect3DTexture9* figure = nullptr;
+        if (!m_gameFiles || !m_gameFiles("Menu/External/FlashMenu/images/background/hugelogonumber.png", data)
+            || FAILED(imageLoader()(m_device, data.data(), static_cast<UINT>(data.size()), kWidth, kHeight, 1, 0,
+                                    D3DFMT_A8R8G8B8, D3DPOOL_SCRATCH, 1, 1, 0, nullptr, nullptr, &figure)))
+            return;
+        D3DLOCKED_RECT locked = {};
+        if (SUCCEEDED(figure->LockRect(0, &locked, nullptr, D3DLOCK_READONLY)))
+        {
+            m_figure.resize(kWidth * kHeight);
+            for (int y = 0; y < kHeight; ++y)
+            {
+                const unsigned char* p = static_cast<const unsigned char*>(locked.pBits) + y * locked.Pitch;
+                for (int x = 0; x < kWidth; ++x, p += 4)     // blue, green, red, alpha
+                    m_figure[y * kWidth + x] = p[3] > 200 && p[2] > 70 && p[2] > 2 * p[1];
+            }
+            figure->UnlockRect(0);
+        }
+        figure->Release();
+        if (m_figure.empty())
+            return;
+    }
+    static const float kPlaces[6][2] = { { -1.0f, -18.9f }, { 187.0f, -18.9f }, { -1.0f, 168.9f },
+                                         { 187.0f, 168.9f }, { -1.0f, 356.9f }, { 187.0f, 356.9f } };
+    for (UINT y = 0; y < height; ++y)
+    {
+        unsigned char* p = pixels + y * pitch;
+        const int v = static_cast<int>((23.0f + kPlaces[slot][1] + y * 188.0f / height + 0.3f) * kHeight / 561.0f);
+        for (UINT x = 0; x < width; ++x, p += 4)
+        {
+            const int u = static_cast<int>((22.0f + kPlaces[slot][0] + x * 188.0f / width) * kWidth / 418.0f);
+            if (u < 0 || u >= kWidth || v < 0 || v >= kHeight || !m_figure[v * kWidth + u])
+                p[3] = 0;
+        }
+    }
+}
+
 Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rml::String& source)
 {
     CreateTextureFromMemory load = imageLoader();
     Rml::FileInterface* files = Rml::GetFileInterface();
     Rml::String data;
     const bool fromGame = source.compare(0, 5, "game:") == 0;
-    const bool found = fromGame ? m_gameFiles && m_gameFiles(source.substr(5), data)
+    Rml::String path = fromGame ? source.substr(5) : source;
+    // "two/<slot>/<file>": the file cut to the figure "2" of the credits, at photo place <slot>.
+    int slot = -1;
+    if (fromGame && path.compare(0, 4, "two/") == 0 && path.size() > 6)
+    {
+        slot = path[4] - '0';
+        path.erase(0, 6);
+    }
+    const bool found = fromGame ? m_gameFiles && m_gameFiles(path, data)
                                 : files && files->LoadFile(source, data);
     if (!load || !found || data.empty())
     {
@@ -267,6 +320,8 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
     D3DLOCKED_RECT locked = {};
     if (SUCCEEDED(texture->LockRect(0, &locked, nullptr, 0)))
     {
+        if (slot >= 0 && slot < 6)
+            cutToFigure(slot, static_cast<unsigned char*>(locked.pBits), locked.Pitch, desc.Width, desc.Height);
         // Premultiply, as RmlUi expects.
         for (UINT y = 0; y < desc.Height; ++y)
         {

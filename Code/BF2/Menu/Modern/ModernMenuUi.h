@@ -415,12 +415,18 @@ public:
     // columns: place, name, score, time; image: the rank icon.
     virtual std::vector<BoardCategory> leaderboardCategories() = 0;
     virtual bool leaderboard(int category, int board, int position, BoardPage& out, std::string& reason) = 0;
+    // The row of one player on a board; pid 0 is the own account.
+    virtual bool leaderboardPlace(int category, int board, int pid, BoardRow& out) { return false; }
+    // openbf2.menu.leaderboardScroll: one list that grows while it is scrolled, instead of pages.
+    virtual bool leaderboardScroll() { return true; }
 
     // A file from the game's search paths and archives, for "game:" image sources.
     virtual bool readGameFile(const std::string& path, std::string& data) = 0;
 
     // A menu sound by its name in MenuSounds.con.
     virtual void playSound(const std::string& name) = 0;
+    // The game's text for a localisation key, or fallback when there is none.
+    virtual std::string gameText(const std::string& key, const std::string& fallback) { return fallback; }
     // The retail menu movie. False when there is none.
     virtual bool gameVideoFrame(VideoFrame& out) = 0;
 

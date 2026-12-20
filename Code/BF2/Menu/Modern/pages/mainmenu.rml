@@ -361,10 +361,14 @@
     <div class="panel column" id="audio" settings="audio">
         <div class="half first">
             <h2>AUDIO SETTINGS</h2>
-            <div class="option"><label class="caps">AUDIO RENDERER</label><select setting="audio.provider"></select></div>
+            <div class="option"><label class="caps">AUDIO RENDERER</label><select id="provider" setting="audio.provider"></select></div>
             <div class="option"><label class="caps">SOUND QUALITY</label><select setting="audio.soundQuality"></select></div>
-            <div class="option"><label class="caps">ENABLE EAX</label><input type="checkbox" setting="audio.eax"/></div>
-            <img class="eax" src="game:Menu/External/FlashMenu/images/gameOptions/EAX_4BLACK_RGB.png"/>
+            <div class="option"><label class="caps">ENABLE EAX</label><input type="checkbox" id="eax" setting="audio.eax"/></div>
+            <div class="logos">
+                <img id="logo-xfi" src="game:Menu/External/FlashMenu/images/gameOptions/SBOSB_X-Fi-Xtreme-Fidelity.png"/>
+                <img id="logo-eax" src="game:Menu/External/FlashMenu/images/gameOptions/EAX_4BLACK_RGB.png"/>
+                <img id="logo-eaxhd" src="game:Menu/External/FlashMenu/images/gameOptions/EAX_ADVANCEDHD_4BLACK_RGB.png"/>
+            </div>
             <h2>GAME VOLUME</h2>
             <div class="option slide"><label class="caps">EFFECTS</label><span class="readout" of="effects" scale="100" unit="%"></span><input type="range" id="effects" min="0" max="1" step="0.05" setting="audio.effectsVolume"/></div>
             <div class="option slide"><label class="caps">MUSIC</label><span class="readout" of="music" scale="100" unit="%"></span><input type="range" id="music" min="0" max="1" step="0.05" setting="audio.musicVolume"/></div>
@@ -443,6 +447,10 @@
             <button class="boxtab map HelicopterPlayerInputControlMap" onclick="controlmap HelicopterPlayerInputControlMap">HELICOPTER</button>
             <button class="boxtab map SeaPlayerInputControlMap" onclick="controlmap SeaPlayerInputControlMap">BOAT</button>
         </div>
+        <img class="vpic map LandPlayerInputControlMap" src="game:Menu/External/FlashMenu/images/controls/land.png"/>
+        <img class="vpic map AirPlayerInputControlMap" src="game:Menu/External/FlashMenu/images/controls/plane.png"/>
+        <img class="vpic map HelicopterPlayerInputControlMap" src="game:Menu/External/FlashMenu/images/controls/helicopter.png"/>
+        <img class="vpic map SeaPlayerInputControlMap" src="game:Menu/External/FlashMenu/images/controls/boat.png"/>
         <div id="bindcol0" class="bindcol c0"></div>
         <div id="bindcol1" class="bindcol c1"></div>
         <div id="bindcol2" class="bindcol c2"></div>
@@ -469,6 +477,16 @@
     <div class="panel" id="credits">
         <h2>CREDITS</h2>
         <div id="creditlist" class="scroll"></div>
+        <div id="figure">
+            <img id="figure2" src="game:Menu/External/FlashMenu/images/background/hugelogonumber.png"/>
+            <img class="photo" id="photo0" style="left: 21dp; top: 4dp;"/>
+            <img class="photo" id="photo1" style="left: 209dp; top: 4dp;"/>
+            <img class="photo" id="photo2" style="left: 21dp; top: 192dp;"/>
+            <img class="photo" id="photo3" style="left: 209dp; top: 192dp;"/>
+            <img class="photo" id="photo4" style="left: 21dp; top: 380dp;"/>
+            <img class="photo" id="photo5" style="left: 209dp; top: 380dp;"/>
+        </div>
+        <div id="creditlegal"></div>
     </div>
 
     <div class="panel clear" id="leaderboard">
@@ -485,9 +503,11 @@
         <div class="bright">
             <h2 id="lbtitle">SCORES</h2>
             <div id="lbtotal"></div>
-            <div id="leaders"></div>
-            <div class="pager"><button onclick="lbfirst">FIRST</button><button onclick="lbprev">PREVIOUS</button><button onclick="lbnext">NEXT</button><button class="jump" onclick="lbjump">JUMP TO PLAYER</button></div>
+            <div id="lbheader"></div>
+            <div id="leaders" class="scroll"></div>
+            <div class="pager"><button class="paging" onclick="lbfirst">FIRST</button><button class="paging" onclick="lbprev">PREVIOUS</button><button class="paging" onclick="lbnext">NEXT</button><button class="jump" onclick="lbjump">JUMP TO PLAYER</button></div>
             <div class="boardfoot"><span id="lbupdated"></span><span id="lbown"></span></div>
+            <div id="lbplaces"></div>
         </div>
     </div>
 

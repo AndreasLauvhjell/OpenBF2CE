@@ -27,6 +27,7 @@ namespace dice { namespace hfe {
 
 namespace modern
 {
+int& leaderboardScrollSetting();
 int& enabledSetting();
 float& openDelaySetting();
 float& closeDelaySetting();
@@ -36,6 +37,7 @@ namespace modern {
 namespace {
 
 int  s_enabled = 0;            // openbf2.menu.modern
+int  s_leaderboardScroll = 1;  // openbf2.menu.leaderboardScroll
 // Menu timing. [CHOSEN, not recovered] Retail waits 2 s before it builds the menu and closes it with
 // Escape only after more than 3 s.
 float s_openDelay = 0.0f;      // openbf2.menu.openDelay, seconds
@@ -352,6 +354,15 @@ public:
     {
         return data::leaderboard(category, board, position, out, reason);
     }
+    bool leaderboardPlace(int category, int board, int pid, modernmenu::BoardRow& out) override
+    {
+        return data::leaderboardPlace(category, board, pid, out);
+    }
+    bool leaderboardScroll() override { return s_leaderboardScroll != 0; }
+    std::string gameText(const std::string& key, const std::string& fallback) override
+    {
+        return data::localised(key, fallback);
+    }
     bool readGameFile(const std::string& path, std::string& data) override
     {
         return data::readGameFile(path, data);
@@ -469,6 +480,7 @@ bool s_roundsDrawn = false;    // the modern page has the screen and the mouse
 } // namespace
 
 int& enabledSetting() { return s_enabled; }
+int& leaderboardScrollSetting() { return s_leaderboardScroll; }
 float& openDelaySetting() { return s_openDelay; }
 float& closeDelaySetting() { return s_closeDelay; }
 
@@ -614,6 +626,9 @@ namespace dice { namespace hfe {
 BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("menu.modern", int, true, modern::enabledSetting(),
                               ([](int value) { modern::enabledSetting() = value; }),
+                              "openbf2.modernmenu.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("menu.leaderboardScroll", int, true, modern::leaderboardScrollSetting(),
+                              ([](int value) { modern::leaderboardScrollSetting() = value; }),
                               "openbf2.modernmenu.console")
 BF2_CONSOLE_PROPERTY_FN_NAMED("menu.openDelay", float, true, modern::openDelaySetting(),
                               ([](float value) { modern::openDelaySetting() = value; }),

@@ -70,6 +70,14 @@ void addNames(modernmenu::Setting& out, const std::vector<std::string>& names)
         out.choices.push_back({ name, name });
 }
 
+// The movie shows the game's text "AUDIOSETTINGS_<name>"; count leaves out the choices the device
+// does not have (UltraHigh without a Creative X-Fi).
+void addAudioNames(modernmenu::Setting& out, const std::vector<std::string>& names, int count)
+{
+    for (size_t i = 0; i < names.size() && static_cast<int>(i) < count; ++i)
+        out.choices.push_back({ names[i], localised("AUDIOSETTINGS_" + names[i], names[i]) });
+}
+
 // ---- video ----
 
 struct Quality
@@ -267,12 +275,14 @@ bool loadSetting(const std::string& key, modernmenu::Setting& out)
         out.value = text(video()->getViewDistanceScale());
     else if (key == "audio.provider")
     {
-        addNames(out, audio()->getProviderNames(&count));
+        const std::vector<std::string> names = audio()->getProviderNames(&count);
+        addAudioNames(out, names, count);
         out.value = audio()->getProvider();
     }
     else if (key == "audio.soundQuality")
     {
-        addNames(out, audio()->getSoundQualityNames(&count));
+        const std::vector<std::string> names = audio()->getSoundQualityNames(&count);
+        addAudioNames(out, names, count);
         out.value = audio()->getSoundQuality();
     }
     else

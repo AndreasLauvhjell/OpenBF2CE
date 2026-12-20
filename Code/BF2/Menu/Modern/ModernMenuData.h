@@ -23,6 +23,8 @@ bool serverDetails(const modernmenu::ServerRow& server, std::vector<modernmenu::
                    std::vector<std::vector<std::string>>& players, std::string& mapImage);
 std::vector<modernmenu::BoardCategory> leaderboardCategories();
 bool leaderboard(int category, int board, int position, modernmenu::BoardPage& out, std::string& reason);
+// The row of one player on a board; pid 0 is the own account.
+bool leaderboardPlace(int category, int board, int pid, modernmenu::BoardRow& out);
 bool readGameFile(const std::string& path, std::string& data);
 
 // ModernMenuPlay.cpp

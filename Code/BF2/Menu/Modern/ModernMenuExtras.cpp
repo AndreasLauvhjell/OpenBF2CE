@@ -94,9 +94,6 @@ struct Action
     { M, io::PIPositionSelect3, false, "Position 3", 0, C }, { M, io::PIPositionSelect4, false, "Position 4", 0, C },          \
     { M, io::PIPositionSelect5, false, "Position 5", 0, C }, { M, io::PIPositionSelect6, false, "Position 6", 0, C },          \
     { M, io::PIPositionSelect7, false, "Position 7", 0, C }, { M, io::PIPositionSelect8, false, "Position 8", 0, C }
-#define BF2_CAMERAS(M) { M, io::PICameraMode1, false, "Camera 1", "Cameras", 2 }, { M, io::PICameraMode2, false, "Camera 2", 0, 2 }, \
-    { M, io::PICameraMode3, false, "Camera 3", 0, 2 }, { M, io::PICameraMode4, false, "Camera 4", 0, 2 }
-
 const Action kCommon[] = {
     { SHR, io::PIReload, false, "Reload", "Weapon", 0 }, { INF, io::PIFire, false, "Fire", 0, 0 },
     { INF, io::PIAltFire, false, "Alt-fire", 0, 0 }, { INF, io::PIDrop, false, "Pickup kit", 0, 0 },
@@ -118,38 +115,71 @@ const Action kCommon[] = {
     { SHR, io::PIToggleCameraMode, false, "Cycle camera", 0, 2 }, { GAM, io::GITogglePause, false, "Pause", 0, 2 },
     { GAM, io::GIScreenShot, false, "Screen shot", 0, 2 }, { GAM, io::GI3dMap, false, "3D map", 0, 2 },
 };
+#undef BF2_SEATS
+
+// The vehicle pages have the rows, the order and the texts of the movie (mainMenu.swf, sprite 550).
+// A text "KEY|fallback" is the game's localisation key.
+#define BF2_ROW(M, IN, NEG, KEY, FALLBACK) { M, io::IN, NEG, "HEADER_" KEY "|" FALLBACK, 0, 0 }
+#define BF2_ROW1(M, IN, NEG, KEY, FALLBACK) { M, io::IN, NEG, "HEADER_" KEY "|" FALLBACK, 0, 1 }
+#define BF2_GUNS(M, G)                                                                                               \
+    { M, io::PIFire, false, "HEADER_fire|Fire", "OPTIONS_2_" G "_weapon|Weapon", 0 },                                  \
+    BF2_ROW(M, PIAltFire, false, "altfire", "Alt-fire"), BF2_ROW(M, PIToggleWeapon, false, "cycleweapons", "Cycle weapons"), \
+    BF2_ROW(M, PIWeaponSelect1, false, "weapon1", "Weapon 1"), BF2_ROW(M, PIWeaponSelect2, false, "weapon2", "Weapon 2"),    \
+    BF2_ROW(M, PIWeaponSelect3, false, "weapon3", "Weapon 3"), BF2_ROW(M, PIWeaponSelect4, false, "weapon4", "Weapon 4"),    \
+    BF2_ROW(M, PIWeaponSelect5, false, "weapon5", "Weapon 5"), BF2_ROW(M, PIWeaponSelect6, false, "weapon6", "Weapon 6"),    \
+    BF2_ROW(M, PIWeaponSelect7, false, "weapon7", "Weapon 7"), BF2_ROW(M, PIWeaponSelect8, false, "weapon8", "Weapon 8"),    \
+    BF2_ROW(M, PIWeaponSelect9, false, "weapon9", "Weapon 9")
+#define BF2_DRIVE(M, G)                                                                                              \
+    { M, io::PIThrottle, false, "HEADER_accelerate|Accelerate", "OPTIONS_2_" G "_movement|Movement", 1 },             \
+    BF2_ROW1(M, PIThrottle, true, "decelerate", "Decelerate"), BF2_ROW1(M, PIYaw, false, "steerright", "Steer right"), \
+    BF2_ROW1(M, PIYaw, true, "steerleft", "Steer left")
+#define BF2_FLY(M)                                                                                                   \
+    BF2_ROW1(M, PIPitch, false, "pitchforward", "Pitch fwd"), BF2_ROW1(M, PIPitch, true, "pitchbackward", "Pitch back"), \
+    BF2_ROW1(M, PIRoll, false, "rollright", "Roll right"), BF2_ROW1(M, PIRoll, true, "rollleft", "Roll left")
+#define BF2_CAMERAS(M)                                                                                               \
+    { M, io::PICameraMode1, false, "HEADER_firstperson|Cockpit", "OPTIONS_2_camera|Camera positions", 1 },            \
+    BF2_ROW1(M, PICameraMode2, false, "behind", "Chase front"), BF2_ROW1(M, PICameraMode3, false, "infront", "Chase rear"), \
+    BF2_ROW1(M, PICameraMode4, false, "static", "Fly by")
+#define BF2_SEATS(M)                                                                                                 \
+    { M, io::PIPositionSelect1, false, "HEADER_position1|Position 1", "OPTIONS_2_positions|Positions", 2 },           \
+    { M, io::PIPositionSelect2, false, "HEADER_position2|Position 2", 0, 2 },                                          \
+    { M, io::PIPositionSelect3, false, "HEADER_position3|Position 3", 0, 2 },                                          \
+    { M, io::PIPositionSelect4, false, "HEADER_position4|Position 4", 0, 2 },                                          \
+    { M, io::PIPositionSelect5, false, "HEADER_position5|Position 5", 0, 2 },                                          \
+    { M, io::PIPositionSelect6, false, "HEADER_position6|Position 6", 0, 2 },                                          \
+    { M, io::PIPositionSelect7, false, "HEADER_position7|Position 7", 0, 2 },                                          \
+    { M, io::PIPositionSelect8, false, "HEADER_position8|Position 8", 0, 2 }
+
 #define LND "LandPlayerInputControlMap"
-const Action kLand[] = {
-    { LND, io::PIFire, false, "Fire", "Weapon", 0 }, { LND, io::PIAltFire, false, "Alt-fire", 0, 0 },
-    { LND, io::PIFlareFire, false, "Smoke / flares", 0, 0 }, BF2_WEAPONS(LND),
-    { LND, io::PIThrottle, false, "Accelerate", "Movement", 1 }, { LND, io::PIThrottle, true, "Brake/reverse", 0, 1 },
-    { LND, io::PIYaw, true, "Steer left", 0, 1 }, { LND, io::PIYaw, false, "Steer right", 0, 1 },
-    { LND, io::PISprint, false, "Boost", 0, 1 }, BF2_SEATS(LND, 1), BF2_CAMERAS(LND),
-};
-#define BF2_AIRCRAFT(M)                                                                                              \
-    { M, io::PIFire, false, "Fire", "Weapon", 0 }, { M, io::PIAltFire, false, "Alt-fire", 0, 0 },                     \
-    { M, io::PIFlareFire, false, "Flares", 0, 0 }, BF2_WEAPONS(M),                                                    \
-    { M, io::PIThrottle, false, "Throttle up", "Movement", 1 }, { M, io::PIThrottle, true, "Throttle down", 0, 1 },   \
-    { M, io::PIYaw, true, "Yaw left", 0, 1 }, { M, io::PIYaw, false, "Yaw right", 0, 1 },                             \
-    { M, io::PIPitch, false, "Pitch up", 0, 1 }, { M, io::PIPitch, true, "Pitch down", 0, 1 },                        \
-    { M, io::PIRoll, true, "Roll left", 0, 1 }, { M, io::PIRoll, false, "Roll right", 0, 1 },                         \
-    { M, io::PIMouseLook, false, "Free look", 0, 1 }, { M, io::PISprint, false, "Boost", 0, 1 },                      \
-    BF2_SEATS(M, 2), BF2_CAMERAS(M)
-const Action kAir[] = { BF2_AIRCRAFT("AirPlayerInputControlMap") };
-const Action kHeli[] = { BF2_AIRCRAFT("HelicopterPlayerInputControlMap") };
+#define AIR "AirPlayerInputControlMap"
+#define HEL "HelicopterPlayerInputControlMap"
 #define SEA "SeaPlayerInputControlMap"
+const Action kLand[] = {
+    BF2_GUNS(LND, "2"), BF2_DRIVE(LND, "2"), BF2_ROW1(LND, PISprint, false, "boost", "Boost"),
+    BF2_ROW1(LND, PIFlareFire, false, "smoke", "Pop smoke"), BF2_CAMERAS(LND), BF2_SEATS(LND),
+};
+const Action kAir[] = {
+    BF2_GUNS(AIR, "3"), BF2_DRIVE(AIR, "3"), BF2_FLY(AIR), BF2_ROW1(AIR, PISprint, false, "afterburner", "Afterburner"),
+    BF2_ROW1(AIR, PIFlareFire, false, "flare", "Flares"), BF2_CAMERAS(AIR),
+    BF2_ROW1(AIR, PIMouseLook, false, "mouselook", "Mouse look"), BF2_SEATS(AIR),
+};
+const Action kHeli[] = {
+    BF2_GUNS(HEL, "4"), BF2_DRIVE(HEL, "4"), BF2_FLY(HEL), BF2_ROW1(HEL, PIFlareFire, false, "flare", "Flares"),
+    BF2_CAMERAS(HEL), BF2_ROW1(HEL, PIMouseLook, false, "mouselook", "Mouse look"), BF2_SEATS(HEL),
+};
 const Action kSea[] = {
-    { SEA, io::PIFire, false, "Fire", "Weapon", 0 }, { SEA, io::PIAltFire, false, "Alt-fire", 0, 0 }, BF2_WEAPONS(SEA),
-    { SEA, io::PIThrottle, false, "Accelerate", "Movement", 1 }, { SEA, io::PIThrottle, true, "Reverse", 0, 1 },
-    { SEA, io::PIYaw, true, "Steer left", 0, 1 }, { SEA, io::PIYaw, false, "Steer right", 0, 1 },
-    { SEA, io::PIPitch, false, "Pitch up", 0, 1 }, { SEA, io::PIPitch, true, "Pitch down", 0, 1 },
-    { SEA, io::PISprint, false, "Boost", 0, 1 }, BF2_SEATS(SEA, 1), BF2_CAMERAS(SEA),
+    BF2_GUNS(SEA, "5"), BF2_ROW(SEA, PIPitch, false, "openon", "Open/On"), BF2_ROW(SEA, PIPitch, true, "closeoff", "Close/Off"),
+    BF2_DRIVE(SEA, "5"), BF2_CAMERAS(SEA), BF2_SEATS(SEA),
 };
 
-#undef BF2_AIRCRAFT
-#undef BF2_WEAPONS
-#undef BF2_SEATS
+#undef BF2_ROW
+#undef BF2_ROW1
+#undef BF2_GUNS
+#undef BF2_DRIVE
+#undef BF2_FLY
 #undef BF2_CAMERAS
+#undef BF2_SEATS
+#undef BF2_WEAPONS
 
 struct Page
 {
@@ -162,8 +192,8 @@ struct Page
 const Page kPages[] = {
     BF2_PAGE(INF, kCommon),
     BF2_PAGE(LND, kLand),
-    BF2_PAGE("AirPlayerInputControlMap", kAir),
-    BF2_PAGE("HelicopterPlayerInputControlMap", kHeli),
+    BF2_PAGE(AIR, kAir),
+    BF2_PAGE(HEL, kHeli),
     BF2_PAGE(SEA, kSea),
 };
 #undef BF2_PAGE
@@ -171,7 +201,16 @@ const Page kPages[] = {
 #undef SHR
 #undef GAM
 #undef LND
+#undef AIR
+#undef HEL
 #undef SEA
+
+// "KEY|fallback": the game's text. Anything else is the text itself.
+std::string gameText(const std::string& text)
+{
+    const size_t bar = text.find('|');
+    return bar == std::string::npos ? text : localised(text.substr(0, bar), text.substr(bar + 1));
+}
 
 const Page* currentPage()
 {
@@ -269,9 +308,9 @@ std::vector<modernmenu::BindingRow> bindingRows()
         modernmenu::BindingRow row;
         row.input = action.input;
         row.negative = action.negative;
-        row.label = action.label;
+        row.label = gameText(action.label);
         row.map = action.map;
-        row.section = section;
+        row.section = gameText(section);
         row.column = action.column;
         row.primary = bindingText(action.input, action.negative, false);
         row.alternate = bindingText(action.input, action.negative, true);

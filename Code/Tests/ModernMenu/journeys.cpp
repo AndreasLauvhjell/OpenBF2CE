@@ -139,7 +139,25 @@ struct Recorder : Backend
     std::string applySettings(const std::string& g) override { note("apply %s", g.c_str()); return "Saved."; }
     void videoPreset(int n) override { note("preset %d", n); }
     void browse(const std::string& s) override { note("browse %s", s.c_str()); asked = true; }
-    std::vector<BindingRow> bindingRows() override { BindingRow b; b.input = 4; b.label = "Fire"; b.primary = "Mouse"; return { b }; }
+    std::vector<BindingRow> bindingRows() override
+    {
+        BindingRow b; b.input = 4; b.label = "Fire"; b.primary = "Mouse";
+        if (!std::getenv("BF2_JOURNEY_FULL"))
+            return { b };
+        std::vector<BindingRow> rows;                                  // screenshots: a full page
+        b.map = "LandPlayerInputControlMap";
+        const struct { int column; const char* section; int count; } blocks[] = {
+            { 0, "WEAPON", 12 }, { 1, "MOVEMENT", 6 }, { 1, "CAMERA POSITIONS", 4 }, { 2, "POSITIONS", 8 } };
+        for (const auto& block : blocks)
+            for (int i = 0; i < block.count; ++i)
+            {
+                b.column = block.column;
+                b.section = block.section;
+                b.label = std::string(block.section) + " " + std::to_string(i + 1);
+                rows.push_back(b);
+            }
+        return rows;
+    }
     std::string captureBinding(const std::string&, int i, bool n, bool a) override { note("capture %d %d %d", i, n, a); return ""; }
     void resetControls() override { note("resetControls"); }
     std::string loginOnline(const std::string& a, const std::string& b, bool r) override
@@ -303,8 +321,35 @@ struct Recorder : Backend
         out.rows = { row };
         out.total = 100;
         out.ownPosition = 55;
+        if (std::getenv("BF2_JOURNEY_FULL"))                           // screenshots: a list to scroll
+        {
+            out.rows.clear();
+            const std::string images = "game:Menu/External/FlashMenu/images/";
+            for (int n = position; n < position + 20 && n <= 100; ++n)
+            {
+                row.position = n;
+                row.pid = n == 55 ? 7 : 1000 + n;
+                row.nick = n == 55 ? "Hjaldrgud" : "Player " + std::to_string(n);
+                row.rank = images + "ranks/front/rank_5.png";
+                row.values = { std::to_string(5000 - n * 13) };
+                out.rows.push_back(row);
+            }
+            out.ownPid = 7;
+        }
         return true;
     }
+    bool leaderboardPlace(int, int, int pid, BoardRow& out) override
+    {
+        if (!std::getenv("BF2_JOURNEY_FULL"))
+            return false;
+        out.position = pid ? 3 : 55;
+        out.pid = pid ? pid : 7;
+        out.nick = pid ? "Other" : "Hjaldrgud";
+        out.values = { "100" };
+        return true;
+    }
+    // The journeys count the requests of the pages: no list that grows by itself.
+    bool leaderboardScroll() override { return std::getenv("BF2_JOURNEY_FULL") != nullptr; }
     bool readGameFile(const std::string& path, std::string& data) override
     {
         // Loose game files for screenshots: a folder that holds "Menu/External/FlashMenu/...".

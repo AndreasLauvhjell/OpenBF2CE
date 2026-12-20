@@ -235,47 +235,23 @@ bool playerStats(int pid, modernmenu::StatTable& out, std::string& reason)
 }
 
 // Categories in the order of the retail drop-down: scores, kits, vehicles, kit equipment.
-std::vector<modernmenu::BoardCategory> leaderboardCategories()
+namespace {
+
+// The request numbers of the retail host.
+int boardRequest(int category, int board)
 {
-    std::vector<modernmenu::BoardCategory> result(4);
-    const auto fill = [](modernmenu::BoardCategory& category, const char* key, const char* fallback,
-                         const char* const* keys, int count, int skip) {
-        category.name = localised(key, fallback);
-        for (int i = 0; i < count; ++i)
-        {
-            if (i == skip)
-                continue;
-            modernmenu::BoardInfo board;
-            board.id = i;
-            board.name = word(keys[i]);
-            board.description = localised(std::string(keys[i]) + "_desc", std::string());
-            category.boards.push_back(board);
-        }
-    };
-    fill(result[0], "BFHQ_leaderboardscores", "Scores", kScoreKeys, 5, -1);
-    fill(result[1], "BFHQ_leaderboardkits", "Kits", kKitKeys, 7, -1);
-    fill(result[2], "BFHQ_leaderboardvehicles", "Vehicles", kVehicleKeys, 7, 5);
-    fill(result[3], "BFHQ_leaderboardinfantryequipment", "Kit equipment", kWeaponKeys, 9, -1);
-    return result;
+    if (category == 1)
+        return 5 + board;
+    if (category == 2)
+        return 12 + board;
+    if (category == 3)
+        return 19 + board;
+    return board;
 }
 
-bool leaderboard(int category, int board, int position, modernmenu::BoardPage& out, std::string& reason)
+// Up to twenty places out of the storage of one board.
+void readBoard(ui::ISwiffHost* h, const SwiffLeaderboardCache* cache, int category, int board, modernmenu::BoardPage& out)
 {
-    ui::ISwiffHost* h = host();
-    if (!h || category < 0 || category > 3 || board < 0)
-        return false;
-    // The request numbers and the cache's storage order of the retail host.
-    int request = board;
-    if (category == 1)
-        request = 5 + board;
-    else if (category == 2)
-        request = 12 + board;
-    else if (category == 3)
-        request = 19 + board;
-    const std::unique_ptr<SwiffLeaderboardCache> cache(new SwiffLeaderboardCache());
-    h->getLeaderboard(cache.get(), request, position);
-    const int own = ownProfile();
-
     const auto add = [&out](int n, int pid, const std::string& nick, int rank, const std::string& country,
                             std::vector<std::string> values) {
         modernmenu::BoardRow row;
@@ -335,32 +311,73 @@ bool leaderboard(int category, int board, int position, modernmenu::BoardPage& o
                                              number(e.values[3]) };
         });
     }
+}
+
+} // namespace
+
+std::vector<modernmenu::BoardCategory> leaderboardCategories()
+{
+    std::vector<modernmenu::BoardCategory> result(4);
+    const auto fill = [](modernmenu::BoardCategory& category, const char* key, const char* fallback,
+                         const char* const* keys, int count, int skip) {
+        category.name = localised(key, fallback);
+        for (int i = 0; i < count; ++i)
+        {
+            if (i == skip)
+                continue;
+            modernmenu::BoardInfo board;
+            board.id = i;
+            board.name = word(keys[i]);
+            board.description = localised(std::string(keys[i]) + "_desc", std::string());
+            category.boards.push_back(board);
+        }
+    };
+    fill(result[0], "BFHQ_leaderboardscores", "Scores", kScoreKeys, 5, -1);
+    fill(result[1], "BFHQ_leaderboardkits", "Kits", kKitKeys, 7, -1);
+    fill(result[2], "BFHQ_leaderboardvehicles", "Vehicles", kVehicleKeys, 7, 5);
+    fill(result[3], "BFHQ_leaderboardinfantryequipment", "Kit equipment", kWeaponKeys, 9, -1);
+    return result;
+}
+
+bool leaderboardPlace(int category, int board, int pid, modernmenu::BoardRow& out);
+
+bool leaderboard(int category, int board, int position, modernmenu::BoardPage& out, std::string& reason)
+{
+    ui::ISwiffHost* h = host();
+    if (!h || category < 0 || category > 3 || board < 0)
+        return false;
+    const std::unique_ptr<SwiffLeaderboardCache> cache(new SwiffLeaderboardCache());
+    h->getLeaderboard(cache.get(), boardRequest(category, board), position);
+    readBoard(h, cache.get(), category, board, out);
 
     // The own place on this board.
-    out.ownPid = own;
-    if (own)
-    {
-        const std::unique_ptr<SwiffLeaderboardCache> mine(new SwiffLeaderboardCache());
-        if (h->getLeaderboardPlayer(own, mine.get(), request))
-        {
-            const auto place = [&](const auto& group) {
-                for (const auto& entry : group.rows)
-                    if (entry.pid == own)
-                        out.ownPosition = entry.n;
-            };
-            if (category == 0 && board == 0) place(mine->overall);
-            else if (category == 0 && board == 1) place(mine->risingStar);
-            else if (category == 0 && board == 2) place(mine->commander);
-            else if (category == 0 && board == 3) place(mine->teamwork);
-            else if (category == 0) place(mine->combat);
-            else if (category == 1 && board < 7) place(mine->kits[board]);
-            else if (category == 2 && board < 7) place(mine->vehicles[board]);
-            else if (category == 3 && board < 12) place(mine->weapons[board]);
-        }
-    }
+    out.ownPid = ownProfile();
+    modernmenu::BoardRow own;
+    if (out.ownPid && leaderboardPlace(category, board, 0, own))
+        out.ownPosition = own.position;
     if (out.rows.empty())
         reason = "The statistics server sent no list.";
     return !out.rows.empty();
+}
+
+bool leaderboardPlace(int category, int board, int pid, modernmenu::BoardRow& out)
+{
+    ui::ISwiffHost* h = host();
+    const int player = pid ? pid : ownProfile();
+    if (!h || !player || category < 0 || category > 3 || board < 0)
+        return false;
+    const std::unique_ptr<SwiffLeaderboardCache> cache(new SwiffLeaderboardCache());
+    if (!h->getLeaderboardPlayer(player, cache.get(), boardRequest(category, board)))
+        return false;
+    modernmenu::BoardPage page;
+    readBoard(h, cache.get(), category, board, page);
+    for (const modernmenu::BoardRow& row : page.rows)
+        if (row.pid == player)
+        {
+            out = row;
+            return true;
+        }
+    return false;
 }
 
 bool awards(int pid, modernmenu::AwardSet& out, std::string& reason)
