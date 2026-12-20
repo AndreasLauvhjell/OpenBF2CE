@@ -69,6 +69,7 @@
 
 namespace dice {
 namespace hfe {
+namespace dx9rend { void flushRenderTargetsSeam(); }        // StateManager.cpp
 
 extern System* g_system;            // PluginEntry.cpp
 extern IBase* objectManager;        // PluginEntry.cpp
@@ -2532,6 +2533,15 @@ bool LightmapGeneration::traceColour(OccluderRecord* record, int objectIndex, in
                                          left.c_str(), total.c_str());
                         }
                         progress.status = line.c_str();
+                        // [CHOSEN, not recovered] The host may draw a picture of its own in the callback: it gets the targets the
+                        // trace started with. The next batch sets its own.
+                        renderer()->setRenderView(savedView);
+                        renderer()->setRenderViewDup(savedViewDup);
+                        lightManagerSetRenderTargetTexture(0, 0);
+                        lightManagerSetDepthStencil(savedDepth);
+                        dx9rend::flushRenderTargetsSeam();        // the state manager sets targets at its next draw or clear
+                        setViewport(viewportX, viewportY, viewportWidth, viewportHeight, viewportMinZ,
+                                    viewportMaxZ);
                         if (!m_progressCallback(&progress, m_progressUser))
                             g_traceAborted = true;
                     }
@@ -3247,6 +3257,15 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                              left.c_str(), total.c_str());
             }
             progress.status = line.c_str();
+            // [CHOSEN, not recovered] The host may draw a picture of its own in the callback: it gets the targets the
+            // trace started with. The next batch sets its own.
+            renderer()->setRenderView(savedView);
+            renderer()->setRenderViewDup(savedViewDup);
+            lightManagerSetRenderTargetTexture(0, 0);
+            lightManagerSetDepthStencil(savedDepth);
+            dx9rend::flushRenderTargetsSeam();        // the state manager sets targets at its next draw or clear
+            setViewport(viewportX, viewportY, viewportWidth, viewportHeight, viewportMinZ,
+                        viewportMaxZ);
             if (!m_progressCallback(&progress, m_progressUser))
                 g_traceAborted = true;
         }
