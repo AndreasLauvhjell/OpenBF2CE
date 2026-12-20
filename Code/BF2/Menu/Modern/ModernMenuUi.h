@@ -109,17 +109,76 @@ struct StatLine
     std::string value;
 };
 
+// One of the four "most played" tiles. image is "game:<file>".
+struct StatTile
+{
+    std::string title, name, image, time;
+};
+
+// A row of an army, map, weapon, vehicle or kit list; image may be empty.
+struct StatRow
+{
+    std::string              image;
+    std::vector<std::string> cells;
+};
+
+// Everything the kit info and statistics pages show about one player.
 struct StatTable
 {
-    std::vector<StatLine>                 general;
-    std::vector<std::vector<std::string>> kits;        // name, time, kills, deaths
-    std::vector<std::string>              kitImages;   // one per kits row
-    std::string                           rankImage;
-    std::vector<StatLine>                 personal;    // the "personal info" column of the kit page
-    std::string                           nick;
-    std::string                           rankName;
-    std::string                           nextRankName;
-    std::string                           nextRankImage;
+    std::string           nick, rankName, rankImage, nextRankName, nextRankImage;
+    float                 rankProgress = -1.0f;        // 0..1 towards the next rank; below 0: unknown
+    std::vector<StatLine> personal, globals, teamwork, combat;
+    std::string           opponent, opponentRank, victim, victimRank;
+    int                   opponentKills = 0, victimKills = 0;
+    std::vector<StatTile> tiles;
+    std::vector<StatRow>  armies;                      // name, time, wins, losses
+    std::vector<StatRow>  maps;                        // name, time, wins, losses
+    std::vector<StatRow>  weapons;                     // name, kills, deaths, accuracy, k/d, time
+    std::vector<StatRow>  vehicles;                    // name, kills, road kills, deaths, k/d, time
+    std::vector<StatRow>  kits;                        // name, kills, deaths, k/d, time
+    std::string           accuracy;                    // overall
+};
+
+struct BoardInfo
+{
+    int         id = 0;
+    std::string name, description;
+};
+
+struct BoardCategory
+{
+    std::string            name;
+    std::vector<BoardInfo> boards;
+};
+
+struct BoardRow
+{
+    int                      position = 0, pid = 0;
+    std::string              nick, flag, rank;         // flag and rank are "game:<file>"
+    std::vector<std::string> values;
+};
+
+// Up to twenty places of one leaderboard.
+struct BoardPage
+{
+    std::vector<BoardRow>    rows;
+    std::vector<std::string> headers;                  // one per value of a row
+    int                      total = 0;
+    std::string              updated;
+    int                      ownPid = 0, ownPosition = 0;
+};
+
+// type 0 medal, 1 badge (with levels), 2 ribbon.
+struct AwardEntry
+{
+    int         id = 0, type = 0, level = 0;
+    bool        owned = false;
+    std::string name, description, image, lockedImage, lastDate, firstDate;
+};
+
+struct AwardSet
+{
+    std::vector<AwardEntry> latest, medals, badges, ribbons;   // latest: newest first
 };
 
 // A weapon or tool of a kit. image is "game:<file>".
@@ -326,7 +385,7 @@ public:
     // Unlocks and awards of the logged in online account. False: reason says why.
     virtual bool unlocks(std::vector<ListItem>& out, int& available, std::string& reason) = 0;
     virtual std::string unlock(int id) = 0;
-    virtual bool awards(std::vector<ListItem>& out, std::string& reason) = 0;
+    virtual bool awards(int pid, AwardSet& out, std::string& reason) = 0;   // pid 0: the own account
 
     // Server browser. serverList copies the rows when they changed since revision.
     virtual void browse(const std::string& source) = 0;   // inet, lan, history or favourites
@@ -349,10 +408,11 @@ public:
     virtual void logOut() = 0;
 
     // Statistics of the logged in online account. False: reason says why.
-    virtual bool playerStats(StatTable& out, std::string& reason) = 0;
+    virtual bool playerStats(int pid, StatTable& out, std::string& reason) = 0;
     // One board of the statistics server: 0 overall, 2 commander, 3 teamwork (top 20).
     // columns: place, name, score, time; image: the rank icon.
-    virtual bool leaderboard(int board, std::vector<ListItem>& out, std::string& reason) = 0;
+    virtual std::vector<BoardCategory> leaderboardCategories() = 0;
+    virtual bool leaderboard(int category, int board, int position, BoardPage& out, std::string& reason) = 0;
 
     // A file from the game's search paths and archives, for "game:" image sources.
     virtual bool readGameFile(const std::string& path, std::string& data) = 0;

@@ -165,7 +165,18 @@ struct Recorder : Backend
     void modHomepage(int i) override { note("modHomepage %d", i); }
     bool unlocks(std::vector<ListItem>& o, int& a, std::string&) override { a = 1; o = { item(11) }; return true; }
     std::string unlock(int i) override { note("unlock %d", i); return ""; }
-    bool awards(std::vector<ListItem>& o, std::string&) override { o = { item(1) }; return true; }
+    bool awards(int, AwardSet& out, std::string&) override
+    {
+        AwardEntry e;
+        e.id = 1031105;
+        e.owned = true;
+        e.name = "Medal of tests";
+        e.description = "For testing.";
+        e.lastDate = "1-Jan-06";
+        out.latest = { e };
+        out.medals = { e };
+        return true;
+    }
     bool browsing() override { return false; }
     bool serversPending() override { return false; }
     int servers = 1;
@@ -213,8 +224,45 @@ struct Recorder : Backend
         return true;
     }
     void logOut() override { note("logout"); logged = false; }
-    bool playerStats(StatTable&, std::string& reason) override { note("playerStats"); reason = "none"; return false; }
-    bool leaderboard(int b, std::vector<ListItem>& o, std::string&) override { note("leaderboard %d", b); o = { item(1) }; return true; }
+    bool playerStats(int pid, StatTable& out, std::string&) override
+    {
+        note("playerStats %d", pid);
+        out.nick = pid ? "Other" : "Tester";
+        out.rankName = "Sergeant";
+        out.globals = { { "Wins", "3" } };
+        out.teamwork = { { "Heals", "7" } };
+        out.combat = { { "Kills", "9" } };
+        out.kits = { { "", { "Assault", "1", "2", "0.5", "0:10" } } };
+        return true;
+    }
+    std::vector<BoardCategory> leaderboardCategories() override
+    {
+        std::vector<BoardCategory> list(2);
+        list[0].name = "Scores";
+        list[1].name = "Kits";
+        BoardInfo board;
+        board.name = "Overall";
+        list[0].boards.push_back(board);
+        list[1].boards.push_back(board);
+        board.id = 2;
+        board.name = "Commander";
+        list[0].boards.push_back(board);
+        return list;
+    }
+    bool leaderboard(int category, int board, int position, BoardPage& out, std::string&) override
+    {
+        note("leaderboard %d %d %d", category, board, position);
+        BoardRow row;
+        row.position = position;
+        row.pid = 42;
+        row.nick = "Other";
+        row.values = { "100" };
+        out.headers = { "SCORE" };
+        out.rows = { row };
+        out.total = 100;
+        out.ownPosition = 55;
+        return true;
+    }
     bool readGameFile(const std::string& path, std::string& data) override
     {
         // Loose game files for screenshots: a folder that holds "Menu/External/FlashMenu/...".

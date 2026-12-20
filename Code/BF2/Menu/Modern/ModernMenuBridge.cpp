@@ -329,9 +329,9 @@ public:
         return data::unlocks(out, available, reason);
     }
     std::string unlock(int id) override { return data::unlock(id); }
-    bool awards(std::vector<modernmenu::ListItem>& out, std::string& reason) override
+    bool awards(int pid, modernmenu::AwardSet& out, std::string& reason) override
     {
-        return data::awards(out, reason);
+        return data::awards(pid, out, reason);
     }
     void browse(const std::string& source) override { data::browse(source); }
     void setFavourite(const modernmenu::ServerRow& server, bool favourite) override
@@ -343,9 +343,10 @@ public:
     {
         return data::serverDetails(server, lines, players, mapImage);
     }
-    bool leaderboard(int board, std::vector<modernmenu::ListItem>& out, std::string& reason) override
+    std::vector<modernmenu::BoardCategory> leaderboardCategories() override { return data::leaderboardCategories(); }
+    bool leaderboard(int category, int board, int position, modernmenu::BoardPage& out, std::string& reason) override
     {
-        return data::leaderboard(board, out, reason);
+        return data::leaderboard(category, board, position, out, reason);
     }
     bool readGameFile(const std::string& path, std::string& data) override
     {
@@ -374,9 +375,9 @@ public:
         return data::createProfile(name);
     }
     void logOut() override { data::logOut(); }
-    bool playerStats(modernmenu::StatTable& out, std::string& reason) override
+    bool playerStats(int pid, modernmenu::StatTable& out, std::string& reason) override
     {
-        return data::playerStats(out, reason);
+        return data::playerStats(pid, out, reason);
     }
     void playSound(const std::string& name) override
     {

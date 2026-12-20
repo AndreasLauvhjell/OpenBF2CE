@@ -198,16 +198,37 @@ click reset controls
 expect reset controls
 expect revert controls
 
-journey statistics and leaderboard
+journey statistics, leaderboards and awards
 state logged 1
 click show unlocks
-expect playerStats
+expect playerStats 0
 click show statistics
-expect playerStats
+expect playerStats 0
+shows statlines Heals
+click statlines combat
+shows statlines Kills
+click statlower kits
+shows statlower Assault
 click show leaderboard
-expect leaderboard 0
-click board 2
-expect leaderboard 2
+expect playerStats 0
+expect leaderboard 0 0 1
+click lbboard 2
+expect leaderboard 0 2 1
+click lbnext
+expect leaderboard 0 2 21
+click lbjump
+expect leaderboard 0 2 46
+click lbfirst
+expect leaderboard 0 2 1
+click lbrow 42
+expect leaderboard 0 2 1
+click show awards
+expect playerStats 0
+shows awdesc For testing.
+click award medal 0
+click compare
+expect playerStats 42
+shows awplayer Other
 
 journey demos
 state logged 1
@@ -258,7 +279,7 @@ expect startBattle ai_map 1
 journey kit page: next kit
 state logged 1
 click show unlocks
-expect playerStats
+expect playerStats 0
 shows kitname Anti-tank
 shows weaponname Knife
 shows unlockname DAO-12

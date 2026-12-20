@@ -602,7 +602,7 @@ private:
         if (panel->GetId() == "awards")
             fillAwards();
         if (panel->GetId() == "leaderboard")
-            fillLeaderboard(0);
+            openLeaderboard();
     }
 
     static std::string escape(const std::string& text) { return Rml::StringUtilities::EncodeRml(text); }
@@ -765,30 +765,34 @@ private:
         m_armies = m_backend.armies();
         m_kitStats = StatTable();
         std::string reason;
-        const bool answered = m_backend.playerStats(m_kitStats, reason);
+        const bool answered = m_backend.playerStats(m_compare, m_kitStats, reason);
         setText("kitplayer", answered && !m_kitStats.nick.empty() ? m_kitStats.nick : m_backend.playerName());
 
         std::string rank;
         if (answered)
         {
             rank = "<span class=\"line\">Current rank</span><span class=\"line strong\">" + escape(m_kitStats.rankName)
-                 + "</span><span class=\"line\">Next Rank</span><span class=\"line strong\">"
-                 + escape(m_kitStats.nextRankName) + "</span>" + picture(m_kitStats.rankImage, "rank");
+                 + "</span>" + picture(m_kitStats.rankImage, "rank") + "<span class=\"line\">Next Rank</span>"
+                   "<span class=\"line strong\">" + escape(m_kitStats.nextRankName) + "</span>";
+            if (m_kitStats.rankProgress >= 0.0f)
+                rank += "<span class=\"line\">Progress towards next rank</span><div class=\"progress\"><div style=\"width: "
+                      + std::to_string(static_cast<int>(m_kitStats.rankProgress * 100.0f)) + "%;\"></div></div>";
         }
         else
             rank = "<p>" + escape(reason) + "</p>";
         setRows("rankbox", rank);
-        std::string personal;
-        for (const StatLine& line : m_kitStats.personal)
-            personal += "<div class=\"row\"><span class=\"name\">" + escape(line.label) + "</span><span class=\"num\">"
-                      + escape(line.value) + "</span></div>";
-        setRows("personal", personal);
+        setRows("personal", statLines(m_kitStats.personal));
 
-        std::vector<ListItem> awards;
+        AwardSet awards;
         std::string latest;
-        if (m_backend.awards(awards, reason))
-            for (size_t i = 0; i < awards.size() && i < 3; ++i)
-                latest += picture(awards[i].image, "award");
+        if (m_backend.awards(m_compare, awards, reason) && !awards.latest.empty())
+        {
+            for (size_t i = 0; i < awards.latest.size() && i < 3; ++i)
+                latest += awardPicture(awards.latest[i]);
+            latest += "<span class=\"line\">LATEST AWARD</span><span class=\"line strong\">"
+                    + escape(awards.latest[0].name) + "</span><span class=\"line\">DATE EARNED</span>"
+                      "<span class=\"line strong\">" + escape(awards.latest[0].lastDate) + "</span>";
+        }
         setRows("latest", latest);
 
         m_unlockRows.clear();
@@ -993,22 +997,6 @@ private:
         // Empty space before and after: the text rolls in from below and out at the top.
         const std::string space = "<div class=\"creditspace\"></div>";
         setRows("creditlist", rml.empty() ? std::string("<p>No credits.</p>") : space + rml + space);
-    }
-
-    void fillAwards()
-    {
-        std::vector<ListItem> rows;
-        std::string reason, rml;
-        const bool answered = m_backend.awards(rows, reason);
-        if (!answered || rows.empty())
-            rml = "<p>" + escape(reason) + "</p>";
-        else
-            rml = "<div class=\"row header\"><span class=\"iconcell\"></span><span class=\"name\">Award</span>"
-                  "<span class=\"num\">Level</span><span class=\"num\">Date</span></div>";
-        for (const ListItem& row : rows)
-            rml += "<div class=\"row\"><span class=\"iconcell\">" + picture(row.image, "icon") + "</span>"
-                 + cells(row.columns) + "</div>";
-        setRows("awardlist", rml);
     }
 
     static bool checked(Rml::ElementDocument* document, const char* id)
@@ -1353,57 +1341,317 @@ private:
         return "<img class=\"" + std::string(kind) + "\" src=\"" + Rml::StringUtilities::EncodeRml(source) + "\"/>";
     }
 
-    void fillLeaderboard(int board)
+    static std::string statLines(const std::vector<StatLine>& lines)
     {
-        std::vector<ListItem> rows;
-        std::string reason, rml;
-        if (!m_backend.leaderboard(board, rows, reason))
-            rml = "<p>" + Rml::StringUtilities::EncodeRml(reason) + "</p>";
-        else
-            rml = "<div class=\"row header\"><span class=\"num\">#</span><span class=\"iconcell\"></span>"
-                  "<span class=\"name\">Player</span><span class=\"num\">Score</span><span class=\"num\">Time</span></div>";
-        for (const ListItem& row : rows)
-        {
-            if (row.columns.size() < 4)
-                continue;
-            rml += "<div class=\"row\"><span class=\"num\">" + Rml::StringUtilities::EncodeRml(row.columns[0])
-                 + "</span><span class=\"iconcell\">" + picture(row.image, "icon") + "</span><span class=\"name\">"
-                 + Rml::StringUtilities::EncodeRml(row.columns[1]) + "</span><span class=\"num\">"
-                 + Rml::StringUtilities::EncodeRml(row.columns[2]) + "</span><span class=\"num\">"
-                 + Rml::StringUtilities::EncodeRml(row.columns[3]) + "</span></div>";
-        }
-        setRows("leaders", rml);
+        std::string rml;
+        for (const StatLine& line : lines)
+            rml += "<div class=\"row\"><span class=\"name\">" + escape(line.label) + "</span><span class=\"num\">"
+                 + escape(line.value) + "</span></div>";
+        return rml;
     }
+
+    // The first of the award's pictures that the game has.
+    std::string awardPicture(const AwardEntry& award)
+    {
+        std::string rml = picture(award.owned ? award.image : award.lockedImage, "award");
+        if (rml.empty())
+            rml = picture(award.image, "award locked");
+        return rml.empty() ? "<span class=\"noaward\">" + escape(award.name) + "</span>" : rml;
+    }
+
+    // ---- statistics ----
 
     void fillStats()
     {
-        Rml::Element* table = m_document->GetElementById("stats");
-        if (!table)
+        if (!m_document->GetElementById("statistics"))
             return;
-        StatTable stats;
+        m_stats = StatTable();
         std::string reason;
-        Rml::String rml;
-        if (!m_backend.playerStats(stats, reason))
-            rml = "<p>" + Rml::StringUtilities::EncodeRml(reason) + "</p>";
-        rml += picture(stats.rankImage, "rank");
-        for (const StatLine& line : stats.general)
-            rml += "<div class=\"row\"><span class=\"name\">" + Rml::StringUtilities::EncodeRml(line.label)
-                 + "</span><span class=\"num\">" + Rml::StringUtilities::EncodeRml(line.value) + "</span></div>";
-        if (!stats.kits.empty())
-            rml += "<div class=\"row header\"><span class=\"iconcell\"></span><span class=\"name\">Kit</span><span class=\"num\">Time</span>"
-                   "<span class=\"num\">Kills</span><span class=\"num\">Deaths</span></div>";
-        for (size_t row = 0; row < stats.kits.size(); ++row)
+        if (!m_backend.playerStats(m_compare, m_stats, reason))
         {
-            const std::vector<std::string>& kit = stats.kits[row];
+            setRows("statglobals", "<p>" + escape(reason) + "</p>");
+            for (const char* id : { "statrank", "statfoes", "statlines", "statupper", "statlower", "statacc" })
+                setRows(id, "");
+            setText("statplayer", m_backend.playerName());
+            return;
+        }
+        setText("statplayer", m_stats.nick);
+        setRows("statglobals", statLines(m_stats.globals));
+        setRows("statrank", picture(m_stats.rankImage, "rank"));
+        const auto foe = [this](const char* title, const std::string& name, const std::string& rank, int kills) {
+            return std::string("<h3>") + title + "</h3><div class=\"row\"><span class=\"iconcell\">" + picture(rank, "icon")
+                 + "</span><span class=\"name\">" + escape(name) + "</span><span class=\"num\">"
+                 + (name == "-" ? std::string() : std::to_string(kills)) + "</span></div>";
+        };
+        setRows("statfoes", foe("#1 OPPONENT", m_stats.opponent, m_stats.opponentRank, m_stats.opponentKills)
+                              + foe("#1 VICTIM", m_stats.victim, m_stats.victimRank, m_stats.victimKills));
+        fillStatTabs();
+    }
+
+    static std::string statTable(const std::vector<std::string>& headers, const std::vector<StatRow>& rows,
+                                 const std::vector<std::string>& images)
+    {
+        std::string rml = "<div class=\"row header\">";
+        if (!images.empty())
+            rml += "<span class=\"iconcell\"></span>";
+        for (size_t i = 0; i < headers.size(); ++i)
+            rml += std::string("<span class=\"") + (i ? "num" : "name") + "\">" + headers[i] + "</span>";
+        rml += "</div>";
+        for (size_t row = 0; row < rows.size(); ++row)
+        {
             rml += "<div class=\"row\">";
-            rml += "<span class=\"iconcell\">"
-                 + picture(row < stats.kitImages.size() ? stats.kitImages[row] : std::string(), "icon") + "</span>";
-            for (size_t i = 0; i < kit.size(); ++i)
-                rml += (i ? "<span class=\"num\">" : "<span class=\"name\">")
-                     + Rml::StringUtilities::EncodeRml(kit[i]) + "</span>";
+            if (!images.empty())
+                rml += "<span class=\"iconcell\">" + images[row] + "</span>";
+            for (size_t i = 0; i < rows[row].cells.size(); ++i)
+                rml += std::string("<span class=\"") + (i ? "num" : "name") + "\">" + escape(rows[row].cells[i])
+                     + "</span>";
             rml += "</div>";
         }
-        table->SetInnerRML(rml);
+        return rml;
+    }
+
+    // The three sets of tabs of the statistics page.
+    void fillStatTabs()
+    {
+        Rml::Element* panel = m_document->GetElementById("statistics");
+        if (!panel)
+            return;
+        for (const char* tab : { "teamwork", "combat", "played", "army", "maps", "weapons", "vehicles", "kits" })
+            panel->SetClass(std::string("on-") + tab, m_tabLines == tab || m_tabUpper == tab || m_tabLower == tab);
+        setRows("statlines", statLines(m_tabLines == "combat" ? m_stats.combat : m_stats.teamwork));
+
+        std::string upper;
+        if (m_tabUpper == "played")
+            for (const StatTile& tile : m_stats.tiles)
+                upper += "<div class=\"tile\"><h3>" + escape(tile.title) + "</h3><div class=\"tileimage\">"
+                       + picture(tile.image, "tile") + "</div><span class=\"line strong\">" + escape(tile.name)
+                       + "</span><span class=\"line\">" + escape(tile.time) + "</span></div>";
+        else
+        {
+            const std::vector<StatRow>& rows = m_tabUpper == "army" ? m_stats.armies : m_stats.maps;
+            std::vector<std::string> images;
+            for (const StatRow& row : rows)
+                images.push_back(picture(row.image, "icon"));
+            upper = statTable({ m_tabUpper == "army" ? "ARMY" : "MAP NAME", "TIME", "WINS", "LOSSES" }, rows, images);
+        }
+        setRows("statupper", upper);
+
+        if (m_tabLower == "weapons")
+            setRows("statlower", statTable({ "KIT EQUIPMENT", "KILLS", "DEATHS", "ACCURACY", "K/D RATIO", "TIME USED" },
+                                           m_stats.weapons, {}));
+        else if (m_tabLower == "vehicles")
+            setRows("statlower", statTable({ "VEHICLE CATEGORY", "KILLS", "ROAD KILLS", "DEATHS", "K/D RATIO", "TIME USED" },
+                                           m_stats.vehicles, {}));
+        else
+            setRows("statlower", statTable({ "KITS", "KILLS", "DEATHS", "K/D RATIO", "TIME USED" }, m_stats.kits, {}));
+        setText("statacc", m_stats.accuracy.empty() ? std::string() : "OVERALL ACCURACY  " + m_stats.accuracy);
+    }
+
+    // ---- leaderboards ----
+
+    void openLeaderboard()
+    {
+        auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(m_document->GetElementById("lbcategory"));
+        if (!select)
+            return;
+        m_categories = m_backend.leaderboardCategories();
+        if (select->GetNumOptions() == 0)
+            for (size_t i = 0; i < m_categories.size(); ++i)
+                select->Add(escape(m_categories[i].name), std::to_string(i));
+        m_category = 0;
+        select->SetValue("0");
+        m_board = 0;
+        m_position = 1;
+        std::string reason;
+        StatTable own;
+        setText("lbplayer", m_backend.playerStats(0, own, reason) && !own.nick.empty() ? own.nick : m_backend.playerName());
+        fillBoards();
+    }
+
+    void fillBoards()
+    {
+        std::string rml, description;
+        if (m_category >= 0 && m_category < static_cast<int>(m_categories.size()))
+            for (const BoardInfo& board : m_categories[m_category].boards)
+            {
+                const bool picked = board.id == m_board;
+                rml += std::string("<div class=\"row") + (picked ? " selected" : "") + "\" onclick=\"lbboard "
+                     + std::to_string(board.id) + "\"><span class=\"name\">" + escape(board.name) + "</span></div>";
+                if (picked)
+                {
+                    description = "<p>" + lines(board.description) + "</p>";
+                    setText("lbtitle", m_categories[m_category].name + "  " + board.name);
+                }
+            }
+        setRows("lbboards", rml);
+        setRows("lbdesc", description);
+        fillLeaderboard();
+    }
+
+    void fillLeaderboard()
+    {
+        m_boardPage = BoardPage();
+        std::string reason;
+        const bool answered = m_backend.leaderboard(m_category, m_board, m_position, m_boardPage, reason);
+        std::string rml = "<div class=\"row header\"><span class=\"place\">#</span><span class=\"iconcell\"></span>"
+                          "<span class=\"iconcell\"></span><span class=\"name\">PLAYER NAME</span>";
+        for (const std::string& header : m_boardPage.headers)
+            rml += "<span class=\"num\">" + escape(header) + "</span>";
+        rml += "</div>";
+        for (const BoardRow& row : m_boardPage.rows)
+        {
+            rml += std::string("<div class=\"row") + (row.pid == m_boardPage.ownPid ? " local" : row.pid == m_picking ? " selected" : "")
+                 + "\" onclick=\"lbrow " + std::to_string(row.pid) + "\"><span class=\"place\">"
+                 + std::to_string(row.position) + "</span><span class=\"iconcell\">" + picture(row.flag, "flag")
+                 + "</span><span class=\"iconcell\">" + picture(row.rank, "icon") + "</span><span class=\"name\">"
+                 + escape(row.nick) + "</span>";
+            for (const std::string& value : row.values)
+                rml += "<span class=\"num\">" + escape(value) + "</span>";
+            rml += "</div>";
+        }
+        if (!answered)
+            rml += "<p>" + escape(reason) + "</p>";
+        setRows("leaders", rml);
+        setText("lbtotal", "TOTAL RANKED  " + std::to_string(m_boardPage.total));
+        setText("lbupdated", "LAST UPDATED: " + (m_boardPage.updated.empty() ? std::string("-") : m_boardPage.updated));
+        setText("lbown", "YOUR POSITION: " + (m_boardPage.ownPosition ? std::to_string(m_boardPage.ownPosition) : std::string("-")));
+    }
+
+    void leaderboardCommand(const Rml::String& name, int argument)
+    {
+        if (name == "lbboard")
+        {
+            m_board = argument;
+            m_position = 1;
+            fillBoards();
+            return;
+        }
+        if (name == "lbrow")
+            m_picking = argument;
+        else if (name == "lbfirst")
+            m_position = 1;
+        else if (name == "lbprev")
+            m_position = (std::max)(1, m_position - 20);
+        else if (name == "lbnext")
+        {
+            if (m_boardPage.total && m_position + 20 > m_boardPage.total)
+                return;
+            m_position += 20;
+        }
+        else if (name == "lbjump")
+        {
+            if (!m_boardPage.ownPosition)
+                return;
+            m_position = (std::max)(1, m_boardPage.ownPosition - 9);
+        }
+        fillLeaderboard();
+    }
+
+    // The category drop-down has no click command.
+    void updateLeaderboard()
+    {
+        if (!visible("leaderboard"))
+            return;
+        const std::string value = valueOf(m_document, "lbcategory");
+        if (value.empty() || std::atoi(value.c_str()) == m_category)
+            return;
+        m_category = std::atoi(value.c_str());
+        m_board = 0;
+        m_position = 1;
+        fillBoards();
+    }
+
+    // ---- awards ----
+
+    void fillAwards()
+    {
+        if (!m_document->GetElementById("awards"))
+            return;
+        m_awardSet = AwardSet();
+        std::string reason;
+        const bool answered = m_backend.awards(m_compare, m_awardSet, reason);
+        StatTable own;
+        std::string ignored;
+        setText("awplayer", m_backend.playerStats(m_compare, own, ignored) && !own.nick.empty() ? own.nick
+                                                                                              : m_backend.playerName());
+        m_latestAt = 0;
+        fillLatestAwards();
+        if (!answered)
+            setRows("awlatest", "<p>" + escape(reason) + "</p>");
+        else if (m_awardSet.latest.empty())
+            setRows("awlatest", "<p>Play on Battlefield 2 Ranked Servers in order to earn awards.</p>");
+
+        const auto grid = [this](const char* id, const std::vector<AwardEntry>& awards, const char* kind) {
+            std::string rml;
+            for (size_t i = 0; i < awards.size(); ++i)
+                rml += std::string("<button class=\"awardcell\" onclick=\"award ") + kind + " " + std::to_string(i)
+                     + "\">" + awardPicture(awards[i]) + "</button>";
+            setRows(id, rml);
+        };
+        grid("awmedals", m_awardSet.medals, "medal");
+        grid("awbadges", m_awardSet.badges, "badge");
+        grid("awribbons", m_awardSet.ribbons, "ribbon");
+        showAward(m_awardSet.latest.empty() ? nullptr : &m_awardSet.latest[0]);
+    }
+
+    void fillLatestAwards()
+    {
+        std::string rml;
+        for (size_t i = m_latestAt; i < m_awardSet.latest.size() && i < m_latestAt + 6; ++i)
+            rml += "<button class=\"latestcell\" onclick=\"award latest " + std::to_string(i) + "\">"
+                 + awardPicture(m_awardSet.latest[i]) + "<span>" + escape(m_awardSet.latest[i].lastDate) + "</span></button>";
+        setRows("awlatest", rml);
+    }
+
+    void showAward(const AwardEntry* award)
+    {
+        if (!award)
+        {
+            setRows("awselected", "");
+            setRows("awdesc", "");
+            return;
+        }
+        std::string name = escape(award->name);
+        if (award->owned && award->type == 0 && award->level > 1)
+            name += " x" + std::to_string(award->level);
+        std::string rml = "<span class=\"line strong\">" + name + "</span><div class=\"bigaward\">" + awardPicture(*award)
+                        + "</div>";
+        if (award->owned)
+            rml += "<span class=\"line\">LAST AWARDED  " + escape(award->lastDate) + "</span><span class=\"line\">FIRST AWARDED  "
+                 + escape(award->firstDate) + "</span>";
+        setRows("awselected", rml);
+        setRows("awdesc", "<p>" + lines(award->description) + "</p>");
+    }
+
+    void awardCommand(const Rml::String& argument)
+    {
+        const size_t space = argument.find(' ');
+        const Rml::String kind = argument.substr(0, space);
+        const size_t index = space == Rml::String::npos ? 0 : static_cast<size_t>(std::atoi(argument.c_str() + space));
+        const std::vector<AwardEntry>& list = kind == "medal" ? m_awardSet.medals : kind == "badge" ? m_awardSet.badges
+                                            : kind == "ribbon" ? m_awardSet.ribbons : m_awardSet.latest;
+        if (index < list.size())
+            showAward(&list[index]);
+    }
+
+    // COMPARE shows the player picked on a leaderboard, and the own account again.
+    void compare()
+    {
+        if (!m_compare && !m_picking)
+        {
+            popup("COMPARE", "Click a player on a leaderboard first, then press COMPARE.");
+            return;
+        }
+        m_compare = m_compare ? 0 : m_picking;
+        m_document->SetClass("comparing", m_compare != 0);
+        if (visible("unlocks"))
+            openKitPage();
+        if (visible("statistics"))
+            fillStats();
+        if (visible("awards"))
+            fillAwards();
+        if (visible("leaderboard"))
+            popup("COMPARE", "Open Kit info, Stats or Awards to see the picked player.");
     }
 
     // The list filters work on the rows that are already here.
@@ -1739,8 +1987,36 @@ private:
             fillServers();
             fillDetails(true);
         }
-        else if (name == "board")
-            fillLeaderboard(std::atoi(argument.c_str()));
+        else if (name == "compare")
+            compare();
+        else if (name == "statlines")
+        {
+            m_tabLines = argument;
+            fillStatTabs();
+        }
+        else if (name == "statupper")
+        {
+            m_tabUpper = argument;
+            fillStatTabs();
+        }
+        else if (name == "statlower")
+        {
+            m_tabLower = argument;
+            fillStatTabs();
+        }
+        else if (name.compare(0, 2, "lb") == 0)
+            leaderboardCommand(name, std::atoi(argument.c_str()));
+        else if (name == "award")
+            awardCommand(argument);
+        else if (name == "latest")
+        {
+            const int next = static_cast<int>(m_latestAt) + 6 * std::atoi(argument.c_str());
+            if (next >= 0 && next < static_cast<int>(m_awardSet.latest.size()))
+            {
+                m_latestAt = static_cast<size_t>(next);
+                fillLatestAwards();
+            }
+        }
         else if (name == "favourite")
         {
             if (m_selected >= 0 && m_selected < static_cast<int>(m_servers.size()))
@@ -1925,6 +2201,7 @@ private:
     void refreshPanels()
     {
         updatePreview();
+        updateLeaderboard();
         updateMicTest();
         updateCredits();
         const bool loggedIn = m_backend.loggedIn();
@@ -2360,6 +2637,15 @@ private:
     int                      m_mod = -1;                // the custom game chosen
     bool                     m_micTest = false;
     ULONGLONG                m_creditStart = 0;         // tick of the first frame of the credits
+    int                      m_compare = 0;             // the player shown instead of the own, or 0
+    int                      m_picking = 0;             // the player clicked on a leaderboard
+    StatTable                m_stats;
+    std::string              m_tabLines = "teamwork", m_tabUpper = "played", m_tabLower = "weapons";
+    std::vector<BoardCategory> m_categories;
+    int                      m_category = 0, m_board = 0, m_position = 1;
+    BoardPage                m_boardPage;
+    AwardSet                 m_awardSet;
+    size_t                   m_latestAt = 0;
     std::vector<std::pair<MapChoice, std::string>> m_chosen;   // the rotation: map and game mode
     int                      m_chosenAt = -1;
     int                      m_availableAt = -1;

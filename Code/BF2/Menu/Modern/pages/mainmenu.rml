@@ -148,6 +148,7 @@
         <div class="col col1">
             <h2>PLAYER NAME</h2>
             <div class="selector"><span id="kitplayer"></span></div>
+            <button class="compare" onclick="compare">COMPARE</button>
             <h3>RANK</h3>
             <div id="rankbox"></div>
             <h3>PERSONAL INFO</h3>
@@ -175,9 +176,27 @@
         </div>
     </div>
 
-    <div class="panel" id="awards">
-        <h2>AWARDS</h2>
-        <div id="awardlist" class="scroll"></div>
+    <div class="panel clear" id="awards">
+        <div class="bleft">
+            <h2>PLAYER NAME</h2>
+            <div class="selector"><span id="awplayer"></span></div>
+            <button class="compare" onclick="compare">COMPARE</button>
+            <h3>SELECTED AWARD</h3>
+            <div id="awselected"></div>
+            <h3>AWARD DESCRIPTION</h3>
+            <div id="awdesc" class="scroll"></div>
+        </div>
+        <div class="bright">
+            <h2>LATEST AWARDS</h2>
+            <div id="awlatest"></div>
+            <div class="pager"><span class="game">Battlefield 2</span><button onclick="latest -1">PREVIOUS</button><button onclick="latest 1">NEXT</button></div>
+            <h3>MEDALS</h3>
+            <div id="awmedals" class="scroll"></div>
+            <h3>BADGES</h3>
+            <div id="awbadges" class="scroll"></div>
+            <h3>RIBBONS</h3>
+            <div id="awribbons" class="scroll"></div>
+        </div>
     </div>
 
     <div class="panel split" id="singleplayer">
@@ -449,19 +468,46 @@
         <div id="creditlist" class="scroll"></div>
     </div>
 
-    <div class="panel" id="leaderboard">
-        <h2>LEADERBOARD</h2>
-        <div class="tools">
-            <button onclick="board 0">Overall</button>
-            <button onclick="board 2">Commander</button>
-            <button onclick="board 3">Teamwork</button>
+    <div class="panel clear" id="leaderboard">
+        <div class="bleft">
+            <h2>PLAYER NAME</h2>
+            <div class="selector"><span id="lbplayer"></span></div>
+            <button class="compare" onclick="compare">COMPARE</button>
+            <h3>SELECT CATEGORY</h3>
+            <select id="lbcategory"></select>
+            <h3>SELECT LEADERBOARD</h3>
+            <div id="lbboards" class="scroll"></div>
+            <h3>LEADERBOARD DESCRIPTION</h3>
+            <div id="lbdesc" class="scroll"></div>
         </div>
-        <div id="leaders" class="scroll"></div>
+        <div class="bright">
+            <h2 id="lbtitle">SCORES</h2>
+            <div id="lbtotal"></div>
+            <div id="leaders"></div>
+            <div class="pager"><button onclick="lbfirst">FIRST</button><button onclick="lbprev">PREVIOUS</button><button onclick="lbnext">NEXT</button><button class="jump" onclick="lbjump">JUMP TO PLAYER</button></div>
+            <div class="boardfoot"><span id="lbupdated"></span><span id="lbown"></span></div>
+        </div>
     </div>
 
-    <div class="panel" id="statistics">
-        <h2>STATISTICS</h2>
-        <div id="stats" class="scroll"></div>
+    <div class="panel clear" id="statistics">
+        <div class="bleft">
+            <h2>PLAYER NAME</h2>
+            <div class="selector"><span id="statplayer"></span></div>
+            <button class="compare" onclick="compare">COMPARE</button>
+            <h3>PLAYER STATS</h3>
+            <div id="statglobals"></div>
+            <div id="statrank"></div>
+            <div id="statfoes"></div>
+            <div class="boxtabs"><button class="boxtab t-teamwork" onclick="statlines teamwork">TEAMWORK</button><button class="boxtab t-combat" onclick="statlines combat">COMBAT</button></div>
+            <div id="statlines" class="scroll"></div>
+        </div>
+        <div class="bright">
+            <div class="boxtabs"><button class="boxtab t-played" onclick="statupper played">MOST PLAYED</button><button class="boxtab t-army" onclick="statupper army">ARMY STATS</button><button class="boxtab t-maps" onclick="statupper maps">MAP STATS</button></div>
+            <div id="statupper" class="scroll"></div>
+            <div class="boxtabs"><button class="boxtab t-weapons" onclick="statlower weapons">KIT EQUIPMENT</button><button class="boxtab t-vehicles" onclick="statlower vehicles">VEHICLE CATEGORY</button><button class="boxtab t-kits" onclick="statlower kits">KITS</button></div>
+            <div id="statlower" class="scroll"></div>
+            <div id="statacc"></div>
+        </div>
     </div>
 
     <div class="overlay" id="connectbox">

@@ -553,3 +553,70 @@ body.p-multiplayer .footextra { display: flex; }
 .selright { position: absolute; left: 260dp; top: 30dp; width: 408dp; }
 #selmapinfo { height: 200dp; font-family: "bf2-dynamic"; font-size: 13dp; }
 #selmapinfo p { padding: 4dp 8dp; }
+
+/* BFHQ: statistics, leaderboards and awards share a left column of 330 and a right area. */
+.bleft { position: absolute; left: 0dp; top: 0dp; width: 329dp; height: 640dp; border-right: 1dp #775d00; }
+.bright { position: absolute; left: 330dp; top: 0dp; width: 679dp; height: 640dp; }
+button.compare { display: block; width: 130dp; height: 22dp; margin: 3dp 6dp; }
+.bleft h3, .bright h3, .tile h3 { display: block; font-family: "bf2-bold"; color: #fcc425; padding: 3dp 6dp; background-color: #00000060; }
+.bleft .row, .bright .row { min-height: 18dp; font-size: 13dp; }
+.line { display: block; padding: 1dp 8dp; }
+.line.strong { color: #fcc425; }
+.row .iconcell { flex: 0 0 26dp; }
+.row img.icon { width: 24dp; height: 18dp; }
+.row img.flag { width: 20dp; height: 13dp; margin-top: 3dp; }
+
+#statrank { height: 0dp; }
+#statrank img.rank { position: absolute; left: 270dp; top: 80dp; width: 48dp; height: 48dp; }
+#statlines { height: 190dp; }
+#statupper { height: 262dp; }
+#statlower { height: 292dp; }
+#statacc { display: block; padding: 3dp 8dp; color: #fcc425; font-family: "bf2-bold"; }
+#statupper .row .num, #statlower .row .num { flex: 0 0 84dp; width: 84dp; }
+.tile { display: inline-block; width: 164dp; margin: 6dp 2dp; text-align: center; }
+.tileimage { height: 130dp; }
+.tile img.tile { display: block; width: 128dp; height: 128dp; margin: 0dp auto; }
+#statistics.on-teamwork .t-teamwork, #statistics.on-combat .t-combat, #statistics.on-played .t-played,
+#statistics.on-army .t-army, #statistics.on-maps .t-maps, #statistics.on-weapons .t-weapons,
+#statistics.on-vehicles .t-vehicles, #statistics.on-kits .t-kits { background-color: #7a7a7ad0; border-color: #d8a900; }
+
+#lbcategory { width: 317dp; height: 23dp; margin: 3dp 6dp; }
+#lbboards { height: 250dp; }
+#lbboards .row { cursor: pointer; }
+#lbdesc { height: 180dp; font-family: "bf2-dynamic"; font-size: 13dp; }
+#lbdesc p { padding: 4dp 8dp; }
+#lbtotal { display: block; text-align: right; padding: 2dp 8dp; font-family: "bf2-bold"; }
+#leaders { height: 500dp; }
+#leaders .row { cursor: pointer; min-height: 22dp; }
+#leaders .place { display: block; flex: 0 0 46dp; }
+#leaders .row .num { flex: 0 0 86dp; width: 86dp; }
+.pager { display: flex; align-items: center; padding: 4dp 6dp; }
+.pager button { width: 110dp; height: 22dp; margin-right: 6dp; }
+.pager button.jump { width: 170dp; }
+.boardfoot { display: flex; justify-content: space-between; padding: 3dp 8dp; color: #fcc425; }
+
+.bigaward { height: 150dp; text-align: center; }
+.bigaward img.award { display: block; width: 140dp; height: 140dp; margin: 4dp auto; }
+#awdesc { height: 250dp; font-family: "bf2-dynamic"; font-size: 13dp; }
+#awdesc p { padding: 4dp 8dp; }
+#awlatest { height: 116dp; }
+.latestcell { display: inline-block; width: 108dp; height: 112dp; margin: 2dp; padding: 0dp; background-color: #00000000; border-color: #00000000; text-align: center; font-size: 12dp; }
+.latestcell img.award { display: block; width: 90dp; height: 90dp; margin: 0dp auto; }
+.pager span.game { display: block; flex: 1 1 0; color: #fcc425; }
+#awmedals { height: 140dp; }
+#awbadges { height: 140dp; }
+#awribbons { height: 80dp; }
+.awardcell { display: inline-block; width: 66dp; height: 66dp; margin: 1dp; padding: 1dp; background-color: #00000000; border-color: #00000000; }
+.awardcell:hover, .latestcell:hover { background-color: #fcc42533; }
+.awardcell img.award { display: block; width: 62dp; height: 62dp; }
+#awribbons .awardcell { height: 26dp; }
+#awribbons .awardcell img.award { width: 62dp; height: 22dp; }
+img.locked { opacity: 0.35; }
+.noaward { display: block; font-size: 11dp; color: #808080; overflow: hidden; }
+
+/* Kit info: progress bar, latest awards. */
+.progress { display: block; margin: 3dp 8dp; width: 300dp; height: 8dp; border: 1dp #775d00; }
+.progress div { display: block; height: 8dp; background-color: #fcc425; }
+#latest img.award { display: inline-block; width: 90dp; height: 90dp; margin: 2dp 6dp; }
+.bleft, .bright { background-color: #292929; }
+#latest { display: block; }

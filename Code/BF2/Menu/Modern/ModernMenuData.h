@@ -21,7 +21,8 @@ void joinListed(const modernmenu::ServerRow& server, const std::string& password
 void setFavourite(const modernmenu::ServerRow& server, bool favourite);
 bool serverDetails(const modernmenu::ServerRow& server, std::vector<modernmenu::StatLine>& lines,
                    std::vector<std::vector<std::string>>& players, std::string& mapImage);
-bool leaderboard(int board, std::vector<modernmenu::ListItem>& out, std::string& reason);
+std::vector<modernmenu::BoardCategory> leaderboardCategories();
+bool leaderboard(int category, int board, int position, modernmenu::BoardPage& out, std::string& reason);
 bool readGameFile(const std::string& path, std::string& data);
 
 // ModernMenuPlay.cpp
@@ -48,7 +49,7 @@ bool login(int index, const std::string& password, bool remember);
 bool createProfile(const std::string& name);
 void logOut();
 
-bool playerStats(modernmenu::StatTable& out, std::string& reason);
+bool playerStats(int pid, modernmenu::StatTable& out, std::string& reason);
 
 // ModernMenuExtras.cpp
 std::vector<modernmenu::BindingRow> bindingRows();
@@ -75,7 +76,7 @@ void activateMod(int id);
 void modHomepage(int id);
 bool unlocks(std::vector<modernmenu::ListItem>& out, int& available, std::string& reason);
 std::string unlock(int id);
-bool awards(std::vector<modernmenu::ListItem>& out, std::string& reason);
+bool awards(int pid, modernmenu::AwardSet& out, std::string& reason);
 
 // The control map chosen on the controls page ("InfantryPlayerInputControlMap"...).
 const std::string& controlMapName();

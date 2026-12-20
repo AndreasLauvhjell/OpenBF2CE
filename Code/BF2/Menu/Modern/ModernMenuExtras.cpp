@@ -615,34 +615,6 @@ std::string unlock(int id)
     return "Unlocked.";
 }
 
-bool awards(std::vector<modernmenu::ListItem>& out, std::string& reason)
-{
-    int profile = 0;
-    ui::ISwiffHost* h = host();
-    if (!onlineId(profile, reason) || !h)
-        return false;
-    IPlayerAwards::AwardList list = IPlayerAwards::AwardList();
-    if (!h->getCachedAwards(profile, &list))
-    {
-        reason = "The statistics server did not answer.";
-        return false;
-    }
-    for (const IPlayerAwards::Award& award : list.awards)
-    {
-        const time_t when = static_cast<time_t>(award.when);
-        modernmenu::ListItem row;
-        row.id = award.id;
-        row.image = "game:Menu/External/FlashMenu/images/awards/front/AWARD_NAME_" + std::to_string(award.id)
-                  + (award.type == 1 ? "_" + std::to_string(award.level) : std::string()) + ".png";
-        row.columns = { localised(award.name, award.name.empty() ? std::to_string(award.id) : award.name),
-                        award.type == 1 ? std::to_string(award.level) : std::string(), h->formatDate(&when) };
-        out.push_back(row);
-    }
-    if (out.empty())
-        reason = "No awards yet.";
-    return true;
-}
-
 } } } }
 
 #endif

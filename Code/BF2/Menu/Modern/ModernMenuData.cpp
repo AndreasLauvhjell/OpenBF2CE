@@ -182,13 +182,6 @@ ui::IServerBrowser* browserList()
     return h ? h->getServerList(s_source) : 0;
 }
 
-const char* const kKitNames[7] = { "Anti-tank", "Assault", "Engineer", "Medic", "Spec Ops", "Support", "Sniper" };
-const char* const kKitFiles[7] = { "antitank", "assault", "engineer", "medic", "specops", "support", "sniper" };
-
-std::string rankImage(int rank)
-{
-    return "game:Menu/External/FlashMenu/images/ranks/front/rank_" + std::to_string(rank) + ".png";
-}
 
 } // namespace
 
@@ -667,29 +660,6 @@ void logOut()
     }
 }
 
-bool leaderboard(int board, std::vector<modernmenu::ListItem>& out, std::string& reason)
-{
-    ui::ISwiffHost* h = host();
-    if (!h || (board != 0 && board != 2 && board != 3))
-        return false;
-    std::unique_ptr<SwiffLeaderboardCache> cache(new SwiffLeaderboardCache());
-    h->getLeaderboard(cache.get(), board, 1);
-    const SwiffLeaderboardGroup<SwiffLeaderboardScoreRow>& group =
-        board == 0 ? cache->overall : board == 2 ? cache->commander : cache->teamwork;
-    for (const SwiffLeaderboardScoreRow& entry : group.rows)
-    {
-        modernmenu::ListItem row;
-        row.id = entry.pid;
-        row.image = rankImage(entry.playerRank);
-        row.columns = { std::to_string(entry.n), entry.nick, std::to_string(entry.values[0]),
-                        std::to_string(entry.values[1] / 3600) + " h " + std::to_string(entry.values[1] / 60 % 60) + " min" };
-        out.push_back(row);
-    }
-    if (out.empty())
-        reason = "The statistics server sent no list.";
-    return !out.empty();
-}
-
 bool readGameFile(const std::string& path, std::string& data)
 {
     std::string name = path;
@@ -715,60 +685,6 @@ bool readGameFile(const std::string& path, std::string& data)
     }
     stream->release();
     return read;
-}
-
-bool playerStats(modernmenu::StatTable& out, std::string& reason)
-{
-    IBase* base = classManager->getSingleton(std::string("ProfileManager"));
-    IProfileManager* online = static_cast<IProfileManager*>(base);
-    int id = 0;
-    if (!online || !online->isLoggedIn() || !online->getProfileId(id) || !id)
-    {
-        reason = "Statistics need a logged in online account.";
-        return false;
-    }
-    ui::ISwiffHost* h = host();
-    SwiffPlayerStatsRecord record;
-    if (!h || !h->getPlayerStatsRecord(id, record))
-    {
-        reason = "The statistics server did not answer.";
-        return false;
-    }
-    const int deaths = record.deth > 0 ? record.deth : 1;
-    char ratio[32];
-    std::snprintf(ratio, sizeof(ratio), "%.2f", static_cast<double>(record.kill) / deaths);
-    out.general = {
-        { "Player", record.nick },
-        { "Rank", localised(h->getRankName(record.rank), h->getRankName(record.rank)) },
-        { "Score", text(record.scor) },
-        { "Kills", text(record.kill) },
-        { "Deaths", text(record.deth) },
-        { "Kills per death", ratio },
-        { "Wins", text(record.wins) },
-        { "Losses", text(record.loss) },
-        { "Flags captured", text(record.cpcp) },
-        { "Heals", text(record.heal) },
-        { "Revives", text(record.rviv) },
-        { "Score per minute", record.ospm },
-        { "Last battle", record.lbtl },
-    };
-    for (int kit = 0; kit < 7; ++kit)
-    {
-        out.kits.push_back({ kKitNames[kit], record.kits[kit].time, text(record.kits[kit].kills),
-                             text(record.kits[kit].deaths) });
-        out.kitImages.push_back(std::string("game:Menu/External/FlashMenu/images/kits/kit_") + kKitFiles[kit] + ".png");
-    }
-    out.rankImage = rankImage(record.rank);
-    out.nick = record.nick;
-    out.rankName = localised(h->getRankName(record.rank), h->getRankName(record.rank));
-    out.nextRankName = localised(h->getRankName(record.rank + 1), h->getRankName(record.rank + 1));
-    out.nextRankImage = rankImage(record.rank + 1);
-    out.personal = {
-        { "Global score", text(record.scor) }, { "Enlisted", record.jond }, { "Last Battle", record.lbtl },
-        { "Commander", record.tcdr }, { "Squad Leader", record.tsql }, { "Squad Member", record.tsqm },
-        { "Lone Wolf", record.tlwf },
-    };
-    return true;
 }
 
 } } } }
