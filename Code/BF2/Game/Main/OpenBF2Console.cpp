@@ -288,3 +288,29 @@ ConsoleObjectList& openBf2ConsoleObjects()
 } // namespace dice
 
 #endif // DEDICATED
+
+#if !DEDICATED
+
+namespace dice {
+namespace hfe {
+
+namespace {
+
+const char* const kOpenBf2ConsoleTag = "openbf2.console";
+
+} // anonymous namespace
+
+// [CHOSEN, not recovered] The openbf2.* console object in the client image. Features that add a
+// client switch (openbf2.<name>) put their BF2_CONSOLE_PROPERTY lines here.
+BF2_CONSOLE_OBJECT("openbf2", 1, 0)
+
+// Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
+ConsoleObjectList& openBf2ConsoleObjects()
+{
+    return consoleBindingList(kOpenBf2ConsoleTag);
+}
+
+} // namespace hfe
+} // namespace dice
+
+#endif // !DEDICATED
