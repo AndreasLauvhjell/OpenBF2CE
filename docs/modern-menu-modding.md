@@ -245,7 +245,8 @@ The column filters are the fields `search`, `maxping`, `minplayers`, `mapfilter`
 | Command | Effect |
 |---|---|
 | `lbboard <n>`, `lbfirst`, `lbprev`, `lbnext`, `lbjump`, `lbrow <id>` | leaderboard: board, pages, your place, pick a player |
-| `compare` | show the player picked on a leaderboard, and your own account again |
+| `compare`, `comparesearch`, `comparepick <id>`, `compareadd`, `compareclose` | the compare dialog (`cmpname`, `cmplabel`, `cmpresults`) |
+| `compared -1` / `1` | go between your own account and the compared ones |
 | `statlines teamwork` / `combat`, `statupper played` / `army` / `maps`, `statlower weapons` / `vehicles` / `kits` | tabs of the statistics page |
 | `award <medal, badge, ribbon or latest> <n>`, `latest -1` / `1` | show an award; page the latest awards |
 | `pickmod <n>` | show a custom game |
@@ -290,10 +291,10 @@ Keep these ids. You can move and style the elements freely.
 | Account | `accounts`, `deletebutton`, `acchead`, `newcountry` |
 | Singleplayer | `levels`, `spmap`, `spname`, `spsize`, `spinfo` |
 | Kit page (panel `unlocks`) | `kitplayer`, `rankbox`, `personal`, `latest`, `armyname`, `soldier`, `kitname`, `kitdesc`, `weaponname`, `weaponimage`, `weapondesc`, `unlockname`, `unlockimage`, `unlockdesc`, `unlockaction` |
-| Create local | `setup-mode`, `setup-available`, `setup-chosen`, `selmap`, `selmapimage`, `selmapinfo`, `setup-name`, `setup-password`, `setup-players`, `setup-rounds`, `setup-time`, `setup-tickets`, `setup-spawn`, `setup-revive`, `setup-ff`, `setup-balance`, `setup-infantry` |
+| Create local | `setup-mode`, `setup-available`, `setup-chosen`, `selmapimage`, `selmap`, `selmapinfo`, `setup-name`, `setup-password`, `setup-players`, `setup-rounds`, `setup-time`, `setup-tickets`, `setup-spawn`, `setup-revive`, `setup-ff`, `setup-balance`, `setup-infantry` |
 | Server list | `listtitle`, `servers`, `browsing`, `details`, `servermap`, `players1`, `players2`, `detailteam1`, `detailteam2` (and the column filter fields) |
 | Panels filled when opened | `controls` (`bindcol0`, `bindcol1`, `bindcol2`), `demos` (`demolist`, `bookmarklist`, `download`), `mods` (`modlist`, `modinfo`), `credits` (`creditlist`) |
-| Statistics (panel `statistics`) | `statplayer`, `statglobals`, `statrank`, `statfoes`, `statlines`, `statupper`, `statlower`, `statacc` |
+| Statistics (panel `statistics`) | `statplayer`, `statglobals`, `statrank`, `statfoes`, `statlines`, `statupper`, `statlower` |
 | Leaderboards (panel `leaderboard`) | `lbplayer`, `lbcategory`, `lbboards`, `lbdesc`, `lbtitle`, `lbtotal`, `leaders`, `lbupdated`, `lbown` |
 | Awards (panel `awards`) | `awplayer`, `awselected`, `awdesc`, `awlatest`, `awmedals`, `awbadges`, `awribbons` |
 | Game options preview | `rotate-on`, `ch0`..`ch3`, `barl`, `barltop`, `barr`, `barrtop`, `mmworld`, `mmmap`, `mmicons`, `mmframe`, `mmtickets` |
