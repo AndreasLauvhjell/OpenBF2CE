@@ -2,6 +2,7 @@
 #include "../../Core/LoadLog.h"  // [TEMP] BF2_LOAD_LOG
 #include "GameClient.h"
 #include "../Main/ClientSettingsFile.h"   // [CHOSEN, not recovered] openbf2-clientsettings.con
+#include "../../Core/Mt/MtSwitches.h"    // openbf2.mt.tickLean
 #include "../PunkBuster/PbGlue.h"
 #include "../../Core/SimulationTickRate.h"   // [CHOSEN, not recovered] shared simulation tick-rate constants
 // [CHOSEN, not recovered] The BF2Audio engine counts its frames in 30 Hz ticks; this carries
