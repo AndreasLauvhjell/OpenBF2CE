@@ -94,7 +94,10 @@ struct Texture : Object {
     uint32_t usage = UsageSampled;
 };
 // The registers a shader reads, one bit per slot. A D3D12 backend builds its descriptor tables from this.
-struct ShaderBindings { uint32_t constants = 0, textures = 0, samplers = 0; };
+struct ShaderBindings {
+    uint32_t constants = 0, textures = 0, samplers = 0;
+    uint32_t constantSize[4] = { 0, 0, 0, 0 }; // bytes each constant buffer declares
+};
 struct Shader : Object {
     Stage stage = Stage::Vertex;
     ShaderBindings bindings;
@@ -215,6 +218,7 @@ private:
 struct DeviceDesc {
     bool debugLayer = false;
     bool software = false; // WARP
+    bool gpuValidation = false; // D3D12, with debugLayer
 };
 
 class Device {
@@ -250,5 +254,6 @@ public:
 };
 
 std::unique_ptr<Device> createD3D11Device(const DeviceDesc& desc, std::string& error);
+std::unique_ptr<Device> createD3D12Device(const DeviceDesc& desc, std::string& error);
 
 } // namespace bf2rhi

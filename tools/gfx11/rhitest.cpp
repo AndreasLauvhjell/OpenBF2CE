@@ -99,9 +99,14 @@ int main(int argc, char** argv)
 {
     DeviceDesc desc;
     desc.debugLayer = true;
-    desc.software = argc > 1 && std::strcmp(argv[1], "warp") == 0;
+    bool d3d12 = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::strcmp(argv[i], "warp") == 0) desc.software = true;
+        if (std::strcmp(argv[i], "12") == 0) d3d12 = true;
+        if (std::strcmp(argv[i], "gbv") == 0) desc.gpuValidation = true;
+    }
     std::string error;
-    std::unique_ptr<Device> device = createD3D11Device(desc, error);
+    std::unique_ptr<Device> device = d3d12 ? createD3D12Device(desc, error) : createD3D11Device(desc, error);
     if (!device) {
         std::printf("FAIL device: %s\n", error.c_str());
         return 1;
