@@ -103,6 +103,7 @@ private:
     // Uses the original fixed traversal scratch; depth must leave room for all descendants.
     void getAllObjects(Node* node, int depth);
     void getObjectsByOriginAndRadius(Node* node);
+    void getObjectsByOriginAndRadiusLoop();     // openbf2.mt.queryLoops
     void getObjectsInBoxByStartAndEndPos(Node* node);
     void getDirectionObjects(Node* node);
     // The frustum walk. Names attested from the symbolised ELF's own symbol table -

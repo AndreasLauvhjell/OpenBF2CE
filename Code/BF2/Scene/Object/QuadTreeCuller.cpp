@@ -366,7 +366,79 @@ void QuadTreeCuller::getObjects(const Vec3& centre, float radius,
     m_queryPredicator = predicator;
     m_queryOrigin = &centre;
     m_queryRadius = radius;
+    if (::dice::hfe::mt::value(::dice::hfe::mt::QueryLoops) != 0)
+    {
+        getPosAndRadiusObjectsLoop();
+        return;
+    }
     getPosAndRadiusObjects(m_root);
+}
+
+// [CHOSEN, not recovered] openbf2.mt.queryLoops: getPosAndRadiusObjects as one loop. A cell's own objects first, then
+// its children 0 to 3, each with all of its subtree, so the objects come in the same order; the tests are the same sums
+// in the same order. When the list of waiting cells is full, the recursive walk takes the children of that cell.
+void QuadTreeCuller::getPosAndRadiusObjectsLoop()
+{
+    const int kWaiting = 256;
+    Node* waiting[kWaiting];
+    int count = 0;
+    const float originX = m_queryOrigin->x;
+    const float originY = m_queryOrigin->y;
+    const float originZ = m_queryOrigin->z;
+    const float queryRadius = m_queryRadius;
+    const unsigned int generation = m_queryGeneration;
+    ObjectPredicator* const predicator = m_queryPredicator;
+    std::vector<IObject*>& out = *m_queryOut;
+    const bool distanceFirst = ::dice::hfe::mt::value(::dice::hfe::mt::QueryFast) != 0;
+    Node* node = m_root;
+    for (;;)
+    {
+        const float combinedRadius = queryRadius + node->radius;
+        const float cellX = originX - node->position.x;
+        const float cellZ = originZ - node->position.z;
+        if (!(cellX * cellX + cellZ * cellZ > combinedRadius * combinedRadius))
+        {
+            const std::list<ObjectHolder*>::iterator end = node->objects.end();
+            for (std::list<ObjectHolder*>::iterator it = node->objects.begin(); it != end; ++it)
+            {
+                ObjectHolder* const holder = *it;
+                if (holder->generation == generation)
+                    continue;
+                holder->generation = generation;
+                IObject* const object = holder->object;
+                if (!distanceFirst && predicator && !predicator->predicate(object))
+                    continue;
+                const Mat4& transform = object->getAbsoluteTransformation();
+                const float reach = queryRadius + holder->radius;
+                const float x = originX - transform.m[12];
+                const float y = originY - transform.m[13];
+                const float z = originZ - transform.m[14];
+                if (!(x * x + y * y + z * z < reach * reach))
+                    continue;
+                if (distanceFirst && predicator && !predicator->predicate(object))
+                    continue;
+                out.push_back(object);
+            }
+            if (node->children[0])
+            {
+                if (count + 4 <= kWaiting)
+                {
+                    for (int i = 3; i >= 0; --i)
+                        if (node->children[i]->count)
+                            waiting[count++] = node->children[i];
+                }
+                else
+                {
+                    for (unsigned int i = 0; i != 4; ++i)
+                        if (node->children[i]->count)
+                            getPosAndRadiusObjects(node->children[i]);
+                }
+            }
+        }
+        if (count == 0)
+            return;
+        node = waiting[--count];
+    }
 }
 
 void QuadTreeCuller::clearGetObjects()
