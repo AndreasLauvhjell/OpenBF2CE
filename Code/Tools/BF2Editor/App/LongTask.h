@@ -8,8 +8,6 @@
 //     so never changes threads.
 // A picture is the window as it was when the command started, with a progress box. The level, the session and the panels
 // are not touched by it, so the command writes the same files as without a window.
-// Measured (Strike_at_Karkand, RX 7900 XTX): a lightmap trace takes a fifth longer under a window that is visible and
-// answers Windows than under a hidden one or one that has stopped answering, with one picture a second or a hundred.
 // BF2_EDITOR_MT: task=0 runs every command as before (the window stands still); taskScripts=1 takes script lines here too.
 #ifndef BF2EDITOR_APP_LONGTASK_H
 #define BF2EDITOR_APP_LONGTASK_H

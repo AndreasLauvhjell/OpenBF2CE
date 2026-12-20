@@ -326,8 +326,23 @@ EditorApp::~EditorApp()
     m_window.destroy();
 }
 
+// Windows 11 slows the threads of a program that is visible behind another window to save power. A lightmap trace took a
+// fifth longer that way. This asks for full speed. BF2_EDITOR_MT: fullSpeed=0 leaves it to Windows.
+static void askForFullSpeed()
+{
+    if (!dice::hfe::mt::editorOption("fullSpeed", 1))
+        return;
+    PROCESS_POWER_THROTTLING_STATE power = {};
+    power.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    power.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    power.StateMask = 0;
+    if (!SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &power, sizeof(power)))
+        logLine(LogLevel::Info, "power: Windows refused full speed (error %lu)", GetLastError());
+}
+
 int EditorApp::run()
 {
+    askForFullSpeed();
     for (size_t i = 0; i < m_options.warnings.size(); ++i)
         logLine(LogLevel::Warning, "%s", m_options.warnings[i].c_str());
 
