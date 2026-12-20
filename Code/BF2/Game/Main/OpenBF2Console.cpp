@@ -38,6 +38,8 @@
 #include "../../Core/TickWindowSettings.h"
 #include "../../Core/TickWindowSettings.h"   // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes
 #include "../../Core/VehicleAbilitySettings.h"   // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.*
+#include "../../Core/PerfCache.h"   // openbf2.perf.cache.*
+#include "../../Core/Mt/MtSwitches.h"   // openbf2.mt.*
 
 #if DEDICATED
 
