@@ -210,6 +210,27 @@ inline void initialise(Table& t)
 {
     std::memset(&t, 0, sizeof(t));
     t.value[FramesInFlight] = 2;
+#if !DEDICATED
+    // [CHOSEN, not recovered] The client starts with the measured setup (004 and Z test bats, 2026-12-19/20): render thread
+    // (render 6) with its frame packet and rings, job workers by core count (-1 = auto). Without these the game thread drew
+    // itself unless BF2_MT was set. Each one stays a live switch (openbf2.mt.<name>) and BF2_MT still overrides it.
+    // The server keeps workers 0: it was measured that way.
+    t.value[Packet] = 1;
+    t.value[Render] = 6;
+    t.value[Workers] = -1;
+    t.value[NametagUpdate] = 1;
+    t.value[TerrainCullEarly] = 1;
+    t.value[ObjectsEarly] = 1;
+    t.value[RingObjects] = 1;
+    t.value[RingUpdate] = 1;
+    t.value[RingWeather] = 1;
+    t.value[RingUndergrowth] = 1;
+    t.value[RingParticles] = 1;
+    t.value[RingTerrain] = 1;
+    t.value[RingSafe] = 2;
+    t.value[RingView] = 1;
+    t.value[RingNametags] = 1;
+#endif
     t.value[RingExtractAsync] = 1;
     t.value[TerrainPrefill] = 1;
     t.value[CullJobs] = 1;
