@@ -966,8 +966,10 @@ bool BF2Engine::init(const std::string& commandLine)
     io::mainConsole->runFullAccess("Init.con", "", "", "", "", "", "", "", "",
                                    io::Console::ignoredString_);   // +0x2C
     // [CHOSEN, not recovered] OpenBF2 client settings of the mod, after its Init.con.
+#if !DEDICATED
     if (!isDedicated())
         client_settings_file::run();
+#endif
 
     // 0x40C9EB..0x40C9FD: the PunkBuster server glue, then the PB_ console pre-dispatch hook.
     PbServerInitialize();
