@@ -907,7 +907,7 @@ static int __stdcall bf2Main(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR
 }
 
 #if defined(_WIN32) && !DEDICATED
-// [CHOSEN, not recovered] 005 multithreading: the __try in bf2WinMain only covers the main thread's stack.
+// [CHOSEN, not recovered] multithreading: the __try in bf2WinMain only covers the main thread's stack.
 // An unhandled exception on the render thread or a job worker reaches this filter instead (an exception on the main
 // thread is handled by that __try and never gets here). It names the thread and writes the same minidump.
 static const wchar_t* s_threadCrashDumpBase;
@@ -976,7 +976,7 @@ static int bf2WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
         const wchar_t* dumpFileName = crashDumpFileName(getCrashDumpDirectory());
 #if defined(_WIN32) && !DEDICATED
         s_threadCrashDumpBase = dumpFileName;
-        SetUnhandledExceptionFilter(threadCrashFilter);     // [CHOSEN] threads other than main (005)
+        SetUnhandledExceptionFilter(threadCrashFilter);     // [CHOSEN] threads other than main ()
 #endif
         //  installs the SEH scope before the single call at 0x4017DE.
         __try

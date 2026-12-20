@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] 004H "labelmove": centred text starts at ceil((width - lineWidth) / 2 + x), so a
+// [CHOSEN, not recovered] "labelmove": centred text starts at ceil((width - lineWidth) / 2 + x), so a
 // recorded name can be moved exactly only with the steps retail would take. The centred style notes the two
 // numbers while it paints; Bf2MenuMapNode reads them after it recorded a label.
 

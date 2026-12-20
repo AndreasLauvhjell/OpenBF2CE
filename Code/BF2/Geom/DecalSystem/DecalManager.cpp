@@ -4,7 +4,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "DecalManager.h"
-#include "../../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
+#include "../../RendDX9/AtomicRef.h"      // render 4: locked reference counts
 #include "DecalTemplate.h"
 
 #include "../../RendDX9/RendDX9Base.h"                // readBoolSetting, readStringSettingDefault
@@ -47,7 +47,7 @@ extern const unsigned int IID_IDecalManager = 820018u;
 
 namespace {
 
-// 005 render 4: the draw thread collects the active decals (iterates m_activeInstances) while the game thread adds decals and
+// render 4: the draw thread collects the active decals (iterates m_activeInstances) while the game thread adds decals and
 // updates them (insert, erase, vertex writes). One lock for the active set; held by addInstance, update and collectDecals.
 // Decal records created or written outside these calls are not covered.
 std::recursive_mutex& decalMutex()

@@ -152,7 +152,6 @@ public:
     // sub_1004D280: every bound parameter of one vector, resolved through the block's registry to
     // its holder and dispatched through the holder's slot 0 (the typed apply).
     void applyParameterVector(void* block, const std::vector<RaBoundParameter>& parameters, RaDirectSet* bindings);
-    void verifyDirect(RenderQueueEntry* entry);     // [TEMP]
 
     void*                m_vptr;                     // +0x000
     void*                m_queue;                    // +0x004
@@ -223,7 +222,7 @@ void raLightingParametersDestroy(void* storage);
 void raObjectParametersConstruct(void* storage);
 void raObjectParametersDestroy(void* storage);
 
-// [CHOSEN, not recovered] 005 step 3: copies every value of one object block into another constructed one (the
+// [CHOSEN, not recovered] copies every value of one object block into another constructed one (the
 // frame packet owns such copies). Holders keep the destination's own binder tables.
 void raObjectParametersAssignValues(void* destination, const void* source);
 
@@ -403,7 +402,7 @@ void textureSlotAssign(void*& slot, IUnknown* incoming);
 // other index is a fixed table queue (RSMTTransparency .. RSMTDelta1PersonTransparency).
 void renderQueueEnqueue(RenderQueueEntry* entry, bool transparent, bool firstPerson, bool deltaPass);
 
-// [CHOSEN, not recovered] 005 step 3 (openbf2.mt.packet 1): after the object draw built every queue and before the first
+// [CHOSEN, not recovered] (openbf2.mt.packet 1): after the object draw built every queue and before the first
 // flush, give each queued entry its own copy of the object block it points at, so the flush no longer reads live objects.
 void renderPacketExtractQueues();
 // Called when the frame's entry pool is reset: the packet of this frame is over.

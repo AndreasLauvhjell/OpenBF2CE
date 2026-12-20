@@ -1,7 +1,7 @@
 // Path [INFERRED], class descriptor at BF2.exe 0x935348 attests
 // dice::hfe::menu::Ref2System. Client-PE recovery; no dedicated ELF counterpart.
 #include "Ref2System.h"
-#include "../Core/Mt/HudLock.h"          // 005 render 4: paint and update of the HUD tree exclude each other
+#include "../Core/Mt/HudLock.h"          // render 4: paint and update of the HUD tree exclude each other
 #if !DEDICATED
 #include "../Math/Mat4.h"
 #include "../Core/ClassManager.h"

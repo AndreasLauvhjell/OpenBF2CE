@@ -3,7 +3,7 @@
 #define BF2_RENDDX9_DICEEFFECT_H
 
 #include "../../RendDX9Abi/D3dx9Sdk.h"
-#include "AtomicRef.h"      // 005 render 4: locked reference counts
+#include "AtomicRef.h"      // render 4: locked reference counts
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/PluginEntry.h"

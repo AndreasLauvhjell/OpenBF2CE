@@ -644,8 +644,6 @@ struct PrefillEntry
 
 std::vector<PrefillEntry>  s_prefillEntries;
 std::vector<TerrainSample> s_prefillSamples;
-unsigned long long         s_prefillUsed = 0;
-unsigned long long         s_prefillMissed = 0;
 std::size_t                s_prefillCursor = 0;         // the pass meets the entries in the order they were noted
 // openbf2.mt.terrainAside: entries [0, ready) are complete. The send thread writes it, the game thread reads it.
 std::atomic<std::size_t>   s_prefillReady(0);
@@ -675,7 +673,6 @@ void prefillJob(void* context, unsigned begin, unsigned end)
 // openbf2.mt.terrainAside, on the send thread: reads the copied transforms, the mesh vertices and the heightmap only.
 void prefillAside(void* context)
 {
-    const ::dice::hfe::mt::TraceScope trace("terrain lookups");        // [TEMP]
     const IHeightmapCluster* const constCluster = static_cast<const IHeightmapCluster*>(context);
     IHeightmapCluster* const cluster = const_cast<IHeightmapCluster*>(constCluster);
     for (std::size_t e = 0; e < s_prefillEntries.size() && !s_prefillStop.load(std::memory_order_relaxed); ++e)
@@ -828,12 +825,6 @@ void terrainPrefillClear()
     s_prefillSamples.clear();
 }
 
-void terrainPrefillTakeCounts(unsigned long long& used, unsigned long long& missed)
-{
-    used = s_prefillUsed;
-    missed = s_prefillMissed;
-    s_prefillUsed = s_prefillMissed = 0;
-}
 
 // Collects hull terrain/water contacts, updates submersion and applies root-body buoyancy.
 // Requires an enabled response, permitted collision group and LOD 1. dt is unused.
@@ -979,14 +970,12 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
     const float* vertices = static_cast<const float*>(mesh->getVertexVector(1));   // slot 17
     int firstVertex = 0;
     const bool clearPart = samples && prefillClear(*prefill, m, position, vertices);
-    const bool checkClear = clearPart && ::dice::hfe::mt::value(::dice::hfe::mt::TerrainAside) >= 2;   // [TEMP] self check
-    if (clearPart && !checkClear)
+    if (clearPart)
     {
         // openbf2.mt.terrainAside: no vertex makes a contact, so the loop would only leave these two values.
         if (testVertices)
             material = mesh->getMaterialForVertex(1, vertexCount - 1) & 0xFFFF;
         lowestY = prefill->result.lowestY;
-        s_prefillUsed += static_cast<unsigned long long>(vertexCount);
         firstVertex = vertexCount;
     }
     for (int i = firstVertex; i < vertexCount; ++i)
@@ -1009,12 +998,10 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
                 surface = samples[i].surface;
                 normal = samples[i].normal;
                 surfaceMaterial = samples[i].material;
-                ++s_prefillUsed;
             }
             else
             {
                 surface = cluster->getHeightAndNormalInWorldCoords(world.x, world.z, normal, surfaceMaterial);
-                ++s_prefillMissed;
             }
             if (material == 7000)
             {
@@ -1060,15 +1047,6 @@ void ResponsePhysics::checkVsTerrain(float /*dt*/)
         }
         if (lowestY > world.y)
             lowestY = world.y;
-    }
-
-    if (checkClear)     // [TEMP] terrainAside 2: the loop ran although the part is clear; it must have found the same
-    {
-        static unsigned long long s_checked = 0, s_wrong = 0;
-        if (contactCount != 0 || intersecting || std::memcmp(&lowestY, &prefill->result.lowestY, sizeof(float)) != 0)
-            ++s_wrong;
-        if (++s_checked % 200000 == 0)
-            std::fprintf(stderr, "[TEMP terrainAside] clear parts checked %llu, different %llu\n", s_checked, s_wrong);
     }
 
     // 7. the water

@@ -36,7 +36,6 @@
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Core/System.h"
 #include "../Core/SettingsRepostitory.h"
-#include "../Core/FrameTiming.h"              // [TEMP] split probe 2
 #if !defined(_M_IX86)
 #include <cmath>
 #endif
@@ -139,11 +138,8 @@ std::string requestInUseMessage(int type)
 bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
 {
     if (menuLogic) return false;
-    namespace ft = ::dice::hfe::frametiming;   // [TEMP] split probe 2
-    long long tempProbe = ft::probeStart();   // [TEMP]
     // [CHOSEN, not recovered] Issue #33: map/crosshair updates see the current projection.
     if (ref2System) ref2System->refreshHudLayout();
-    ft::probeSince(ft::PrHpLayout, tempProbe);   // [TEMP]
     // Retail maps m_field15c to the Falcon's mouse mode here (ds:0x978FC4); it is archived with the
     // device (Code/Archive/NovintFalcon).
 
@@ -171,20 +167,14 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
             }
         }
         if (ref2System) {
-            tempProbe = ft::probeStart();   // [TEMP]
             if (hudMap) {
                 updateMapPosition(player, direction);
                 hudMap->update(delta);            // +E0 77C330 - was dispatchMapUpdate
             }
-            tempProbe = ft::probeSince(ft::PrHpMap, tempProbe);   // [TEMP]
             if (hudAmmo) hudAmmo->update(delta);
-            tempProbe = ft::probeSince(ft::PrHpAmmo, tempProbe);   // [TEMP]
             if (hudVehicleInformation) hudVehicleInformation->update(delta);
-            tempProbe = ft::probeSince(ft::PrHpVehicle, tempProbe);   // [TEMP]
             ref2System->update(delta);
-            tempProbe = ft::probeSince(ft::PrHpRef2, tempProbe);   // [TEMP]
             if (hudChat) hudChat->update(delta);
-            ft::probeSince(ft::PrHpChat, tempProbe);   // [TEMP]
             if (m_field104->getBool("ShowRankUpIcon") && subtractTimer(m_field234, delta, false))
                 m_field104->setBool("ShowRankUpIcon", false);
             if (m_field104->getBool("ShowMedalIcon") && subtractTimer(m_field238, delta, false))
@@ -193,12 +183,9 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
                 m_field104->setBool("IngameHelpShow", false);
         }
         if (!m_field0bf || gameLogic->getGameStatus() == 4) {
-            tempProbe = ft::probeStart();   // [TEMP]
             updateModeWidgets(delta);
-            tempProbe = ft::probeSince(ft::PrHpModes, tempProbe);   // [TEMP]
             updateNotifications(delta);
             tickChatHook(delta);
-            ft::probeSince(ft::PrHpNotify, tempProbe);   // [TEMP]
         }
         if (m_field2f5) m_field2f8 = delta + m_field2f8;
         if (getMode() == 25) {

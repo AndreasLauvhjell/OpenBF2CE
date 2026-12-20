@@ -159,10 +159,8 @@ void Bf2TextNode::paintSelf(System* system, const NodeState* state, const Rect* 
     if (cache.valid && cache.key == key && drawer->replayRecording(cache.recording))
     {
         const_cast<Rect*>(bounds)->y += 1.0f;           // the base painter leaves the rect shifted
-        hfe::perfcache::skipped(hfe::perfcache::TextNodes);
         return;
     }
-    hfe::perfcache::done(hfe::perfcache::TextNodes);
     // Record only a text that stayed the same for one paint; a changing number is never replayed.
     if (cache.seen != key)
     {

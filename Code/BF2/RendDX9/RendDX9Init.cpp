@@ -46,8 +46,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include "../Core/Mt/MtSwitches.h"
-#include "../Core/Mt/RenderThread.h"   // [TEMP] 005 step 4b: openbf2.mt.render 3 needs a multithreaded device
-#include "DeviceStream.h"    // openbf2.mt.deviceThread
+#include "../Core/Mt/RenderThread.h"   // openbf2.mt.render 3 needs a multithreaded device
 
 namespace dice {
 namespace hfe {
@@ -993,7 +992,6 @@ bool createPrimaryD3DDevice(void* renderer)
         }
     }
 
-    b->device = deviceStreamWrap(b->device);        // [CHOSEN, not recovered] openbf2.mt.deviceThread
 
     // GetSwapChain is IDirect3DDevice9 vtable +56 (slot 14). The original checks `>= 0`, i.e.
     // succeeded, not `== D3D_OK`.
@@ -1079,7 +1077,6 @@ bool createD3DDeviceAndSwapChains(void* renderer)
         }
     }
 
-    b->device = deviceStreamWrap(b->device);        // [CHOSEN, not recovered] openbf2.mt.deviceThread
 
     // IDirect3DDevice9::GetSwapChain - vtable +56, slot 14.
     IDirect3DSwapChain9* swapChain0 = 0;
@@ -2001,7 +1998,7 @@ void noteResetSuccess(RendDX9Base* b)
 
 bool resetDevice(void* renderer)
 {
-    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // 005 render 4: never reset under a running draw
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // render 4: never reset under a running draw
     textureSlotsDropSpares();                                              // openbf2.mt.textureRefs
     RendDX9Base* const b = baseOf(renderer);
     const HRESULT hr = b->device->Reset(&b->pp);
@@ -2036,7 +2033,7 @@ bool resetDevice(void* renderer)
 
 bool handleLostDevice(void* renderer)
 {
-    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // 005 render 4: never reset under a running draw
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // render 4: never reset under a running draw
     RendDX9Base* const b = baseOf(renderer);
     DeviceLostResetList& list = b->deviceLostList;
 
@@ -2502,7 +2499,7 @@ void constructD3DHalf(void* renderer)
     // which is exactly why the puredevice retry in createPrimaryD3DDevice exists.
     b->deviceType    = static_cast<unsigned int>(readIntSetting("GSDeviceType", 1));
     b->behaviorFlags = static_cast<unsigned int>(readIntSetting("GSDeviceBehavior", 80));
-    // [CHOSEN, not recovered] 005 step 4b: openbf2.mt.render 3 lets present and the fence run on the render thread while
+    // [CHOSEN, not recovered] openbf2.mt.render 3 lets present and the fence run on the render thread while
     // the game thread keeps using the device, so the device must serialise its calls (D3DCREATE_MULTITHREADED, 0x04).
     if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 3)
         b->behaviorFlags |= 0x04u;

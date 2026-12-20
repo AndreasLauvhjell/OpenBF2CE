@@ -1,12 +1,11 @@
 // [CHOSEN, not recovered] OpenBF2 multithreading layer, live switches. Console: openbf2.mt.<name> <int>.
-// Every value 0 is the old single-thread path (behaviour of build 004M). Values change at a frame boundary: code
+// Every value 0 is the old single-thread path (behaviour of build ). Values change at a frame boundary: code
 // reads a switch once per frame through snapshot() and keeps that value until the next frame.
 //
 // BF2_MT sets the start values: BF2_MT=packet=1,render=2 (names as in itemName, comma separated).
 //
 // BF2.exe and RendDX9.dll are separate images. The first image that calls table() allocates the shared table and
 // publishes its address in the process environment, as Core/PerfCache.h does.
-// Plan: META\notes\performance\multithreading-plan-2026-12-16.md
 #ifndef CORE_MT_MTSWITCHES_H
 #define CORE_MT_MTSWITCHES_H
 
@@ -38,7 +37,7 @@ namespace mt {
 
 enum Item
 {
-    Log = 0,            // 0|1  one [mt] log line per 10 s (BF2_MT_LOG names the file)
+    Log = 0,            // unused (kept so the item numbers do not move)
     ViewUpdate,         // 0|1  step 2: the update work of renderFrame runs in its own stage before render
     Packet,             // 0|1  step 3: draw from a FramePacket on the calling thread
     Render,             // 0|1|2|3|4|5  step 4: 5 = like 4, but only the shadow-map pass must finish before the poses are restored (the rest of the draw overlaps the tick); 4 = the whole draw overlaps the next game tick (experimental); 2 = the draw stage runs on the render thread (caller waits); 3 = also present and the GPU fence overlap the next game tick (needs a multithreaded device, set at start)
@@ -111,7 +110,6 @@ enum Item
     FenceLimit,         // 0|1  client: the wait for the graphics card after a frame ends after 1 s without an answer, instead of never (default 1)
     WorldBeside,        // 0|1  client, with listJob, listStages and overgrowthList: the draw flushes the world queues while the plants are recorded and draws the plants after them (default 1)
     FrameRest,          // 0|1  client, with frameValues and tailOverlap: the draw gets post-processing, the sun flare and the light colours as values of its own frame (default 1)
-    DeviceThread,       // 0|1  client, render 6: the Direct3D calls of the draw are made by the thread bf2-device (default 0: under test)
     FewCores,           // 0|1  client: with one physical core the spare thread (lists, HUD, extract, tail) is off (default 1)
     DeviceRestore,      // 0|1  client: a lost graphics device is restored by the game thread between two frames, not by the thread that presents (default 1; 0 hangs)
     PassLights,         // 0|1  client, with passEarly: also in frames with point or spot lights, when everything of the previous draw that reads them is a finished list (default 1)
@@ -134,29 +132,10 @@ inline const char* itemName(int item)
 {
     static const char* const names[ItemCount] = { "log", "viewUpdate", "packet", "render", "pacing",
                                                   "framesInFlight", "workers", "domain", "shuffle", "nametagUpdate", "terrainCullEarly", "objectsEarly", "ringObjects", "ringUpdate", "ringWeather", "ringUndergrowth", "ringParticles", "ringTerrain", "ringSafe", "ringView", "ringNametags", "ringExtractAsync", "terrainPrefill", "cullJobs", "passJobs", "interpJobs", "lazyScope", "maskJobs", "tickAlign",
-                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "deviceThread", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead", "drawLean" };
+                                                  "animJobs", "objectJobs", "tailJobs", "worldAnimJobs", "aiThread", "interpFast", "shadowEarly", "abilityTicks", "terrainAside", "passEarly", "tailOverlap", "playerFrameOnce", "masksBeside", "spawnGroupTicks", "effectInputs", "historyAsync", "materialTable", "queryFast", "targetTicks", "groupMasksAside", "triggerTicks", "queueList", "hudJob", "frustumMemo", "shadowFresh", "frameValues", "nametagFrame", "shadowList", "decalList", "particleList", "skyList", "roadList", "packetMaterials", "terrainList", "listJob", "grassList", "overgrowthList", "phaseEarly", "listAhead", "listStages", "directParams", "fenceLimit", "worldBeside", "frameRest", "fewCores", "deviceRestore", "passLights", "textureRefs", "streamClock", "cullLoops", "passSlices", "heightClock", "tagCamera", "clientTriggers", "tickLean", "tagParked", "fastStart", "loadAhead", "drawLean" };
     return names[item];
 }
 
-// [TEMP] One piece of work on one thread. Names are string literals.
-struct TraceEvent
-{
-    const char*   name;
-    unsigned long thread;
-    long long     start, end;       // nowNs()
-};
-struct TraceBuffer
-{
-    enum { Capacity = 4096 };
-    std::atomic<int>      on;       // 1 while a short capture runs
-    std::atomic<unsigned> count;    // events offered; above Capacity they are dropped
-    TraceEvent            events[Capacity];
-};
-struct TraceThread
-{
-    unsigned long id;
-    const char*   name;
-};
 
 struct Table
 {
@@ -177,13 +156,6 @@ struct Table
     alignas(64) std::atomic<int> drawPhase;
     // openbf2.mt.shadowEarly: 1 = the posted draw stops after the shadow maps (phase 1) until the game thread opens the gate.
     std::atomic<int> drawGate;
-    // render 6 (frame ring): nanoseconds the game thread spent in the early cull, and waiting for the previous draw, since the last log line.
-    alignas(64) std::atomic<long long> drawNs[7];     // [TEMP] Q2 draw thread: start to phase 1, phase 1 to 2, phase 2 to end, present+fence, idle before the draw, whole drawStage, draws
-    alignas(64) std::atomic<long long> extractCount[4];   // [TEMP] Q2 packet extract per frame: entries, object blocks copied, bone arrays copied, extract calls
-    alignas(64) std::atomic<long long> extractAsyncNs[2];   // [TEMP] async extract: sweep time on its thread, game thread wait
-    alignas(64) std::atomic<long long> ringSplitNs[8];   // [TEMP] Q2: ring early phase split (cull, update, weather, lights, object pass, extract, nametags, particles+terrain)
-    alignas(64) std::atomic<long long> ringCullNs;
-    std::atomic<long long> ringWaitNs;
     // RendDX9.dll has its own copy of every static in these headers. What both modules must share is here.
     // The job pool and the game thread belong to the program module (JobPool.h sharedParallelFor).
     std::atomic<int> poolWorkers;
@@ -194,16 +166,7 @@ struct Table
     // Above 0 while several threads run engine code that is normally serial (the object pass jobs). Lazy caches then
     // take their lock, and the measurement tables are left alone.
     alignas(64) std::atomic<int> parallelRegion;
-    alignas(64) std::atomic<long long> passCount[4];    // [TEMP] object pass jobs: passes, objects, objects drawn by the game thread, serial passes
     int localServer;                    // 1 when this process also simulates the server (set by the program module)
-    // [TEMP] timers of AnimProbe.h.
-    alignas(64) std::atomic<long long> probeNs[16];
-    std::atomic<long long> segNs[24];
-    long long segLast;                  // game thread only; 0 = not inside the render block
-    // [TEMP] Core/Mt/JobTrace.h: which thread did what, and when. Null without a trace log.
-    std::atomic<TraceBuffer*> trace;
-    TraceThread traceThreads[32];
-    std::atomic<int> traceThreadCount;
 };
 
 inline void initialise(Table& t)
@@ -283,7 +246,6 @@ inline void initialise(Table& t)
     t.value[WorldBeside] = 1;
     t.value[FrameRest] = 1;
     t.value[HudJob] = 1;
-    t.value[DeviceThread] = 0;
     t.value[Domain] = 1;
     t.value[FewCores] = 1;
     t.value[DeviceRestore] = 1;
@@ -401,77 +363,7 @@ inline void setDrawInFlight(bool on)
 }
 /// Called by the draw when it has finished the part that reads the game objects' poses (the shadow-map pass).
 inline long long nowNs() { return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-// [TEMP] Job trace. Off (the normal state between two captures): one or two loads.
-inline bool tracing()
-{
-    const TraceBuffer* const t = table().trace.load(std::memory_order_acquire);
-    return t && t->on.load(std::memory_order_acquire) != 0;
-}
-inline unsigned long traceThreadId()
-{
-#if defined(_WIN32)
-    return GetCurrentThreadId();
-#else
-    return 0;
-#endif
-}
-inline void traceSpan(const char* name, long long start, long long end)
-{
-    TraceBuffer* const t = table().trace.load(std::memory_order_acquire);
-    if (!t || !t->on.load(std::memory_order_acquire) || end <= start)
-        return;
-    const unsigned i = t->count.fetch_add(1, std::memory_order_relaxed);
-    if (i >= TraceBuffer::Capacity)
-        return;
-    TraceEvent& e = t->events[i];
-    e.name = name;
-    e.thread = traceThreadId();
-    e.start = start;
-    e.end = end;
-}
-/// A piece of work that ends now and took ns.
-inline void traceEnding(const char* name, long long ns)
-{
-    if (!tracing())
-        return;
-    const long long now = nowNs();
-    traceSpan(name, now - ns, now);
-}
-inline void traceNameThread(const char* name)
-{
-    Table& t = table();
-    const int i = t.traceThreadCount.fetch_add(1, std::memory_order_acq_rel);
-    if (i >= 32)
-        return;
-    t.traceThreads[i].id = traceThreadId();
-    t.traceThreads[i].name = name;
-}
-class TraceScope
-{
-public:
-    explicit TraceScope(const char* name) : m_name(name), m_start(tracing() ? nowNs() : 0) {}
-    ~TraceScope() { if (m_start) traceSpan(m_name, m_start, nowNs()); }
-private:
-    TraceScope(const TraceScope&);
-    TraceScope& operator=(const TraceScope&);
-    const char* m_name;
-    long long   m_start;
-};
 
-inline void addDrawNs(int slot, long long ns) { table().drawNs[slot].fetch_add(ns, std::memory_order_relaxed); }
-inline void addExtractCount(int slot, long long n) { table().extractCount[slot].fetch_add(n, std::memory_order_relaxed); }
-inline void addRingSplit(int slot, long long ns)
-{
-    static const char* const names[8] = { "cull", "sky+light+decal", "weather+undergrowth", "light prep", "object pass", "extract", "nametags", "particles+terrain" };
-    traceEnding(names[slot & 7], ns);
-    table().ringSplitNs[slot & 7].fetch_add(ns, std::memory_order_relaxed);
-}
-inline void addRingNs(bool wait, long long ns)
-{
-    if (wait)
-        traceEnding("wait for the draw", ns);
-    (wait ? table().ringWaitNs : table().ringCullNs).fetch_add(ns, std::memory_order_relaxed);
-}
 /// The phase only rises during a draw: the thread that builds the lists may report a later one than the draw itself.
 inline void setDrawPhase(int phase)
 {
@@ -500,7 +392,7 @@ inline bool onOverlappedDrawThread()
 #endif
 }
 
-/// True on the thread that paints the HUD into a list (openbf2.mt.hudJob). The [TEMP] logging tables belong to the game thread.
+/// True on the thread that paints the HUD into a list (openbf2.mt.hudJob). The logging tables belong to the game thread.
 inline bool& onHudJob()                     { static thread_local bool flag = false; return flag; }
 
 /// The files that the main thread will open next, in order (openbf2.mt.loadAhead, IO/File/ZipAhead.h). Main thread only; the

@@ -8,7 +8,6 @@
 #include "../Objects/ActiveObjectArithmetic.h"
 #include "../../Core/Mt/SendOverlap.h"     // openbf2.mt.aiThread
 #include "../../Core/Mt/MtSwitches.h"      // inParallelRegion
-#include "../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 
 #include "../../Core/Debug.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -4805,13 +4804,11 @@ void Player::update(float deltaTime)
         {
             if (abilityDue(getId(), deltaTime))
             {
-                const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeAbility);   // [TEMP]
                 updateAbility(deltaTime);                 // deltaTime is unused by the body
             }
             m_closeMineCheckTimer -= deltaTime;
             if (m_closeMineCheckTimer <= 0.0f)
             {
-                const ::dice::hfe::serverstats::ScopedTime timer(::dice::hfe::serverstats::TimeMines);     // [TEMP]
                 updateIsCloseToMine(deltaTime);
                 m_closeMineCheckTimer = 0.2f;
             }
@@ -5448,8 +5445,6 @@ bool Player::setVehicle(world::IObject* vehicle, int seat)
 
     if (!_setVehicle(vehicle, seat))                                  // always true - see above
         return false;
-    if (getIsAIPlayer())   // [TEMP]
-        ::dice::hfe::serverstats::note(::dice::hfe::serverstats::SeatChange, getId());
 
     m_inputId = seat;                                                 // +0x98 (again)
     clearObjectList();

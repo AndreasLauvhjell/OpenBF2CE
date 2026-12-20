@@ -105,7 +105,7 @@ public:
 
 
 // Iterates a by-value copy of the host's seat map (the std::map getPcos() answers) in key order.
-// [CHOSEN, not recovered] 004C openbf2.perf.cache.nametags: the walk only reads, so it uses the host's map
+// [CHOSEN, not recovered] openbf2.perf.cache.nametags: the walk only reads, so it uses the host's map
 // in place instead of allocating a copy for every player tag.
 
 class NametagSeatCopy
@@ -115,14 +115,12 @@ public:
         : m_seats(0)
     {
         namespace pc = ::dice::hfe::perfcache;
-        if (pc::on(pc::NameTags) && !pc::verify())
+        if (pc::on(pc::NameTags))
         {
-            pc::skipped(pc::NameTags);
             m_seats = pco->getPcos();                                          // +0x60
         }
         else
         {
-            pc::done(pc::NameTags);
             m_copy.reset(new SeatMap(*pco->getPcos()));
             m_seats = m_copy.get();
         }
@@ -162,8 +160,6 @@ void NametagManager::update()
 {
     if (!m_bufferingEnabled)
         return;
-    namespace ft = ::dice::hfe::frametiming;   // [TEMP] split probe 3
-    long long tempProbe = 0;   // [TEMP] the split costs 20 us a frame: ft::probeStart() to measure again
     s_viewerCamera.valid = false;
 
     IGame* const gameSingleton = static_cast<IGame*>(
@@ -200,7 +196,6 @@ void NametagManager::update()
     rendmath::frustumAssign(m_frustum, *view->getFrustumPtr());                                      // +0x74
     rendmath::frustumSetPerspective(m_frustum, m_frustum.getFov(), m_frustum.m_aspect, 0.0f,
                                     2000.0f, m_frustum.m_transformation);   // PE 0x1007A460
-    tempProbe = ft::probeSince(ft::PrNtPre, tempProbe);   // [TEMP]
 
     for (NametagItemMap::iterator it = m_items.begin(); it != m_items.end(); ++it)
     {
@@ -208,7 +203,6 @@ void NametagManager::update()
 
         tickItemTimer(item);                                                 // 0x1012CB00, inlined
         updateItemPosition(item);                                            // 0x1012E8D0, inlined
-        tempProbe = ft::probeSince(ft::PrNtPosition, tempProbe);   // [TEMP]
 
         if (item->m_type != TTPlayer
             || isPrimaryOccupant(static_cast<PlayerNametagItem*>(item)->m_player.get()))
@@ -223,7 +217,6 @@ void NametagManager::update()
             if (!(item->m_flags & NIF_PrimaryOccupant))
             {
                 parkTransformation(m_transformations[item->m_type], item->m_slot);
-                tempProbe = ft::probeSince(ft::PrNtView, tempProbe);   // [TEMP]
                 continue;
             }
             frustum = dx9rend::rendererGetRenderView()->getFrustumPtr();    // +0x48, +0x74
@@ -256,16 +249,12 @@ void NametagManager::update()
             if (!callPending)
             {
                 parkTransformation(m_transformations[item->m_type], item->m_slot);
-                tempProbe = ft::probeSince(ft::PrNtView, tempProbe);   // [TEMP]
                 continue;
             }
         }
-        tempProbe = ft::probeSince(ft::PrNtView, tempProbe);   // [TEMP]
-        ft::probeCount(ft::PrNtShownCount);   // [TEMP]
 
         updateItemFade(item);                                                // 0x1012EF90, inlined
         updateItemSelection(item);
-        tempProbe = ft::probeSince(ft::PrNtFade, tempProbe);   // [TEMP]
 
         // the slot's transformation
         const double fade = item->m_fade.m_value;                            // [ebp-10h]
@@ -283,19 +272,15 @@ void NametagManager::update()
         {
             parkTransformation(m_transformations[item->m_type], item->m_slot);
         }
-        tempProbe = ft::probeSince(ft::PrNtProject, tempProbe);   // [TEMP]
 
         updateLocalVehicleSeats(item);
-        tempProbe = ft::probeSince(ft::PrNtSeats, tempProbe);   // [TEMP]
 
         if (item->m_dirty && fade > 0.01)
         {
-            ft::probeCount(ft::PrNtRebuildCount);   // [TEMP]
             rebuildItemText(item);
         }
         else if (item->m_arrowMode != arrowModeBefore)
             m_renderers[item->m_type].bufferItem(item, true);
-        tempProbe = ft::probeSince(ft::PrNtText, tempProbe);   // [TEMP]
     }
 
     s_viewerCamera.valid = false;

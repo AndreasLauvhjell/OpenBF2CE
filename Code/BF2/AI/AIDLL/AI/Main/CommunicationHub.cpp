@@ -3,7 +3,6 @@
 // static init: ELF 0x3E5BD0 (__tcf_0 0x3E5C30, _GLOBAL__I 0x3E5C60): <iostream>'s Init object only.
 #include <iostream>
 #include "../../../../Platform/X87Compat.h"
-#include "../../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 
 #include "CommunicationHub.h"
 #include "../AIUtils/DecisionArithmetic.h"
@@ -191,7 +190,6 @@ void CommunicationHub::filterAndSendAIRadioMessage(BotMain*, int senderPlayerId,
                                                    unsigned char voice, int playerId, unsigned char side,
                                                    unsigned char argument)
 {
-    ::dice::hfe::serverstats::note(::dice::hfe::serverstats::RadioMessage, senderPlayerId);   // [TEMP]
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     if (type == 2)
     {

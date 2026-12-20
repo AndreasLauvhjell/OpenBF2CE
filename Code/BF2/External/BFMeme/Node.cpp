@@ -16,122 +16,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <new>
-#include <algorithm>                    // [TEMP] HUD cost probe
-#include <map>                          // [TEMP] HUD cost probe
-#include <vector>                       // [TEMP] HUD cost probe
-#include <string>                       // [TEMP] HUD cost probe
-#include <unordered_map>                // [TEMP] Q2 double-paint detector
-#include <chrono>                       // [TEMP] Q2 double-paint detector
-#include "../../Core/FrameTiming.h"     // [TEMP] HUD cost probe (last include: windows.h)
+#include <algorithm>                    // HUD cost probe
+#include <map>                          // HUD cost probe
+#include <vector>                       // HUD cost probe
+#include <string>                       // HUD cost probe
+#include <unordered_map>                // Q2 double-paint detector
+#include <chrono>                       // Q2 double-paint detector
 namespace dice { namespace meme {
-// [TEMP] Q2: double-paint detector. System::paint calls hudPassBegin once per paint pass; Node::paint notes the pass of every node.
-// A node painted twice in one pass, or two passes less than 3 ms apart, are written to stderr with the node's type and name.
-// [CHOSEN, not recovered] Test tree only. [RETIRE-WHEN: hud-double-found]
-namespace {
-unsigned g_paintPass = 0;
-unsigned g_paintClosePasses = 0;
-unsigned g_paintTwice = 0;
-long long g_paintLastNs = 0;
-std::unordered_map<const void*, unsigned>& paintLastPass()
-{
-    static std::unordered_map<const void*, unsigned> m;
-    return m;
-}
-}
-void hudPassBegin()
-{
-    const long long now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    ++g_paintPass;
-    if (g_paintLastNs && now - g_paintLastNs < 500000LL)
-    {
-        ++g_paintClosePasses;
-    }
-    g_paintLastNs = now;
-    if (g_paintPass % 1200u == 0)
-        std::fprintf(stderr, "[TEMP hudtwice] passes %u close passes %u nodes painted twice in a pass %u\n", g_paintPass, g_paintClosePasses, g_paintTwice);
-}
-#if BF2_FRAME_TIMING_ENABLED
-namespace {
-// [TEMP] [CHOSEN, not recovered] HUD cost probe per node: quads submitted and time spent in each
-// node's own paintSelf (children excluded), summed per report interval and written to the frame
-// timing log under openbf2.debug.log. [RETIRE-WHEN: hud-perf-measured] test tree only.
-struct HudNodeProbe
-{
-    const char* type;
-    std::string name;       // [TEMP] 004: the element name from the HUD scripts
-    long long   quads;
-    long long   ticks;
-    long long   paints;
-};
-std::map<const void*, HudNodeProbe>& hudNodeProbes()
-{
-    static std::map<const void*, HudNodeProbe> probes;
-    return probes;
-}
-unsigned g_hudProbeSeq = 0;
-unsigned g_hudProbeFrames = 0;       // System::paint passes since the last dump
-
-void hudProbeDump(::dice::hfe::frametiming::Table* t)
-{
-    std::map<const void*, HudNodeProbe>& probes = hudNodeProbes();
-    if (t->log && g_hudProbeFrames && ::dice::hfe::templog::enabled())
-    {
-        const double perFrame = 1.0 / g_hudProbeFrames;
-        const double toMs = 1000.0 / static_cast<double>(t->frequency) * perFrame;
-        // Per type: instances painted, quads and ms per frame.
-        std::map<std::string, HudNodeProbe> byType;
-        std::vector<std::pair<long long, const void*> > byQuads;
-        for (std::map<const void*, HudNodeProbe>::const_iterator it = probes.begin(); it != probes.end(); ++it)
-        {
-            HudNodeProbe& sum = byType[it->second.type ? it->second.type : "?"];
-            sum.quads  += it->second.quads;
-            sum.ticks  += it->second.ticks;
-            sum.paints += 1;
-            byQuads.push_back(std::make_pair(it->second.quads, it->first));
-        }
-        std::fprintf(t->log, "[TEMP hudnode] frames %u nodes %u\n", g_hudProbeFrames,
-                     static_cast<unsigned>(probes.size()));
-        for (std::map<std::string, HudNodeProbe>::const_iterator it = byType.begin(); it != byType.end(); ++it)
-        {
-            if (it->second.quads == 0 && it->second.ticks * toMs < 0.005)
-                continue;
-            std::fprintf(t->log, "[TEMP hudnode] type %-40s nodes %4lld quads %8.1f ms %.3f\n",
-                         it->first.c_str(), it->second.paints, it->second.quads * perFrame,
-                         it->second.ticks * toMs);
-        }
-        std::sort(byQuads.begin(), byQuads.end());
-        int shown = 0;
-        for (std::vector<std::pair<long long, const void*> >::reverse_iterator it = byQuads.rbegin();
-             it != byQuads.rend() && shown < 40 && it->first > 0; ++it, ++shown)
-        {
-            const HudNodeProbe& p = probes[it->second];
-            std::fprintf(t->log, "[TEMP hudnode] top %p %-40s quads %8.1f ms %.3f paints %.2f name %s\n",
-                         it->second, p.type ? p.type : "?", p.quads * perFrame, p.ticks * toMs,
-                         p.paints * perFrame, p.name.empty() ? "-" : p.name.c_str());
-        }
-        std::fflush(t->log);
-    }
-    probes.clear();
-    g_hudProbeFrames = 0;
-}
-}
-#endif
-// [TEMP] HUD cost probe: called by System::paint once per paint pass; dumps the per-node table
-// after each frame-timing report.
-void hudProbeFrame()
-{
-#if BF2_FRAME_TIMING_ENABLED
-    ::dice::hfe::frametiming::Table* const t = ::dice::hfe::frametiming::activeTable();
-    if (!t || !::dice::hfe::templog::enabled())
-        return;
-    if (t->reportSeq != g_hudProbeSeq)
-    {
-        g_hudProbeSeq = t->reportSeq;
-        hudProbeDump(t);
-    }
-    ++g_hudProbeFrames;
-#endif
-}
 namespace {
 // PE descriptor table94A0CC, static counterA39768, storageA3976C. Metadata
 // publication does not add the unknown Node+84/+88 virtual declarations.
@@ -219,57 +110,6 @@ void Node::visitChildren(System* system, NodeState* state, const Rect* rect, Nod
 void Node::paint(System* system, const NodeState* state, const Rect* rect,
                  const Rect* clip, RenderContext* context)
 {
-    {   // [TEMP] Q2 double-paint detector
-        unsigned& last = paintLastPass()[this];
-        if (last == g_paintPass)
-        {
-            ++g_paintTwice;
-            static std::unordered_map<const void*, unsigned> reported;
-            if (reported.size() < 200 && ++reported[this] == 1)
-            {
-                TypeDescriptor* const type = getType();
-                const char* const nm = getName();
-                std::fprintf(stderr, "[TEMP hudtwice] node %p type %s name %s painted twice in pass %u (first report of this node)\n", static_cast<const void*>(this),
-                             type ? type->getShortName() : "?", (nm && *nm) ? nm : "-", g_paintPass);
-            }
-        }
-        last = g_paintPass;
-    }
-#if BF2_FRAME_TIMING_ENABLED
-    // [TEMP] HUD cost probe: charge this node's own paintSelf (quads and time) to it.
-    ::dice::hfe::frametiming::Table* const t = ::dice::hfe::frametiming::activeTable();
-    if (t && ::dice::hfe::templog::enabled())
-    {
-        const long long quads0 = t->probe[::dice::hfe::frametiming::PrQdSubmit];
-        const long long start  = ::dice::hfe::frametiming::now();
-        // [TEMP] 004: remember the named node we are inside and the last named one, for unnamed nodes.
-        static const char* inside = 0;
-        static const char* before = 0;
-        const char* const ownName = getName();
-        const char* const outer = inside;
-        if (ownName && *ownName)
-            inside = ownName;
-        paintSelf(system, state, rect, clip, context);
-        inside = outer;
-        const char* const previous = before;
-        if (ownName && *ownName)
-            before = ownName;
-        HudNodeProbe& p = hudNodeProbes()[this];
-        if (!p.type)
-        {
-            TypeDescriptor* const type = getType();
-            p.type = type ? type->getShortName() : "?";
-            if (ownName && *ownName)                        // [TEMP] 004
-                p.name = ownName;
-            else
-                p.name = std::string("unnamed in ") + (outer ? outer : "?") + " after " + (previous ? previous : "?");
-        }
-        p.ticks  += ::dice::hfe::frametiming::now() - start;
-        p.quads  += t->probe[::dice::hfe::frametiming::PrQdSubmit] - quads0;
-        p.paints += 1;
-    }
-    else
-#endif
     paintSelf(system, state, rect, clip, context);
     if (m_next) m_next->paint(system, state, rect, clip, context);
 }

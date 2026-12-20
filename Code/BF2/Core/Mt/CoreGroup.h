@@ -5,7 +5,6 @@
 // It is a wish to Windows (CPU Sets, Windows 10 and later), not a hard affinity. Nothing is done when somebody already chose the
 // processors (a start bat with /affinity), when there is one group only, or when a group has fewer than four cores.
 // Other platforms: nothing is done.
-// [RETIRE-WHEN: multithread-measured]
 #ifndef CORE_MT_COREGROUP_H
 #define CORE_MT_COREGROUP_H
 

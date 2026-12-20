@@ -1,5 +1,4 @@
 // Client-only game loop and network session.
-#include "../../Core/LoadLog.h"  // [TEMP] BF2_LOAD_LOG
 #include "GameClient.h"
 #include "../PunkBuster/PbGlue.h"
 #if !DEDICATED
@@ -20,7 +19,6 @@
 #include "../../Core/System.h"                       // g_system->getSimulationRate
 #include "../IGameLogic.h"
 #include "../Main/BF2Engine.h"                       // bf2Engine->demo (isPlayingDemo)
-#include "../../Core/FrameTiming.h"                  // [CHOSEN, not recovered] optional frame timing
 #include "../Main/Demo.h"
 #include "../Main/BF2ClientSeams.h"                  // hudManager, g_distributedLightRenderer
 #include "../DistributedLightRenderer/DistributedLightRenderer.h"
@@ -46,7 +44,6 @@
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"  // preHandlePlayerInput
 #include "../GameLogic/SquadManager/ISquadManager.h"
 #include "../Objects/IPlayer.h"
-#include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "../Objects/Base/FreeCamera.h"   // enterVehicle sets the camera's trace object
 #include "../GameLogic/Player.h"              // update(float) - PE 505340, the per-frame body
 #include "../Objects/IObject.h"
@@ -355,7 +352,6 @@ bool GameClient::load()
             Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 2083, "") << "Failed to init squadManager";
     }
 
-    loadlog::Zone zone("client: whole level load");                     // [TEMP] BF2_LOAD_LOG
     std::string path(m_mapInfo.getLevelPath());     // : &mapInfo+0x1C
     path += m_mapInfo.getMapName();                  // : &mapInfo+0x38
     std::string levelPath(path);
@@ -389,7 +385,6 @@ bool GameClient::load()
 // BF2.exe 0x004D5740.
 bool GameClient::update(int steps, float dt)
 {
-    frametiming::simBegin();   // [CHOSEN, not recovered] openbf2.stats.frame sim split
     bool ok = true;
     if (world::playerManager)                        // : dword_A08F60 - the PlayerManager, not the
         world::playerManager->getNumberOfPlayers();  // ObjectManager; PE +0x88 == ELF +0x88 (the dtor is
@@ -413,7 +408,6 @@ bool GameClient::update(int steps, float dt)
         static_cast<Player*>(local)->update(static_cast<float>(delta));
     }
 
-    frametiming::simLap(frametiming::SecSPlayer);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
     const bool demoPlaying = demoPlaybackActive(m_demoRecorder);
     if (!demoPlaying)
     {
@@ -422,7 +416,6 @@ bool GameClient::update(int steps, float dt)
     }
     else if (!m_isRunning && steps)
         ok = receive(dt);
-    frametiming::simLap(frametiming::SecSReceive);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
 
     if (m_disconnectRequested)
     {
@@ -467,7 +460,6 @@ bool GameClient::update(int steps, float dt)
                 else
                     g_bfSound->update(steps);                               // PE +0x18
             }
-            frametiming::simLap(frametiming::SecSSound);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
         }
     }
     // Voting uses the frame's dt argument, not the separately sampled delta time.
@@ -480,7 +472,6 @@ bool GameClient::update(int steps, float dt)
     // playDemo/connect), so the base update (client then server status) runs.
     if (m_showNetGraph)
         m_networkableStats->update();
-    frametiming::simLap(frametiming::SecSSend);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
     return ok;
 }
 
@@ -739,30 +730,23 @@ bool GameClient::stepLocalPrediction(float dt)
 // Local input is quantized through PlayerAction before prediction; see sampleLocalInput.
 bool GameClient::stepWorld(float dt)
 {
-    // [CHOSEN, not recovered] The Scope blocks below time each part for openbf2.debug.stats.frame.sevent.
     {
-        frametiming::Scope scope(frametiming::SecEEvents);
         eventManager->processEvents(dt);                               // ds:9FF964, +0x20
     }
     {
-        frametiming::Scope scope(frametiming::SecETriggers);
         updateTriggerManager(dt);                                      // Game::
     }
     {
-        frametiming::Scope scope(frametiming::SecEGameLogic);
         gameLogic->update(dt);                                         // ds:99EF80, +0x20
     }
-    frametiming::Scope remoteScope(frametiming::SecERemote);           // until the end of the loop
 
     // THE remote-player half OF checkPlayerTriggers: every other player's weapon, sprint and
     // reload state is replayed onto the vehicle they are in - but only for a vehicle the server is
     // actually ghosting to us.
-    const long long sortStart = frametiming::simStart();                // [CHOSEN, not recovered]
     // [CHOSEN, not recovered] openbf2.mt.tickLean: every player drives an own vehicle or seat, so the order does not matter.
     const std::list<world::IPlayer*>& players = ::dice::hfe::mt::value(::dice::hfe::mt::TickLean)
         ? world::playerManager->getPlayers()                            // +0x3C
         : world::playerManager->getPlayersSortedByScore();              // +0x40
-    frametiming::addNested(frametiming::SecESort, sortStart);           // [CHOSEN, not recovered]
     for (std::list<world::IPlayer*>::const_iterator it = players.begin();
          it != players.end(); ++it)
     {
@@ -773,18 +757,13 @@ bool GameClient::stepWorld(float dt)
         io::INetworkable* const networkable = vehicle->getNetworkable();   // +0xD4
         if (!networkable || !networkable->m_ghostActive)                // +0x0C
             continue;
-        frametiming::count(frametiming::CntVehiclePlayers, 1);          // [CHOSEN, not recovered]
 
         if (player->getAndResetReloadState())                           // PE +0x1C8 = ELF +0x1CC
         {
-            frametiming::Scope reloadScope(frametiming::SecEReload);   // [CHOSEN, not recovered]
-            frametiming::count(frametiming::CntReloadMessages, 1);
             vehicle->handleMessage(static_cast<world::TemplateMessage>(10), player, false);   // +0x100
         }
         if (player->getSprintState())                                   // PE +0x1B8 = ELF +0x1BC
         {
-            frametiming::Scope sprintScope(frametiming::SecESprint);   // [CHOSEN, not recovered]
-            frametiming::count(frametiming::CntSprintMessages, 1);
             vehicle->handleMessage(
                 static_cast<world::TemplateMessage>(player->getSprintStateLastTick() ? 41 : 42),
                 player, false);                                         // PE +0x1C0 = ELF +0x1C4
@@ -827,35 +806,13 @@ bool GameClient::stepWorld(float dt)
 
         if (fireMask)
         {
-            frametiming::Scope fireScope(frametiming::SecEFire);       // [CHOSEN, not recovered]
-            frametiming::count(frametiming::CntFireMessages, 1);
             sendFireMessages(fireMask, player, vehicle, false);
         }
     }
-    remoteScope.stop();
-    frametiming::simLap(frametiming::SecSEvents);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
 
     sampleLocalInput(dt);
     world::objectManager->updateObjects(dt, static_cast<world::UpdateFreqencyType>(0), 3);   // +0x28
-    frametiming::simLap(frametiming::SecSObjects);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
 
-    // [TEMP] 004: where the local player is, once a second, and the marker key.
-    ::dice::hfe::detaillog::marker();
-    if (::dice::hfe::detaillog::playerDue())
-        if (world::IPlayer* const me = world::playerManager->getLocalHumanPlayer())
-        {
-            world::IObject* const in = me->getVehicle();
-            std::FILE* const f = ::dice::hfe::detaillog::file();
-            std::fprintf(f, "[TEMP player] at %.3f alive %d", ::dice::hfe::detaillog::wallSeconds(),
-                         me->getIsAlive() ? 1 : 0);
-            if (in)
-            {
-                const auto& at = in->getAbsolutePosition();
-                std::fprintf(f, " pos %.1f %.1f %.1f in %s", at.x, at.y, at.z,
-                             in->getTemplate()->getName().c_str());
-            }
-            std::fprintf(f, "\n");
-        }
 
     // the same four gates as stepLocalPrediction, re-tested rather than shared.
     if (world::IPlayer* const local = world::playerManager->getLocalHumanPlayer())   // +0x30
@@ -864,7 +821,6 @@ bool GameClient::stepWorld(float dt)
             performMobilePhysicsUpdate(dt, local->getVehicle(), false);
     }
     world::physicsNodeManager->update(dt, 0, 0);                        // PE +0x20 = ELF +0x24
-    frametiming::simLap(frametiming::SecSPhysics);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
 
     if (!isLightmapRenderingNode())
     {
@@ -875,18 +831,15 @@ bool GameClient::stepWorld(float dt)
         if (local && local->getVehicle() && local->getVehicle()->getParent())
             performYawStabilisation(local->getVehicle());
     }
-    frametiming::simLap(frametiming::SecSRemote);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
 
     // resetCachedCollisionObjects brackets the world-collision pass - called on both sides.
     world::responsePhysicsManager->resetCachedCollisionObjects();       // PE +0x24 = ELF +0x28
     updateWorldCollision(dt);                                           // Game::
     world::responsePhysicsManager->resetCachedCollisionObjects();
-    frametiming::simLap(frametiming::SecSCollision);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
 
     stepLocalPrediction(dt);
     world::physicsNodeManager->postFrameUpdate();                       // PE +0x24 = ELF +0x28
     world::responsePhysicsManager->postFrameUpdate();                   // PE +0x30 = ELF +0x34
-    frametiming::simLap(frametiming::SecSLocalPred);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
 
     ++m_frameCount;                                                     // +0xF0
     memory::nextPhysicFrame();                                          // Memory.dll, ds:87F640
@@ -1682,7 +1635,6 @@ bool GameClient::handleControlObjectState(io::BitStream*, unsigned short network
     {
         WorldPref::resetTickCount(tick);
         buffer->popFront();
-        const long long replayStart = frametiming::simStart();   // [CHOSEN, not recovered] openbf2.stats.frame sim split
         io::networkManager->getDescriptor(networkableId);           // result discarded
 
         for (std::list<ActionBufferEntry>::const_iterator it = buffer->m_entries.begin();
@@ -1714,7 +1666,6 @@ bool GameClient::handleControlObjectState(io::BitStream*, unsigned short network
             world::responsePhysicsManager->reset();                  // PE +0x20
             performMobileCollisionUpdate(deltaTime, local->getVehicle(), false);
         }
-        frametiming::simAdd(frametiming::SecSReplay, replayStart);   // [CHOSEN, not recovered] openbf2.stats.frame sim split
     }
 
     return true;                                                     // `mov al, 1`

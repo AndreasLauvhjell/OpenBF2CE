@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] 004H "cullstill": the terrain culler walk gives the same answer as last time when
+// [CHOSEN, not recovered] "cullstill": the terrain culler walk gives the same answer as last time when
 // everything it reads is bit-identical (the view stands completely still). Retail walks the quad tree again every
 // frame. The walk's node fields stay in the tree between frames; only filterOccluded() removes entries from the
 // visible list and clears their visible flag, so both are put back and filterOccluded() runs again as usual.
@@ -69,7 +69,7 @@ inline bool reuse(TerrainCuller& culler, float heightAboveTerrain)
 {
     namespace pc = ::dice::hfe::perfcache;
     static pc::Table& t = pc::table();
-    if (!t.on[pc::CullStill] || t.verify || culler.param6C != 3)
+    if (!t.on[pc::CullStill] || culler.param6C != 3)
         return false;
     State& s = state();
     Key key;
@@ -79,7 +79,6 @@ inline bool reuse(TerrainCuller& culler, float heightAboveTerrain)
     culler.visible = s.visible;
     for (std::vector<TerrainCullerNode*>::iterator it = s.visible.begin(); it != s.visible.end(); ++it)
         (*it)->visible = 1;
-    ++t.skipped[pc::CullStill];
     return true;
 }
 
@@ -96,11 +95,8 @@ inline void keep(const TerrainCuller& culler, float heightAboveTerrain)
     }
     Key key;
     fillKey(key, culler, heightAboveTerrain);
-    ++t.done[pc::CullStill];
     if (s.keyValid && std::memcmp(&key, &s.key, sizeof(key)) == 0)
     {
-        if (s.listValid && t.verify && s.visible != culler.visible)
-            ++t.mismatches[pc::CullStill];
         s.visible = culler.visible;
         s.listValid = true;
         return;

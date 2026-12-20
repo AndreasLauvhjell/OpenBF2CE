@@ -21,7 +21,7 @@
 #endif
 
 #include "../../RendDX9Abi/ThunkAbi.h"
-#include "AtomicRef.h"      // 005 render 4: locked reference counts
+#include "AtomicRef.h"      // render 4: locked reference counts
 #include "../Core/Mt/JobPool.h"     // onGameThread
 #include "ObjectPassJobs.h" // openbf2.mt.objectJobs
 #include "DrawList.h"       // openbf2.mt.shadowList
@@ -109,16 +109,12 @@
 #include <new>
 #include <memory>
 #if defined(_WIN32)
-#include <dbghelp.h>        // [TEMP] HangWatch
 #endif
 #include <math.h>
 #include <stddef.h>
-#include "../Core/FrameTiming.h"         // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
-#include "../Core/Mt/RenderThread.h"         // [TEMP] 005 step 4 openbf2.mt.render
+#include "../Core/Mt/RenderThread.h"         // openbf2.mt.render
 #include "../Core/Mt/MtSwitches.h"
-#include "../Core/Mt/AnimProbe.h"          // [TEMP] render block split
-#include "../Core/PerfCache.h"           // [TEMP] 004F
-#include "DeviceStream.h"    // openbf2.mt.deviceThread
+#include "../Core/PerfCache.h"
 
 namespace dice {
 namespace hfe {
@@ -261,7 +257,7 @@ void roadCompiledRendererDraw();             // the same file
 }
 
 namespace geom { void shadowGatherReset(); void shadowGatherEarly(); }          // openbf2.mt.shadowEarly, Geom/XpLightManager.cpp
-namespace geom { void nametagManagerUpdateEarly(); void terrainCullEarly(); }   // [TEMP] 005 step 6, Geom/NametagManager.cpp
+namespace geom { void nametagManagerUpdateEarly(); void terrainCullEarly(); }   // Geom/NametagManager.cpp
 namespace geom { void quadDrawerBeginDeferred(int); void quadDrawerEndDeferred(); void quadDrawerPlayDeferred(int); }   // openbf2.mt.hudJob, QuadDrawer.cpp
 
 namespace dx9rend {
@@ -307,10 +303,10 @@ bool registerRendererConsoleObjects();
 bool unregisterRendererConsoleObjects();
 // RenderQueues.cpp - the mesh sort buckets and the withheld world-infrastructure globals.
 void renderQueueFlush(unsigned int slotByteOffset, int flushArg);
-void renderPacketExtractQueues();    // [TEMP] 005 step 3, RenderQueues.cpp
+void renderPacketExtractQueues();    // RenderQueues.cpp
 void renderPacketExtractBegin();     // [CHOSEN, not recovered] openbf2.mt.ringExtractAsync
 void renderPacketExtractWait();
-// [TEMP] 005 step 6: set by renderFrame when the object pass already ran on the game thread; drawStage then skips it.
+// set by renderFrame when the object pass already ran on the game thread; drawStage then skips it.
 static bool g_objectsExtractedEarlySide[2] = { false, false };   // render 6: one flag per ring side (the next frame's extract runs while this draw still reads its flag)
 static bool g_ringUpdateDone = false;    // render 6 / E2: sky, lights and decals of this frame already updated in front of the wait
 static bool g_ringParticlesDone = false;  // render 6 / I2
@@ -318,11 +314,11 @@ static bool g_ringTerrainDone = false;
 
 // openbf2.mt.tailJobs [CHOSEN, not recovered]: the nametag update, the particle update and the terrain cull beside the
 // object pass (ObjectPassJobs.h SideJob) instead of after it. They do not touch what the object draws read or write.
-static void tailNametags(void*)         { const ::dice::hfe::mt::TraceScope trace("side: nametags"); geom::nametagManagerUpdateEarly(); }
-static void tailParticles(void* time)   { const ::dice::hfe::mt::TraceScope trace("side: particles"); geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(*static_cast<const float*>(time)); }
-static void tailTerrain(void*)          { const ::dice::hfe::mt::TraceScope trace("side: terrain cull"); geom::terrainCullEarly(); }
+static void tailNametags(void*)         { geom::nametagManagerUpdateEarly(); }
+static void tailParticles(void* time)   { geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(*static_cast<const float*>(time)); }
+static void tailTerrain(void*)          { geom::terrainCullEarly(); }
 // openbf2.mt.shadowEarly [CHOSEN, not recovered]: the object searches of the shadow maps, beside the object pass too.
-static void tailShadows(void*)          { const ::dice::hfe::mt::TraceScope trace("side: shadow search"); geom::shadowGatherEarly(); }
+static void tailShadows(void*)          { geom::shadowGatherEarly(); }
 static bool g_postPrepareLate = false;  // openbf2.mt.tailOverlap: viewUpdateStage only notes that postProductionPrepare is due
 static bool g_postPrepareToDraw = false;
 static bool g_hudPrepDone = false;      // openbf2.mt.hudJob: this frame's HUD update has run, right after the cull
@@ -333,13 +329,11 @@ static bool g_drawParticleEndDone = false; // draw thread only: particleSystemMa
 static bool g_ringWeatherDone = false;   // render 6 / G2
 static bool g_ringUndergrowthDone = false;
 static bool g_ringNametagsDone = false;  // render 6 / F2: the nametag update of this frame already ran in front of the wait
-static long long g_drawTP1 = 0;      // [TEMP] Q2: render thread, time of draw phase 1 and 2 (mt.log draw timeline)
-static long long g_drawTP2 = 0;
 static bool g_ringExtractDone = false;   // render 6 / D2: this frame's object pass and extract already ran in front of the wait
-// [TEMP] 005 step 7 (openbf2.mt.render 4): the draw overlaps the next game tick. Game logic that drawStage used to run (the three
+// (openbf2.mt.render 4): the draw overlaps the next game tick. Game logic that drawStage used to run (the three
 // frame events) and the geometry stream tick then run on the game thread, at the start of the next renderFrame.
 static bool g_eventsDeferred = false;     // set by the game thread before it posts the draw; read by drawStage
-// [CHOSEN, not recovered] 005 render 6 (frame ring), row 1: the draw thread reads a copy of the render view made at the hand-off, so the
+// [CHOSEN, not recovered] render 6 (frame ring), row 1: the draw thread reads a copy of the render view made at the hand-off, so the
 // game thread may write the live view (camera, fov, far plane, frustum) for the next frame while the draw still runs. The override is
 // per thread: only the render thread sets it, for the length of one posted draw. Renderer::getRenderView/Dup (and so every
 // rendererGetRenderView caller) answer with it. Null for every other mode and thread.
@@ -462,7 +456,7 @@ static bool g_destroyDrainPending = false;  // the last frame was overlapped: ob
 static bool g_streamTickPending = false;  // renderFrame left geometryStreamTick to the next frame
 void renderPacketEndFrame();
 void renderPacketNewShadowNotes();
-void renderRingSetSide(unsigned int side, int arena);   // [CHOSEN, not recovered] 005 render 6 row 2, RenderQueues.cpp
+void renderRingSetSide(unsigned int side, int arena);   // [CHOSEN, not recovered] render 6 row 2, RenderQueues.cpp
 unsigned int renderRingSide();
 int renderRingNewestArena();
 void renderRingResetPool();
@@ -708,16 +702,16 @@ private:
 
     // The frame-loop helpers, all
     void hudManagerFramePrep(float timeF);
-    void cullStage(float timeF);              // [CHOSEN, not recovered] 005 render 6: the cull of viewUpdateStage
+    void cullStage(float timeF);              // [CHOSEN, not recovered] render 6: the cull of viewUpdateStage
     void geometryStreamTick();                // sub_1002DF20 - the streaming scan (budget 25.0)
     void roadQueuePass();                     // sub_1002A560 - terrain-gated road queue flush
     void roadScenePass();                     // sub_10028330 - renderScene's road queue flush
     bool xpLightBlendTick();                  // sub_1002B8E0 - renderFrame's xpack light step
-    // [CHOSEN, not recovered] 005 step 2: renderFrame's update work before beginScene, in one function.
+    // [CHOSEN, not recovered] renderFrame's update work before beginScene, in one function.
     void viewUpdateStage(double time, float timeF, float deltaTime);
-    // [CHOSEN, not recovered] 005 step 4: renderFrame's draw work from beginScene to endScene, in one function.
+    // [CHOSEN, not recovered] renderFrame's draw work from beginScene to endScene, in one function.
     void drawStage(double time, float timeF, MovieRenderer* movie);
-    // [CHOSEN, not recovered] 005 step 4b: present and the GPU fence ring, the tail of renderFrame, so the render thread can run it.
+    // [CHOSEN, not recovered] present and the GPU fence ring, the tail of renderFrame, so the render thread can run it.
     void presentTail(bool doPresent);
     static void buildDrawLists(struct FrameDrawLists& lists);      // openbf2.mt.shadowList
     static void buildDrawListsJob(void* lists);
@@ -1069,7 +1063,7 @@ void RD9_THUNK renderer_handleECCoreEvent(void* self RD9_THUNK_EDX,
 
     if (category != 5)                              // cmp [ebp+arg_0], 5 / jnz - ECCore only
         return;
-    // [TEMP] 005 render 4: renderer events (level load and unload, device changes) change what the overlapped draw reads.
+    // render 4: renderer events (level load and unload, device changes) change what the overlapped draw reads.
     // Not for id 5: renderFrame posts it every frame, and no arm below handles it.
     if (id != 5)
         ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();
@@ -2105,7 +2099,7 @@ bool Renderer::setRenderViewDup(IBase* view)
 // 0x722030, 0x7255D0 and 0x72CFD0, and now by the QuadDrawer flush's matrix-parameter upload.
 IRenderView* Renderer::getRenderView()
 {
-    if (g_drawViewOverride)                                   // [CHOSEN, not recovered] 005 render 6: the draw reads its copy
+    if (g_drawViewOverride)                                   // [CHOSEN, not recovered] render 6: the draw reads its copy
         return g_drawViewOverride;
     return static_cast<IRenderView*>(reinterpret_cast<RendDX9Base*>(this)->renderView);
 }
@@ -2114,7 +2108,7 @@ IRenderView* Renderer::getRenderView()
 // `return this[62]`, the same +0xF8 read). +0xD4, the second view, +0xFC.
 IRenderView* Renderer::getRenderViewDup()
 {
-    if (g_drawViewOverride)                                   // [CHOSEN, not recovered] 005 render 6: the draw reads its copy
+    if (g_drawViewOverride)                                   // [CHOSEN, not recovered] render 6: the draw reads its copy
         return g_drawViewOverride;
     return static_cast<IRenderView*>(reinterpret_cast<RendDX9Base*>(this)->renderView);
 }
@@ -2497,7 +2491,7 @@ namespace {
 
 void streamTouchGeometry(Renderer* renderer);
 
-// [CHOSEN, not recovered] 004F "preload": retail scans every frame. The scan only loads ahead and refreshes use
+// [CHOSEN, not recovered] "preload": retail scans every frame. The scan only loads ahead and refreshes use
 // stamps that are good for m_dword748 (10) frames, so it runs every 4th frame, and at once when the camera jumped
 // more than 5 m or turned more than about 10 degrees since the last scan.
 // openbf2.mt.streamClock: 30 times a second instead of every 4th frame, so that a high frame rate does not buy more scans.
@@ -2521,7 +2515,6 @@ bool streamScanDue(const float* cameraMatrix)
     const bool waits = ::dice::hfe::mt::value(::dice::hfe::mt::StreamClock) ? now - lastScan < 33000000ll : framesSince < 4;
     if (waits && dx * dx + dy * dy + dz * dz < 25.0f && facing > 0.985f)
     {
-        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::Preload);
         return false;
     }
     framesSince = 0;
@@ -2531,7 +2524,6 @@ bool streamScanDue(const float* cameraMatrix)
         position[i] = cameraMatrix[12 + i];
         look[i] = cameraMatrix[8 + i];
     }
-    ::dice::hfe::perfcache::done(::dice::hfe::perfcache::Preload);
     return true;
 }
 
@@ -2591,7 +2583,7 @@ void rendererDrawCullingOverlay(Renderer* renderer);     // sub_10029BB0, define
 namespace { void raConstantsSetSunColor(const Vec3& colour); }   // sub_100387E0, defined below
 
 // The fog block of viewUpdateStage as its own step (moved unchanged): the cull and the visual update of the visible objects.
-// [CHOSEN, not recovered] 005 render 6: renderFrame calls it first, before it waits for the previous draw.
+// [CHOSEN, not recovered] render 6: renderFrame calls it first, before it waits for the previous draw.
 void Renderer::cullStage(float timeF)
 {
     // The fog block: save the host ObjectManager's fog triple, swap in the renderer's
@@ -2621,10 +2613,9 @@ void Renderer::cullStage(float timeF)
     }
 }
 
-// [CHOSEN, not recovered] 005 step 2: the update work of renderFrame, from the wind step to the post-production
+// [CHOSEN, not recovered] the update work of renderFrame, from the wind step to the post-production
 // prepare step, moved unchanged into one function. It runs at the same place in the same order (before
 // beginScene), so the frame is the same. It marks the border the frame packet needs: after this stage renderFrame
-// only draws. Plan: META\notes\performance\multithreading-plan-2026-12-16.md, step 2.
 void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
 {
         {
@@ -2634,13 +2625,10 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
                 hostCalls::windUpdate(wind, timeF);                                    // +0x10
         }
 
-        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
-        // [CHOSEN, not recovered] 005 render 6: with the ring the cull already ran at the start of renderFrame, overlapping the previous draw.
+        // [CHOSEN, not recovered] render 6: with the ring the cull already ran at the start of renderFrame, overlapping the previous draw.
         if (!g_ringCullDone)
             cullStage(timeF);
         g_ringCullDone = false;
-        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRCull);   // [CHOSEN, not recovered] frame timing
-        ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
 
         if (sw(1714) && !g_ringUpdateDone)
         {
@@ -2651,29 +2639,23 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
             else
                 noteOnce(32u, "SkyDome (frame update)");
         }
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpSky);   // [TEMP]
 
         if (m_weatherManager && sw(1695) && !g_ringWeatherDone)
             geom::asWeatherManager(m_weatherManager)->update(time);                      // +0x18
         if (m_rainManager && sw(1695) && !g_ringWeatherDone)
             geom::asRainManager(m_rainManager)->update(time);                            // +0x18
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpWeather);   // [TEMP]
         if (sw(1702) && geom::g_UndergrowthSystem && !g_ringUndergrowthDone)
             static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->update(timeF);   // +0x24
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpUndergrowth);   // [TEMP]
         if (geom::g_LightManager && !g_ringUpdateDone)
         {
             geom::g_LightManager->update(time);
         }
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpLights);   // [TEMP]
         if (sw(1695) && geom::g_ParticleSystemManager && !g_ringParticlesDone)
         {
             geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(timeF);
         }
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpParticles);   // [TEMP]
         if (geom::g_DecalManager && !g_ringUpdateDone)
             static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF); // +0x30
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpDecals);   // [TEMP]
 
         // 0x1002FDED `mov eax, [ebp+arg_8]; push eax` - the second argument is forwarded verbatim
         // and lands on BF2HudManager::update as its float dt. It IS a float: BF2.exe pushes its
@@ -2682,7 +2664,6 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
         // every HUD easing - most visibly the spawn map, which never grew to full size.
         if (!g_hudPrepLate)
             hudManagerFramePrep(deltaTime);
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpHudPrep);   // [TEMP]
 
         // PE 0x1002FDF8..0x1002FE03: the environment-map selection step, the same call
         // Renderer::update makes (dword_10267A34 tested, then sub_101C0870 with the float time).
@@ -2698,10 +2679,9 @@ void Renderer::viewUpdateStage(double time, float timeF, float deltaTime)
                 postProductionPrepare();
         }
 
-        ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrUpEnvPost);   // [TEMP]
 }
 
-// [CHOSEN, not recovered] 005 step 4: the draw stage of renderFrame (beginScene to endScene and the movie capture),
+// [CHOSEN, not recovered] the draw stage of renderFrame (beginScene to endScene and the movie capture),
 // moved unchanged into one function. renderFrame calls it on the calling thread, or, with openbf2.mt.render 2, on the
 // render thread while the caller waits (Core/Mt/RenderThread.h). Present and the GPU fence stay with the caller.
 static void fillLightConstants(LightConstants& out)
@@ -2746,15 +2726,12 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             ::dice::hfe::mt::waitAtDrawGate();          // openbf2.mt.shadowEarly: a lost device is handled after the HUD update
         if (sceneBegun)
         {
-            ::dice::hfe::frametiming::probeMark();   // [TEMP] section split
             // PE 0x1002FE52 passes XpLightManager.cpp's coordinator at 0x10259B20, not the
             // LightManager singleton.  The old guard/frontier conflated those two objects.
             if (!objectsExtractedEarly())
                 geom::prepareLightFrame(time);
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrShPrepare);   // [TEMP]
             // PE 0x1002FE5F: the mode selector's first-frame step (sub_1004DF10).
             postProductionModeSelectorFrameStart(g_renderTargetSystem);
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrShSelector);   // [TEMP]
 
             if (geom::g_LightManager)
             {
@@ -2768,10 +2745,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrShMaps);   // [TEMP]
-            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRShadows);   // [CHOSEN, not recovered] frame timing
-            g_drawTP1 = ::dice::hfe::mt::nowNs();   // [TEMP] Q2
-            ::dice::hfe::mt::setDrawPhase(1);    // [TEMP] 005 render 5: the shadow maps were the last part to read the object poses
+            ::dice::hfe::mt::setDrawPhase(1);    // render 5: the shadow maps were the last part to read the object poses
             if (::dice::hfe::mt::onOverlappedDrawThread())
                 ::dice::hfe::mt::waitAtDrawGate();      // openbf2.mt.shadowEarly: open at once without it
 
@@ -2785,7 +2759,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 IDirect3DDevice9* dev = static_cast<RendDX9Base*>(g_rendererBase)->device;
                 dev->Clear(0, 0, 7, 0, 1.0f, 0);
             }
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObClear);   // [TEMP]
 
             const DrawList* const particleLists = g_drawFrame && g_drawFrame->lists && g_drawFrame->lists->hasParticles ? g_drawFrame->lists->particles : 0;     // openbf2.mt.particleList
             if (sw(1695) && geom::g_ParticleSystemManager && !particleLists)
@@ -2793,7 +2766,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 geom::particleSystemManagerBeginFrame(
                     geom::asParticleSystemManager(geom::g_ParticleSystemManager));
             }
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObParticles);   // [TEMP]
 
             // sub_100383D0 - GlobalTime accumulate on the withheld constants block.
             if (g_raShaderConstants)
@@ -2855,20 +2827,16 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // function's convention for its singletons. [CHOSEN guard]
             if (g_raShaderConstants && g_PostProductionFrameWorkOwner)
                 postProductionUpdateFog(underwaterDepth());
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObConstants);   // [TEMP]
 
             if (sw(1693) && drawerOf(m_objectDrawer) && !objectsExtractedEarly())
             {
                 objectDrawer(drawerOf(m_objectDrawer))->slot_0x18(timeF);
             }
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrObDeferred);   // [TEMP]
-            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRObjects);   // [CHOSEN, not recovered] frame timing
 
             if (!objectsExtractedEarly())
-                renderPacketExtractQueues();                 // [TEMP] 005 step 3: packet copy of the queued objects (openbf2.mt.packet)
+                renderPacketExtractQueues();                 // packet copy of the queued objects (openbf2.mt.packet)
             objectsExtractedEarly() = false;
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpZOnly);   // [TEMP]
 
             // Terrain is available after the level's terrain.create command.
             IBase* terrain = geom::g_Terrain;
@@ -2882,7 +2850,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassBegin();   // +0xB8
                 terrain = geom::g_Terrain;
             }
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpTerrainBegin);   // [TEMP]
 
             // The world pass publishes the renderer-owned accumulation
             // target and its lazily initialized projection vectors, then the current base Hemi map
@@ -2920,7 +2887,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     raShaderConstantsSetHemiMapInfo(&info.positionX);
                 }
 
-                ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpHemi);   // [TEMP]
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
 
@@ -2935,7 +2901,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     IRenderView* const overGrowthView = rendererGetRenderView();
                     static_cast<geom::OverGrowth*>(g_OverGrowth)->render(overGrowthView, timeF);
                 }
-                ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpOvergrowth);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(false);
@@ -2953,7 +2918,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                         renderQueuesFlushWorldPass();
                     }
                 }
-                ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpWorldQueues);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
@@ -2964,7 +2928,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     g_drawFrame->lists->grass.play();
                 else if (sw(1702) && geom::g_UndergrowthSystem)
                     static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(timeF);
-                ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpUndergrowth);   // [TEMP]
 
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(false);
@@ -2977,7 +2940,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 terrainLists[1].play();
             else if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpTerrainEnd);   // [TEMP]
 
             waitList(kListsDone);
             if (sw(1700))
@@ -3001,7 +2963,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     static_cast<geom::IRoadEditableRenderer*>(geom::g_RoadEditableRenderer)->drawAll();
                 }
             }
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpRoads);   // [TEMP]
 
             if (sw(1714))
             {
@@ -3020,9 +2981,7 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 else
                     noteOnce(128u, "SkyDome (draw pass)");
             }
-            ::dice::hfe::frametiming::probeLap(::dice::hfe::frametiming::PrOpSky);   // [TEMP]
 
-            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecROpaque);   // [CHOSEN, not recovered] frame timing
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
 
             if (sw(1693) && isCameraUnderWater())
@@ -3085,7 +3044,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             {
                 skyDome()->drawFlare(1);
             }
-            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRTransparent);   // [CHOSEN, not recovered] frame timing
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (rendererDrawHasOwnRest() ? g_drawFrame->postActive : !m_postProductionNeedsActive || postProductionActive()))
             {
@@ -3141,7 +3099,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 QueueProfiler::end();
             }
 
-            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRFirstPerson);   // [CHOSEN, not recovered] frame timing
             // render 6 / I2: the world is drawn. The particle end-of-frame step moves here (it only resets the sprite and NSA frame state),
             // and the game thread may now update the particles and cull the terrain while this thread paints the nametags and the HUD.
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
@@ -3153,7 +3110,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     geom::particleSystemManagerEndFrame(geom::asParticleSystemManager(geom::g_ParticleSystemManager));
                     g_drawParticleEndDone = true;
                 }
-                g_drawTP2 = ::dice::hfe::mt::nowNs();   // [TEMP] Q2
                 ::dice::hfe::mt::setDrawPhase(2);
             }
             if (sw(1704))
@@ -3163,7 +3119,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 if (nametags)
                     static_cast<geom::NametagManager*>(nametags)->draw();
             }
-            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRNametags);   // [CHOSEN, not recovered] frame timing
 
             // PE 0x100307EA..0x10030806: sky pass 2 follows the nametags. The shipped call does
             // not null-test the SkyDome global; this function guards it like its other sky calls.
@@ -3173,7 +3128,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             }
 
             {
-            ::dice::hfe::frametiming::ProbeScope tempMeme(::dice::hfe::frametiming::PrMemePaint);   // [TEMP]
             if (sw(1713) && m_hudManager)
             {
                 if (g_drawHudList >= 0)
@@ -3182,7 +3136,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                     hostCalls::hudPaint(m_hudManager);                                 // +0x1C
             }
             }
-            ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRHudPaint);   // [CHOSEN, not recovered] frame timing
 
             if (m_byte6DD)                                                             // +0x6DD
                 rendererDrawOverlayTexture(this);                                      // sub_10028FD0
@@ -3230,7 +3183,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 ::dice::hfe::eventManager->postEvent(
                     static_cast<EventCategory>(4), 6000, static_cast<void*>(0), 0.0f);
                 }
-                ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRFrameEvents);   // [CHOSEN, not recovered] frame timing
 
                 // PE 0x1003091B..0x10030990: with the DebugRenderer singleton (dword_10247C3C)
                 // published, an initialized "AI" singleton gets the AI debug-draw event
@@ -3239,7 +3191,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 const unsigned char statsWere = statsSwapEnabled(0);
                 if (geom::g_DebugRenderer)
                 {
-                    ::dice::hfe::frametiming::ProbeScope tempDbgRend(::dice::hfe::frametiming::PrDebugRenderer);   // [TEMP]
                     ai::IAI* const aiSingleton = static_cast<ai::IAI*>(
                         classManager->getSimpleSingleton(renddx9abi::HostString("AI")));   // +0x58
                     if (aiSingleton && aiSingleton->isInitialized())                       // PE +0x18
@@ -3251,7 +3202,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 
                 if (m_dword6D4)
                 {
-                    ::dice::hfe::frametiming::ProbeScope tempStat(::dice::hfe::frametiming::PrStatOverlays);   // [TEMP]
                     drawStatisticsOverlay();
                 }
 
@@ -3296,7 +3246,6 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
             // PE 0x10030AAF..0x10030ABA: the device/state-manager counter overlay.
             if (sw(1706))
             {
-                ::dice::hfe::frametiming::ProbeScope tempStat(::dice::hfe::frametiming::PrStatOverlays);   // [TEMP]
                 drawStateStatisticsOverlay();
             }
 
@@ -3325,12 +3274,11 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
                 g_drawParticleEndDone = false;
             else if (sw(1695) && geom::g_ParticleSystemManager)
             {
-                ::dice::hfe::frametiming::ProbeScope tempPart(::dice::hfe::frametiming::PrParticleEnd);   // [TEMP]
                 geom::particleSystemManagerEndFrame(
                     geom::asParticleSystemManager(geom::g_ParticleSystemManager));
             }
 
-            renderPacketEndFrame();                          // [TEMP] 005 step 3
+            renderPacketEndFrame();
             if (g_renderEntryPool)
                 renderRingResetPool();                       // the pool of the side this thread draws (render 6; side 0 otherwise)
 
@@ -3347,15 +3295,13 @@ void Renderer::drawStage(double time, float timeF, MovieRenderer* movie)
 // PE 0x1002F7E0: +0x28, Renderer::renderFrame. The full shipped sequence with every flag-gated arm
 // carried; several singleton dereferences the shipped body makes unguarded are guarded here (one-time
 // notes). While a panorama movie is recorded (base +0x3F4) the body runs once per slice.
-// [CHOSEN, not recovered] 005 step 4b: the GPU-throttle fence ring (and, when asked, the present before it), moved out of
+// [CHOSEN, not recovered] the GPU-throttle fence ring (and, when asked, the present before it), moved out of
 // renderFrame unchanged so that the render thread can run it.
 // [CHOSEN, not recovered] openbf2.mt.shadowList: builds the passes of one frame as lists of calls. Runs on the game thread, or with
 // openbf2.mt.listJob on the spare thread. Then the tick may start after the shadow maps, as when the draw thread built them.
 void Renderer::buildDrawLists(FrameDrawLists& lists)
 {
     Renderer* const self = lists.self;
-    const ::dice::hfe::mt::TraceScope trace("draw lists");
-    const long long start = ::dice::hfe::mt::nowNs();
     // Known before anything is published: the draw asks for it early.
     lists.hasParticles = self->sw(1695) && geom::g_ParticleSystemManager && ::dice::hfe::mt::value(::dice::hfe::mt::ParticleList);
     lists.shadows.clear();
@@ -3363,7 +3309,6 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
         const DrawListRecorder recorder(lists.shadows);
         geom::g_LightManager->renderShadowMaps();
     }
-    const long long shadowsEnd = ::dice::hfe::mt::nowNs();
     lists.ready.store(1, std::memory_order_release);
     if (lists.ahead)
     {
@@ -3502,21 +3447,6 @@ void Renderer::buildDrawLists(FrameDrawLists& lists)
     if (lists.complete && !::dice::hfe::mt::onGameThread())
         ::dice::hfe::mt::setDrawPhase(2);
 
-    static long long s_shadows = 0, s_sum = 0; static unsigned int s_frames = 0, s_complete = 0, s_lights = 0;       // [TEMP]
-    s_complete += lists.complete ? 1u : 0u;
-    s_lights += lists.noLights ? 0u : 1u;
-    s_sum += ::dice::hfe::mt::nowNs() - start;
-    s_shadows += shadowsEnd - start;
-    if (++s_frames == 2000u)
-    {
-        ::renddx9abi::logf("[drawList] build %.3f ms (shadows %.3f, %u calls %u bytes), decals %u, particles %u %u %u, sky %u, roads %u, terrain %u %u, grass %u, overgrowth %u, complete %u, with lights %u (has %d%d%d%d%d%d%d)%s",
-            s_sum / 2000.0 / 1e6, s_shadows / 2000.0 / 1e6, lists.shadows.calls(), static_cast<unsigned int>(lists.shadows.bytes()),
-            lists.hasDecals ? lists.decals.calls() : 0u, lists.particles[0].calls(), lists.particles[1].calls(), lists.particles[2].calls(),
-            lists.sky[0].calls(), lists.roads.calls(), lists.hasTerrain ? lists.terrain[0].calls() : 0u, lists.hasTerrain ? lists.terrain[1].calls() : 0u, lists.hasGrass ? lists.grass.calls() : 0u, lists.hasOvergrowth ? lists.overgrowth.calls() : 0u,
-            s_complete, s_lights, lists.hasSky, lists.hasParticles, lists.hasDecals, lists.hasRoads, lists.hasTerrain, lists.hasGrass, lists.hasOvergrowth,
-            ::dice::hfe::mt::onGameThread() ? "" : ", spare thread");
-        s_sum = s_shadows = 0; s_frames = s_complete = s_lights = 0;
-    }
 }
 
 void Renderer::buildDrawListsJob(void* p)
@@ -3569,7 +3499,6 @@ void Renderer::presentTail(bool doPresent)
     if (doPresent)
     {
         present(2);
-        ::dice::hfe::frametiming::drawPresented();       // [TEMP] input-to-present on the draw thread
     }
     // The GPU-throttle fence ring: issue this frame's fence, block on the one from
     // ring-size frames ago.
@@ -3585,75 +3514,13 @@ void Renderer::presentTail(bool doPresent)
 }
 
 
-// [TEMP] A frame that does not end: after 15 s one small dump of all threads, beside the log of openbf2.mt (BF2_MT_LOG) or in the
-// working folder. The client hung twice on 2026-12-19 inside renderFrame. [RETIRE-WHEN: client-hang-explained]
-namespace {
-class HangWatch
-{
-public:
-    struct Frame
-    {
-        Frame()  { start(); s_inside.fetch_add(1, std::memory_order_acq_rel); }
-        ~Frame() { s_inside.fetch_add(1, std::memory_order_acq_rel); }
-    };
-private:
-    static std::atomic<unsigned int> s_inside;      // odd while renderFrame runs
-    static void start()
-    {
-#if defined(_WIN32)
-        static bool s_started = false;
-        if (s_started)
-            return;
-        s_started = true;
-        HMODULE pinned = 0;                         // the thread runs until the process ends
-        ::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<const char*>(&s_inside), &pinned);
-        std::thread(&HangWatch::watch).detach();
-#endif
-    }
-#if defined(_WIN32)
-    static void watch()
-    {
-        unsigned int last = 0, seconds = 0;
-        for (;;)
-        {
-            ::Sleep(1000);
-            const unsigned int now = s_inside.load(std::memory_order_acquire);
-            seconds = (now & 1u) && now == last ? seconds + 1u : 0u;
-            last = now;
-            if (seconds == 15u)
-                write();
-        }
-    }
-    static void write()
-    {
-        char path[MAX_PATH + 32] = { 0 };
-        const DWORD length = ::GetEnvironmentVariableA("BF2_MT_LOG", path, MAX_PATH);
-        char* const slash = length && length < MAX_PATH ? std::strrchr(path, '\\') : 0;
-        std::sprintf(slash ? slash + 1 : path, "client-hang-%lu.dmp", ::GetTickCount());
-        const HMODULE library = ::LoadLibraryA("dbghelp.dll");
-        typedef BOOL (WINAPI* WriteFn)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE, PMINIDUMP_EXCEPTION_INFORMATION, PMINIDUMP_USER_STREAM_INFORMATION, PMINIDUMP_CALLBACK_INFORMATION);
-        const WriteFn writeDump = library ? reinterpret_cast<WriteFn>(::GetProcAddress(library, "MiniDumpWriteDump")) : 0;
-        const HANDLE file = writeDump ? ::CreateFileA(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0) : INVALID_HANDLE_VALUE;
-        if (file == INVALID_HANDLE_VALUE)
-            return;
-        const BOOL done = writeDump(::GetCurrentProcess(), ::GetCurrentProcessId(), file,
-            static_cast<MINIDUMP_TYPE>(MiniDumpWithThreadInfo | MiniDumpWithDataSegs | MiniDumpWithIndirectlyReferencedMemory), 0, 0, 0);
-        ::CloseHandle(file);
-        std::fprintf(stderr, "[hang] a frame has run for 15 s; dump %s: %s\n", done ? "written" : "failed", path);
-    }
-#endif
-};
-std::atomic<unsigned int> HangWatch::s_inside(0);
-}
-
 bool Renderer::renderFrame(double time, float deltaTime)
 {
-    const HangWatch::Frame hangWatch;
     if (!restoreLostDevice(this))                      // openbf2.mt.deviceRestore
         hostCalls::systemSleep(10);                    // still lost: the frame runs, its present fails
     float          timeF = static_cast<float>(time);   // zeroed with `time` by the panorama arm
 
-    // [CHOSEN, not recovered] 005 render 6 (frame ring): the previous frame's draw may still run. This frame starts with the work that touches
+    // [CHOSEN, not recovered] render 6 (frame ring): the previous frame's draw may still run. This frame starts with the work that touches
     // only game-thread data - the cull and the visual update of the visible objects, into the real ObjectDrawer (the draw reads its copy) and
     // the live render view (the draw reads its copy) - and waits for the draw only after it (the prologue below). The ring sides flip here.
     static unsigned int s_ringFrame = 0;
@@ -3661,7 +3528,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
                         && static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer == 0 && geom::g_Terrain != 0;
     // openbf2.mt.frameValues: the draw sets the camera constants itself, from its copy of the view.
     const bool frameValues = ringFrame && ::dice::hfe::mt::value(::dice::hfe::mt::FrameValues) != 0;
-    ::dice::hfe::mt::segMark(::dice::hfe::mt::SegRenderSetup);   // [TEMP]
     renderRingSetSide(ringFrame ? (++s_ringFrame & 1u) : 0u, -1);
     renderPacketNewShadowNotes();                      // openbf2.mt.shadowFresh
     if (ringFrame)
@@ -3676,9 +3542,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         const int ringSafeMode = ::dice::hfe::mt::value(::dice::hfe::mt::RingSafe);
         if (ringSafeMode)
         {
-            const long long tw = ::dice::hfe::mt::nowNs();
             ::dice::hfe::mt::waitForDrawPhase(ringSafeMode == 2 ? 1 : 2);
-            ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - tw);
         }
         // render 6 / N2 (openbf2.mt.ringView): the object pass below copies the view-projection of the second view into the entries (the
         // first-person weapon) and reads the camera constants. The prologue sets both later, from the same live view matrix. [CHOSEN, not
@@ -3707,11 +3571,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
         const bool ringViewOn = ::dice::hfe::mt::value(::dice::hfe::mt::RingView) && ringSafeMode;
         if (ringViewOn && ringSafeMode == 1)
             ringViewSetup.apply();
-        const long long t0 = ::dice::hfe::mt::nowNs();
-        long long splitLast = t0;   // [TEMP] Q2: early phase split
         cullStage(timeF);
         g_ringCullDone = true;
-        ::dice::hfe::mt::addRingSplit(0, ::dice::hfe::mt::nowNs() - splitLast);
         // openbf2.mt.hudJob: the HUD tree is updated here and painted on the spare thread while this thread does the object pass. The paint
         // reads players, objects and the node tree; nothing writes those until the next tick, and postOverlappedDraw below waits for the job.
         // The paint touches no device: its quads go to a list that the render thread sends (QuadDrawer.cpp).
@@ -3732,7 +3593,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 {
                     const HudCall& c = *static_cast<HudCall*>(p);
                     const ::dice::hfe::mt::ParallelRegion region;       // the lazy caches of the objects take their lock
-                    const ::dice::hfe::mt::TraceScope trace("HUD paint");
                     ::dice::hfe::mt::onHudJob() = true;
                     // setRenderView of the paint changes this thread's view only.
                     g_drawViewOverride = static_cast<IRenderView*>(static_cast<RendDX9Base*>(g_rendererBase)->renderView);
@@ -3757,22 +3617,17 @@ bool Renderer::renderFrame(double time, float deltaTime)
         struct DrawGate
         {
             const RingViewSetup* view;      // null: without ringView
-            long long waited;
             static void pass(void* user)
             {
                 DrawGate& gate = *static_cast<DrawGate*>(user);
-                const long long start = ::dice::hfe::mt::nowNs();
                 ::dice::hfe::mt::waitForDrawPhase(2);
-                gate.waited = ::dice::hfe::mt::nowNs() - start;
-                ::dice::hfe::mt::addRingNs(true, gate.waited);
                 if (gate.view)
                     gate.view->apply();
             }
         };
-        DrawGate drawGate = { ringViewOn ? &ringViewSetup : 0, 0 };
+        DrawGate drawGate = { ringViewOn ? &ringViewSetup : 0 };
         if (ringSafeMode == 2 && !passEarly)
             DrawGate::pass(&drawGate);
-        splitLast = ::dice::hfe::mt::nowNs();
         // render 6 / E2 (openbf2.mt.ringUpdate): the sky, light manager and decal updates, in front of the wait. The light manager and the
         // decal manager lock their own lists; the draw reads their scalar state (a light may show the next frame's value to the draw's tail).
         // They run before the object pass below, which is the retail order of lights before entry building.
@@ -3795,8 +3650,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 static_cast<geom::IDecalManager*>(geom::g_DecalManager)->update(timeF);
             g_ringUpdateDone = true;
         }
-        ::dice::hfe::mt::addRingSplit(1, ::dice::hfe::mt::nowNs() - splitLast);
-        splitLast = ::dice::hfe::mt::nowNs();
         // render 6 / G2: storm, rain and undergrowth wind. Fixed-size state (rain cells, 16 wind waves), no list changes, so the
         // draw of the previous frame may read the next frame's values. Particles and the terrain cull stay behind the wait.
         const auto ringWeather = [&]()
@@ -3817,8 +3670,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
         };
         if (!passEarly)
             ringWeather();
-        ::dice::hfe::mt::addRingSplit(2, ::dice::hfe::mt::nowNs() - splitLast);
-        splitLast = ::dice::hfe::mt::nowNs();
         // render 6 / D2 (openbf2.mt.ringObjects): the light preparation, the object pass and the packet extract also run in front of the
         // wait. They fill the queues and entry pool of THIS ring side and the other packet arena; the previous draw reads the other side.
         // Not with the expansion pack: its light coordinator (shadow records, geometry pairs) is read by the draw and is not doubled.
@@ -3826,8 +3677,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
             && !isExpansionPack())
         {
             geom::prepareLightFrame(time);
-            ::dice::hfe::mt::addRingSplit(3, ::dice::hfe::mt::nowNs() - splitLast);
-            splitLast = ::dice::hfe::mt::nowNs();
             if (sw(1693) && m_objectDrawer)
             {
                 passjobs::SideJob tail[4];
@@ -3892,13 +3741,9 @@ bool Renderer::renderFrame(double time, float deltaTime)
                     ringWeather();
                 }
             }
-            ::dice::hfe::mt::addRingSplit(4, ::dice::hfe::mt::nowNs() - splitLast - (passEarly ? drawGate.waited : 0));
-            splitLast = ::dice::hfe::mt::nowNs();
             renderPacketExtractBegin();   // joined below, after the nametags, particles and terrain
             objectsExtractedEarly() = true;
             g_ringExtractDone = true;
-            ::dice::hfe::mt::addRingSplit(5, ::dice::hfe::mt::nowNs() - splitLast);
-            splitLast = ::dice::hfe::mt::nowNs();
         }
         // render 6 / F2 (openbf2.mt.ringNametags): the nametag update (game logic over the item map) in front of the wait.
         if (::dice::hfe::mt::value(::dice::hfe::mt::RingNametags) && ::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704)
@@ -3907,8 +3752,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
             geom::nametagManagerUpdateEarly();
             g_ringNametagsDone = true;
         }
-        ::dice::hfe::mt::addRingSplit(6, ::dice::hfe::mt::nowNs() - splitLast);
-        ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t0);
 
         // render 6 / I2: particles and the terrain cull. The previous draw reads the particle buckets and the culler's visible lists until the
         // world, transparent and first-person passes are done (draw phase 2, set before the nametags). The draw then paints nametags and the HUD,
@@ -3920,10 +3763,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             && !g_ringTerrainDone;
         if (ringParticles || ringTerrain)
         {
-            const long long t1 = ::dice::hfe::mt::nowNs();
             ::dice::hfe::mt::waitForDrawPhase(2);
-            ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - t1);
-            const long long t2 = ::dice::hfe::mt::nowNs();
             if (ringParticles)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->update(timeF);
@@ -3934,29 +3774,21 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 geom::terrainCullEarly();
                 g_ringTerrainDone = true;
             }
-            ::dice::hfe::mt::addRingNs(false, ::dice::hfe::mt::nowNs() - t2);
-            ::dice::hfe::mt::addRingSplit(7, ::dice::hfe::mt::nowNs() - t2);
         }
-        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegEarlyPhase);   // [TEMP]
         renderPacketExtractWait();
-        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegExtractJoin);   // [TEMP]
     }
 
     const bool tailOverlap = ringFrame && ::dice::hfe::mt::value(::dice::hfe::mt::TailOverlap);
-    // [TEMP] 005 step 4b: with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
+    // with openbf2.mt.render 3 the previous frame's present and fence may still run on the render thread.
     if (::dice::hfe::mt::RenderThread::instance().pending())
     {
-        const long long waitStart = ringFrame ? ::dice::hfe::mt::nowNs() : 0;
         // openbf2.mt.tailOverlap: what follows needs the end of the draw, not of its present. The hand-off below waits for the rest.
         if (tailOverlap)
             ::dice::hfe::mt::RenderThread::instance().waitDrawLeft();
         else
             ::dice::hfe::mt::RenderThread::instance().waitIdle();
-        if (ringFrame)
-            ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - waitStart);
     }
-    ::dice::hfe::mt::segMark(::dice::hfe::mt::SegWaitPrevDraw);   // [TEMP]
-    // [TEMP] 005 step 7: what the overlapped draw left to the game thread (render 4).
+    // what the overlapped draw left to the game thread (render 4).
     if (g_eventsPending)
     {
         g_eventsPending = false;
@@ -3980,9 +3812,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
     };
     if (!tailOverlap)
         pendingStreamTick();
-    ::dice::hfe::mt::segMark(::dice::hfe::mt::SegDeferred);   // [TEMP]
-    ::dice::hfe::detaillog::frameEnd();        // [TEMP] 004: closes the previous frame of the draw log
-    ::dice::hfe::frametiming::renderBegin();   // [CHOSEN, not recovered] frame timing
     // BF2Render.cpp:991 - the state-manager sanity check.
     if (!stateManagerIsFullyRestored())
     {
@@ -4029,7 +3858,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
     // PE 0x1002F977..0x1002FA4D: while a demo movie is recorded (base +0x3F4), a panorama
     // renders one pass per slice, and the camera is saved here and put back after the passes.
     MovieRenderer* const movie = static_cast<RendDX9Base*>(g_rendererBase)->movieRenderer;
-    // [TEMP] 005 step 4b: present and the fence leave this thread when the render thread does the draw and no movie is recorded.
+    // present and the fence leave this thread when the render thread does the draw and no movie is recorded.
     const bool asyncTail = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 3 && !movie;
     // render 4: the whole draw is posted and this thread goes on with the next tick. Only while a level (terrain) is loaded.
     const bool overlap = ::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 4 && !movie && geom::g_Terrain != 0;
@@ -4105,7 +3934,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
         // (sub_1004DF30). Retail does not null-test dword_1023F3D8.
         postProductionModeSelectorUpdate(g_renderTargetSystem);
 
-        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegFrameSetup);   // [TEMP]
         // Hands the draw to the render thread. With openbf2.mt.shadowEarly before the HUD update, else after everything.
         // openbf2.mt.shadowList: filled below, after the update stage.
         FrameDrawLists* drawLists = 0;
@@ -4114,7 +3942,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         DrawFrameValues* restValues = 0;      // openbf2.mt.frameRest: filled below, when the frame is complete
         const auto postOverlappedDraw = [&](bool closeGate)
         {
-            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; long long inputStamp; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
+            struct OverlapCall { Renderer* self; double time; float timeF; bool doPresent; IRenderView* view; void* drawer; unsigned int side; int arena; bool deviceWork; bool multisample; bool postPrepare; int hudList; bool ownValues; DrawFrameValues values; };
             static OverlapCall calls[2];          // live on: the render thread reads its call until the present is done
             static unsigned int nextCall = 0;
             OverlapCall& oc = calls[nextCall++ & 1u];
@@ -4125,7 +3953,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
             g_hudListNext = -1;
             if (oc.hudList >= 0 && !listAhead)      // listAhead: the paint had ended when the lists were posted
                 ::dice::hfe::mt::RenderThread::extract().waitIdle();
-            oc.inputStamp = ::dice::hfe::frametiming::currentInputStamp();   // [TEMP]
             if (::dice::hfe::mt::value(::dice::hfe::mt::Render) >= 6)
             {
                 // render 6 row 1: hand the draw its own copy of the view. The draw before this one has ended (the game thread waits
@@ -4169,9 +3996,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             // tailOverlap: the present of the previous frame may still run. The gate is closed (if at all) after this wait.
             {
-                const long long tw = ::dice::hfe::mt::nowNs();
                 ::dice::hfe::mt::RenderThread::instance().waitIdle();
-                ::dice::hfe::mt::addRingNs(true, ::dice::hfe::mt::nowNs() - tw);
                 pendingStreamTick();
             }
             if (closeGate)
@@ -4207,7 +4032,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 {
                     OverlapCall* c = static_cast<OverlapCall*>(p);
                     ::dice::hfe::mt::setDrawThread();
-                    ::dice::hfe::frametiming::drawInputStamp() = c->inputStamp;   // [TEMP]
                     g_drawViewOverride = c->view;
                     g_drawDrawerOverride = c->drawer;
                     g_drawHudList = c->hudList;
@@ -4224,45 +4048,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
                         float* const cam = reinterpret_cast<float*>(raShaderConstantsAt(96));
                         cam[0] = src[12]; cam[1] = src[13]; cam[2] = src[14];
                     }
-                    static long long s_lastEnd = 0;     // [TEMP] Q2 draw thread timeline
-                    const long long q0 = ::dice::hfe::mt::nowNs();
-                    g_drawTP1 = g_drawTP2 = 0;
-                    struct Stream                                   // openbf2.mt.deviceThread; also when the draw throws
-                    {
-                        Stream()  { deviceStreamBegin(); }
-                        ~Stream() { deviceStreamEnd(); }
-                        void end() { deviceStreamEnd(); }
-                    } stream;
                     if (c->multisample)
                         stateManagerSetRenderStatePersistent(161, 1);
                     if (c->postPrepare)
                         postProductionPrepare();
-                    ::dice::hfe::frametiming::quietThread() = true;
                     c->self->drawStage(c->time, c->timeF, 0);
-                    stream.end();
-                    ::dice::hfe::frametiming::quietThread() = false;
-                    const long long q1 = ::dice::hfe::mt::nowNs();
                     ::dice::hfe::mt::setDrawInFlight(false);       // the game objects are not read any more
                     c->self->presentTail(c->doPresent);
-                    const long long q2 = ::dice::hfe::mt::nowNs();
-                    if (g_drawTP1 && g_drawTP2 && s_lastEnd)
-                    {
-                        ::dice::hfe::mt::addDrawNs(0, g_drawTP1 - q0);
-                        ::dice::hfe::mt::addDrawNs(1, g_drawTP2 - g_drawTP1);
-                        ::dice::hfe::mt::addDrawNs(2, q1 - g_drawTP2);
-                        ::dice::hfe::mt::addDrawNs(3, q2 - q1);
-                        ::dice::hfe::mt::addDrawNs(4, q0 - s_lastEnd);
-                        ::dice::hfe::mt::addDrawNs(5, q1 - q0);
-                        ::dice::hfe::mt::addDrawNs(6, 1);
-                    }
-                    if (g_drawTP1 && g_drawTP2)
-                    {
-                        ::dice::hfe::mt::traceSpan("draw: shadows", q0, g_drawTP1);
-                        ::dice::hfe::mt::traceSpan("draw: world", g_drawTP1, g_drawTP2);
-                        ::dice::hfe::mt::traceSpan("draw: first person+HUD", g_drawTP2, q1);
-                        ::dice::hfe::mt::traceSpan("draw: present+fence", q1, q2);
-                    }
-                    s_lastEnd = q2;
                     g_drawViewOverride = 0;
                     g_drawDrawerOverride = 0;
                     g_drawHudList = -1;
@@ -4296,18 +4088,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
             FrameDrawLists* lists;
             ~HandOver() { if (lists && lists->handed.load(std::memory_order_acquire) == 0) lists->handed.store(-1, std::memory_order_release); }
         } handOver = { 0 };
-        static unsigned int s_aheadYes = 0, s_aheadDraw = 0, s_aheadHud = 0;        // [TEMP]
         if (listJob && ::dice::hfe::mt::value(::dice::hfe::mt::ListAhead))
         {
             const bool drawDone = ::dice::hfe::mt::RenderThread::instance().finished();
             const bool paintDone = ::dice::hfe::mt::RenderThread::extract().finished();
             listAhead = drawDone && paintDone;
-            ++(listAhead ? s_aheadYes : !drawDone ? s_aheadDraw : s_aheadHud);
-            if (s_aheadYes + s_aheadDraw + s_aheadHud == 4000u)
-            {
-                ::renddx9abi::logf("[drawList] ahead %u, draw not done %u, HUD paint not done %u", s_aheadYes, s_aheadDraw, s_aheadHud);
-                s_aheadYes = s_aheadDraw = s_aheadHud = 0;
-            }
         }
         if (listAhead)
         {
@@ -4345,7 +4130,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             viewUpdateStage(time, timeF, deltaTime);
         }
         else
-            viewUpdateStage(time, timeF, deltaTime);   // [TEMP] 005 step 2: the update stage, see above
+            viewUpdateStage(time, timeF, deltaTime);   // the update stage, see above
         g_hudPrepLate = false;
         g_postPrepareLate = false;
         // tailOverlap: while the previous present still runs, the HUD update runs beside that instead of beside the shadow maps.
@@ -4377,13 +4162,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (!hudFirst)
                 hudManagerFramePrep(deltaTime);
         }
-        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegUpdateStage);   // [TEMP]
         g_ringUpdateDone = false;
         g_ringParticlesDone = false;
         g_ringWeatherDone = false;
         g_ringUndergrowthDone = false;
-        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
-        // [TEMP] 005 step 6: game logic and entry building that the draw stage used to do move in front of it, on this thread.
+        // game logic and entry building that the draw stage used to do move in front of it, on this thread.
         if (::dice::hfe::mt::value(::dice::hfe::mt::NametagUpdate) && sw(1704) && !movie && !g_ringNametagsDone)
             geom::nametagManagerUpdateEarly();
         g_ringNametagsDone = false;
@@ -4403,9 +4186,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             objectsExtractedEarly() = true;
         }
         g_ringExtractDone = false;
-        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegEarlyFallback);   // [TEMP]
         {
-            // [TEMP] 005 step 4: openbf2.mt.render 2 draws on the render thread, the caller waits (rendezvous).
+            // openbf2.mt.render 2 draws on the render thread, the caller waits (rendezvous).
             struct StageCall { Renderer* self; double time; float timeF; MovieRenderer* movie; };
             StageCall call = { this, time, timeF, movie };
             if (overlap)
@@ -4426,11 +4208,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 drawStage(time, timeF, movie);
         }
 
-        ::dice::hfe::mt::segMark(::dice::hfe::mt::SegPostDraw);   // [TEMP]
-        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRHud);   // [CHOSEN, not recovered] frame timing
         if (presentGate != 0.0 && !asyncTail)
             present(2);
-        ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecPresent);   // [CHOSEN, not recovered] frame timing
     }
 
     if (movie)
@@ -4438,11 +4217,11 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
     if (overlap)
     {
-        // [TEMP] 005 step 7: the posted draw also presents; nothing more to post.
+        // the posted draw also presents; nothing more to post.
     }
     else if (asyncTail)
     {
-        // [TEMP] 005 step 4b: the render thread presents and waits on the fence while this thread goes on with the next tick.
+        // the render thread presents and waits on the fence while this thread goes on with the next tick.
         struct TailCall { Renderer* self; bool doPresent; };
         static TailCall call;
         call.self = this;
@@ -4452,7 +4231,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
     }
     else
         presentTail(false);
-    ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecGpuFence);   // [CHOSEN, not recovered] frame timing
 
     if (overlap)
         g_streamTickPending = true;       // the stream tick may touch buffers the posted draw still uses
@@ -4464,8 +4242,6 @@ bool Renderer::renderFrame(double time, float deltaTime)
     // +0x2C restoreFPUExceptions, then +0x18 getWallClockTime (typed, RW-266).
     hostCalls::systemFrameEnd();
     m_frameWallTime = hostCalls::systemWallClockTime() - m_frameStartTime;
-    ::dice::hfe::frametiming::renderLap(::dice::hfe::frametiming::SecRUpdate);   // [CHOSEN, not recovered] frame timing
-    ::dice::hfe::mt::segMark(::dice::hfe::mt::SegFrameTail);   // [TEMP]
     return true;
 }
 
@@ -7576,7 +7352,6 @@ bool Renderer::slot_0x5C(const std::string& name, void* bitmap, bool reupload, b
         *width = dims[0];
     if (height)
         *height = dims[1];
-    deviceStreamSync();
     D3DXLoadSurfaceFromSurface(scratch, 0, 0, level, 0, 0, 0x80004u, 0);
     level->Release();
     if (::renddx9ref::refDec(texture->refCount) == 0)

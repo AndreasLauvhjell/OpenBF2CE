@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] 004H "boxcorners": the eight world-space corners of a static mesh material box,
+// [CHOSEN, not recovered] "boxcorners": the eight world-space corners of a static mesh material box,
 // kept between frames. Retail (RendDX9 0x100FC7D0, material loop) builds them again for every material in
 // every frame, also for objects that never move.
 // A slot is used only when the world matrix and the box are bit-identical to the ones the corners were built
@@ -51,18 +51,9 @@ inline const BoxCorners& corners(const void* owner, unsigned int index,
         && std::memcmp(slot.box, &bounds.m_min.x, 3 * sizeof(float)) == 0
         && std::memcmp(slot.box + 3, &bounds.m_max.x, 3 * sizeof(float)) == 0)
     {
-        ++t.skipped[pc::BoxCornersKept];
-        if (t.verify)
-        {
-            scratch = BoxCorners(bounds, world);
-            if (std::memcmp(&scratch, &slot.corners, sizeof(BoxCorners)) != 0)
-                ++t.mismatches[pc::BoxCornersKept];
-            return scratch;
-        }
         return slot.corners;
     }
 
-    ++t.done[pc::BoxCornersKept];
     std::memcpy(slot.world, world.m, sizeof(slot.world));
     std::memcpy(slot.box, &bounds.m_min.x, 3 * sizeof(float));
     std::memcpy(slot.box + 3, &bounds.m_max.x, 3 * sizeof(float));

@@ -4,7 +4,7 @@
 
 #include "DrawList.h"
 #include "../../RendDX9Abi/ThunkAbi.h"
-#include "AtomicRef.h"      // 005 render 4: locked reference counts
+#include "AtomicRef.h"      // render 4: locked reference counts
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -25,7 +25,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-#include "DeviceStream.h"    // openbf2.mt.deviceThread
 
 namespace dice {
 namespace hfe {
@@ -528,13 +527,6 @@ void* vertexBufferLock(void* wrapper, unsigned int offsetVerts, unsigned int cou
     if ((self->desc.usage & 0x200) != 0 && (flags & 0x2000) != 0)
         byteSize = 0;
 
-    if (self->buffer)                                      // [CHOSEN, not recovered] openbf2.mt.deviceThread
-        if (void* const streamed = deviceStreamLock(self->buffer, byteOffset, byteSize,
-                                                    countVerts ? countVerts * stride : self->desc.size - byteOffset, flags))
-        {
-            ++self->dword0C;
-            return streamed;
-        }
     void* mapped = 0;
     if (!self->buffer ||
         self->buffer->Lock(byteOffset, byteSize, &mapped, flags) < 0)
@@ -549,7 +541,7 @@ bool vertexBufferUnlock(void* wrapper)
     if (drawListRecording())
         return true;                                       // the recorded lock unlocks
     VertexBuffer* self = static_cast<VertexBuffer*>(wrapper);
-    if (!self->dword0C || !self->buffer || (!deviceStreamUnlock(self->buffer) && self->buffer->Unlock() < 0))
+    if (!self->dword0C || !self->buffer || self->buffer->Unlock() < 0)
         return false;
     --self->dword0C;
     return true;
@@ -757,12 +749,6 @@ void* indexBufferLock(void* wrapper, unsigned int offsetIndices, unsigned int co
         std::memcpy(target, &call, sizeof(call));
         return target + head;
     }
-    if (void* const streamed = deviceStreamLock(self->buffer, offsetIndices * bytesPerIndex, countIndices * bytesPerIndex,    // [CHOSEN, not recovered]
-            countIndices ? countIndices * bytesPerIndex : self->desc.Size - offsetIndices * bytesPerIndex, flags))
-    {
-        ++self->lockCount;
-        return streamed;
-    }
     void* mapped = 0;
     self->buffer->Lock(offsetIndices * bytesPerIndex, countIndices * bytesPerIndex,
                        &mapped, flags);
@@ -776,8 +762,7 @@ bool indexBufferUnlock(void* wrapper)
     if (drawListRecording())
         return true;                        // the recorded lock unlocks
     IndexBuffer* self = static_cast<IndexBuffer*>(wrapper);
-    if (!deviceStreamUnlock(self->buffer))
-        self->buffer->Unlock();
+    self->buffer->Unlock();
     --self->lockCount;
     return true;
 }

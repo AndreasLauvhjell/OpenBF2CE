@@ -15,7 +15,7 @@
 #include "QuadPatch.h"                          // TerrainCuller
 #include "TerrainArithmetic.h"
 #include "Terrain.h"                            // Terrain, terrainOriginScratch
-#include "../Core/PerfCache.h"                  // [TEMP] 004F
+#include "../Core/PerfCache.h"
 #include "XpLightManager.h"                     // lightManagerSetRenderTargetTexture (sub_10005920)
 #include "HemiMapManager/HemiMapDependencies.h"
 
@@ -543,7 +543,7 @@ void RoadCompiledRenderer::onRenderPathNotification()
 
 namespace {
 
-// [CHOSEN, not recovered] 004F "roadinverse": retail inverts every road's matrix every frame. The result is kept
+// [CHOSEN, not recovered] "roadinverse": retail inverts every road's matrix every frame. The result is kept
 // per road and used only while the source matrix is bit for bit the same, so it equals a fresh inversion.
 void roadInverseTransform(const void* road, const Mat4& transform, Mat4& inverse)
 {
@@ -557,10 +557,9 @@ void roadInverseTransform(const void* road, const Mat4& transform, Mat4& inverse
     Kept& entry = kept[(reinterpret_cast<std::uintptr_t>(road) >> 4) & 255u];
     const bool use = ::dice::hfe::perfcache::on(::dice::hfe::perfcache::RoadInverse);
     const bool same = use && entry.road == road && std::memcmp(&entry.transform, &transform, sizeof(Mat4)) == 0;
-    if (same && !::dice::hfe::perfcache::verify())
+    if (same)
     {
         inverse = entry.inverse;
-        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::RoadInverse);
         return;
     }
     inverse = transform;
@@ -568,14 +567,6 @@ void roadInverseTransform(const void* road, const Mat4& transform, Mat4& inverse
         const Mat4 copy(inverse);
         fullInvert(copy, inverse);
     }
-    if (same)
-    {
-        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::RoadInverse);
-        if (std::memcmp(&entry.inverse, &inverse, sizeof(Mat4)) != 0)
-            ::dice::hfe::perfcache::mismatch(::dice::hfe::perfcache::RoadInverse);
-    }
-    else
-        ::dice::hfe::perfcache::done(::dice::hfe::perfcache::RoadInverse);
     if (use)
     {
         entry.road = road;

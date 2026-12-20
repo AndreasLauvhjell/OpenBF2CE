@@ -290,16 +290,14 @@ const std::string ntNameNametagVehicleIcons("nametag_vehicleIcons");
 
 typedef std::map<int, world::IPlayerControlObject*> NtSeatMap;
 
-// [CHOSEN, not recovered] 004C openbf2.perf.cache.nametags: the map is only read, so it is walked in place.
+// [CHOSEN, not recovered] openbf2.perf.cache.nametags: the map is only read, so it is walked in place.
 const NtSeatMap* ntCopySeats(world::IPlayerControlObject* pco, std::unique_ptr<NtSeatMap>& copy)
 {
     namespace pc = ::dice::hfe::perfcache;
-    if (pc::on(pc::NameTags) && !pc::verify())
+    if (pc::on(pc::NameTags))
     {
-        pc::skipped(pc::NameTags);
         return pco->getPcos();                                           // +0x60
     }
-    pc::done(pc::NameTags);
     copy.reset(new NtSeatMap(*pco->getPcos()));
     return copy.get();
 }

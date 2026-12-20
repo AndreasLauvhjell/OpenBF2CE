@@ -6,7 +6,6 @@
 // - Main-thread assertions: assertMainThread("what") counts calls made from another thread and logs the first ones
 //   to the [mt] log. It never aborts.
 // - Cache line helper: Padded<T> puts one value on its own 64-byte line (false sharing rule of the plan, section 5).
-// Plan: META\notes\performance\multithreading-plan-2026-12-16.md
 #ifndef CORE_MT_MTTHREAD_H
 #define CORE_MT_MTTHREAD_H
 
@@ -140,13 +139,12 @@ inline void setThreadName(const char* name)
 inline void enterEngineThread(const char* name)
 {
     setThreadName(name);
-    traceNameThread(name);                                  // [TEMP]
     ThreadState& s = state();
     applyFpuControl(s.fpuControl.load(), s.fpuMask.load());
     ++s.started;
 }
 
-/// Counts a call that must run on the main thread. [TEMP] log of the first 20 from other threads.
+/// Counts a call that must run on the main thread. log of the first 20 from other threads.
 inline void assertMainThread(const char* what)
 {
     ThreadState& s = state();
@@ -154,7 +152,7 @@ inline void assertMainThread(const char* what)
         return;
     const int n = ++s.violations;
     if (n <= 20)
-        std::fprintf(stderr, "[TEMP mt] %s called from thread %lu, main thread is %lu\n", what, currentThreadId(),
+        std::fprintf(stderr, "[mt] %s called from thread %lu, main thread is %lu\n", what, currentThreadId(),
                      s.mainThreadId.load());
 }
 

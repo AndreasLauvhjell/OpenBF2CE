@@ -7,8 +7,6 @@
 //
 // The caller's floating point control word is copied into the render thread before every job: the engine changes it
 // (frame begin turns floating point exceptions off), so the word at hand-over time is the one that counts.
-// Plan: META\notes\performance\multithreading-plan-2026-12-16.md, step 4.
-// [RETIRE-WHEN: render-thread-ring]
 #ifndef CORE_MT_RENDERTHREAD_H
 #define CORE_MT_RENDERTHREAD_H
 

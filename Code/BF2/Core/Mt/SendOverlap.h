@@ -122,7 +122,7 @@ private:
 inline bool onSendThread() { return SendOverlap::onSendThread(); }
 
 /// First line of every function that changes what the send stage reads, or that uses a shared scratch list. Costs one load
-/// when no send stage overlaps. [TEMP] counts the waits for the log.
+/// when no send stage overlaps. counts the waits for the log.
 inline void beforeWorldChange()
 {
     SendOverlap& overlap = SendOverlap::instance();

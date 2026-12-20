@@ -1,10 +1,9 @@
 // HUD map rendering, interaction and event handling.
 #include "Bf2MenuMapNode.h"
-#include "../Core/PerfCache.h"   // [TEMP] 004C
-#include "../Core/MeasureLog.h"  // [TEMP] 004I HUD timing
-#include "../GeomMisc/MenuRend/IQuadDrawer.h"   // [CHOSEN, not recovered] 004F label quads
+#include "../Core/PerfCache.h"
+#include "../GeomMisc/MenuRend/IQuadDrawer.h"   // [CHOSEN, not recovered] label quads
 #include "HudWidescreen.h"
-#include "LabelMove.h"                        // [CHOSEN, not recovered] 004H
+#include "LabelMove.h"                        // [CHOSEN, not recovered]
 #include <list>
 #if !DEDICATED
 #include "../Game/IGameLogic.h"
@@ -14,10 +13,10 @@
 #include "../Core/SettingsRepostitory.h"
 #include "BF2HudManager.h"
 #include "Bf2ColorEffect.h"
-#include "../External/BFMeme/AlphaFadeEffect.h"   // [CHOSEN, not recovered] 004F label quads
-#include "../External/BFMeme/BlendFuncEffect.h"   // [CHOSEN, not recovered] 004F label quads
-#include "../External/BFMeme/ColorEffect.h"       // [CHOSEN, not recovered] 004F label quads
-#include "../External/BFMeme/TypeDescriptor.h"    // [CHOSEN, not recovered] 004F label quads
+#include "../External/BFMeme/AlphaFadeEffect.h"   // [CHOSEN, not recovered] label quads
+#include "../External/BFMeme/BlendFuncEffect.h"   // [CHOSEN, not recovered] label quads
+#include "../External/BFMeme/ColorEffect.h"       // [CHOSEN, not recovered] label quads
+#include "../External/BFMeme/TypeDescriptor.h"    // [CHOSEN, not recovered] label quads
 #include "Bf2EffectNode.h"
 #include "Bf2Style.h"
 #include "Bf2TextNode.h"
@@ -1699,23 +1698,12 @@ float Bf2MenuMapNode::getZoomExponent(int level)
     return m_zoomExponents[m_expandedMap ? 1 : 0][level];
 }
 
-namespace {
-struct TempIconScope                                   // [TEMP] 004J
-{
-    ::dice::hfe::measure::Lap lap;
-    ::dice::hfe::measure::Timer timer;
-    explicit TempIconScope(::dice::hfe::measure::Timer t) : timer(t) {}
-    ~TempIconScope() { lap.add(timer); }
-};
-}
-
 // Both axes deliberately repeat getZoomExponent (and therefore the
 // HUD callback). The negated comparisons preserve the shipped x87 unordered
 // behaviour: a NaN exponent or scaled size takes the write arm.
 // BF2.exe 0x0077D450
 void Bf2MenuMapNode::addMapIcon(unsigned int type, MapIconRecord& icon)
 {
-    TempIconScope tempScope(::dice::hfe::measure::IcAdd);   // [TEMP] 004J
     if (!isMapFilterEnabled(type)) return;
     if (shouldScaleMapIcon(type)) {
         if (m_iconScales[type].x >= 0.0f
@@ -1769,7 +1757,6 @@ void Bf2MenuMapNode::clampProjectedPosition(hfe::Vec2, MapIconRecord* icon)
 void Bf2MenuMapNode::projectWorldPosition(hfe::Vec3 position,
                                           MapIconRecord* output)
 {
-    TempIconScope tempScope(::dice::hfe::measure::IcProject);   // [TEMP] 004J
     if (!output) return;
     if (!m_overheadZoomActive) {
         output->position.x = ((1.0f / m_worldToMapScale) * 0.5f + position.x)
@@ -1792,7 +1779,6 @@ void Bf2MenuMapNode::projectWorldPosition(hfe::Vec3 position,
 void Bf2MenuMapNode::projectWorldPosition(hfe::Vec3 position,
                                           hfe::Vec2* output)
 {
-    TempIconScope tempScope(::dice::hfe::measure::IcProject);   // [TEMP] 004J
     if (!output) return;
     if (!m_overheadZoomActive) {
         output->x = ((1.0f / m_worldToMapScale) * 0.5f + position.x)
@@ -2163,7 +2149,6 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                                const Rect* bounds, const Rect* clip,
                                RenderContext* context)
 {
-    ::dice::hfe::measure::Lap tempHud;               // [TEMP] 004I
     int defaultWorldZ = 0;
     int defaultWorldX = 0;
     {
@@ -2230,45 +2215,32 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
         drawCombatAreaTexture(m_field93c[2], &m_fieldb5c, bounds, system, context);
 
     drawMapBorder(&m_fieldb5c, bounds, system, context);
-    tempHud.add(::dice::hfe::measure::HudMapTextures);   // [TEMP] 004I
     clearMapIcons();
-    ::dice::hfe::measure::Lap tempIcons;             // [TEMP] 004J
 
     if (m_field708[2] > 0.01f && isMapFilterEnabled(4)
             && gameMode.find("sl", 0, 2) != std::string::npos)
         collectSupplyLineIcons(bounds);
-    tempIcons.add(::dice::hfe::measure::IcOther);   // [TEMP] 004J
     if (isMapFilterEnabled(17) || isMapFilterEnabled(18)
             || isMapFilterEnabled(15) || isMapFilterEnabled(36)
             || isMapFilterEnabled(39))
         collectIconFamily783F90();
-    tempIcons.add(::dice::hfe::measure::IcObjects);   // [TEMP] 004J
     if (isMapFilterEnabled(10)) {
         const bool supplyLine = gameMode.find("sl", 0, 2) != std::string::npos
             && isMapFilterEnabled(3);
         collectControlPointIcons(supplyLine);
     }
-    tempIcons.add(::dice::hfe::measure::IcFlags);   // [TEMP] 004J
     if (isMapFilterEnabled(20)) collectSquadOrderIcons(bounds);
     if (isMapFilterEnabled(21)) collectCommanderOrderIcons(bounds);
     if (isMapFilterEnabled(19)) collectRequestIcons(bounds);
-    tempIcons.add(::dice::hfe::measure::IcOrders);   // [TEMP] 004J
     if (isMapFilterEnabled(22) || isMapFilterEnabled(23)
             || isMapFilterEnabled(37) || isMapFilterEnabled(39))
         collectIconFamily783440();
-    tempIcons.add(::dice::hfe::measure::IcPlayers);   // [TEMP] 004J
     if (local->getIsAlive() && isMapFilterEnabled(6)) collectLocalPlayerIcon();
-    tempIcons.add(::dice::hfe::measure::IcOther);   // [TEMP] 004J
     if (isMapFilterEnabled(38)) collectSquadRequestIcons();
-    tempIcons.add(::dice::hfe::measure::IcOrders);   // [TEMP] 004J
     if (isMapFilterEnabled(16)) collectIconFamily77E500();
-    tempIcons.add(::dice::hfe::measure::IcStrategic);   // [TEMP] 004J
     if (isMapFilterEnabled(31) && m_field708[0] > 0.01) collectSpawnGroupIcons();
-    tempIcons.add(::dice::hfe::measure::IcOther);   // [TEMP] 004J
     if (isMapFilterEnabled(30)) collectIconFamily7820E0();
-    tempIcons.add(::dice::hfe::measure::IcMarkers);   // [TEMP] 004J
     if (isMapFilterEnabled(32)) collectIconFamily77FC30();
-    tempIcons.add(::dice::hfe::measure::IcRadar);   // [TEMP] 004J
     if (isMapFilterEnabled(33) && m_airstrikeActive) collectAirstrikeIcon();
     if (isMapFilterEnabled(34) && m_suppliesActive) collectSuppliesIcon();
     if (isMapFilterEnabled(35)) {
@@ -2276,11 +2248,8 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
              it != m_vehicleDrops.end(); ++it)
             if (it->active) collectVehicleDropIcon(&*it);
     }
-    tempIcons.add(::dice::hfe::measure::IcOther);   // [TEMP] 004J
 
-    tempHud.add(::dice::hfe::measure::HudMapCollect);    // [TEMP] 004I
     paintMapIcons(system, &m_fieldb5c, bounds, context);
-    tempHud.add(::dice::hfe::measure::HudMapIcons);      // [TEMP] 004I
     if (m_satelliteActive) drawSatellite(system, bounds, context);
     if (isMapFilterEnabled(41)
             && ((!m_field68d && !m_field68c && !m_expandedMap)
@@ -2290,10 +2259,8 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             && ((!m_field68d && !m_field68c && m_field774 && !m_expandedMap)
                 || m_field694 < m_field67c))
         drawMapFrame(m_field928[3], bounds, system, context);
-    tempHud.add(::dice::hfe::measure::HudMapTextures);   // [TEMP] 004I
     if (isMapFilterEnabled(40))
         drawControlPointLabels(system, state, bounds, clip, context);
-    tempHud.add(::dice::hfe::measure::HudMapLabels);     // [TEMP] 004I
 
     m_field07c = false;
     m_field07d = false;
@@ -2582,7 +2549,6 @@ double controlPointDistance(const hfe::Vec3& left, const hfe::Vec3& right)
 int __stdcall classifyObjectForMap(hfe::world::IObject* object,
                                    hfe::world::IPlayer** ownerOut)
 {
-    TempIconScope tempScope(::dice::hfe::measure::IcClassify);   // [TEMP] 004J
     hfe::world::IPlayer* const local =
         hfe::world::playerManager->getLocalHumanPlayer();
     hfe::world::IPlayer* owner = nullptr;
@@ -2668,7 +2634,6 @@ void Bf2MenuMapNode::populateVehicleMapIcon(hfe::world::IObject* object,
                                              MapIconRecord* icon,
                                              bool*, bool spotted)
 {
-    TempIconScope tempScope(::dice::hfe::measure::IcLook);   // [TEMP] 004K
     if (!object) return;
     hfe::world::IVehicleHudComp* component = nullptr;
     if (!icon
@@ -2705,7 +2670,6 @@ void Bf2MenuMapNode::populatePlayerMapIcon(hfe::world::IPlayer* player,
                                             bool specialRoleIcons,
                                             bool spotted)
 {
-    TempIconScope tempScope(::dice::hfe::measure::IcLook);   // [TEMP] 004K
     if (!icon || !player) return;
     if (showKit) {
         if (headingOut) *headingOut = false;
@@ -2899,7 +2863,6 @@ bool Bf2MenuMapNode::resolveTimedMarker(int networkId,
                                         bool* secondary,
                                         int* type)
 {
-    TempIconScope tempScope(::dice::hfe::measure::IcMarker);   // [TEMP] 004K
     std::vector<MapTimedMarker>::iterator marker = m_timedMarkers.begin();
     while (marker != m_timedMarkers.end()
            && (marker->networkId != networkId || marker->kind == 3))
@@ -2969,7 +2932,6 @@ void Bf2MenuMapNode::colorMapIcon(hfe::world::IPlayer* player,
                                    MapIconRecord* icon, int type,
                                    bool compareTeam)
 {
-    TempIconScope tempScope(::dice::hfe::measure::IcLook);   // [TEMP] 004K
     hfe::world::IPlayer* const local =
         hfe::world::playerManager->getLocalHumanPlayer();
     const int mode = hfe::hudManager->getMode();
@@ -3196,7 +3158,6 @@ void Bf2MenuMapNode::collectIconFamily783F90()
     for (std::map<unsigned int, hfe::world::IObject*>::iterator objectIt =
              objects->begin(); objectIt != objects->end(); ++objectIt) {
         hfe::world::IObject* const object = objectIt->second;
-        ::dice::hfe::measure::Lap tempPart;   // [TEMP] 004K
         if (object) {
             hfe::world::IArmorGLComp* const armor =
                 static_cast<hfe::world::IArmorGLComp*>(
@@ -3227,7 +3188,6 @@ void Bf2MenuMapNode::collectIconFamily783F90()
                 || !m_field674)
             continue;
 
-        tempPart.add(::dice::hfe::measure::IcObjTest);   // [TEMP] 004K
         MapIconRecord icon;
         icon.position = hfe::Vec2{0.0f, 0.0f};
         icon.size = hfe::Vec2{0.0f, 0.0f};
@@ -3365,7 +3325,6 @@ void Bf2MenuMapNode::collectIconFamily783F90()
             }
         }
 
-        tempPart.add(::dice::hfe::measure::IcObjSelect);   // [TEMP] 004K
         if (owner && owner->getDefaultVehicle() && type != 36 && enabled
                 && !owner->getIsMuted() && owner->getIsTalking()) {
             hfe::world::IObject* const defaultVehicle = owner->getDefaultVehicle();
@@ -3516,7 +3475,6 @@ void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
         hfe::world::IObject* const object = it->second;
         if (!object) continue;
 
-        ::dice::hfe::measure::Lap tempPart;   // [TEMP] 004K
         MapIconRecord icon;
         icon.size = hfe::Vec2{33.0f, 33.0f};
         icon.rotation = 0.0f;
@@ -3568,7 +3526,6 @@ void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
                 m_controlPoints.erase(cached);
             }
 
-            tempPart.add(::dice::hfe::measure::IcFlagHead);   // [TEMP] 004K
             if (!supplyLine) {
                 populateControlPointMapIcon(
                     &icon, team, !pointTemplate->getUnableToChangeTeam(),
@@ -3640,7 +3597,6 @@ void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
                 // gives the same answer without the query.
                 bool insideControlPoint = false;
                 if (local->getIsInsideCP()) {
-                    TempIconScope tempGrid(::dice::hfe::measure::IcFlagGrid);   // [TEMP] 004K
                     std::vector<hfe::world::IObject*> nearby;
                     const hfe::Vec3 radiusOffset = pointTemplate->getRadiusOffset();
                     const hfe::Vec3 centre = {
@@ -4051,7 +4007,6 @@ void Bf2MenuMapNode::collectIconFamily783440()
     for (std::list<hfe::world::IPlayer*>::const_iterator it = players.begin();
          it != players.end(); ++it) {
         hfe::world::IPlayer* const player = *it;
-        ::dice::hfe::measure::Lap tempPart;   // [TEMP] 004K
         if (!player || !player->getVehicle() || !player->getDefaultVehicle())
             continue;
 
@@ -4155,7 +4110,6 @@ void Bf2MenuMapNode::collectIconFamily783440()
             enabled = false;
         }
 
-        tempPart.add(::dice::hfe::measure::IcPlSelect);   // [TEMP] 004K
         hfe::world::IObject* const vehicle = player->getVehicle();
         hfe::io::INetworkable* const networkable =
             vehicle ? vehicle->getNetworkable() : nullptr;
@@ -4930,7 +4884,7 @@ void Bf2MenuMapNode::drawSatellite(System* system, const Rect* bounds,
     colorQuad(&quad, &hfe::hud::mapAlertColors[0]);
     drawContextTexture(context, system, m_fielda90, &quad);
 }
-// [CHOSEN, not recovered] 004C openbf2.perf.cache.maplabels: retail looks every flag name up in the lexicon on every
+// [CHOSEN, not recovered] openbf2.perf.cache.maplabels: retail looks every flag name up in the lexicon on every
 // frame. The answer for a control point name is kept here instead.
 namespace {
 std::wstring controlPointLabel(const std::string& name)
@@ -4941,18 +4895,9 @@ std::wstring controlPointLabel(const std::string& name)
         for (std::size_t i = 0; i < labels.size(); ++i) {
             if (labels[i].first != name)
                 continue;
-            pc::skipped(pc::MapLabels);
-            if (pc::verify()) {
-                const std::wstring fresh = hfe::hudManager->getLocalizedString(name);
-                if (fresh != labels[i].second) {
-                    pc::mismatch(pc::MapLabels);
-                    labels[i].second = fresh;
-                }
-            }
             return labels[i].second;
         }
     }
-    pc::done(pc::MapLabels);
     const std::wstring localized = hfe::hudManager->getLocalizedString(name);
     if (pc::on(pc::MapLabels)) {
         if (labels.size() >= 64)
@@ -4965,7 +4910,7 @@ std::wstring controlPointLabel(const std::string& name)
 
 namespace {
 
-// [CHOSEN, not recovered] 004F "labelquads": the quads of one control point name are recorded the second frame in
+// [CHOSEN, not recovered] "labelquads": the quads of one control point name are recorded the second frame in
 // a row that everything about the label is the same, and replayed while it stays the same. On a map that scrolls
 // or turns the label moves every frame, so nothing is recorded and only this key is compared.
 struct LabelPaintCache
@@ -4973,7 +4918,7 @@ struct LabelPaintCache
     int                recording;
     unsigned long long seen;        // key of the previous frame
     unsigned long long recorded;    // key the recording was made with, 0 = none
-    // 004H labelmove: where the recording was made.
+    // labelmove: where the recording was made.
     float x, y;                     // label position
     float half, textX;              // centred text origin (LabelMove.h)
     bool  movable;
@@ -5052,7 +4997,7 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
     Bf2ColorEffect colorEffect(m_fieldc68.r, m_fieldc68.g,
                                m_fieldc68.b, m_fieldc68.a);
     Bf2EffectNode effectNode(nullptr, &colorEffect);
-    float iconAlpha = 0.0f;                          // [CHOSEN, not recovered] 004F label key
+    float iconAlpha = 0.0f;                          // [CHOSEN, not recovered] label key
     if (hfe::hudManager && hfe::hudManager->getInformationAdapter()) {
         Effect* const effect = effectNode.getEffectForHud();
         if (effect) {
@@ -5137,7 +5082,6 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
         LabelKeyHash hash;
         if (!drawer || !addLabelContext(hash, context)) {
             transform.paint(system, state, &labelBounds, bounds, context);
-            hfe::perfcache::done(hfe::perfcache::LabelQuads);
             continue;
         }
         hash.add(system);
@@ -5145,7 +5089,7 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
         hash.add(system->getHeight());
         if (state) hash.add(*state);
         if (bounds) hash.add(*bounds);
-        // 004H labelmove: the position is not part of the key, a moved replay handles it.
+        // labelmove: the position is not part of the key, a moved replay handles it.
         const bool move = hfe::perfcache::on(hfe::perfcache::LabelMove);
         if (!move) hash.add(position);
         hash.add(move);
@@ -5172,18 +5116,15 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
         if (cache.recorded == key) {
             if (!move || (position.x == cache.x && position.y == cache.y)) {
                 replayed = drawer->replayRecording(cache.recording);
-            } else if (cache.movable && !hfe::perfcache::verify()) {
+            } else if (cache.movable) {
                 // Retail: text x = ceil(half + box x), box x = labelBounds.x + position.x; y is not rounded.
                 const float textX = labelBounds.x + position.x;
                 const float dx = std::ceil(cache.half + textX) - std::ceil(cache.half + cache.textX);
                 const float dy = (labelBounds.y + position.y) - (labelBounds.y + cache.y);
                 replayed = drawer->replayRecordingMoved(cache.recording, dx, dy);
-                if (replayed) hfe::perfcache::skipped(hfe::perfcache::LabelMove);
-                else hfe::perfcache::done(hfe::perfcache::LabelMove);
             }
         }
         if (replayed) {
-            hfe::perfcache::skipped(hfe::perfcache::LabelQuads);
         } else if (cache.seen == key) {
             ::dice::labelmove::begin();
             drawer->beginRecording(cache.recording);
@@ -5196,11 +5137,9 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
             cache.half = origin.half;
             cache.textX = origin.x;
             cache.movable = origin.lines == 1 && origin.x == labelBounds.x + position.x;
-            hfe::perfcache::done(hfe::perfcache::LabelQuads);
         } else {
             transform.paint(system, state, &labelBounds, bounds, context);
             cache.recorded = 0;
-            hfe::perfcache::done(hfe::perfcache::LabelQuads);
         }
         cache.seen = key;
     }

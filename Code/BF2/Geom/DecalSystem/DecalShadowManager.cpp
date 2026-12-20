@@ -6,7 +6,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "DecalShadowManager.h"
-#include "../../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
+#include "../../RendDX9/AtomicRef.h"      // render 4: locked reference counts
 #include "DecalObject.h"
 #include "IDecalManager.h"
 #include "IDecalTemplate.h"

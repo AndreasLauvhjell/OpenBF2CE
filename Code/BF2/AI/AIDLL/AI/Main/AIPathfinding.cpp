@@ -2,7 +2,6 @@
 
 // static init: ELF 0x3AE2B0 (__tcf_0 0x3AE310, _GLOBAL__I 0x3AE340): <iostream>'s Init object only.
 #include <iostream>
-#include "../../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 
 #include "AIPathfinding.h"
 
@@ -1238,7 +1237,6 @@ int AIPathfinding::localSearch(int resource, int map, unsigned int island,
     const int status = m_engine->m_searches[resource]->m_status;
     if (status == astarStatus::kFailed || status == astarStatus::kInvalid)
     {
-        ::dice::hfe::serverstats::note(::dice::hfe::serverstats::PathSearchFailed);   // [TEMP]
         return status;
     }
     if (status == astarStatus::kFound)
@@ -1278,7 +1276,6 @@ int AIPathfinding::clusterSearch(int resource, int map, unsigned int island,
     if (status == astarStatus::kSearching)
         return status;
 
-    ::dice::hfe::serverstats::note(::dice::hfe::serverstats::ClusterSearchNew);   // [TEMP]
     ClusterNodeManager* const manager = search->m_nodeManager;
     path->m_island = static_cast<int>(island);
     path->setVehicle(map, vehicleId);
@@ -1338,7 +1335,6 @@ int AIPathfinding::internalLocalSearch(int resource, int map, unsigned int islan
         return m_engine->m_searches[resource]->m_status;
     }
 
-    ::dice::hfe::serverstats::note(::dice::hfe::serverstats::PathSearchNew);   // [TEMP]
     QTSearchNodeManager* const manager = search->m_nodeManager;
     path->m_island = static_cast<int>(island);
     manager->setQuadTree(m_maps[map]->m_quadTreeManager->getIsland(island));

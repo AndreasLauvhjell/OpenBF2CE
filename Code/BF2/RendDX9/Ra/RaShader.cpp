@@ -6,7 +6,6 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../../RendDX9Abi/ThunkAbi.h"
-#include "../../Core/DetailLog.h"    // [TEMP] 004
 #include "RaShader.h"
 #include "RaDirect.h"
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
@@ -27,7 +26,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../../Core/Mt/MtSwitches.h"
-#include "../../Core/FrameTiming.h"      // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
 
 namespace dice {
 namespace hfe {
@@ -970,7 +968,7 @@ void raObjectParametersDestroy(void* storage)
     static_cast<RaObjectParameters*>(storage)->~RaObjectParameters();
 }
 
-// [CHOSEN, not recovered] 005 step 3: value copy of one object block into another. Every holder of the block is
+// [CHOSEN, not recovered] value copy of one object block into another. Every holder of the block is
 // listed in kRaObjectNames (15 names) plus tail220; the vptrs (binder tables) stay the destination's own.
 // geomBones holds the address and count of the live bone matrices: they are copied as the pair, not the matrices.
 void raObjectParametersAssignValues(void* destinationStorage, const void* sourceStorage)
@@ -1234,8 +1232,6 @@ bool RaShader::selectTechnique(unsigned int key)
 // +0x08, sub_1004B410 (0xC9 B).
 unsigned int RaShader::begin(RenderQueueEntry* entry)
 {
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaBegin);   // [TEMP]
-    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrRaBegins);           // [TEMP]
     if (!m_built && !slot04())                                    // the +0x04 build, by vtable
         return 0;
 
@@ -1268,7 +1264,6 @@ unsigned int RaShader::begin(RenderQueueEntry* entry)
 // +0x0C, sub_1004AEA0.
 void RaShader::end()
 {
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaEnd);   // [TEMP]
     if (!m_effect)
         return;
     static_cast<ID3DXEffect*>(m_effect)->End();
@@ -1279,8 +1274,6 @@ void RaShader::end()
 
 void RaShader::beginPass(unsigned int pass)
 {
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaBeginPass);   // [TEMP]
-    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrRaPasses);              // [TEMP]
     if (m_effect)
         static_cast<ID3DXEffect*>(m_effect)->BeginPass(pass);
     g_raInstanceMaterial = 0;
@@ -1290,7 +1283,6 @@ void RaShader::beginPass(unsigned int pass)
 // PE 0x1004AF10.
 void RaShader::endPass()
 {
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaEnd);   // [TEMP]
     raDirectPassActive(false);
     g_raInstanceMaterial = 0;
     if (m_effect)
@@ -1301,7 +1293,6 @@ void RaShader::endPass()
 // entry's lighting.tail0FC onto the device as a clip plane, indexed from 0.
 void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
 {
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaApplyInstance);   // [TEMP]
     if (m_effect)
     {
         if (g_raBindings && g_raInstanceMaterial && g_raInstanceMaterial == entry->materialParameters)
@@ -1330,7 +1321,6 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
 // +0x14, sub_1004B280.
 void RaShader::applyTemplateParameters(RenderQueueEntry* entry)
 {
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaApplyTemplate);   // [TEMP]
     g_raInstanceMaterial = 0;
     if (m_effect)
         applyParameterSet(m_templateParameters, entry, g_raBindings ? g_raBindings->templates : 0);           // sub_1004B210(this + 0xA8)
@@ -1357,7 +1347,6 @@ void RaShader::applyParameterVector(void* block, const std::vector<RaBoundParame
     const unsigned int count = static_cast<unsigned int>(parameters.size());
     if (!count)
         return;
-    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrRaParams, count);   // [TEMP]
 
     typedef int (__thiscall* ApplyFn)(void*, void*, void*);
     struct BlockHeader { void* vptr; const std::vector<int>* registry; };
@@ -1377,39 +1366,6 @@ void RaShader::applyParameterVector(void* block, const std::vector<RaBoundParame
     }
 }
 
-// [TEMP] BF2_RA_VERIFY: sets the same entry through the effect as well and names every register and stage that then differs.
-void RaShader::verifyDirect(RenderQueueEntry* entry)
-{
-    static float before[480][4], after[480][4];
-    static unsigned long long s_draws = 0, s_bad = 0;
-    void* texturesBefore[16];
-    void* texturesAfter[16];
-    stateManagerCopyMirrors(before, texturesBefore);
-    applyParameterSet(m_templateParameters, entry, 0);
-    applyParameterSet(m_instanceParameters, entry, 0);
-    static_cast<ID3DXEffect*>(m_effect)->CommitChanges();
-    stateManagerCopyMirrors(after, texturesAfter);
-    bool bad = false;
-    for (int i = 0; i < 480; ++i)
-        if (::memcmp(before[i], after[i], 16) != 0)
-        {
-            if (!bad && s_bad < 60)
-                ::renddx9abi::logf("[raDirect] DIFFERS %s %c%d: direct %g %g %g %g, effect %g %g %g %g", m_name.c_str(), i < 256 ? 'c' : 'p', i < 256 ? i : i - 256,
-                                   before[i][0], before[i][1], before[i][2], before[i][3], after[i][0], after[i][1], after[i][2], after[i][3]);
-            bad = true;
-        }
-    for (int i = 0; i < 16; ++i)
-        if (texturesBefore[i] != texturesAfter[i])
-        {
-            if (!bad && s_bad < 60)
-                ::renddx9abi::logf("[raDirect] DIFFERS %s stage %d: direct %p, effect %p", m_name.c_str(), i, texturesBefore[i], texturesAfter[i]);
-            bad = true;
-        }
-    s_bad += bad;
-    if (++s_draws % 200000 == 0)
-        ::renddx9abi::logf("[raDirect] verified %llu draws, %llu differ", s_draws, s_bad);
-    stateManagerPreDrawApply();
-}
 
 // +0x18, sub_1004AF30 (0x8C B).  The material's primitive count decides everything; the vertex
 // count is fetched beside it and not used until the argument list.  Then the state manager's
@@ -1429,15 +1385,8 @@ void RaShader::draw(RenderQueueEntry* entry)
         return;
 
     {
-        ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaPreDraw);   // [TEMP]
         stateManagerPreDrawApply();
     }
-    static const bool s_verify = ::getenv("BF2_RA_VERIFY") != 0;                 // [TEMP]
-    if (s_verify && g_raBindings)
-        verifyDirect(entry);
-    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrRaDraws);   // [TEMP]
-    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::file()
-        ? ::dice::hfe::detaillog::Clock::now() : ::dice::hfe::detaillog::Clock::time_point();   // [TEMP]
 
     const int startIndex  = reinterpret_cast<IntSlotFn>(slots[0x20 / 4])(material)
                           + static_cast<int>(entry->lighting.tail10C);
@@ -1446,16 +1395,11 @@ void RaShader::draw(RenderQueueEntry* entry)
     const int baseVertex  = reinterpret_cast<IntSlotFn>(slots[0x18 / 4])(material);
     const int type        = reinterpret_cast<IntSlotFn>(slots[0x14 / 4])(material);
     {
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrRaDip);   // [TEMP]
     m_device->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
                                    static_cast<UINT>(minIndex), static_cast<UINT>(numVertices),
                                    static_cast<UINT>(startIndex),
                                    static_cast<UINT>(primitiveCount));   // device +0x148
     }
-    ::dice::hfe::frametiming::countDraw(static_cast<unsigned int>(primitiveCount));   // [CHOSEN, not recovered]
-    if (::dice::hfe::detaillog::file())   // [TEMP]
-        ::dice::hfe::detaillog::draw(this, m_name, static_cast<unsigned>(primitiveCount),
-                                     static_cast<unsigned>(numVertices), detailStart);
 }
 
 // sub_1004AFD0, read in full. GetParameterByName(0, "ShaderVersion") is D3DX slot +0x24 and GetInt

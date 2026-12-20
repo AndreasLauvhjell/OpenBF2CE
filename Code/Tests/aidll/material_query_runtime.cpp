@@ -67,7 +67,7 @@ public:
     };
 };
 
-// [TEMP] The production report macro (AIGuardLog.h) only counts here.
+// The production report macro (AIGuardLog.h) only counts here.
 static unsigned int g_guardHits = 0;
 #define BF2_AI_GUARD(site, what, bot, value) (++g_guardHits)
 

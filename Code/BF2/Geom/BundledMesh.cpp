@@ -6,7 +6,7 @@
 // PE-only renderer. No dedicated ELF body exists.
 #ifdef BF2_IMAGE_RENDDX9
 #include "../../RendDX9Abi/ThunkAbi.h"
-#include "../RendDX9/AtomicRef.h"      // 005 render 4: locked reference counts
+#include "../RendDX9/AtomicRef.h"      // render 4: locked reference counts
 #include "BundledMesh.h"
 #include "BundledMeshTemplate.h"
 #include "BundledMeshMaterial.h"

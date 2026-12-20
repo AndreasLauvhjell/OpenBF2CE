@@ -53,14 +53,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
-#include <unordered_map>                        // [TEMP] mesh draw probe
-#include "../Core/PerfCache.h"              // [TEMP] 004F
-#include "StaticBoxCache.h"               // [CHOSEN, not recovered] 004H
-#include "../Core/FrameTiming.h"            // [TEMP] mesh draw probe
-#include "../Core/MeasureLog.h"    // [TEMP] 004D
+#include <unordered_map>                        // mesh draw probe
+#include "../Core/PerfCache.h"
+#include "StaticBoxCache.h"               // [CHOSEN, not recovered]
 
 #include <algorithm>
-#include "../Core/Mt/AnimProbe.h"     // [TEMP]
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -126,29 +123,6 @@ extern IBase*        g_Terrain;            // ModuleGeom.cpp, dword_1024B930
 
 namespace {
 
-// [TEMP] [CHOSEN, not recovered] Mesh draw probe (static-mesh cache plan, stage 1): true when the
-// given words hash to the same value as for this mesh on its previous call (slot 0: transform,
-// slot 1: gathered light list). [RETIRE-WHEN: static-mesh-cache-measured]
-bool tempStaticMeshUnchanged(const void* mesh, const void* data, unsigned int words, int slot)
-{
-    static std::unordered_map<const void*, unsigned long long> previous[2];
-    unsigned long long hash = 1469598103934665603ULL ^ words;
-    const unsigned char* const bytes = static_cast<const unsigned char*>(data);
-    for (unsigned int i = 0; bytes && i < words * 4u; ++i)
-    {
-        hash ^= bytes[i];
-        hash *= 1099511628211ULL;
-    }
-    std::unordered_map<const void*, unsigned long long>::iterator it = previous[slot].find(mesh);
-    if (it == previous[slot].end())
-    {
-        previous[slot][mesh] = hash;
-        return false;
-    }
-    const bool same = it->second == hash;
-    it->second = hash;
-    return same;
-}
 
 
 // The primary table has 63 slots; ILightSampleable has seven.
@@ -923,7 +897,7 @@ struct StaticMeshBoundsCorners : BoxCorners
 };
 
 
-// [CHOSEN, not recovered] 004F "lookups": retail asks the class manager for the wind manager by name for every
+// [CHOSEN, not recovered] "lookups": retail asks the class manager for the wind manager by name for every
 // vegetation entry. With the switch on it asks once per frame.
 // `prepare`: the game thread asks before it hands work out. It looks up even while another thread still runs a job of the frame before;
 // otherwise the first frame of a map could hand out a null.
@@ -936,22 +910,18 @@ world::WindManager* staticMeshWindManager(bool prepare = false)
         return kept;                        // staticMeshPrepareJobPass has just asked
     const unsigned int frame = static_cast<unsigned int>(dx9rend::rendererFrameOrdinal());
     const bool use = ::dice::hfe::perfcache::on(::dice::hfe::perfcache::Lookups);
-    if (use && kept && keptFrame == frame && !::dice::hfe::perfcache::verify())
+    if (use && kept && keptFrame == frame)
     {
-        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::Lookups);
         return kept;
     }
     IBase* const found = classManager->getSingleton(renddx9abi::HostString("WindManager"));
     world::WindManager* const wind = static_cast<world::WindManager*>(static_cast<void*>(found));
-    if (use && kept && keptFrame == frame && kept != wind)
-        ::dice::hfe::perfcache::mismatch(::dice::hfe::perfcache::Lookups);
-    ::dice::hfe::perfcache::done(::dice::hfe::perfcache::Lookups);
     shared.store(wind, std::memory_order_release);
     keptFrame = frame;
     return wind;
 }
 
-// [CHOSEN, not recovered] 004F "lookups": the two fixed technique names are hashed once.
+// [CHOSEN, not recovered] "lookups": the two fixed technique names are hashed once.
 unsigned int staticMeshGlowingKey()
 {
     static const unsigned int kept = dx9rend::raHashString(std::string("Glowing"));
@@ -2131,8 +2101,6 @@ void StaticMesh::draw(void* renderView, void* occluder, int flag)
     (void)renderView;
     (void)occluder;
     (void)flag;
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrMeshStatic);   // [TEMP]
-    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrMeshStaticCount);       // [TEMP]
     if (dx9rend::rendererIsExpansionPack())                                   // +0xAC
         staticMeshDrawExpansion(this);
     else
@@ -2141,8 +2109,8 @@ void StaticMesh::draw(void* renderView, void* occluder, int flag)
 
 
 // The camera distance and the lod selection of drawVanilla (steps 2 and 3). Writes this instance only, so a
-// job worker may run it (openbf2.mt.passJobs); `lap` is the main thread's timer and is null on a worker.
-void StaticMesh::updateDistanceAndLod(::dice::hfe::measure::Lap* lap)
+// job worker may run it (openbf2.mt.passJobs).
+void StaticMesh::updateDistanceAndLod()
 {
     dx9rend::Ra::RaObjectParameters& op = objectParameters();
     StaticMeshTemplate* const t = static_cast<StaticMeshTemplate*>(m_template);
@@ -2165,8 +2133,6 @@ void StaticMesh::updateDistanceAndLod(::dice::hfe::measure::Lap* lap)
     *reinterpret_cast<float*>(&m_dword288) = distance;
     *reinterpret_cast<float*>(&op.tail220)  = distance;
 
-    if (lap)
-        lap->add(::dice::hfe::measure::SmDistance);
     // 3. lod selection
     if (!m_byte357)
     {
@@ -2209,8 +2175,6 @@ void StaticMesh::updateDistanceAndLod(::dice::hfe::measure::Lap* lap)
 
         if (selected != static_cast<int>(m_dword318))
         {
-            if (lap)
-                ::dice::hfe::measure::count(::dice::hfe::measure::SmLodChanged);
             typedef void (__thiscall* SetLodFn)(void*, int);
             reinterpret_cast<SetLodFn>(m_vptr[0x78 / 4])(this, selected);
             m_byte357 = 0;
@@ -2267,7 +2231,7 @@ void staticMeshPrepareJob(void* context, unsigned begin, unsigned end)
     {
         StaticMeshPrepared& record = s_prepared[k];
         StaticMesh* const mesh = record.mesh;
-        mesh->updateDistanceAndLod(0);
+        mesh->updateDistanceAndLod();
         mesh->updateObjectParameters();
         if (boxTest && !mesh->m_byte356 && mesh->m_dword310->data())
         {
@@ -2298,7 +2262,6 @@ void staticMeshPassPrepare(void* const* geometries, unsigned int count)
     s_prepared.clear();
     if (::dice::hfe::mt::sharedPoolWorkers() <= 0 || dx9rend::rendererIsExpansionPack())
         return;
-    ::dice::hfe::mt::AnimProbe tempProbe(::dice::hfe::mt::PassPrepare);                 // [TEMP]
 
     StaticMeshRenderer* const smr = staticMeshRenderer();
     for (unsigned int k = 0; k < count; ++k)
@@ -2414,21 +2377,14 @@ void StaticMesh::drawVanilla()
             return;
     }
 
-    // [TEMP] mesh draw probe: section times and whether the transform changed since last frame.
-    long long tempProbeT = ::dice::hfe::frametiming::probeStart();
-    const bool tempStill = tempProbeT && tempStaticMeshUnchanged(this, m_transform->m, 16, 0);
 
-    ::dice::hfe::measure::Lap tempLap;                                      // [TEMP] 004D
-    ::dice::hfe::measure::count(::dice::hfe::measure::SmMeshes);
     // 2. and 3. (updateDistanceAndLod below). openbf2.mt.passJobs: a job worker has already done them,
     // and the object parameters, when `prepared` is set.
     const StaticMeshPrepared* const prepared = staticMeshTakePrepared(this);
     if (!prepared)
-        updateDistanceAndLod(&tempLap);
+        updateDistanceAndLod();
 
-    tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmLod, tempProbeT);   // [TEMP]
 
-    tempLap.add(::dice::hfe::measure::SmLod);
     // 4. the lightmap, the view, the parameters
     if (!m_dword26C && !m_byte35A)
         loadLightmap();
@@ -2437,11 +2393,9 @@ void StaticMesh::drawVanilla()
         prepareView();
         updateObjectParameters();
     }
-    tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmParams, tempProbeT);   // [TEMP]
 
     const bool transparent = op.transparency.value < 1.0f;
 
-    tempLap.add(::dice::hfe::measure::SmSetup);
     // 5. the point-light gather
     m_vector2D0.clear();                                                  // sub_100E1C20(0, 0)
     if (!transparent)
@@ -2493,28 +2447,6 @@ void StaticMesh::drawVanilla()
         }
     }
 
-    tempLap.add(::dice::hfe::measure::SmLights);
-    if (hasLights)
-        ::dice::hfe::measure::count(::dice::hfe::measure::SmLit);
-    // [TEMP] mesh draw probe: light time and whether the gathered light list is unchanged.
-    if (tempProbeT)
-    {
-        tempProbeT = ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmLights, tempProbeT);
-        const bool sameLights = tempStaticMeshUnchanged(this, m_vector2D0.data(),
-            static_cast<unsigned int>(m_vector2D0.size() * sizeof(void*) / sizeof(float)), 1);
-        using namespace ::dice::hfe::frametiming;
-        if (tempStill) probeCount(PrSmStill);
-        if (sameLights) probeCount(PrSmSameLights);
-        if (tempStill && sameLights) probeCount(PrSmStillSameLights);
-    }
-    // [TEMP] mesh draw probe: everything after the light gather (sun, materials, queue adds).
-    struct TempMaterialsLap
-    {
-        long long& start;
-        ~TempMaterialsLap() { ::dice::hfe::frametiming::probeSince(::dice::hfe::frametiming::PrSmMaterials, start); }
-    } tempMaterialsLap = { tempProbeT };
-
-    tempLap.start();    // [TEMP] 004D: the old probe's hashes are not counted
     // 6. the sun direction in object space
     float sunDirection[3] = { 0.0f, 0.0f, 0.0f };
     {
@@ -2529,7 +2461,6 @@ void StaticMesh::drawVanilla()
         }
     }
 
-    tempLap.add(::dice::hfe::measure::SmSun);
     // 7. the materials
     if (!m_byte356)
     {
@@ -2556,8 +2487,6 @@ void StaticMesh::drawVanilla()
         for (unsigned int i = 0; i < materialCount; ++i)
         {
             m_dword31C = i;
-            tempLap.start();
-            ::dice::hfe::measure::count(::dice::hfe::measure::SmMaterials);
             StaticMeshMaterial* const material =
                 m_dword310->data() + i;
 
@@ -2576,7 +2505,7 @@ void StaticMesh::drawVanilla()
                     if (job)
                         scratch = BoxCorners(box, *m_transform);
                     const BoxCorners& corners = job ? scratch
-                        : staticboxcache::corners(this, i, box, *m_transform, scratch);  // 004H, +0x198
+                        : staticboxcache::corners(this, i, box, *m_transform, scratch);  // +0x198
                     const Frustum* const frustum =
                         dx9rend::rendererGetRenderViewDup()->getFrustumPtr();        // +0x50, +0x74
                     outside = corners.outside(*frustum);
@@ -2584,13 +2513,10 @@ void StaticMesh::drawVanilla()
                 if (outside)
                 {
                     dx9rend::passjobs::addWord(&smr->m_culledMaterials, 1u);
-                    tempLap.add(::dice::hfe::measure::SmCull);
-                    ::dice::hfe::measure::count(::dice::hfe::measure::SmMaterialsOutside);
                     continue;
                 }
             }
 
-            tempLap.add(::dice::hfe::measure::SmCull);
             dx9rend::RenderQueueEntry* const entry = dx9rend::renderEntryPoolAcquire();
             entry->materialParameters = material->m_parameters;              // +0x2C
             entry->material           = material;
@@ -2793,7 +2719,6 @@ void StaticMesh::drawVanilla()
                     }
                 }
             }
-            tempLap.add(::dice::hfe::measure::SmEntry);    // [TEMP] 004D
         }
     }
 

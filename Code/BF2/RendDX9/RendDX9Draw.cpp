@@ -15,9 +15,8 @@
 #if defined(BF2_LINUX_CLIENT)
 #include "../Platform/Linux/FrameCapture.h"
 #endif
-#include "../Core/Mt/RenderThread.h"   // [TEMP] 005 step 4b
+#include "../Core/Mt/RenderThread.h"
 #include "../Core/LoadStat.h"           // loadStat - rendererPresent's level-load present policy
-#include "../Core/FrameTiming.h"          // [TEMP] HUD cost probe
 #if defined(_WIN32)
 #include <dxerr9.h>
 #pragma comment(lib, "dxerr9.lib")
@@ -28,7 +27,6 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
-#include "DeviceStream.h"    // openbf2.mt.deviceThread
 
 namespace dice {
 namespace hfe {
@@ -280,7 +278,7 @@ bool restoreLostDevice(void* renderer)
 // PE 0x10005AE0.
 bool rendererPresent(unsigned int mode)
 {
-    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // [TEMP] 005 step 4b: a present from the game thread waits for the render thread's own
+    ::dice::hfe::mt::RenderThread::instance().waitIdleFromOtherThread();   // a present from the game thread waits for the render thread's own
     RendDX9Base* b = base();
     if (b->framePresented)                                       // +0x101
         return false;
@@ -465,7 +463,6 @@ void rendererCaptureScreen(RendDX9Base* b)
                                            captureFormat, D3DPOOL_SCRATCH, &capture, 0);   // +0x90
     IDirect3DSurface9* backBuffer = 0;
     b->swapChains[0]->GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &backBuffer);               // +0x14
-    deviceStreamSync();
     D3DXLoadSurfaceFromSurface(capture, 0, 0, backBuffer, 0, 0, D3DX_FILTER_NONE, 0);
 
     std::string pngName;
@@ -515,13 +512,11 @@ bool rendererEndScene()
     // queued text before EndScene (manager slot +0x18).
     if (geom::g_DebugTextWriterManager)
     {
-        ::dice::hfe::frametiming::ProbeScope tempText(::dice::hfe::frametiming::PrDebugTextDraw);   // [TEMP]
         geom::debugTextWriterManagerDraw(geom::g_DebugTextWriterManager);
     }
 
     bool tempEndSceneFailed;
     {
-        ::dice::hfe::frametiming::ProbeScope tempEnd(::dice::hfe::frametiming::PrDeviceEndScene);   // [TEMP]
         tempEndSceneFailed = device()->EndScene() < 0;
     }
     if (tempEndSceneFailed)

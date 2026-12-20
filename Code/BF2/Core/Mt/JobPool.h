@@ -8,8 +8,6 @@
 // need a per-job seed. `workers 0` runs everything on the calling thread (the serial path). Switch
 // openbf2.mt.shuffle 1 runs the chunks in a fixed pseudo-random order to expose order dependence.
 // Counters and cursors sit on their own cache lines (mt::Padded, alignas(64)).
-// Plan: META\notes\performance\multithreading-plan-2026-12-16.md, step 5.
-// [RETIRE-WHEN: first-engine-job-measured]
 #ifndef CORE_MT_JOBPOOL_H
 #define CORE_MT_JOBPOOL_H
 
@@ -60,7 +58,7 @@ public:
             return;
         stopWorkers();
         startWorkers(wanted);
-        std::fprintf(stderr, "[TEMP mt] job pool: %d worker(s) (wanted %d, processors allowed %d, physical cores %d)\n", wanted, wanted, allowed, physicalCores());
+        std::fprintf(stderr, "[mt] job pool: %d worker(s) (wanted %d, processors allowed %d, physical cores %d)\n", wanted, wanted, allowed, physicalCores());
     }
 
     int workers() const { return static_cast<int>(m_threads.size()); }
@@ -110,7 +108,7 @@ public:
     /// Not reentrant and not safe for two calling threads at once: one thread (the game thread) posts jobs. A job function must not
     /// throw (a worker would terminate the process).
     /// Splits [0, count) into chunks of at least minChunk items and runs fn over them. Returns when all are done.
-    /// name: for the job trace ([TEMP], a string literal).
+    /// name: for the job trace (, a string literal).
     void parallelFor(unsigned count, unsigned minChunk, RangeFn fn, void* context, const char* name = "job")
     {
         if (!count)
@@ -121,7 +119,6 @@ public:
         const bool shuffle = value(Shuffle) != 0;
         if (m_threads.empty() && !shuffle)
         {
-            const TraceScope trace(name);
             fn(context, 0, count);
             return;
         }
@@ -189,7 +186,7 @@ public:
                     },
                     &ctx);
         const bool same = (serial == parallel);
-        std::fprintf(stderr, "[TEMP mt] job pool self test: %s (%d workers)\n", same ? "ok" : "FAILED", workers());
+        std::fprintf(stderr, "[mt] job pool self test: %s (%d workers)\n", same ? "ok" : "FAILED", workers());
         return same;
     }
 
@@ -245,19 +242,11 @@ private:
 
     void runChunks(int slot)
     {
-        long long traceStart = 0;           // [TEMP] this thread's share of the job as one span
-        const char* const name = m_name;
         for (;;)
         {
             const unsigned index = m_next.value.fetch_add(1, std::memory_order_relaxed);
             if (index >= m_chunks)
-            {
-                if (traceStart)
-                    traceSpan(name, traceStart, nowNs());
                 return;
-            }
-            if (!traceStart && tracing())
-                traceStart = nowNs();
             const unsigned chunkIndex = m_order[index];
             const unsigned begin = chunkIndex * m_chunk;
             const unsigned end = (std::min)(begin + m_chunk, m_count);
@@ -314,7 +303,7 @@ private:
 };
 
 // The pool lives in the program module. RendDX9.dll has its own JobPool::instance(), with no workers, so code that can
-// be in the DLL uses the functions below. The program fills the table fields each frame (MtLog.h).
+// be in the DLL uses the functions below. The program fills the table fields each frame (MtFrame.h).
 typedef void (*PoolRunFn)(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context, const char* name);
 
 inline void poolRunInOwner(unsigned count, unsigned minChunk, JobPool::RangeFn fn, void* context, const char* name)

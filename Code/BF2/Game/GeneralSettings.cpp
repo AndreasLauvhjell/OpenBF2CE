@@ -14,7 +14,6 @@
 #include "../Menu/IServerBrowser.h"
 #include "../Menu/ServerBrowser.h"          // queryAddressAsync
 #include "../Core/Mt/MtSwitches.h"          // openbf2.mt.historyAsync
-#include "../Core/LoadLog.h"                // [TEMP] BF2_LOAD_LOG
 #include "../Core/MsvcCrtCompat.h"          // [CHOSEN, not recovered] __time32_t/_time32 outside MSVC
 #if !DEDICATED
 #include "Main/BF2ClientSeams.h"          // hudManager (ds:0xA10890)
@@ -35,7 +34,6 @@ namespace {
 // also at program start when the profile is read. openbf2.mt.historyAsync sends the query and goes on.
 void querySavedServer(ui::ISwiffHost* host, const std::string& listName, const std::string& address, int queryPort)
 {
-    loadlog::Zone zone("saved server query");                           // [TEMP]
     ui::IServerBrowser* const list = host->getServerList(listName);
 #if !DEDICATED
     if (list && mt::value(mt::HistoryAsync))

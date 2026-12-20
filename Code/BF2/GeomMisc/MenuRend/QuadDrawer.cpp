@@ -19,10 +19,9 @@
 #include "../../RendDX9/QueueProfiler.h"
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
 #include "../../RendMisc/IRenderView.h"
-#include "../../Core/FrameTiming.h"            // [TEMP] HUD cost probe
-#include "../../Core/PerfCache.h"              // [TEMP] 004F
+#include "../../Core/PerfCache.h"
 #include "../../Core/Mt/MtSwitches.h"
-#include "QuadRecordMove.h"                     // [CHOSEN, not recovered] 004H
+#include "QuadRecordMove.h"                     // [CHOSEN, not recovered]
 #if !defined(_MSC_VER)
 #include "../../Platform/X87Compat.h"
 #endif
@@ -40,7 +39,7 @@ void* shaderManagerGetEffect(void*, const char*);   // sub_10022EF0
 void  effectBeginTechniqueStates(void*, const std::string&);
 void  effectEndTechniqueStates(void*, const std::string&);
 class Effect;
-void* effectD3dxHandle(void* effect);           // [CHOSEN, not recovered] 004F
+void* effectD3dxHandle(void* effect);           // [CHOSEN, not recovered]
 void* effectGetShaderParameter(Effect*, const std::string&);   // sub_1001E420
 int   bufferManagerSwapPool(int value);             // sub_100113B0 - BufferManager+0x08
 void* bufferManagerCreateVertexBuffer(unsigned int count, unsigned int stride,
@@ -145,7 +144,7 @@ public:
     void  beginRecording(int id);
     void  endRecording();
     bool  replayRecording(int id);
-    bool  replayRecordingMoved(int id, float dx, float dy);       // 004H
+    bool  replayRecordingMoved(int id, float dx, float dy);
     bool  isRecording() const;
     // [CHOSEN, not recovered] openbf2.mt.hudJob, see DeferredFrame.
     void  flushDeferred();
@@ -221,7 +220,7 @@ static_assert(sizeof(QuadDrawer) == 0x108098,
 
 namespace {
 
-void forgetUploadedParams();                  // 004F, defined before uploadStateParams
+void forgetUploadedParams();                  // defined before uploadStateParams
 
 void RD9_THUNK qd_addRef(void* s RD9_THUNK_EDX) { static_cast<QuadDrawer*>(s)->addRef(); }
 int  RD9_THUNK qd_getRef(void* s RD9_THUNK_EDX) { return static_cast<QuadDrawer*>(s)->getRef(); }
@@ -283,8 +282,8 @@ void* const kQuadDrawerVtable[15] =
     reinterpret_cast<void*>(&qd_beginRecording),  // +0x28
     reinterpret_cast<void*>(&qd_endRecording),    // +0x2C
     reinterpret_cast<void*>(&qd_replayRecording), // +0x30
-    reinterpret_cast<void*>(&qd_replayRecordingMoved),// +0x34 (004H)
-    reinterpret_cast<void*>(&qd_isRecording)      // +0x38 (004J)
+    reinterpret_cast<void*>(&qd_replayRecordingMoved),// +0x34 ()
+    reinterpret_cast<void*>(&qd_isRecording)      // +0x38 ()
 };
 #endif
 
@@ -551,7 +550,7 @@ void QuadDrawer::beginFrame()
 {
     if (g_deferredWrite >= 0)
         return;                                                         // openbf2.mt.hudJob: playDeferred does it
-    forgetUploadedParams();                                             // 004F: every frame starts from nothing
+    forgetUploadedParams();                                             // every frame starts from nothing
     ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
     m_basePos = 0;
 }
@@ -639,10 +638,9 @@ void QuadDrawer::cacheState(MemeTexture* tex, QuadDrawRequest* req)
 // Submits a quad, subtracting half a pixel from the request's corner coordinates in place.
 // Flushes on state changes or capacity limits unless capturing, then clips and triangulates the geometry.
 
-// [TEMP] HUD cost probe: set while submit's own state-change flush runs.
-static bool s_tempFlushFromSubmit = false;
+// HUD cost probe: set while submit's own state-change flush runs.
 
-// [CHOSEN, not recovered] 004H moved replay: collected while a recording is open.
+// [CHOSEN, not recovered] moved replay: collected while a recording is open.
 static bool             s_moveRecording = false;
 static quadmove::Bounds s_moveBounds;
 static float            s_replayDx = 0.0f;
@@ -653,16 +651,13 @@ static float            s_replayDv = 0.0f;
 void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
                         float u0, float v0, float u1, float v1)
 {
-    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrQdSubmit);   // [TEMP]
-    if (req->clipRect)
-        ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrQdClipped);   // [TEMP]
     for (int c = 0; c < 4; ++c)
     {
         req->corner[c].x -= 0.5f;
         req->corner[c].y -= 0.5f;
     }
 
-    if (s_moveRecording)                                   // 004H
+    if (s_moveRecording)
     {
         if (req->texture2 && !req->clipRect)               // its second uv is not written without a clip rect
             s_moveBounds.blocked = true;
@@ -704,16 +699,7 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
             || req->stateDw14   != m_cachedDw14
             || m_vertexCount + 6 >= 0x6000)
         {
-            // [TEMP] HUD cost probe: why the batch breaks (only batches that would draw).
-            if (m_vertexCount)
-            {
-                using namespace ::dice::hfe::frametiming;
-                probeCount(texChanged ? PrQdFlushTex : tex2Changed ? PrQdFlushTex2
-                           : m_vertexCount + 6 >= 0x6000 ? PrQdFlushFull : PrQdFlushState);
-            }
-            s_tempFlushFromSubmit = true;
             flush();                                       // vslot +0x10
-            s_tempFlushFromSubmit = false;
             cacheState(tex, req);
         }
     }
@@ -860,7 +846,7 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
         const float vOff = reinterpret_cast<GetF>(vtbl[0x50 / 4])(t2);
         const float uW   = reinterpret_cast<GetF>(vtbl[0x54 / 4])(t2);
         const float uH   = reinterpret_cast<GetF>(vtbl[0x58 / 4])(t2);
-        if (s_moveRecording)                               // 004H
+        if (s_moveRecording)
             s_moveBounds.noteSecond(uW / req->clipRect[2], uH / req->clipRect[3]);
         for (int i = 0; i < count; ++i)
         {
@@ -909,7 +895,7 @@ struct Recording
     bool used;
     bool complete;
     std::vector<RecordedBatch> batches;
-    quadmove::Bounds move;                                 // 004H
+    quadmove::Bounds move;
 };
 
 std::vector<Recording> g_recordings;
@@ -962,7 +948,7 @@ void QuadDrawer::beginRecording(int id)
     g_recordings[id].batches.clear();
     g_recordings[id].complete = false;
     g_activeRecording = id;
-    s_moveRecording = true;                                // 004H
+    s_moveRecording = true;
     s_moveBounds.reset();
 }
 
@@ -971,7 +957,7 @@ void QuadDrawer::endRecording()
     if (g_activeRecording >= 0)
     {
         g_recordings[g_activeRecording].complete = true;
-        g_recordings[g_activeRecording].move = s_moveBounds;   // 004H
+        g_recordings[g_activeRecording].move = s_moveBounds;
     }
     g_activeRecording = -1;
     s_moveRecording = false;
@@ -1097,7 +1083,7 @@ bool QuadDrawer::replayRecording(int id)
             if (!count)
                 count = remaining < 3 ? remaining : 3;
             ::memcpy(&m_vertices[m_vertexCount], source, count * sizeof(QuadVertex));
-            if (s_replayDx != 0.0f || s_replayDy != 0.0f)          // 004H
+            if (s_replayDx != 0.0f || s_replayDy != 0.0f)
                 for (unsigned int k = 0; k < count; ++k)
                 {
                     m_vertices[m_vertexCount + k].x = source[k].x + s_replayDx;
@@ -1166,7 +1152,7 @@ void paramSetInt(void* handle, int value)
     static_cast<dx9rend::ShaderParameter*>(handle)->setInt(value);
 }
 
-// [CHOSEN, not recovered] 004F "hudflush": retail writes every state parameter of PortedMenuShader on each
+// [CHOSEN, not recovered] "hudflush": retail writes every state parameter of PortedMenuShader on each
 // flush. A value equal to the one already written this frame is not written again. Only this drawer writes these
 // twelve parameters (QuadOutputCache shares the effect but writes TEXLAYER0 alone, which is not filtered here).
 struct UploadedParams
@@ -1194,13 +1180,10 @@ void forgetUploadedParamsAfterReload(const void* effect)
 
 bool sameAsUploaded(bool same)
 {
-    if (same && ::dice::hfe::perfcache::on(::dice::hfe::perfcache::HudFlush)
-        && !::dice::hfe::perfcache::verify())
+    if (same && ::dice::hfe::perfcache::on(::dice::hfe::perfcache::HudFlush))
     {
-        ::dice::hfe::perfcache::skipped(::dice::hfe::perfcache::HudFlush);
         return true;
     }
-    ::dice::hfe::perfcache::done(::dice::hfe::perfcache::HudFlush);
     return false;
 }
 
@@ -1381,12 +1364,6 @@ void QuadDrawer::flush()
         return;
     }
 
-    // [TEMP] HUD cost probe: a drawing flush, its vertices, its time and who asked for it.
-    ::dice::hfe::frametiming::ProbeScope tempFlushTime(::dice::hfe::frametiming::PrQdFlushTime);
-    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrQdDraws);
-    ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrQdVerts, count);
-    if (!s_tempFlushFromSubmit)
-        ::dice::hfe::frametiming::probeCount(::dice::hfe::frametiming::PrQdFlushOther);
 
     if (count + m_basePos >= 0x6000)
         m_basePos = 0;

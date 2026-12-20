@@ -12,7 +12,6 @@
 #define AI_AIDLL_AI_MAIN_AIGUARDLOG_H
 
 #include <cstdio>
-#include "../../../../Core/ServerStats.h"   // [TEMP] 004 performance counters
 #include <cstring>
 #include <string>
 
@@ -32,7 +31,6 @@ namespace guardlog {
 inline bool count(unsigned int& hits)
 {
     ++hits;
-    ::dice::hfe::serverstats::note(::dice::hfe::serverstats::AiGuardHit);   // [TEMP]
     if (hits <= 5)
         return true;
     unsigned int step = 100;

@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] Faster form of the mode-3 terrain culler's box/plane test (004H).
+// [CHOSEN, not recovered] Faster form of the mode-3 terrain culler's box/plane test ().
 //
 // Retail (RendDX9 0x100E59A0) evaluates all 8 box corners against each frustum plane and only uses whether
 // 0, 8 or some of them are in front. Two corners give the same answer: the one farthest along the plane

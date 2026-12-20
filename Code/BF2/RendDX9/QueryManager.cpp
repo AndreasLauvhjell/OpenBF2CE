@@ -3,7 +3,7 @@
 #ifdef BF2_IMAGE_RENDDX9
 
 #include "../../RendDX9Abi/ThunkAbi.h"
-#include "AtomicRef.h"      // 005 render 4: locked reference counts
+#include "AtomicRef.h"      // render 4: locked reference counts
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -19,7 +19,6 @@
 #include <new>
 #include <set>
 #include <stddef.h>
-#include "DeviceStream.h"    // openbf2.mt.deviceThread
 #include "../Core/Mt/MtSwitches.h"
 
 namespace dice {
@@ -399,7 +398,7 @@ void queryIssueEnd(void* query)
     *issued = 0;
     if (q->d3dQuery())
     {
-        deviceQueryIssue(q->d3dQuery(), D3DISSUE_END);
+        q->d3dQuery()->Issue(D3DISSUE_END);
         *issued = 1;
     }
 }
@@ -431,17 +430,6 @@ static bool fenceWaitOver(long long start)
     return true;
 }
 
-// [TEMP] BF2_TEST_FENCE=<n>: from fence n on, 40 fences get no answer.
-static bool fenceTestSilent()
-{
-    static const char* const from = std::getenv("BF2_TEST_FENCE");
-    static const unsigned int first = from ? static_cast<unsigned int>(std::atoi(from)) : 0u;
-    static unsigned int s_fence = 0;
-    if (!first)
-        return false;
-    ++s_fence;
-    return s_fence >= first && s_fence < first + 40u;
-}
 
 // PE 0x100040F0
 void queryWaitDone(void* query)
@@ -450,10 +438,9 @@ void queryWaitDone(void* query)
     unsigned char* issued = &q->issued();                  // +0x19
     if (*issued)
     {
-        const bool testSilent = fenceTestSilent();
         long long start = 0;
         bool over = false;
-        while (!over && (deviceQueryGetData(q->d3dQuery(), 0, 0, D3DGETDATA_FLUSH) == S_FALSE || testSilent))
+        while (!over && q->d3dQuery()->GetData(0, 0, D3DGETDATA_FLUSH) == S_FALSE)
         {
             if (!start)
                 start = ::dice::hfe::mt::nowNs();

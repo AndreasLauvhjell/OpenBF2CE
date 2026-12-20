@@ -12,9 +12,8 @@
 #include "Ra/RaDirect.h"
 #include "DrawList.h"
 #include "../../RendDX9Abi/ThunkAbi.h"
-#include "AtomicRef.h"      // 005 render 4: locked reference counts
-#include "../Core/DetailLog.h"    // [TEMP] 004
-#include "../Core/PerfCache.h"    // [TEMP] 004C
+#include "AtomicRef.h"      // render 4: locked reference counts
+#include "../Core/PerfCache.h"
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/BfMemory.h"
@@ -30,7 +29,6 @@ extern "C" int __cdecl _purecall();
 #else
 extern "C" void __cxa_pure_virtual();
 #endif
-#include "../Core/FrameTiming.h"         // [CHOSEN, not recovered] optional frame timing (BF2_FRAME_TIMING)
 
 namespace dice {
 namespace hfe {
@@ -214,7 +212,7 @@ inline IDirect3DDevice9* rendererDevice()
     return static_cast<RendDX9Base*>(g_rendererBase)->device;
 }
 
-// [TEMP] A thread that records a list (DrawList.h) must not reach the device: each place that does is named once in the log.
+// A thread that records a list (DrawList.h) must not reach the device: each place that does is named once in the log.
 void noteDeviceCallWhileRecording(const void* caller)
 {
     static const void* s_seen[16];
@@ -628,7 +626,7 @@ void resetToDefaults(StateManager* self)
 // sub_10027540 flushes). One body each, parameterized by the file the caller names.
 
 // PE 0x10027370, 0x100274C0
-// [CHOSEN, not recovered] 004C openbf2.perf.cache.constants: which registers have been sent to the device since
+// [CHOSEN, not recovered] openbf2.perf.cache.constants: which registers have been sent to the device since
 // it was created or reset. Retail (PE 0x10027370) sends every written register again, changed or not. The
 // cache relies on every constant write passing through this state manager; a direct device write would be
 // missed (the only one in the tree is the editor's RoadEditable).
@@ -656,12 +654,10 @@ void constFileWrite(float (*data)[4], unsigned char* dirty, unsigned int* minReg
                     const unsigned char* sent)
 {
     namespace pc = ::dice::hfe::perfcache;
-    if (pc::on(pc::Constants) && !pc::verify() && constWriteIsRedundant(data, dirty, sent, reg, src, count))
+    if (pc::on(pc::Constants) && constWriteIsRedundant(data, dirty, sent, reg, src, count))
     {
-        pc::skipped(pc::Constants, count);
         return;                                  // any pending registers stay marked dirty
     }
-    pc::done(pc::Constants, count);
     ::memcpy(data[reg], src, 16u * count);
     ::memset(dirty + reg, 0xFF, count);
     if (*minReg >= reg)          // unsigned: the initial -1 adopts the first register written
@@ -773,7 +769,6 @@ int __stdcall smSetFVF(StateManager*, unsigned int)                    { return 
 // +0x1C SetRenderState, 0x10026500.
 int __stdcall smSetRenderState(StateManager* self, unsigned int state, unsigned int value)
 {
-    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     blockSet(&self->renderStates, state, value);
     return 0;
 }
@@ -783,7 +778,6 @@ int __stdcall smSetRenderState(StateManager* self, unsigned int state, unsigned 
 // AddRef/Releases D3D objects here - their IUnknown slots 1/2 line up with the wrapper convention.
 int __stdcall smSetTexture(StateManager* self, unsigned int stage, void* texture)
 {
-    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     blockSet(&self->textures, stage, reinterpret_cast<StateValue>(texture));
     return 0;
 }
@@ -793,7 +787,6 @@ int __stdcall smSetTexture(StateManager* self, unsigned int stage, void* texture
 int __stdcall smSetTextureStageState(StateManager* self, unsigned int stage, unsigned int type,
                                      unsigned int value)
 {
-    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     if (type != 24u)
     {
         self->device->SetTextureStageState(stage, static_cast<D3DTEXTURESTAGESTATETYPE>(type),
@@ -809,7 +802,6 @@ int __stdcall smSetTextureStageState(StateManager* self, unsigned int stage, uns
 int __stdcall smSetSamplerState(StateManager* self, unsigned int stage, unsigned int type,
                                 unsigned int value)
 {
-    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     if (self->maxStageTouched < stage)
         self->maxStageTouched = stage;
     blockSet(&self->samplers[stage], type, value);
@@ -841,7 +833,6 @@ int __stdcall smSetPixelShader(StateManager* self, void* shader)
 int __stdcall smSetVertexShaderConstantF(StateManager* self, unsigned int reg, const float* data,
                                          unsigned int count)
 {
-    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     constFileWrite(self->vsConst, self->vsConstDirty, &self->vsConstMin, &self->vsConstMax,
                    reg, data, count, s_vsConstSent);
     return 0;
@@ -850,7 +841,6 @@ int __stdcall smSetVertexShaderConstantF(StateManager* self, unsigned int reg, c
 int __stdcall smSetPixelShaderConstantF(StateManager* self, unsigned int reg, const float* data,
                                         unsigned int count)
 {
-    ::dice::hfe::frametiming::countState();   // [TEMP] 004
     constFileWrite(self->psConst, self->psConstDirty, &self->psConstMin, &self->psConstMax,
                    reg, data, count, s_psConstSent);
     return 0;
@@ -1528,7 +1518,7 @@ void flushRenderTargetsSeam()
     flushRenderTargets(sm());
 }
 
-// [TEMP] For RaShader::verifyDirect: 256 vertex and 224 pixel constants, and the wanted texture of each stage.
+// For RaShader::verifyDirect: 256 vertex and 224 pixel constants, and the wanted texture of each stage.
 void stateManagerCopyMirrors(float (*constants)[4], void** textures)
 {
     StateManager* const self = static_cast<StateManager*>(g_stateManager);
@@ -1612,16 +1602,8 @@ void rendererDrawPrimitive(unsigned int primCount, unsigned int type, unsigned i
         drawListAdd(*list, call);
         return;
     }
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrOtherDraw);   // [TEMP]
     preDrawApply(sm());
-    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::file() ? ::dice::hfe::detaillog::Clock::now() : ::dice::hfe::detaillog::Clock::time_point();   // [TEMP]
     rendererDevice()->DrawPrimitive(static_cast<D3DPRIMITIVETYPE>(type), startVertex, primCount);
-    ::dice::hfe::frametiming::countDraw(primCount);     // [CHOSEN, not recovered]
-    if (::dice::hfe::detaillog::file())   // [TEMP]
-    {
-        static const std::string detailName("base.DrawPrimitive");
-        ::dice::hfe::detaillog::draw(&detailName, detailName, primCount, 0, detailStart);
-    }
     unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
     if (stats[644])
     {
@@ -1647,17 +1629,9 @@ void rendererDrawIndexedPrimitive(unsigned int primCount, unsigned int type, int
         drawListAdd(*list, call);
         return;
     }
-    ::dice::hfe::frametiming::ProbeScope tempProbe(::dice::hfe::frametiming::PrOtherDraw);   // [TEMP]
     preDrawApply(sm());
-    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::file() ? ::dice::hfe::detaillog::Clock::now() : ::dice::hfe::detaillog::Clock::time_point();   // [TEMP]
     rendererDevice()->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), baseVertex,
                                            minIndex, numVertices, startIndex, primCount);
-    ::dice::hfe::frametiming::countDraw(primCount);     // [CHOSEN, not recovered]
-    if (::dice::hfe::detaillog::file())   // [TEMP]
-    {
-        static const std::string detailName("base.DrawIndexedPrimitive");
-        ::dice::hfe::detaillog::draw(&detailName, detailName, primCount, numVertices, detailStart);
-    }
     unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
     if (stats[644])
     {
@@ -1679,15 +1653,8 @@ void rendererDrawPrimitiveUP(unsigned int primCount, const void* data,
         return;
     stateManagerSetStreamSource(0, 0, 0, 0);
     preDrawApply(sm());
-    const ::dice::hfe::detaillog::Clock::time_point detailStart = ::dice::hfe::detaillog::file() ? ::dice::hfe::detaillog::Clock::now() : ::dice::hfe::detaillog::Clock::time_point();   // [TEMP]
     rendererDevice()->DrawPrimitiveUP(static_cast<D3DPRIMITIVETYPE>(type), primCount, data,
                                       stride);
-    ::dice::hfe::frametiming::countDraw(primCount);     // [CHOSEN, not recovered]
-    if (::dice::hfe::detaillog::file())   // [TEMP]
-    {
-        static const std::string detailName("base.DrawPrimitiveUP");
-        ::dice::hfe::detaillog::draw(&detailName, detailName, primCount, 0, detailStart);
-    }
     unsigned char* stats = static_cast<RendDX9Base*>(g_rendererBase)->renderStats;
     if (stats[644])
     {
