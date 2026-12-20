@@ -60,8 +60,8 @@ public:
     /* +0x114 */ float m_pitchErrors[10];      // = 0; ring, getAveragePitchAngle averages it
     /* +0x13C */ int m_pitchIndex;             // = 0; ring index
     /* +0x140 */ int m_int140;                 // subclasses: 0; [UNRESOLVED]
-    /* +0x144 */ int m_unwritten144;           // [UNRESOLVED] not written
-    /* +0x148 */ int m_int148;                 // = 0; [UNRESOLVED]
+    /* +0x144 */ float m_lastCallPitchError;   // [CHOSEN, not recovered] was unused: the pitch error of the previous call (EntryMouseTurretAimAt)
+    /* +0x148 */ int m_int148;                 // = 0; [CHOSEN, not recovered] calls since the last pitch sample (EntryMouseTurretAimAt); was unread
     /* +0x14C */ BAPVariable<bool>* m_overrideValid;   // with m_overrideAim: BAPAAimAtObject::getAimVec takes them
     /* +0x150 */ BAPVariable<Vec3>* m_overrideAim;
 };

@@ -24,6 +24,7 @@ BAPAAimAt::BAPAAimAt()
         m_vec50[i].x = m_vec50[i].y = m_vec50[i].z = 0.0f;
     m_pitchIndex = 0;
     m_int148 = 0;
+    m_lastCallPitchError = 0.0f;
     m_overrideValid = 0;
     m_overrideAim = 0;
     m_lastYawError = 0.0f;
@@ -42,6 +43,7 @@ BAPAAimAt::BAPAAimAt(BAPVariable<bool>* overrideValid, BAPVariable<Vec3>* overri
     m_pitchIndex = 0;
     m_lastYawError = 0.0f;
     m_int148 = 0;
+    m_lastCallPitchError = 0.0f;
     m_overrideValid = overrideValid;
     m_overrideAim = overrideAim;
     for (int i = 0; i < 10; ++i)

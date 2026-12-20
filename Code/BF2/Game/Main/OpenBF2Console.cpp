@@ -33,6 +33,7 @@
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/TickWindowSettings.h"   // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes
+#include "../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.botSkillTickScale
 #include "../../Core/VehicleAbilitySettings.h"   // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.*
 
 #if DEDICATED
@@ -282,6 +283,10 @@ BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
 // [CHOSEN, not recovered] openbf2.sv.vehicleAbility.tickScale (Core/VehicleAbilitySettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, vehicle_ability_settings::tickScale(),
                               vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
+
+// [CHOSEN, not recovered] openbf2.sv.botSkillTickScale (Core/BotSkillSettings.h): 1 = raw bot weapon skill as at 30 Hz.
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botSkillTickScale", bool, true, bot_skill_settings::tickScale(),
+                              bot_skill_settings::setTickScale, kOpenBf2ConsoleTag)
 
 // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes (Core/TickWindowSettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickrate.fixes", bool, true, tick_window_settings::fixes(),

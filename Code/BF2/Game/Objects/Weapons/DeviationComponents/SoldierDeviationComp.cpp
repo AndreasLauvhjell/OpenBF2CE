@@ -15,6 +15,7 @@
 #include "../../Game/Soldier.h"
 #include "../../IObject.h"
 #include "../../IPlayer.h"
+#include "../../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.botSkillTickScale
 #include "../../ObjectLayoutAccess.h"
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
@@ -141,6 +142,10 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
         const float mouseY = mappedInput(input, io::PIMouseLookY);
 
 #if DEDICATED && !defined(_MSC_VER)
+        // [CHOSEN, not recovered] The Linux server code below is the 30 Hz code; away from 30 Hz the portable
+        // code with the per-tick scales runs on every platform.
+        if (tickrate::isRetailRate())
+        {
         // ELF 0x0825E1A8..0x0825E4D8: FSTS copies publish the
         // accumulators, but all ceiling/zero tests still consume ST(0).
         using namespace bf2x87;
@@ -183,7 +188,10 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
         const Real miscAddition = movementState ? add(wide(0),wide(m_soldierTemplate->getMiscDevAddJump())) : wide(0);
         m_miscDeviation = update(m_miscDeviation,miscAddition,
             m_soldierTemplate->getMiscDevSub(),m_soldierTemplate->getMiscDevMax());
-#else
+        }
+        else
+#endif
+        {
         float speedAddition = 0.0f;
         if (std::fabs(throttle) > 0.0099999998f)
             speedAddition += m_soldierTemplate->getSpeedDevAddForward() * tickScale;
@@ -208,11 +216,22 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
                 m_speedDeviation = m_soldierTemplate->getSpeedDevMax();
         }
 
+        // [CHOSEN, not recovered] A bot writes its aim as a held look level on every tick, so its turn
+        // spread is added on every tick; a human's mouse counts already shrink with the tick length.
+        // openbf2.sv.botSkillTickScale 1: a bot's addition is scaled by 30 / rate like its turn (Soldier.cpp),
+        // so its turn spread per second is the 30 Hz one. 1.0 at 30 Hz, for a human or with the switch off.
+        float botTurnScale = 1.0f;
+        if (bot_skill_settings::active())
+        {
+            IPlayer* const occupant = static_cast<Soldier*>(soldierObject)->getOccupingPlayer();
+            if (occupant && occupant->getIsAIPlayer())
+                botTurnScale = bot_skill_settings::amountFactor();
+        }
         float turnAddition = 0.0f;
         if (std::fabs(mouseY) > 0.0099999998f)
-            turnAddition += std::fabs(mouseY) * m_soldierTemplate->getTurnDevAddPitch();
+            turnAddition += std::fabs(mouseY) * m_soldierTemplate->getTurnDevAddPitch() * botTurnScale;
         if (std::fabs(mouseX) > 0.0099999998f)
-            turnAddition += std::fabs(mouseX) * m_soldierTemplate->getTurnDevAddYaw();
+            turnAddition += std::fabs(mouseX) * m_soldierTemplate->getTurnDevAddYaw() * botTurnScale;
         updateDecayingAccumulator(m_turnDeviation, turnAddition,
                                   m_soldierTemplate->getTurnDevSub() * tickScale,
                                   m_soldierTemplate->getTurnDevMax());
@@ -223,7 +242,7 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
         updateDecayingAccumulator(m_miscDeviation, miscAddition,
                                   m_soldierTemplate->getMiscDevSub() * tickScale,
                                   m_soldierTemplate->getMiscDevMax());
-#endif
+        }
 
         SoldierPose pose = static_cast<Soldier*>(soldierObject)->getPose();
         if (!soldierObject->getParent())

@@ -26,6 +26,7 @@
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
 #include "../AIUtils/PlanArithmetic.h"
+#include "../../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.botSkillTickScale
 
 namespace dice {
 namespace hfe {
@@ -133,11 +134,31 @@ bool EntryMouseTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool&
 #endif
             float pitchError;
             float yawError;
-            mouseControlLookAtDirection(bot, dir, origin, pitchError, aim->m_pitchErrors[aim->m_pitchIndex], yawError,
+            // [CHOSEN, not recovered] The pitch history holds 10 samples of one 30 Hz step each (0.33 s).
+            // Away from 30 Hz (openbf2.sv.botSkillTickScale 1) it takes one sample per rate / 30 calls,
+            // so the window stays 0.33 s; the previous call's error is kept apart for the derivative.
+            // At 30 Hz (or with the switch off) this is the retail ring, written on every call.
+            const int sampleEvery = bot_skill_settings::sampleEvery();
+            float& lastPitchError = sampleEvery > 1 ? aim->m_lastCallPitchError
+                                                    : aim->m_pitchErrors[aim->m_pitchIndex];
+            mouseControlLookAtDirection(bot, dir, origin, pitchError, lastPitchError, yawError,
                                         aim->m_lastYawError, 0.0043633231f, controlInfo, bot->getInput(),
                                         averagePitch, yawSpeed, pitchSpeed);
-            aim->m_pitchIndex = (aim->m_pitchIndex + 1) % 10;
-            aim->m_pitchErrors[aim->m_pitchIndex] = pitchError;
+            if (sampleEvery > 1)
+            {
+                aim->m_lastCallPitchError = pitchError;
+                if (++aim->m_int148 >= sampleEvery)
+                {
+                    aim->m_int148 = 0;
+                    aim->m_pitchIndex = (aim->m_pitchIndex + 1) % 10;
+                    aim->m_pitchErrors[aim->m_pitchIndex] = pitchError;
+                }
+            }
+            else
+            {
+                aim->m_pitchIndex = (aim->m_pitchIndex + 1) % 10;
+                aim->m_pitchErrors[aim->m_pitchIndex] = pitchError;
+            }
             aim->m_lastYawError = yawError;
             return true;
         }
