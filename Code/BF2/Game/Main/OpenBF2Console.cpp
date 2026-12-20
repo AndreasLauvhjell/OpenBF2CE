@@ -317,6 +317,8 @@ ConsoleObjectList& openBf2ConsoleObjects()
 
 #if !DEDICATED
 
+#include "../../IO/Input/MouseTickScale.h"   // [CHOSEN, not recovered] openbf2.input.spreadMouseTicks
+
 namespace dice {
 namespace hfe {
 
@@ -498,6 +500,10 @@ BF2_MT_CONSOLE("mt.fastStart", FastStart)
 BF2_MT_CONSOLE("mt.loadAhead", LoadAhead)
 BF2_MT_CONSOLE("mt.drawLean", DrawLean)
 BF2_MT_CONSOLE("mt.deviceThread", DeviceThread)
+
+// [CHOSEN, not recovered] openbf2.input.spreadMouseTicks <0|1> (IO/Input/MouseTickScale.h). Default 1.
+BF2_CONSOLE_PROPERTY_FN_NAMED("input.spreadMouseTicks", bool, true, ::dice::hfe::io::mousetick::spreadMouseTicks(),
+                              ::dice::hfe::io::mousetick::setSpreadMouseTicks, kOpenBf2ConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
