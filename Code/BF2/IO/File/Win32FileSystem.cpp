@@ -128,15 +128,6 @@ const std::wstring& applicationDataDirectory(bool diagnose)
     static std::wstring documents;
     if (documents.empty())
     {
-        // [CHOSEN, not recovered] BF2_TEST_HOME: an own folder in place of Documents\Battlefield 2, so a
-        // self test never reads or writes the player's profiles. Unset or too long = as retail.
-        wchar_t testHome[MAX_PATH];
-        const DWORD testLength = GetEnvironmentVariableW(L"BF2_TEST_HOME", testHome, MAX_PATH);
-        if (testLength > 0 && testLength < MAX_PATH)
-        {
-            documents = testHome;
-            return documents;
-        }
         wchar_t buffer[MAX_PATH];
         buffer[0] = 0;
         if (FAILED(SHGetFolderPathW(0, CSIDL_PERSONAL, 0, 0, buffer)))
