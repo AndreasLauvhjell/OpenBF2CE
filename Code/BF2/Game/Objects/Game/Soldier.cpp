@@ -58,6 +58,7 @@
 #include "../Fx/EffectBundle.h"
 #include "../../../Math/Plane3.h"
 #include "../../../Core/Random.h"
+#include "../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.bot.*FollowsTickrate
 #include "../../../Geom/IGeometryTemplate.h"
 #include "../../../Physics/CollisionMesh.h"
 #include "SoldierHapticProfile.h"                // ledger N2: the control-box profile switch (HapticSettings)
@@ -4492,7 +4493,8 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
     {
         if (lookPlayer->getIsAIPlayer())
         {
-            if (!tickrate::isRetailRate())
+            // openbf2.sv.bot.lookTurnFollowsTickrate 1 leaves the look unscaled (a bot turns rate / 30 times as fast).
+            if (!tickrate::isRetailRate() && !bot_skill_settings::lookTurnFollows())
             {
                 const float botLookScale = tickrate::retailTickScale();
                 lookX *= botLookScale;

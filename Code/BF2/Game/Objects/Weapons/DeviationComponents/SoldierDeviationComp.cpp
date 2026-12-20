@@ -218,14 +218,14 @@ void SoldierDeviationComp::updateDeviation(io::PlayerInput input,
 
         // [CHOSEN, not recovered] A bot writes its aim as a held look level on every tick, so its turn
         // spread is added on every tick; a human's mouse counts already shrink with the tick length.
-        // openbf2.sv.botSkillTickScale 1: a bot's addition is scaled by 30 / rate like its turn (Soldier.cpp),
-        // so its turn spread per second is the 30 Hz one. 1.0 at 30 Hz, for a human or with the switch off.
+        // openbf2.sv.bot.turnSpreadFollowsTickrate 0: a bot's addition is scaled by 30 / rate like its turn
+        // (Soldier.cpp), so its turn spread per second is the 30 Hz one. 1.0 at 30 Hz, for a human or with the switch 1.
         float botTurnScale = 1.0f;
-        if (bot_skill_settings::active())
+        if (!bot_skill_settings::turnSpreadFollows() && !tickrate::isRetailRate())
         {
             IPlayer* const occupant = static_cast<Soldier*>(soldierObject)->getOccupingPlayer();
             if (occupant && occupant->getIsAIPlayer())
-                botTurnScale = bot_skill_settings::amountFactor();
+                botTurnScale = bot_skill_settings::perTickFactor(false);
         }
         float turnAddition = 0.0f;
         if (std::fabs(mouseY) > 0.0099999998f)

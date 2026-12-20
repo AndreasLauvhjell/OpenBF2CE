@@ -53,7 +53,7 @@ BAPAAimAtObject::BAPAAimAtObject(Bot* bot, unsigned int target, const Vec3& offs
     m_patternId = patternId;
     m_int140 = 0;
     m_controls = controls;
-    m_int148 = 0;
+    m_callsSincePitchSample = 0;
     m_double98 = -5000000000.0;
 }
 

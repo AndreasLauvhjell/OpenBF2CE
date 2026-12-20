@@ -39,7 +39,7 @@ BAPAAimAtPoint::BAPAAimAtPoint(Bot* bot, BAPVariable<Vec3>* point, const Vec3& o
     m_double98 = -5000000000.0;
     m_controls = controls;
     m_int140 = 0;
-    m_int148 = 0;
+    m_callsSincePitchSample = 0;
 }
 
 // ELF 0x1D0050 (D1; D0 0x1D00D0): deletes the end condition.

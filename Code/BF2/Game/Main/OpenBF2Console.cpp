@@ -284,9 +284,31 @@ BF2_CONSOLE_METHOD_1_RET_ACTIVE(addModDll, openBf2AddModDll, std::string, true,
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.vehicleAbility.tickScale", bool, true, vehicle_ability_settings::tickScale(),
                               vehicle_ability_settings::setTickScale, kOpenBf2ConsoleTag)
 
-// [CHOSEN, not recovered] openbf2.sv.botSkillTickScale (Core/BotSkillSettings.h): 1 = raw bot weapon skill as at 30 Hz.
-BF2_CONSOLE_PROPERTY_FN_NAMED("sv.botSkillTickScale", bool, true, bot_skill_settings::tickScale(),
-                              bot_skill_settings::setTickScale, kOpenBf2ConsoleTag)
+// [CHOSEN, not recovered] openbf2.sv.bot.* (Core/BotSkillSettings.h): 1 = follows the tick rate, 0 = 30 Hz level.
+// how often bots think, plan and sense (default 1)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.bot.decisionsFollowTickrate", bool, true, bot_skill_settings::decisionsFollow(),
+                              bot_skill_settings::setDecisionsFollow, kOpenBf2ConsoleTag)
+
+// turn speed of the bot aim (default 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.bot.lookTurnFollowsTickrate", bool, true, bot_skill_settings::lookTurnFollows(),
+                              bot_skill_settings::setLookTurnFollows, kOpenBf2ConsoleTag)
+
+// damping of the aim controller (default 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.bot.aimDerivativeFollowsTickrate", bool, true, bot_skill_settings::aimDerivativeFollows(),
+                              bot_skill_settings::setAimDerivativeFollows, kOpenBf2ConsoleTag)
+
+// pitch average window (default 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.bot.pitchAverageFollowsTickrate", bool, true, bot_skill_settings::pitchAverageFollows(),
+                              bot_skill_settings::setPitchAverageFollows, kOpenBf2ConsoleTag)
+
+// weapon spread while a bot turns (default 0)
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.bot.turnSpreadFollowsTickrate", bool, true, bot_skill_settings::turnSpreadFollows(),
+                              bot_skill_settings::setTurnSpreadFollows, kOpenBf2ConsoleTag)
+
+// Read-only help text for all five (a set is ignored).
+static void botHelpIgnore(const std::string&) {}
+BF2_CONSOLE_PROPERTY_FN_NAMED("sv.bot.help", std::string, true, bot_skill_settings::helpText(),
+                              botHelpIgnore, kOpenBf2ConsoleTag)
 
 // [CHOSEN, not recovered] openbf2.sv.tickrate.fixes (Core/TickWindowSettings.h).
 BF2_CONSOLE_PROPERTY_FN_NAMED("sv.tickrate.fixes", bool, true, tick_window_settings::fixes(),

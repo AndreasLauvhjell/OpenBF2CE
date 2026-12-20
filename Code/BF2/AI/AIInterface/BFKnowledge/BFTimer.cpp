@@ -5,6 +5,7 @@
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../../../Core/ClassManager.h"
 #include "../../../Core/System.h"   // namespace WorldPref
+#include "../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] AI run stride
 #if defined(_WIN32)
 #include <windows.h>                // GetSystemTimeAsFileTime - the chosen Win32 arm of bfTimerNow
 #else
@@ -67,7 +68,9 @@ double BFTimer::getGameTime() const
 // ELF 0x841C000.
 double BFTimer::getTimeIncrease() const
 {
-    return WorldPref::getTickTime();
+    // [CHOSEN, not recovered] While the bot AI runs once per several ticks (openbf2.sv.bot.decisionsFollowTickrate 0)
+    // its time step is that many ticks long, so every time-step formula in the AI sees the 30 Hz step.
+    return WorldPref::getTickTime() * bot_skill_settings::runStride();
 }
 
 // Returns elapsed wall-clock time in seconds, including the microsecond fraction.

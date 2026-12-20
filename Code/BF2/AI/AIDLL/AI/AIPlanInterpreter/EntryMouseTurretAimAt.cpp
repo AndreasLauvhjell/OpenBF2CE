@@ -26,7 +26,7 @@
 #include "../../../../Math/Mat4.h"
 #include "../../../../Math/Vec3.h"
 #include "../AIUtils/PlanArithmetic.h"
-#include "../../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.botSkillTickScale
+#include "../../../../Core/BotSkillSettings.h"   // [CHOSEN, not recovered] openbf2.sv.bot.*FollowsTickrate
 
 namespace dice {
 namespace hfe {
@@ -135,10 +135,10 @@ bool EntryMouseTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool&
             float pitchError;
             float yawError;
             // [CHOSEN, not recovered] The pitch history holds 10 samples of one 30 Hz step each (0.33 s).
-            // Away from 30 Hz (openbf2.sv.botSkillTickScale 1) it takes one sample per rate / 30 calls,
+            // Away from 30 Hz (openbf2.sv.bot.pitchAverageFollowsTickrate 0) it takes one sample per rate / 30 calls,
             // so the window stays 0.33 s; the previous call's error is kept apart for the derivative.
             // At 30 Hz (or with the switch off) this is the retail ring, written on every call.
-            const int sampleEvery = bot_skill_settings::sampleEvery();
+            const int sampleEvery = bot_skill_settings::pitchSampleEvery();
             float& lastPitchError = sampleEvery > 1 ? aim->m_lastCallPitchError
                                                     : aim->m_pitchErrors[aim->m_pitchIndex];
             mouseControlLookAtDirection(bot, dir, origin, pitchError, lastPitchError, yawError,
@@ -147,9 +147,9 @@ bool EntryMouseTurretAimAt::execute(BotScript* script, Bot* bot, bool& ok, bool&
             if (sampleEvery > 1)
             {
                 aim->m_lastCallPitchError = pitchError;
-                if (++aim->m_int148 >= sampleEvery)
+                if (++aim->m_callsSincePitchSample >= sampleEvery)
                 {
-                    aim->m_int148 = 0;
+                    aim->m_callsSincePitchSample = 0;
                     aim->m_pitchIndex = (aim->m_pitchIndex + 1) % 10;
                     aim->m_pitchErrors[aim->m_pitchIndex] = pitchError;
                 }
