@@ -451,6 +451,7 @@ body.b-favourites .fav-only, body.b-history .history-only { display: block; }
 #figure { position: absolute; left: 561dp; top: 26dp; width: 418dp; height: 561dp; }
 #figure2 { position: absolute; left: 0dp; top: 0dp; width: 418dp; height: 561dp; }
 #figure img.photo { position: absolute; width: 188dp; height: 188dp; }
+#figureshade { position: absolute; left: 0dp; top: 0dp; width: 418dp; height: 561dp; opacity: 0; }
 #creditlegal { position: absolute; left: 10dp; top: 545dp; width: 520dp; text-align: center; font-size: 12dp; }
 #creditlist scrollbarvertical { width: 0dp; }
 .creditspace { height: 500dp; }

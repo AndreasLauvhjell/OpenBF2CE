@@ -28,6 +28,7 @@ namespace dice { namespace hfe {
 namespace modern
 {
 int& leaderboardScrollSetting();
+float& creditsPhotoSecondsSetting();
 int& enabledSetting();
 float& openDelaySetting();
 float& closeDelaySetting();
@@ -38,6 +39,7 @@ namespace {
 
 int  s_enabled = 0;            // openbf2.menu.modern
 int  s_leaderboardScroll = 1;  // openbf2.menu.leaderboardScroll
+float s_creditsPhotoSeconds = 0.8f;    // openbf2.menu.creditsPhotoSeconds
 // Menu timing. [CHOSEN, not recovered] Retail waits 2 s before it builds the menu and closes it with
 // Escape only after more than 3 s.
 float s_openDelay = 0.0f;      // openbf2.menu.openDelay, seconds
@@ -359,6 +361,7 @@ public:
         return data::leaderboardPlace(category, board, pid, out);
     }
     bool leaderboardScroll() override { return s_leaderboardScroll != 0; }
+    float creditsPhotoSeconds() override { return s_creditsPhotoSeconds > 0.1f ? s_creditsPhotoSeconds : 0.1f; }
     std::string gameText(const std::string& key, const std::string& fallback) override
     {
         return data::localised(key, fallback);
@@ -481,6 +484,7 @@ bool s_roundsDrawn = false;    // the modern page has the screen and the mouse
 
 int& enabledSetting() { return s_enabled; }
 int& leaderboardScrollSetting() { return s_leaderboardScroll; }
+float& creditsPhotoSecondsSetting() { return s_creditsPhotoSeconds; }
 float& openDelaySetting() { return s_openDelay; }
 float& closeDelaySetting() { return s_closeDelay; }
 
@@ -629,6 +633,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("menu.modern", int, true, modern::enabledSetting()
                               "openbf2.modernmenu.console")
 BF2_CONSOLE_PROPERTY_FN_NAMED("menu.leaderboardScroll", int, true, modern::leaderboardScrollSetting(),
                               ([](int value) { modern::leaderboardScrollSetting() = value; }),
+                              "openbf2.modernmenu.console")
+BF2_CONSOLE_PROPERTY_FN_NAMED("menu.creditsPhotoSeconds", float, true, modern::creditsPhotoSecondsSetting(),
+                              ([](float value) { modern::creditsPhotoSecondsSetting() = value; }),
                               "openbf2.modernmenu.console")
 BF2_CONSOLE_PROPERTY_FN_NAMED("menu.openDelay", float, true, modern::openDelaySetting(),
                               ([](float value) { modern::openDelaySetting() = value; }),

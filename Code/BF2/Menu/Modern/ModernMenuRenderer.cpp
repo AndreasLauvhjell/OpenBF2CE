@@ -271,6 +271,20 @@ void RendererD3D9::cutToFigure(int slot, unsigned char* pixels, int pitch, UINT 
         if (m_figure.empty())
             return;
     }
+    if (slot == 6)                                  // the whole figure in black, for the intro
+    {
+        for (UINT y = 0; y < height; ++y)
+        {
+            unsigned char* p = pixels + y * pitch;
+            const int v = static_cast<int>(y * kHeight / height);
+            for (UINT x = 0; x < width; ++x, p += 4)
+            {
+                p[0] = p[1] = p[2] = 0;
+                p[3] = m_figure[v * kWidth + x * kWidth / width] ? 255 : 0;
+            }
+        }
+        return;
+    }
     static const float kPlaces[6][2] = { { -1.0f, -18.9f }, { 187.0f, -18.9f }, { -1.0f, 168.9f },
                                          { 187.0f, 168.9f }, { -1.0f, 356.9f }, { 187.0f, 356.9f } };
     for (UINT y = 0; y < height; ++y)
@@ -320,7 +334,7 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
     D3DLOCKED_RECT locked = {};
     if (SUCCEEDED(texture->LockRect(0, &locked, nullptr, 0)))
     {
-        if (slot >= 0 && slot < 6)
+        if (slot >= 0 && slot <= 6)
             cutToFigure(slot, static_cast<unsigned char*>(locked.pBits), locked.Pitch, desc.Width, desc.Height);
         // Premultiply, as RmlUi expects.
         for (UINT y = 0; y < desc.Height; ++y)

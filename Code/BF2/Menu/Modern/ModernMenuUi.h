@@ -419,6 +419,9 @@ public:
     virtual bool leaderboardPlace(int category, int board, int pid, BoardRow& out) { return false; }
     // openbf2.menu.leaderboardScroll: one list that grows while it is scrolled, instead of pages.
     virtual bool leaderboardScroll() { return true; }
+    // openbf2.menu.creditsPhotoSeconds: the time between two new photos in the credits. The movie
+    // counts six of its timer ticks, 0.8 seconds.
+    virtual float creditsPhotoSeconds() { return 0.8f; }
 
     // A file from the game's search paths and archives, for "game:" image sources.
     virtual bool readGameFile(const std::string& path, std::string& data) = 0;

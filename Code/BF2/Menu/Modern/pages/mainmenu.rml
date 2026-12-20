@@ -485,6 +485,7 @@
             <img class="photo" id="photo3" style="left: 209dp; top: 192dp;"/>
             <img class="photo" id="photo4" style="left: 21dp; top: 380dp;"/>
             <img class="photo" id="photo5" style="left: 209dp; top: 380dp;"/>
+            <img id="figureshade" src="game:two/6/Menu/External/FlashMenu/images/background/hugelogonumber.png"/>
         </div>
         <div id="creditlegal"></div>
     </div>

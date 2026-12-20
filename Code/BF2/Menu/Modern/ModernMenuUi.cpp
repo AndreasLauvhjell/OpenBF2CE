@@ -2473,6 +2473,33 @@ private:
             fill->SetProperty("width", std::to_string(static_cast<int>(level < 0 ? 0 : level > 1 ? 100 : level * 100)) + "%");
     }
 
+    // The black figure over the "2" and its photos, 0..255, as the movie's timeline has it
+    // (mainMenu.swf, sprite 563, 30 frames each second): the red figure stands alone, blinks
+    // dark a few times, turns black from frame 178, the photos come under it at frame 218, and
+    // the black fades away from frame 236 to 270.
+    static int creditShade(int frame)
+    {
+        static const unsigned char kIn[] = {                        // frames 178..217
+            12, 24, 36, 48, 59, 69, 80, 90, 100, 110,
+            119, 128, 136, 144, 152, 160, 167, 174, 181, 188,
+            194, 200, 206, 211, 216, 221, 225, 229, 233, 237,
+            240, 243, 245, 248, 250, 251, 253, 254, 0, 255 };
+        static const unsigned char kOut[] = {                       // frames 236..270
+            241, 227, 214, 201, 189, 177, 165, 154, 143, 133,
+            123, 114, 104, 96, 87, 79, 71, 64, 57, 51,
+            44, 39, 33, 28, 24, 20, 16, 13, 10, 7,
+            5, 3, 2, 1, 0 };
+        switch (frame)                                              // single dark frames
+        {
+        case 125: return 46; case 134: return 46; case 136: return 92; case 138: return 46; case 154: return 46; case 172: return 46; case 174: return 92; case 176: return 46;
+        }
+        if (frame < 178 || frame > 270)
+            return 0;
+        if (frame < 218)
+            return kIn[frame - 178];
+        return frame < 236 ? 255 : kOut[frame - 236];
+    }
+
     // The credits roll upwards, 30 retail pixels each second, and start again at the end.
     void updateCredits()
     {
@@ -2484,17 +2511,33 @@ private:
         }
         if (!m_creditStart)
             m_creditStart = GetTickCount64();
-        if (GetTickCount64() - m_creditPhoto > 700)
-        {
-            m_creditPhoto = GetTickCount64();
-            m_creditSeed += static_cast<unsigned>(m_creditPhoto);
-            changeCreditPhoto(static_cast<int>((m_creditSeed >> 20) % 6));
-        }
+        updateCreditFigure(static_cast<int>((GetTickCount64() - m_creditStart) * 30 / 1000) + 1);
         const float ratio = m_context->GetDensityIndependentPixelRatio();
         const float length = list->GetScrollHeight() - list->GetClientHeight();
         if (length <= 0.0f)
             return;
         list->SetScrollTop(std::fmod((GetTickCount64() - m_creditStart) * 0.030f * ratio, length));
+    }
+
+    void updateCreditFigure(int frame)
+    {
+        if (Rml::Element* shade = m_document->GetElementById("figureshade"))
+            shade->SetProperty("opacity", std::to_string(creditShade(frame) / 255.0f));
+        for (int slot = 0; slot < 6; ++slot)
+            if (Rml::Element* photo = m_document->GetElementById("photo" + std::to_string(slot)))
+                photo->SetProperty("visibility", frame >= 218 ? "visible" : "hidden");
+        const ULONGLONG now = GetTickCount64();
+        if (frame < 218)
+            m_creditPhoto = now;
+        else if (now - m_creditPhoto >= static_cast<ULONGLONG>(m_backend.creditsPhotoSeconds() * 1000.0f))
+        {
+            m_creditPhoto = now;
+            m_creditSeed = m_creditSeed * 1103515245u + 12345u + static_cast<unsigned>(now);
+            // The movie picks round(random * 6): the first place half as often, and sometimes none.
+            const int pick = static_cast<int>(((m_creditSeed >> 16) % 12 + 1) / 2);
+            if (pick < 6)
+                changeCreditPhoto(pick);
+        }
     }
 
     void refreshPanels()
