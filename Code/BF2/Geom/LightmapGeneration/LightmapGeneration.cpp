@@ -18,6 +18,7 @@
 #include "../../Platform/X87Compat.h"
 #endif
 #include "ILightSampleable.h"
+#include "../TerrainLightSampling.h"        // where a batch is stored
 #include "SilhouetteBatch.h"                // the trace's draws, grouped by material
 #include "MeshLightSampling.h"              // MeshSampleTriangle - LightSampleBlock::triangles' element
 #include "../IGeometryTemplate.h"
@@ -2902,13 +2903,13 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
         0x100000u / (static_cast<unsigned int>(m_blockSize) * static_cast<unsigned int>(m_blockSize)) + 1;
     LightSample* samples = 0;
     if (void* const storage = ::renddx9abi::engineAlloc(
-            static_cast<unsigned int>(3 * sizeof(LightSample)) * capacity))   // 144 * capacity
+            static_cast<unsigned int>(2 * 3 * sizeof(LightSample)) * capacity))   // 144 * capacity, for two batches
     {
         samples = static_cast<LightSample*>(storage);
-        for (unsigned int i = 0; i < 3 * capacity; ++i)
+        for (unsigned int i = 0; i < 2 * 3 * capacity; ++i)
             new (&samples[i]) LightSample();
     }
-    float* const results = static_cast<float*>(::renddx9abi::engineAlloc(12 * capacity));
+    float* const results = static_cast<float*>(::renddx9abi::engineAlloc(2 * 12 * capacity));
     const unsigned int tileSize = static_cast<unsigned int>(m_blockSize);
     const unsigned int tileArea = tileSize * tileSize;
     const float pixelScale = 1.0f / (static_cast<float>(tileArea) * 255.0f);
@@ -3003,6 +3004,307 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
     lightBounds.centre.x = 0.0f; lightBounds.centre.y = 0.0f; lightBounds.centre.z = 0.0f;
     lightManagerSetRenderTargetTexture(0, m_targetTexture);
     lightManagerSetDepthStencil(m_depthStencil);
+
+    // [CHOSEN, not recovered] Two batches in turn (BF2_EDITOR_MT traceOverlap=0: one at a time, as retail). Each has its own
+    // samples, results and read-back copy. Both samplers keep where the last batch goes, so that is kept per batch too.
+    // The terrain's read cursor too: its storeResults writes the file when the cursor has passed the last row, and the cursor
+    // is one batch ahead here.
+    struct StoreState { unsigned int a, b, count, nextX, nextZ; LightSample* samples; };
+    struct Pending
+    {
+        LightSample*            samples;
+        float*                  results;
+        dx9rend::EngineTexture* copy;
+        unsigned int            count;
+        bool                    rendered;
+        int                     sunIndex;
+        StoreState              store;
+    };
+    const bool traceOverlap = traceJobs && mt::editorOption("traceOverlap", 1) != 0;
+    const auto storeState = [&]() -> StoreState
+    {
+        if (record)
+        {
+            const MeshLightSampler& mesh = *static_cast<MeshLightSampler*>(sampler);
+            return StoreState{ mesh.m_batchStart, 0, mesh.m_batchCount, 0, 0, mesh.m_batch };
+        }
+        const TerrainLightSampler& ground = *static_cast<TerrainLightSampler*>(sampler);
+        return StoreState{ ground.m_batchX, ground.m_batchZ, ground.m_batchCount, ground.m_nextX, ground.m_nextZ,
+                           ground.m_batch };
+    };
+    const auto setStoreState = [&](const StoreState& state)
+    {
+        if (record)
+        {
+            MeshLightSampler& mesh = *static_cast<MeshLightSampler*>(sampler);
+            mesh.m_batchStart = state.a;
+            mesh.m_batchCount = state.count;
+            mesh.m_batch = state.samples;
+            return;
+        }
+        TerrainLightSampler& ground = *static_cast<TerrainLightSampler*>(sampler);
+        ground.m_batchX = state.a;
+        ground.m_batchZ = state.b;
+        ground.m_batchCount = state.count;
+        ground.m_nextX = state.nextX;
+        ground.m_nextZ = state.nextZ;
+        ground.m_batch = state.samples;
+    };
+    Pending slots[2] = {};
+    for (int i = 0; i < 2; ++i)
+    {
+        slots[i].samples = samples + i * (3 * capacity);
+        slots[i].results = results + i * (3 * capacity);
+        slots[i].copy = i ? m_sysMemTargetTexture : m_sysMemTargetTexture2;
+    }
+    Pending* waiting = 0;
+    unsigned int turn = 0;
+    unsigned int remainingInBlock = 0;
+
+    // Reads a painted batch back, works its samples out and stores them.
+    const auto finishBatch = [&](Pending& pending)
+    {
+        const unsigned int count = pending.count;
+        LightSample* const samples = pending.samples;
+        float* const results = pending.results;
+        const int sunIndex = pending.sunIndex;
+        batch.count = count;
+        batch.samples = samples;
+        bool allDone = true;
+        for (unsigned int s = 0; s < count; ++s)
+            if (!samples[s].done)
+                allDone = false;
+        if (!allDone)
+        {
+            dx9rend::TextureLockRecord* lock = 0;
+            const unsigned char* pixels = 0;
+            if (pending.rendered)
+            {
+                do
+                {
+                    lock = dx9rend::textureLock(pending.copy, 0, 0x7FFFFFFF);
+                }
+                while (!lock);
+                pixels = static_cast<const unsigned char*>(lock->pBits);
+                batch.pixels = pixels;
+                if (batch.lit.size() < count * m_lights.size())
+                    batch.lit.resize(count * m_lights.size());
+                mt::editorFor(traceJobs, count, 8, &LightmapGeneration::sumTraceTiles, &batch, "trace sums");
+            }
+
+            // Bit 0: GI darkened by the sun's term (the sun's tile at index -1 when no
+            // sun was gathered - shipped); bit 2: the sun's term thresholded at 0.1.
+            if (method & 5u)
+            {
+                for (unsigned int s = 0; s < count; ++s)
+                {
+                    if (method & 1u)
+                    {
+                        float* term = &results[s];
+                        for (LightInfo* light = m_lights.data();
+                             light != m_lights.data() + m_lights.size(); ++light, term += count)
+                            if (light->isGI)
+                                *term = (1.0f - results[sunIndex * static_cast<int>(count)
+                                                        + static_cast<int>(s)]) * *term;
+                    }
+                    if (method & 4u)
+                    {
+                        float* term = &results[s];
+                        for (LightInfo* light = m_lights.data();
+                             light != m_lights.data() + m_lights.size(); ++light, term += count)
+                            if (!light->isGI && !light->isLocal)
+                                *term = *term < 0.1f ? 0.0f : 1.0f;
+                    }
+                }
+            }
+
+            for (unsigned int s = 0; s < count; ++s)
+            {
+                LightSample& sample = samples[s];
+                if (sample.done)
+                    continue;
+                float localLights = 0.0f;
+                float giLights = 0.0f;
+                float directLights = 0.0f;
+                unsigned int slot = s;
+                const unsigned int triangle = sample.triangle;
+                for (LightInfo* light = m_lights.data();
+                     light != m_lights.data() + m_lights.size(); ++light, slot += count)
+                {
+                    if (triangle != 0xFFFFFFFFu && light->facing.test(triangle))
+                        continue;
+                    const unsigned int lit = pixels ? batch.lit[slot] : 0;
+                    float contribution;
+                    if (light->intensity > 0.0f)
+                    {
+                        const float term = (results[slot] + light->softness)
+                                           / (light->softness + 1.0f) * light->intensity;
+                        if (results[slot] > m_directlyLightedThreshold && lit != 0)
+                            sample.directlyLit = 1;
+                        contribution = term * (static_cast<float>(lit) * pixelScale)
+                                       * 0.33333334f;
+                    }
+                    else
+                    {
+                        contribution = -clampUnit(
+                            (1.0f - static_cast<float>(lit) * pixelScale * 0.33333334f)
+                            * light->shadowIntensity);
+                    }
+                    if (light->isLocal)
+                        localLights += contribution;
+                    else if (light->isGI)
+                        giLights += contribution;
+                    else
+                        directLights += contribution;
+                }
+                sample.result[0] = clampUnit(localLights);
+                const float direct = clampUnit(directLights);
+                sample.result[1] = direct;
+                sample.result[2] = 0.0f;
+                sample.result[3] = clampUnit(giLights);
+                if (method & 0x10u)
+                {
+                    const float towardSun = clampUnit(
+                        (-g_traceSunDirection.z * sample.normal.z
+                         + -g_traceSunDirection.y * sample.normal.y)
+                        + -g_traceSunDirection.x * sample.normal.x);
+                    sample.result[1] = (1.0f - towardSun) * direct;
+                }
+                if (waterObject)
+                {
+                    // The water depth below the sample (0..3 m -> 0..1) replaces R.
+                    Vec3 normal = { 0.0f, 0.0f, 0.0f };
+                    if (!worldSpace)
+                        transformPoint(record->transform, sample.position, sample.position);
+                    unsigned char material;
+                    const float height = heightmap->getHeightAndNormalInWorldCoords(
+                        sample.position.x, sample.position.z, normal, material);   // +0xB4
+                    float depth = sample.position.y - height;
+                    if (depth < 0.0f)
+                        depth = 0.0f;
+                    else if (depth > 3.0f)
+                        depth = 3.0f;
+                    sample.result[0] = depth * 0.33333334f;
+                }
+                if (!record)
+                {
+                    const Vec3 up = { 0.0f, 1.0f, 0.0f };
+                    if (vec3ApproxEqual(sample.normal, up)
+                        && sample.result[1] > m_waterSunIntensity)
+                        m_waterSunIntensity = sample.result[1];
+                }
+                if (method & 2u)
+                    sample.result[3] = (1.0f - sample.result[3]) * m_skyWhite
+                                       + sample.result[3];
+            }
+            if (lock)
+                dx9rend::textureUnlock(pending.copy, lock);
+        }
+        const StoreState next = storeState();     // the sampler already holds the next batch
+        setStoreState(pending.store);
+        sampler->storeResults();                                  // +0x1C
+
+        setStoreState(next);
+
+        // Progress: the callback, or (without one) the on-screen statistics.
+        const unsigned int drawCalls = *reinterpret_cast<unsigned int*>(stats + 0x1C4);
+        const unsigned int primitives = *reinterpret_cast<unsigned int*>(stats + 0x1C0);
+        remainingInBlock -= count;
+        remainingTotal -= count;
+        if (traceLog)
+            std::fprintf(stderr, "[TEMP trace] batch: %u samples, %u lights, %u draws, %u triangles\n", count,
+                         static_cast<unsigned int>(m_lights.size()), drawCalls, primitives);
+        const unsigned int done = totalSamples - remainingTotal;
+        const float doneSamples = static_cast<float>(done);
+        const float percent = doneSamples / static_cast<float>(totalSamples) * 100.0f;
+        const float rate = static_cast<float>(
+            1.0 / (g_system->getWallClockTime() - static_cast<double>(startTime)));
+        const float remainingSeconds =
+            static_cast<float>(remainingTotal) / (rate * doneSamples);
+        if (m_progressCallback)
+        {
+            LightmapGenerationProgress progress;
+            progress.percentDone = percent;
+            std::string total;
+            std::string left;
+            std::string line;
+            if (objectIndex != -1 && objectCount != -1)
+            {
+                std::string head;
+                formatString(head, "Object %d/%d :", objectIndex + 1, objectCount);
+                formatTime(total, static_cast<unsigned int>(
+                    static_cast<int>(g_system->getWallClockTime())));
+                formatTime(left, static_cast<unsigned int>(static_cast<int>(remainingSeconds)));
+                formatString(line, "%s [%s left , total: %s]", head.c_str(), left.c_str(),
+                             total.c_str());
+            }
+            else
+            {
+                formatTime(total, static_cast<unsigned int>(
+                    static_cast<int>(g_system->getWallClockTime())));
+                formatTime(left, static_cast<unsigned int>(static_cast<int>(remainingSeconds)));
+                formatString(line, "Patch %d : [%s left , total: %s]", firstBlock + 1,
+                             left.c_str(), total.c_str());
+            }
+            progress.status = line.c_str();
+            if (!m_progressCallback(&progress, m_progressUser))
+                g_traceAborted = true;
+        }
+        else
+        {
+            renderer()->setRenderView(savedView);
+            renderer()->setRenderViewDup(savedViewDup);
+            lightManagerSetRenderTargetTexture(0, 0);
+            lightManagerSetDepthStencil(savedDepth);
+            setViewport(viewportX, viewportY, viewportWidth, viewportHeight, viewportMinZ,
+                        viewportMaxZ);
+            const unsigned int white[3] = { 255, 255, 255 };
+            renderer()->beginScene(white, 1);                            // +0xC8
+            float y = 30.0f;
+            std::string text;
+            formatString(text, "%.2f%%  Lights:%d", static_cast<double>(percent),
+                         m_lights.size());
+            fontPortedDrawText(m_font, 50.0f, 30.0f, text);
+            if (record)
+            {
+                const int shownCount = g_traceObjectCount ? g_traceObjectCount : 1;
+                y = 70.0f;
+                formatString(text, "Current:%s    %d / %d objects",
+                             fromHostStdString(
+                                 objectTemplatePointer(record->object)->getName()).c_str(),
+                             g_traceObjectIndex + 1, shownCount);
+                fontPortedDrawText(m_font, 50.0f, 70.0f, text);
+            }
+            if (!m_onlyNearest)
+            {
+                y = y + 40.0f;
+                formatString(text, "%d / %d blocks", firstBlock + 1, sampler->getBlockCount());
+                fontPortedDrawText(m_font, 50.0f, y, text);
+            }
+            y = y + 40.0f;
+            formatString(text, "%d / %d samples", done, totalSamples);
+            fontPortedDrawText(m_font, 50.0f, y, text);
+            y = y + 40.0f;
+            formatString(text, "%d samples/sec",
+                         static_cast<int>(static_cast<float>(count) * rate));
+            fontPortedDrawText(m_font, 50.0f, y, text);
+            y = y + 40.0f;
+            std::string total;
+            std::string left;
+            formatTime(total, static_cast<unsigned int>(
+                static_cast<int>(g_system->getWallClockTime())));
+            formatTime(left, static_cast<unsigned int>(static_cast<int>(remainingSeconds)));
+            formatString(text, "%s left , total: %s", left.c_str(), total.c_str());
+            fontPortedDrawText(m_font, 50.0f, y, text);
+            y = y + 40.0f;
+            formatString(text, "%d pixels in shadow", 0);
+            fontPortedDrawText(m_font, 50.0f, y, text);
+            formatString(text, "DrawCalls:%d Primtives:%d", drawCalls, primitives);
+            fontPortedDrawText(m_font, 50.0f, y + 40.0f, text);
+            renderer()->endScene();                                     // +0xCC
+            renderer()->present(2);                                     // +0xD0
+        }
+    };
 
     if (firstBlock < sampler->getBlockCount())
     {
@@ -3101,7 +3403,8 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                 light.renderView->setAspect(1.0f);
             }
 
-            unsigned int remainingInBlock = blockInfo.sampleCount;
+            unsigned int queued = blockInfo.sampleCount;
+            remainingInBlock = blockInfo.sampleCount;
             if (!m_lights.data() || m_lights.size() == 0)
                 goto nextBlock;                     // no light: the next block, untrimmed (shipped)
             if (blockInfo.sampleCount != 0)
@@ -3109,6 +3412,11 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
                 const unsigned int viewsPerTarget = tilesPerRow * tilesPerRow;
                 do
                 {
+                    Pending& pending = slots[turn];
+                    turn ^= 1u;
+                    LightSample* const samples = pending.samples;
+                    batch.samples = samples;
+                    batch.results = pending.results;
                     const unsigned int count = sampler->getSamples(
                         firstBlock, viewsPerTarget / m_lights.size(), samples);
                     if (count == 0 || g_traceAborted)
@@ -3317,242 +3625,27 @@ bool LightmapGeneration::traceIntensity(OccluderRecord* record, int objectIndex,
 
                     setViewport(0, 0, kTargetSize, kTargetSize, viewportMinZ, viewportMaxZ);
                     device->EndScene();
-                    bool allDone = true;
-                    for (unsigned int s = 0; s < count; ++s)
-                        if (!samples[s].done)
-                            allDone = false;
-                    if (!allDone)
+                    pending.count = count;
+                    pending.rendered = rendered;
+                    pending.sunIndex = sunIndex;
+                    if (rendered && !dx9rend::textureManagerCopyRenderTarget(m_targetTexture, pending.copy, 0, 0x7FFFFFFF))
+                        ::renddx9abi::logf("LightmapGeneration.cpp:2703: copy fail");
+                    pending.store = storeState();
+                    queued -= count;
+                    // The graphics card paints this batch while the one before it is counted.
+                    if (waiting)
+                        finishBatch(*waiting);
+                    waiting = &pending;
+                    if (!traceOverlap)
                     {
-                        dx9rend::TextureLockRecord* lock = 0;
-                        const unsigned char* pixels = 0;
-                        if (rendered)
-                        {
-                            if (!dx9rend::textureManagerCopyRenderTarget(m_targetTexture,
-                                                                         m_sysMemTargetTexture2, 0,
-                                                                         0x7FFFFFFF))
-                                ::renddx9abi::logf("LightmapGeneration.cpp:2703: copy fail");
-                            do
-                            {
-                                lock = dx9rend::textureLock(m_sysMemTargetTexture2, 0, 0x7FFFFFFF);
-                            }
-                            while (!lock);
-                            pixels = static_cast<const unsigned char*>(lock->pBits);
-                            batch.pixels = pixels;
-                            if (batch.lit.size() < count * m_lights.size())
-                                batch.lit.resize(count * m_lights.size());
-                            mt::editorFor(traceJobs, count, 8, &LightmapGeneration::sumTraceTiles, &batch, "trace sums");
-                        }
-
-                        // Bit 0: GI darkened by the sun's term (the sun's tile at index -1 when no
-                        // sun was gathered - shipped); bit 2: the sun's term thresholded at 0.1.
-                        if (method & 5u)
-                        {
-                            for (unsigned int s = 0; s < count; ++s)
-                            {
-                                if (method & 1u)
-                                {
-                                    float* term = &results[s];
-                                    for (LightInfo* light = m_lights.data();
-                                         light != m_lights.data() + m_lights.size(); ++light, term += count)
-                                        if (light->isGI)
-                                            *term = (1.0f - results[sunIndex * static_cast<int>(count)
-                                                                    + static_cast<int>(s)]) * *term;
-                                }
-                                if (method & 4u)
-                                {
-                                    float* term = &results[s];
-                                    for (LightInfo* light = m_lights.data();
-                                         light != m_lights.data() + m_lights.size(); ++light, term += count)
-                                        if (!light->isGI && !light->isLocal)
-                                            *term = *term < 0.1f ? 0.0f : 1.0f;
-                                }
-                            }
-                        }
-
-                        for (unsigned int s = 0; s < count; ++s)
-                        {
-                            LightSample& sample = samples[s];
-                            if (sample.done)
-                                continue;
-                            float localLights = 0.0f;
-                            float giLights = 0.0f;
-                            float directLights = 0.0f;
-                            unsigned int slot = s;
-                            const unsigned int triangle = sample.triangle;
-                            for (LightInfo* light = m_lights.data();
-                                 light != m_lights.data() + m_lights.size(); ++light, slot += count)
-                            {
-                                if (triangle != 0xFFFFFFFFu && light->facing.test(triangle))
-                                    continue;
-                                const unsigned int lit = pixels ? batch.lit[slot] : 0;
-                                float contribution;
-                                if (light->intensity > 0.0f)
-                                {
-                                    const float term = (results[slot] + light->softness)
-                                                       / (light->softness + 1.0f) * light->intensity;
-                                    if (results[slot] > m_directlyLightedThreshold && lit != 0)
-                                        sample.directlyLit = 1;
-                                    contribution = term * (static_cast<float>(lit) * pixelScale)
-                                                   * 0.33333334f;
-                                }
-                                else
-                                {
-                                    contribution = -clampUnit(
-                                        (1.0f - static_cast<float>(lit) * pixelScale * 0.33333334f)
-                                        * light->shadowIntensity);
-                                }
-                                if (light->isLocal)
-                                    localLights += contribution;
-                                else if (light->isGI)
-                                    giLights += contribution;
-                                else
-                                    directLights += contribution;
-                            }
-                            sample.result[0] = clampUnit(localLights);
-                            const float direct = clampUnit(directLights);
-                            sample.result[1] = direct;
-                            sample.result[2] = 0.0f;
-                            sample.result[3] = clampUnit(giLights);
-                            if (method & 0x10u)
-                            {
-                                const float towardSun = clampUnit(
-                                    (-g_traceSunDirection.z * sample.normal.z
-                                     + -g_traceSunDirection.y * sample.normal.y)
-                                    + -g_traceSunDirection.x * sample.normal.x);
-                                sample.result[1] = (1.0f - towardSun) * direct;
-                            }
-                            if (waterObject)
-                            {
-                                // The water depth below the sample (0..3 m -> 0..1) replaces R.
-                                Vec3 normal = { 0.0f, 0.0f, 0.0f };
-                                if (!worldSpace)
-                                    transformPoint(record->transform, sample.position, sample.position);
-                                unsigned char material;
-                                const float height = heightmap->getHeightAndNormalInWorldCoords(
-                                    sample.position.x, sample.position.z, normal, material);   // +0xB4
-                                float depth = sample.position.y - height;
-                                if (depth < 0.0f)
-                                    depth = 0.0f;
-                                else if (depth > 3.0f)
-                                    depth = 3.0f;
-                                sample.result[0] = depth * 0.33333334f;
-                            }
-                            if (!record)
-                            {
-                                const Vec3 up = { 0.0f, 1.0f, 0.0f };
-                                if (vec3ApproxEqual(sample.normal, up)
-                                    && sample.result[1] > m_waterSunIntensity)
-                                    m_waterSunIntensity = sample.result[1];
-                            }
-                            if (method & 2u)
-                                sample.result[3] = (1.0f - sample.result[3]) * m_skyWhite
-                                                   + sample.result[3];
-                        }
-                        if (lock)
-                            dx9rend::textureUnlock(m_sysMemTargetTexture2, lock);
-                    }
-                    sampler->storeResults();                                  // +0x1C
-
-                    // Progress: the callback, or (without one) the on-screen statistics.
-                    const unsigned int drawCalls = *reinterpret_cast<unsigned int*>(stats + 0x1C4);
-                    const unsigned int primitives = *reinterpret_cast<unsigned int*>(stats + 0x1C0);
-                    remainingInBlock -= count;
-                    remainingTotal -= count;
-                    if (traceLog)
-                        std::fprintf(stderr, "[TEMP trace] batch: %u samples, %u lights, %u draws, %u triangles\n", count,
-                                     static_cast<unsigned int>(m_lights.size()), drawCalls, primitives);
-                    const unsigned int done = totalSamples - remainingTotal;
-                    const float doneSamples = static_cast<float>(done);
-                    const float percent = doneSamples / static_cast<float>(totalSamples) * 100.0f;
-                    const float rate = static_cast<float>(
-                        1.0 / (g_system->getWallClockTime() - static_cast<double>(startTime)));
-                    const float remainingSeconds =
-                        static_cast<float>(remainingTotal) / (rate * doneSamples);
-                    if (m_progressCallback)
-                    {
-                        LightmapGenerationProgress progress;
-                        progress.percentDone = percent;
-                        std::string total;
-                        std::string left;
-                        std::string line;
-                        if (objectIndex != -1 && objectCount != -1)
-                        {
-                            std::string head;
-                            formatString(head, "Object %d/%d :", objectIndex + 1, objectCount);
-                            formatTime(total, static_cast<unsigned int>(
-                                static_cast<int>(g_system->getWallClockTime())));
-                            formatTime(left, static_cast<unsigned int>(static_cast<int>(remainingSeconds)));
-                            formatString(line, "%s [%s left , total: %s]", head.c_str(), left.c_str(),
-                                         total.c_str());
-                        }
-                        else
-                        {
-                            formatTime(total, static_cast<unsigned int>(
-                                static_cast<int>(g_system->getWallClockTime())));
-                            formatTime(left, static_cast<unsigned int>(static_cast<int>(remainingSeconds)));
-                            formatString(line, "Patch %d : [%s left , total: %s]", firstBlock + 1,
-                                         left.c_str(), total.c_str());
-                        }
-                        progress.status = line.c_str();
-                        if (!m_progressCallback(&progress, m_progressUser))
-                            g_traceAborted = true;
-                    }
-                    else
-                    {
-                        renderer()->setRenderView(savedView);
-                        renderer()->setRenderViewDup(savedViewDup);
-                        lightManagerSetRenderTargetTexture(0, 0);
-                        lightManagerSetDepthStencil(savedDepth);
-                        setViewport(viewportX, viewportY, viewportWidth, viewportHeight, viewportMinZ,
-                                    viewportMaxZ);
-                        const unsigned int white[3] = { 255, 255, 255 };
-                        renderer()->beginScene(white, 1);                            // +0xC8
-                        float y = 30.0f;
-                        std::string text;
-                        formatString(text, "%.2f%%  Lights:%d", static_cast<double>(percent),
-                                     m_lights.size());
-                        fontPortedDrawText(m_font, 50.0f, 30.0f, text);
-                        if (record)
-                        {
-                            const int shownCount = g_traceObjectCount ? g_traceObjectCount : 1;
-                            y = 70.0f;
-                            formatString(text, "Current:%s    %d / %d objects",
-                                         fromHostStdString(
-                                             objectTemplatePointer(record->object)->getName()).c_str(),
-                                         g_traceObjectIndex + 1, shownCount);
-                            fontPortedDrawText(m_font, 50.0f, 70.0f, text);
-                        }
-                        if (!m_onlyNearest)
-                        {
-                            y = y + 40.0f;
-                            formatString(text, "%d / %d blocks", firstBlock + 1, sampler->getBlockCount());
-                            fontPortedDrawText(m_font, 50.0f, y, text);
-                        }
-                        y = y + 40.0f;
-                        formatString(text, "%d / %d samples", done, totalSamples);
-                        fontPortedDrawText(m_font, 50.0f, y, text);
-                        y = y + 40.0f;
-                        formatString(text, "%d samples/sec",
-                                     static_cast<int>(static_cast<float>(count) * rate));
-                        fontPortedDrawText(m_font, 50.0f, y, text);
-                        y = y + 40.0f;
-                        std::string total;
-                        std::string left;
-                        formatTime(total, static_cast<unsigned int>(
-                            static_cast<int>(g_system->getWallClockTime())));
-                        formatTime(left, static_cast<unsigned int>(static_cast<int>(remainingSeconds)));
-                        formatString(text, "%s left , total: %s", left.c_str(), total.c_str());
-                        fontPortedDrawText(m_font, 50.0f, y, text);
-                        y = y + 40.0f;
-                        formatString(text, "%d pixels in shadow", 0);
-                        fontPortedDrawText(m_font, 50.0f, y, text);
-                        formatString(text, "DrawCalls:%d Primtives:%d", drawCalls, primitives);
-                        fontPortedDrawText(m_font, 50.0f, y + 40.0f, text);
-                        renderer()->endScene();                                     // +0xCC
-                        renderer()->present(2);                                     // +0xD0
+                        finishBatch(pending);
+                        waiting = 0;
                     }
                 }
-                while (remainingInBlock > 0);
+                while (queued > 0);
+                if (waiting)
+                    finishBatch(*waiting);
+                waiting = 0;
             }
 #if defined(BF2_LINUX_CLIENT)
             // Same append-then-shrink lifetime contract as the color trace.
