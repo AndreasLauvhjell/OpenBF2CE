@@ -17,6 +17,7 @@
 #include "../../Core/StringUtil.h"                   // formatString (PE 4310D0)
 #include "../../Core/LoadStat.h"
 #include "../../Core/System.h"                       // g_system->getSimulationRate
+#include "../../Core/Mt/MtSwitches.h"               // openbf2.mt.tickLean
 #include "../IGameLogic.h"
 #include "../Main/BF2Engine.h"                       // bf2Engine->demo (isPlayingDemo)
 #include "../Main/Demo.h"
