@@ -443,18 +443,19 @@ body.b-favourites .fav-only, body.b-history .history-only { display: block; }
 #unlockaction { height: 26dp; }
 #unlockaction button { margin: 0dp auto; width: 120dp; height: 22dp; }
 .locked { color: #999999; }
-.credit { display: block; text-align: center; height: 18dp; }
-.credit.s2 { font-family: "bf2-bold"; font-size: 18dp; color: #fcc425; height: 24dp; }
+.credit { display: block; text-align: center; height: 20dp; line-height: 20dp; }
+.credit.s2 { font-family: "bf2-bold"; font-size: 18dp; color: #fcc425; }
 .credit.s1 { font-family: "bf2-bold"; }
 /* The text rolls in the left half; the figure "2" with the photos stands in the right half. */
-#creditlist { position: absolute; left: 0dp; top: 30dp; width: 540dp; height: 500dp; overflow: hidden hidden; }
+/* The scroller window of credits.con (setScrollerRect 0 118 1024 668), cut at the bottom to keep the footer clear; the text is centred in a 620 px box at x 0. */
+#creditlist { position: absolute; left: 0dp; top: 36dp; width: 606dp; height: 500dp; overflow: hidden hidden; }
+#creditrows { display: block; height: 650dp; }
 #figure { position: absolute; left: 561dp; top: 26dp; width: 418dp; height: 561dp; }
 #figure2 { position: absolute; left: 0dp; top: 0dp; width: 418dp; height: 561dp; }
 #figure img.photo { position: absolute; width: 188dp; height: 188dp; }
 #figureshade { position: absolute; left: 0dp; top: 0dp; width: 418dp; height: 561dp; opacity: 0; }
 #creditlegal { position: absolute; left: 10dp; top: 545dp; width: 520dp; text-align: center; font-size: 12dp; }
 #creditlist scrollbarvertical { width: 0dp; }
-.creditspace { height: 500dp; }
 #accounts button.selected, #levels button.selected { background-color: #fcc42559; }
 input.radio { display: block; width: 13dp; height: 13dp; border: 2dp #fcc425; border-radius: 9dp; cursor: pointer; }
 input.radio:checked { width: 5dp; height: 5dp; padding: 4dp; decorator: image(game:Menu/External/FlashMenu/images/components/radioButton_1.png) content-box; }

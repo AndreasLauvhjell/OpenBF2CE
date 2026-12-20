@@ -1038,7 +1038,8 @@ private:
     // credits.con of the game: swiffHost.addCredit "text" style (2 title, 1 subtitle, 0 name).
     void fillCredits()
     {
-        std::string file, rml;
+        std::string file, rml, tail;
+        m_creditRows = 0;
         if (m_backend.readGameFile("Menu/External/FlashMenu/credits.con", file))
         {
             size_t at = 0;
@@ -1053,12 +1054,15 @@ private:
                 if (text.compare(0, 8, "CREDITS_") == 0)
                     text = m_backend.gameText(text, text.substr(text.find_last_of('_') + 1));
                 // An empty line stays empty: the game's fonts have no glyph for a hard space.
-                rml += "<div class=\"credit s" + std::to_string(style) + "\">" + escape(text) + "</div>";
+                const std::string row = "<div class=\"credit s" + std::to_string(style) + "\">" + escape(text) + "</div>";
+                rml += row;
+                if (++m_creditRows <= kCreditTail)
+                    tail += row;
             }
         }
-        // Empty space before and after: the text rolls in from below and out at the top.
-        const std::string space = "<div class=\"creditspace\"></div>";
-        setRows("creditlist", rml.empty() ? std::string("<p>No credits.</p>") : space + rml + space);
+        // The roll never ends: after the last line the first line follows (the movie recycles forty rows).
+        setRows("creditlist", rml.empty() ? std::string("<p>No credits.</p>")
+                                          : "<div id=\"creditrows\"></div>" + rml + tail);
         setRows("creditlegal", escape(m_backend.gameText("OPTIONS_5_legal",
             "This product contains software technology licensed from GameSpy Industries, Inc.")));
         for (int slot = 0; slot < 6; ++slot)
@@ -2512,12 +2516,18 @@ private:
         if (!m_creditStart)
             m_creditStart = GetTickCount64();
         updateCreditFigure(static_cast<int>((GetTickCount64() - m_creditStart) * 30 / 1000) + 1);
-        const float ratio = m_context->GetDensityIndependentPixelRatio();
-        const float length = list->GetScrollHeight() - list->GetClientHeight();
-        if (length <= 0.0f)
+        // The engine's scroller (SwiffRender creditsRainUpdate): one row of 20 px for every line, empty
+        // ones too; the first row starts at stage y 768 (the window is y 118..668) and every row moves
+        // up by setScrollSpeed 1200 twips = 60 px each second. Rows are whole pixels.
+        if (m_creditRows == 0)
             return;
-        list->SetScrollTop(std::fmod((GetTickCount64() - m_creditStart) * 0.030f * ratio, length));
+        const float loop = 20.0f * m_creditRows;
+        const float moved = std::fmod((GetTickCount64() - m_creditStart) * 0.060f, loop);
+        list->SetScrollTop(std::floor(moved) * m_context->GetDensityIndependentPixelRatio());
     }
+
+    static const int kCreditTail = 40;
+    int m_creditRows = 0;
 
     void updateCreditFigure(int frame)
     {
