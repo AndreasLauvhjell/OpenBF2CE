@@ -22,7 +22,7 @@ Switch it on in the console, or with a line in `mods/<mod>/settings/openbf2-clie
 | `openbf2.menu.closeDelay` | 0.5 | seconds before Escape can close the menu again (retail: 3) |
 
 The two delays also apply to the Flash menu. The environment variable `OPENBF2_MODERN_MENU` (1 or 0)
-sets the value of `openbf2.menu.modern` at start. The button "Classic menu" on the page sets it to 0.
+sets the value of `openbf2.menu.modern` at start. The console command `openbf2.menu.modern 0` sets it to 0.
 
 ## 2. Files and folders
 
@@ -181,7 +181,8 @@ Write a command in `onclick`. Several commands are separated by `;`, for example
 | Command | Effect | Reads |
 |---|---|---|
 | `instant` | instant battle against bots | |
-| `singleplayer <n>` | start single-player row `n` (the rows are made by the game) | |
+| `pickmap <n>` | choose map `n` on the singleplayer page (the rows are made by the game) | |
+| `startbattle` | start the chosen map against bots | `skill-easy`, `skill-veteran`, `skill-expert` |
 | `hostgame` | start your own game | the `setup-*` fields |
 | `join` | join an address (`host` or `host:port`) | `address` |
 | `joinselected` | join the selected server | `password` |
@@ -195,14 +196,14 @@ Write a command in `onclick`. Several commands are separated by `;`, for example
 | `refresh` | ask for the current list again |
 | `select <n>` | select row `n` (the rows are made by the game) |
 | `sort name` / `map` / `players` / `ping` | sort; a second time turns the order around |
-| `filter full` / `empty` / `password` / `favourites` | hide such servers (on/off) |
-| `require conquest` / `coop` / `size16` / `size32` / `size64` / `ranked` / `dedicated` / `punkbuster` / `voip` / `bots` / `pure` / `autorecord` | show only such servers (on/off) |
-| `togglefilters` | swap the player columns and the filter buttons |
+| `applyfilters` | use the check boxes of the filter tab | `f-ranked`, `f-autorecord`, `f-voip`, `f-nopassword`, `f-sameversion`, `f-populated`, `f-notfull`, `f-samemod`, `f-punkbuster`, `f-favourites`, `f-size16`, `f-size32`, `f-size64` |
+| `lowertab filters` / `players` | tab under the server list |
+| `rent` | show that server rental is not there |
 | `favourite` | add or remove the selected server |
 | `favouriteaddress` | save the typed address as a favourite |
 | `clearhistory` | empty the history list |
 
-The buttons of `filter` and `require` need the ids `filter-<name>` and `require-<name>` to show their state.
+The column filters are the fields `search`, `maxping`, `minplayers`, `mapfilter` and the select `modefilter`. They work at once.
 
 **Profile and account**
 
@@ -213,6 +214,10 @@ The buttons of `filter` and `require` need the ids `filter-<name>` and `require-
 | `create` | make an offline profile | `profilename` |
 | `newbie` | first profile and instant battle | |
 | `deleteprofile <n>` | delete profile `n` | |
+| `accounttab manage` / `retrieve` / `create` | tab of the account page | |
+| `pickaccount <n>`, `deletepicked` | choose an account, delete it | |
+| `createoffline` | make an offline profile | `newnick` |
+| `forgot` | show that password recovery is not there | |
 | `logout` | log out | |
 | `loginonline` | log in to an online account | `onlineid`, `onlinepassword`, `onlineremember` |
 | `createonline` | make an online account | `newnick`, `newemail`, `newpassword`, `newpassword2`, `newcountry`, `newremember` |
@@ -227,7 +232,8 @@ The buttons of `filter` and `require` need the ids `filter-<name>` and `require-
 | `overall` | the same, from the `select` with id `overall`; use it in `onchange` |
 | `controlmap <name>` | choose the control map of the controls page |
 | `bind <n> <0 or 1>` | wait for a key for action `n`, first or second key |
-| `resetcontrols` | all controls back to the defaults |
+| `reset <panel id>` | the game defaults for that panel |
+| `army 1` / `-1`, `kit`, `weapon`, `unlockweapon` | move a selector on the kit page |
 
 **Statistics, demos, mods**
 
@@ -255,8 +261,12 @@ A control with `setting="group.name"` inside a panel with `settings="group"` sho
 |---|---|
 | `video` | `resolution`, `antialiasing`, `viewDistance`, `terrain`, `effects`, `geometry`, `texture`, `lighting`, `dynamicShadows`, `dynamicLighting`, `textureFiltering` |
 | `audio` | `effectsVolume`, `musicVolume`, `helpVoiceVolume`, `provider`, `soundQuality`, `eax`, `englishOnlyVoices`, `voip`, `voipPushToTalk`, `voipBoost`, `voipPlayback`, `voipCapture`, `voipThreshold` |
-| `game` | `hudTransparency`, `minimapTransparency`, `mapIconTransparency`, `minimapRotate`, `introMovie`, `confirmQuit`, `outOfVoting`, `autoReady`, `autoReload`, `reverseItems` |
+| `game` | `crosshairRed`, `crosshairGreen`, `crosshairBlue`, `crosshairAlpha`, `connectionType`, `hudTransparency`, `minimapTransparency`, `mapIconTransparency`, `minimapRotate`, `introMovie`, `confirmQuit`, `outOfVoting`, `autoReady`, `autoReload`, `reverseItems` |
 | `controls` | `mouseSensitivity`, `invertMouse`, `yawFactor`, `pitchFactor`, `keyboardSensitivity` |
+
+A slider or check box can have `invert="N"` (the slider shows `N - value`) or `invert="1"` (check box).
+Radio buttons with the same `setting` and `name` pick one `value`. A `<span class="readout" of="id"
+scale="1" unit="%" digits="0">` shows the number of the slider with that id.
 
 ### Ids that the game fills
 
@@ -264,12 +274,14 @@ Keep these ids. You can move and style the elements freely.
 
 | Where | Ids |
 |---|---|
-| All main menu | `player`, `message` |
-| Login | `profiles`, `loginpassword`, `loginremember` |
-| Singleplayer | `levels` |
+| All main menu | `player`, `message`, `version` |
+| Login | `prefix`, `profiles`, `loginpassword`, `loginremember`, `firstprofile` (shown while there is no profile) |
+| Account | `accounts`, `deletebutton` |
+| Singleplayer | `levels`, `spmap`, `spname`, `spsize`, `spinfo` |
+| Kit page (panel `unlocks`) | `kitplayer`, `rankbox`, `personal`, `latest`, `armyname`, `soldier`, `kitname`, `kitdesc`, `weaponname`, `weaponimage`, `weapondesc`, `unlockname`, `unlockimage`, `unlockdesc`, `unlockaction` |
 | Create game | `setup-mode`, `setup-map`, `setup-skill`, `setup-bots`, `setup-botcount`, `setup-name`, `setup-password`, `setup-players`, `setup-rounds`, `setup-time`, `setup-tickets`, `setup-spawn`, `setup-ff`, `setup-ratio`, `setup-balance`, `setup-infantry` |
-| Server list | `servers`, `browsing`, `details`, `servermap`, `players1`, `players2`, `detailteam1`, `detailteam2` (and the fields `search`, `maxping`) |
-| Panels filled when opened | panel `statistics` (`stats`), `controls` (`bindings`), `demos` (`demolist`, `bookmarklist`, `download`), `mods` (`modlist`), `unlocks` (`unlocklist`), `awards` (`awardlist`), `leaderboard` (`leaders`) |
+| Server list | `listtitle`, `servers`, `browsing`, `details`, `servermap`, `players1`, `players2`, `detailteam1`, `detailteam2` (and the column filter fields) |
+| Panels filled when opened | panel `statistics` (`stats`), `controls` (`bindcol0`, `bindcol1`, `bindcol2`), `demos` (`demolist`, `bookmarklist`, `download`), `mods` (`modlist`), `awards` (`awardlist`), `credits` (`creditlist`), `leaderboard` (`leaders`) |
 | Loading screen | `mapname`, `mapimage`, `mapdesc`, `mapmode`, `server`, `welcome`, `bar_fill`, `percent`, `file` |
 | Score screen | `winner`, `map`, `resultmode`, `team1name`, `team2name`, `team1`, `team2`, `commander1`, `commander2`, `topplayers`, `kitleaders`, `vehicleleaders` |
 
@@ -315,7 +327,7 @@ body.main.video { background-color: #00000000; }
 A button plays `toggleFieldPress` under the mouse and `buttonPress` on a click. Change the click sound:
 
 ```html
-<button class="playnow" onclick="instant" sound="playNow">PLAY NOW</button>
+<button onclick="startbattle" sound="playNow">START SINGLEPLAYER</button>
 ```
 
 `sound=""` makes the click silent. The name must exist in `Menu/MenuSounds.con`.

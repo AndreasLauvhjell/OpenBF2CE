@@ -49,7 +49,7 @@ Console, or a line in `mods/<mod>/settings/openbf2-clientsettings.con`:
     openbf2.menu.modern 1
 
 `0` is the Flash menu (default). Without a logged in profile the modern menu shows its profile page.
-The button "Classic menu" sets the value back to 0.
+The console sets the value back to 0.
 
 A new value from the console is used the next time the menu is drawn. The environment variable
 `OPENBF2_MODERN_MENU` (1 or 0) sets the value at start, after the settings file.
@@ -93,28 +93,21 @@ the fonts cannot be loaded, the Flash menu is shown.
 | `resume` | close the menu (in a game) |
 | `disconnect` | leave the running game |
 | `join` | join the address in the element with id `address` |
-| `singleplayer <n>` | start single-player row `n` |
+| `startbattle` | start the map chosen on the singleplayer page against bots |
 | `show <id>` | open or close the element with class `panel` and this id |
 | `classic` | back to the Flash menu |
 | `reload` | load the pages again |
 
 ### Ids that the code fills
 
-Main menu: `player`, `message`, `levels` (one button per single-player row).
+The ids and page commands are listed in `docs/modern-menu-modding.md`.
 `body` gets the class `ingame` while a game is running.
 Loading page: `server`, `file`, `percent`, `bar_fill` (its width).
 Panels of the main menu are elements of class `panel`; `onclick="show <id>"` opens one. An element
 with `setting="group.name"` inside a panel with `settings="group"` is filled with that setting
 (`select`, range input or checkbox); `apply <id>` writes what was changed, `revert <id>` reads again.
-The setting names are in `ModernMenuData.cpp`. Other ids: `profiles`, `loginpassword`, `profilename`,
-`servers`, `browsing`, `password`, `address`, `stats`, `bindings`, `demolist`, `bookmarklist`,
-`download`, `modlist`, `unlocklist`, `awardlist`, `onlineid`, `onlinepassword`, `onlineremember`,
-`search`, `maxping`, `details`, `leaders`, `newnick`, `newemail`, `newpassword`, `newpassword2`, `newcountry`, `newremember`. The panels
-`controls`, `demos`, `mods`, `unlocks`, `awards`, `leaderboard` and `statistics` are filled when they open, so keep
-those ids. Page commands: `browse internet|lan|history|favourites`, `joinselected`, `join`,
-`preset 0|1|2`, `controlmap <name>`, `create`, `logout`, `joingame`, `loginonline`, `createonline`,
-`resetcontrols`, `canceldownload`, `favourite`, `filter full|empty|password|favourites`,
-`board 0|2|3`. `confirm <command>` runs the command on the second click.
+The setting names are in `ModernMenuData.cpp`. The panel `unlocks` is the BFHQ kit page. `confirm <command>`
+runs the command on the second click.
 The `body` has the class `loggedout` without a profile, and `ready` on the loading page when the
 game can be joined.
 
