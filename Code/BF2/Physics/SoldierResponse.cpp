@@ -16,6 +16,7 @@
 #include "../Core/Debug.h"                            // getSoldierHeight's attested line 597
 #include "../Core/SmartItf.h"                         // existing hfe::classManager declaration
 #include "../Core/Ids.h"
+#include "../Core/Mt/MtSwitches.h"                   // openbf2.mt.crushLean
 #include "../Game/IGameLogic.h"                       // gameLogic->giveDamage - the two crush arms
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IPlayer.h"                  // projectile owner's vehicle
@@ -1710,7 +1711,21 @@ void SoldierResponsePhysics::solveImpulse(IPhysicsNode* node)
 // with material 78 attributed to the vehicle. Copy scratch results before requerying the grid.
 void SoldierResponsePhysics::checkIfCrushedByVehicle()
 {
-    std::vector<IObject*> objects(objectManager->getObjectTempVector());   // +0xA8, a copy
+    // [CHOSEN, not recovered] openbf2.mt.crushLean: the copy below only feeds the search, which empties the list first.
+    // A list of this thread is used instead; a nested test (none known) falls back to the copy.
+    static thread_local std::vector<IObject*> t_crushObjects;
+    static thread_local bool t_crushBusy = false;
+    const bool lean = ::dice::hfe::mt::value(::dice::hfe::mt::CrushLean) != 0 && !t_crushBusy;
+    std::vector<IObject*> copied;
+    if (!lean)
+        copied = objectManager->getObjectTempVector();                       // +0xA8, a copy
+    std::vector<IObject*>& objects = lean ? t_crushObjects : copied;
+    struct BusyScope
+    {
+        bool* flag;
+        explicit BusyScope(bool* f) : flag(f) { if (flag) *flag = true; }
+        ~BusyScope() { if (flag) *flag = false; }
+    } busyScope(lean ? &t_crushBusy : 0);
     ObjectIgnoreInterfacePredicator predicator(0x1000108u, IID_IProjectileObject);
 
     const Mat4& transformation = getObject()->getAbsoluteTransformation();  // +0x40, then slot 33

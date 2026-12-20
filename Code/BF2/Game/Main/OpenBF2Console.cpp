@@ -443,6 +443,7 @@ BF2_MT_CONSOLE("mt.loadAhead", LoadAhead)
 BF2_MT_CONSOLE("mt.drawLean", DrawLean)
 BF2_MT_CONSOLE("mt.queryLoops", QueryLoops)
 BF2_MT_CONSOLE("mt.areaLean", AreaLean)
+BF2_MT_CONSOLE("mt.crushLean", CrushLean)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ConsoleObjects()
