@@ -1,7 +1,8 @@
 # [TEMP] User journeys. "expect" lines are the engine calls the retail Flash menu makes at that step
 # (line numbers: META/resources/menu/as2-dump/mainMenu.as; table: META/notes/menu/parity-audit.md).
 # The profile panel is open by itself while nobody is logged in.
-# "revert <group>" is VideoSettings/AudioSettings/ControlSettings.cancel on a settings page.
+# A chosen profile lands on the BFHQ statistics page (playerStats), the Multiplayer tab opens the
+# internet list (browse inet). "revert <group>" is VideoSettings/AudioSettings/ControlSettings.cancel on a settings page.
 
 journey first start without a profile: instant battle
 # flash: root frame "newbie", sprite407 noobieInit -> createOfflineAccount, createDefaultTraining
@@ -9,11 +10,13 @@ click newbie
 expect createProfile defaultPlayer
 expect login 0
 expect instantBattle
+expect playerStats
 
 journey offline login and logout
 state profile Andreas
 click login 0
 expect login 0
+expect playerStats
 click logout
 expect logout
 
@@ -22,6 +25,7 @@ state profile OnlineGuy online
 set loginpassword secret
 click login 0
 expect login 0 pw=secret
+expect playerStats
 
 journey delete a local profile asks first
 state profile Old
@@ -43,7 +47,9 @@ expect loginOnline me@example.com pw 0
 
 journey internet server: browse, select, favourite, join
 state logged 1
+expect playerStats
 click show multiplayer
+expect browse inet
 click browse internet
 expect browse inet
 wait
@@ -57,7 +63,9 @@ expect joinListed 10.0.0.1:16567 pw=abc
 
 journey lan, history and favourites lists
 state logged 1
+expect playerStats
 click show multiplayer
+expect browse inet
 click browse lan
 expect browse lan
 click browse history
@@ -71,7 +79,9 @@ expect browse favourites
 
 journey join by address and keep it as a favourite
 state logged 1
+expect playerStats
 click show multiplayer
+expect browse inet
 set address 192.168.1.5:16567
 click join
 expect join 192.168.1.5 16567
@@ -80,8 +90,10 @@ expect favourite 192.168.1.5 1
 
 journey joining while in a game asks to disconnect first
 state logged 1
+expect playerStats
 state running 1
 click show multiplayer
+expect browse inet
 set address 192.168.1.5
 click join
 click join
@@ -92,6 +104,9 @@ expect join 192.168.1.5 16567
 journey host a game against bots
 # flash: trainingCreate (sprite526/527): map, difficulty, createServer
 state logged 1
+expect playerStats
+click show multiplayer
+expect browse inet
 click show create
 set setup-skill 0.6
 click hostgame
@@ -100,6 +115,9 @@ expect createGame gpm_cq ai_map 16 bots=1 skill=0.6 count=16 name=My server pw= 
 journey host a lan server
 # flash: lanCreate (sprite502/503/505): settings, map list, createServer
 state logged 1
+expect playerStats
+click show multiplayer
+expect browse inet
 click show create
 set setup-bots 0
 wait
@@ -119,6 +137,9 @@ expect createGame gpm_cq any_map 64 bots=0 skill=0 count=16 name=Kitchen table p
 
 journey host a co-op game
 state logged 1
+expect playerStats
+click show multiplayer
+expect browse inet
 click show create
 set setup-mode gpm_coop
 wait
@@ -127,6 +148,7 @@ expect createGame gpm_coop coop_map 16 bots=1 skill=0 count=16 name=My server pw
 
 journey loading screen: map text and the join button
 state logged 1
+expect playerStats
 page loading
 shows mapname Some map
 shows welcome Welcome
@@ -143,6 +165,7 @@ expect readyToPlay
 
 journey escape in game, then resume or leave
 state logged 1
+expect playerStats
 state running 1
 click resume
 expect resume
@@ -151,12 +174,16 @@ expect disconnect
 
 journey told why the game ended
 state logged 1
+expect playerStats
 state message You were kicked from the server.
 wait
 shows message kicked
 
 journey video settings: change, apply, leave
 state logged 1
+expect playerStats
+click show game
+expect revert game
 click show video
 expect revert video
 click preset 0
@@ -167,6 +194,9 @@ expect revert video
 
 journey key bindings
 state logged 1
+expect playerStats
+click show game
+expect revert game
 click show controls
 expect revert controls
 click bind 0 0
@@ -179,6 +209,7 @@ expect revert controls
 
 journey statistics and leaderboard
 state logged 1
+expect playerStats
 click show statistics
 expect playerStats
 click show leaderboard
@@ -188,6 +219,7 @@ expect leaderboard 2
 
 journey demos
 state logged 1
+expect playerStats
 click show demos
 click playdemo 3
 expect playDemo 3
@@ -196,6 +228,8 @@ expect downloadDemo 2
 
 journey mods and quit
 state logged 1
+expect playerStats
+click show demos
 click show mods
 click confirm activatemod 1
 click confirm activatemod 1
@@ -205,8 +239,10 @@ expect quit
 
 journey server filters and column sorting
 state logged 1
+expect playerStats
 state servers 2
 click show multiplayer
+expect browse inet
 click browse internet
 expect browse inet
 wait

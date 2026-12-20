@@ -4,17 +4,27 @@
     <title>Loading</title>
 </head>
 <body class="loading">
+    <div class="topbar"></div>
+    <button class="tab top2" style="left: 517dp;">MAP BRIEFING</button>
     <div class="loadbox">
-        <h1>Loading</h1>
-        <div id="server"></div>
-        <h2 id="mapname"></h2>
-        <div id="mapmode"></div>
-        <div class="columns"><div id="mapimage" class="picture"></div><div id="mapdesc"></div></div>
-        <div id="welcome"></div>
-        <div class="bar"><div id="bar_fill"></div></div>
-        <div id="percent"></div>
-        <div id="file"></div>
-        <button class="join" onclick="joingame" sound="playNow">Join game</button>
+        <div class="left">
+            <h2>MAP BRIEFING</h2>
+            <div id="mapdesc"></div>
+            <h2 class="at270">GAME MODE:</h2>
+            <div id="mapmode"></div>
+            <h2 class="at420">SERVER INFO</h2>
+            <div id="server"></div>
+            <h2 class="at593">SERVER MESSAGE</h2>
+            <div id="welcome"></div>
+        </div>
+        <div class="right">
+            <h2 id="mapname"></h2>
+            <div id="mapimage" class="picture"></div>
+        </div>
     </div>
+    <div class="bar"><div id="bar_fill"></div></div>
+    <div id="percent"></div>
+    <div id="file"></div>
+    <button class="join" onclick="joingame" sound="playNow">JOIN GAME</button>
 </body>
 </rml>

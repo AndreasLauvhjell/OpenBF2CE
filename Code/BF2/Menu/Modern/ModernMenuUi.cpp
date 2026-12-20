@@ -9,6 +9,7 @@
 #include "ModernMenuUi.h"
 #include "ModernMenuRenderer.h"
 #include "ModernMenuVideoFile.h"
+#include "../MenuViewport.h"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
@@ -218,8 +219,14 @@ public:
         D3DSURFACE_DESC desc = {};
         backBuffer->GetDesc(&desc);
         backBuffer->Release();
-        m_width = static_cast<int>(desc.Width);
-        m_height = static_cast<int>(desc.Height);
+        // The retail menu is 4:3: the pages and the movie fill a centred 4:3 rectangle.
+        const auto view = dice::hfe::ui::MenuViewport::fit(desc.Width, desc.Height);
+        m_screenWidth = static_cast<int>(desc.Width);
+        m_screenHeight = static_cast<int>(desc.Height);
+        m_x = static_cast<int>(view.x);
+        m_y = static_cast<int>(view.y);
+        m_width = static_cast<int>(view.width);
+        m_height = static_cast<int>(view.height);
 
         D3DDEVICE_CREATION_PARAMETERS creation = {};
         if (SUCCEEDED(device->GetCreationParameters(&creation)))
@@ -229,8 +236,8 @@ public:
                                             GetWindowThreadProcessId(m_window, nullptr));
 
         m_context->SetDimensions(Rml::Vector2i(m_width, m_height));
-        // Pages are written for 1080 lines; everything in dp scales with the video mode.
-        m_context->SetDensityIndependentPixelRatio(m_height / 1080.0f);
+        // Pages are written for the 1024x768 stage of the retail menu.
+        m_context->SetDensityIndependentPixelRatio(m_height / 768.0f);
 
         reloadIfChanged();
         if (!show(page))
@@ -262,7 +269,8 @@ public:
         m_document->SetClass("video", movie != nullptr);
         m_context->Update();
 
-        if (!m_renderer.beginFrame(m_width, m_height))
+        if (!m_renderer.beginFrame(m_x, m_y, m_width, m_height, m_screenWidth, m_screenHeight,
+                                   !m_backend.isGameRunning()))
             return false;
         if (movie)
             m_renderer.drawBackground(movie, frame.width, frame.height, frame.u, frame.v, m_width, m_height);
@@ -277,9 +285,11 @@ public:
         RECT client = {};
         if (m_window && GetClientRect(m_window, &client) && client.right > 0 && client.bottom > 0)
         {
-            x = MulDiv(x, m_width, client.right);
-            y = MulDiv(y, m_height, client.bottom);
+            x = MulDiv(x, m_screenWidth, client.right);
+            y = MulDiv(y, m_screenHeight, client.bottom);
         }
+        x -= m_x;
+        y -= m_y;
         if (m_context)
             m_context->ProcessMouseMove(x, y, 0);
     }
@@ -340,11 +350,17 @@ public:
             return false;
         Rml::ElementList elements;
         m_document->QuerySelectorAll(elements, "[onclick]");
-        for (Rml::Element* element : elements)
-            if (element->GetAttribute<Rml::String>("onclick", "") == onclick && element->IsVisible(true))
+        for (int pass = 0; pass < 2; ++pass)
+            for (Rml::Element* element : elements)
             {
-                element->Click();
-                return true;
+                const Rml::String all = element->GetAttribute<Rml::String>("onclick", "");
+                const bool match = pass == 0 ? all == onclick
+                                             : (";" + all + ";").find(";" + onclick + ";") != Rml::String::npos;
+                if (match && element->IsVisible(true))
+                {
+                    element->Click();
+                    return true;
+                }
             }
         return false;
     }
@@ -376,6 +392,13 @@ public:
     // documents; page changes only set a flag.
     void command(const Rml::String& text, Rml::Element* element)
     {
+        const size_t more = text.find(';');
+        if (more != Rml::String::npos)
+        {
+            command(text.substr(0, more), element);
+            command(text.substr(more + 1), element);
+            return;
+        }
         const size_t space = text.find(' ');
         const Rml::String name = text.substr(0, space);
         const Rml::String argument = space == Rml::String::npos ? Rml::String() : text.substr(space + 1);
@@ -411,7 +434,7 @@ public:
         else if (name == "join")
             join(element->GetOwnerDocument());
         else if (name == "show")
-            showPanel(element->GetOwnerDocument(), argument);
+            showPanel(element->GetOwnerDocument(), argument, true);
         else if (name == "confirm")
             confirm(element, argument);
         else if (name == "joingame")
@@ -1117,6 +1140,8 @@ private:
         }
         else if (name == "browse")
         {
+            for (const char* list : { "internet", "lan", "favourites", "history" })
+                document->SetClass(std::string("b-") + (std::string(list) == "internet" ? "inet" : list), argument == list);
             m_servers.clear();
             m_selected = -1;
             m_revision = -1;
@@ -1244,13 +1269,11 @@ private:
     {
         const bool loggedIn = m_backend.loggedIn();
         m_document->SetClass("loggedout", !loggedIn);
-        if (loggedIn != m_wasLoggedIn)
+        if (loggedIn != m_wasLoggedIn || m_openDefault)
         {
             m_wasLoggedIn = loggedIn;
-            if (!loggedIn)
-            {
-                showPanel(m_document, "profile", true);
-            }
+            m_openDefault = false;
+            showPanel(m_document, loggedIn ? "statistics" : "profile", true);
             fillProfiles();
         }
         if (m_downloading)
@@ -1296,7 +1319,9 @@ private:
         GetWindowsDirectoryA(windows, MAX_PATH);
         const std::string fonts = std::string(windows) + "/Fonts/";
         bool any = false;
-        any |= Rml::LoadFontFace(fonts + "segoeui.ttf");
+        any |= Rml::LoadFontFace(fonts + "arial.ttf");
+        Rml::LoadFontFace(fonts + "arialbd.ttf");
+        Rml::LoadFontFace(fonts + "segoeui.ttf");
         Rml::LoadFontFace(fonts + "segoeuib.ttf");
         Rml::LoadFontFace(fonts + "seguisb.ttf");
         // Fonts that the page set brings along.
@@ -1385,6 +1410,7 @@ private:
         m_levelsFilled = false;
         m_browsingStarted = false;
         m_wasLoggedIn = true;
+        m_openDefault = page == Page::MainMenu;
         return true;
     }
 
@@ -1523,6 +1549,7 @@ private:
         {
             const bool open = panel->GetId() == id && (keepOpen || !panel->IsClassSet("open"));
             panel->SetClass("open", open);
+            document->SetClass("p-" + panel->GetId(), open);
             if (open)
                 openPanel(panel);
         }
@@ -1541,6 +1568,11 @@ private:
     HWND                     m_window = nullptr;
     int                      m_width = 0;
     int                      m_height = 0;
+    int                      m_x = 0;
+    int                      m_y = 0;
+    int                      m_screenWidth = 0;
+    int                      m_screenHeight = 0;
+    bool                     m_openDefault = false;
     unsigned long long       m_newest = 0;
     ULONGLONG                m_lastCheck = 0;
     unsigned                 m_failedPages = 0;

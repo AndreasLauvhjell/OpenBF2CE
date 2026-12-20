@@ -25,8 +25,15 @@ public:
 
     void setDevice(IDirect3DDevice9* device) { m_device = device; }
 
+private:
+    int m_originX = 0;
+    int m_originY = 0;
+
+public:
+
     // Saves the device state and sets the state the UI needs. Returns false if it cannot.
-    bool beginFrame(int width, int height);
+    // The UI is drawn into the rectangle; clearOutside paints the rest of the screen black.
+    bool beginFrame(int x, int y, int width, int height, int screenWidth, int screenHeight, bool clearOutside);
     void endFrame();
 
     // Fills the screen with a picture, cropped to keep its shape. u and v bound it in the texture.

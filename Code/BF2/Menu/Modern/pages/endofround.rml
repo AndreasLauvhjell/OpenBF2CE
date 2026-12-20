@@ -4,7 +4,10 @@
     <title>End of round</title>
 </head>
 <body class="result">
+    <div class="topbar"></div>
+    <button class="tab top2" style="left: 7dp;">SCORE LIST</button>
     <div class="head">
+        <h2>ROUND RESULTS</h2>
         <h1 id="winner"></h1>
         <div id="map"></div>
     </div>
@@ -18,6 +21,6 @@
         <div class="row header"><span class="name">Name</span><span class="num">Score</span><span class="num">Kills</span><span class="num">Deaths</span></div>
         <div id="team2"></div>
     </div>
-    <button class="leave" onclick="disconnect" sound="decline">Disconnect</button>
+    <button class="leave" onclick="disconnect" sound="decline">DISCONNECT</button>
 </body>
 </rml>

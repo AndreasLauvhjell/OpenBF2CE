@@ -60,7 +60,8 @@ RendererD3D9::~RendererD3D9()
         m_saved->Release();
 }
 
-bool RendererD3D9::beginFrame(int width, int height)
+bool RendererD3D9::beginFrame(int x, int y, int width, int height, int screenWidth, int screenHeight,
+                              bool clearOutside)
 {
     if (!m_device || width <= 0 || height <= 0)
         return false;
@@ -70,7 +71,21 @@ bool RendererD3D9::beginFrame(int width, int height)
         return false;
     }
 
-    D3DVIEWPORT9 viewport = { 0, 0, static_cast<DWORD>(width), static_cast<DWORD>(height), 0.0f, 1.0f };
+    if (clearOutside && (width < screenWidth || height < screenHeight))
+    {
+        D3DVIEWPORT9 whole = { 0, 0, static_cast<DWORD>(screenWidth), static_cast<DWORD>(screenHeight), 0.0f, 1.0f };
+        m_device->SetViewport(&whole);
+        const LONG right = x + width, bottom = y + height;
+        const D3DRECT bars[4] = { { 0, 0, screenWidth, y }, { 0, bottom, screenWidth, screenHeight },
+                                  { 0, y, x, bottom }, { right, y, screenWidth, bottom } };
+        for (const D3DRECT& bar : bars)
+            if (bar.x2 > bar.x1 && bar.y2 > bar.y1)
+                m_device->Clear(1, &bar, D3DCLEAR_TARGET, 0xFF000000, 1.0f, 0);
+    }
+    m_originX = x;
+    m_originY = y;
+    D3DVIEWPORT9 viewport = { static_cast<DWORD>(x), static_cast<DWORD>(y), static_cast<DWORD>(width),
+                              static_cast<DWORD>(height), 0.0f, 1.0f };
     m_device->SetViewport(&viewport);
 
     // Pixel units, origin top left. The 0.5 offset puts texel centres on pixel centres in D3D9.
@@ -316,7 +331,8 @@ void RendererD3D9::EnableScissorRegion(bool enable)
 
 void RendererD3D9::SetScissorRegion(Rml::Rectanglei region)
 {
-    const RECT rect = { region.Left(), region.Top(), region.Right(), region.Bottom() };
+    const RECT rect = { m_originX + region.Left(), m_originY + region.Top(), m_originX + region.Right(),
+                        m_originY + region.Bottom() };
     m_device->SetScissorRect(&rect);
 }
 

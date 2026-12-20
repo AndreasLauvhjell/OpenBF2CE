@@ -4,45 +4,60 @@
     <title>Main menu</title>
 </head>
 <body class="main">
-    <div class="side">
-        <h1>OpenBF2</h1>
-        <div id="player"></div>
-        <button class="ingame-only" onclick="resume">Resume</button>
-        <button class="ingame-only" onclick="disconnect">Disconnect</button>
-        <button class="account-only" onclick="show singleplayer">Singleplayer</button>
-        <button class="account-only" onclick="show create">Create game</button>
-        <button class="account-only" onclick="show multiplayer">Multiplayer</button>
-        <button class="account-only" onclick="show video">Video</button>
-        <button class="account-only" onclick="show audio">Audio</button>
-        <button class="account-only" onclick="show game">Game</button>
-        <button class="account-only" onclick="show controls">Controls</button>
-        <button class="account-only" onclick="show statistics">Statistics</button>
-        <button class="account-only" onclick="show unlocks">Unlocks</button>
-        <button class="account-only" onclick="show awards">Awards</button>
-        <button class="account-only" onclick="show leaderboard">Leaderboard</button>
-        <button class="account-only" onclick="show demos">Demos</button>
-        <button class="account-only" onclick="show mods">Mods</button>
-        <button onclick="show profile">Profile</button>
-        <button onclick="classic">Classic menu</button>
-        <button onclick="quit">Quit</button>
+    <div class="topbar"></div>
+    <button class="tab top account-only m-bfhq" style="left: 7dp;" onclick="show statistics">BFHQ</button>
+    <button class="tab top account-only m-multi" style="left: 177dp;" onclick="show multiplayer;browse internet">MULTIPLAYER</button>
+    <button class="tab top account-only m-single" style="left: 347dp;" onclick="show singleplayer">SINGLEPLAYER</button>
+    <button class="tab top account-only m-comm" style="left: 517dp;" onclick="show demos">COMMUNITY</button>
+    <button class="tab top account-only m-opt" style="left: 687dp;" onclick="show game">OPTIONS</button>
+    <button class="tab top" style="left: 857dp;" onclick="quit">QUIT</button>
+    <div class="sub s-bfhq account-only">
+        <button class="tab t-statistics" style="left: 7dp;" onclick="show statistics">STATS</button>
+        <button class="tab t-unlocks" style="left: 177dp;" onclick="show unlocks">KIT INFO</button>
+        <button class="tab t-leaderboard" style="left: 347dp;" onclick="show leaderboard">LEADERBOARDS</button>
+        <button class="tab t-awards" style="left: 517dp;" onclick="show awards">AWARDS</button>
     </div>
+    <div class="sub s-multi account-only">
+        <button class="tab t-inet" style="left: 7dp;" onclick="show multiplayer;browse internet">JOIN INTERNET</button>
+        <button class="tab t-lan" style="left: 177dp;" onclick="show multiplayer;browse lan">JOIN LOCAL</button>
+        <button class="tab t-create" style="left: 347dp;" onclick="show create">CREATE LOCAL</button>
+        <button class="tab t-favourites" style="left: 517dp;" onclick="show multiplayer;browse favourites">FAVORITES</button>
+        <button class="tab t-history" style="left: 687dp;" onclick="show multiplayer;browse history">HISTORY</button>
+    </div>
+    <div class="sub s-single account-only">
+        <button class="tab t-singleplayer" style="left: 7dp;" onclick="show singleplayer">INSTANT BATTLE</button>
+    </div>
+    <div class="sub s-comm account-only">
+        <button class="tab t-demos" style="left: 7dp;" onclick="show demos">BATTLERECORDER</button>
+        <button class="tab t-mods" style="left: 177dp;" onclick="show mods">CUSTOM GAMES</button>
+    </div>
+    <div class="sub s-opt account-only">
+        <button class="tab t-game" style="left: 7dp;" onclick="show game">GAME OPTIONS</button>
+        <button class="tab t-controls" style="left: 177dp;" onclick="show controls">CONTROLS</button>
+        <button class="tab t-video" style="left: 347dp;" onclick="show video">VIDEO</button>
+        <button class="tab t-audio" style="left: 517dp;" onclick="show audio">AUDIO</button>
+    </div>
+    <div class="footer"></div>
+    <button class="tab logout account-only" onclick="logout">LOGOUT</button>
+    <div class="active account-only">ACTIVE ACCOUNT</div>
+    <div id="player"></div>
+    <button class="tab foot ingame-only" style="left: 687dp;" onclick="resume">RESUME</button>
+    <button class="tab foot ingame-only" style="left: 857dp;" onclick="disconnect">DISCONNECT</button>
+    <button class="classic" onclick="classic">Classic menu</button>
 
-    <div class="panel" id="profile">
-        <h2>Profile</h2>
+    <div class="panel box" id="profile">
+        <h2>LOGIN</h2>
         <div class="loggedout-only">
-            <div id="profiles" class="scroll short"></div>
-            <p>Password (only for an online profile):</p>
-            <input type="password" class="text" id="loginpassword"/>
-            <p>New offline profile:</p>
-            <input type="text" class="text" id="profilename" maxlength="24"/>
-            <button onclick="create">Create profile</button>
-            <button onclick="show account">Online account</button>
+            <div id="profiles" class="scroll list"></div>
+            <div class="option"><label>Password (online profile)</label><input type="password" class="text" id="loginpassword"/></div>
+            <div class="option"><label>New offline profile</label><input type="text" class="text" id="profilename" maxlength="24"/></div>
+            <div class="tools spread"><button onclick="show account">MANAGE ACCOUNTS</button><button onclick="create">CREATE PROFILE</button></div>
         </div>
-        <button class="account-only" onclick="logout">Log out</button>
+        <div class="account-only body"><p>You are logged in.</p></div>
     </div>
 
-    <div class="panel" id="account">
-        <h2>Online account</h2>
+    <div class="panel box tall" id="account">
+        <h2>ONLINE ACCOUNT</h2>
         <div class="loggedout-only">
             <h3>Log in</h3>
             <div class="option"><label>E-mail or nick</label><input type="text" class="text" id="onlineid"/></div>
@@ -56,13 +71,13 @@
             <div class="option"><label>Password again</label><input type="password" class="text" id="newpassword2" maxlength="30"/></div>
             <div class="option"><label>Country (two letters)</label><input type="text" class="text" id="newcountry" maxlength="2"/></div>
             <div class="option"><label>Remember password</label><input type="checkbox" id="newremember"/></div>
-            <div class="tools"><button onclick="createonline">Create account</button></div>
+            <div class="tools spread"><button onclick="show profile">BACK</button><button onclick="createonline">CREATE ACCOUNT</button></div>
         </div>
         <p class="account-only">You are logged in.</p>
     </div>
 
-    <div class="panel wide" id="demos">
-        <h2>Demos</h2>
+    <div class="panel" id="demos">
+        <h2>DEMOS</h2>
         <div id="demolist" class="scroll short"></div>
         <h3>Bookmarks from servers</h3>
         <div id="bookmarklist" class="scroll short"></div>
@@ -72,30 +87,37 @@
         </div>
     </div>
 
-    <div class="panel wide" id="mods">
-        <h2>Mods</h2>
+    <div class="panel" id="mods">
+        <h2>MODS</h2>
         <p>The game restarts when you activate a mod.</p>
         <div id="modlist" class="scroll"></div>
     </div>
 
-    <div class="panel wide" id="unlocks">
-        <h2>Unlocks</h2>
+    <div class="panel" id="unlocks">
+        <h2>UNLOCKS</h2>
         <div id="unlocklist" class="scroll"></div>
     </div>
 
-    <div class="panel wide" id="awards">
-        <h2>Awards</h2>
+    <div class="panel" id="awards">
+        <h2>AWARDS</h2>
         <div id="awardlist" class="scroll"></div>
     </div>
 
-    <div class="panel" id="singleplayer">
-        <h2>Singleplayer</h2>
-        <button onclick="instant" sound="playNow">Instant battle</button>
-        <div id="levels" class="scroll"></div>
+    <div class="panel split" id="singleplayer">
+        <div class="left">
+            <h2>BRIEFING</h2>
+            <div class="body"><p>Choose a map to start a single player battle against bots, or start an instant battle.</p></div>
+            <h2>CHOOSE MAP</h2>
+            <div id="levels" class="scroll"></div>
+        </div>
+        <div class="right">
+            <h2>INSTANT BATTLE</h2>
+            <div class="body"><button class="playnow" onclick="instant" sound="playNow">PLAY NOW</button></div>
+        </div>
     </div>
 
     <div class="panel" id="create">
-        <h2>Create game</h2>
+        <h2>SERVER SETTINGS</h2>
         <div class="option"><label>Mode</label><select id="setup-mode"><option value="gpm_cq">Conquest</option><option value="gpm_coop">Co-op</option></select></div>
         <div class="option"><label>Play against bots</label><input type="checkbox" id="setup-bots" checked="checked"/></div>
         <div class="option"><label>Map and size</label><select id="setup-map"></select></div>
@@ -115,14 +137,11 @@
         <div class="tools"><button onclick="hostgame" sound="playNow">Start game</button></div>
     </div>
 
-    <div class="panel wide" id="multiplayer">
-        <h2>Multiplayer</h2>
+    <div class="panel" id="multiplayer">
+        <h2>SERVERS</h2>
+        <div class="left">
         <div class="tools">
-            <button onclick="browse internet">Internet</button>
-            <button onclick="browse lan">LAN</button>
-            <button onclick="browse history">History</button>
-            <button onclick="browse favourites">Favourites</button>
-            <button onclick="confirm clearhistory">Clear history</button>
+            <button onclick="confirm clearhistory">CLEAR HISTORY</button>
             <span id="browsing"></span>
         </div>
         <div class="tools">
@@ -168,11 +187,15 @@
             <button onclick="join" sound="playNow">Join address</button>
             <button onclick="favouriteaddress">Save as favourite</button>
         </div>
-        <div id="details" class="scroll short"></div>
+        </div>
+        <div class="right">
+            <h2>SERVER INFO</h2>
+            <div id="details" class="scroll"></div>
+        </div>
     </div>
 
-    <div class="panel" id="video" settings="video">
-        <h2>Video</h2>
+    <div class="panel column" id="video" settings="video">
+        <h2>VIDEO</h2>
         <div class="tools">
             <span>Preset:</span>
             <button onclick="preset 0">Low</button>
@@ -196,8 +219,8 @@
         </div>
     </div>
 
-    <div class="panel" id="audio" settings="audio">
-        <h2>Audio</h2>
+    <div class="panel column" id="audio" settings="audio">
+        <h2>AUDIO</h2>
         <div class="option"><label>Effects volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.effectsVolume"/></div>
         <div class="option"><label>Music volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.musicVolume"/></div>
         <div class="option"><label>Help voice volume</label><input type="range" min="0" max="1" step="0.05" setting="audio.helpVoiceVolume"/></div>
@@ -217,8 +240,8 @@
         </div>
     </div>
 
-    <div class="panel" id="game" settings="game">
-        <h2>Game</h2>
+    <div class="panel column" id="game" settings="game">
+        <h2>GAME</h2>
         <div class="option"><label>HUD transparency</label><input type="range" min="0" max="255" step="1" setting="game.hudTransparency"/></div>
         <div class="option"><label>Minimap transparency</label><input type="range" min="0" max="255" step="1" setting="game.minimapTransparency"/></div>
         <div class="option"><label>Map icon transparency</label><input type="range" min="0" max="255" step="1" setting="game.mapIconTransparency"/></div>
@@ -235,8 +258,8 @@
         </div>
     </div>
 
-    <div class="panel wide" id="controls" settings="controls">
-        <h2>Controls</h2>
+    <div class="panel" id="controls" settings="controls">
+        <h2>CONTROLS</h2>
         <p>Choose a type, change the values, then apply.</p>
         <div class="tools">
             <button class="map InfantryPlayerInputControlMap" onclick="controlmap InfantryPlayerInputControlMap">Infantry</button>
@@ -261,8 +284,8 @@
         <div id="bindings"></div>
     </div>
 
-    <div class="panel wide" id="leaderboard">
-        <h2>Leaderboard</h2>
+    <div class="panel" id="leaderboard">
+        <h2>LEADERBOARD</h2>
         <div class="tools">
             <button onclick="board 0">Overall</button>
             <button onclick="board 2">Commander</button>
@@ -272,7 +295,7 @@
     </div>
 
     <div class="panel" id="statistics">
-        <h2>Statistics</h2>
+        <h2>STATISTICS</h2>
         <div id="stats" class="scroll"></div>
     </div>
 

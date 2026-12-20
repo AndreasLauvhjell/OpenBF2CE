@@ -63,7 +63,11 @@ Extra fonts: `ModernMenu/fonts/*.ttf`. Images: png, jpg, tga, dds, from the page
 `game:<path>` for a file of the game and its archives (for example
 `game:Menu/External/FlashMenu/images/ranks/front/rank_3.png`).
 
-Sizes in `dp` are for a 1080 line screen and scale with the video mode.
+The pages follow the look of the retail Flash menu. The menu draws in a centred 4:3 area; sizes in
+`dp` are pixels of a 768 line screen (the retail 1024x768 layout) and scale with the video mode.
+
+An `onclick` can hold several commands separated by `;`. After a profile is chosen the main menu opens
+the statistics page.
 
 ### Background, sound and music
 
