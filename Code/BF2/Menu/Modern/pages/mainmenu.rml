@@ -47,6 +47,7 @@
     <button class="tab foot ingame-only" style="left: 687dp;" onclick="resume">RESUME</button>
     <button class="tab foot ingame-only" style="left: 857dp;" onclick="disconnect">DISCONNECT</button>
     <button class="tab foot action for-singleplayer" onclick="startbattle" sound="playNow">START SINGLEPLAYER</button>
+    <button class="tab foot action for-create" onclick="hostgame" sound="playNow">START SERVER</button>
     <button class="tab foot action for-multiplayer" onclick="joinselected" sound="playNow">JOIN SERVER</button>
     <div class="footextra for-multiplayer">
         <img class="logo" src="game:Menu/External/FlashMenu/images/G_gamespylogo.png"/>
@@ -204,24 +205,38 @@
     </div>
 
     <div class="panel" id="create">
-        <h2>SERVER SETTINGS</h2>
-        <div class="option"><label>Mode</label><select id="setup-mode"><option value="gpm_cq">Conquest</option><option value="gpm_coop">Co-op</option></select></div>
-        <div class="option"><label>Play against bots</label><input type="checkbox" id="setup-bots" checked="checked"/></div>
-        <div class="option"><label>Map and size</label><select id="setup-map"></select></div>
-        <div class="option"><label>Bot skill</label><select id="setup-skill"><option value="0">Easy</option><option value="0.6">Medium</option><option value="1">Hard</option></select></div>
-        <div class="option"><label>Bots</label><input type="text" class="text tiny" id="setup-botcount"/></div>
-        <div class="option"><label>Server name</label><input type="text" class="text" id="setup-name" maxlength="50"/></div>
-        <div class="option"><label>Server password</label><input type="text" class="text short" id="setup-password" maxlength="30"/></div>
-        <div class="option"><label>Max players</label><input type="text" class="text tiny" id="setup-players"/></div>
-        <div class="option"><label>Rounds per map</label><input type="text" class="text tiny" id="setup-rounds"/></div>
-        <div class="option"><label>Time limit (minutes, 0 = none)</label><input type="text" class="text tiny" id="setup-time"/></div>
-        <div class="option"><label>Ticket ratio (%)</label><input type="text" class="text tiny" id="setup-tickets"/></div>
-        <div class="option"><label>Spawn time (seconds)</label><input type="text" class="text tiny" id="setup-spawn"/></div>
-        <div class="option"><label>Friendly fire</label><input type="checkbox" id="setup-ff" checked="checked"/></div>
-        <div class="option"><label>Team ratio (%, without bots)</label><input type="text" class="text tiny" id="setup-ratio"/></div>
-        <div class="option"><label>Auto balance teams</label><input type="checkbox" id="setup-balance" checked="checked"/></div>
-        <div class="option"><label>Infantry only</label><input type="checkbox" id="setup-infantry"/></div>
-        <div class="tools"><button onclick="hostgame" sound="playNow">Start game</button></div>
+        <div class="cleft">
+            <h2>SERVER SETTINGS</h2>
+            <p>To get access to more server options, use the dedicated server launcher.</p>
+            <div class="option"><label class="caps">SERVER NAME</label><input type="text" class="text" id="setup-name" maxlength="50"/></div>
+            <div class="option"><label class="caps">SERVER PASSWORD</label><input type="text" class="text" id="setup-password" maxlength="30"/></div>
+            <div class="option slide"><label class="caps">TIME LIMIT (M)</label><span class="readout" of="setup-time" scale="1" unit=""></span><input type="range" id="setup-time" min="0" max="120" step="1"/></div>
+            <div class="option slide"><label class="caps">MAX PLAYERS</label><span class="readout" of="setup-players" scale="1" unit=""></span><input type="range" id="setup-players" min="4" max="128" step="1"/></div>
+            <div class="option slide"><label class="caps">SPAWN TIME (S)</label><span class="readout" of="setup-spawn" scale="1" unit=""></span><input type="range" id="setup-spawn" min="0" max="60" step="1"/></div>
+            <div class="option slide"><label class="caps">TICKET RATIO</label><span class="readout" of="setup-tickets" scale="1" unit=""></span><input type="range" id="setup-tickets" min="10" max="300" step="1"/></div>
+            <div class="option slide"><label class="caps">REVIVE TIME (S)</label><span class="readout" of="setup-revive" scale="1" unit=""></span><input type="range" id="setup-revive" min="0" max="60" step="1"/></div>
+            <div class="option"><label class="caps">ROUNDS PER MAP</label><input type="text" class="text tiny" id="setup-rounds"/></div>
+            <div class="option"><label class="caps">FRIENDLY FIRE</label><input type="checkbox" id="setup-ff" checked="checked"/></div>
+            <div class="option"><label class="caps">AUTO BALANCE</label><input type="checkbox" id="setup-balance" checked="checked"/></div>
+            <div class="option"><label class="caps">NO VEHICLES</label><input type="checkbox" id="setup-infantry"/></div>
+        </div>
+        <div class="cmid">
+            <h2>AVAILABLE MAPS</h2>
+            <div class="option"><label class="caps">GAME MODE</label><select id="setup-mode"><option value="gpm_cq">Conquest</option><option value="gpm_coop">Co-op</option></select></div>
+            <div id="setup-available" class="scroll"></div>
+            <button class="add" onclick="addmap">ADD MAP &#62;</button>
+        </div>
+        <div class="cright">
+            <h2>CHOSEN MAPS</h2>
+            <div class="option"><label class="caps">MAP ORDER</label></div>
+            <div id="setup-chosen" class="scroll"></div>
+            <div class="order"><button onclick="mapup">MOVE UP</button><button onclick="mapdown">MOVE DOWN</button><button onclick="removemap">&#60; REMOVE MAP</button></div>
+        </div>
+        <div class="csel">
+            <h2>SELECTED MAP</h2>
+            <div class="selleft"><div id="selmap"></div><div id="selmapimage"></div></div>
+            <div class="selright"><h3>SELECTED MAP INFO</h3><div id="selmapinfo" class="scroll"></div></div>
+        </div>
     </div>
 
     <div class="panel split" id="multiplayer">

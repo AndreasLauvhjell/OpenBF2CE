@@ -161,6 +161,8 @@ modernmenu::GameSetup gameSetupDefaults()
     setup.spawnTime = static_cast<int>(s->getSpawnTime());
     setup.friendlyFire = s->getSoldierFF() != 0;
     setup.botCount = general()->getMaxBots();
+    setup.botSkill = general()->getBotSkill();
+    setup.reviveTime = static_cast<int>(s->getManDownTime());
     return setup;
 }
 
@@ -199,6 +201,7 @@ std::string createGame(const modernmenu::GameSetup& setup)
     s->setTimeLimit(setup.timeLimit * 60);
     s->setTicketRatio(setup.ticketRatio);
     s->setSpawnTime(static_cast<float>(setup.spawnTime));
+    s->setManDownTime(static_cast<float>(setup.reviveTime));
     const int friendlyFire = setup.friendlyFire ? 100 : 0;
     s->setSoldierFF(friendlyFire);
     s->setVehicleFF(friendlyFire);
@@ -213,7 +216,17 @@ std::string createGame(const modernmenu::GameSetup& setup)
     s->apply();
 
     h->clearServerEntries();
-    h->addServerEntry(setup.map, setup.bots ? botLayer(setup.mode, setup.mapSize) : setup.mode, setup.mapSize);
+    std::vector<modernmenu::RotationEntry> rotation = setup.rotation;
+    if (rotation.empty())
+    {
+        modernmenu::RotationEntry only;
+        only.path = setup.map;
+        only.mode = setup.mode;
+        only.size = setup.mapSize;
+        rotation.push_back(only);
+    }
+    for (const modernmenu::RotationEntry& entry : rotation)
+        h->addServerEntry(entry.path, setup.bots ? botLayer(entry.mode, entry.size) : entry.mode, entry.size);
     return hostGame();
 }
 

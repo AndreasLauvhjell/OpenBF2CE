@@ -191,6 +191,14 @@ struct MapChoice
     std::string image;                                 // "game:<file>", may be empty
 };
 
+// One map of the rotation of a hosted game.
+struct RotationEntry
+{
+    std::string path;                                  // level directory
+    std::string mode;                                  // "gpm_cq" or "gpm_coop"
+    int         size = 16;
+};
+
 // A game hosted on this computer. mode is "gpm_cq" or "gpm_coop".
 struct GameSetup
 {
@@ -211,6 +219,8 @@ struct GameSetup
     bool        friendlyFire = true;
     bool        autoBalance = true;
     bool        infantryOnly = false;
+    int         reviveTime = 15;                       // seconds
+    std::vector<RotationEntry> rotation;               // empty: map / mode / mapSize only
 };
 
 // What the loading screen says about the level.

@@ -1176,6 +1176,8 @@ private:
             control->SetValue(value);
     }
 
+    static const char* modeName(const std::string& mode) { return mode == "gpm_coop" ? "Co-op" : "Conquest"; }
+
     void fillSetup(Rml::Element* panel)
     {
         const GameSetup setup = m_backend.gameSetupDefaults();
@@ -1186,31 +1188,113 @@ private:
         setValue(panel, "setup-time", std::to_string(setup.timeLimit));
         setValue(panel, "setup-tickets", std::to_string(setup.ticketRatio));
         setValue(panel, "setup-spawn", std::to_string(setup.spawnTime));
-        setValue(panel, "setup-botcount", std::to_string(setup.botCount));
-        setValue(panel, "setup-ratio", std::to_string(setup.teamRatio));
+        setValue(panel, "setup-revive", std::to_string(setup.reviveTime));
         m_mapKey.clear();
+        m_chosen.clear();
+        m_chosenAt = -1;
         fillMaps(panel->GetOwnerDocument());
+        fillChosen();
     }
 
-    // The map list follows the mode and the bots box; with bots only maps with AI are listed.
+    // The available maps follow the game mode; co-op lists the maps with AI.
     void fillMaps(Rml::ElementDocument* document)
     {
-        auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(document->GetElementById("setup-map"));
-        if (!select)
+        if (!document->GetElementById("setup-available"))
             return;
         const std::string mode = valueOf(document, "setup-mode");
-        const bool bots = checked(document, "setup-bots") || mode == "gpm_coop";
-        const std::string key = mode + (bots ? "+bots" : "");
-        if (key == m_mapKey)
+        if (mode == m_mapKey)
             return;
-        m_mapKey = key;
-        m_maps = m_backend.maps(mode, bots);
-        select->RemoveAll();
+        m_mapKey = mode;
+        m_maps = m_backend.maps(mode, mode == "gpm_coop");
+        m_availableAt = m_maps.empty() ? -1 : 0;
+        fillAvailable();
+        fillSelectedMap(m_availableAt < 0 ? nullptr : &m_maps[0], mode);
+    }
+
+    static std::string mapRow(const std::string& command, const std::string& label, bool selected)
+    {
+        return std::string("<div class=\"row") + (selected ? " selected" : "") + "\" onclick=\"" + command
+             + "\"><span class=\"name\">" + escape(label) + "</span></div>";
+    }
+
+    void fillAvailable()
+    {
+        std::string rml;
         for (size_t i = 0; i < m_maps.size(); ++i)
-            select->Add(Rml::StringUtilities::EncodeRml(m_maps[i].name + " - " + std::to_string(m_maps[i].size)),
-                        std::to_string(i));
-        if (!m_maps.empty())
-            select->SetValue("0");
+            rml += mapRow("availmap " + std::to_string(i), m_maps[i].name + " - " + std::to_string(m_maps[i].size),
+                          static_cast<int>(i) == m_availableAt);
+        setRows("setup-available", rml);
+    }
+
+    void fillChosen()
+    {
+        std::string rml;
+        for (size_t i = 0; i < m_chosen.size(); ++i)
+        {
+            const MapChoice& map = m_chosen[i].first;
+            rml += mapRow("chosenmap " + std::to_string(i), std::to_string(i + 1) + ". " + map.name + " - "
+                          + std::to_string(map.size) + " (" + modeName(m_chosen[i].second) + ")",
+                          static_cast<int>(i) == m_chosenAt);
+        }
+        setRows("setup-chosen", rml);
+    }
+
+    void fillSelectedMap(const MapChoice* map, const std::string& mode)
+    {
+        if (!map)
+        {
+            setRows("selmap", "");
+            setRows("selmapimage", "");
+            setRows("selmapinfo", "");
+            return;
+        }
+        setRows("selmap", "<h3>" + escape(map->name) + "</h3><p>" + std::to_string(map->size) + ", " + modeName(mode) + "</p>");
+        std::string image = picture(map->image, "spimage");
+        if (image.empty())
+            image = picture("game:Levels/" + map->path + "/Info/gpm_cq_16_menuMap.png", "spimage");
+        setRows("selmapimage", image);
+        setRows("selmapinfo", "<p>" + lines(map->description) + "</p>");
+    }
+
+    // availmap, chosenmap, addmap, removemap, mapup, mapdown of the create local page.
+    void rotationCommand(Rml::ElementDocument* document, const Rml::String& name, int index)
+    {
+        const std::string mode = valueOf(document, "setup-mode");
+        const int chosen = static_cast<int>(m_chosen.size());
+        if (name == "availmap" && index >= 0 && index < static_cast<int>(m_maps.size()))
+        {
+            m_availableAt = index;
+            fillAvailable();
+            fillSelectedMap(&m_maps[index], mode);
+        }
+        else if (name == "chosenmap" && index >= 0 && index < chosen)
+        {
+            m_chosenAt = index;
+            fillChosen();
+            fillSelectedMap(&m_chosen[index].first, m_chosen[index].second);
+        }
+        else if (name == "addmap" && m_availableAt >= 0 && m_availableAt < static_cast<int>(m_maps.size()))
+        {
+            m_chosen.emplace_back(m_maps[m_availableAt], mode);
+            m_chosenAt = chosen;
+            fillChosen();
+        }
+        else if (name == "removemap" && m_chosenAt >= 0 && m_chosenAt < chosen)
+        {
+            m_chosen.erase(m_chosen.begin() + m_chosenAt);
+            if (m_chosenAt >= chosen - 1)
+                m_chosenAt = chosen - 2;
+            fillChosen();
+        }
+        else if ((name == "mapup" || name == "mapdown") && m_chosenAt >= 0 && m_chosenAt < chosen)
+        {
+            const int other = m_chosenAt + (name == "mapup" ? -1 : 1);
+            if (other < 0 || other >= chosen)
+                return;
+            std::swap(m_chosen[m_chosenAt], m_chosen[other]);
+            m_chosenAt = other;
+            fillChosen();
+        }
     }
 
     GameSetup readSetup(Rml::ElementDocument* document)
@@ -1219,18 +1303,26 @@ private:
             const int value = std::atoi(valueOf(document, id).c_str());
             return value < low ? low : value > high ? high : value;
         };
+        const GameSetup defaults = m_backend.gameSetupDefaults();
         GameSetup setup;
-        setup.mode = valueOf(document, "setup-mode");
-        setup.bots = checked(document, "setup-bots") || setup.mode == "gpm_coop";
-        const std::string map = valueOf(document, "setup-map");
-        const size_t index = static_cast<size_t>(std::atoi(map.c_str()));
-        if (!map.empty() && index < m_maps.size())
+        setup.botSkill = defaults.botSkill;
+        setup.botCount = defaults.botCount;
+        for (const auto& chosen : m_chosen)
         {
-            setup.map = m_maps[index].path;
-            setup.mapSize = m_maps[index].size;
+            RotationEntry entry;
+            entry.path = chosen.first.path;
+            entry.size = chosen.first.size;
+            entry.mode = chosen.second;
+            setup.rotation.push_back(entry);
+            if (chosen.second == "gpm_coop")
+                setup.bots = true;
         }
-        setup.botSkill = static_cast<float>(std::atof(valueOf(document, "setup-skill").c_str()));
-        setup.botCount = number("setup-botcount", 0, 250);
+        if (!setup.rotation.empty())
+        {
+            setup.map = setup.rotation[0].path;
+            setup.mapSize = setup.rotation[0].size;
+            setup.mode = setup.rotation[0].mode;
+        }
         setup.serverName = valueOf(document, "setup-name");
         setup.password = valueOf(document, "setup-password");
         setup.maxPlayers = number("setup-players", 1, 250);
@@ -1238,10 +1330,10 @@ private:
         setup.timeLimit = number("setup-time", 0, 999);
         setup.ticketRatio = number("setup-tickets", 10, 999);
         setup.spawnTime = number("setup-spawn", 0, 300);
+        setup.reviveTime = number("setup-revive", 0, 300);
         setup.friendlyFire = checked(document, "setup-ff");
         setup.autoBalance = checked(document, "setup-balance");
         setup.infantryOnly = checked(document, "setup-infantry");
-        setup.teamRatio = number("setup-ratio", 10, 1000);
         return setup;
     }
 
@@ -1539,6 +1631,9 @@ private:
             m_mod = std::atoi(argument.c_str());
             fillMods();
         }
+        else if (name == "availmap" || name == "chosenmap" || name == "addmap" || name == "removemap"
+                 || name == "mapup" || name == "mapdown")
+            rotationCommand(document, name, std::atoi(argument.c_str()));
         else if (name == "mictest")
         {
             m_micTest = m_backend.micTest(!m_micTest);
@@ -2156,7 +2251,7 @@ private:
 
         refreshPanels();
         m_document->SetClass("ingame", m_backend.isGameRunning());
-        if (m_document->GetElementById("setup-map"))
+        if (m_document->GetElementById("setup-available"))
             fillMaps(m_document);
         setText("player", m_backend.playerName());
         std::string note;
@@ -2265,6 +2360,9 @@ private:
     int                      m_mod = -1;                // the custom game chosen
     bool                     m_micTest = false;
     ULONGLONG                m_creditStart = 0;         // tick of the first frame of the credits
+    std::vector<std::pair<MapChoice, std::string>> m_chosen;   // the rotation: map and game mode
+    int                      m_chosenAt = -1;
+    int                      m_availableAt = -1;
     std::map<std::string, bool> m_pictures;             // "game:" sources that exist or not
     bool                     m_wasLoggedIn = true;
     bool                     m_downloading = false;

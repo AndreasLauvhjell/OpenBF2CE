@@ -225,7 +225,8 @@ input.checkbox:checked { background-color: #3d3d3d; decorator: image(game:Menu/E
 .check span { display: block; }
 
 .footextra, button.action { display: none; }
-body.p-singleplayer button.for-singleplayer, body.p-multiplayer button.for-multiplayer { display: block; }
+body.p-singleplayer button.for-singleplayer, body.p-multiplayer button.for-multiplayer,
+body.p-create button.for-create { display: block; }
 body.p-multiplayer .footextra { display: flex; }
 button.action { left: 857dp; top: 733dp; width: 160dp; font-size: 15dp; }
 body.ingame button.action { left: 517dp; }
@@ -524,3 +525,31 @@ body.p-multiplayer .footextra { display: flex; }
 #modlist .row { cursor: pointer; }
 #mods .row .modid { flex: 0 0 120dp; overflow: hidden; white-space: nowrap; }
 #mods .row .version { flex: 0 0 90dp; overflow: hidden; white-space: nowrap; }
+
+/* Create local: settings, available maps, chosen maps, the selected map below them. */
+.cleft { position: absolute; left: 0dp; top: 0dp; width: 340dp; height: 640dp; border-right: 1dp #775d00; }
+.cleft p { padding: 8dp; font-family: "bf2-dynamic"; font-size: 13dp; }
+#create .cleft .option { min-height: 27dp; }
+#create .cleft .option label { width: 130dp; }
+#create .cleft input.text { width: 180dp; }
+#create .cleft input.text.tiny { width: 48dp; }
+#create .cleft .readout { width: 34dp; }
+#create .cleft input.range { width: 150dp; }
+.cmid { position: absolute; left: 341dp; top: 0dp; width: 333dp; height: 380dp; }
+.cright { position: absolute; left: 675dp; top: 0dp; width: 334dp; height: 380dp; border-left: 1dp #775d00; }
+#create .cmid .option label { width: 110dp; }
+#create .cmid select { width: 200dp; }
+#setup-available, #setup-chosen { height: 280dp; }
+#create .row { cursor: pointer; }
+.cmid button.add { position: absolute; right: 6dp; bottom: 6dp; width: 130dp; height: 23dp; }
+.order { display: flex; justify-content: space-between; padding: 6dp; }
+.order button { width: 100dp; height: 23dp; }
+.order button:nth-child(3) { width: 114dp; font-size: 14dp; }
+.csel { position: absolute; left: 341dp; top: 381dp; width: 668dp; height: 259dp; border-top: 1dp #775d00; }
+.selleft { position: absolute; left: 0dp; top: 30dp; width: 250dp; }
+.selleft h3, .selright h3 { display: block; font-family: "bf2-bold"; color: #fcc425; padding: 2dp 8dp; }
+.selleft p { padding: 0dp 8dp; }
+#selmapimage img.spimage { display: block; width: 180dp; height: 180dp; margin: 2dp 8dp; }
+.selright { position: absolute; left: 260dp; top: 30dp; width: 408dp; }
+#selmapinfo { height: 200dp; font-family: "bf2-dynamic"; font-size: 13dp; }
+#selmapinfo p { padding: 4dp 8dp; }

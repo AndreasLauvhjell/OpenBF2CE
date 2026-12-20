@@ -105,25 +105,20 @@ expect disconnect
 click join
 expect join 192.168.1.5 16567
 
-journey host a game against bots
-# flash: trainingCreate (sprite526/527): map, difficulty, createServer
-state logged 1
-click show multiplayer
-expect browse inet
-click show create
-set setup-skill 0.6
-click hostgame
-expect createGame gpm_cq ai_map 16 bots=1 skill=0.6 count=16 name=My server pw= players=16 rounds=2 time=0 tickets=100 spawn=15 ff=1 balance=1 infantry=0 ratio=100
-
-journey host a lan server
+journey host a lan server with a map rotation
 # flash: lanCreate (sprite502/503/505): settings, map list, createServer
 state logged 1
 click show multiplayer
 expect browse inet
 click show create
-set setup-bots 0
 wait
-set setup-map 1
+click availmap 1
+click addmap
+click availmap 0
+click addmap
+click mapup
+click removemap
+click addmap
 set setup-name Kitchen table
 set setup-password letmein
 set setup-players 32
@@ -131,11 +126,11 @@ set setup-rounds 3
 set setup-time 45
 set setup-tickets 150
 set setup-spawn 10
+set setup-revive 20
 set setup-ff 0
 set setup-infantry 1
-set setup-ratio 120
 click hostgame
-expect createGame gpm_cq any_map 64 bots=0 skill=0 count=16 name=Kitchen table pw=letmein players=32 rounds=3 time=45 tickets=150 spawn=10 ff=0 balance=1 infantry=1 ratio=120
+expect createGame gpm_cq any_map 64 bots=0 skill=0 count=16 name=Kitchen table pw=letmein players=32 rounds=3 time=45 tickets=150 spawn=10 ff=0 balance=1 infantry=1 ratio=100 revive=20 maps=any_map:gpm_cq,any_map:gpm_cq
 
 journey host a co-op game
 state logged 1
@@ -144,8 +139,9 @@ expect browse inet
 click show create
 set setup-mode gpm_coop
 wait
+click addmap
 click hostgame
-expect createGame gpm_coop coop_map 16 bots=1 skill=0 count=16 name=My server pw= players=16 rounds=2 time=0 tickets=100 spawn=15 ff=1 balance=1 infantry=0 ratio=100
+expect createGame gpm_coop coop_map 16 bots=1 skill=0 count=16 name=My server pw= players=16 rounds=2 time=0 tickets=100 spawn=15 ff=1 balance=1 infantry=0 ratio=100 revive=15 maps=coop_map:gpm_coop
 
 journey loading screen: map text and the join button
 state logged 1
