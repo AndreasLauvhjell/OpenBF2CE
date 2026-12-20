@@ -294,6 +294,11 @@ public:
     // empty value separates the four pinned countries from the alphabetical list.
     virtual std::vector<Choice> countries() = 0;
 
+    // The voice chat microphone test: the player hears the own voice; micLevel is the capture level
+    // from 0 to 1. micTest returns whether a test runs now.
+    virtual bool micTest(bool on) = 0;
+    virtual float micLevel() = 0;
+
     // Recorded demos, and the bookmarks of demos that a server offered for download.
     virtual std::vector<ListItem> demos() = 0;
     virtual void playDemo(int id) = 0;

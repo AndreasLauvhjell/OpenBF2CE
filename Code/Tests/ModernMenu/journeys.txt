@@ -225,6 +225,7 @@ journey mods and quit
 state logged 1
 click show demos
 click show mods
+click pickmod 1
 click confirm activatemod 1
 click confirm activatemod 1
 expect activateMod 1
@@ -292,3 +293,17 @@ shows message To rent a Battlefield 2 server
 click rentyes
 click rent
 click popupclose
+
+journey audio: microphone test starts, and stops when the page is left
+state logged 1
+click show multiplayer
+expect browse inet
+click show game
+click show audio
+expect revert game
+expect revert audio
+click mictest
+expect micTest 1
+click show video
+expect revert video
+expect micTest 0

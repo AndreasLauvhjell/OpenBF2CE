@@ -66,6 +66,10 @@ void removeBookmark(int id);
 std::string downloadStatus();
 void cancelDownload();
 std::vector<modernmenu::Choice> countries();
+// The game's text for a localisation key, or fallback when there is none.
+std::string localised(const std::string& key, const std::string& fallback);
+bool micTest(bool on);
+float micLevel();
 std::vector<modernmenu::ListItem> mods();
 void activateMod(int id);
 void modHomepage(int id);

@@ -151,6 +151,8 @@ struct Recorder : Backend
         list[3].value = "NO"; list[3].label = "Norway";
         return list;
     }
+    bool micTest(bool on) override { note("micTest %d", on); return on; }
+    float micLevel() override { return 0.5f; }
     std::vector<ListItem> mods() override { return { item(1) }; }
     void activateMod(int i) override { note("activateMod %d", i); }
     void modHomepage(int i) override { note("modHomepage %d", i); }

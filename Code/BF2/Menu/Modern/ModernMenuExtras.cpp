@@ -12,6 +12,8 @@
 #include "../../Game/LocalProfileManager.h"
 #include "../../Game/ProfileManager.h"
 #include "../../Game/IModInfo.h"
+#include "../../Game/AudioSettings.h"
+#include "../../Game/VoipClient/BF2VoipClient.h"
 #include "../../Game/DemoRecorder/DemoLibrary.h"
 #include "../../Game/Persistence/PlayerAwards.h"
 #include "../../Game/Persistence/PlayerUnlockInfo.h"
@@ -56,6 +58,8 @@ std::string utf8(const std::wstring& wide)
 }
 
 // The game's text for a localisation key, or fallback when there is none.
+} // namespace
+
 std::string localised(const std::string& key, const std::string& fallback)
 {
     ui::ISwiffHost* h = host();
@@ -64,6 +68,8 @@ std::string localised(const std::string& key, const std::string& fallback)
         return utf8(wide);
     return fallback;
 }
+
+namespace {
 
 // ---- key bindings ----
 
@@ -469,6 +475,54 @@ std::vector<modernmenu::Choice> countries()
     return result;
 }
 
+// The voice test of the retail audio page (dice.bf2.Sound voipStartTest / voipStopTest): the game
+// sounds are muted, the capture loops back to the playback and the gate stays open.
+static bool s_micTest = false;
+
+static BF2VoipClient* voipClient()
+{
+    void* client = classManager->getSingleton(std::string("Bf2VoipClient"));
+    return static_cast<BF2VoipClient*>(client);
+}
+
+bool micTest(bool on)
+{
+    if (on == s_micTest)
+        return s_micTest;
+    ui::ISwiffHost* h = host();
+    BF2VoipClient* client = voipClient();
+    IAudioSettings* settings = static_cast<IAudioSettings*>(classManager->getSingleton(std::string("AudioSettings")));
+    if (!h || !client || !settings)
+        return s_micTest = false;
+    if (on)
+    {
+        if (!client->isTesting() && !client->isActive() && !client->startTest(3, true))
+            return false;
+        client->setPlaybackVolume(settings->getVoipPlaybackVolume());
+        client->setCaptureVolume(settings->getVoipCaptureVolume());
+        client->mixerSetBoost(settings->getVoipBoostEnabled());
+        h->slot18C(1);                                          // mute the game sounds
+        client->setLocalLoopback(true);
+        client->setCaptureThreshold(0.0f);
+    }
+    else
+    {
+        h->slot18C(0);
+        client->setLocalLoopback(false);
+        client->setCaptureThreshold(settings->getVoipCaptureThreshold());
+    }
+    return s_micTest = on;
+}
+
+float micLevel()
+{
+    BF2VoipClient* client = voipClient();
+    double level = 0.0;
+    if (!s_micTest || !client || !client->getCaptureLevel(&level))
+        return 0.0f;
+    return static_cast<float>(level);
+}
+
 std::vector<modernmenu::ListItem> mods()
 {
     std::vector<modernmenu::ListItem> rows;
@@ -489,7 +543,10 @@ std::vector<modernmenu::ListItem> mods()
             folder.erase(0, slash + 1);
         row.columns = { folder,
                         list[i].title.empty() ? list[i].name : localised(list[i].title, list[i].title),
-                        list[i].version };
+                        list[i].version,
+                        list[i].url,
+                        localised(list[i].desc, list[i].desc),
+                        list[i].logo.empty() ? std::string() : "game:" + list[i].path + "/" + list[i].logo };
         rows.push_back(row);
     }
     return rows;

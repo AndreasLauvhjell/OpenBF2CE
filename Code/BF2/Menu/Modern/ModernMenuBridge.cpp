@@ -319,6 +319,8 @@ public:
     std::string downloadStatus() override { return data::downloadStatus(); }
     void cancelDownload() override { data::cancelDownload(); }
     std::vector<modernmenu::Choice> countries() override { return data::countries(); }
+    bool micTest(bool on) override { return data::micTest(on); }
+    float micLevel() override { return data::micLevel(); }
     std::vector<modernmenu::ListItem> mods() override { return data::mods(); }
     void activateMod(int id) override { data::activateMod(id); }
     void modHomepage(int id) override { data::modHomepage(id); }
@@ -533,6 +535,7 @@ void onMainMenuInit()
 
 void onMainMenuClose()
 {
+    data::micTest(false);                       // the test mutes the game sounds
     closeMenuMovie();
 }
 

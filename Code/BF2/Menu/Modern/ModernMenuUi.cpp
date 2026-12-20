@@ -16,6 +16,7 @@
 #include <RmlUi/Core/Elements/ElementFormControlSelect.h>
 
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -731,22 +732,30 @@ private:
 
     void fillMods()
     {
-        std::string rml;
+        std::string rml, info;
         for (const ListItem& mod : m_backend.mods())
         {
             const std::string id = std::to_string(mod.id);
             const auto column = [&mod](size_t i) {
-                return i < mod.columns.size() ? escape(mod.columns[i]) : std::string();
+                return i < mod.columns.size() ? mod.columns[i] : std::string();
             };
-            rml += "<div class=\"row\"><span class=\"modid\">" + column(0) + "</span><span class=\"name\">" + column(1)
-                 + "</span><span class=\"version\">" + column(2) + "</span>";
-            rml += mod.enabled ? action("Activate", "confirm activatemod " + id)
-                               : std::string("<span class=\"num\">active</span>");
+            const bool picked = mod.id == m_mod;
+            rml += std::string("<div class=\"row") + (picked ? " selected" : "") + "\" onclick=\"pickmod " + id
+                 + "\"><span class=\"modid\">" + escape(column(0)) + "</span><span class=\"name\">" + escape(column(1))
+                 + "</span><span class=\"version\">" + escape(column(2)) + "</span></div>";
+            if (!picked)
+                continue;
+            info = picture(column(5), "modlogo") + "<h3>" + escape(column(1)) + "</h3><p>ID: " + escape(column(0))
+                 + "<br/>VERSION: " + escape(column(2)) + "</p><p>" + lines(column(4)) + "</p><p class=\"url\">"
+                 + escape(column(3)) + "</p><div class=\"modbuttons\">";
             if (mod.extra)
-                rml += action("Web page", "modhome " + id);
-            rml += "</div>";
+                info += "<button onclick=\"modhome " + id + "\">GO TO WEBSITE</button>";
+            if (mod.enabled)
+                info += "<button onclick=\"confirm activatemod " + id + "\">ACTIVATE</button>";
+            info += "</div>";
         }
         setRows("modlist", rml);
+        setRows("modinfo", info);
     }
 
     // ---- BFHQ: the kit page ----
@@ -981,7 +990,9 @@ private:
                      + (text.empty() ? std::string("&#160;") : escape(text)) + "</div>";
             }
         }
-        setRows("creditlist", rml.empty() ? std::string("<p>No credits.</p>") : rml);
+        // Empty space before and after: the text rolls in from below and out at the top.
+        const std::string space = "<div class=\"creditspace\"></div>";
+        setRows("creditlist", rml.empty() ? std::string("<p>No credits.</p>") : space + rml + space);
     }
 
     void fillAwards()
@@ -1523,6 +1534,16 @@ private:
             m_backend.log("modern menu: rent server: there is no rental website in this version");
             showBox("popup", false);
         }
+        else if (name == "pickmod")
+        {
+            m_mod = std::atoi(argument.c_str());
+            fillMods();
+        }
+        else if (name == "mictest")
+        {
+            m_micTest = m_backend.micTest(!m_micTest);
+            setText("mictest", m_micTest ? "STOP MICROPHONE TEST" : "START MICROPHONE TEST");
+        }
         else if (name == "popupclose")
             showBox("popup", false);
         else if (name == "connectbox")
@@ -1723,8 +1744,94 @@ private:
         return true;
     }
 
+    void stopMicTest()
+    {
+        if (!m_micTest)
+            return;
+        m_micTest = m_backend.micTest(false);
+        setText("mictest", "START MICROPHONE TEST");
+    }
+
+    bool visible(const char* id)
+    {
+        Rml::Element* element = m_document->GetElementById(id);
+        return element && element->IsVisible(true);
+    }
+
+    // The game page: crosshair, minimap and HUD bars follow the sliders.
+    void updatePreview()
+    {
+        if (!visible("game"))
+            return;
+        const auto number = [this](const char* id) { return std::atoi(valueOf(m_document, id).c_str()); };
+        // The sliders are transparencies.
+        const auto opacity = [&number](const char* id) { return (255 - number(id)) / 255.0f; };
+        const auto apply = [this](const char* id, const char* property, const std::string& value) {
+            if (Rml::Element* element = m_document->GetElementById(id))
+                element->SetProperty(property, value);
+        };
+        char colour[48];
+        std::snprintf(colour, sizeof(colour), "rgba(%d,%d,%d,%d)", number("red"), number("green"), number("blue"),
+                      255 - number("tcross"));
+        for (const char* id : { "ch0", "ch1", "ch2", "ch3" })
+            apply(id, "background-color", colour);
+        for (const char* id : { "barl", "barltop", "barr", "barrtop", "mmframe", "mmtickets" })
+            apply(id, "opacity", std::to_string(opacity("thud")));
+        apply("mmmap", "opacity", std::to_string(opacity("tmap")));
+        apply("mmicons", "opacity", std::to_string(opacity("ticons")));
+
+        // "Follows player": the map turns from 12 to 1 o'clock and back.
+        bool follows = false;
+        if (Rml::Element* radio = m_document->GetElementById("rotate-on"))
+            follows = radio->HasAttribute("checked");
+        float angle = 0.0f;
+        if (follows)
+        {
+            const float phase = static_cast<float>(GetTickCount64() % 6000) / 3000.0f;    // 0..2
+            angle = 30.0f * (phase < 1.0f ? phase : 2.0f - phase);
+        }
+        char turn[32];
+        std::snprintf(turn, sizeof(turn), "rotate(%.1fdeg)", angle);
+        apply("mmworld", "transform", turn);
+    }
+
+    void updateMicTest()
+    {
+        if (!m_micTest)
+            return;
+        if (!visible("audio"))
+        {
+            stopMicTest();
+            return;
+        }
+        const float level = m_backend.micLevel();
+        if (Rml::Element* fill = m_document->GetElementById("miclevel"))
+            fill->SetProperty("width", std::to_string(static_cast<int>(level < 0 ? 0 : level > 1 ? 100 : level * 100)) + "%");
+    }
+
+    // The credits roll upwards, 30 retail pixels each second, and start again at the end.
+    void updateCredits()
+    {
+        Rml::Element* list = m_document->GetElementById("creditlist");
+        if (!list || !list->IsVisible(true))
+        {
+            m_creditStart = 0;
+            return;
+        }
+        if (!m_creditStart)
+            m_creditStart = GetTickCount64();
+        const float ratio = m_context->GetDensityIndependentPixelRatio();
+        const float length = list->GetScrollHeight() - list->GetClientHeight();
+        if (length <= 0.0f)
+            return;
+        list->SetScrollTop(std::fmod((GetTickCount64() - m_creditStart) * 0.030f * ratio, length));
+    }
+
     void refreshPanels()
     {
+        updatePreview();
+        updateMicTest();
+        updateCredits();
         const bool loggedIn = m_backend.loggedIn();
         m_document->SetClass("loggedout", !loggedIn);
         if (loggedIn != m_wasLoggedIn || m_openDefault)
@@ -2155,6 +2262,9 @@ private:
     std::vector<std::uint8_t> m_fontData[3];
     int m_picked = -1;                                  // the profile chosen on the login page
     std::string m_overall;                              // the preset last chosen
+    int                      m_mod = -1;                // the custom game chosen
+    bool                     m_micTest = false;
+    ULONGLONG                m_creditStart = 0;         // tick of the first frame of the credits
     std::map<std::string, bool> m_pictures;             // "game:" sources that exist or not
     bool                     m_wasLoggedIn = true;
     bool                     m_downloading = false;

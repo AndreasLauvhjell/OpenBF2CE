@@ -140,7 +140,7 @@
             <div class="row header"><span class="modid">ID</span><span class="name">NAME</span><span class="version">VERSION</span></div>
             <div id="modlist" class="scroll blist"></div>
         </div>
-        <div class="right"><h2></h2></div>
+        <div class="right"><h2>CUSTOM GAME INFORMATION</h2><div id="modinfo"></div></div>
     </div>
 
     <div class="panel clear" id="unlocks">
@@ -344,6 +344,7 @@
             <div class="option"><label class="caps">BOOST MIC GAIN</label><input type="checkbox" setting="audio.voipBoost"/></div>
             <h2>MICROPHONE THRESHOLD TEST</h2>
             <div class="option slide"><label></label><span class="readout" of="threshold" scale="100" unit="%"></span><input type="range" id="threshold" min="0" max="1" step="0.05" setting="audio.voipThreshold"/></div>
+            <div class="mic"><button id="mictest" onclick="mictest">START MICROPHONE TEST</button><div class="meter"><div id="miclevel"></div></div></div>
         </div>
         <div class="pagebuttons">
             <button style="left: 5dp;" onclick="revert audio">CANCEL</button>
@@ -356,12 +357,12 @@
         <div class="gleft">
             <h2>GENERAL SETTINGS</h2>
             <div class="check"><input type="checkbox" setting="game.outOfVoting"/><span>OPT OUT OF VOTING</span></div>
-            <div class="check"><input type="checkbox" setting="game.confirmQuit" invert="1"/><span>QUIT CONFIRM DIALOG DISABLE</span></div>
+            <div class="check"><input type="checkbox" setting="game.confirmQuit"/><span>QUIT CONFIRM DIALOG DISABLE</span></div>
             <div class="check"><input type="checkbox" setting="game.reverseItems"/><span>REVERSE MOUSEWHEEL SELECTION</span></div>
             <div class="check"><input type="checkbox" setting="game.autoReload"/><span>AUTO RELOAD</span></div>
             <div class="check"><input type="checkbox" setting="game.autoReady"/><span>AUTO READY</span></div>
             <h2>MINIMAP</h2>
-            <div class="check"><input type="radio" name="rotate" value="1" setting="game.minimapRotate"/><span>MAP ROTATION FOLLOWS PLAYER</span></div>
+            <div class="check"><input type="radio" name="rotate" id="rotate-on" value="1" setting="game.minimapRotate"/><span>MAP ROTATION FOLLOWS PLAYER</span></div>
             <div class="check"><input type="radio" name="rotate" value="0" setting="game.minimapRotate"/><span>STATIC MAP</span></div>
             <h2>CONNECTION SETTINGS</h2>
             <div class="check"><input type="radio" name="connection" value="4" setting="game.connectionType"/><span>CABLE 256KBPS OR BETTER</span></div>
@@ -369,7 +370,16 @@
             <button class="reset" onclick="reset game">RESET TO DEFAULT</button>
         </div>
         <img class="preview" src="game:Menu/External/FlashMenu/images/gameOptions/screenshot.png"/>
-        <img class="previewmap" src="game:Menu/External/FlashMenu/images/gameOptions/minimap.png"/>
+        <div id="crosshair"><div id="ch0"></div><div id="ch1"></div><div id="ch2"></div><div id="ch3"></div></div>
+        <img class="bar" id="barltop" src="game:Menu/External/FlashMenu/images/gameOptions/bar_left_top.png"/>
+        <img class="bar" id="barl" src="game:Menu/External/FlashMenu/images/gameOptions/bar_left.png"/>
+        <img class="bar" id="barrtop" src="game:Menu/External/FlashMenu/images/gameOptions/bar_right_top.png"/>
+        <img class="bar" id="barr" src="game:Menu/External/FlashMenu/images/gameOptions/bar_right.png"/>
+        <div id="mm">
+            <div id="mmworld"><img id="mmmap" src="game:Menu/External/FlashMenu/images/gameOptions/minimap.png"/><img id="mmicons" src="game:Menu/External/FlashMenu/images/gameOptions/minimap_icons.png"/></div>
+            <img id="mmframe" src="game:Menu/External/FlashMenu/images/gameOptions/minimap_frame.png"/>
+            <img id="mmtickets" src="game:Menu/External/FlashMenu/images/gameOptions/minimap_frame_top.png"/>
+        </div>
         <div class="hud">
             <h2>HUD SETTINGS</h2>
             <div class="hudcol first">

@@ -366,7 +366,6 @@ body.b-favourites .fav-only, body.b-history .history-only { display: block; }
 #game .gleft .check { height: 24dp; font-family: "bf2-bold"; }
 #game button.reset { position: absolute; left: 5dp; bottom: 6dp; width: 150dp; height: 23dp; font-size: 14dp; }
 #game img.preview { position: absolute; left: 331dp; top: 0dp; width: 678dp; height: 438dp; }
-#game img.previewmap { position: absolute; left: 846dp; top: 6dp; width: 156dp; height: 156dp; }
 #game .hud { position: absolute; left: 331dp; top: 438dp; width: 678dp; height: 202dp; background-color: #000000b0; }
 #game .hudcol { position: absolute; top: 25dp; width: 330dp; }
 #game .hudcol.first { left: 0dp; }
@@ -430,6 +429,8 @@ body.b-favourites .fav-only, body.b-history .history-only { display: block; }
 .credit.s2 { font-family: "bf2-bold"; font-size: 18dp; color: #fcc425; height: 24dp; }
 .credit.s1 { font-family: "bf2-bold"; }
 #creditlist { height: 600dp; }
+#creditlist scrollbarvertical { width: 0dp; }
+.creditspace { height: 600dp; }
 #accounts button.selected, #levels button.selected { background-color: #fcc42559; }
 input.radio { display: block; width: 13dp; height: 13dp; border: 2dp #fcc425; border-radius: 9dp; cursor: pointer; }
 input.radio:checked { width: 5dp; height: 5dp; padding: 4dp; decorator: image(game:Menu/External/FlashMenu/images/components/radioButton_1.png) content-box; }
@@ -488,3 +489,38 @@ body.p-multiplayer .footextra { display: flex; }
 .dialog.message .popbuttons { position: absolute; right: 0dp; bottom: 5dp; }
 .dialog.message button.yesno, .dialog.message button.ok { display: none; }
 .overlay.b-yesno button.yesno, .overlay.b-ok button.ok { display: block; }
+
+/* Game options: the preview. The crosshair is the 64x64 retail picture drawn as four lines. */
+#crosshair { position: absolute; left: 638dp; top: 187dp; width: 64dp; height: 64dp; }
+#crosshair div { position: absolute; }
+#ch0 { left: 31dp; top: 0dp; width: 1dp; height: 25dp; }
+#ch1 { left: 31dp; top: 41dp; width: 1dp; height: 23dp; }
+#ch2 { left: 0dp; top: 32dp; width: 23dp; height: 1dp; }
+#ch3 { left: 40dp; top: 32dp; width: 24dp; height: 1dp; }
+#game img.bar { position: absolute; top: 384dp; width: 200dp; height: 50dp; }
+#barl, #barltop { left: 335dp; }
+#barr, #barrtop { left: 805dp; }
+/* Minimap: the 512 pixel frame drawn 170 wide, the map 420 of 512 inside it. */
+#mm { position: absolute; left: 837dp; top: 2dp; width: 170dp; height: 170dp; }
+#mmworld { position: absolute; left: 15dp; top: 12dp; width: 140dp; height: 140dp; }
+#mmmap { position: absolute; left: 0dp; top: 0dp; width: 140dp; height: 140dp; }
+#mmicons { position: absolute; left: 28dp; top: 48dp; width: 85dp; height: 43dp; }
+#mmframe, #mmtickets { position: absolute; left: 0dp; top: 0dp; width: 170dp; height: 170dp; }
+
+/* Microphone test. */
+.mic { display: flex; flex-direction: column; align-items: center; padding-top: 8dp; }
+.mic button { width: 210dp; height: 23dp; }
+.meter { width: 420dp; height: 12dp; margin-top: 10dp; border: 1dp #775d00; background-color: #00000080; }
+#miclevel { width: 0%; height: 12dp; background-color: #fcc425; }
+
+/* Custom game information. */
+#modinfo { padding: 8dp; }
+#modinfo img.modlogo { display: block; width: 492dp; height: 246dp; margin-bottom: 8dp; }
+#modinfo h3 { display: block; font-family: "bf2-bold"; font-size: 18dp; color: #fcc425; }
+#modinfo p { font-family: "bf2-dynamic"; font-size: 13dp; margin: 6dp 0dp; }
+#modinfo .url { color: #fcc425; }
+.modbuttons { display: flex; margin-top: 10dp; }
+.modbuttons button { width: 170dp; height: 23dp; margin-right: 8dp; }
+#modlist .row { cursor: pointer; }
+#mods .row .modid { flex: 0 0 120dp; overflow: hidden; white-space: nowrap; }
+#mods .row .version { flex: 0 0 90dp; overflow: hidden; white-space: nowrap; }
