@@ -18,6 +18,7 @@ Switch it on in the console, or with a line in `mods/<mod>/settings/openbf2-clie
 | Switch | Default | Effect |
 |---|---|---|
 | `openbf2.menu.modern` | 0 | 1 = modern menu, 0 = Flash menu |
+| `openbf2.menu.leaderboardScroll` | 1 | leaderboard as one list that loads more while scrolled; 0 = FIRST/PREVIOUS/NEXT pages |
 | `openbf2.menu.openDelay` | 0 | seconds from the menu key to the menu (retail: 2) |
 | `openbf2.menu.closeDelay` | 0.5 | seconds before Escape can close the menu again (retail: 3) |
 

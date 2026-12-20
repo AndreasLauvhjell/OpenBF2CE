@@ -25,6 +25,7 @@ more than 3 s. These switches change that:
 
 | Value | Default | Effect |
 |---|---|---|
+| `openbf2.menu.leaderboardScroll` | 1 | leaderboard: one list that grows while scrolled (0 = pages) |
 | `openbf2.menu.openDelay` | 0 | seconds between the menu key and the menu (retail 2) |
 | `openbf2.menu.closeDelay` | 0.5 | seconds before Escape can close the menu again (retail 3) |
 
