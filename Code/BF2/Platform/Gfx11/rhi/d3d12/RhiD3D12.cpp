@@ -335,6 +335,7 @@ private:
     std::vector<std::string> invalid_;
     std::string adapter_;
     mutable std::mutex errorLock_;
+    unsigned reported_ = 0;
     std::string error_;
 };
 
@@ -347,6 +348,12 @@ bool D3D12Device::check(HRESULT hr, const char* what)
                   static_cast<unsigned long>(hr), static_cast<unsigned long>(removed));
     std::lock_guard<std::mutex> lock(errorLock_);
     error_ = text;
+    // a failed draw or present is silent on the way up, so the log gets the first ones
+    if (reported_ < 32) {
+        ++reported_;
+        std::fprintf(stderr, "bf2dx12: %s\n", text);
+        std::fflush(stderr);
+    }
     return false;
 }
 
@@ -1418,7 +1425,7 @@ void D3D12Device::submit(const CommandList& list)
     if (validate_) validate(list, invalid_);
     Frame* frame = &frames_[frameNumber_ % FramesInFlight];
     // without a present (loading, tools) transient data would grow without limit
-    if (frame->uploaded > (256ull << 20)) {
+    if (frame->uploaded > (256ull << 20) || frame->viewHeap >= 8) {
         waitIdle();
         reclaim(*frame);
     }
