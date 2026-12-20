@@ -12,6 +12,7 @@
 #include "../../Game/IModInfo.h"
 #include "../../Game/ProfileManager.h"
 #include "../../Game/Persistence/PlayerAwards.h"
+#include "../../Game/Persistence/SearchForPlayer.h"
 
 #include <cstdio>
 #include <ctime>
@@ -111,6 +112,27 @@ std::string mapName(const IModInfo::Map* map)
 
 } // namespace
 
+bool searchPlayers(const std::string& name, std::vector<modernmenu::ListItem>& out, std::string& reason)
+{
+    ui::ISwiffHost* h = host();
+    ISearchForPlayer* search = h ? static_cast<ISearchForPlayer*>(h->getSearchForPlayer()) : 0;
+    std::vector<ISearchForPlayer::Player> rows;
+    // As the Flash menu's "Profile.searchPlayer": any match, and the answer before the call returns.
+    if (!search || !search->search(name, false, false) || !search->getPlayers(rows))
+    {
+        reason = "The statistics server did not answer.";
+        return false;
+    }
+    for (const ISearchForPlayer::Player& player : rows)
+    {
+        modernmenu::ListItem item;
+        item.id = player.profileId;
+        item.columns = { player.nick };
+        out.push_back(item);
+    }
+    return true;
+}
+
 bool playerStats(int pid, modernmenu::StatTable& out, std::string& reason)
 {
     const int profile = shownProfile(pid, reason);
@@ -129,7 +151,11 @@ bool playerStats(int pid, modernmenu::StatTable& out, std::string& reason)
     out.rankImage = rankImage(r.rank);
     out.nextRankName = rankName(h, r.rank + 1);
     out.nextRankImage = rankImage(r.rank + 1);
-    out.rankProgress = profile == ownProfile() ? h->getRankProgress() : -1.0f;
+    // The host computes the progress for its selected player only.
+    const int selected = h->getSelectedPlayerId();
+    h->setSelectedPlayerId(profile);
+    out.rankProgress = h->getRankProgress();
+    h->setSelectedPlayerId(selected);
 
     out.personal = {
         { word("BFHQ_globalscore"), number(r.scor) }, { "Enlisted", r.jond }, { "Last Battle", r.lbtl },
@@ -143,9 +169,9 @@ bool playerStats(int pid, modernmenu::StatTable& out, std::string& reason)
     };
     out.teamwork = {
         { "Teamwork score", number(r.twsc) }, { "Captured CP", number(r.cpcp) },
-        { "Assisted CP captures", number(r.cacp) }, { "Defended CP", number(r.dfcp) },
-        { "Kill assists", number(r.kila) }, { "Heals", number(r.heal) }, { "Revives", number(r.rviv) },
-        { "Resupplies", number(r.rsup) }, { "Repairs", number(r.rpar) }, { "Driver score", number(r.dkas_dsab) },
+        { "Capture Assist", number(r.cacp) }, { "Defended CP", number(r.dfcp) },
+        { "Kill assists", number(r.kila) }, { "Heal", number(r.heal) }, { "Revive", number(r.rviv) },
+        { "Support", number(r.rsup) }, { "Repair", number(r.rpar) }, { "Driver score", number(r.dkas_dsab) },
     };
     out.combat = {
         { "Combat score", number(r.cmsc) }, { "Kills", number(r.kill) }, { "Deaths", number(r.deth) },
@@ -171,8 +197,8 @@ bool playerStats(int pid, modernmenu::StatTable& out, std::string& reason)
     for (int i = 0; i < 10; ++i)
     {
         const SwiffPlayerStatsArmy& army = r.armies[i];
-        if (i >= 3 && !army.wins && !army.losses)
-            continue;                                  // the expansion armies, when never played
+        if (i >= 3 && i != 9 && !army.wins && !army.losses)
+            continue;                                  // the expansion armies but EU, when never played
         out.armies.push_back({ MENU_IMAGES "bigflag_" + std::string(kArmies[i]) + ".png",
                                { localised("ARMY_" + std::string(kArmies[i]), kArmies[i]), army.time,
                                  number(army.wins), number(army.losses) } });

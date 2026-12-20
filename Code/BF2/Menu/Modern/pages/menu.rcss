@@ -90,7 +90,7 @@ button.row.selected { background-color: #fcc42559; }
 .scroll.short { max-height: 260dp; }
 .scroll.list { height: 160dp; overflow: hidden auto; }
 #levels { max-height: 420dp; }
-#levels button { width: 100%; height: 20dp; padding: 2dp 8dp; text-align: left; color: #ffffff; font-weight: normal; background-color: #00000000; border-color: #00000000; font-family: "bf2-text"; }
+#levels button { width: 100%; height: 20dp; padding: 0dp 8dp; line-height: 19dp; text-align: left; color: #ffffff; font-weight: normal; background-color: #00000000; border-color: #00000000; font-family: "bf2-text"; }
 #levels button:nth-child(even) { background-color: #ffffff0c; }
 #levels button:hover { background-color: #fcc42559; }
 
@@ -527,31 +527,47 @@ body.p-multiplayer .footextra { display: flex; }
 #mods .row .version { flex: 0 0 90dp; overflow: hidden; white-space: nowrap; }
 
 /* Create local: settings, available maps, chosen maps, the selected map below them. */
-.cleft { position: absolute; left: 0dp; top: 0dp; width: 340dp; height: 640dp; border-right: 1dp #775d00; }
-.cleft p { padding: 8dp; font-family: "bf2-dynamic"; font-size: 13dp; }
-#create .cleft .option { min-height: 27dp; }
-#create .cleft .option label { width: 130dp; }
-#create .cleft input.text { width: 180dp; }
-#create .cleft input.text.tiny { width: 48dp; }
-#create .cleft .readout { width: 34dp; }
-#create .cleft input.range { width: 150dp; }
-.cmid { position: absolute; left: 341dp; top: 0dp; width: 333dp; height: 380dp; }
-.cright { position: absolute; left: 675dp; top: 0dp; width: 334dp; height: 380dp; border-left: 1dp #775d00; }
-#create .cmid .option label { width: 110dp; }
-#create .cmid select { width: 200dp; }
-#setup-available, #setup-chosen { height: 280dp; }
-#create .row { cursor: pointer; }
-.cmid button.add { position: absolute; right: 6dp; bottom: 6dp; width: 130dp; height: 23dp; }
-.order { display: flex; justify-content: space-between; padding: 6dp; }
-.order button { width: 100dp; height: 23dp; }
-.order button:nth-child(3) { width: 114dp; font-size: 14dp; }
-.csel { position: absolute; left: 341dp; top: 381dp; width: 668dp; height: 259dp; border-top: 1dp #775d00; }
-.selleft { position: absolute; left: 0dp; top: 30dp; width: 250dp; }
-.selleft h3, .selright h3 { display: block; font-family: "bf2-bold"; color: #fcc425; padding: 2dp 8dp; }
-.selleft p { padding: 0dp 8dp; }
-#selmapimage img.spimage { display: block; width: 180dp; height: 180dp; margin: 2dp 8dp; }
-.selright { position: absolute; left: 260dp; top: 30dp; width: 408dp; }
-#selmapinfo { height: 200dp; font-family: "bf2-dynamic"; font-size: 13dp; }
+/* Create local. */
+.cset { position: absolute; left: 0dp; top: 0dp; width: 602dp; height: 286dp; border-bottom: 1dp #775d00; }
+.cset p { position: absolute; left: 7dp; top: 28dp; font-family: "bf2-dynamic"; font-size: 13dp; }
+.cfield { position: absolute; top: 72dp; width: 290dp; }
+.cfield.first { left: 7dp; }
+.cfield.second { left: 304dp; }
+.cfield label { display: block; margin-bottom: 4dp; }
+.cfield input.text { width: 278dp; height: 21dp; padding: 3dp 6dp; }
+#create label.caps { font-weight: bold; font-family: "bf2-bold"; }
+.sliders { position: absolute; left: 7dp; top: 126dp; width: 295dp; }
+.checks { position: absolute; left: 308dp; top: 124dp; width: 290dp; }
+.srow { display: flex; align-items: center; height: 20dp; }
+.srow label { display: block; flex: 1 1 0; }
+.sliders .srow label { flex: 0 0 120dp; }
+.sliders .readout { display: block; width: 36dp; margin-right: 4dp; text-align: right; color: #fcc425; }
+.sliders input.range { width: 132dp; }
+.checks .srow { height: 27dp; }
+.checks .srow.gap { margin-top: 5dp; }
+.checks input.text { width: 138dp; height: 20dp; padding: 2dp 6dp; }
+.cavail { position: absolute; left: 0dp; top: 287dp; width: 301dp; height: 353dp; border-right: 1dp #775d00; }
+.cchosen { position: absolute; left: 302dp; top: 287dp; width: 300dp; height: 353dp; }
+.cavail .mode { height: 30dp; padding: 0dp 7dp; }
+.cavail select { width: 158dp; }
+#setup-available { height: 259dp; }
+.order { display: flex; align-items: center; height: 30dp; padding: 0dp 5dp 0dp 7dp; }
+.order label { display: block; flex: 1 1 0; }
+.order button { width: 82dp; height: 20dp; margin-left: 4dp; padding: 2dp 0dp 0dp 0dp; font-size: 14dp; }
+#setup-chosen { height: 259dp; }
+#create .row { cursor: pointer; height: 20dp; }
+#create button.add, #create button.remove { position: absolute; top: 325dp; width: 150dp; height: 22dp; padding: 3dp 0dp 0dp 0dp; }
+#create button.add { left: 144dp; }
+#create button.remove { left: 7dp; }
+.csel { position: absolute; left: 603dp; top: 0dp; width: 406dp; height: 640dp; border-left: 1dp #775d00; }
+#selmapimage { height: 414dp; }
+#selmapimage img.spimage { display: block; width: 406dp; height: 414dp; margin: 0dp; }
+#selmap { position: absolute; left: 0dp; top: 28dp; width: 406dp; font-family: "bf2-bold"; }
+#selmap span { display: block; position: absolute; top: 0dp; }
+#selmap .mapname { left: 7dp; }
+#selmap .mapmode { right: 7dp; }
+.csel h2.info { display: block; }
+#selmapinfo { height: 175dp; font-family: "bf2-dynamic"; font-size: 13dp; }
 #selmapinfo p { padding: 4dp 8dp; }
 
 /* BFHQ: statistics, leaderboards and awards share a left column of 330 and a right area. */
@@ -620,3 +636,61 @@ img.locked { opacity: 0.35; }
 #latest img.award { display: inline-block; width: 90dp; height: 90dp; margin: 2dp 6dp; }
 .bleft, .bright { background-color: #292929; }
 #latest { display: block; }
+
+/* BFHQ: the player name with the compare arrows. */
+.namebar { display: flex; align-items: center; height: 23dp; margin: 3dp 0dp; padding: 0dp 6dp; }
+.namebar span { display: block; flex: 1 1 0; text-align: center; color: #fcc425; }
+.namebar button.nav { width: 14dp; height: 15dp; padding: 0dp; border-color: #00000000; background-color: #00000000; decorator: image(game:Menu/External/FlashMenu/images/components/arrowLeft.png); }
+.namebar button.nav.next { decorator: image(game:Menu/External/FlashMenu/images/components/arrowRight.png); }
+.namebar button.nav { opacity: 0.3; }
+body.hascompared .namebar button.nav { opacity: 1; }
+.namebar button.compare { width: 110dp; height: 21dp; margin: 0dp 0dp 0dp 8dp; padding: 2dp 0dp 0dp 0dp; }
+
+/* The compare dialog. */
+.dialog.compare { left: 267dp; top: 112dp; width: 520dp; height: 520dp; }
+.dialog.compare p { padding: 0dp; }
+.dialog.compare .cmplabel { position: absolute; left: 6dp; top: 34dp; }
+.dialog.compare input.text { position: absolute; left: 265dp; top: 32dp; width: 248dp; height: 22dp; padding: 3dp 6dp; }
+.dialog.compare button { position: absolute; width: 130dp; height: 23dp; padding: 3dp 0dp 0dp 0dp; }
+.dialog.compare button.search { left: 383dp; top: 60dp; }
+.dialog.compare button.close, .dialog.compare button.ok { left: 383dp; top: 488dp; }
+.dialog.compare button.cancel { left: 245dp; top: 488dp; }
+#cmpresults { position: absolute; left: 0dp; top: 92dp; width: 518dp; height: 392dp; border-top: 1dp #775d00; }
+#cmpresults p { position: absolute; left: 6dp; top: 10dp; }
+#cmpresults .row { display: flex; margin-left: 260dp; width: 255dp; height: 18dp; line-height: 16dp; font-size: 13dp; padding: 1dp 4dp; }
+#cmpresults .row.header { margin-top: 10dp; }
+#cmpresults .place { display: block; flex: 0 0 40dp; }
+.overlay button.again, .overlay button.cancel, .overlay button.ok { display: none; }
+.overlay .found button.again, .overlay.found button.again, .overlay.found button.cancel, .overlay.found button.ok { display: block; }
+.overlay.found button.first, .overlay.found button.close { display: none; }
+
+/* Stats: the retail positions. */
+#statistics .bleft { width: 344dp; }
+#statistics .bright { left: 345dp; width: 664dp; }
+#statistics h3 { margin: 0dp; height: 21dp; }
+#statglobals { height: 126dp; margin-top: 1dp; }
+#statistics #statglobals .row { width: 224dp; height: 21dp; min-height: 21dp; font-size: 14dp; background-color: #00000000; }
+#statrank { height: 0dp; }
+#statrank img.rank { position: absolute; left: 228dp; top: 79dp; width: 110dp; height: 112dp; }
+#statrank .progress { position: absolute; left: 228dp; top: 198dp; width: 108dp; margin: 0dp; }
+#statfoes { height: 151dp; padding-top: 14dp; }
+#statfoes h3 { margin-bottom: 2dp; }
+.foe { position: relative; height: 44dp; margin-bottom: 9dp; background-color: #ffffff0c; }
+.foe span { display: block; padding: 14dp 8dp; }
+.foe img.foerank { position: absolute; right: 2dp; top: 0dp; width: 44dp; height: 44dp; }
+#statistics #statlines { height: 244dp; overflow: hidden; }
+#statistics #statlines .row { height: 24dp; min-height: 24dp; padding-top: 4dp; font-size: 14dp; }
+#statistics #statupper { height: 240dp; margin-bottom: 1dp; }
+#statistics #statlower { height: 346dp; }
+#statistics #statlower .row { height: 24dp; min-height: 24dp; padding-top: 4dp; font-size: 14dp; }
+#statistics #statlower .row.header { height: 22dp; min-height: 22dp; }
+#statlower .overall { display: inline-block; margin-left: 40dp; color: #fcc425; }
+#statupper .row { height: 21dp; font-size: 13dp; }
+#statupper .row.header { height: 22dp; }
+#statupper .flagcell { display: block; flex: 0 0 165dp; padding-left: 20dp; box-sizing: border-box; }
+#statupper img.bigflag { width: 124dp; height: 18dp; margin-top: 2dp; }
+#statupper .row .num, #statlower .row .num { flex: 0 0 90dp; width: 90dp; }
+#statistics.on-army #statupper .row { height: 23dp; }
+#statistics.on-army #statupper .row .num { flex: 0 0 106dp; width: 106dp; }
+#statistics.on-maps #statupper .row .num { flex: 0 0 104dp; width: 104dp; }
+#statistics.on-maps #statupper .row .num:last-child { flex: 0 0 140dp; width: 140dp; }

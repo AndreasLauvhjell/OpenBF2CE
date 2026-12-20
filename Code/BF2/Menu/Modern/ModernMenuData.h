@@ -74,7 +74,8 @@ float micLevel();
 std::vector<modernmenu::ListItem> mods();
 void activateMod(int id);
 void modHomepage(int id);
-bool unlocks(std::vector<modernmenu::ListItem>& out, int& available, std::string& reason);
+bool unlocks(int pid, std::vector<modernmenu::ListItem>& out, int& available, std::string& reason);
+bool searchPlayers(const std::string& name, std::vector<modernmenu::ListItem>& out, std::string& reason);
 std::string unlock(int id);
 bool awards(int pid, modernmenu::AwardSet& out, std::string& reason);
 

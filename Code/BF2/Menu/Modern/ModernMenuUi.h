@@ -383,7 +383,9 @@ public:
     virtual void modHomepage(int id) = 0;
 
     // Unlocks and awards of the logged in online account. False: reason says why.
-    virtual bool unlocks(std::vector<ListItem>& out, int& available, std::string& reason) = 0;
+    virtual bool unlocks(int pid, std::vector<ListItem>& out, int& available, std::string& reason) = 0;
+    // Online accounts whose name matches (the statistics server search). id: the profile id.
+    virtual bool searchPlayers(const std::string& name, std::vector<ListItem>& out, std::string& reason) = 0;
     virtual std::string unlock(int id) = 0;
     virtual bool awards(int pid, AwardSet& out, std::string& reason) = 0;   // pid 0: the own account
 

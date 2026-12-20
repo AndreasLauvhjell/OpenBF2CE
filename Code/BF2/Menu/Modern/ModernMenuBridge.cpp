@@ -324,9 +324,13 @@ public:
     std::vector<modernmenu::ListItem> mods() override { return data::mods(); }
     void activateMod(int id) override { data::activateMod(id); }
     void modHomepage(int id) override { data::modHomepage(id); }
-    bool unlocks(std::vector<modernmenu::ListItem>& out, int& available, std::string& reason) override
+    bool searchPlayers(const std::string& name, std::vector<modernmenu::ListItem>& out, std::string& reason) override
     {
-        return data::unlocks(out, available, reason);
+        return data::searchPlayers(name, out, reason);
+    }
+    bool unlocks(int pid, std::vector<modernmenu::ListItem>& out, int& available, std::string& reason) override
+    {
+        return data::unlocks(pid, out, available, reason);
     }
     std::string unlock(int id) override { return data::unlock(id); }
     bool awards(int pid, modernmenu::AwardSet& out, std::string& reason) override

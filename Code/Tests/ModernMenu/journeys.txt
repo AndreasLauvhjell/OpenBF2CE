@@ -226,10 +226,6 @@ click show awards
 expect playerStats 0
 shows awdesc For testing.
 click award medal 0
-click compare
-expect playerStats 42
-shows awplayer Other
-
 journey demos
 state logged 1
 click show demos

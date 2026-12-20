@@ -237,6 +237,18 @@ public:
             s_wheelHook = SetWindowsHookExA(WH_GETMESSAGE, wheelHook, nullptr,
                                             GetWindowThreadProcessId(m_window, nullptr));
 
+        // A window smaller than the back buffer is scaled down at present, which drops rows of pixels
+        // and cuts the tops and bottoms of letters. Say so once per size.
+        RECT client = {};
+        if (m_window && GetClientRect(m_window, &client) && client.bottom > 0
+            && (client.bottom != m_loggedClient || m_screenHeight != m_loggedScreen))
+        {
+            m_loggedClient = client.bottom;
+            m_loggedScreen = m_screenHeight;
+            m_backend.log("modern menu: window " + std::to_string(client.right) + "x" + std::to_string(client.bottom)
+                          + ", back buffer " + std::to_string(m_screenWidth) + "x" + std::to_string(m_screenHeight));
+        }
+
         m_context->SetDimensions(Rml::Vector2i(m_width, m_height));
         // Pages are written for the 1024x768 stage of the retail menu.
         m_context->SetDensityIndependentPixelRatio(m_height / 768.0f);
@@ -605,7 +617,49 @@ private:
             openLeaderboard();
     }
 
-    static std::string escape(const std::string& text) { return Rml::StringUtilities::EncodeRml(text); }
+    // Names from the game and the statistics server are Latin-1; the pages are UTF-8.
+    static std::string utf8(const std::string& text)
+    {
+        for (size_t i = 0; i < text.size(); ++i)
+        {
+            const unsigned char c = text[i];
+            if (c < 0x80)
+                continue;
+            const int more = (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : 0;
+            bool valid = more > 0 && i + more < text.size();
+            for (int k = 1; valid && k <= more; ++k)
+                valid = (static_cast<unsigned char>(text[i + k]) & 0xC0) == 0x80;
+            if (valid)
+            {
+                i += more;
+                continue;
+            }
+            std::string out;
+            for (const unsigned char byte : text)
+                if (byte < 0x80)
+                    out += static_cast<char>(byte);
+                else
+                    out += { static_cast<char>(0xC0 | (byte >> 6)), static_cast<char>(0x80 | (byte & 0x3F)) };
+            return out;
+        }
+        return text;
+    }
+
+    static std::string latin1(const std::string& text)
+    {
+        std::string out;
+        for (size_t i = 0; i < text.size(); ++i)
+        {
+            const unsigned char c = text[i];
+            if ((c == 0xC2 || c == 0xC3) && i + 1 < text.size())
+                out += static_cast<char>(((c & 3) << 6) | (text[++i] & 0x3F));
+            else
+                out += static_cast<char>(c);
+        }
+        return out;
+    }
+
+    static std::string escape(const std::string& text) { return Rml::StringUtilities::EncodeRml(utf8(text)); }
 
     static std::string lines(const std::string& text)
     {
@@ -798,7 +852,7 @@ private:
         m_unlockRows.clear();
         m_unlocksAvailable = 0;
         m_unlockReason.clear();
-        if (m_backend.unlocks(m_unlockRows, m_unlocksAvailable, m_unlockReason))
+        if (m_backend.unlocks(m_compare, m_unlockRows, m_unlocksAvailable, m_unlockReason))
             m_unlockReason.clear();
         fillKit();
     }
@@ -1236,7 +1290,8 @@ private:
             setRows("selmapinfo", "");
             return;
         }
-        setRows("selmap", "<h3>" + escape(map->name) + "</h3><p>" + std::to_string(map->size) + ", " + modeName(mode) + "</p>");
+        setRows("selmap", "<span class=\"mapname\">" + escape(map->name) + "</span><span class=\"mapmode\">"
+                              + std::to_string(map->size) + ", " + modeName(mode) + "</span>");
         std::string image = picture(map->image, "spimage");
         if (image.empty())
             image = picture("game:Levels/" + map->path + "/Info/gpm_cq_16_menuMap.png", "spimage");
@@ -1370,21 +1425,22 @@ private:
         if (!m_backend.playerStats(m_compare, m_stats, reason))
         {
             setRows("statglobals", "<p>" + escape(reason) + "</p>");
-            for (const char* id : { "statrank", "statfoes", "statlines", "statupper", "statlower", "statacc" })
+            for (const char* id : { "statrank", "statfoes", "statlines", "statupper", "statlower" })
                 setRows(id, "");
             setText("statplayer", m_backend.playerName());
             return;
         }
         setText("statplayer", m_stats.nick);
         setRows("statglobals", statLines(m_stats.globals));
-        setRows("statrank", picture(m_stats.rankImage, "rank"));
-        const auto foe = [this](const char* title, const std::string& name, const std::string& rank, int kills) {
-            return std::string("<h3>") + title + "</h3><div class=\"row\"><span class=\"iconcell\">" + picture(rank, "icon")
-                 + "</span><span class=\"name\">" + escape(name) + "</span><span class=\"num\">"
-                 + (name == "-" ? std::string() : std::to_string(kills)) + "</span></div>";
+        setRows("statrank", picture(m_stats.rankImage, "rank") + (m_stats.rankProgress < 0.0f ? std::string()
+                 : "<div class=\"progress\"><div style=\"width: " + std::to_string(static_cast<int>(m_stats.rankProgress * 100))
+                   + "%;\"></div></div>"));
+        const auto foe = [this](const char* title, const std::string& name, const std::string& rank) {
+            return std::string("<h3>") + title + "</h3><div class=\"foe\"><span>" + escape(name) + "</span>"
+                 + picture(rank, "foerank") + "</div>";
         };
-        setRows("statfoes", foe("#1 OPPONENT", m_stats.opponent, m_stats.opponentRank, m_stats.opponentKills)
-                              + foe("#1 VICTIM", m_stats.victim, m_stats.victimRank, m_stats.victimKills));
+        setRows("statfoes", foe("#1 OPPONENT", m_stats.opponent, m_stats.opponentRank)
+                              + foe("#1 VICTIM", m_stats.victim, m_stats.victimRank));
         fillStatTabs();
     }
 
@@ -1426,25 +1482,45 @@ private:
                 upper += "<div class=\"tile\"><h3>" + escape(tile.title) + "</h3><div class=\"tileimage\">"
                        + picture(tile.image, "tile") + "</div><span class=\"line strong\">" + escape(tile.name)
                        + "</span><span class=\"line\">" + escape(tile.time) + "</span></div>";
+        else if (m_tabUpper == "army")
+        {
+            upper = "<div class=\"row header\"><span class=\"flagcell\"></span><span class=\"name\"></span>"
+                    "<span class=\"num\">TIME</span><span class=\"num\">WINS</span><span class=\"num\">LOSSES</span></div>";
+            for (const StatRow& row : m_stats.armies)
+            {
+                upper += "<div class=\"row\"><span class=\"flagcell\">" + picture(row.image, "bigflag") + "</span>";
+                for (size_t i = 0; i < row.cells.size(); ++i)
+                    upper += std::string("<span class=\"") + (i ? "num" : "name") + "\">" + escape(row.cells[i]) + "</span>";
+                upper += "</div>";
+            }
+        }
         else
         {
-            const std::vector<StatRow>& rows = m_tabUpper == "army" ? m_stats.armies : m_stats.maps;
-            std::vector<std::string> images;
-            for (const StatRow& row : rows)
-                images.push_back(picture(row.image, "icon"));
-            upper = statTable({ m_tabUpper == "army" ? "ARMY" : "MAP NAME", "TIME", "WINS", "LOSSES" }, rows, images);
+            // cells: name, time, wins, losses. The retail columns are name, wins, losses, time.
+            std::vector<StatRow> rows = m_stats.maps;
+            for (StatRow& row : rows)
+                if (row.cells.size() == 4)
+                {
+                    std::rotate(row.cells.begin() + 1, row.cells.begin() + 2, row.cells.end());
+                    const std::string& time = row.cells[3];
+                    if (time.find_first_not_of("0:") == std::string::npos)
+                        row.cells[3] = "-";
+                }
+            upper = statTable({ "MAP NAME", "WINS", "LOSSES", "TIME ON MAP" }, rows, {});
         }
         setRows("statupper", upper);
 
         if (m_tabLower == "weapons")
-            setRows("statlower", statTable({ "KIT EQUIPMENT", "KILLS", "DEATHS", "ACCURACY", "K/D RATIO", "TIME USED" },
+        {
+            const std::string first = "OVERALL ACCURACY<span class=\"overall\">" + escape(m_stats.accuracy) + "</span>";
+            setRows("statlower", statTable({ first, "KILLS", "DEATHS", "ACCURACY", "K/D RATIO", "TIME USED" },
                                            m_stats.weapons, {}));
+        }
         else if (m_tabLower == "vehicles")
             setRows("statlower", statTable({ "VEHICLE CATEGORY", "KILLS", "ROAD KILLS", "DEATHS", "K/D RATIO", "TIME USED" },
                                            m_stats.vehicles, {}));
         else
             setRows("statlower", statTable({ "KITS", "KILLS", "DEATHS", "K/D RATIO", "TIME USED" }, m_stats.kits, {}));
-        setText("statacc", m_stats.accuracy.empty() ? std::string() : "OVERALL ACCURACY  " + m_stats.accuracy);
     }
 
     // ---- leaderboards ----
@@ -1464,7 +1540,7 @@ private:
         m_position = 1;
         std::string reason;
         StatTable own;
-        setText("lbplayer", m_backend.playerStats(0, own, reason) && !own.nick.empty() ? own.nick : m_backend.playerName());
+        setText("lbplayer", m_backend.playerStats(m_compare, own, reason) && !own.nick.empty() ? own.nick : m_backend.playerName());
         fillBoards();
     }
 
@@ -1634,16 +1710,79 @@ private:
             showAward(&list[index]);
     }
 
-    // COMPARE shows the player picked on a leaderboard, and the own account again.
-    void compare()
+    // COMPARE searches for another account. The arrows beside the player name then go between the own
+    // account and the compared ones, and all four pages show that player.
+    void compareBox(bool show)
     {
-        if (!m_compare && !m_picking)
+        Rml::Element* box = m_document->GetElementById("comparebox");
+        if (!box)
+            return;
+        box->SetClass("show", show);
+        box->SetClass("found", false);
+        m_found.clear();
+        m_foundPick = 0;
+        setRows("cmpresults", "");
+        setText("cmplabel", "Enter profilename to search for:");
+    }
+
+    void compareSearch()
+    {
+        const std::string name = valueOf(m_document, "cmpname");
+        Rml::Element* box = m_document->GetElementById("comparebox");
+        if (!box || name.empty())
+            return;
+        m_found.clear();
+        m_foundPick = 0;
+        std::string reason;
+        if (!m_backend.searchPlayers(latin1(name), m_found, reason))
         {
-            popup("COMPARE", "Click a player on a leaderboard first, then press COMPARE.");
+            setRows("cmpresults", "<p>" + escape(reason) + "</p>");
             return;
         }
-        m_compare = m_compare ? 0 : m_picking;
+        if (m_found.size() > 20)
+            m_found.resize(20);
+        box->SetClass("found", true);
+        setText("cmplabel", "Profile name tried:");
+        fillFound();
+    }
+
+    void fillFound()
+    {
+        std::string rml = "<p>" + std::string(m_found.empty() ? "No matches found" : "Top 20 matches found") + "</p>"
+                          "<div class=\"row header\"><span class=\"place\">#</span><span class=\"name\">PLAYER NAME</span></div>";
+        for (size_t i = 0; i < m_found.size(); ++i)
+            rml += std::string("<button class=\"row") + (m_found[i].id == m_foundPick ? " selected" : "")
+                 + "\" onclick=\"comparepick " + std::to_string(m_found[i].id) + "\"><span class=\"place\">"
+                 + std::to_string(i + 1) + "</span><span class=\"name\">"
+                 + escape(m_found[i].columns.empty() ? std::string() : m_found[i].columns[0]) + "</span></button>";
+        setRows("cmpresults", rml);
+    }
+
+    void compareAdd()
+    {
+        if (!m_foundPick)
+            return;
+        const auto at = std::find(m_compared.begin(), m_compared.end(), m_foundPick);
+        m_view = static_cast<int>(at - m_compared.begin()) + 1;
+        if (at == m_compared.end())
+            m_compared.push_back(m_foundPick);
+        compareBox(false);
+        showCompared();
+    }
+
+    // step: -1 or 1 through the own account (0) and the compared ones; 0: back to the own one.
+    void compareStep(int step)
+    {
+        const int count = static_cast<int>(m_compared.size()) + 1;
+        m_view = step ? (m_view + step + count) % count : 0;
+        showCompared();
+    }
+
+    void showCompared()
+    {
+        m_compare = m_view ? m_compared[m_view - 1] : 0;
         m_document->SetClass("comparing", m_compare != 0);
+        m_document->SetClass("hascompared", !m_compared.empty());
         if (visible("unlocks"))
             openKitPage();
         if (visible("statistics"))
@@ -1651,7 +1790,7 @@ private:
         if (visible("awards"))
             fillAwards();
         if (visible("leaderboard"))
-            popup("COMPARE", "Open Kit info, Stats or Awards to see the picked player.");
+            openLeaderboard();
     }
 
     // The list filters work on the rows that are already here.
@@ -1988,7 +2127,20 @@ private:
             fillDetails(true);
         }
         else if (name == "compare")
-            compare();
+            compareBox(true);
+        else if (name == "compareclose")
+            compareBox(false);
+        else if (name == "comparesearch")
+            compareSearch();
+        else if (name == "comparepick")
+        {
+            m_foundPick = std::atoi(argument.c_str());
+            fillFound();
+        }
+        else if (name == "compareadd")
+            compareAdd();
+        else if (name == "compared")
+            compareStep(std::atoi(argument.c_str()));
         else if (name == "statlines")
         {
             m_tabLines = argument;
@@ -2076,7 +2228,11 @@ private:
             fillProfiles();
         }
         else if (name == "logout")
+        {
+            m_compared.clear();
+            compareStep(0);
             m_backend.logOut();
+        }
         else if (name == "deleteprofile")
         {
             if (!m_backend.deleteProfile(std::atoi(argument.c_str())))
@@ -2638,6 +2794,12 @@ private:
     bool                     m_micTest = false;
     ULONGLONG                m_creditStart = 0;         // tick of the first frame of the credits
     int                      m_compare = 0;             // the player shown instead of the own, or 0
+    std::vector<int>         m_compared;                // the players added by COMPARE
+    int                      m_view = 0;                // 0: own account, else m_compared[m_view - 1]
+    std::vector<ListItem>    m_found;                   // the last player search
+    int                      m_foundPick = 0;
+    long                     m_loggedClient = 0;        // window and back buffer height last logged
+    int                      m_loggedScreen = 0;
     int                      m_picking = 0;             // the player clicked on a leaderboard
     StatTable                m_stats;
     std::string              m_tabLines = "teamwork", m_tabUpper = "played", m_tabLower = "weapons";

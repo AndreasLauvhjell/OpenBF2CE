@@ -81,6 +81,17 @@ struct Recorder : Backend
     {
         std::vector<MapChoice> r;
         MapChoice c;
+        if (std::getenv("BF2_JOURNEY_SIZE"))                           // screenshots: real map names
+        {
+            for (const char* name : { "Gulf Of Oman", "Midnight Sun", "Operation Clean Sweep", "Road To Jalalabad",
+                                      "Songhua Stalemate", "Strike At Karkand", "Taraba Quarry", "Zatar Wetlands" })
+            {
+                c.path = c.name = name;
+                c.size = 16;
+                r.push_back(c);
+            }
+            return r;
+        }
         c.path = mode == "gpm_coop" ? "coop_map" : bots ? "ai_map" : "any_map";
         c.name = c.path;
         c.size = 16;
@@ -163,7 +174,15 @@ struct Recorder : Backend
     std::vector<ListItem> mods() override { return { item(1) }; }
     void activateMod(int i) override { note("activateMod %d", i); }
     void modHomepage(int i) override { note("modHomepage %d", i); }
-    bool unlocks(std::vector<ListItem>& o, int& a, std::string&) override { a = 1; o = { item(11) }; return true; }
+    bool unlocks(int, std::vector<ListItem>& o, int& a, std::string&) override { a = 1; o = { item(11) }; return true; }
+    bool searchPlayers(const std::string& name, std::vector<ListItem>& o, std::string&) override
+    {
+        note("searchPlayers %s", name.c_str());
+        ListItem found = item(42);
+        found.columns = { "Other" };
+        o = { found };
+        return true;
+    }
     std::string unlock(int i) override { note("unlock %d", i); return ""; }
     bool awards(int, AwardSet& out, std::string&) override
     {
@@ -233,6 +252,29 @@ struct Recorder : Backend
         out.teamwork = { { "Heals", "7" } };
         out.combat = { { "Kills", "9" } };
         out.kits = { { "", { "Assault", "1", "2", "0.5", "0:10" } } };
+        if (std::getenv("BF2_JOURNEY_FULL"))                           // screenshots: a full page
+        {
+            const std::string images = "game:Menu/External/FlashMenu/images/";
+            out.rankImage = images + "ranks/front/rank_5.png";
+            out.rankProgress = 0.3f;
+            out.globals = { { "Global score", "1325" }, { "Wins", "39" }, { "Losses", "44" },
+                            { "Teamwork score", "41" }, { "Combat score", "2222" }, { "Commander score", "10" } };
+            out.opponent = out.victim = "[B] $!\xA3NT";
+            out.opponentRank = out.victimRank = images + "ranks/front/rank_5.png";
+            for (const char* line : { "Teamwork score", "Captured CP", "Capture Assist", "Defended CP", "Kill assists",
+                                      "Heal", "Revive", "Support", "Repair", "Driver score" })
+                out.teamwork.push_back({ line, "41" });
+            out.teamwork.erase(out.teamwork.begin());
+            out.armies.clear();
+            for (const char* army : { "US", "mec", "ch", "eu" })
+                out.armies.push_back({ images + "bigflag_" + army + ".png",
+                                       { "United States Marine Corps", "13:58:34", "24", "22" } });
+            for (int i = 0; i < 14; ++i)
+                out.maps.push_back({ "", { "Strike At Karkand", i % 2 ? "0:00:00" : "7:43:59", "15", "12" } });
+            out.accuracy = "11%";
+            for (int i = 0; i < 13; ++i)
+                out.weapons.push_back({ "", { "Grenade launcher", "219", "217", "15%", "219:217", "3:52:04" } });
+        }
         return true;
     }
     std::vector<BoardCategory> leaderboardCategories() override
@@ -314,7 +356,9 @@ static void save(IDirect3DDevice9* d, const std::string& name, int w, int h)
 int main(int argc, char** argv)
 {
     if (argc < 3) { puts("usage: journeys <pages directory> <journeys.txt>"); return 2; }
-    const int W = 1600, H = 900;
+    int W = 1600, H = 900;
+    if (const char* size = std::getenv("BF2_JOURNEY_SIZE"))       // "1600x1000", for screenshots
+        std::sscanf(size, "%dx%d", &W, &H);
     HWND window = CreateWindowA("STATIC", "journeys", WS_POPUP, 0, 0, W, H, 0, 0, 0, 0);
     IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
     D3DPRESENT_PARAMETERS present = {};

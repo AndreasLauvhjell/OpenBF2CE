@@ -568,7 +568,7 @@ void modHomepage(int id)
         h->requestBrowseModHomepage(&list[id]);
 }
 
-bool unlocks(std::vector<modernmenu::ListItem>& out, int& available, std::string& reason)
+bool unlocks(int pid, std::vector<modernmenu::ListItem>& out, int& available, std::string& reason)
 {
     int profile = 0;
     ui::ISwiffHost* h = host();
@@ -577,12 +577,13 @@ bool unlocks(std::vector<modernmenu::ListItem>& out, int& available, std::string
     IPlayerUnlocks::UnlockCache cache;
     cache.field0 = static_cast<int>(std::time(0));
     cache.field4 = cache.available = cache.selected = 0;
-    if (!h->getUnlocks(profile, &cache))
+    const bool own = !pid || pid == profile;           // another player: look, do not unlock
+    if (!h->getUnlocks(own ? profile : pid, &cache))
     {
         reason = "The statistics server did not answer.";
         return false;
     }
-    available = cache.available;
+    available = own ? cache.available : 0;
     std::vector<IPlayerUnlockInfo::Item> definitions;
     static_cast<IPlayerUnlockInfo*>(h->getPlayerUnlockInfo())->getItems(definitions);
     for (const IPlayerUnlocks::Item& item : cache.items)
@@ -591,7 +592,7 @@ bool unlocks(std::vector<modernmenu::ListItem>& out, int& available, std::string
             {
                 modernmenu::ListItem row;
                 row.id = item.id;
-                row.enabled = item.status == 0 && cache.available > 0;
+                row.enabled = own && item.status == 0 && cache.available > 0;
                 row.image = "game:Objects/Weapons/handheld/" + definition.name + "/info/weaponIcon.png";
                 row.columns = { localised(definition.name, definition.name),
                                 item.status == 1 ? "Unlocked" : "Locked", definition.name };

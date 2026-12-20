@@ -147,8 +147,7 @@
     <div class="panel clear" id="unlocks">
         <div class="col col1">
             <h2>PLAYER NAME</h2>
-            <div class="selector"><span id="kitplayer"></span></div>
-            <button class="compare" onclick="compare">COMPARE</button>
+            <div class="namebar"><button class="nav prev" onclick="compared -1"></button><span id="kitplayer"></span><button class="nav next" onclick="compared 1"></button><button class="compare" onclick="compare">COMPARE</button></div>
             <h3>RANK</h3>
             <div id="rankbox"></div>
             <h3>PERSONAL INFO</h3>
@@ -179,8 +178,7 @@
     <div class="panel clear" id="awards">
         <div class="bleft">
             <h2>PLAYER NAME</h2>
-            <div class="selector"><span id="awplayer"></span></div>
-            <button class="compare" onclick="compare">COMPARE</button>
+            <div class="namebar"><button class="nav prev" onclick="compared -1"></button><span id="awplayer"></span><button class="nav next" onclick="compared 1"></button><button class="compare" onclick="compare">COMPARE</button></div>
             <h3>SELECTED AWARD</h3>
             <div id="awselected"></div>
             <h3>AWARD DESCRIPTION</h3>
@@ -223,38 +221,43 @@
         </div>
     </div>
 
-    <div class="panel" id="create">
-        <div class="cleft">
+    <div class="panel split" id="create">
+        <div class="cset">
             <h2>SERVER SETTINGS</h2>
             <p>To get access to more server options, use the dedicated server launcher.</p>
-            <div class="option"><label class="caps">SERVER NAME</label><input type="text" class="text" id="setup-name" maxlength="50"/></div>
-            <div class="option"><label class="caps">SERVER PASSWORD</label><input type="text" class="text" id="setup-password" maxlength="30"/></div>
-            <div class="option slide"><label class="caps">TIME LIMIT (M)</label><span class="readout" of="setup-time" scale="1" unit=""></span><input type="range" id="setup-time" min="0" max="120" step="1"/></div>
-            <div class="option slide"><label class="caps">MAX PLAYERS</label><span class="readout" of="setup-players" scale="1" unit=""></span><input type="range" id="setup-players" min="4" max="128" step="1"/></div>
-            <div class="option slide"><label class="caps">SPAWN TIME (S)</label><span class="readout" of="setup-spawn" scale="1" unit=""></span><input type="range" id="setup-spawn" min="0" max="60" step="1"/></div>
-            <div class="option slide"><label class="caps">TICKET RATIO</label><span class="readout" of="setup-tickets" scale="1" unit=""></span><input type="range" id="setup-tickets" min="10" max="300" step="1"/></div>
-            <div class="option slide"><label class="caps">REVIVE TIME (S)</label><span class="readout" of="setup-revive" scale="1" unit=""></span><input type="range" id="setup-revive" min="0" max="60" step="1"/></div>
-            <div class="option"><label class="caps">ROUNDS PER MAP</label><input type="text" class="text tiny" id="setup-rounds"/></div>
-            <div class="option"><label class="caps">FRIENDLY FIRE</label><input type="checkbox" id="setup-ff" checked="checked"/></div>
-            <div class="option"><label class="caps">AUTO BALANCE</label><input type="checkbox" id="setup-balance" checked="checked"/></div>
-            <div class="option"><label class="caps">NO VEHICLES</label><input type="checkbox" id="setup-infantry"/></div>
+            <div class="cfield first"><label class="caps">SERVER NAME</label><input type="text" class="text" id="setup-name" maxlength="50"/></div>
+            <div class="cfield second"><label class="caps">SERVER PASSWORD</label><input type="text" class="text" id="setup-password" maxlength="30"/></div>
+            <div class="sliders">
+            <div class="srow"><label class="caps">TIME LIMIT</label><span class="readout" of="setup-time" scale="1" unit=""></span><input type="range" id="setup-time" min="0" max="120" step="1"/></div>
+            <div class="srow"><label class="caps">MAX PLAYERS</label><span class="readout" of="setup-players" scale="1" unit=""></span><input type="range" id="setup-players" min="4" max="64" step="1"/></div>
+            <div class="srow"><label class="caps">SPAWN TIME</label><span class="readout" of="setup-spawn" scale="1" unit=""></span><input type="range" id="setup-spawn" min="0" max="30" step="1"/></div>
+            <div class="srow"><label class="caps">TICKET RATIO</label><span class="readout" of="setup-tickets" scale="1" unit=""></span><input type="range" id="setup-tickets" min="10" max="999" step="1"/></div>
+            <div class="srow"><label class="caps">REVIVE TIME</label><span class="readout" of="setup-revive" scale="1" unit=""></span><input type="range" id="setup-revive" min="0" max="30" step="1"/></div>
+            </div>
+            <div class="checks">
+                <div class="srow rounds"><label class="caps">ROUNDS PER MAP</label><input type="text" class="text" id="setup-rounds"/></div>
+                <div class="srow"><label class="caps">FRIENDLY FIRE</label><input type="checkbox" id="setup-ff" checked="checked"/></div>
+                <div class="srow"><label class="caps">AUTO BALANCE</label><input type="checkbox" id="setup-balance" checked="checked"/></div>
+                <div class="srow gap"><label class="caps">NO VEHICLES</label><input type="checkbox" id="setup-infantry"/></div>
+            </div>
         </div>
-        <div class="cmid">
+        <div class="cavail">
             <h2>AVAILABLE MAPS</h2>
-            <div class="option"><label class="caps">GAME MODE</label><select id="setup-mode"><option value="gpm_cq">Conquest</option><option value="gpm_coop">Co-op</option></select></div>
+            <div class="srow mode"><label class="caps">GAME MODE</label><select id="setup-mode"><option value="gpm_cq">Conquest</option><option value="gpm_coop">Co-op</option></select></div>
             <div id="setup-available" class="scroll"></div>
             <button class="add" onclick="addmap">ADD MAP &#62;</button>
         </div>
-        <div class="cright">
+        <div class="cchosen">
             <h2>CHOSEN MAPS</h2>
-            <div class="option"><label class="caps">MAP ORDER</label></div>
+            <div class="order"><label class="caps">MAP ORDER</label><button onclick="mapup">MOVE UP</button><button onclick="mapdown">MOVE DOWN</button></div>
             <div id="setup-chosen" class="scroll"></div>
-            <div class="order"><button onclick="mapup">MOVE UP</button><button onclick="mapdown">MOVE DOWN</button><button onclick="removemap">&#60; REMOVE MAP</button></div>
+            <button class="remove" onclick="removemap">&#60; REMOVE MAP</button>
         </div>
         <div class="csel">
             <h2>SELECTED MAP</h2>
-            <div class="selleft"><div id="selmap"></div><div id="selmapimage"></div></div>
-            <div class="selright"><h3>SELECTED MAP INFO</h3><div id="selmapinfo" class="scroll"></div></div>
+            <div id="selmapimage"></div><div id="selmap"></div>
+            <h2 class="info">SELECTED MAP INFO</h2>
+            <div id="selmapinfo" class="scroll"></div>
         </div>
     </div>
 
@@ -471,8 +474,7 @@
     <div class="panel clear" id="leaderboard">
         <div class="bleft">
             <h2>PLAYER NAME</h2>
-            <div class="selector"><span id="lbplayer"></span></div>
-            <button class="compare" onclick="compare">COMPARE</button>
+            <div class="namebar"><button class="nav prev" onclick="compared -1"></button><span id="lbplayer"></span><button class="nav next" onclick="compared 1"></button><button class="compare" onclick="compare">COMPARE</button></div>
             <h3>SELECT CATEGORY</h3>
             <select id="lbcategory"></select>
             <h3>SELECT LEADERBOARD</h3>
@@ -492,8 +494,7 @@
     <div class="panel clear" id="statistics">
         <div class="bleft">
             <h2>PLAYER NAME</h2>
-            <div class="selector"><span id="statplayer"></span></div>
-            <button class="compare" onclick="compare">COMPARE</button>
+            <div class="namebar"><button class="nav prev" onclick="compared -1"></button><span id="statplayer"></span><button class="nav next" onclick="compared 1"></button><button class="compare" onclick="compare">COMPARE</button></div>
             <h3>PLAYER STATS</h3>
             <div id="statglobals"></div>
             <div id="statrank"></div>
@@ -506,10 +507,22 @@
             <div id="statupper" class="scroll"></div>
             <div class="boxtabs"><button class="boxtab t-weapons" onclick="statlower weapons">KIT EQUIPMENT</button><button class="boxtab t-vehicles" onclick="statlower vehicles">VEHICLE CATEGORY</button><button class="boxtab t-kits" onclick="statlower kits">KITS</button></div>
             <div id="statlower" class="scroll"></div>
-            <div id="statacc"></div>
         </div>
     </div>
 
+    <div class="overlay" id="comparebox">
+        <div class="dialog compare">
+            <h2>COMPARE PROFILE</h2>
+            <p id="cmplabel" class="cmplabel"></p>
+            <input type="text" class="text" id="cmpname" maxlength="32"/>
+            <button class="search first" onclick="comparesearch">SEARCH</button>
+            <button class="search again" onclick="comparesearch">SEARCH AGAIN</button>
+            <div id="cmpresults"></div>
+            <button class="close" onclick="compareclose">CLOSE</button>
+            <button class="cancel" onclick="compareclose">CANCEL</button>
+            <button class="ok" onclick="compareadd">COMPARE</button>
+        </div>
+    </div>
     <div class="overlay" id="connectbox">
         <div class="dialog connect">
             <h2>CONNECT TO IP</h2>
