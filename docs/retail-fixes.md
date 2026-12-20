@@ -1745,6 +1745,89 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/Tests/aidll/control_point_lookup_runtime.cpp`, `control_point_area_runtime.cpp` (headless regression check,
   `bf2_control_point_lookup_check`).
 
+### Bots arrive at a move goal straight above or below them
+
+- **Retail:** A bot's move statement ends only when the 3D distance to the goal is inside its
+  limits (`BAPAMoveToFinding::withinDistance` Linux ia-32 `0x1EA360`, amd64 `0x344AD0`, Windows
+  dedicated AI library `0x101A7590`; `BAPAMoveToObjectFinding::withinDistance` `0x1ED250`,
+  `0x346030`, `0x101A5FA0`). The walking direction is horizontal (`BAPAMoveTo::getTargetDir`
+  `0x1E58B0`, `0x341050`, `0x1019B510`): any offset over 1 mm is normalised. A bot standing on a
+  roof right above a goal on the floor below is 5-7 m away in 3D, never arrives, and gets a
+  direction that jumps with every small movement. While sprinting, `BAPAMergeSoldierInputs::execute`
+  (`0x1E3F00`, `0x33FE00`, `0x101991F0`) turns the camera to that direction, so the bot spins on the
+  spot at 500-1000 degrees per second for up to 20 s. Seen on Strike at Karkand (roofs, walkways).
+- **OpenBF2:** A goal less than 1 m away horizontally and less than 8 m vertically counts as
+  reached. Under 0.5 m from the target point the walking direction keeps its last value (or is zero
+  when there is none). In the sprint branch a zero or invalid direction holds the camera and
+  releases sprint. The same rules apply to both teams.
+- **Applies to:** the server's AI library, on every platform.
+- **Retail clients:** Only the input the server's bots give themselves changes. No event, packet,
+  file or client code is involved.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotActionPlan/BAPAMoveTo.cpp`, `BAPAMoveToFinding.cpp`,
+  `BAPAMoveToObjectFinding.cpp`, `BAPAMergeSoldierInputs.cpp`.
+
+### A grenade pull is cancelled when the weapon is put away
+
+- **Retail:** while a thrown weapon is pulled back (fire state 2 or 3) no other weapon can be
+  selected, and only the release of the fire button ends the pull. Putting the weapon away resets
+  its button counters, so the release is never delivered, and `ThrownFireComp::enable`/`disable`
+  keep both the fire state and the requesting-fire flag. A soldier killed while holding the alt
+  fire button of a grenade and then revived holds a weapon stuck in the throw animation and cannot
+  change weapons. Evidence: Linux ia-32 `bf2` `ThrownFireComp::enable` `0x826F6C0`, `disable`
+  `0x826F710`, `reset` `0x826F7D0`, `GenericFireArm::disableWeapon` `0x8252310`,
+  `isUnselectable` `0x8251EB0`; Windows `bf2_w32ded.exe` `enable` `0x5AEA30`, `disable`
+  `0x5AEA60`, `reset` `0x5AEAF0`. `[INFERRED]` The death and revive order that triggers it.
+- **OpenBF2:** enabling or disabling a thrown weapon cancels a throw that has not launched: the
+  requesting-fire flag is cleared and a fire state of 2 or 3 returns to idle. Nothing is thrown
+  and no ammunition is used. A pull interrupted by a ladder or water is cancelled too.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** No packet, event or file format changes. The server no longer keeps the
+  weapon in the throw. A retail client keeps its own copy of the state, so it may still show the
+  stuck weapon until the right fire button is pressed and released again. Not run against a
+  retail client.
+- **Source:** `Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp`
+
+### A bot does not climb straight back into the seat it left
+
+- **Retail:** `BBChange::calculateUrgency` judges a seat by two different rules. In the seat the bot
+  gets out when `value(seat) * 2.5 <= value(own soldier) * 0.2`; on foot a full search with another
+  formula picks it again. Nothing remembers that the bot has just left it, so a bot can enter and
+  leave the same emplacement or vehicle every second or two for a long time. Its view jumps with
+  every change. Evidence: Linux ia-32 `libaidll.so` `0x200770`; Windows `AIDLL_w32ded.dll`
+  `0x100F76B0` (the 2.5 and 0.2 factors at `0x100F7851` and `0x100F78D3`).
+- **OpenBF2:** after a bot chooses to get out, its search on foot skips that vehicle or emplacement,
+  all seats included, for `openbf2.sv.ai.bot.reenterDelay` seconds (default 15; 0 restores retail).
+  A human calling the bot to it still wins. Other vehicles, seat changes inside a vehicle and the
+  rules for getting out are unchanged. The switch is registered in the dedicated server; a local
+  game with bots uses the default.
+- **Applies to:** Client (local bots) and server; all platforms.
+- **Retail clients:** Only the server's own bots decide differently. No packet, event or file format
+  changes. Not run against a retail client.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotBehaviour/BBChange.cpp`, `BotReenterDelay.h`,
+  `AI/AIInterface/OpenBF2AiReenterDelay.h`, `Game/Main/OpenBF2BotReenterConsole.cpp`
+
+### A bot's weapon key selects once
+
+- **Retail:** the AI presses a weapon select input and can leave it held (`SquadMember::update`
+  never releases the primary weapon's input). `GameServer::simulatePlayerUpdate` passes bot input
+  on unfiltered every tick, and selecting the weapon that is already active sends template message
+  11, "switch fire mode". A bot therefore toggles the fire mode of its rifle on every tick the key
+  stays down, ends in a random mode, and runs the weapon's switch hooks and state sync each time.
+  Evidence: `switchToWeaponFromIndex` Linux ia-32 `0x080D9310`, amd64 `0x475F90`, Windows
+  `bf2_w32ded.exe` (send of message 11 at `0x4664B7`); `simulatePlayerUpdate` ia-32 `0x080B4E40`;
+  `SquadMember::update` Linux ia-32 `libaidll.so` `0x1B1ED0`. A held earlier key also hides the
+  later ones, because the first pressed key wins.
+- **OpenBF2:** for an AI player, a held weapon select key counts only while some weapon with that
+  item index is not selected yet. A key for the weapon already in hand does nothing, and the next
+  held key is looked at instead. Bots keep the weapon's default fire mode. Human players are
+  unchanged. `openbf2.sv.ai.bot.weaponKeyOnce 0` restores retail; the default is 1. The switch is
+  registered in the dedicated server; a local game with bots uses the default.
+- **Applies to:** Client (local bots) and server; all platforms.
+- **Retail clients:** Only the server's handling of its own bots' input changes. No packet, event
+  or file format changes; clients see fewer fire mode switches. Not run against a retail client.
+- **Source:** `Code/BF2/Game/GameLogic/GameLogic.cpp` (`GameLogic::selectWeapon`),
+  `Game/GameLogic/BotWeaponKeyOnce.h`, `Game/Main/OpenBF2BotWeaponKeyConsole.cpp`
+
 ### BoneAnimation::load keeps channel samples inside the declared sample block
 
 - **Retail:** The `.baf` loader allocates the declared number of 16-bit samples per bone and then,
@@ -1847,3 +1930,56 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### The bit writer never reads past its source
+
+- **Retail:** `BitStream::writeBits` loads one source byte for each destination byte the field
+  touches. When the destination position is not byte aligned, a field can touch one byte more than
+  it fills, so the writer reads one byte past the end of the source (Linux ia-32 server
+  `0x08431280`; Linux amd-64 server `0x0079E7B0`; `bf2_w32ded.exe` `0x661440`; `BF2.exe`
+  `0x6B6550`). Several game events pass a member that ends where the object ends, for example
+  `CommanderCamEvent`, `HandleDropEvent` and the grappling hook container events (allocation sizes
+  equal to the member's end in the Linux ia-32 server). The read can then leave the allocation and
+  fault if no readable memory follows it. No retail failure is known.
+- **OpenBF2:** Reads only the `(nbits + 7) / 8` source bytes of the field and uses zero for the
+  extra destination byte. The POSIX builds already did this; the Windows builds now do the same.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** The bits taken from the extra byte lie behind the field, and the writer
+  restores the previous contents of those bits afterwards. The written stream is the same bit for
+  bit, so nothing a retail client sends, receives or relies on changes. Not run against a retail
+  client.
+- **Source:** `Code/BF2/IO/BitStream.cpp`
+
+### The AI library survives missing objects and out-of-range lookups
+
+- **Retail:** the AI library uses several lookup results without a check. A player without a
+  current vehicle (dead or respawning), a weapon handle whose weapon information is gone (kit
+  change, dropped weapon, destroyed vehicle), an island index past the end and a position outside
+  the height grid are dereferenced or indexed directly, which can end the server with an access
+  violation. Evidence read in the images: `QuadTreeManager::getIsland` is an unchecked indexed
+  load (`AIDLL_w32ded.dll` `0x10152F40`; Linux ia-32 `libaidll.so` `0x31E530`);
+  `AerialHeightMap::getGroundHeight` does not check the cell index (Linux ia-32 `0x3239E0`);
+  `SquadCoordinator::isValidPosition` uses the current vehicle and the information lookup
+  unchecked (Linux ia-32 `0x1B6B60`). Two third-party patches of the retail DLL guard further
+  sites: Project Reality (`AIDLL_w32ded.dll` `0x10086605`, `0x10152F40`, `0x10167AE0`,
+  `0x1017D9F8`) and the "V022" bot patch (weapon information lookups, `0x10080281` to
+  `0x10103BBC`, and a cover record, `0x10098730`). `[INFERRED]` The remaining guarded sites follow
+  the same pattern in the rebuilt source; no failure at those sites is known. An island index of
+  -1 ended a rebuilt server once during bot spawn placement.
+- **OpenBF2:** Each of these degrades instead: an island index past the end uses island 0, a
+  missing quad tree finds nothing, a height cell outside the grid (column or row out of range, so
+  a position past an X edge no longer wraps into the next row) reads 0 and a non-finite
+  position 9999, and the behaviour, plan or action that lacks a vehicle, weapon or cover record is
+  skipped or ends. Every guard that fires appends a report line to `<mod>/Logs/plsfix.log` (the
+  folder is created when missing; first 5 hits per site and level, then hits 100, 1000, 10000 and
+  so on; with time,
+  map, up to 8 callers on Windows, and a world position where the site has one), so the cause can
+  still be found. stderr gets one short `[guard]` line at a site's first hit, and the whole line
+  when the file cannot be written. At level load, each strategic area order position that lies off
+  the navmesh is reported once per map.
+- **Applies to:** Client and server (local bots run in the client); all platforms.
+- **Retail clients:** The guards only act where retail reads invalid memory or can crash. Valid
+  lookups behave as before. No packet, event, state transition or file format changes. Not run
+  against a retail client.
+- **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIGuardLog.h`, `AIGuardLog.cpp` and the files that use
+  `BF2_AI_GUARD`; `Code/Tests/aidll/material_query_runtime.cpp`
