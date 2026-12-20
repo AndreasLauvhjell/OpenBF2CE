@@ -37,7 +37,7 @@ float recoilSeconds(unsigned int ticks)
     // ELF 0x0827E5F2..0x0827E60C / 0x0827E7EB..0x0827E80B:
     // signed CVTSI2SS, then FDIVS and FSTPS.
     return bf2x87::store(bf2x87::div(
-        bf2x87::wide(static_cast<float>(bf2x87::lowWord(ticks))),bf2x87::wide(30)));
+        bf2x87::wide(static_cast<float>(bf2x87::lowWord(ticks))),bf2x87::wide(tickrate::ticksPerSecondF())));
 }
 bf2x87::Real recoilDisplacement(float lane, float size)
 {

@@ -328,13 +328,17 @@ namespace {
 void RotationalBundle::calculateAndClipAngle(const RotationalBundleTemplate* t, int axis, float dt)
 {
 #if DEDICATED && !defined(_MSC_VER)
+    if (tickrate::isRetailRate())   // [CHOSEN, not recovered] 30 Hz keeps the Linux server code as it is
+    {
     const rotation_axis_arithmetic::Settings settings{axisOf(t->m_acceleration,axis),axisOf(t->m_deAcceleration,axis),
         axisOf(t->m_continousRotationSpeed,axis),axisOf(t->m_maxSpeed,axis),axisOf(t->m_maxRotation,axis),
         axisOf(t->m_minRotation,axis),t->m_rememberExcessInput,t->m_snapToZeroOnNoInput,t->m_automaticReset,
         t->m_useDeAcceleration,t->m_capMaxSpeed};
     rotation_axis_arithmetic::step(settings,axisOf(m_rotationInput,axis),dt,*g_rotUseOld,*g_rotationalMaxSpeedMod,
         axisOf(m_currentRotation,axis),axisOf(m_currentRotationalSpeed,axis),axisOf(m_excessInput,axis),m_byte189);
-#else
+        return;
+    }
+#endif
     const float accel   = axisOf(t->m_acceleration, axis);              // +0x1B8
     const float deAccel = axisOf(t->m_deAcceleration, axis);            // +0x1C4
     const float contRot = axisOf(t->m_continousRotationSpeed, axis);    // +0x1D0
@@ -543,7 +547,6 @@ void RotationalBundle::calculateAndClipAngle(const RotationalBundleTemplate* t, 
     if (rot > 180.0f)       rot -= 360.0f;
     else if (rot < -180.0f) rot += 360.0f;
     m_byte189 = false;
-#endif
 }
 
 // Updates rotation sound from motion, subject to landing-gear and armor state.
@@ -617,7 +620,7 @@ void RotationalBundle::updateRotationalSound(bool fromSpeed, float level)
     {
 #if DEDICATED && !defined(_MSC_VER)
         auto v=smooth_in_out(m_soundValue,target,reinterpret_cast<float*>(&m_dword190),
-            *g_rotationalSoundSmoothTime,0.033333335f);
+            *g_rotationalSoundSmoothTime,tickrate::tickSeconds());
         if (bf2x87::greater(bf2x87::wide(0),v)) v=bf2x87::wide(0);
         else if (bf2x87::greater(v,bf2x87::wide(1))) v=bf2x87::wide(1);
         m_soundValue=bf2x87::store(v);
@@ -919,6 +922,8 @@ void RotationalBundle::updateRegulate(Vec3& out, float deltaTime) const
     const float sx = rotationalSpeed.x, sy = rotationalSpeed.y, sz = rotationalSpeed.z;
 
 #if DEDICATED && !defined(_MSC_VER)
+    if (tickrate::isRetailRate())   // [CHOSEN, not recovered] 30 Hz keeps the Linux server code as it is
+    {
     using namespace bf2x87;
     // ELF 081EBA0C..081EBA9C: local rotation stays live for inverse-dt scaling.
     const Real lx=add(add(mul(wide(relative.m[4]),wide(sy)),mul(wide(relative.m[0]),wide(sx))),mul(wide(relative.m[8]),wide(sz)));
@@ -936,7 +941,9 @@ void RotationalBundle::updateRegulate(Vec3& out, float deltaTime) const
     }
     for (int i=0;i<3;++i)
         (&out.x)[i]=rotation_arithmetic::regulated(projectedAcceleration[i],perSecond[i],projectedSpeed[i],scale[i]);
-#else
+        return;
+    }
+#endif
     // the root's rotation, in this bundle's frame
     const float lx = relative.m[0] * sx + relative.m[4] * sy + relative.m[8]  * sz;
     const float ly = relative.m[1] * sx + relative.m[5] * sy + relative.m[9]  * sz;
@@ -970,7 +977,6 @@ void RotationalBundle::updateRegulate(Vec3& out, float deltaTime) const
         const float value = (accel[i] * perSecond[i] + speed[i]) * scale[i];
         axis[i] = value < -1.0f ? -1.0f : (value > 1.0f ? 1.0f : value);
     }
-#endif
 }
 
 void RotationalBundle::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,

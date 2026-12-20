@@ -2707,8 +2707,12 @@ void ResponsePhysics::computeFriction(Vec3* out, float* outLong, float* outLat,
 void ResponsePhysics::addFriction(IPhysicsNode* node)
 {
 #if DEDICATED && !defined(_MSC_VER)
+    if (tickrate::isRetailRate())   // [CHOSEN, not recovered] 30 Hz keeps the Linux server code as it is
+    {
 #include "ResponseContactFriction.inl"
-#else
+        return;
+    }
+#endif
     typedef object_detail::LayoutAccess L;
     static float lat_lim = 1.0f;                                          // 0x898BC04, the ELF's name
 
@@ -3111,7 +3115,6 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     m_averageNormal.x = m_averageNormal.y = m_averageNormal.z = 0.0f;
     m_averageSpeed.x = m_averageSpeed.y = m_averageSpeed.z = 0.0f;
     m_averagePosition.x = m_averagePosition.y = m_averagePosition.z = 0.0f;
-#endif
 }
 
 // Computes newCar2 wheel friction; the spring must have an engine.

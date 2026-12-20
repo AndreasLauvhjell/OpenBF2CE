@@ -13,7 +13,7 @@
     PhysicsSpring* const wheel = static_cast<PhysicsSpring*>(L::physicsNode(m_object));   // +0x44
 
     Vec3 speed = m_averageSpeed;
-    const Real speedY=add(div(wide(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()),wide(30)),wide(speed.y));
+    const Real speedY=add(div(wide(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()),wide(tickrate::ticksPerSecondF())),wide(speed.y));
     speed.y=store(speedY);
     const Vec3 normalPart=stored(projectOn({wide(speed.x),speedY,wide(speed.z)},load(m_averageNormal)));
     Vec3 tangent;
@@ -93,7 +93,7 @@
             resist=store(add(wide(resist),wide(engineTemplate->m_newCar2BrakeTorque)));
         const float inertia = engineTemplate->m_newCar2WheelInertia + engineTemplate->m_newCar2WheelInertia;   // +0x62C
 
-        const Real spin1=wheelSpeedExtended(spin,wide(torque),resist,inertia,0.033333335f);
+        const Real spin1=wheelSpeedExtended(spin,wide(torque),resist,inertia,tickrate::tickSeconds());
         const Vec3 w=stored(times(load(dir),spin1));
         const float radius2 = wheel->getWheelRadius();
         const Vector liveForce=times(load(w),wide(radius2));
@@ -104,10 +104,10 @@
         const Vector liveFriction=times(load(friction),wide(engine->m_template->m_newCar2FrictionMod));
         friction=stored(liveFriction);
         const float feedback=store(mul(mul(mul(-wide(engine->m_template->m_newCar2EngineFeedbackMod),
-            dot(liveFriction,load(forward))),wide(30)),wide(massTerm)));
+            dot(liveFriction,load(forward))),wide(tickrate::ticksPerSecondF())),wide(massTerm)));
         const float feedbackTorque=store(add(mul(wide(wheel->getWheelRadius()),wide(feedback)),wide(slopeTorque)));
         const float torque2=store(add(wide(driveTorque),wide(feedbackTorque)));
-        const float spin2=store(wheelSpeedExtended(spin,wide(torque2),resist,inertia,0.033333335f));
+        const float spin2=store(wheelSpeedExtended(spin,wide(torque2),resist,inertia,tickrate::tickSeconds()));
 
         const Real gearRatio2=gearRatio(engine->m_gear);
         const EngineTemplate* const rpmTemplate=engine->m_template;
@@ -179,9 +179,9 @@
     if ((m_grip & 0x80) == 0)
     {
         Vec3 impulse;
-        impulse.x = friction.x * 30.0f;
-        impulse.y = friction.y * 30.0f;
-        impulse.z = 30.0f * friction.z;
+        impulse.x = friction.x * tickrate::ticksPerSecondF();
+        impulse.y = friction.y * tickrate::ticksPerSecondF();
+        impulse.z = tickrate::ticksPerSecondF() * friction.z;
         const Vec3& at = node->getAbsolutePosition();                     // +0x48
         Vec3 where;
         where.x = m_averagePosition.x + at.x;

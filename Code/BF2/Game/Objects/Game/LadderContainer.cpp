@@ -504,10 +504,11 @@ void LadderContainer::handleUpdate(float deltaTime, unsigned int flags)
     {
 #if DEDICATED && !defined(_MSC_VER)
         using ladder_update_arithmetic::force;
-        next.m[12]=force(next.m[12],next.m[4],m_force);
-        next.m[13]=force(next.m[13],next.m[5],m_force);
-        next.m[14]=force(next.m[14],next.m[6],m_force);
-        m_force=ladder_update_arithmetic::decay(m_force);
+        const float pushScale = tickrate::isRetailRate() ? 1.0f : tickrate::retailTickScale();   // [CHOSEN]
+        next.m[12]=force(next.m[12],next.m[4],m_force,pushScale);
+        next.m[13]=force(next.m[13],next.m[5],m_force,pushScale);
+        next.m[14]=force(next.m[14],next.m[6],m_force,pushScale);
+        m_force=ladder_update_arithmetic::decay(m_force,pushScale);
 #else
         // [CHOSEN, not recovered] The push (0.0005 x force) and its decay (5 per call) are per-tick amounts
         // tuned at 30 Hz; off retail both are scaled by 30 / rate so the push lasts as long and moves as

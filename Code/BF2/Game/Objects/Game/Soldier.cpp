@@ -4055,10 +4055,11 @@ void Soldier::updateSoldierSpeed(bool inAir, float forwardInput, const Vec3& for
         speed=mul(mul(wide(m_float278),wide(0.5f)),wide(g_jumpSpeedFactor));
         jumpSpeed=store(speed);
     }
-    const float fRate=forwardInput==0 ? g_inputReleaseRate : g_inputPressRate;
+    // [CHOSEN, not recovered] the rates are per 30 Hz tick (see the other arm); identity at 30 Hz
+    const float fRate=tickrate::perTickBlend(forwardInput==0 ? g_inputReleaseRate : g_inputPressRate);
     m_smoothedForward=store(soldier_arithmetic::smoothedInput(forwardInput,m_smoothedForward,fRate));
     if (less(bf2x87::abs(wide(m_smoothedForward)),wide(0.001f))) m_smoothedForward=0;
-    const float sRate=strafeInput==0 ? g_inputReleaseRate : g_inputPressRate;
+    const float sRate=tickrate::perTickBlend(strafeInput==0 ? g_inputReleaseRate : g_inputPressRate);
     const Real strafe=soldier_arithmetic::smoothedInput(strafeInput,m_smoothedStrafe,sRate);
     m_smoothedStrafe=store(strafe);
     if (less(bf2x87::abs(strafe),wide(0.001f))) m_smoothedStrafe=0;
@@ -4084,9 +4085,10 @@ void Soldier::updateSoldierSpeed(bool inAir, float forwardInput, const Vec3& for
             const Vec3 before=node->getPositionalSpeed();
             const float beforeHoriz=store(drag_arithmetic::root(add(add(mul(wide(before.z),wide(before.z)),wide(0)),
                 mul(wide(before.x),wide(before.x)))));
-            Vec3 added{store(mul(mul(wide(dir.x),wide(savedSpeed)),wide(g_speedToVelocity))),
+            const float steerScale=tickrate::retailTickScale();   // [CHOSEN] per-tick steering, 1.0f at 30 Hz
+            Vec3 added{store(mul(mul(mul(wide(dir.x),wide(savedSpeed)),wide(g_speedToVelocity)),wide(steerScale))),
                 store(mul(mul(wide(0),wide(savedSpeed)),wide(g_speedToVelocity))),
-                store(mul(mul(wide(dir.z),wide(savedSpeed)),wide(g_speedToVelocity)))};
+                store(mul(mul(mul(wide(dir.z),wide(savedSpeed)),wide(g_speedToVelocity)),wide(steerScale)))};
             node->addPositionalSpeed(added);
             const Vec3 after=node->getPositionalSpeed();
             const Real afterHoriz=drag_arithmetic::root(add(add(mul(wide(after.z),wide(after.z)),wide(0)),

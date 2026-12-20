@@ -1887,7 +1887,7 @@ void SoldierResponsePhysics::addFriction(IPhysicsNode* node)
         store(sub(wide(m_positionalAdjusts3.y),wide(m_surfacePositionalSpeed.y))),
         store(sub(wide(m_positionalAdjusts3.z),wide(m_surfacePositionalSpeed.z)))};
     const Real gravity=wide(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity());
-    const Real liveY=add(div(gravity,wide(30)),wide(relative.y));
+    const Real liveY=add(div(gravity,wide(tickrate::ticksPerSecondF())),wide(relative.y));
     relative.y=store(liveY);
     const Real nx=wide(m_feetContactNormal.x),ny=wide(m_feetContactNormal.y),nz=wide(m_feetContactNormal.z);
     const Real nn=add(add(mul(ny,ny),mul(nx,nx)),mul(nz,nz));
@@ -1913,8 +1913,8 @@ void SoldierResponsePhysics::addFriction(IPhysicsNode* node)
     } else if (!soldier_arithmetic::clipFriction(demand,kineticCap)) {
         m_frictionFlags=static_cast<unsigned char>(m_frictionFlags|0x40u);
     }
-    demand.x=store(mul(wide(demand.x),wide(30))); demand.y=store(mul(wide(demand.y),wide(30)));
-    demand.z=store(mul(wide(30),wide(demand.z)));
+    demand.x=store(mul(wide(demand.x),wide(tickrate::ticksPerSecondF()))); demand.y=store(mul(wide(demand.y),wide(tickrate::ticksPerSecondF())));
+    demand.z=store(mul(wide(tickrate::ticksPerSecondF()),wide(demand.z)));
 #else
     const float n = m_feetContactNormal.y;
     const float n5 = n * (n * n * (n * n));

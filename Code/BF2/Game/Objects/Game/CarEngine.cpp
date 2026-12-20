@@ -129,7 +129,7 @@ void CarEngine::revDownEngine(float targetInput, float dt)
     if (!((greater(wide(m_input),wide(targetInput)) && greater(wide(m_input),wide(0))) ||
           (greater(wide(targetInput),wide(m_input)) && less(wide(m_input),wide(0))))) return;
     float inertia=*g_engineInertia2;
-    if (m_byte1DC) m_input=store(mul(wide(m_input),wide(0.9f)));
+    if (m_byte1DC) m_input=store(mul(wide(m_input),wide(tickrate::perTickFactor(0.9f))));   // [CHOSEN] per 30 Hz tick
     if (!signedLowByteIsNegative(m_template->getEngineType()) &&
         !greaterEqual(wide(std::numeric_limits<float>::epsilon()),bf2x87::abs(sub(wide(m_gearChangeRatio),wide(1))))) {
         const float input=m_input;
@@ -137,7 +137,7 @@ void CarEngine::revDownEngine(float targetInput, float dt)
         m_input=store(mul(wide(bf2x87::libPowf(m_gearChangeRatio,exponent)),wide(input))); // ELF calls 0829F549
     }
     if (less(wide(std::fabs(m_rotationInput.z)),wide(0.05f))) inertia=*g_engineInertia3;
-    m_input=store(mul(wide(inertia),wide(m_input)));
+    m_input=store(mul(wide(tickrate::perTickFactor(inertia)),wide(m_input)));   // [CHOSEN] per 30 Hz tick
 #else
     if (!((m_input > targetInput && m_input > 0.0f)
        || (targetInput > m_input && m_input < 0.0f)))
