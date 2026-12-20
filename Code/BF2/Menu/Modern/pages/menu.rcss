@@ -435,3 +435,9 @@ input.radio { width: 14dp; height: 14dp; border: 2dp #fcc425; border-radius: 9dp
 input.radio:checked { width: 18dp; height: 18dp; border: 0dp #fcc425; }
 .pagebuttons .hint { display: block; width: 420dp; white-space: nowrap; }
 .plist .name, .alist .name { display: block; }
+/* In a game the footer also holds Resume and Disconnect. */
+body.ingame #version { display: none; }
+body.ingame button.action { left: 517dp; width: 160dp; }
+body.ingame .footextra { left: 362dp; width: 150dp; }
+body.ingame .footextra img.logo { display: none; }
+body.ingame .footextra input.text { width: 76dp; }
