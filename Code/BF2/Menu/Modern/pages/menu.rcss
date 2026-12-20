@@ -44,7 +44,6 @@ button.ingame-only { display: none; }
 body.ingame button.ingame-only { display: block; }
 .active { position: absolute; left: 173dp; top: 741dp; width: 130dp; font-size: 17dp; font-weight: bold; font-family: "bf2-bold"; }
 #player { position: absolute; left: 312dp; top: 743dp; width: 300dp; font-size: 13dp; font-family: "bf2-dynamic"; }
-#message { position: absolute; left: 20dp; top: 700dp; width: 980dp; color: #fcc425; }
 
 /* The content window of a page. */
 .panel {
@@ -117,7 +116,7 @@ input.text.tiny { width: 70dp; margin-right: 10dp; }
 .panel.column > .tools { justify-content: space-between; }
 select { display: block; width: 245dp; height: 25dp; background-color: #3d3d3d; border: 1dp #d8a90059; color: #fcc425; cursor: pointer; }
 select selectvalue { display: block; height: 19dp; padding: 4dp 6dp 0dp 6dp; }
-select selectarrow { width: 17dp; height: 23dp; background-color: #fcc425; }
+select selectarrow { width: 17dp; height: 17dp; margin: 3dp 3dp 0dp 0dp; decorator: image(game:Menu/External/FlashMenu/images/components/arrowDown.png); }
 select selectbox { max-height: 300dp; overflow: hidden auto; background-color: #3d3d3d; border: 1dp #d8a900; }
 select selectbox option { display: block; padding: 3dp 6dp; }
 select selectbox option:hover { background-color: #fcc42559; }
@@ -221,8 +220,6 @@ body.loggedout #version { left: 9dp; top: 752dp; }
 
 /* Check boxes with a cross and radio buttons, from the pictures of the game. */
 input.checkbox:checked { background-color: #3d3d3d; decorator: image(game:Menu/External/FlashMenu/images/components/checkBox_x.png); }
-input.radio { display: block; width: 17dp; height: 17dp; cursor: pointer; decorator: image(game:Menu/External/FlashMenu/images/components/radioButton_0.png); }
-input.radio:checked { decorator: image(game:Menu/External/FlashMenu/images/components/radioButton_1.png); }
 .check { display: flex; align-items: center; height: 22dp; padding: 0dp 6dp; }
 .check input { margin: 0dp 8dp 0dp 0dp; }
 .check span { display: block; }
@@ -300,21 +297,22 @@ body .boxtabs button.boxtab.selected, .lowertabs button.boxtab.selected { backgr
 #multiplayer > .right { position: absolute; left: 750dp; top: 0dp; width: 259dp; height: 641dp; }
 #total { position: absolute; left: 420dp; top: 5dp; width: 320dp; display: flex; font-family: "bf2-bold"; font-size: 15dp; }
 #total span { display: block; flex: 1 1 0; text-align: right; }
-#multiplayer .row .star { display: block; flex: 0 0 82dp; }
-#multiplayer .row .name { display: block; flex: 0 0 154dp; margin: 0dp; text-align: left; overflow: hidden; white-space: nowrap; }
-#multiplayer .row .ping { display: block; flex: 0 0 52dp; margin: 0dp; text-align: left; }
-#multiplayer .row .num { display: block; flex: 0 0 66dp; margin: 0dp; text-align: left; width: 66dp; }
-#multiplayer .row .map { display: block; flex: 0 0 114dp; margin: 0dp; text-align: left; overflow: hidden; white-space: nowrap; }
-#multiplayer .row .mode { display: block; flex: 0 0 96dp; margin: 0dp; }
+#multiplayer .row .star { display: block; flex: 0 0 112dp; }
+#multiplayer .row .name { display: block; flex: 0 0 203dp; margin: 0dp; text-align: left; overflow: hidden; white-space: nowrap; }
+#multiplayer .row .ping { display: block; flex: 0 0 68dp; margin: 0dp; text-align: left; }
+#multiplayer .row .num { display: block; flex: 0 0 85dp; margin: 0dp; text-align: left; width: 85dp; }
+#multiplayer .row .map { display: block; flex: 0 0 144dp; margin: 0dp; text-align: left; overflow: hidden; white-space: nowrap; }
+#multiplayer .row .mode { display: block; flex: 0 0 125dp; margin: 0dp; }
 #multiplayer .columns-head span { position: relative; font-family: "bf2-bold"; }
-#multiplayer .columns-head button.sort { position: absolute; right: 2dp; top: 2dp; width: 11dp; height: 11dp; margin: 0dp; padding: 0dp; background-color: #00000000; border-color: #00000000; decorator: image(game:Menu/External/FlashMenu/images/components/sortArrow_up.png); }
+#multiplayer .columns-head button.sort { position: absolute; opacity: 0.45; right: 8dp; top: 2dp; width: 11dp; height: 11dp; margin: 0dp; padding: 0dp; background-color: #00000000; border-color: #00000000; decorator: image(game:Menu/External/FlashMenu/images/components/sortArrow_up.png); }
+#multiplayer .columns-head button.sort.active { opacity: 1; }
 #multiplayer .columns-head button.sort.down { decorator: image(game:Menu/External/FlashMenu/images/components/sortArrow_down.png); }
 #multiplayer .row.filters { height: 26dp; padding: 0dp 5dp; }
 #multiplayer .filters input.text { width: 92%; height: 20dp; padding: 2dp 4dp; }
 #multiplayer .filters span.ping input.text, #multiplayer .filters span.num input.text { width: 88%; }
-#multiplayer .filters select { width: 96dp; height: 20dp; }
+#multiplayer .filters select { width: 118dp; height: 20dp; }
 #multiplayer .filters select selectvalue { height: 16dp; padding: 2dp 5dp 0dp 5dp; font-size: 12dp; }
-#multiplayer .filters select selectarrow { height: 18dp; }
+#multiplayer .filters select selectarrow { width: 14dp; height: 14dp; margin-top: 2dp; }
 #servers { position: absolute; left: 0dp; top: 72dp; width: 750dp; height: 262dp; max-height: 262dp; }
 #multiplayer .buttons.first { position: absolute; left: 0dp; top: 340dp; width: 750dp; height: 30dp; display: flex; align-items: center; }
 #multiplayer .buttons.first button { flex: 0 0 auto; width: 130dp; height: 23dp; margin: 0dp 0dp 0dp 5dp; }
@@ -416,13 +414,15 @@ body.b-favourites .fav-only, body.b-history .history-only { display: block; }
 #personal { height: 162dp; }
 #latest { display: flex; height: 120dp; padding: 2dp; }
 #latest img { width: 76dp; height: 76dp; margin: 0dp 4dp; }
-#soldier { height: 330dp; }
-#soldier img { width: 165dp; height: 330dp; margin: 0dp auto; }
-#kitdesc { height: 120dp; padding: 4dp 6dp; font-family: "bf2-dynamic"; font-size: 13dp; }
-.weaponbox { height: 74dp; }
-.weaponbox img { width: 148dp; height: 74dp; margin: 0dp auto; }
-.wdesc { height: 120dp; padding: 4dp 6dp; font-family: "bf2-dynamic"; font-size: 13dp; }
-.udesc { height: 140dp; padding: 4dp 6dp; font-family: "bf2-dynamic"; font-size: 13dp; }
+/* The retail page draws the 512x1024 soldier pictures 330 wide and 430 high. */
+#soldier { height: 430dp; }
+#soldier img { width: 330dp; height: 430dp; margin: 0dp auto; }
+#kitdesc { height: 106dp; padding: 4dp 6dp; font-family: "bf2-dynamic"; font-size: 13dp; }
+/* weaponIcon.png is 515x136. */
+.weaponbox { height: 90dp; }
+.weaponbox img { width: 330dp; height: 87dp; margin: 1dp auto; }
+.wdesc { height: 160dp; padding: 4dp 6dp; font-family: "bf2-dynamic"; font-size: 13dp; }
+.udesc { height: 148dp; padding: 4dp 6dp; font-family: "bf2-dynamic"; font-size: 13dp; }
 #unlockaction { height: 26dp; }
 #unlockaction button { margin: 0dp auto; width: 120dp; height: 22dp; }
 .locked { color: #999999; }
@@ -431,8 +431,8 @@ body.b-favourites .fav-only, body.b-history .history-only { display: block; }
 .credit.s1 { font-family: "bf2-bold"; }
 #creditlist { height: 600dp; }
 #accounts button.selected, #levels button.selected { background-color: #fcc42559; }
-input.radio { width: 14dp; height: 14dp; border: 2dp #fcc425; border-radius: 9dp; }
-input.radio:checked { width: 18dp; height: 18dp; border: 0dp #fcc425; }
+input.radio { display: block; width: 13dp; height: 13dp; border: 2dp #fcc425; border-radius: 9dp; cursor: pointer; }
+input.radio:checked { width: 5dp; height: 5dp; padding: 4dp; decorator: image(game:Menu/External/FlashMenu/images/components/radioButton_1.png) content-box; }
 .pagebuttons .hint { display: block; width: 420dp; white-space: nowrap; }
 .plist .name, .alist .name { display: block; }
 /* In a game the footer also holds Resume and Disconnect. */
@@ -441,3 +441,50 @@ body.ingame button.action { left: 517dp; width: 160dp; }
 body.ingame .footextra { left: 362dp; width: 150dp; }
 body.ingame .footextra img.logo { display: none; }
 body.ingame .footextra input.text { width: 76dp; }
+
+/* Join local: no totals, no filter row, no sort arrows, and no filters. */
+body.b-lan #total, body.b-lan #multiplayer .row.filters, body.b-lan #multiplayer .columns-head button.sort { display: none; }
+body.b-lan .lowertabs button.tab-filters { color: #fcc42540; background-color: #3d3d3d60; border-color: #00000000; }
+body.b-lan .footextra img.logo.pb, body.b-lan #pb { display: none; }
+
+/* Footer: GameSpy, the PunkBuster box and logo, Join. */
+body.p-multiplayer .footextra { display: flex; }
+.footextra input.checkbox { margin: 0dp 6dp; }
+
+/* Account pages. */
+.only-create { display: none; }
+#account.a-create .only-create, #account.a-createsp .only-create { display: flex; }
+#account.a-create .only-manage, #account.a-createsp .only-manage { display: none; }
+#account.a-createsp .apage-createsp { display: block; }
+#account.a-create .tab-create, #account.a-createsp .tab-createsp { background-color: #7a7a7ad0; border-color: #d8a900; }
+.apage p { font-family: "bf2-dynamic"; font-size: 13dp; }
+.apage-retrieve p { height: 113dp; }
+.apage-retrieve .option.first { margin-top: 27dp; }
+.apage-create p { height: 102dp; }
+.apage-createsp p { height: 102dp; }
+#account .option { min-height: 27dp; }
+#account .option.country { min-height: 32dp; }
+#newcountry { width: 244dp; height: 23dp; }
+#newcountry selectvalue { height: 19dp; padding-top: 3dp; }
+#newcountry selectvalue img.flag, #newcountry option img.flag { display: inline-block; width: 18dp; height: 12dp; margin-right: 6dp; }
+#newcountry selectvalue span, #newcountry option span { display: inline-block; }
+#newcountry selectbox { max-height: 130dp; }
+#account .apage-create .bottomrow button, #account .apage-createsp .bottomrow button { width: 130dp; }
+#account .apage-create .bottomrow button.right, #account .apage-createsp .bottomrow button.right { left: 340dp; width: 160dp; }
+#account .apage-retrieve .bottomrow button.right { left: 340dp; width: 160dp; }
+
+/* Dialogs over the page. */
+.overlay { display: none; position: absolute; left: 0dp; top: 0dp; width: 1024dp; height: 768dp; background-color: #00000099; z-index: 10; }
+.overlay.show { display: block; }
+.dialog { position: absolute; background-color: #000000e6; border: 1dp #d8a900; box-sizing: border-box; }
+.dialog.connect { left: 330dp; top: 204dp; width: 348dp; padding-bottom: 6dp; }
+.dialog.connect h2 { margin-bottom: 8dp; }
+.dialog.connect .option label { width: 140dp; }
+.dialog.connect input.text { width: 170dp; height: 22dp; padding: 3dp 6dp; }
+.dialog.message { left: 259dp; top: 259dp; width: 506dp; height: 160dp; }
+.dialog.message p { padding: 6dp 8dp; font-family: "bf2-dynamic"; font-size: 13dp; }
+.popbuttons { display: flex; justify-content: flex-end; padding: 8dp 5dp 0dp 5dp; }
+.popbuttons button { width: 130dp; height: 23dp; margin-left: 5dp; }
+.dialog.message .popbuttons { position: absolute; right: 0dp; bottom: 5dp; }
+.dialog.message button.yesno, .dialog.message button.ok { display: none; }
+.overlay.b-yesno button.yesno, .overlay.b-ok button.ok { display: block; }

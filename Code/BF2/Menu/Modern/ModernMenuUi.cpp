@@ -547,7 +547,7 @@ private:
     {
         const std::string group = panel->GetAttribute<Rml::String>("settings", "");
         storeChanged(panel);
-        setText("message", m_backend.applySettings(group));
+        message(m_backend.applySettings(group));
         m_backend.beginSettings(group);
         loadSettings(document->GetElementById(panel->GetId()));
     }
@@ -606,6 +606,15 @@ private:
 
     static std::string escape(const std::string& text) { return Rml::StringUtilities::EncodeRml(text); }
 
+    static std::string lines(const std::string& text)
+    {
+        std::string rml;
+        size_t from = 0;
+        for (size_t at; (at = text.find('\n', from)) != std::string::npos; from = at + 1)
+            rml += escape(text.substr(from, at - from - (at > from && text[at - 1] == '\r' ? 1 : 0))) + "<br/>";
+        return rml + escape(text.substr(from));
+    }
+
     static std::string cells(const std::vector<std::string>& columns)
     {
         std::string rml;
@@ -617,6 +626,25 @@ private:
     static std::string action(const char* label, const std::string& command)
     {
         return "<button class=\"small\" onclick=\"" + command + "\">" + label + "</button>";
+    }
+
+    // The dialog over the page. buttons: the class that picks them, "ok", "yesno" or "none".
+    void popup(const std::string& title, const std::string& text, const char* buttons = "ok")
+    {
+        Rml::Element* box = m_document->GetElementById("popup");
+        if (!box)
+            return;
+        setText("popuptitle", title);
+        setText("message", text);
+        for (const char* kind : { "ok", "yesno", "none" })
+            box->SetClass(std::string("b-") + kind, std::string(buttons) == kind);
+        box->SetClass("show", !text.empty());
+    }
+    void message(const std::string& text) { popup("MESSAGE", text); }
+    void showBox(const char* id, bool show)
+    {
+        if (Rml::Element* box = m_document->GetElementById(id))
+            box->SetClass("show", show);
     }
 
     void setRows(const char* id, const std::string& rml)
@@ -656,9 +684,9 @@ private:
             }
             columns[c] += "<div class=\"row\"><span class=\"name\">" + escape(row.label) + "</span>";
             columns[c] += "<button class=\"key\" onclick=\"bind " + index + " 0\">"
-                        + (row.primary.empty() ? std::string("-") : escape(row.primary)) + "</button>";
+                        + escape(row.primary) + "</button>";
             columns[c] += "<button class=\"key\" onclick=\"bind " + index + " 1\">"
-                        + (row.alternate.empty() ? std::string("-") : escape(row.alternate)) + "</button></div>";
+                        + escape(row.alternate) + "</button></div>";
         }
         for (int c = 0; c < 3; ++c)
             setRows(("bindcol" + std::to_string(c)).c_str(), columns[c]);
@@ -669,8 +697,8 @@ private:
     {
         if (m_captureFrames <= 0 || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || --m_captureFrames > 0)
             return;
-        setText("message", m_backend.captureBinding(m_captureMap, m_captureInput, m_captureNegative,
-                                                    m_captureAlternate));
+        popup("CONTROLS", m_backend.captureBinding(m_captureMap, m_captureInput, m_captureNegative,
+                                                  m_captureAlternate));
         m_ignoreClicksUntil = GetTickCount64() + 300;
         if (m_document)
             fillBindings();
@@ -762,21 +790,6 @@ private:
         fillKit();
     }
 
-    static std::string level(int value)
-    {
-        static const char* const names[6] = { "", "Very low", "Low", "Medium", "High", "Very high" };
-        return value > 0 && value < 6 ? names[value] : std::string();
-    }
-
-    static std::string weaponText(const KitItem& item)
-    {
-        std::string rml = "<p>" + escape(item.description) + "</p>";
-        if (item.damage)
-            rml += "<p>Damage: " + level(item.damage) + "<br/>Accuracy: " + level(item.accuracy) + "<br/>Rate of fire: "
-                 + level(item.rateOfFire) + "</p>";
-        return rml;
-    }
-
     void fillKit()
     {
         const auto wrap = [](int& value, size_t count) {
@@ -793,7 +806,7 @@ private:
             return;
         const Kit& kit = army.kits[m_kit];
         setText("kitname", kit.name);
-        setRows("kitdesc", "<p>" + escape(kit.description) + "</p>");
+        setRows("kitdesc", "<p>" + lines(kit.description) + "</p>");
 
         std::vector<const KitItem*> basic, earned;
         for (const KitItem& item : kit.items)
@@ -811,7 +824,7 @@ private:
                 soldier = picture(base + "kni_knife.png", "soldier");
             setText("weaponname", item.name);
             setRows("weaponimage", picture(item.image, "weapon"));
-            setRows("weapondesc", weaponText(item));
+            setRows("weapondesc", "<p>" + lines(item.description) + "</p>");
         }
         setRows("soldier", soldier);
 
@@ -821,7 +834,7 @@ private:
             const KitItem& item = *earned[m_unlockIndex];
             setText("unlockname", item.name);
             image = picture(item.image, "weapon");
-            description = weaponText(item);
+            description = "<p>" + lines(item.description) + "</p>";
             for (const ListItem& row : m_unlockRows)
             {
                 if (row.columns.size() < 3 || _stricmp(row.columns[2].c_str(), item.id.c_str()) != 0)
@@ -847,9 +860,28 @@ private:
     void accountTab(Rml::ElementDocument* document, const std::string& tab)
     {
         if (Rml::Element* panel = document->GetElementById("account"))
-            for (const char* name : { "manage", "retrieve", "create" })
+            for (const char* name : { "manage", "retrieve", "create", "createsp" })
                 panel->SetClass(std::string("a-") + name, tab == name);
+        setText("acchead", tab.compare(0, 6, "create") == 0 ? "CREATE ACCOUNT" : "ACCOUNT MANAGEMENT");
+        if (tab == "create")
+            fillCountries(document);
         fillAccounts();
+    }
+
+    void fillCountries(Rml::ElementDocument* document)
+    {
+        auto* select = rmlui_dynamic_cast<Rml::ElementFormControlSelect*>(document->GetElementById("newcountry"));
+        if (!select || select->GetNumOptions() > 0)
+            return;
+        for (const Choice& country : m_backend.countries())
+        {
+            if (country.value.empty())
+                select->Add("&#160;", "", -1, false);
+            else
+                select->Add(picture("game:Menu/External/FlashMenu/images/Flags/" + country.value + ".png", "flag") + "<span>"
+                                + escape(country.label) + "</span>", country.value);
+        }
+        select->SetValue("US");
     }
 
     void fillAccounts()
@@ -908,7 +940,7 @@ private:
         if (image.empty())
             image = picture("game:Levels/" + map.path + "/Info/gpm_cq_16_menuMap.png", "spimage");
         setRows("spmap", image);
-        setRows("spinfo", "<p>" + escape(map.description) + "</p>");
+        setRows("spinfo", "<p>" + lines(map.description) + "</p>");
     }
 
     // ---- multiplayer tabs, credits ----
@@ -916,7 +948,7 @@ private:
     static void lowerTab(Rml::ElementDocument* document, const std::string& tab)
     {
         Rml::Element* panel = document->GetElementById("multiplayer");
-        if (!panel)
+        if (!panel || (tab == "filters" && document->IsClassSet("b-lan")))
             return;
         panel->SetClass("l-players", tab == "players");
         for (const char* name : { "filters", "players" })
@@ -987,14 +1019,14 @@ private:
             m_captureNegative = m_bindings[id].negative;
             m_captureAlternate = argument.substr(space + 1) == "1";
             m_captureFrames = 3;
-            setText("message", "Press a key or a mouse button for \"" + m_bindings[id].label
-                               + "\". Esc removes the binding. 10 seconds.");
+            popup("CONTROLS", "Press a key or a mouse button for \"" + m_bindings[id].label
+                                  + "\". Esc removes the binding. 10 seconds.", "none");
         }
         else if (name == "loginonline")
         {
             const std::string answer = m_backend.loginOnline(valueOf(document, "onlineid"),
                 valueOf(document, "onlinepassword"), checked(document, "onlineremember"));
-            setText("message", answer.empty() ? std::string("Logged in.") : answer);
+            message(answer.empty() ? std::string("Logged in.") : answer);
             afterLogin(document);
         }
         else if (name == "createonline")
@@ -1004,7 +1036,7 @@ private:
             if (password == valueOf(document, "newpassword2"))
                 answer = m_backend.createOnlineAccount(valueOf(document, "newnick"), valueOf(document, "newemail"),
                     password, valueOf(document, "newcountry"), checked(document, "newremember"));
-            setText("message", answer.empty() ? std::string("The account is ready.") : answer);
+            message(answer.empty() ? std::string("The account is ready.") : answer);
             afterLogin(document);
         }
         else if (name == "playdemo")
@@ -1018,7 +1050,7 @@ private:
         {
             const std::string answer = m_backend.downloadBookmark(id);
             if (!answer.empty())
-                setText("message", answer);
+                message(answer);
             m_downloading = answer.empty();
         }
         else if (name == "removebookmark")
@@ -1034,7 +1066,7 @@ private:
             m_backend.modHomepage(id);
         else if (name == "unlock")
         {
-            setText("message", m_backend.unlock(id));
+            message(m_backend.unlock(id));
             openKitPage();
         }
         else
@@ -1076,11 +1108,11 @@ private:
     {
         if (m_picked < 0)
         {
-            setText("message", "Choose a profile.");
+            message("Choose a profile.");
             return;
         }
         if (!m_backend.login(m_picked, valueOf(document, "loginpassword"), checked(document, "loginremember")))
-            setText("message", "The login did not succeed.");
+            message("The login did not succeed.");
         fillProfiles();
     }
 
@@ -1116,12 +1148,12 @@ private:
     {
         if (!m_backend.createProfile("defaultPlayer"))
         {
-            setText("message", "The profile could not be created.");
+            message("The profile could not be created.");
             return;
         }
         for (const ProfileRow& profile : m_backend.profiles())
             if (profile.name == "defaultPlayer" && m_backend.login(profile.index, std::string(), false))
-                setText("message", m_backend.instantBattle());
+                message(m_backend.instantBattle());
         fillProfiles();
     }
 
@@ -1305,6 +1337,8 @@ private:
             return false;
         if (on("favourites") && !server.favourite)
             return false;
+        if (on("novehicles") && !server.noVehicles)
+            return false;
         if (on("no-punkbuster") && server.punkbuster)
             return false;
         if ((on("no-size16") && server.mapSize == 16) || (on("no-size32") && server.mapSize == 32)
@@ -1335,7 +1369,7 @@ private:
     {
         m_required.clear();
         for (const char* name : { "ranked", "autorecord", "voip", "nopassword", "sameversion", "populated", "notfull",
-                                  "samemod", "favourites" })
+                                  "samemod", "novehicles" })
             if (checked(document, (std::string("f-") + name).c_str()))
                 m_required.insert(name);
         // These are on from the start; taking the mark away hides such servers.
@@ -1354,7 +1388,7 @@ private:
         for (size_t i = 0; i < m_servers.size() && m_shown < 200; ++i)
         {
             const ServerRow& server = m_servers[i];
-            if (!serverShown(server))
+            if (!m_document->IsClassSet("b-lan") && !serverShown(server))
                 continue;
             ++m_shown;
             rml += static_cast<int>(i) == m_selected ? "<button class=\"row selected\"" : "<button class=\"row\"";
@@ -1382,7 +1416,7 @@ private:
         {
             box->SetInnerRML("");
             setRows("servermap", "");
-            setRows("players1", "");
+            setRows("players1", "<p>No server selected</p>");
             setRows("players2", "");
             setText("detailteam1", "");
             setText("detailteam2", "");
@@ -1463,6 +1497,7 @@ private:
             fillServers();
             fillDetails(false);
             m_backend.browse(argument == "internet" ? std::string("inet") : std::string(argument));
+            lowerTab(document, argument == "lan" ? "players" : "filters");
             m_browsingStarted = true;
             setText("listtitle", argument == "lan" ? "LOCAL SERVERS" : argument == "favourites" ? "FAVORITE SERVERS"
                                  : argument == "history" ? "SERVER HISTORY" : "INTERNET SERVERS");
@@ -1481,9 +1516,33 @@ private:
         else if (name == "lowertab")
             lowerTab(document, argument);
         else if (name == "rent")
-            setText("message", "Server rental is not part of this version.");
+            popup("RENT SERVER", "To rent a Battlefield 2 server, click YES. This will close Battlefield 2 and open "
+                                 "the server rental website.", "yesno");
+        else if (name == "rentyes")
+        {
+            m_backend.log("modern menu: rent server: there is no rental website in this version");
+            showBox("popup", false);
+        }
+        else if (name == "popupclose")
+            showBox("popup", false);
+        else if (name == "connectbox")
+        {
+            showBox("connectbox", argument == "show");
+            if (argument == "show")
+                setValue(document->GetElementById("connectbox"), "port", "16567");
+        }
+        else if (name == "passwordbox")
+            showBox("passwordbox", argument == "show");
+        else if (name == "joinpassword")
+        {
+            showBox("passwordbox", false);
+            if (m_selected >= 0 && m_selected < static_cast<int>(m_servers.size()))
+                m_backend.joinListed(m_servers[m_selected], valueOf(document, "password"));
+        }
+        else if (name == "punkbuster")
+            popup("PUNKBUSTER", "PunkBuster is not part of this version.");
         else if (name == "forgot")
-            setText("message", "Password recovery is not part of this version. Use the web page of the statistics server.");
+            message("Password recovery is not part of this version. Use the web page of the statistics server.");
         else if (name == "accounttab")
             accountTab(document, argument);
         else if (name == "pickaccount")
@@ -1496,24 +1555,24 @@ private:
         else if (name == "deletepicked")
         {
             if (m_account < 0)
-                setText("message", "Choose an account.");
+                message("Choose an account.");
             else if (!m_backend.deleteProfile(m_account))
-                setText("message", "The profile could not be deleted.");
+                message("The profile could not be deleted.");
             fillAccounts();
             fillProfiles();
         }
         else if (name == "createoffline")
         {
-            const std::string profile = valueOf(document, "newnick");
+            const std::string profile = valueOf(document, "spnick");
             if (profile.empty())
-                setText("message", "Write a nick first.");
+                message("Write a nick first.");
             else if (m_backend.createProfile(profile))
             {
                 accountTab(document, "manage");
                 fillProfiles();
             }
             else
-                setText("message", "The profile could not be created.");
+                message("The profile could not be created.");
         }
         else if (name == "army" || name == "kit" || name == "weapon" || name == "unlockweapon")
         {
@@ -1530,7 +1589,7 @@ private:
                 return true;
             m_backend.resetSettings(panel->GetAttribute<Rml::String>("settings", ""));
             openPanel(panel);
-            setText("message", "Back to the defaults.");
+            message("Back to the defaults.");
         }
         else if (name == "pickmap")
             pickMap(std::atoi(argument.c_str()));
@@ -1538,7 +1597,7 @@ private:
         {
             const float skill = checked(document, "skill-expert") ? 1.0f
                               : checked(document, "skill-veteran") ? 0.6f : 0.0f;
-            setText("message", m_battleMap < 0 ? std::string("Choose a map.")
+            message(m_battleMap < 0 ? std::string("Choose a map.")
                 : m_backend.startBattle(m_battleMaps[m_battleMap].path, skill));
         }
         else if (name == "resulttab")
@@ -1585,15 +1644,26 @@ private:
             Rml::ElementList buttons;
             document->GetElementsByClassName(buttons, "sort");
             for (Rml::Element* button : buttons)
-                button->SetClass("down", m_sortDescending
-                    && button->GetAttribute<Rml::String>("onclick", "") == "sort " + argument);
+            {
+                const bool mine = button->GetAttribute<Rml::String>("onclick", "") == "sort " + argument;
+                button->SetClass("down", m_sortDescending && mine);
+                button->SetClass("active", mine);
+            }
             sortServers();
             fillServers();
         }
         else if (name == "joinselected")
         {
             if (m_selected >= 0 && m_selected < static_cast<int>(m_servers.size()))
-                m_backend.joinListed(m_servers[m_selected], valueOf(document, "password"));
+            {
+                if (m_servers[m_selected].password)
+                {
+                    setValue(document->GetElementById("passwordbox"), "password", "");
+                    showBox("passwordbox", true);
+                }
+                else
+                    m_backend.joinListed(m_servers[m_selected], std::string());
+            }
         }
         else if (name == "pick")
         {
@@ -1618,15 +1688,15 @@ private:
         else if (name == "deleteprofile")
         {
             if (!m_backend.deleteProfile(std::atoi(argument.c_str())))
-                setText("message", "The profile could not be deleted.");
+                message("The profile could not be deleted.");
             fillProfiles();
         }
         else if (name == "newbie")
             instantBattleFirstTime();
         else if (name == "instant")
-            setText("message", m_backend.instantBattle());
+            message(m_backend.instantBattle());
         else if (name == "hostgame")
-            setText("message", m_backend.createGame(readSetup(document)));
+            message(m_backend.createGame(readSetup(document)));
         else if (name == "clearhistory")
         {
             m_backend.clearHistory();
@@ -1644,7 +1714,7 @@ private:
             if (!server.address.empty())
             {
                 m_backend.setFavourite(server, true);
-                setText("message", "Saved as a favourite.");
+                message("Saved as a favourite.");
                 m_revision = -1;
             }
         }
@@ -1982,9 +2052,9 @@ private:
         if (m_document->GetElementById("setup-map"))
             fillMaps(m_document);
         setText("player", m_backend.playerName());
-        std::string message;
-        if (m_backend.popMessage(message))
-            setText("message", message);
+        std::string note;
+        if (m_backend.popMessage(note))
+            message(note);
         setText("version", m_backend.version());
     }
 
@@ -1994,7 +2064,8 @@ private:
         if (!input)
             return;
         std::string address = input->GetValue();
-        int port = 16567;
+        const std::string typed = valueOf(document, "port");
+        int port = typed.empty() ? 16567 : std::atoi(typed.c_str());
         const size_t colon = address.find(':');
         if (colon != std::string::npos)
         {
@@ -2002,7 +2073,10 @@ private:
             address.resize(colon);
         }
         if (!address.empty() && port > 0 && port < 65536)
-            m_backend.joinServer(address, port);
+        {
+            showBox("connectbox", false);
+            m_backend.joinServer(address, port, valueOf(document, "joinpassword"));
+        }
     }
 
     // show <id>: makes one panel visible and hides the other elements with class "panel".

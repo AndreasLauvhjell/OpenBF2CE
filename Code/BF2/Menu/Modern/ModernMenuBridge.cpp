@@ -152,10 +152,11 @@ public:
         if (ui::ISwiffHost* host = swiffHost())
             host->requestShutdownGame();
     }
-    void joinServer(const std::string& address, int port) override
+    void joinServer(const std::string& address, int port, const std::string& password) override
     {
         if (ui::ISwiffHost* host = swiffHost())
         {
+            host->setJoinPassword(password);
             host->setFlagEC4(false);                   // a resize leaves it set; join would refuse
             if (!host->joinServer(address, port, 29900))
                 logLine("join refused: " + address);
@@ -317,6 +318,7 @@ public:
     void removeBookmark(int id) override { data::removeBookmark(id); }
     std::string downloadStatus() override { return data::downloadStatus(); }
     void cancelDownload() override { data::cancelDownload(); }
+    std::vector<modernmenu::Choice> countries() override { return data::countries(); }
     std::vector<modernmenu::ListItem> mods() override { return data::mods(); }
     void activateMod(int id) override { data::activateMod(id); }
     void modHomepage(int id) override { data::modHomepage(id); }

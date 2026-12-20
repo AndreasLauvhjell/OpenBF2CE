@@ -582,7 +582,10 @@ bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision)
             for (const ui::ServerBrowserRecord& record : records->records)
                 if (record.entry.address == saved.address && record.entry.queryPort == saved.queryPort
                     && record.entry.maxPlayers > 0)
+                {
                     fillRow(record.entry, row);
+                    row.noVehicles = record.details.noVehicles;
+                }
             out.push_back(row);
         }
     }
@@ -592,6 +595,7 @@ bool serverList(std::vector<modernmenu::ServerRow>& out, long long& revision)
         {
             modernmenu::ServerRow row;
             fillRow(record.entry, row);
+            row.noVehicles = record.details.noVehicles;
             out.push_back(row);
         }
     }
@@ -735,7 +739,7 @@ bool playerStats(modernmenu::StatTable& out, std::string& reason)
     std::snprintf(ratio, sizeof(ratio), "%.2f", static_cast<double>(record.kill) / deaths);
     out.general = {
         { "Player", record.nick },
-        { "Rank", h->getRankName(record.rank) },
+        { "Rank", localised(h->getRankName(record.rank), h->getRankName(record.rank)) },
         { "Score", text(record.scor) },
         { "Kills", text(record.kill) },
         { "Deaths", text(record.deth) },
@@ -756,8 +760,8 @@ bool playerStats(modernmenu::StatTable& out, std::string& reason)
     }
     out.rankImage = rankImage(record.rank);
     out.nick = record.nick;
-    out.rankName = h->getRankName(record.rank);
-    out.nextRankName = h->getRankName(record.rank + 1);
+    out.rankName = localised(h->getRankName(record.rank), h->getRankName(record.rank));
+    out.nextRankName = localised(h->getRankName(record.rank + 1), h->getRankName(record.rank + 1));
     out.nextRankImage = rankImage(record.rank + 1);
     out.personal = {
         { "Global score", text(record.scor) }, { "Enlisted", record.jond }, { "Last Battle", record.lbtl },

@@ -47,6 +47,7 @@ click loginonline
 expect loginOnline me@example.com pw 0
 
 journey internet server: browse, select, favourite, join
+state locked 1
 state logged 1
 click show multiplayer
 expect browse inet
@@ -57,8 +58,9 @@ click select 0
 expect serverDetails 10.0.0.1
 click favourite
 expect favourite 10.0.0.1 1
-set password abc
 click joinselected
+set password abc
+click joinpassword
 expect joinListed 10.0.0.1:16567 pw=abc
 
 journey lan, history and favourites lists
@@ -80,11 +82,13 @@ journey join by address and keep it as a favourite
 state logged 1
 click show multiplayer
 expect browse inet
+click connectbox show
 set address 192.168.1.5:16567
 click join
 expect join 192.168.1.5 16567
 click browse favourites
 expect browse favourites
+click connectbox show
 click favouriteaddress
 expect favourite 192.168.1.5 1
 
@@ -93,6 +97,7 @@ state logged 1
 state running 1
 click show multiplayer
 expect browse inet
+click connectbox show
 set address 192.168.1.5
 click join
 click join
@@ -267,7 +272,8 @@ journey create an offline profile from account management
 state profile Old
 click show account
 click accounttab create
-set newnick Second
+click accounttab createsp
+set spnick Second
 click createoffline
 expect createProfile Second
 
@@ -276,3 +282,13 @@ state profile Andreas
 set prefix [OB]
 wait
 expect namePrefix [OB]
+
+journey rent server: a dialog that closes
+state logged 1
+click show multiplayer
+expect browse inet
+click rent
+shows message To rent a Battlefield 2 server
+click rentyes
+click rent
+click popupclose

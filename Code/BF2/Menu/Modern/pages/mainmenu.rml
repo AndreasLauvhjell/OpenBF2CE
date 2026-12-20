@@ -50,8 +50,8 @@
     <button class="tab foot action for-multiplayer" onclick="joinselected" sound="playNow">JOIN SERVER</button>
     <div class="footextra for-multiplayer">
         <img class="logo" src="game:Menu/External/FlashMenu/images/G_gamespylogo.png"/>
-        <img class="logo" src="game:Menu/External/FlashMenu/images/G_punkbusterlogo.png"/>
-        <span>PASSWORD</span><input type="password" class="text" id="password"/>
+        <input type="checkbox" id="pb" checked="checked" onclick="punkbuster"/>
+        <img class="logo pb" src="game:Menu/External/FlashMenu/images/G_punkbusterlogo.png"/>
     </div>
 
     <div class="panel box" id="profile">
@@ -73,11 +73,15 @@
     </div>
 
     <div class="panel box" id="account">
-        <h2>ACCOUNT MANAGEMENT</h2>
+        <h2 id="acchead">ACCOUNT MANAGEMENT</h2>
         <div class="loggedout-only">
-            <div class="boxtabs">
+            <div class="boxtabs only-manage">
                 <button class="boxtab tab-manage" onclick="accounttab manage">MANAGE ACCOUNTS</button>
                 <button class="boxtab tab-retrieve" onclick="accounttab retrieve">RETRIEVE ACCOUNT</button>
+            </div>
+            <div class="boxtabs only-create">
+                <button class="boxtab tab-create" onclick="accounttab create">MULTIPLAYER</button>
+                <button class="boxtab tab-createsp" onclick="accounttab createsp">SINGLEPLAYER</button>
             </div>
             <div class="apage apage-manage">
                 <p>Here you can manage your existing accounts, retrieve accounts created on other computers, or create a new account.</p>
@@ -86,20 +90,28 @@
                 <div class="bottomrow"><button onclick="show profile">BACK</button><button class="middle" onclick="forgot">FORGOT PASSWORD</button><button class="right" onclick="accounttab create">CREATE ACCOUNT</button></div>
             </div>
             <div class="apage apage-retrieve">
-                <p>Log in with an account that was created on another computer.</p>
-                <div class="option"><label class="caps">E-MAIL OR NICK</label><input type="text" class="text" id="onlineid"/></div>
+                <p>Enter email address or nickname in order to retrieve an account created previously on another computer.</p>
+                <div class="option"><label class="caps">USING EMAIL</label><input type="radio" class="radio" name="retrieveby" value="email" checked="checked"/></div>
+                <div class="option"><label class="caps">NICKNAME</label><input type="radio" class="radio" name="retrieveby" value="nick"/></div>
+                <div class="option first"><label class="caps">EMAIL/NICKNAME</label><input type="text" class="text" id="onlineid"/></div>
                 <div class="option"><label class="caps">PASSWORD</label><input type="password" class="text" id="onlinepassword"/></div>
                 <div class="option"><label class="caps">REMEMBER PASSWORD</label><input type="checkbox" id="onlineremember"/></div>
                 <div class="bottomrow"><button onclick="show profile">BACK</button><button class="right" onclick="loginonline">RETRIEVE ACCOUNT</button></div>
             </div>
             <div class="apage apage-create">
-                <div class="option"><label class="caps">NICK</label><input type="text" class="text" id="newnick" maxlength="20"/></div>
-                <div class="option"><label class="caps">E-MAIL</label><input type="text" class="text" id="newemail"/></div>
+                <p>Create an account which can be used to play on the internet.</p>
+                <div class="option"><label class="caps">ACCOUNT NAME</label><input type="text" class="text" id="newnick" maxlength="20"/></div>
+                <div class="option"><label class="caps">EMAIL ADDRESS</label><input type="text" class="text" id="newemail"/></div>
                 <div class="option"><label class="caps">PASSWORD</label><input type="password" class="text" id="newpassword" maxlength="30"/></div>
-                <div class="option"><label class="caps">PASSWORD AGAIN</label><input type="password" class="text" id="newpassword2" maxlength="30"/></div>
-                <div class="option"><label class="caps">COUNTRY (TWO LETTERS)</label><input type="text" class="text" id="newcountry" maxlength="2"/></div>
+                <div class="option"><label class="caps">REPEAT PASSWORD</label><input type="password" class="text" id="newpassword2" maxlength="30"/></div>
                 <div class="option"><label class="caps">REMEMBER PASSWORD</label><input type="checkbox" id="newremember"/></div>
-                <div class="bottomrow"><button onclick="accounttab manage">BACK</button><button class="middle" onclick="createoffline">OFFLINE PROFILE</button><button class="right" onclick="createonline">CREATE ACCOUNT</button></div>
+                <div class="option country"><label class="caps">COUNTRY</label><select id="newcountry"></select></div>
+                <div class="bottomrow"><button onclick="accounttab manage">BACK</button><button class="right" onclick="createonline">CREATE ACCOUNT</button></div>
+            </div>
+            <div class="apage apage-createsp">
+                <p>Create an account which can be used to play singleplayer or on a local area network.  NOTE: You must have a multiplayer account to play on the internet.</p>
+                <div class="option"><label class="caps">ACCOUNT NAME</label><input type="text" class="text" id="spnick" maxlength="20"/></div>
+                <div class="bottomrow"><button onclick="accounttab manage">BACK</button><button class="right" onclick="createoffline">CREATE ACCOUNT</button></div>
             </div>
         </div>
         <p class="account-only">You are logged in.</p>
@@ -234,9 +246,7 @@
             </div>
             <div id="servers" class="scroll"></div>
             <div class="buttons first">
-                <button onclick="join" sound="playNow">CONNECT TO IP</button>
-                <input type="text" class="text" id="address"/>
-                <button class="fav-only" onclick="favouriteaddress">SAVE ADDRESS</button>
+                <button onclick="connectbox show">CONNECT TO IP</button>
                 <button class="fav-only" onclick="browse history">HISTORY</button>
                 <button class="history-only" onclick="confirm clearhistory">CLEAR HISTORY</button>
                 <button class="update" onclick="refresh">UPDATE SERVER LIST</button>
@@ -258,7 +268,7 @@
                 </div>
                 <div class="fcol second">
                     <div class="check"><input type="checkbox" id="f-punkbuster" checked="checked"/><span>Punkbuster</span></div>
-                    <div class="check"><input type="checkbox" id="f-favourites"/><span>Favourites Only</span></div>
+                    <div class="check"><input type="checkbox" id="f-novehicles"/><span>No Vehicles</span></div>
                     <div class="sizes">MAP SIZES:</div>
                     <div class="check"><input type="checkbox" id="f-size16" checked="checked"/><span>Small Maps</span></div>
                     <div class="check"><input type="checkbox" id="f-size32" checked="checked"/><span>Medium Maps</span></div>
@@ -429,6 +439,28 @@
         <div id="stats" class="scroll"></div>
     </div>
 
-    <div id="message"></div>
+    <div class="overlay" id="connectbox">
+        <div class="dialog connect">
+            <h2>CONNECT TO IP</h2>
+            <div class="option"><label class="caps">IP ADDRESS</label><input type="text" class="text" id="address"/></div>
+            <div class="option"><label class="caps">PORT</label><input type="text" class="text" id="port" maxlength="5"/></div>
+            <div class="option"><label class="caps">PASSWORD</label><input type="password" class="text" id="joinpassword"/></div>
+            <div class="popbuttons"><button class="fav-only" onclick="favouriteaddress">SAVE ADDRESS</button><button onclick="connectbox hide">CANCEL</button><button onclick="join" sound="playNow">OK</button></div>
+        </div>
+    </div>
+    <div class="overlay" id="passwordbox">
+        <div class="dialog connect">
+            <h2>PASSWORD</h2>
+            <div class="option"><label class="caps">PASSWORD</label><input type="password" class="text" id="password"/></div>
+            <div class="popbuttons"><button onclick="passwordbox hide">CANCEL</button><button onclick="joinpassword" sound="playNow">OK</button></div>
+        </div>
+    </div>
+    <div class="overlay b-ok" id="popup">
+        <div class="dialog message">
+            <h2 id="popuptitle"></h2>
+            <p id="message"></p>
+            <div class="popbuttons"><button class="yesno" onclick="rentyes">YES</button><button class="yesno" onclick="popupclose">NO</button><button class="ok" onclick="popupclose">OK</button></div>
+        </div>
+    </div>
 </body>
 </rml>

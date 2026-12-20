@@ -35,7 +35,7 @@ struct Recorder : Backend
     void quit() override { note("quit"); }
     void resumeGame() override { note("resume"); }
     void leaveGame() override { note("disconnect"); running = false; }
-    void joinServer(const std::string& a, int p) override { note("join %s %d", a.c_str(), p); }
+    void joinServer(const std::string& a, int p, const std::string& pw) override { note("join %s %d%s%s", a.c_str(), p, pw.empty() ? "" : " pw=", pw.c_str()); }
     void useClassicMenu() override { note("classic"); }
     bool isGameRunning() override { return running; }
     std::string playerName() override { return logged ? "Tester" : ""; }
@@ -143,6 +143,14 @@ struct Recorder : Backend
     void removeBookmark(int i) override { note("removeBookmark %d", i); }
     std::string downloadStatus() override { return ""; }
     void cancelDownload() override { note("cancelDownload"); }
+    std::vector<Choice> countries() override
+    {
+        std::vector<Choice> list(4);
+        list[0].value = "US"; list[0].label = "United States";
+        list[1].value = "UK"; list[1].label = "United Kingdom";
+        list[3].value = "NO"; list[3].label = "Norway";
+        return list;
+    }
     std::vector<ListItem> mods() override { return { item(1) }; }
     void activateMod(int i) override { note("activateMod %d", i); }
     void modHomepage(int i) override { note("modHomepage %d", i); }
@@ -152,6 +160,7 @@ struct Recorder : Backend
     bool browsing() override { return false; }
     bool serversPending() override { return false; }
     int servers = 1;
+    bool locked = false;
     bool serverList(std::vector<ServerRow>& out, long long& revision) override
     {
         if (!asked || revision == 1)
@@ -164,6 +173,7 @@ struct Recorder : Backend
         r.maxPlayers = 16;
         r.queryPort = 29900;
         r.hostPort = 16567;
+        r.password = locked;
         out.assign(static_cast<size_t>(servers), r);
         if (servers == 2)
         {
@@ -329,6 +339,7 @@ int main(int argc, char** argv)
             else if (key == "ready") recorder->ready = value == "1";
             else if (key == "autoready") recorder->auto_ = value == "1";
             else if (key == "message") recorder->message = value;
+            else if (key == "locked") recorder->locked = value == "1";
             else if (key == "servers") recorder->servers = std::atoi(value.c_str());
             else if (key == "profile")
             {

@@ -441,6 +441,34 @@ void cancelDownload()
         s_downloads->cancelDownload();
 }
 
+std::vector<modernmenu::Choice> countries()
+{
+    // The codes and the order of the retail country list (SwiffPlayer.cpp, s_countries); the names
+    // come from the game's localisation. "--" is the gap after the four pinned countries.
+    static const char* const kCodes =
+        "US UK DE SE -- AF AL DZ AS AD AO AI AG AR AM AW AU AT AZ BH BD BB BY BE BZ BJ BM BT BO BA BW BV BR "
+        "IO BN BG BF BI KH CM CA CV KY CF TD CL CN CX CC CO KM CG CK CR HR CU CY CZ DK DJ DM DO EC EG SV GQ "
+        "ER EE ET FK FO FJ FI FR GF PF GA GM GE GH GI GR GL GD GP GU GT GN GW GY HT HM HN HK HU IS IN ID IR "
+        "IQ IE IL IT JM JP JO KZ KE KI KW KG LA LV LB LS LR LY LI LT LU MO MK MG MW MY MV ML MT MH MQ MR MU "
+        "YT MX FM MD MC MN MS MA MZ MM NA NR NP AN NL NC NZ NI NE NG NU NF KP MP NO OM PK PW PA PG PY PE PH "
+        "PN PL PT PR QA RE RO RU RW GS EH SM ST SA SN SC SL SG SK SI SB SO ZA KR ES LK KN LC SH PM SD SR SJ "
+        "SZ CH SY TW TJ TZ TH TP TG TO TT TN TR TM TC TV UM UG UA AE UY UZ VU VA VE VN VG VI WF YE YU ZM ZR "
+        "ZW ";
+    std::vector<modernmenu::Choice> result;
+    for (const char* at = kCodes; at[0] && at[1]; at += 3)
+    {
+        const std::string code(at, 2);
+        modernmenu::Choice choice;
+        if (code != "--")
+        {
+            choice.value = code;
+            choice.label = localised("COUNTRY_" + code, code);
+        }
+        result.push_back(choice);
+    }
+    return result;
+}
+
 std::vector<modernmenu::ListItem> mods()
 {
     std::vector<modernmenu::ListItem> rows;

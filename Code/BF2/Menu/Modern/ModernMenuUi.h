@@ -92,6 +92,7 @@ struct ServerRow
     bool        autoRecord = false;
     bool        sameVersion = true;                    // the version of this client
     bool        sameMod = true;                        // the mod that runs now
+    bool        noVehicles = false;                    // known after the server answered
 };
 
 struct ProfileRow
@@ -232,7 +233,7 @@ public:
     virtual void quit() = 0;
     virtual void resumeGame() = 0;
     virtual void leaveGame() = 0;
-    virtual void joinServer(const std::string& address, int port) = 0;
+    virtual void joinServer(const std::string& address, int port, const std::string& password) = 0;
     virtual void useClassicMenu() = 0;
 
     // Games on this computer. createGame and instantBattle return a line for the player when the
@@ -288,6 +289,10 @@ public:
     virtual std::string createOnlineAccount(const std::string& nick, const std::string& email,
                                             const std::string& password, const std::string& country,
                                             bool remember) = 0;
+
+    // Countries of the create account page: value = two letter code, label = name. An entry with an
+    // empty value separates the four pinned countries from the alphabetical list.
+    virtual std::vector<Choice> countries() = 0;
 
     // Recorded demos, and the bookmarks of demos that a server offered for download.
     virtual std::vector<ListItem> demos() = 0;

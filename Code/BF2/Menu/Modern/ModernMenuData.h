@@ -65,6 +65,7 @@ std::string downloadBookmark(int id);
 void removeBookmark(int id);
 std::string downloadStatus();
 void cancelDownload();
+std::vector<modernmenu::Choice> countries();
 std::vector<modernmenu::ListItem> mods();
 void activateMod(int id);
 void modHomepage(int id);
