@@ -1274,13 +1274,14 @@ Each entry is a heading that names the fix, followed by these fields:
   `AnimationSystem3p.inc` files, and `BundlePlayer::resetTime` starts such a player at weight zero
   (Linux ia-32 `0x0833D2C0`). For the first 0.1 s the destination pose, stand or crouch, shows
   through: in third person the upper body jumps up, drops back and then plays the get-up animation.
-- **OpenBF2:** the players of the `fromProne` trigger start at full weight.
-  `openbf2.anim.proneTransitionFix 0` (dedicated server: `openbf2.sv.anim.proneTransitionFix 0`)
-  restores retail behavior.
-- **Applies to:** Client and server (the server evaluates the same skeleton for hit tests); all
-  platforms.
-- **Retail clients:** No networked state, message or timing changes. Only the pose the server uses
-  for hit tests differs, during the first 0.1 s of a get-up.
+- **OpenBF2:** in the client the players of the `fromProne` trigger start at full weight.
+  `openbf2.anim.proneTransitionFix 0` restores retail behavior. The dedicated server keeps the
+  retail pose for hit tests by default; `openbf2.sv.anim.proneTransitionFix 1` turns the fix on
+  there too.
+- **Applies to:** Client by default. The code is shared with the dedicated server, where the switch
+  is off by default; all platforms.
+- **Retail clients:** No networked state, message or timing changes, and no game file is edited.
+  With the server switch left off, nothing changes on the server.
 - **Source:** `Code/BF2/Animation/BoneAnimation/AnimationSystem.cpp`, `BundlePlayer.cpp`,
   `ProneTransitionFix.h`, `Code/BF2/Game/Main/OpenBF2AnimConsole.cpp`
 
