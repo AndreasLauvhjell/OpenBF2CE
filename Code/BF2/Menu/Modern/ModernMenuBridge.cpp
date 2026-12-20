@@ -374,10 +374,10 @@ public:
     }
     bool loggedIn() override { return currentProfile() != 0; }
     std::vector<modernmenu::ProfileRow> profiles() override { return data::profiles(); }
-    bool login(int index, const std::string& password) override
+    bool login(int index, const std::string& password, bool remember) override
     {
         closeMenuMovie();                              // the login applies the profile's video mode
-        return data::login(index, password);
+        return data::login(index, password, remember);
     }
     bool createProfile(const std::string& name) override
     {

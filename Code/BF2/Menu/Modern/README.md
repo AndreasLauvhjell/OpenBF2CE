@@ -66,8 +66,9 @@ Extra fonts: `ModernMenu/fonts/*.ttf`. Images: png, jpg, tga, dds, from the page
 The pages follow the look of the retail Flash menu. The menu draws in a centred 4:3 area; sizes in
 `dp` are pixels of a 768 line screen (the retail 1024x768 layout) and scale with the video mode.
 
-An `onclick` can hold several commands separated by `;`. After a profile is chosen the main menu opens
-the statistics page.
+An `onclick` can hold several commands separated by `;`. After a login no tab and no page is chosen.
+Text on buttons is the yellow #fcc425. The login page has "Remember password", which saves or clears
+the password of an online profile as the Flash menu does.
 
 ### Background, sound and music
 

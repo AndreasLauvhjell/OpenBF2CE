@@ -51,6 +51,8 @@
             <div class="row header profilehead"><span class="status">Status</span><span class="name">Player name</span></div>
             <div id="profiles" class="scroll list"></div>
             <div class="option"><label>Password (online profile)</label><input type="password" class="text" id="loginpassword"/></div>
+            <div class="option remember"><label>REMEMBER PASSWORD</label><input type="checkbox" id="loginremember"/></div>
+            <div class="tools login"><button onclick="login">LOG IN</button></div>
             <div class="option"><label>New offline profile</label><input type="text" class="text" id="profilename" maxlength="24"/></div>
             <div class="tools spread"><button onclick="show account">MANAGE ACCOUNTS</button><button onclick="create">CREATE PROFILE</button></div>
         </div>

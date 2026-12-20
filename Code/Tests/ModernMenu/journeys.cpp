@@ -161,7 +161,7 @@ struct Recorder : Backend
     }
     bool loggedIn() override { return logged; }
     std::vector<ProfileRow> profiles() override { return rows; }
-    bool login(int i, const std::string& p) override { note("login %d%s%s", i, p.empty() ? "" : " pw=", p.c_str()); logged = true; return true; }
+    bool login(int i, const std::string& p, bool remember) override { note("login %d%s%s%s", i, p.empty() ? "" : " pw=", p.c_str(), remember ? " remember" : ""); logged = true; return true; }
     bool createProfile(const std::string& n) override
     {
         note("createProfile %s", n.c_str());

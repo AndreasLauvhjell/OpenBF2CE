@@ -571,16 +571,20 @@ std::vector<modernmenu::ProfileRow> profiles()
         row.index = static_cast<int>(i);
         row.name = list[i].profileName.empty() ? list[i].nick : list[i].profileName;
         row.online = !list[i].gamespyNick.empty();
+        row.password = list[i].password;
         result.push_back(row);
     }
     return result;
 }
 
-bool login(int index, const std::string& password)
+bool login(int index, const std::string& password, bool remember)
 {
     ILocalProfileManager* manager = localProfiles();
     if (!manager || !manager->login(index, std::string(), password))
         return false;
+    // As profile.loginOnlineAccount of the Flash menu does.
+    if (!manager->getGamespyNick().empty())
+        manager->setPassword(remember ? password : std::string(), true);
     saveProfile();
     return true;
 }

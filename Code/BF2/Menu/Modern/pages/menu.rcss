@@ -11,11 +11,11 @@ body.main.video { background-color: #00000000; }
 .topbar { position: absolute; left: 0dp; top: 0dp; width: 1024dp; height: 41dp; background-color: #000000cc; }
 .footer { position: absolute; left: 0dp; top: 729dp; width: 1024dp; height: 39dp; background-color: #000000cc; }
 
-/* Buttons: dark face, thin gold frame, blue capitals. */
+/* Buttons: dark face, thin gold frame, capitals in the yellow of the game (#fcc425). */
 button { 
     padding: 4dp 10dp; box-sizing: border-box; background-color: #3d3d3dba; border: 1dp #d8a90059;
-    color: #25c5ff; font-weight: bold; font-size: 15dp; text-align: center; cursor: pointer; font-family: "bf2-bold"; }
-button:hover { background-color: #4a4a4ad0; color: #30cbff; }
+    color: #fcc425; font-weight: bold; font-size: 15dp; text-align: center; cursor: pointer; font-family: "bf2-bold"; }
+button:hover { background-color: #4a4a4ad0; color: #ffe391; }
 button:active { background-color: #ffa909; color: #000000; }
 button.tab { position: absolute; width: 160dp; height: 32dp; padding: 7dp 0dp; font-size: 17dp; font-family: "bf2-bold"; }
 button.top { top: 3dp; }
@@ -44,7 +44,7 @@ body.ingame button.ingame-only { display: block; }
 .active { position: absolute; left: 173dp; top: 741dp; width: 130dp; font-size: 17dp; font-weight: bold; font-family: "bf2-bold"; }
 #player { position: absolute; left: 312dp; top: 743dp; width: 300dp; font-size: 13dp; font-family: "bf2-dynamic"; }
 button.classic { position: absolute; right: 7dp; top: 771dp; top: 741dp; left: 530dp; width: 120dp; height: 20dp; padding: 3dp; font-size: 13dp; font-weight: normal; background-color: #00000000; border-color: #00000000; font-family: "bf2-dynamic"; }
-#message { position: absolute; left: 20dp; top: 700dp; width: 980dp; color: #ffc525; }
+#message { position: absolute; left: 20dp; top: 700dp; width: 980dp; color: #fcc425; }
 
 /* The content window of a page. */
 .panel {
@@ -70,34 +70,34 @@ button.playnow:hover { background-color: #ffe066; color: #000000; }
 .row .name { flex: 1 1 0; overflow: hidden; white-space: nowrap; }
 .row .num { width: 110dp; text-align: right; }
 .row.header { font-weight: bold; background-color: #00000000; font-family: "bf2-bold"; }
-.row.local, .row.selected { background-color: #ffc52559; }
+.row.local, .row.selected { background-color: #fcc42559; }
 .row button { padding: 0dp 8dp; height: 18dp; margin: 0dp 0dp 0dp 6dp; font-size: 15dp; line-height: 16dp; font-family: "bf2-bold"; }
 .row button.name { flex: 1 1 0; margin: 0dp; text-align: left; color: #ffffff; font-weight: normal; font-size: 14dp; line-height: 18dp; background-color: #00000000; border-color: #00000000; font-family: "bf2-text"; }
-.row button.name:hover { background-color: #ffc52533; }
+.row button.name:hover { background-color: #fcc42533; }
 .row button.sure, button.sure { background-color: #a02818; color: #ffffff; }
 .row button.key { width: 190dp; overflow: hidden; white-space: nowrap; }
 .row span.key { display: block; width: 190dp; margin-left: 6dp; }
 .row .map { width: 170dp; overflow: hidden; white-space: nowrap; }
-.row .star { width: 20dp; color: #ffc525; }
+.row .star { width: 20dp; color: #fcc425; }
 .row .iconcell { width: 44dp; }
 .row .weaponcell { width: 140dp; }
 button.row { width: 100%; height: 20dp; margin: 0dp; padding: 0dp 5dp; line-height: 18dp; color: #ffffff; font-weight: normal; text-align: left; background-color: #00000000; border-color: #00000000; font-family: "bf2-text"; }
 button.row:nth-child(even) { background-color: #ffffff0c; }
-button.row:hover { background-color: #ffc52533; }
-button.row.selected { background-color: #ffc52559; }
+button.row:hover { background-color: #fcc42533; }
+button.row.selected { background-color: #fcc42559; }
 .row.header button { padding: 0dp; margin: 0dp; height: 18dp; background-color: #00000000; border-color: #00000000; color: #ffffff; text-align: left; font-size: 14dp; font-family: "bf2-text"; }
 .row.header button.num { text-align: right; }
 .scroll { max-height: 560dp; overflow: hidden auto; }
 .scroll.short { max-height: 260dp; }
-.scroll.list { height: 232dp; overflow: hidden auto; }
+.scroll.list { height: 160dp; overflow: hidden auto; }
 #levels { max-height: 420dp; }
 #levels button { width: 100%; height: 20dp; padding: 2dp 8dp; text-align: left; color: #ffffff; font-weight: normal; background-color: #00000000; border-color: #00000000; font-family: "bf2-text"; }
 #levels button:nth-child(even) { background-color: #ffffff0c; }
-#levels button:hover { background-color: #ffc52559; }
+#levels button:hover { background-color: #fcc42559; }
 
 scrollbarvertical { width: 17dp; }
 scrollbarvertical slidertrack { background-color: #3d3d3dba; }
-scrollbarvertical sliderbar { width: 13dp; margin-left: 2dp; min-height: 30dp; background-color: #ffc525; cursor: pointer; }
+scrollbarvertical sliderbar { width: 13dp; margin-left: 2dp; min-height: 30dp; background-color: #fcc425; cursor: pointer; }
 scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 17dp; height: 17dp; background-color: #3d3d3dba; }
 
 /* Rows of small buttons and fields. */
@@ -105,7 +105,7 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 17dp
 .tools button { margin: 0dp 6dp 0dp 0dp; height: 23dp; min-width: 100dp; }
 .tools.spread { justify-content: space-between; }
 .tools span { display: block; margin-right: 10dp; }
-.tools button.selected, .tools button.on { border-color: #d8a900; background-color: #504530d0; color: #ffc525; }
+.tools button.selected, .tools button.on { border-color: #d8a900; background-color: #504530d0; color: #fcc425; }
 #multiplayer > h2 { width: 750dp; }
 #browsing { position: absolute; left: 540dp; top: 5dp; width: 205dp; text-align: right; font-size: 15dp; font-family: "bf2-bold"; }
 #multiplayer > .left { position: absolute; left: 0dp; top: 25dp; width: 750dp; height: 616dp; border-right: 1dp #775d00; }
@@ -120,7 +120,7 @@ scrollbarvertical sliderarrowdec, scrollbarvertical sliderarrowinc { width: 17dp
 #multiplayer .filters span.name, #multiplayer .filters span.ping, #multiplayer .filters span.num, #multiplayer .filters span.mode { display: flex; }
 #multiplayer .filters input.text { width: 100%; height: 22dp; margin: 0dp 4dp 0dp 0dp; padding: 3dp 4dp; }
 #multiplayer .filters button { height: 22dp; min-width: 0dp; margin: 0dp 3dp 0dp 0dp; padding: 3dp 5dp; font-size: 13dp; }
-#multiplayer button.on { border-color: #d8a900; background-color: #504530d0; color: #ffc525; }
+#multiplayer button.on { border-color: #d8a900; background-color: #504530d0; color: #fcc425; }
 #servers { height: 260dp; }
 .buttons { display: flex; align-items: center; height: 30dp; padding: 0dp 5dp; }
 .buttons button { height: 24dp; margin: 0dp 6dp 0dp 0dp; padding: 3dp 8dp; font-size: 15dp; white-space: nowrap; }
@@ -155,18 +155,18 @@ input.text.tiny { width: 70dp; margin-right: 10dp; }
 .option label { display: block; width: 248dp; font-weight: bold; font-family: "bf2-bold"; }
 .panel.column > * { margin-left: 251dp; width: 505dp; }
 .panel.column > .tools { justify-content: space-between; }
-select { display: block; width: 245dp; height: 25dp; background-color: #3d3d3d; border: 1dp #d8a90059; color: #25c5ff; cursor: pointer; }
+select { display: block; width: 245dp; height: 25dp; background-color: #3d3d3d; border: 1dp #d8a90059; color: #fcc425; cursor: pointer; }
 select selectvalue { display: block; height: 19dp; padding: 4dp 6dp 0dp 6dp; }
-select selectarrow { width: 17dp; height: 23dp; background-color: #ffc525; }
+select selectarrow { width: 17dp; height: 23dp; background-color: #fcc425; }
 select selectbox { max-height: 300dp; overflow: hidden auto; background-color: #3d3d3d; border: 1dp #d8a900; }
 select selectbox option { display: block; padding: 3dp 6dp; }
-select selectbox option:hover { background-color: #ffc52559; }
+select selectbox option:hover { background-color: #fcc42559; }
 input.range { display: block; width: 245dp; height: 14dp; }
 input.range slidertrack { height: 8dp; margin-top: 2dp; background-color: #3d3d3dba; border: 1dp #d8a90059; }
-input.range sliderbar { width: 36dp; height: 8dp; margin-top: 3dp; background-color: #ffc525; cursor: pointer; }
+input.range sliderbar { width: 36dp; height: 8dp; margin-top: 3dp; background-color: #fcc425; cursor: pointer; }
 input.range sliderarrowdec, input.range sliderarrowinc { width: 0dp; height: 0dp; }
 input.checkbox { display: block; width: 17dp; height: 17dp; background-color: #3d3d3d; border: 1dp #d8a90059; cursor: pointer; }
-input.checkbox:checked { background-color: #ffc525; }
+input.checkbox:checked { background-color: #fcc425; }
 
 img { display: block; }
 img.icon { width: 36dp; }
@@ -203,7 +203,7 @@ button.top2 { top: 45dp; }
 #mapimage img.map { width: 401dp; margin: 0dp; }
 .bar { position: absolute; left: 7dp; top: 730dp; width: 970dp; height: 15dp; box-sizing: border-box; background-color: #3d3d3d; border: 1dp #d8a90059; }
 #bar_fill { height: 13dp; width: 0%; background-color: #ffffff; }
-#percent { position: absolute; left: 983dp; top: 730dp; color: #25c5ff; font-weight: bold; font-size: 13dp; font-family: "bf2-bold"; }
+#percent { position: absolute; left: 983dp; top: 730dp; color: #fcc425; font-weight: bold; font-size: 13dp; font-family: "bf2-bold"; }
 #file { position: absolute; left: 7dp; top: 750dp; font-size: 13dp; font-family: "bf2-dynamic"; }
 button.join { display: none; position: absolute; left: 432dp; top: 680dp; width: 160dp; height: 32dp; background-color: #ffcb00; color: #000000; font-size: 17dp; font-family: "bf2-bold"; }
 body.ready button.join { display: block; }
@@ -211,7 +211,7 @@ body.ready button.join { display: block; }
 /* End of round (endOfRound.swf, "scoreList"). */
 body.result { background-color: #000000cc; }
 .head { position: absolute; left: 747dp; top: 82dp; width: 270dp; height: 642dp; box-sizing: border-box; background-color: #00000099; border: 1dp #775d00; }
-.head h1 { padding: 10dp 8dp 4dp 8dp; font-size: 20dp; font-weight: bold; color: #ffc525; font-family: "bf2-bold"; }
+.head h1 { padding: 10dp 8dp 4dp 8dp; font-size: 20dp; font-weight: bold; color: #fcc425; font-family: "bf2-bold"; }
 #map { padding: 0dp 8dp; }
 .team { position: absolute; top: 82dp; width: 370dp; height: 642dp; box-sizing: border-box; background-color: #00000099; border: 1dp #775d00; overflow: hidden auto; }
 .team.left { left: 7dp; }
@@ -251,3 +251,9 @@ body.tab-list .t-list, body.tab-players .t-players, body.tab-scores .t-scores { 
 .team .row.header .num { font-size: 13dp; }
 .team .row { padding-left: 4dp; padding-right: 4dp; }
 .team .num { width: 46dp; flex: 0 0 46dp; }
+
+/* Login: the chosen profile and "Remember password". */
+#profiles button.name.selected { background-color: #fcc42559; }
+.remember label { color: #fcc425; }
+.remember input.checkbox { margin-left: 0dp; }
+.tools.login { justify-content: flex-end; }

@@ -799,6 +799,42 @@ private:
             showPanel(document, "profile", true);
     }
 
+    void pickProfile(Rml::ElementDocument* document, int index)
+    {
+        m_picked = -1;
+        for (const ProfileRow& profile : m_backend.profiles())
+        {
+            Rml::Element* row = document->GetElementById("profile" + std::to_string(profile.index));
+            if (row)
+                row->SetClass("selected", profile.index == index);
+            if (profile.index != index)
+                continue;
+            m_picked = index;
+            if (auto* field = rmlui_dynamic_cast<Rml::ElementFormControl*>(document->GetElementById("loginpassword")))
+                field->SetValue(profile.password);
+            if (Rml::Element* box = document->GetElementById("loginremember"))
+            {
+                if (profile.password.empty())
+                    box->RemoveAttribute("checked");
+                else
+                    box->SetAttribute("checked", "");
+            }
+        }
+    }
+
+    void loginPicked(Rml::ElementDocument* document)
+    {
+        if (m_picked < 0)
+        {
+            setText("message", "Choose a profile.");
+            return;
+        }
+        if (!m_backend.login(m_picked, valueOf(document, "loginpassword"), checked(document, "loginremember")))
+            setText("message", "The login did not succeed.");
+        fillProfiles();
+        m_levelsFilled = false;
+    }
+
     void fillProfiles()
     {
         Rml::Element* list = m_document->GetElementById("profiles");
@@ -809,7 +845,8 @@ private:
         {
             const std::vector<ProfileRow> profiles = m_backend.profiles();
             for (const ProfileRow& profile : profiles)
-                rml += "<div class=\"row\"><button class=\"name\" onclick=\"login " + std::to_string(profile.index)
+                rml += "<div class=\"row\"><button class=\"name\" id=\"profile" + std::to_string(profile.index)
+                     + "\" onclick=\"pick " + std::to_string(profile.index)
                      + "\"><span class=\"status\">" + (profile.online ? "Online" : "Offline") + "</span>"
                      + Rml::StringUtilities::EncodeRml(profile.name)
                      + "</button><button class=\"small\" onclick=\"confirm deleteprofile "
@@ -818,6 +855,10 @@ private:
                 rml += "<p>New to the game?</p><button onclick=\"newbie\" sound=\"playNow\">Instant battle</button>";
         }
         list->SetInnerRML(rml);
+        // The first profile is chosen at once, so a saved password needs one click only.
+        m_picked = -1;
+        if (!m_backend.loggedIn() && !m_backend.profiles().empty())
+            pickProfile(m_document, m_backend.profiles().front().index);
     }
 
     // The Flash "newbie" page: an offline profile with the default name, then a game against bots.
@@ -829,7 +870,7 @@ private:
             return;
         }
         for (const ProfileRow& profile : m_backend.profiles())
-            if (profile.name == "defaultPlayer" && m_backend.login(profile.index, std::string()))
+            if (profile.name == "defaultPlayer" && m_backend.login(profile.index, std::string(), false))
                 setText("message", m_backend.instantBattle());
         fillProfiles();
         m_levelsFilled = false;
@@ -1249,13 +1290,17 @@ private:
             if (m_selected >= 0 && m_selected < static_cast<int>(m_servers.size()))
                 m_backend.joinListed(m_servers[m_selected], valueOf(document, "password"));
         }
-        else if (name == "login")
+        else if (name == "pick")
         {
-            if (!m_backend.login(std::atoi(argument.c_str()), valueOf(document, "loginpassword")))
-                setText("message", "The login did not succeed.");
-            fillProfiles();
-            m_levelsFilled = false;
+            // A click chooses the profile and fills in its saved password; a second one logs in.
+            const int index = std::atoi(argument.c_str());
+            if (index == m_picked)
+                loginPicked(document);
+            else
+                pickProfile(document, index);
         }
+        else if (name == "login")
+            loginPicked(document);
         else if (name == "create")
         {
             const std::string profile = valueOf(document, "profilename");
@@ -1311,7 +1356,7 @@ private:
         {
             m_wasLoggedIn = loggedIn;
             m_openDefault = false;
-            showPanel(m_document, loggedIn ? "statistics" : "profile", true);
+            showPanel(m_document, loggedIn ? "" : "profile", true);   // after login: no tab, no page
             fillProfiles();
         }
         if (m_downloading)
@@ -1709,6 +1754,7 @@ private:
     std::vector<std::vector<std::string>> m_detailPlayers;
     std::string              m_detailPicture;
     std::vector<std::uint8_t> m_fontData[3];
+    int m_picked = -1;                                  // the profile chosen on the login page
     std::string m_overall;                              // the preset last chosen
     std::map<std::string, bool> m_pictures;             // "game:" sources that exist or not
     bool                     m_wasLoggedIn = true;

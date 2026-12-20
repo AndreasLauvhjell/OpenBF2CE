@@ -103,6 +103,7 @@ struct ProfileRow
     int         index = 0;
     std::string name;
     bool        online = false;                        // needs its password
+    std::string password;                              // saved with the profile, may be empty
 };
 
 struct StatLine
@@ -284,7 +285,8 @@ public:
     // Profiles.
     virtual bool loggedIn() = 0;
     virtual std::vector<ProfileRow> profiles() = 0;
-    virtual bool login(int index, const std::string& password) = 0;
+    // remember: keep the password of an online profile in the profile, or forget it.
+    virtual bool login(int index, const std::string& password, bool remember) = 0;
     virtual bool createProfile(const std::string& name) = 0;
     virtual void logOut() = 0;
 

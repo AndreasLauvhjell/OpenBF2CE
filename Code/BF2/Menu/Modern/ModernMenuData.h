@@ -39,7 +39,7 @@ bool disconnectReason(std::string& out);
 void runLaunchRequest();
 
 std::vector<modernmenu::ProfileRow> profiles();
-bool login(int index, const std::string& password);
+bool login(int index, const std::string& password, bool remember);
 bool createProfile(const std::string& name);
 void logOut();
 

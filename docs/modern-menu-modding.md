@@ -95,8 +95,8 @@ Then edit the copy and save. The game loads `.rml` and `.rcss` changes again wit
 Find the two rules at the top of `menu.rcss`:
 
 ```css
-button { ... background-color: #3d3d3dba; border: 1dp #d8a90059; color: #25c5ff; ... }
-button:hover { background-color: #4a4a4ad0; color: #30cbff; }
+button { ... background-color: #3d3d3dba; border: 1dp #d8a90059; color: #fcc425; ... }
+button:hover { background-color: #4a4a4ad0; color: #ffe391; }
 ```
 
 Change `color` for the text, `background-color` for the face, `border` for the frame.
@@ -208,7 +208,8 @@ The buttons of `filter` and `require` need the ids `filter-<name>` and `require-
 
 | Command | Effect | Reads |
 |---|---|---|
-| `login <n>` | log in with profile `n` | `loginpassword` |
+| `pick <n>` | choose profile `n` (a second click logs in) | fills `loginpassword`, `loginremember` |
+| `login` | log in with the chosen profile | `loginpassword`, `loginremember` |
 | `create` | make an offline profile | `profilename` |
 | `newbie` | first profile and instant battle | |
 | `deleteprofile <n>` | delete profile `n` | |
@@ -264,7 +265,7 @@ Keep these ids. You can move and style the elements freely.
 | Where | Ids |
 |---|---|
 | All main menu | `player`, `message` |
-| Login | `profiles` |
+| Login | `profiles`, `loginpassword`, `loginremember` |
 | Singleplayer | `levels` |
 | Create game | `setup-mode`, `setup-map`, `setup-skill`, `setup-bots`, `setup-botcount`, `setup-name`, `setup-password`, `setup-players`, `setup-rounds`, `setup-time`, `setup-tickets`, `setup-spawn`, `setup-ff`, `setup-ratio`, `setup-balance`, `setup-infantry` |
 | Server list | `servers`, `browsing`, `details`, `servermap`, `players1`, `players2`, `detailteam1`, `detailteam2` (and the fields `search`, `maxping`) |
